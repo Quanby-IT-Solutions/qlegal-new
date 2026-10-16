@@ -346,6 +346,45 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
 		expect(stamp.notary_info.edst_atc_code).toBe("DS114")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
+		expect(stamp).not.toHaveProperty("description")
+	})
+
+	it("includes certificate description and additional texts when a template is selected", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				layout: "live",
+				certificate: {
+					mainText: "BEFORE ME",
+					additionalTexts: ["Known to me.", ""],
+				},
+			}
+		)
+		const stamp = JSON.parse(json) as {
+			description: { main_text: string }
+			additional_texts: string[]
+		}
+		expect(stamp.description).toEqual({ main_text: "BEFORE ME" })
+		expect(stamp.additional_texts).toEqual(["Known to me."])
 	})
 
 	it("always sends electronic_notary, signers and eDST keys on the live layout", () => {

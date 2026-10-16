@@ -1,0 +1,252 @@
+"use client"
+
+import * as React from "react"
+
+import type {
+	AttestationPrincipalCapacity,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
+	SigningMode,
+} from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+
+import {
+	createEmptyParty,
+	normalizeSigningDetails,
+	switchSigningMode,
+	validateSigningDetails,
+} from "../lib/document-signing-details"
+
+interface DocumentSigningDetailsStepProps {
+	value: DocumentSigningDetails
+	onChange: (value: DocumentSigningDetails) => void
+	principalName?: string
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	disabled?: boolean
+}
+
+export function DocumentSigningDetailsStep({
+	value,
+	onChange,
+	principalName = "",
+	sessionMode,
+	disabled = false,
+}: DocumentSigningDetailsStepProps) {
+	const representativeAvailable = sessionMode !== "remote"
+	const normalized = normalizeSigningDetails({
+		...value,
+		principalCapacity: representativeAvailable ? value.principalCapacity : "individual",
+		parties: value.parties.map((party, index) =>
+			index === 0 && principalName.trim() ? { ...party, name: principalName.trim() } : party
+		),
+	})
+	const validation = validateSigningDetails(normalized)
+
+	function update(next: DocumentSigningDetails) {
+		onChange(normalizeSigningDetails(next))
+	}
+
+	function updateParty(index: number, patch: Partial<DocumentSigningPartyDetail>) {
+		update({
+			...normalized,
+			parties: normalized.parties.map((party, partyIndex) =>
+				partyIndex === index ? { ...party, ...patch } : party
+			),
+		})
+	}
+
+	function changeStructure(structure: DocumentSigningDetails["partyStructure"]) {
+		const parties =
+			structure === "individual"
+				? normalized.parties.slice(0, 1)
+				: normalized.parties.length > 1
+					? normalized.parties
+					: [...normalized.parties, createEmptyParty(1)]
+		update({ ...normalized, partyStructure: structure, parties })
+	}
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Signing details</CardTitle>
+				<CardDescription>
+					Tell us who will sign and whether the document has already been signed.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-6">
+				<div className="space-y-2">
+					<Label>Document status</Label>
+					<RadioGroup
+						value={normalized.mode}
+						onValueChange={mode => update(switchSigningMode(normalized, mode as SigningMode))}
+						disabled={disabled}
+						className="grid gap-3 sm:grid-cols-2"
+					>
+						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+							<RadioGroupItem value="live" />
+							For signing during the notarization session
+						</Label>
+						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+							<RadioGroupItem value="pre_signed" />
+							Already pre-signed
+						</Label>
+					</RadioGroup>
+				</div>
+
+				<div className="space-y-2">
+					<Label>Who is signing?</Label>
+					<RadioGroup
+						value={normalized.partyStructure}
+						onValueChange={value =>
+							changeStructure(value as DocumentSigningDetails["partyStructure"])
+						}
+						disabled={disabled}
+						className="grid gap-3 sm:grid-cols-2"
+					>
+						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+							<RadioGroupItem value="individual" />
+							One principal
+						</Label>
+						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+							<RadioGroupItem value="multiple" />
+							Multiple parties
+						</Label>
+					</RadioGroup>
+				</div>
+
+				{representativeAvailable ? (
+					<div className="space-y-2">
+						<Label>Principal capacity</Label>
+						<p className="text-muted-foreground text-xs">
+							Choose whether the principal signs personally or on behalf of another person or
+							organization.
+						</p>
+						<RadioGroup
+							value={normalized.principalCapacity}
+							onValueChange={value =>
+								update({
+									...normalized,
+									principalCapacity: value as AttestationPrincipalCapacity,
+								})
+							}
+							disabled={disabled}
+							className="grid gap-3 sm:grid-cols-2"
+						>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="individual" />
+								Individual capacity
+							</Label>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="representative" />
+								Representative capacity
+							</Label>
+						</RadioGroup>
+					</div>
+				) : null}
+
+				<div className="space-y-4">
+					{normalized.parties.map((party, index) => (
+						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
+							<div className="flex items-start justify-between gap-3">
+								<div className="space-y-1.5">
+									<Label htmlFor={`upload-party-name-${index}`}>
+										{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
+									</Label>
+									<Input
+										id={`upload-party-name-${index}`}
+										value={party.name}
+										onChange={event => updateParty(index, { name: event.target.value })}
+										readOnly={index === 0}
+										disabled={disabled || index === 0}
+									/>
+									{index === 0 ? (
+										<p className="text-muted-foreground text-xs">
+											Fetched from your verified profile and cannot be edited here.
+										</p>
+									) : null}
+								</div>
+								{index > 0 ? (
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										onClick={() =>
+											update({
+												...normalized,
+												parties: normalized.parties.filter((_, partyIndex) => partyIndex !== index),
+											})
+										}
+										disabled={disabled}
+										aria-label={`Remove additional party ${index + 1}`}
+									>
+										Remove
+									</Button>
+								) : null}
+							</div>
+							{normalized.mode === "pre_signed" ? (
+								<div className="grid gap-4 sm:grid-cols-2">
+									<div className="space-y-1.5">
+										<Label htmlFor={`upload-party-date-${index}`}>Date document was signed</Label>
+										<Input
+											id={`upload-party-date-${index}`}
+											type="date"
+											value={party.signedAt ?? ""}
+											onChange={event => updateParty(index, { signedAt: event.target.value })}
+											disabled={disabled}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor={`upload-party-location-${index}`}>Location when signed</Label>
+										<Input
+											id={`upload-party-location-${index}`}
+											value={party.signedLocation ?? ""}
+											onChange={event => updateParty(index, { signedLocation: event.target.value })}
+											disabled={disabled}
+										/>
+									</div>
+								</div>
+							) : null}
+						</div>
+					))}
+					{normalized.partyStructure === "multiple" && normalized.parties.length < 20 ? (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() =>
+								update({
+									...normalized,
+									parties: [...normalized.parties, createEmptyParty(normalized.parties.length)],
+								})
+							}
+							disabled={disabled}
+						>
+							Add party
+						</Button>
+					) : null}
+				</div>
+
+				{normalized.mode === "live" ? (
+					<p className="bg-muted/40 text-muted-foreground rounded-md border p-3 text-sm">
+						The actual signing date and location will be captured during the notarization session.
+					</p>
+				) : null}
+				{!validation.valid ? (
+					<p className="text-destructive text-sm" role="alert">
+						{validation.errors[0]}
+					</p>
+				) : null}
+			</CardContent>
+		</Card>
+	)
+}

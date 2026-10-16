@@ -107,10 +107,11 @@ const mockDb = db as unknown as {
 
 function mockSelectLimitOnce(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ limit })
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit, orderBy })
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })
-	return { from, where, limit }
+	return { from, where, limit, orderBy }
 }
 
 function mockInsertReturningOnce(rows: unknown[]) {
@@ -347,6 +348,8 @@ describe("SessionsService inviteSessionGuest", () => {
 		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-1", endedAt: null }])
 		// hasGuestInviteForEmail → no existing invite
 		mockSelectLimitOnce([])
+		// resolveGuestSlotScheduledAt → no prior invite for this guest
+		mockSelectLimitOnce([])
 		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
 			.fn()
 			.mockResolvedValue(2)
@@ -409,6 +412,8 @@ describe("SessionsService inviteSessionGuest", () => {
 			.fn()
 			.mockResolvedValue(undefined)
 		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-hybrid", endedAt: null }])
+		mockSelectLimitOnce([])
+		// resolveGuestSlotScheduledAt → no prior invite for this guest
 		mockSelectLimitOnce([])
 		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
 			.fn()

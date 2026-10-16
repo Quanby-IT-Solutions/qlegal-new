@@ -613,6 +613,10 @@ export const BookingQuoteLineItemSchema = z
 		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
 		/** Free-text instrument name when ENP classifies without a catalog entry. */
 		documentType: z.string().min(1).max(255).optional(),
+		/** ENP/secretary must explicitly confirm the selected document type before quoting. */
+		documentTypeConfirmed: z.boolean().optional(),
+		/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
+		signingStatusConfirmed: z.boolean().optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
 	})

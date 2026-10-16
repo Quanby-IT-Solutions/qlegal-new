@@ -23,6 +23,9 @@ export function IenAttestationPrompt({
 	notarizationType = "acknowledgment",
 	attestationText,
 	recordedAcknowledgmentText,
+	editable = false,
+	editableText,
+	onEditableTextChange,
 	documentTitle,
 	acknowledged,
 	onAcknowledgedChange,
@@ -41,6 +44,10 @@ export function IenAttestationPrompt({
 	attestationText?: string
 	/** Snapshot captured when the signer already confirmed. Always wins over live template text. */
 	recordedAcknowledgmentText?: string
+	/** Allows the ENP to correct the resolved statement before recording it. */
+	editable?: boolean
+	editableText?: string
+	onEditableTextChange?: (value: string) => void
 	documentTitle?: string
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
@@ -132,9 +139,19 @@ export function IenAttestationPrompt({
 							: "bg-background max-h-56 min-h-36 flex-1"
 				)}
 			>
-				<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
-					{bodyText}
-				</p>
+				{editable ? (
+					<textarea
+						aria-label="Notarial acknowledgment text"
+						value={editableText ?? bodyText}
+						onChange={event => onEditableTextChange?.(event.target.value)}
+						disabled={disabled || acknowledged}
+						className="text-muted-foreground min-h-36 w-full resize-y border-0 bg-transparent p-0 text-xs leading-relaxed outline-none focus-visible:ring-0 disabled:cursor-default disabled:opacity-100"
+					/>
+				) : (
+					<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+						{bodyText}
+					</p>
+				)}
 			</div>
 
 			<div

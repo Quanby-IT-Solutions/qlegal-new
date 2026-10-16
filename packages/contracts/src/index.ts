@@ -390,6 +390,7 @@ export {
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
+	expectedSessionSignerCountForDocumentSigning,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,
@@ -834,6 +835,8 @@ export {
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationEntry,
 	IenAttestationRole,
 	IenPartyAttestationStatus,
@@ -850,6 +853,8 @@ export {
 	NotarialAttestationActTypeEnum,
 	NotarialAttestationSessionModeEnum,
 	SigningModeEnum,
+	AttestationPrincipalCapacityEnum,
+	AttestationSignerCountEnum,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
@@ -891,11 +896,17 @@ export type {
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DocumentSigningDetailsSchema,
+	DocumentSigningPartyDetailSchema,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
