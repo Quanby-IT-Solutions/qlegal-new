@@ -9,8 +9,10 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	expectedSessionSignerCountForDocumentSigning,
 	isConsultationDurationMinutes,
 	type ConsultationDurationMinutes,
+	type DocumentSigningDetails,
 	type DocumentUploadLimitMb,
 	type NotaryDirectoryEntry,
 	type UserProfile,
@@ -19,6 +21,7 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -35,18 +38,26 @@ import type {
 } from "../lib/constants"
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
+import { createEmptyParty, validateSigningDetails } from "../lib/document-signing-details"
 import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import {
+	createInitialNotarizationRequestDetails,
+	validateNotarizationRequestDetails,
+	type NotarizationRequestDetails,
+} from "../lib/notarization-request-details"
+import {
 	ConsultationDurationPicker,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
 } from "./consultation-duration-picker"
 import { ConsultationSchedulePicker } from "./consultation-schedule-picker"
+import { DocumentSigningDetailsStep } from "./document-signing-details-step"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
+import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 import { UploadModeSection } from "./upload-mode-section"
 
@@ -185,6 +196,19 @@ export function PrincipalUploadDocumentForm({
 	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
 		DOCUMENT_UPLOAD_LIMIT_BASE_MB
 	)
+	const [wizardStep, setWizardStep] = React.useState<"request" | "signing" | "notarization">(
+		"request"
+	)
+	const [documentSigningDetails, setDocumentSigningDetails] =
+		React.useState<DocumentSigningDetails>(() => ({
+			mode: "live",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [createEmptyParty(0)],
+		}))
+	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
+		createInitialNotarizationRequestDetails
+	)
 
 	React.useEffect(() => {
 		if (!lockConsultationRen) return
@@ -202,7 +226,43 @@ export function PrincipalUploadDocumentForm({
 		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
 	}, [sessionMode])
 
+	React.useEffect(() => {
+		const principalName = profile?.name.trim()
+		if (!principalName) return
+		setDocumentSigningDetails(current => {
+			let changed = false
+			const parties = current.parties.map((party, index) =>
+				index === 0 && party.name !== principalName
+					? ((changed = true), { ...party, name: principalName })
+					: party
+			)
+			const principalCapacity = sessionMode === "remote" ? "individual" : current.principalCapacity
+			if (principalCapacity !== current.principalCapacity) changed = true
+			if (!changed) return current
+			return { ...current, parties, principalCapacity }
+		})
+	}, [profile?.name, sessionMode])
+
 	const createMutation = useCreateDocumentReviewRequestMutation()
+
+	function advanceFromRequestStep() {
+		if (!isValid) return
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded before continuing.")
+			return
+		}
+		setWizardStep("signing")
+	}
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
@@ -222,6 +282,14 @@ export function PrincipalUploadDocumentForm({
 		requiresOfflineSchedule,
 		scheduledSlotIso,
 	})
+	const wizardSteps = isConsultation
+		? [{ key: "request", label: "Request details" }]
+		: [
+				{ key: "request", label: "Upload document" },
+				{ key: "signing", label: "Signing details" },
+				{ key: "notarization", label: "Notarization details" },
+			]
+	const activeWizardIndex = wizardSteps.findIndex(step => step.key === wizardStep)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -237,24 +305,16 @@ export function PrincipalUploadDocumentForm({
 			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
+		if (!isConsultation && wizardStep !== "notarization") return
+		if (
+			!isConsultation &&
+			(!validateSigningDetails(documentSigningDetails).valid ||
+				!validateNotarizationRequestDetails(notarizationRequest).valid)
+		)
+			return
 
 		if (isConsultation && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your consultation.")
-			return
-		}
-
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode,
-				recordingRequested: clientRecordingRequested,
-				appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
 			return
 		}
 
@@ -263,7 +323,18 @@ export function PrincipalUploadDocumentForm({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
-				signingMode: "live",
+				signingMode: isConsultation ? "live" : documentSigningDetails.mode,
+				documentSigningDetails: isConsultation ? undefined : documentSigningDetails,
+				expectedSessionSignerCount: isConsultation
+					? undefined
+					: expectedSessionSignerCountForDocumentSigning(documentSigningDetails),
+				purposeOfNotarization: isConsultation
+					? undefined
+					: notarizationRequest.purposeOfNotarization.trim(),
+				documentType: isConsultation ? undefined : notarizationRequest.documentType.trim(),
+				scheduledNotarizationAt: isConsultation
+					? undefined
+					: new Date(notarizationRequest.scheduledNotarizationAt).toISOString(),
 				appointmentPurpose,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				clientRecordingRequested:
@@ -320,148 +391,217 @@ export function PrincipalUploadDocumentForm({
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
-				{lockedEnp ? (
-					<section className="space-y-3">
-						<SectionHeading
-							icon={UserMultiple02Icon}
-							title="Your notary"
-							description="This upload goes directly to the notary whose invite you scanned."
+				<nav aria-label="Upload request progress">
+					<ol className="flex items-center">
+						{wizardSteps.map((step, index) => (
+							<React.Fragment key={step.key}>
+								<li
+									aria-current={index === activeWizardIndex ? "step" : undefined}
+									className={cn(
+										"flex min-w-0 items-center gap-2 text-xs font-medium",
+										index === activeWizardIndex
+											? "text-foreground"
+											: index < activeWizardIndex
+												? "text-primary"
+												: "text-muted-foreground"
+									)}
+								>
+									<span
+										className={cn(
+											"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+											index === activeWizardIndex
+												? "border-primary bg-primary text-primary-foreground"
+												: index < activeWizardIndex
+													? "border-primary bg-primary/10"
+													: "border-border bg-muted/40"
+										)}
+									>
+										{index + 1}
+									</span>
+									<span className="truncate">{step.label}</span>
+								</li>
+								{index < wizardSteps.length - 1 ? (
+									<span
+										aria-hidden="true"
+										className={cn(
+											"mx-2 h-px min-w-5 flex-1",
+											index < activeWizardIndex ? "bg-primary/50" : "bg-border"
+										)}
+									/>
+								) : null}
+							</React.Fragment>
+						))}
+					</ol>
+				</nav>
+				{wizardStep === "request" ? (
+					<>
+						{lockedEnp ? (
+							<section className="space-y-3">
+								<SectionHeading
+									icon={UserMultiple02Icon}
+									title="Your notary"
+									description="This upload goes directly to the notary whose invite you scanned."
+								/>
+								<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+									<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
+									<p className="text-muted-foreground mt-0.5 text-xs">
+										No approval needed — they receive your upload automatically.
+									</p>
+								</div>
+							</section>
+						) : isFirmClient ? (
+							<section className="space-y-3">
+								<SectionHeading
+									icon={UserMultiple02Icon}
+									title="Your firm’s notaries"
+									description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
+								/>
+								<NotaryPickerStep
+									selectedId={notary?.id ?? null}
+									onSelect={setNotary}
+									pollPresence
+								/>
+								{requiresOfflineSchedule && notary && !isConsultation ? (
+									<FirmEnpScheduleSlots
+										enpId={notary.id}
+										selectedSlotIso={scheduledSlotIso}
+										onSelectSlot={setScheduledSlotIso}
+									/>
+								) : null}
+							</section>
+						) : null}
+						<UploadModeSection
+							appointmentPurpose={appointmentPurpose}
+							sessionMode={sessionMode}
+							lockedToConsultationRen={lockConsultationRen}
+							onAppointmentPurposeChange={purpose => {
+								if (lockConsultationRen) return
+								if (
+									appointmentPurpose === "consultation" &&
+									purpose !== "consultation" &&
+									!requiresOfflineSchedule &&
+									!initialScheduledAtIso?.trim()
+								) {
+									setScheduledSlotIso(null)
+								}
+								setAppointmentPurpose(purpose)
+								setSessionMode(purpose === "consultation" ? "remote" : null)
+								setWizardStep("request")
+								setClientRecordingRequested(false)
+								setHighlightRecording(false)
+								recordingNudgeShownRef.current = false
+							}}
+							onSessionModeChange={mode => {
+								if (lockConsultationRen) return
+								if (appointmentPurpose === "consultation" && mode !== "remote") return
+								setSessionMode(mode)
+								if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+								setHighlightRecording(false)
+								recordingNudgeShownRef.current = false
+							}}
+							clientAppearanceMode={clientAppearanceMode}
+							onClientAppearanceModeChange={setClientAppearanceMode}
+							clientRecordingRequested={clientRecordingRequested}
+							onClientRecordingRequestedChange={checked => {
+								setClientRecordingRequested(checked)
+								if (checked) setHighlightRecording(false)
+							}}
+							recordingHighlighted={highlightRecording}
+							recordingCheckboxRef={recordingCheckboxRef}
 						/>
-						<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
-							<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
-							<p className="text-muted-foreground mt-0.5 text-xs">
-								No approval needed — they receive your upload automatically.
-							</p>
-						</div>
-					</section>
-				) : isFirmClient ? (
-					<section className="space-y-3">
-						<SectionHeading
-							icon={UserMultiple02Icon}
-							title="Your firm’s notaries"
-							description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
-						/>
-						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} pollPresence />
-						{requiresOfflineSchedule && notary && !isConsultation ? (
-							<FirmEnpScheduleSlots
-								enpId={notary.id}
-								selectedSlotIso={scheduledSlotIso}
-								onSelectSlot={setScheduledSlotIso}
+
+						{isConsultation ? (
+							<ConsultationDurationPicker
+								value={consultationDurationMinutes}
+								onChange={setConsultationDurationMinutes}
 							/>
 						) : null}
-					</section>
-				) : null}
-				<UploadModeSection
-					appointmentPurpose={appointmentPurpose}
-					sessionMode={sessionMode}
-					lockedToConsultationRen={lockConsultationRen}
-					onAppointmentPurposeChange={purpose => {
-						if (lockConsultationRen) return
-						if (
-							appointmentPurpose === "consultation" &&
-							purpose !== "consultation" &&
-							!requiresOfflineSchedule &&
-							!initialScheduledAtIso?.trim()
-						) {
-							setScheduledSlotIso(null)
-						}
-						setAppointmentPurpose(purpose)
-						setSessionMode(purpose === "consultation" ? "remote" : null)
-						setClientRecordingRequested(false)
-						setHighlightRecording(false)
-						recordingNudgeShownRef.current = false
-					}}
-					onSessionModeChange={mode => {
-						if (lockConsultationRen) return
-						if (appointmentPurpose === "consultation" && mode !== "remote") return
-						setSessionMode(mode)
-						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
-						setHighlightRecording(false)
-						recordingNudgeShownRef.current = false
-					}}
-					clientAppearanceMode={clientAppearanceMode}
-					onClientAppearanceModeChange={setClientAppearanceMode}
-					clientRecordingRequested={clientRecordingRequested}
-					onClientRecordingRequestedChange={checked => {
-						setClientRecordingRequested(checked)
-						if (checked) setHighlightRecording(false)
-					}}
-					recordingHighlighted={highlightRecording}
-					recordingCheckboxRef={recordingCheckboxRef}
-				/>
 
-				{isConsultation ? (
-					<ConsultationDurationPicker
-						value={consultationDurationMinutes}
-						onChange={setConsultationDurationMinutes}
+						{isConsultation && (!requiresNotaryPick || notary) ? (
+							<ConsultationSchedulePicker
+								value={scheduledSlotIso}
+								onChange={setScheduledSlotIso}
+								durationMinutes={consultationDurationMinutes}
+								enpId={targetEnpId}
+							/>
+						) : null}
+
+						<section className="space-y-3">
+							<SectionHeading
+								icon={NoteIcon}
+								title="Description"
+								description={
+									isConsultation
+										? "Anything the lawyer should know when they contact you."
+										: "Anything the notary or lawyer should know when they review your upload."
+								}
+							/>
+							<div id={tourAnchors.notesOptional} className="space-y-1.5">
+								<Label htmlFor="upload-note">Description (optional)</Label>
+								<Textarea
+									id="upload-note"
+									placeholder={
+										isConsultation
+											? "What would you like to discuss with the lawyer…"
+											: "Anything the notary should know when they contact you…"
+									}
+									value={note}
+									onChange={e => setNote(e.target.value)}
+									rows={3}
+									className="min-h-20 resize-y"
+								/>
+							</div>
+						</section>
+
+						<section id={tourAnchors.documentUpload} className="space-y-3">
+							<SectionHeading
+								icon={File01Icon}
+								title={
+									isConsultation
+										? "Attach documents (optional for Consultation)"
+										: "Attach documents"
+								}
+								description={
+									isConsultation
+										? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
+										: undefined
+								}
+							/>
+							{requiresNotaryPick && !notary ? (
+								<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+									Select one of your firm’s notaries above before attaching files.
+								</p>
+							) : (
+								<DocumentsUploadStep
+									notaryId={targetEnpId}
+									uploaded={uploadedDocs}
+									onChange={setUploadedDocs}
+									onUploadingChange={setDocsUploading}
+									skipTotalUploadLimit={isConsultation}
+									uploadLimitMb={uploadLimitMb}
+									allowUploadLimitChoice={!isConsultation}
+									onUploadLimitChange={setUploadLimitMb}
+								/>
+							)}
+						</section>
+					</>
+				) : wizardStep === "signing" ? (
+					<DocumentSigningDetailsStep
+						value={documentSigningDetails}
+						onChange={setDocumentSigningDetails}
+						principalName={profile?.name}
+						sessionMode={sessionMode ?? undefined}
+						disabled={createMutation.isPending}
 					/>
-				) : null}
-
-				{isConsultation && (!requiresNotaryPick || notary) ? (
-					<ConsultationSchedulePicker
-						value={scheduledSlotIso}
-						onChange={setScheduledSlotIso}
-						durationMinutes={consultationDurationMinutes}
+				) : (
+					<NotarizationRequestDetailsStep
+						value={notarizationRequest}
+						notarizationType="acknowledgment"
 						enpId={targetEnpId}
+						onChange={setNotarizationRequest}
+						disabled={createMutation.isPending}
 					/>
-				) : null}
-
-				<section className="space-y-3">
-					<SectionHeading
-						icon={NoteIcon}
-						title="Description"
-						description={
-							isConsultation
-								? "Anything the lawyer should know when they contact you."
-								: "Anything the notary or lawyer should know when they review your upload."
-						}
-					/>
-					<div id={tourAnchors.notesOptional} className="space-y-1.5">
-						<Label htmlFor="upload-note">Description (optional)</Label>
-						<Textarea
-							id="upload-note"
-							placeholder={
-								isConsultation
-									? "What would you like to discuss with the lawyer…"
-									: "Anything the notary should know when they contact you…"
-							}
-							value={note}
-							onChange={e => setNote(e.target.value)}
-							rows={3}
-							className="min-h-20 resize-y"
-						/>
-					</div>
-				</section>
-
-				<section id={tourAnchors.documentUpload} className="space-y-3">
-					<SectionHeading
-						icon={File01Icon}
-						title={
-							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
-						}
-						description={
-							isConsultation
-								? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
-								: undefined
-						}
-					/>
-					{requiresNotaryPick && !notary ? (
-						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-							Select one of your firm’s notaries above before attaching files.
-						</p>
-					) : (
-						<DocumentsUploadStep
-							notaryId={targetEnpId}
-							uploaded={uploadedDocs}
-							onChange={setUploadedDocs}
-							onUploadingChange={setDocsUploading}
-							skipTotalUploadLimit={isConsultation}
-							uploadLimitMb={uploadLimitMb}
-							allowUploadLimitChoice={!isConsultation}
-							onUploadLimitChange={setUploadLimitMb}
-						/>
-					)}
-				</section>
+				)}
 			</div>
 			<div
 				id={tourAnchors.submitUpload}
@@ -472,12 +612,57 @@ export function PrincipalUploadDocumentForm({
 						Cancel
 					</Button>
 				) : null}
+				{wizardStep !== "request" ? (
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => setWizardStep(wizardStep === "notarization" ? "signing" : "request")}
+						disabled={createMutation.isPending}
+					>
+						Back
+					</Button>
+				) : null}
 				<Button
-					type="submit"
-					disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+					type={
+						wizardStep === "request" && isConsultation
+							? "submit"
+							: wizardStep === "notarization"
+								? "submit"
+								: "button"
+					}
+					onClick={
+						wizardStep === "request" && !isConsultation
+							? () => {
+									advanceFromRequestStep()
+								}
+							: wizardStep === "signing"
+								? () => {
+										if (validateSigningDetails(documentSigningDetails).valid)
+											setWizardStep("notarization")
+									}
+								: undefined
+					}
+					disabled={
+						!kycVerified ||
+						(isConsultation && wizardStep === "request" ? !isValid : false) ||
+						(wizardStep === "request" && !isConsultation ? !isValid : false) ||
+						(wizardStep === "signing" && !validateSigningDetails(documentSigningDetails).valid) ||
+						(wizardStep === "notarization" &&
+							!validateNotarizationRequestDetails(notarizationRequest).valid) ||
+						createMutation.isPending ||
+						docsUploading
+					}
 					className="min-w-28"
 				>
-					{createMutation.isPending ? "Submitting…" : docsUploading ? "Uploading…" : "Submit"}
+					{createMutation.isPending
+						? "Submitting…"
+						: docsUploading
+							? "Uploading…"
+							: wizardStep === "request" && !isConsultation
+								? "Continue to signing details"
+								: wizardStep === "signing"
+									? "Continue to notarization details"
+									: "Submit request"}
 				</Button>
 			</div>
 		</form>

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
@@ -10,6 +11,7 @@ import {
   defaultSessionSignerRoles,
   DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
   DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+  expectedSessionSignerCountForDocumentSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
   normalizeEdstCount,
@@ -128,6 +130,7 @@ import {
   emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
+import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -139,6 +142,7 @@ import {
   resolveConsultationQuoteSchedule,
   resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
   areSignerSchedulesShared,
   resolveLineSessionSignerSlots,
@@ -560,11 +564,36 @@ export class DocumentReviewRequestsService {
     return updated ?? row
   }
 
+  async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
+    const review = await this.getOne(ctx, id)
+    const matches = review.files.filter(file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId)
+    if (matches.length !== 1) throw new ORPCError("NOT_FOUND", { message: "Finalized result not found for this review" })
+    const result = matches[0]!.notarizedResult!
+    const bytes = await this.files.readStoredFileBuffer(fileId)
+    if (!bytes || bytes.length !== result.sizeBytes || createHash("sha256").update(bytes).digest("hex") !== result.checksumSha256) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Finalized result integrity check failed" })
+    return bytes
+  }
+
+  async getByDmsBatch(ctx: QlegalSessionContext | null, batchId: string) {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED")
+    const [row] = await db.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, batchId))).limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: "DMS batch not found" })
+    return this.getOne(ctx, row.id)
+  }
+
   async create(
     ctx: QlegalSessionContext | null,
     input: CreateDocumentReviewRequest
   ): Promise<DocumentReviewRequest> {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    const submissionHash = input.dmsBatchId ? dmsSubmissionHash(input) : null
+    if (input.dmsBatchId) {
+      const [existing] = await db.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, input.dmsBatchId))).limit(1)
+      if (existing) {
+        if (existing.dmsSubmissionHash !== submissionHash) throw new ORPCError("CONFLICT", { message: "DMS batch ID was already used for different input" })
+        return this.getOne(ctx, existing.id)
+      }
+    }
     await assertNotarizeModuleEnabled()
 
     // Bootstrap a client profile if missing (mirrors appointments.create logic)
@@ -724,10 +753,13 @@ export class DocumentReviewRequestsService {
     }
 
     const now = new Date()
-    const [inserted] = await db
+    const creation = await db.transaction(async tx => {
+    const [inserted] = await tx
       .insert(documentReviewRequests)
       .values({
         clientUserId: ctx.userId,
+        dmsBatchId: input.dmsBatchId ?? null,
+        dmsSubmissionHash: submissionHash,
         enpUserId: targetEnpId,
         workspaceSubOrgId: ctx.activeSubOrgId ?? null,
         title: input.title.trim(),
@@ -752,7 +784,11 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+        expectedSessionSignerCount:
+          input.expectedSessionSignerCount ??
+          (input.documentSigningDetails
+            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
+            : 2),
         uploadLimitMb,
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -761,26 +797,42 @@ export class DocumentReviewRequestsService {
         createdAt: now,
         updatedAt: now,
       })
+      .onConflictDoNothing()
       .returning()
 
     if (!inserted) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+      if (!input.dmsBatchId) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+      const [existing] = await tx.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, input.dmsBatchId))).limit(1)
+      if (!existing || existing.dmsSubmissionHash !== submissionHash) throw new ORPCError("CONFLICT", { message: "DMS batch ID was already used for different input" })
+      return { row: existing, created: false }
     }
 
+    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
+    const initialSignerCount =
+      input.expectedSessionSignerCount ??
+      (input.documentSigningDetails
+        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
+        : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
+      dmsReference: doc.dmsReference ?? null,
+      dmsMetadata: doc.dmsMetadata ?? null,
       displayName: doc.displayName?.trim() || null,
-      documentType: doc.documentType?.trim() || null,
+      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      signingMode: initialSigningMode,
+      clientSigningMode: initialSigningMode,
+      expectedSessionSignerCount: initialSignerCount,
       sortOrder: index,
       createdAt: now,
     }))
     if (fileRows.length > 0) {
-      await db.insert(documentReviewRequestFiles).values(fileRows)
+      await tx.insert(documentReviewRequestFiles).values(fileRows)
     }
 
     if (selectedDocTypes.length) {
-      await db.insert(documentReviewRequestDocumentTypes).values(
+      await tx.insert(documentReviewRequestDocumentTypes).values(
         selectedDocTypes.map(t => ({
           reviewRequestId: inserted.id,
           enpDocumentTypeId: t.id,
@@ -789,6 +841,11 @@ export class DocumentReviewRequestsService {
         }))
       )
     }
+
+    return { row: inserted, created: true }
+    })
+    const inserted = creation.row
+    if (!creation.created) return this.getOne(ctx, inserted.id)
 
     if (targetEnpId) {
       this.events.emitToUser(targetEnpId, "document-review:pending", {
@@ -957,7 +1014,11 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+        expectedSessionSignerCount:
+          input.expectedSessionSignerCount ??
+          (input.documentSigningDetails
+            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
+            : 2),
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
         signerAdmissionMode,
@@ -970,11 +1031,21 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
     }
 
+    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
+    const initialSignerCount =
+      input.expectedSessionSignerCount ??
+      (input.documentSigningDetails
+        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
+        : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
       displayName: doc.displayName?.trim() || null,
-      documentType: doc.documentType?.trim() || null,
+      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      signingMode: initialSigningMode,
+      clientSigningMode: initialSigningMode,
+      expectedSessionSignerCount: initialSignerCount,
       sortOrder: index,
       createdAt: now,
     }))
@@ -1383,6 +1454,13 @@ export class DocumentReviewRequestsService {
     }
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
+	try {
+		validateReviewerQuoteConfirmations(input)
+	} catch (error) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
+		})
+	}
     const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
     if (!isConsultation) {
       const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
@@ -1422,7 +1500,11 @@ export class DocumentReviewRequestsService {
       }
     }
 
-    const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+    const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+    const quoteProposedSlots =
+      input.clientTimeDecision === "propose_another_time" && input.reviewerProposedSlot
+        ? [new Date(input.reviewerProposedSlot).toISOString()]
+        : parsedQuoteProposedSlots
     const totalFromLines = input.lineItems.reduce((sum, item) => {
       const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
       return sum + feePhp
@@ -1700,14 +1782,24 @@ export class DocumentReviewRequestsService {
 
     // Allow quote_sent so ENPs can update a quote, and recover if a prior send
     // updated status before a later step failed (e.g. zero-fee payment shell).
-    const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
-      enpOnly: true,
-      allowedStatuses: ["pending", "quote_sent"],
-    })
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			allowedStatuses: ["pending", "quote_sent"],
+		})
 
-    const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+		const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+		const quoteProposedSlots =
+			input.clientTimeDecision === "propose_another_time" && input.reviewerProposedSlot
+				? [new Date(input.reviewerProposedSlot).toISOString()]
+				: parsedQuoteProposedSlots
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		try {
+			validateReviewerQuoteConfirmations(input)
+		} catch (error) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
+			})
+		}
     const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
     // The dialog disables the button without it; this is the rule, not the decoration.
     if (isConsultation && input.professionalAcknowledgmentAccepted !== true) {
@@ -1939,6 +2031,8 @@ export class DocumentReviewRequestsService {
           sessionSignerRoles: lineSignerRoles,
           sessionSignerSlots: lineSignerSlots,
           ...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+          documentTypeConfirmedAt: now,
+          signingStatusConfirmedAt: now,
           edstCount,
         })
         .where(
@@ -2002,6 +2096,10 @@ export class DocumentReviewRequestsService {
         quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
         quoteNotes: input.notes?.trim() || null,
         quoteProposedSlots,
+        quoteClientTimeDecision: input.clientTimeDecision,
+        quoteReviewerProposedSlot: input.reviewerProposedSlot
+          ? new Date(input.reviewerProposedSlot)
+          : null,
         quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
           ? sharedOrEarliestSignerSchedule(quoteSignerSlots)
           : null,
@@ -3383,11 +3481,15 @@ export class DocumentReviewRequestsService {
         fileObjectId: documentReviewRequestFiles.fileObjectId,
         displayName: documentReviewRequestFiles.displayName,
         documentType: documentReviewRequestFiles.documentType,
+        clientDocumentType: documentReviewRequestFiles.clientDocumentType,
         sortOrder: documentReviewRequestFiles.sortOrder,
         notarizationType: documentReviewRequestFiles.notarizationType,
         feePhp: documentReviewRequestFiles.feePhp,
         edstCount: documentReviewRequestFiles.edstCount,
         signingMode: documentReviewRequestFiles.signingMode,
+        clientSigningMode: documentReviewRequestFiles.clientSigningMode,
+        documentTypeConfirmedAt: documentReviewRequestFiles.documentTypeConfirmedAt,
+        signingStatusConfirmedAt: documentReviewRequestFiles.signingStatusConfirmedAt,
         expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
         sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
         sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
@@ -5134,14 +5236,20 @@ export class DocumentReviewRequestsService {
       ? await db
         .select({
           reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+          dmsReference: documentReviewRequestFiles.dmsReference,
+          dmsMetadata: documentReviewRequestFiles.dmsMetadata,
           fileObjectId: documentReviewRequestFiles.fileObjectId,
           displayName: documentReviewRequestFiles.displayName,
           documentType: documentReviewRequestFiles.documentType,
+          clientDocumentType: documentReviewRequestFiles.clientDocumentType,
           sortOrder: documentReviewRequestFiles.sortOrder,
           notarizationType: documentReviewRequestFiles.notarizationType,
           feePhp: documentReviewRequestFiles.feePhp,
           edstCount: documentReviewRequestFiles.edstCount,
           signingMode: documentReviewRequestFiles.signingMode,
+          clientSigningMode: documentReviewRequestFiles.clientSigningMode,
+          documentTypeConfirmedAt: documentReviewRequestFiles.documentTypeConfirmedAt,
+          signingStatusConfirmedAt: documentReviewRequestFiles.signingStatusConfirmedAt,
           expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
           sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
           sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
@@ -5160,6 +5268,18 @@ export class DocumentReviewRequestsService {
         )
       : []
 
+    const projectIdsForResults = [...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id)))]
+    const resultRows = projectIdsForResults.length ? await db.select({
+      projectId: quicksignProjects.id, status: quicksignProjects.status,
+      signingMode: quicksignProjects.signingMode, appointmentId: quicksignProjects.appointmentId,
+      completedAt: quicksignProjects.completedAt, resultFileId: fileObjects.id,
+      checksum: fileObjects.sha256, size: fileObjects.sizeBytes,
+      archivedAt: fileObjects.createdAt, enbStatus: appointments.enbSigningStatus, appointmentStatus: appointments.status,
+    }).from(quicksignProjects)
+      .innerJoin(fileObjects, and(eq(fileObjects.id, quicksignProjects.notarizedFileObjectId), isNull(fileObjects.deletedAt)))
+      .innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+      .where(inArray(quicksignProjects.id, projectIdsForResults)) : []
+    const resultsByProject = new Map(resultRows.map(row => [row.projectId, row]))
     const filesByRequest = new Map<string, DocumentReviewRequest["files"]>()
     const rawFilesByRequest = new Map<
       string,
@@ -5171,10 +5291,16 @@ export class DocumentReviewRequestsService {
         typeof f.sizeBytes === "number" && Number.isFinite(f.sizeBytes) && f.sizeBytes >= 0
           ? Math.floor(f.sizeBytes)
           : 0
+      const result = f.quicksignProjectId ? resultsByProject.get(f.quicksignProjectId) : null
+      const ready = result?.status === "completed" && result.appointmentId && result.size > 0 && /^[a-f0-9]{64}$/.test(result.checksum) && (result.signingMode !== "pre_signed" || result.enbStatus === "completed" || result.appointmentStatus === "ended")
       arr.push({
+        notarizedResult: { status: ready ? "completed" : "pending", fileId: ready ? result!.resultFileId : null, appointmentId: ready ? result!.appointmentId : null, checksumSha256: ready ? result!.checksum : null, sizeBytes: ready ? result!.size : null, completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null },
         fileObjectId: f.fileObjectId,
+        dmsReference: f.dmsReference ?? null,
+        dmsMetadata: f.dmsMetadata ?? null,
         displayName: f.displayName ?? null,
         documentType: f.documentType?.trim() || null,
+        clientDocumentType: f.clientDocumentType?.trim() || null,
         mimeType: f.mime ?? "application/octet-stream",
         sizeBytes: sizeBytesNum,
         sortOrder: f.sortOrder ?? 0,
@@ -5182,6 +5308,9 @@ export class DocumentReviewRequestsService {
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
         edstCount: normalizeEdstCount(f.edstCount),
         signingMode: f.signingMode ?? "live",
+        clientSigningMode: f.clientSigningMode ?? null,
+        documentTypeConfirmedAt: dateToIsoOrNull(f.documentTypeConfirmedAt),
+        signingStatusConfirmedAt: dateToIsoOrNull(f.signingStatusConfirmedAt),
         expectedSessionSignerCount: f.expectedSessionSignerCount ?? 2,
         sessionSignerRoles:
           f.sessionSignerRoles ?? defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
@@ -5318,6 +5447,8 @@ export class DocumentReviewRequestsService {
         enpRecordingRequested: row.enpRecordingRequested ?? false,
         status: row.status,
         proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
+        clientTimeDecision: row.quoteClientTimeDecision ?? "no_client_time",
+        reviewerProposedSlot: dateToIsoOrNull(row.quoteReviewerProposedSlot),
         legalSpecializations: Array.isArray(row.legalSpecializations)
           ? row.legalSpecializations
           : [],
