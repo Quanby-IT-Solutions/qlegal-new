@@ -384,6 +384,7 @@ export {
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
+	expectedSessionSignerCountForDocumentSigning,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,

@@ -339,9 +339,8 @@ export const CreateDocumentReviewRequestSchema = z
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
-		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
-			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-		).optional(),
+		/** Optional legacy override; when omitted the server derives it from documentSigningDetails. */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 		/** Aggregate upload cap; 50MB adds the upload-limit fee to the ENP's quote. */
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		/**

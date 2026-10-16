@@ -10,6 +10,20 @@ export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
 
+/**
+ * Derive session seats from the client's signing-party list.
+ * The first party is the principal for live signing; added parties are
+ * witnesses. For pre-signed documents, the principal has already signed.
+ */
+export function expectedSessionSignerCountForDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): number {
+	const partyCount = Math.max(1, details.parties.length)
+	const count = details.mode === "pre_signed" ? partyCount : partyCount + 1
+	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, count)
+}
+
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
 	.number()
@@ -110,8 +124,8 @@ export function resolveSplitBookingClientChildId(
 		)
 	const key = normalizeSignerScheduleMinuteKey(firstPrincipal.scheduledAt)
 	return (
-		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)
-			?.id ?? null
+		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)?.id ??
+		null
 	)
 }
 
