@@ -540,7 +540,15 @@ class DocumentListRoute extends ConsumerWidget {
   /// the system Downloads folder needs `MediaStore`, which is a separate piece of work.
   static Future<File> _writeDocumentFile(String name, List<int> bytes) async {
     final Directory root = await getApplicationDocumentsDirectory();
-    final Directory folder = Directory('${root.path}/Documents');
+    // Not a `Documents` subfolder: `getApplicationDocumentsDirectory()` already *is*
+    // `<container>/Documents` on iOS, so that nested one inside the other and read as
+    // "NotarioPH → Documents → Documents" in Files. Named for what is in it instead.
+    //
+    // l10n-exempt-start: a folder name on disk, not display copy. The user does read it
+    // in Files, but translating it would orphan every file already saved under the old
+    // name the moment they changed language.
+    final Directory folder = Directory('${root.path}/Notarized documents');
+    // l10n-exempt-end
     if (!folder.existsSync()) folder.createSync(recursive: true);
     final File file = File('${folder.path}/$name.pdf');
     await file.writeAsBytes(bytes, flush: true);

@@ -481,6 +481,13 @@ class AppL10nEn extends AppL10n {
   String get shellErrorUnknownTitle => 'Something unexpected happened';
 
   @override
+  String get shellErrorNotReadyTitle => 'This isn\'t ready just yet';
+
+  @override
+  String get shellErrorNotReadyBody =>
+      'It\'s still being prepared. Try again in a few moments.';
+
+  @override
   String get shellErrorUnknownBody =>
       'We\'re not sure what went wrong. Our team can help you from here.';
 
@@ -10025,6 +10032,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get shellErrorUnknownTitle =>
       '«Šôméţĥîñğ ûñéxpéçţéð ĥáppéñéð ng ang mga sa»';
+
+  @override
+  String get shellErrorNotReadyTitle =>
+      '«Ţĥîš îšñ\'ţ řéáðÿ ĵûšţ ÿéţ ng ang mga»';
+
+  @override
+  String get shellErrorNotReadyBody =>
+      '«Îţ\'š šţîļļ béîñğ přépářéð. Ţřÿ áğáîñ îñ á féŵ môméñţš. ng ang mga sa ay at ito»';
 
   @override
   String get shellErrorUnknownBody =>

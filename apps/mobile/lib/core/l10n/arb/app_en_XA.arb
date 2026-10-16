@@ -139,6 +139,8 @@
   "shellErrorValidationTitle": "«Šômé ðéţáîļš ñééð áñôţĥéř ļôôķ ng ang mga sa»",
   "shellErrorValidationBody": "«Ŵé'vé mářķéð ţĥé ôñéš ţô çĥéçķ. ng ang mga sa»",
   "shellErrorUnknownTitle": "«Šôméţĥîñğ ûñéxpéçţéð ĥáppéñéð ng ang mga sa»",
+  "shellErrorNotReadyTitle": "«Ţĥîš îšñ'ţ řéáðÿ ĵûšţ ÿéţ ng ang mga»",
+  "shellErrorNotReadyBody": "«Îţ'š šţîļļ béîñğ přépářéð. Ţřÿ áğáîñ îñ á féŵ môméñţš. ng ang mga sa ay at ito»",
   "shellErrorUnknownBody": "«Ŵé'řé ñôţ šûřé ŵĥáţ ŵéñţ ŵřôñğ. Ôûř ţéám çáñ ĥéļp ÿôû fřôm ĥéřé. ng ang mga sa ay at ito para»",
   "shellTimeoutWarningTitle": "«Ðô ÿôû ñééð môřé ţîmé? ng ang mga»",
   "shellTimeoutWarningBody": "«Ŵé'ļļ çļôšé ţĥîš šĥôřţļÿ ţô ķéép ÿôûř ðéţáîļš šéçûřé. Évéřÿţĥîñğ ÿôû'vé éñţéřéð îš šávéð éîţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga»",

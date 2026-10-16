@@ -924,6 +924,18 @@ abstract class AppL10n {
   /// **'Something unexpected happened'**
   String get shellErrorUnknownTitle;
 
+  /// FND-6 / FR-GEN-05 — the 425 case. Nothing has failed: the notarization is finished and the sealed copy is still being published.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t ready just yet'**
+  String get shellErrorNotReadyTitle;
+
+  /// FND-6 / FR-GEN-05 — says the wait is short and the way out is to try again, not to contact anyone.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s still being prepared. Try again in a few moments.'**
+  String get shellErrorNotReadyBody;
+
   /// FND-6 — SF-26: honest about not knowing, and still not a dead end. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

@@ -6,13 +6,25 @@ import 'package:mobile/features/delivery/domain/notarized_document.dart';
 
 /// The seal exists, but DocOnChain has not published it yet (`WN-262`).
 ///
-/// **Its own type, not a [QFailure].** Every kind in [FailureKind] says something went
-/// wrong; this says nothing has gone wrong at all — the notarial act finished and the vault
-/// is still writing. Mapped onto `server` it would reach the user as "Support reference:
-/// QL20" beside a document that is about to appear, which is the one reading that is both
-/// alarming and false.
-class NotarizedPdfNotReady implements Exception {
-  const NotarizedPdfNotReady();
+/// **A [QFailure] now, and that is the point.** This used to be its own bare type, on the
+/// grounds that every kind in [FailureKind] said something had gone wrong while this says
+/// nothing has — the notarial act finished and the vault is still writing. The reasoning
+/// was right and the conclusion stopped being so once [FailureKind.notReady] existed:
+/// outside the one screen that caught the type by name, an exception the shell does not
+/// recognise becomes `unknown`, and "we're not sure what went wrong. Our team can help you
+/// from here" is exactly the alarming, false reading the old note was trying to avoid.
+///
+/// Being a `QFailure` means every screen gets the right words for free, and the screens
+/// that catch it by name — the delivery screen, which has its own fuller copy — still do.
+class NotarizedPdfNotReady extends QFailure {
+  const NotarizedPdfNotReady()
+    : super(
+        kind: FailureKind.notReady,
+        recovery: FailureRecovery.retry,
+        // `FailureMapper.supportCodes[notReady]`, which a const constructor cannot read.
+        // `delivery_seams_test` asserts the two agree.
+        supportCode: 'QL43',
+      );
 }
 
 /// Saves the sealed PDF onto the device (DEL-1, FR-DEL-03, NFR-OFF-04).

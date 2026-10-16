@@ -44,6 +44,15 @@ enum FailureKind {
   /// in a dialog.
   validation,
 
+  /// The thing exists and is not ready yet (`425 Too Early`).
+  ///
+  /// **A wait, not a refusal.** DocOnChain publishes a sealed PDF a short while after the
+  /// act finishes, and until it does the archive answers `425`. That landed in [unknown]
+  /// — "we're not sure what went wrong", over a document that was perfectly fine and a
+  /// notarisation that had succeeded. Its own kind, because the way out is to try again
+  /// shortly rather than to contact anybody.
+  notReady,
+
   /// Something the app does not recognise. Deliberately last, and deliberately rare —
   /// [QFailure] is exhaustive over the kinds above so a new one cannot silently land here.
   unknown,
@@ -186,6 +195,7 @@ class QFailure {
     FailureKind.notFound => 'not_found',
     FailureKind.conflict => 'duplicate_or_stale',
     FailureKind.validation => 'invalid_input',
+    FailureKind.notReady => 'not_ready_yet',
     FailureKind.unknown => 'unrecognised_failure',
   };
 

@@ -11,7 +11,6 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
-import 'package:mobile/features/delivery/data/delivery_seams.dart';
 
 /// Read a document, withdraw it, ask for help with it (DOC-3, FR-DOC-07, SF-24).
 ///
@@ -502,27 +501,18 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       }
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _openFailure = _sentenceFor(error));
+      setState(
+        () => _openFailure = FailureCopy.of(
+          context.l10n,
+          FailureMapper.map(error),
+        ).body,
+      );
     } finally {
       if (mounted) setState(() => _viewing = false);
     }
   }
 
   /// Saves the file to the phone. The twin of [_view], failing the same way.
-  /// What to say about a fetch that did not produce a file.
-  ///
-  /// **A seal that has not published yet is not a failure** (`WN-262`). DocOnChain
-  /// publishes a short while after the act finishes, and until it does the route answers
-  /// `425` — which arrived here as a generic "something went wrong" over a document that
-  /// was perfectly fine, because this screen asked the shell to map an exception the
-  /// shell has no opinion about. The delivery screen has said the right thing all along;
-  /// this is the same sentence, on the screen the Requests list opens.
-  String _sentenceFor(Object error) {
-    final AppL10n l10n = context.l10n;
-    if (error is NotarizedPdfNotReady) return l10n.delNotReadyBody;
-    return FailureCopy.of(l10n, FailureMapper.map(error)).body;
-  }
-
   Future<void> _download() async {
     final Future<String?> Function()? download = widget.onDownload;
     if (download == null) return;
@@ -542,7 +532,12 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
       });
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _openFailure = _sentenceFor(error));
+      setState(
+        () => _openFailure = FailureCopy.of(
+          context.l10n,
+          FailureMapper.map(error),
+        ).body,
+      );
     } finally {
       if (mounted) setState(() => _downloading = false);
     }

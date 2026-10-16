@@ -115,6 +115,10 @@ class FailureCopy {
         l10n.shellErrorConflictTitle,
         l10n.shellErrorConflictBody,
       ),
+      FailureKind.notReady => (
+        l10n.shellErrorNotReadyTitle,
+        l10n.shellErrorNotReadyBody,
+      ),
       // **Only say the fields are marked when they are.** The backend names the offending
       // field inside its message — "[body.email] Invalid email address" — rather than in
       // the details object `FailureMapper.readFieldErrors` looks for, so a validation

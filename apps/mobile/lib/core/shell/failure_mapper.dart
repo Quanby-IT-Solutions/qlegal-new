@@ -29,6 +29,7 @@ class FailureMapper {
     FailureKind.notFound: 'QL40',
     FailureKind.conflict: 'QL41',
     FailureKind.validation: 'QL42',
+    FailureKind.notReady: 'QL43',
     FailureKind.unknown: 'QL90',
   };
 
@@ -53,6 +54,9 @@ class FailureMapper {
     FailureKind.notFound: FailureRecovery.alternative,
     FailureKind.conflict: FailureRecovery.alternative,
     FailureKind.validation: FailureRecovery.alternative,
+    // Try again shortly — the only thing anyone can do, and the only thing worth
+    // offering: nothing has failed, so there is nobody to contact about it.
+    FailureKind.notReady: FailureRecovery.retry,
     FailureKind.unknown: FailureRecovery.contactSupport,
   };
 
@@ -249,6 +253,10 @@ class FailureMapper {
     if (status >= 500) {
       return of(FailureKind.server, retryAfter: retryAfter, serverCode: code);
     }
+    // **`425 Too Early` is a wait.** The archive answers it while DocOnChain is still
+    // publishing a seal, and it fell through to `unknown` below — so a freshly notarised
+    // document reported "we're not sure what went wrong" the moment someone opened it.
+    if (status == 425) return of(FailureKind.notReady, serverCode: code);
     if (status >= 400) return of(FailureKind.unknown);
     return of(FailureKind.unknown);
   }

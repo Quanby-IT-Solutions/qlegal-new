@@ -100,7 +100,7 @@ void main() {
     // because a control with a progress indicator never settles. Waits for the control
     // to say it is done, which is the end of the download rather than a guess at how
     // long one takes.
-    final Directory browsable = Directory('${temp.path}/Documents');
+    final Directory browsable = Directory('${temp.path}/Notarized documents');
     bool finished = false;
     for (int i = 0; i < 80 && !finished; i++) {
       await tester.runAsync(
@@ -115,8 +115,8 @@ void main() {
       browsable.existsSync(),
       isTrue,
       reason:
-          'the folder the Files app lists is Documents/ — a download anywhere else is a '
-          'download the user cannot reach',
+          'the folder the Files app lists is the app\'s own Documents directory — a '
+          'download anywhere else is one the user cannot reach',
     );
     final List<FileSystemEntity> saved = browsable.listSync();
     expect(saved, hasLength(1));

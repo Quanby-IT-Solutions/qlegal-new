@@ -627,6 +627,14 @@
   "@shellErrorUnknownTitle": {
     "description": "FND-6 — the exhaustive fallback. Reached only when the app does not recognise the failure, which is why its forward path is a human. Developer-authored pending the Copy Deck."
   },
+  "shellErrorNotReadyTitle": "This isn't ready just yet",
+  "@shellErrorNotReadyTitle": {
+    "description": "FND-6 / FR-GEN-05 — the 425 case. Nothing has failed: the notarization is finished and the sealed copy is still being published."
+  },
+  "shellErrorNotReadyBody": "It's still being prepared. Try again in a few moments.",
+  "@shellErrorNotReadyBody": {
+    "description": "FND-6 / FR-GEN-05 — says the wait is short and the way out is to try again, not to contact anyone."
+  },
   "shellErrorUnknownBody": "We're not sure what went wrong. Our team can help you from here.",
   "@shellErrorUnknownBody": {
     "description": "FND-6 — SF-26: honest about not knowing, and still not a dead end. Developer-authored pending the Copy Deck."
