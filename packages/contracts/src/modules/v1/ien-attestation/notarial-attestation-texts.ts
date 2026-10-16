@@ -59,6 +59,49 @@ export const NOTARIAL_ACT_ATTESTATION_LABELS: Record<NotarialAttestationActType,
 export const ENB_SIGNATURE_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
 
+/**
+ * Keeps attestation copy readable when it comes from a saved ENP template or
+ * from a system default. Legal compounds such as "hereunto" must remain one
+ * word, while paragraph breaks are intentionally preserved.
+ */
+export function normalizeNotarialAttestationText(text: string): string {
+	return text
+		.normalize("NFC")
+		.replaceAll("\u00a0", " ")
+		.replace(/\r\n?/g, "\n")
+		.replace(/\bhere\s+unto\b/gi, match =>
+			match[0] === "H" ? "HEREUNTO" : match[0] === "h" ? "hereunto" : "Hereunto"
+		)
+		.replace(/\bthere\s+of\b/gi, match =>
+			match[0] === "T" ? "THEREOF" : match[0] === "t" ? "thereof" : "Thereof"
+		)
+		.replace(/\bthere\s+in\b/gi, match =>
+			match[0] === "T" ? "THEREIN" : match[0] === "t" ? "therein" : "Therein"
+		)
+		.replace(/\bwhere\s+of\b/gi, match =>
+			match[0] === "W" ? "WHEREOF" : match[0] === "w" ? "whereof" : "Whereof"
+		)
+		.replace(/\bwhere\s+by\b/gi, match =>
+			match[0] === "W" ? "WHEREBY" : match[0] === "w" ? "whereby" : "Whereby"
+		)
+		.replace(/\bhere\s+in\b/gi, match =>
+			match[0] === "H" ? "HEREIN" : match[0] === "h" ? "herein" : "Herein"
+		)
+		.replace(/\bhere\s+by\b/gi, match =>
+			match[0] === "H" ? "HEREBY" : match[0] === "h" ? "hereby" : "Hereby"
+		)
+		.split("\n")
+		.map(line =>
+			line
+				.replace(/[ \t]+/g, " ")
+				.replace(/\s+([,.;:!?])/g, "$1")
+				.trim()
+		)
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim()
+}
+
 export function enbSignatureAckTextFor(args: {
 	notarizationType: NotarialAttestationActType
 	role: Extract<IenAttestationRole, "principal" | "witness">
@@ -267,12 +310,14 @@ export function notarialAttestationTextFor(args: {
 		channel === "ien" ? (args.principalCapacity ?? "individual") : "individual"
 
 	if (act === "acknowledgment" && args.role === "enp") {
-		return acknowledgmentCertificateTextFor({
-			channel,
-			signingMode,
-			signerCount,
-			principalCapacity,
-		})
+		return normalizeNotarialAttestationText(
+			acknowledgmentCertificateTextFor({
+				channel,
+				signingMode,
+				signerCount,
+				principalCapacity,
+			})
+		)
 	}
 
 	if (signingMode === "pre_signed") {
@@ -288,18 +333,22 @@ export function notarialAttestationTextFor(args: {
 		} else if (act === "oath_affirmation") {
 			preSigned = OATH_AFFIRMATION_PRE_SIGNED[channel][args.role]
 		}
-		if (preSigned) return preSigned
+		if (preSigned) return normalizeNotarialAttestationText(preSigned)
 		// Role may lack a pre-signed-specific statement — fall through to live below.
 	}
 
 	if (act === "acknowledgment") {
-		return ACKNOWLEDGMENT_LIVE[channel][args.role] ?? null
+		const text = ACKNOWLEDGMENT_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
 	if (act === "jurat") {
-		return JURAT_LIVE[channel][args.role] ?? null
+		const text = JURAT_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
 	if (act === "signature_witnessing") {
-		return SIGNATURE_WITNESSING_LIVE[channel][args.role] ?? null
+		const text = SIGNATURE_WITNESSING_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
-	return OATH_AFFIRMATION_LIVE[channel][args.role] ?? null
+	const text = OATH_AFFIRMATION_LIVE[channel][args.role]
+	return text ? normalizeNotarialAttestationText(text) : null
 }

@@ -3,12 +3,25 @@ import { describe, expect, it } from "vitest"
 import {
 	ENB_SIGNATURE_ACK_TEXT,
 	enbSignatureAckTextFor,
+	normalizeNotarialAttestationText,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./notarial-attestation-texts.js"
+
+describe("normalizeNotarialAttestationText", () => {
+	it("repairs split legal compounds and per-word whitespace", () => {
+		expect(
+			normalizeNotarialAttestationText(
+				"IN WITNESS WHEREOF,  I have here unto set my hand .\u00a0\n\n\nThe statement is there in the record."
+			)
+		).toBe(
+			"IN WITNESS WHEREOF, I have hereunto set my hand.\n\nThe statement is therein the record."
+		)
+	})
+})
 
 describe("notarialAttestationChannel", () => {
 	it("maps in-person sessions to IEN and remote to REN", () => {
