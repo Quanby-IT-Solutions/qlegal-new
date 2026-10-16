@@ -271,7 +271,9 @@ export function SendReviewQuoteDialog({
 								scheduledAt
 							)
 				const sessionSignerSlots = seededAt
-					? savedSlots.map(slot => ({ ...slot, scheduledAt: seededAt }))
+					? savedSlots.map(slot =>
+							slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
+						)
 					: savedSlots
 				return {
 					fileObjectId: f.fileObjectId,
@@ -314,23 +316,6 @@ export function SendReviewQuoteDialog({
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct, actRatesKey])
-
-	function updateAllSignerSchedules(scheduledAt: string) {
-		setLines(current =>
-			current.map(line => ({
-				...line,
-				sessionSignerSlots: line.sessionSignerSlots.map(slot => ({
-					...slot,
-					scheduledAt,
-				})),
-			}))
-		)
-	}
-
-	function handleReviewerScheduleChange(value: string | null) {
-		setReviewerProposedSlot(value)
-		if (value) updateAllSignerSchedules(value)
-	}
 
 	React.useEffect(() => {
 		if (!open || !request || !documentTypesQ.data?.length) return
@@ -507,14 +492,6 @@ export function SendReviewQuoteDialog({
 		}
 
 		if (!isConsultation) {
-			if (
-				request.proposedSlots?.[0] &&
-				clientTimeDecision === "propose_another_time" &&
-				!isFutureSlot(reviewerProposedSlot)
-			) {
-				toast.error("Choose a new future schedule or confirm the client's suggested schedule.")
-				return
-			}
 			const unconfirmed = lines.filter(
 				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
 			)
@@ -1017,54 +994,6 @@ export function SendReviewQuoteDialog({
 																	}
 																	disabled={sendQuote.isPending}
 																/>
-																{request.proposedSlots?.[0] ? (
-																	<div className="bg-muted/20 space-y-2 rounded-lg border p-3">
-																		<div>
-																			<p className="text-sm font-medium">
-																				Client suggested schedule
-																			</p>
-																			<p className="text-muted-foreground text-xs leading-relaxed">
-																				{formatConsultationSchedule(request.proposedSlots[0])}.
-																				Confirm this schedule for the signer roles, or provide a
-																				replacement.
-																			</p>
-																		</div>
-																		<label className="flex items-start gap-2 text-sm">
-																			<input
-																				type="checkbox"
-																				checked={clientTimeDecision === "accept_client_time"}
-																				disabled={sendQuote.isPending}
-																				onChange={event => {
-																					if (event.currentTarget.checked) {
-																						setClientTimeDecision("accept_client_time")
-																						setReviewerProposedSlot(null)
-																						const clientSchedule =
-																							request.proposedSlots?.[0]?.trim()
-																						if (clientSchedule && isFutureSlot(clientSchedule)) {
-																							updateAllSignerSchedules(
-																								new Date(clientSchedule).toISOString()
-																							)
-																						}
-																						return
-																					}
-																					setClientTimeDecision("propose_another_time")
-																				}}
-																				className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
-																			/>
-																			<span>
-																				I confirm the client’s suggested schedule for these signer
-																				roles.
-																			</span>
-																		</label>
-																		{clientTimeDecision === "propose_another_time" ? (
-																			<ConsultationDateTimeFields
-																				id={`quote-reviewer-counter-slot-${line.fileObjectId}`}
-																				value={reviewerProposedSlot}
-																				onChange={handleReviewerScheduleChange}
-																			/>
-																		) : null}
-																	</div>
-																) : null}
 															</>
 														) : null}
 														{!isConsultationQuote ? (
