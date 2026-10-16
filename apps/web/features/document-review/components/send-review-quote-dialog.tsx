@@ -45,6 +45,12 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	QuoteEinvoiceRequirementNotice,
@@ -98,6 +104,29 @@ type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function ConfirmationTooltip({
+	message,
+	children,
+}: {
+	message: string
+	children: React.ReactNode
+}) {
+	return (
+		<TooltipProvider delay={200}>
+			<Tooltip>
+				<TooltipTrigger
+					render={
+						<span className="inline-flex" title={message}>
+							{children}
+						</span>
+					}
+				/>
+				<TooltipContent>{message}</TooltipContent>
+			</Tooltip>
+		</TooltipProvider>
+	)
 }
 
 interface QuoteLineDraft {
@@ -183,7 +212,7 @@ export function SendReviewQuoteDialog({
 			...builtIns.map(option => option.value),
 		])
 		const clientTypes = (request?.files ?? [])
-			.map(file => file.clientDocumentType ?? file.documentType)
+			.map(file => file.clientDocumentType?.trim() || file.documentType?.trim() || null)
 			.map(value => value?.trim())
 			.filter(
 				(value): value is string =>
@@ -210,7 +239,7 @@ export function SendReviewQuoteDialog({
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
 			request.files.map(f => {
-				const clientDocumentType = f.clientDocumentType ?? f.documentType
+				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
 				const configured = documentTypeOptions.find(
 					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
 				)
@@ -830,15 +859,25 @@ export function SendReviewQuoteDialog({
 																	sending.
 																</p>
 																<label className="flex items-start gap-2 text-sm">
-																	<Checkbox
-																		checked={line.documentTypeConfirmed}
-																		onCheckedChange={checked =>
-																			patchLine(line.fileObjectId, {
-																				documentTypeConfirmed: checked === true,
-																			})
+																	<ConfirmationTooltip
+																		message={
+																			sendQuote.isPending
+																				? "This confirmation is temporarily locked while the quote is being sent."
+																				: line.documentType.trim()
+																					? "Confirm the document type shown above."
+																					: "The client document type has not reached this request yet. Refresh the request or create a new upload."
 																		}
-																		disabled={sendQuote.isPending}
-																	/>
+																	>
+																		<Checkbox
+																			checked={line.documentTypeConfirmed}
+																			onCheckedChange={checked =>
+																				patchLine(line.fileObjectId, {
+																					documentTypeConfirmed: checked === true,
+																				})
+																			}
+																			disabled={sendQuote.isPending}
+																		/>
+																	</ConfirmationTooltip>
 																	<span>I confirm this is the correct document type.</span>
 																</label>
 															</div>
@@ -926,15 +965,23 @@ export function SendReviewQuoteDialog({
 																	disabled={sendQuote.isPending}
 																/>
 																<label className="flex items-start gap-2 text-sm">
-																	<Checkbox
-																		checked={line.signingStatusConfirmed}
-																		onCheckedChange={checked =>
-																			patchLine(line.fileObjectId, {
-																				signingStatusConfirmed: checked === true,
-																			})
+																	<ConfirmationTooltip
+																		message={
+																			sendQuote.isPending
+																				? "This confirmation is temporarily locked while the quote is being sent."
+																				: "Confirm the signing status selected above."
 																		}
-																		disabled={sendQuote.isPending}
-																	/>
+																	>
+																		<Checkbox
+																			checked={line.signingStatusConfirmed}
+																			onCheckedChange={checked =>
+																				patchLine(line.fileObjectId, {
+																					signingStatusConfirmed: checked === true,
+																				})
+																			}
+																			disabled={sendQuote.isPending}
+																		/>
+																	</ConfirmationTooltip>
 																	<span>I confirm this signing status is correct.</span>
 																</label>
 																<SessionSignerRolesField
