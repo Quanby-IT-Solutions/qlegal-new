@@ -74,8 +74,10 @@ import type {
 import {
 	resolveEffectiveIenDocumentLinksSent,
 	resolveIenDocumentEnpSigned,
+	resolveIenDocumentHeadlinePhase,
 	resolveIenDocumentPartySigningStatus,
 	shouldShowIenLiveSigningPanel,
+	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
@@ -255,6 +257,7 @@ interface IenReviewDocumentCardProps {
 		complete: boolean,
 		meta?: { appointmentId: string | null; documentFileId: string | null }
 	) => void
+	onSessionPhaseChange?: (projectId: string, phase: IenSessionHeadlinePhase) => void
 }
 
 export function IenReviewDocumentCard({
@@ -268,6 +271,7 @@ export function IenReviewDocumentCard({
 	meeting,
 	onStatusChange,
 	onDocumentCompleteChange,
+	onSessionPhaseChange,
 }: IenReviewDocumentCardProps) {
 	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
 	const [additionalPrincipals, setAdditionalPrincipals] = React.useState<WitnessPayload[]>([])
@@ -663,10 +667,18 @@ export function IenReviewDocumentCard({
 			(quoteSignersReadyForPlot || quoteSignersPersisted))
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
+	const headlinePhase = resolveIenDocumentHeadlinePhase({
+		plotDone,
+		clientDone: isPreSigned ? partyAttestationsComplete : partiesDocumentComplete,
+		enpSigned,
+	})
 
 	const onDocumentCompleteChangeRef = React.useRef(onDocumentCompleteChange)
 	onDocumentCompleteChangeRef.current = onDocumentCompleteChange
+	const onSessionPhaseChangeRef = React.useRef(onSessionPhaseChange)
+	onSessionPhaseChangeRef.current = onSessionPhaseChange
 	const lastReportedCompleteRef = React.useRef<boolean | null>(null)
+	const lastReportedPhaseRef = React.useRef<IenSessionHeadlinePhase | null>(null)
 
 	React.useEffect(() => {
 		if (lastReportedCompleteRef.current === documentSigningComplete) return
@@ -676,6 +688,12 @@ export function IenReviewDocumentCard({
 			documentFileId: documentFileId ?? null,
 		})
 	}, [appointmentId, documentFileId, documentSigningComplete, projectId])
+
+	React.useEffect(() => {
+		if (lastReportedPhaseRef.current === headlinePhase) return
+		lastReportedPhaseRef.current = headlinePhase
+		onSessionPhaseChangeRef.current?.(projectId, headlinePhase)
+	}, [headlinePhase, projectId])
 
 	React.useEffect(() => {
 		if (!enpSignCompletion.localEnpSigned) return
@@ -1399,92 +1417,89 @@ export function IenReviewDocumentCard({
 					</CollapsibleContent>
 				</Collapsible>
 
-				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-					{!(isPreSigned && enpSigned) ? (
-						<Button
-							type="button"
-							size="sm"
-							variant={plotDone ? "outline" : "default"}
-							className="sm:flex-1"
-							disabled={
-								!plotReady ||
-								plotting.isPlottingPending ||
-								sendLoading ||
-								quoteSignersDirty ||
-								(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
-							}
-							onClick={() => void handlePlotClick()}
-						>
-							{plotting.isPlottingPending && <Spinner className="mr-2" />}
-							{plotDone ? "Re-open plotter" : "Plot signature"}
-						</Button>
-					) : null}
-
-					{isPreSigned ? (
-						enpSigned ? (
-							<Button type="button" size="sm" variant="outline" className="sm:flex-1" disabled>
-								<HugeiconsIcon
-									icon={CheckmarkCircle02Icon}
-									className="mr-1.5 size-3.5"
-									strokeWidth={2}
-								/>
-								ENP signed
-							</Button>
-						) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
-							<Button
-								type="button"
-								size="sm"
-								variant="default"
-								className="sm:flex-1"
-								onClick={openEnpSign}
-							>
-								Sign &amp; seal (ENP)
-							</Button>
-						) : effectiveLinksSent && enpSignUrl ? (
-							<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
-								<Spinner className="mr-2" />
-								Waiting for client attestation
-							</Button>
-						) : (
+				{!plotDone || isPreSigned || !effectiveLinksSent ? (
+					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+						{!plotDone ? (
 							<Button
 								type="button"
 								size="sm"
 								variant="default"
 								className="sm:flex-1"
 								disabled={
-									!plotDone || sendLoading || quoteSignersDirty || !quoteSignersReadyForPlot
+									!plotReady ||
+									plotting.isPlottingPending ||
+									sendLoading ||
+									quoteSignersDirty ||
+									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
+								}
+								onClick={() => void handlePlotClick()}
+							>
+								{plotting.isPlottingPending && <Spinner className="mr-2" />}
+								Plot signature
+							</Button>
+						) : null}
+
+						{isPreSigned ? (
+							enpSigned ? (
+								<Button type="button" size="sm" variant="outline" className="sm:flex-1" disabled>
+									<HugeiconsIcon
+										icon={CheckmarkCircle02Icon}
+										className="mr-1.5 size-3.5"
+										strokeWidth={2}
+									/>
+									ENP signed
+								</Button>
+							) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="default"
+									className="sm:flex-1"
+									onClick={openEnpSign}
+								>
+									Sign &amp; seal (ENP)
+								</Button>
+							) : effectiveLinksSent && enpSignUrl ? (
+								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
+									<Spinner className="mr-2" />
+									Waiting for client attestation
+								</Button>
+							) : (
+								<Button
+									type="button"
+									size="sm"
+									variant="default"
+									className="sm:flex-1"
+									disabled={
+										!plotDone || sendLoading || quoteSignersDirty || !quoteSignersReadyForPlot
+									}
+									onClick={() => void handleSendSignLink()}
+								>
+									{sendLoading && <Spinner className="mr-2" />}
+									{sendLoading ? "Creating signing link…" : "Create signing link"}
+								</Button>
+							)
+						) : !effectiveLinksSent ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="default"
+								className="sm:flex-1"
+								disabled={
+									!plotDone ||
+									sendLoading ||
+									quoteSignersDirty ||
+									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
+									(appointmentPrepared && !enpAnchorReady)
 								}
 								onClick={() => void handleSendSignLink()}
 							>
 								{sendLoading && <Spinner className="mr-2" />}
-								{sendLoading ? "Creating signing link…" : "Create signing link"}
+								{appointmentPrepared ? "Send sign links" : "Prepare signing session"}
 							</Button>
-						)
-					) : (
-						<Button
-							type="button"
-							size="sm"
-							variant="default"
-							className="sm:flex-1"
-							disabled={
-								!plotDone ||
-								effectiveLinksSent ||
-								sendLoading ||
-								quoteSignersDirty ||
-								(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
-								(appointmentPrepared && !enpAnchorReady)
-							}
-							onClick={() => void handleSendSignLink()}
-						>
-							{sendLoading && <Spinner className="mr-2" />}
-							{effectiveLinksSent
-								? "Links sent"
-								: appointmentPrepared
-									? "Send sign links"
-									: "Prepare signing session"}
-						</Button>
-					)}
-				</div>
+						) : null}
+					</div>
+				) : null}
 
 				{isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0 ? (
 					<div className="space-y-2 border-t pt-3">

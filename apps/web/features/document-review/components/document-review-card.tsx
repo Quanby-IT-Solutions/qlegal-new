@@ -47,6 +47,7 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
 function formatPhp(amount: number): string {
@@ -397,7 +398,10 @@ export function DocumentReviewCard({
 		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
 		setQuicksignLaunchBusy(true)
 		try {
-			await prepareReviewQuicksignSession(r)
+			await Promise.all([
+				prepareReviewQuicksignSession(r),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
@@ -596,6 +600,7 @@ export function DocumentReviewCard({
 	if (layout === "grid") {
 		return (
 			<>
+				<IenSessionLaunchDialog open={quicksignLaunchBusy} />
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
@@ -698,6 +703,7 @@ export function DocumentReviewCard({
 
 	return (
 		<>
+			<IenSessionLaunchDialog open={quicksignLaunchBusy} />
 			<Card size="sm" className={cn("w-full", cardClassName)}>
 				<CardContent className="flex flex-col gap-3">
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
