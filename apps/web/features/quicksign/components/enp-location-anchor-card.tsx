@@ -30,8 +30,6 @@ import {
 	type VerifiedLobbyLocation,
 } from "@/features/sessions/components/lobby-location-blocker"
 
-import { signedContract } from "../../../../../.worktrees/merge-notario-mobile-schema-backend/packages/contracts/src/modules/v1/signed/signed.contract"
-
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
 	returnPath: string
