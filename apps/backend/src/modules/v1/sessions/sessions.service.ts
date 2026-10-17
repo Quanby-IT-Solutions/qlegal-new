@@ -1062,6 +1062,26 @@ export class SessionsService {
 		return sent
 	}
 
+	/** Hybrid: invited guests whose IEN/REN mode the ENP has not set yet. */
+	async countHybridGuestsAwaitingMode(appointmentId: string): Promise<number> {
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room) return 0
+		const rows = await db
+			.select({ id: sessionRoomGuestInvites.id })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+					isNull(sessionRoomGuestInvites.appearanceMode)
+				)
+			)
+		return rows.length
+	}
+
 	/**
 	 * Hybrid, at plot completion: any invited guest the ENP never gave a mode is moved to remote
 	 * (REN) and emailed the meeting link, since modes freeze now and they would otherwise be

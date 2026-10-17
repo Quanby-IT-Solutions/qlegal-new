@@ -16,6 +16,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
+import { cn } from "@/core/lib/utils"
 import {
 	useHybridSignerSetupQuery,
 	useSaveHybridSignerSetupMutation,
@@ -83,6 +84,7 @@ function AppearanceSelect({
 	onChange,
 	disabled,
 	placeholder,
+	invalid,
 }: {
 	id: string
 	label: string
@@ -90,6 +92,7 @@ function AppearanceSelect({
 	onChange: (value: SignerAppearanceMode | "") => void
 	disabled: boolean
 	placeholder: string
+	invalid?: boolean
 }) {
 	return (
 		<div className="space-y-1">
@@ -98,8 +101,12 @@ function AppearanceSelect({
 			</Label>
 			<select
 				id={id}
-				className="border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm"
+				className={cn(
+					"border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm",
+					invalid && "border-destructive"
+				)}
 				value={value}
+				aria-invalid={invalid || undefined}
 				onChange={e => onChange(toAppearance(e.target.value))}
 				disabled={disabled}
 			>
@@ -136,6 +143,10 @@ export function HybridSignerSetupCard({
 	const busy = saveMut.isPending
 	const isEnpViewer = setup.viewerRole === "enp"
 	const disabled = !editable || busy
+	// The notary decides IEN or REN for every invited signer before anything is saved or started.
+	const missingModeCount = isEnpViewer
+		? rows.filter(row => !row.isBookingClient && row.email.trim() && !row.appearanceMode).length
+		: 0
 
 	function updateRow(index: number, patch: Partial<DraftRow>) {
 		setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -149,19 +160,26 @@ export function HybridSignerSetupCard({
 			return
 		}
 		const guests = rows.filter(row => !row.isBookingClient && row.email.trim())
+		if (missingModeCount > 0) {
+			toast.error("Choose IEN or REN for every signer before saving.")
+			return
+		}
 		const payload: SaveHybridSignerSetupInput = {
 			appointmentId,
 			...(clientAppearanceMode ? { clientAppearanceMode } : {}),
-			guests: guests.map(row => ({
-				role: row.role,
-				email: row.email.trim(),
-				...(isEnpViewer && row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
-			})),
+			// Only the notary invites guests; the client's save changes just their own mode.
+			guests: isEnpViewer
+				? guests.map(row => ({
+						role: row.role,
+						email: row.email.trim(),
+						...(row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
+					}))
+				: [],
 		}
 		try {
 			await saveMut.mutateAsync(payload)
 			toast.success(
-				guests.length > 0
+				isEnpViewer && guests.length > 0
 					? "Saved. REN signers were emailed their meeting link; IEN signers get their signing link once you finish plotting."
 					: "Signer setup saved."
 			)
@@ -179,7 +197,7 @@ export function HybridSignerSetupCard({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isEnpViewer
 						? "Ask each signer whether they will join by video (REN) or sign in person (IEN), then set it here. You always join by video. This locks once you finish plotting signatures."
-						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself, then add the other signers' emails. The notary will set IEN or REN for each of them."}
+						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself. Your notary invites the other signers and sets IEN or REN for each of them."}
 				</p>
 			</div>
 
@@ -212,6 +230,12 @@ export function HybridSignerSetupCard({
 											? "Booking client — signs from their own account, no invite needed."
 											: "No invite needed — use this page."}
 									</p>
+								) : !isEnpViewer ? (
+									<p className="text-muted-foreground self-center text-xs">
+										{row.email
+											? `Invited by your notary: ${row.email}`
+											: "Your notary invites this signer."}
+									</p>
 								) : (
 									<div className="space-y-1">
 										<Label htmlFor={emailId} className="sr-only">
@@ -235,6 +259,12 @@ export function HybridSignerSetupCard({
 										value={row.appearanceMode}
 										onChange={appearanceMode => updateRow(index, { appearanceMode })}
 										disabled={disabled}
+										invalid={
+											isEnpViewer &&
+											!row.isBookingClient &&
+											Boolean(row.email.trim()) &&
+											!row.appearanceMode
+										}
 										placeholder={row.isBookingClient ? "Choose IEN or REN" : "Set IEN or REN"}
 									/>
 								) : null}
@@ -246,11 +276,18 @@ export function HybridSignerSetupCard({
 
 			{editable ? (
 				<div className="flex flex-wrap items-center gap-2">
-					<Button type="button" size="sm" disabled={busy} onClick={() => void save()}>
+					<Button
+						type="button"
+						size="sm"
+						disabled={busy || missingModeCount > 0}
+						onClick={() => void save()}
+					>
 						{busy ? "Saving…" : "Save"}
 					</Button>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Only new or changed signers are emailed. Removing someone cancels their link.
+						{missingModeCount > 0
+							? "Choose IEN or REN for every signer to save. You can't start the meeting until each one has a mode."
+							: "Only new or changed signers are emailed. Removing someone cancels their link."}
 					</p>
 				</div>
 			) : (
