@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CloudUploadIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, CloudUploadIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contracts"
@@ -33,13 +33,12 @@ import { DeedOfAbsoluteSaleMotorVehicleEditor } from "@/features/legal-templates
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
+import { MyDocumentsSection } from "@/features/legal-templates/components/my-documents-section"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
 import { PersonalTemplateEditor } from "@/features/legal-templates/components/personal-template-editor"
-import { PersonalTemplatesSection } from "@/features/legal-templates/components/personal-templates-section"
 import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
 import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
 import { SavedDocumentProvider } from "@/features/legal-templates/components/saved-document"
-import { SavedDocumentsSection } from "@/features/legal-templates/components/saved-documents-section"
 import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
@@ -171,46 +170,31 @@ function TemplateCard({
 			type="button"
 			onClick={onClick}
 			className={cn(
-				"group relative flex flex-col gap-4 rounded-xl border p-6 text-left transition-all duration-200",
-				"bg-card hover:bg-accent/5 hover:border-primary/40 hover:shadow-primary/5 hover:shadow-md",
+				"group bg-card flex items-start gap-3 rounded-lg border p-4 text-left transition-colors",
+				"hover:border-primary/40 hover:bg-accent/5",
 				"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none"
 			)}
 		>
-			<div className="flex items-start justify-between gap-3">
-				<div className="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-12 items-center justify-center rounded-lg transition-colors">
-					<TemplateIcon className="size-6" />
-				</div>
-				<span
-					className={cn(
-						"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
-						sourceLabel === "My template"
-							? "bg-primary/10 text-primary"
-							: "bg-muted text-muted-foreground"
-					)}
-				>
-					{sourceLabel}
+			<span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-md">
+				<TemplateIcon className="size-4.5" />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="flex items-center gap-2">
+					<span className="text-sm leading-snug font-medium">{title}</span>
+					{sourceLabel === "My template" ? (
+						<span className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium">
+							My template
+						</span>
+					) : null}
 				</span>
-			</div>
-			<div>
-				<div className="mb-1.5 text-sm leading-snug font-semibold">{title}</div>
-				<p className="text-muted-foreground text-xs leading-relaxed">{description}</p>
-			</div>
-			<div className="text-primary flex items-center gap-1 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100">
-				Open template
-				<svg
-					className="size-3.5"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke="currentColor"
-					strokeWidth={2.5}
-				>
-					<path
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
-					/>
-				</svg>
-			</div>
+				<span className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">
+					{description}
+				</span>
+			</span>
+			<HugeiconsIcon
+				icon={ArrowRight01Icon}
+				className="text-muted-foreground group-hover:text-primary mt-0.5 size-4 shrink-0 transition-colors"
+			/>
 		</button>
 	)
 }
@@ -345,13 +329,12 @@ export function LegalTemplatesHub() {
 	}
 
 	return (
-		<div className="space-y-6">
-			{/* Page header */}
-			<div className="flex flex-wrap items-start justify-between gap-3">
+		<div className="mx-auto max-w-6xl space-y-8">
+			<header className="flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Select a template to fill in, preview, and export as PDF.
+						Fill in a template, preview it, and export it as PDF.
 					</p>
 				</div>
 				{isEnp ? (
@@ -368,13 +351,12 @@ export function LegalTemplatesHub() {
 						Upload template
 					</Button>
 				) : null}
-			</div>
-
-			{isEnp ? <SavedDocumentsSection onOpen={openSavedDocument} /> : null}
+			</header>
 
 			{isEnp ? (
-				<PersonalTemplatesSection
-					onOpen={setActivePersonalTemplateId}
+				<MyDocumentsSection
+					onOpenSaved={openSavedDocument}
+					onOpenPersonal={setActivePersonalTemplateId}
 					onUpload={() => setUploadOpen(true)}
 				/>
 			) : null}
@@ -387,88 +369,76 @@ export function LegalTemplatesHub() {
 				/>
 			) : null}
 
-			<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by notarial act">
-				{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
-					const count =
-						category.id === "all"
-							? visibleTemplates.length
-							: (templatesByCategory.get(category.id)?.length ?? 0)
-					const isActive = categoryFilter === category.id
+			<section className="space-y-4" aria-labelledby="templates-heading">
+				<div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b">
+					<h2 id="templates-heading" className="pb-2 text-base font-semibold">
+						Templates
+					</h2>
+					<div className="-mb-px flex flex-wrap" role="group" aria-label="Filter by notarial act">
+						{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
+							const count =
+								category.id === "all"
+									? visibleTemplates.length
+									: (templatesByCategory.get(category.id)?.length ?? 0)
+							const isActive = categoryFilter === category.id
+							return (
+								<button
+									key={category.id}
+									type="button"
+									aria-pressed={isActive}
+									onClick={() => setCategoryFilter(category.id)}
+									className={cn(
+										"flex items-center gap-1.5 border-b-2 px-3 pb-2 text-sm transition-colors",
+										"focus-visible:ring-primary rounded-t focus-visible:ring-2 focus-visible:outline-none",
+										isActive
+											? "border-primary text-foreground font-medium"
+											: "text-muted-foreground hover:text-foreground border-transparent"
+									)}
+								>
+									{category.label}
+									<span className="text-muted-foreground text-xs tabular-nums">{count}</span>
+								</button>
+							)
+						})}
+					</div>
+				</div>
+
+				{shownCategories.map(category => {
+					const templates = templatesByCategory.get(category.id) ?? []
 					return (
-						<button
-							key={category.id}
-							type="button"
-							aria-pressed={isActive}
-							onClick={() => setCategoryFilter(category.id)}
-							className={cn(
-								"flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-								"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none",
-								isActive
-									? "border-primary bg-primary text-primary-foreground"
-									: "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+						<div key={category.id} className="space-y-2">
+							<div>
+								<h3 className="text-sm font-medium">{category.label}</h3>
+								<p className="text-muted-foreground text-xs">{category.description}</p>
+							</div>
+							{templates.length > 0 ? (
+								<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+									{templates.map(template => (
+										<TemplateCard
+											key={template.id}
+											title={template.title}
+											description={template.description}
+											sourceLabel={getBuiltInSourceLabel(template.id)}
+											onClick={() => openBuiltInTemplate(template.id)}
+										/>
+									))}
+								</div>
+							) : (
+								<p className="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-xs">
+									No {category.label.toLowerCase()} templates yet.
+								</p>
 							)}
-						>
-							{category.label}
-							<span
-								className={cn(
-									"rounded-full px-1.5 text-[10px]",
-									isActive ? "bg-primary-foreground/20" : "bg-muted"
-								)}
-							>
-								{count}
-							</span>
-						</button>
+						</div>
 					)
 				})}
-			</div>
-
-			{shownCategories.map(category => {
-				const templates = templatesByCategory.get(category.id) ?? []
-				return (
-					<div key={category.id} className="space-y-3">
-						<div>
-							<div className="flex items-center gap-2">
-								<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-									{category.label}
-								</h2>
-								<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-									{templates.length}
-								</span>
-							</div>
-							<p className="text-muted-foreground mt-0.5 text-xs">{category.description}</p>
-						</div>
-						{templates.length > 0 ? (
-							<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-								{templates.map(template => (
-									<TemplateCard
-										key={template.id}
-										title={template.title}
-										description={template.description}
-										sourceLabel={getBuiltInSourceLabel(template.id)}
-										onClick={() => openBuiltInTemplate(template.id)}
-									/>
-								))}
-							</div>
-						) : (
-							<div className="text-muted-foreground rounded-xl border border-dashed p-6 text-center text-xs">
-								No {category.label.toLowerCase()} templates available yet.
-							</div>
-						)}
-					</div>
-				)
-			})}
+			</section>
 
 			{isEnp && uploadedTemplates.length > 0 ? (
-				<div className="space-y-3">
-					<div className="flex items-center gap-2">
-						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-							My Uploaded Forms
-						</h2>
-						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-							{uploadedTemplates.length}
-						</span>
-					</div>
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<section className="space-y-2" aria-labelledby="uploaded-forms-heading">
+					<h2 id="uploaded-forms-heading" className="text-base font-semibold">
+						Uploaded forms
+					</h2>
+					<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 						{uploadedTemplates.map(template => (
 							<CustomTemplateCard
 								key={template.id}
@@ -488,14 +458,8 @@ export function LegalTemplatesHub() {
 							/>
 						))}
 					</div>
-				</div>
+				</section>
 			) : null}
-
-			{/* Info note */}
-			<div className="bg-muted/30 text-muted-foreground rounded-lg border border-dashed p-4 text-xs">
-				<strong>Tip:</strong> Your draft is saved locally in your browser. Fill in the blanks, then
-				click <strong>Export PDF</strong> to download a printable document.
-			</div>
 		</div>
 	)
 }

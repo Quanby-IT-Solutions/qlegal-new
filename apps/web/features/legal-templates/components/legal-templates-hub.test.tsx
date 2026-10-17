@@ -143,7 +143,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /upload template/i }))
+		// The header button; the empty My documents row offers a second one.
+		await user.click(screen.getAllByRole("button", { name: /upload template/i })[0])
 		expect(screen.getByRole("dialog", { name: /upload template/i })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /upload and edit/i })).toBeDisabled()
 	})
@@ -170,13 +171,12 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByText("My Deed of Sale")).toBeInTheDocument()
-		expect(screen.getByText("Personal")).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Edit" }))
+		expect(screen.getByText(/Personal · Office format/)).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^my deed of sale/i }))
 		expect(screen.getByTestId("personal-template-editor")).toHaveTextContent("tpl-1")
 	})
 
-	it("renders built-in legal templates with default badges while forms are unavailable", () => {
+	it("renders built-in legal templates while forms are unavailable", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "client" },
 			isPending: false,
@@ -192,7 +192,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		expect(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		).toBeInTheDocument()
-		expect(screen.getAllByText("Default")).toHaveLength(3)
+		const templates = within(screen.getByRole("region", { name: "Templates" }))
+		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
 		expect(screen.queryByRole("button", { name: /affidavit of loss/i })).not.toBeInTheDocument()
 	})
 
@@ -207,7 +208,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getAllByText("Default")).toHaveLength(3)
+		const templates = within(screen.getByRole("region", { name: "Templates" }))
+		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
 		expect(screen.queryByRole("button", { name: /contract of lease/i })).not.toBeInTheDocument()
 	})
 
@@ -230,8 +232,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /my saved documents/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Open" }))
+		expect(screen.getByRole("heading", { name: /my documents/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^villanueva to bautista/i }))
 
 		expect(screen.getByText("Villanueva to Bautista — Lot 12")).toBeInTheDocument()
 		expect(screen.getByLabelText("TCT No.")).toHaveValue("123-2021004817")
@@ -264,7 +266,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.queryByRole("heading", { name: /my saved documents/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: /my documents/i })).not.toBeInTheDocument()
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)
@@ -371,7 +373,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByText("5 / 5")).toBeInTheDocument()
+		expect(screen.getByText(/Saved 5 of 5/)).toBeInTheDocument()
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)
@@ -391,10 +393,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		expect(screen.queryByRole("heading", { name: "Jurat" })).not.toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^jurat/i }))
-		expect(screen.getByText(/no jurat templates available yet/i)).toBeInTheDocument()
+		expect(screen.getByText(/no jurat templates yet/i)).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^oath and affirmation/i }))
-		expect(screen.getByText(/no oath and affirmation templates available yet/i)).toBeInTheDocument()
+		expect(screen.getByText(/no oath and affirmation templates yet/i)).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^acknowledgment/i }))
 		await user.click(
@@ -526,7 +528,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /my uploaded forms/i })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /uploaded forms/i })).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: /land covered by a TCT/i }))
 
 		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
