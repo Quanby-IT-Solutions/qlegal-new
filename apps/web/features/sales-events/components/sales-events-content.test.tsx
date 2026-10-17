@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SalesEventsContent } from "./sales-events-content"
 
@@ -52,6 +52,20 @@ function mutation(overrides: Record<string, unknown> = {}) {
 	}
 }
 
+function setupUser() {
+	return userEvent.setup({ delay: null })
+}
+
+async function setFieldValue(
+	user: ReturnType<typeof setupUser>,
+	element: HTMLElement,
+	value: string
+) {
+	await user.click(element)
+	await user.clear(element)
+	await user.paste(value)
+}
+
 function arrange({
 	events = [eventRow()],
 	create = mutation(),
@@ -77,6 +91,7 @@ function arrange({
 
 describe("SalesEventsContent", () => {
 	beforeEach(() => {
+		cleanup()
 		vi.clearAllMocks()
 		vi.stubGlobal(
 			"ResizeObserver",
@@ -110,6 +125,10 @@ describe("SalesEventsContent", () => {
 				unobserve(_target: Element) {}
 			}
 		)
+	})
+
+	afterEach(() => {
+		cleanup()
 	})
 
 	it("renders comparison chart, event rows, and detail links without a created-events wrapper", () => {
@@ -147,26 +166,27 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("creates an event from the dialog with a date range", async () => {
+		const user = setupUser()
 		const create = mutation({ mutateAsync: vi.fn().mockResolvedValue(eventRow({ id: "event-2" })) })
 		arrange({ events: [], create })
 
-		await userEvent.click(screen.getByRole("button", { name: /create event/i }))
+		await user.click(screen.getByRole("button", { name: /create event/i }))
 
 		const dialog = screen.getByRole("dialog")
 		expect(within(dialog).getByRole("heading", { name: "New event" })).toBeInTheDocument()
 
-		await userEvent.type(within(dialog).getByLabelText("Name"), "Expo Booth")
-		await userEvent.type(within(dialog).getByLabelText("Location"), "BGC")
-		await userEvent.type(within(dialog).getByLabelText("Description"), "Client acquisition event")
+		await setFieldValue(user, within(dialog).getByLabelText("Name"), "Expo Booth")
+		await setFieldValue(user, within(dialog).getByLabelText("Location"), "BGC")
+		await setFieldValue(user, within(dialog).getByLabelText("Description"), "Client acquisition event")
 
 		const dayButtons = within(dialog)
 			.getAllByRole("button")
 			.filter(button => /^\d+$/.test(button.textContent?.trim() ?? ""))
 		expect(dayButtons.length).toBeGreaterThanOrEqual(2)
-		await userEvent.click(dayButtons[0]!)
-		await userEvent.click(dayButtons[2] ?? dayButtons[1]!)
+		await user.click(dayButtons[0]!)
+		await user.click(dayButtons[2] ?? dayButtons[1]!)
 
-		await userEvent.click(within(dialog).getByRole("button", { name: "Save event" }))
+		await user.click(within(dialog).getByRole("button", { name: "Save event" }))
 
 		await waitFor(() => {
 			expect(create.mutateAsync).toHaveBeenCalledWith(
@@ -183,19 +203,19 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("edits an event from the row action", async () => {
+		const user = setupUser()
 		const update = mutation({
 			mutateAsync: vi.fn().mockResolvedValue(eventRow({ name: "Updated Roadshow" })),
 		})
 		arrange({ update })
 
-		await userEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+		await user.click(screen.getByRole("button", { name: /^edit$/i }))
 		const dialog = screen.getByRole("dialog")
 		expect(within(dialog).getByRole("heading", { name: "Edit event" })).toBeInTheDocument()
 		expect(within(dialog).getByLabelText("Name")).toHaveValue("QLegal Roadshow")
 
-		await userEvent.clear(within(dialog).getByLabelText("Name"))
-		await userEvent.type(within(dialog).getByLabelText("Name"), "Updated Roadshow")
-		await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }))
+		await setFieldValue(user, within(dialog).getByLabelText("Name"), "Updated Roadshow")
+		await user.click(within(dialog).getByRole("button", { name: "Save changes" }))
 
 		await waitFor(() => {
 			expect(update.mutateAsync).toHaveBeenCalledWith(
@@ -208,14 +228,15 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("deletes an event after confirmation", async () => {
+		const user = setupUser()
 		const remove = mutation({
 			mutateAsync: vi.fn().mockResolvedValue({ id: "event-1", deleted: true }),
 		})
 		arrange({ remove })
 
-		await userEvent.click(screen.getByRole("button", { name: /^delete$/i }))
+		await user.click(screen.getByRole("button", { name: /^delete$/i }))
 		expect(screen.getByRole("heading", { name: "Delete event?" })).toBeInTheDocument()
-		await userEvent.click(screen.getByRole("button", { name: "Delete event" }))
+		await user.click(screen.getByRole("button", { name: "Delete event" }))
 
 		await waitFor(() => {
 			expect(remove.mutateAsync).toHaveBeenCalledWith({ id: "event-1" })
@@ -224,16 +245,16 @@ describe("SalesEventsContent", () => {
 	})
 
 	it("requires a name before creating an event", async () => {
+		const user = setupUser()
 		const create = mutation({ mutateAsync: vi.fn() })
 		arrange({ events: [], create })
 
-		await userEvent.click(screen.getByRole("button", { name: /create event/i }))
-		await userEvent.click(screen.getByRole("button", { name: "Save event" }))
+		await user.click(screen.getByRole("button", { name: /create event/i }))
+		await user.click(screen.getByRole("button", { name: "Save event" }))
 
 		expect(create.mutateAsync).not.toHaveBeenCalled()
 		expect(toast.error).toHaveBeenCalledWith("Event name is required")
 		expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true")
 		expect(screen.getByText("Name")).toHaveClass("text-destructive")
-		cleanup()
 	})
 })
