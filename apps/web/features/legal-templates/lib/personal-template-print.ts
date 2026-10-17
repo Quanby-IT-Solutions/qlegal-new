@@ -47,6 +47,10 @@ function escapeHtml(text: string): string {
 /**
  * Opens the browser's print dialog for the document alone, on letter paper with one-inch
  * margins; "Save as PDF" there produces the PDF. The title becomes the suggested file name.
+ *
+ * Browsers print their own header and footer (date, title, URL, page number) in the page's
+ * top and bottom margins. Those margins are zero here so there is no room for them, and the
+ * one-inch space comes from a table header and footer, which repeat on every printed page.
  */
 export function printPersonalTemplate({ title, html }: { title: string; html: string }) {
 	const frame = document.createElement("iframe")
@@ -68,12 +72,19 @@ export function printPersonalTemplate({ title, html }: { title: string; html: st
 <meta charset="utf-8" />
 <title>${escapeHtml(title)}</title>
 <style>
-@page { size: letter; margin: 1in; }
+@page { size: letter; margin: 0 1in; }
 html, body { margin: 0; background: #fff; }
-${personalTemplateDocumentCss("body")}
+.print-page { width: 100%; border-collapse: collapse; }
+.print-page > thead > tr > td, .print-page > tfoot > tr > td { height: 1in; padding: 0; }
+.print-page > tbody > tr > td { padding: 0; }
+${personalTemplateDocumentCss(".print-content")}
 </style>
 </head>
-<body>${html}</body>
+<body><table class="print-page">
+<thead><tr><td></td></tr></thead>
+<tfoot><tr><td></td></tr></tfoot>
+<tbody><tr><td><div class="print-content">${html}</div></td></tr></tbody>
+</table></body>
 </html>`)
 	frameDocument.close()
 
