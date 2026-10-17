@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import { type HybridSignerSetup, type SaveHybridSignerSetupInput } from "@repo/contracts"
 import {
@@ -24,6 +24,10 @@ import {
 	validateHybridGuests,
 	type HybridGuestInviteRow,
 } from "./lib/hybrid-signer-seats"
+import {
+	isReviewManagedAppointment,
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
+} from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
@@ -117,20 +121,7 @@ export class HybridSignerSetupService {
 
 	/** True when the appointment came from a hybrid quote whose participants were set on the review. */
 	async isReviewManaged(appointmentId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: documentReviewRequests.id })
-			.from(documentReviewRequests)
-			.where(
-				and(
-					or(
-						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
-						eq(documentReviewRequests.quoteAppointmentId, appointmentId)
-					),
-					sql`jsonb_array_length(${documentReviewRequests.hybridParticipants}) > 0`
-				)
-			)
-			.limit(1)
-		return Boolean(row)
+		return isReviewManagedAppointment(appointmentId)
 	}
 
 	/** Puts an invite's role and mode back to what they were before a failed re-delivery. */
@@ -221,7 +212,7 @@ export class HybridSignerSetupService {
 		const reviewManaged = await this.isReviewManaged(apt.id)
 		if (reviewManaged && input.guests.length > 0) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Participants are set on the quote and can no longer be changed.",
+				message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 			})
 		}
 

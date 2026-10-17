@@ -62,6 +62,10 @@ import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
+import {
+	isReviewManagedAppointment,
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
+} from "./lib/is-review-managed-appointment"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
@@ -958,7 +962,18 @@ export class SessionsService {
 
 		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
 		const emailNorm = input.recipientEmail.trim().toLowerCase()
-		const alreadyInvited = await this.hasGuestInviteForEmail(room.id, emailNorm)
+		const existingInvite = await this.findGuestInviteForEmail(room.id, emailNorm)
+		const alreadyInvited = Boolean(existingInvite)
+		// Quote participants are fixed at payment. Only a resend with the same role and mode passes.
+		if (apt.sessionMode === "hybrid" && (await isReviewManagedAppointment(apt.id))) {
+			const unchangedResend =
+				existingInvite &&
+				(existingInvite.intendedRole ?? "witness") === input.intendedRole &&
+				existingInvite.appearanceMode === (input.appearanceMode ?? null)
+			if (!unchangedResend) {
+				throw new ORPCError("FORBIDDEN", { message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE })
+			}
+		}
 		const slotsUsed = await this.countSessionSignerSlots({
 			appointmentId: apt.id,
 			enpUserId: apt.enpUserId,
@@ -1858,14 +1873,17 @@ export class SessionsService {
 		}
 	}
 
-	private async hasGuestInviteForEmail(
+	private async findGuestInviteForEmail(
 		sessionRoomId: string,
 		inviteeEmail: string
-	): Promise<boolean> {
+	): Promise<{ intendedRole: string | null; appearanceMode: string | null } | null> {
 		const emailNorm = inviteeEmail.trim().toLowerCase()
-		if (!emailNorm) return false
+		if (!emailNorm) return null
 		const [row] = await db
-			.select({ id: sessionRoomGuestInvites.id })
+			.select({
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+				appearanceMode: sessionRoomGuestInvites.appearanceMode,
+			})
 			.from(sessionRoomGuestInvites)
 			.where(
 				and(
@@ -1874,7 +1892,7 @@ export class SessionsService {
 				)
 			)
 			.limit(1)
-		return Boolean(row?.id)
+		return row ?? null
 	}
 
 	private async assertEnpActiveSessionRoom(
