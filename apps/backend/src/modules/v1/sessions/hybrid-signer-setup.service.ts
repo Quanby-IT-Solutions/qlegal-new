@@ -29,9 +29,11 @@ import { SessionsService } from "./sessions.service"
 type AppointmentRow = typeof appointments.$inferSelect
 
 /**
- * After a hybrid quote is paid, every party picks IEN or REN for themselves: the booking
- * client and ENP on the setup card, invited signers on their choice page (the ENP may
- * override). REN signers get a meeting link; IEN signers get the in-person signing link.
+ * Hybrid signer setup. On quote bookings the client sets everyone's IEN or REN on the review
+ * and the participants are invited at payment; after that only the client's own mode changes.
+ * On other hybrid bookings the ENP invites guests and sets their modes on the setup card.
+ * Invited signers never choose for themselves. REN signers get a meeting link; IEN signers
+ * get the in-person signing link.
  */
 @Injectable()
 export class HybridSignerSetupService {
@@ -111,6 +113,24 @@ export class HybridSignerSetupService {
 			}
 		}
 		await this.syncSignatureRequestAppearance(apt, room.id)
+	}
+
+	/** True when the appointment came from a hybrid quote whose participants were set on the review. */
+	async isReviewManaged(appointmentId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					or(
+						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+						eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+					),
+					sql`jsonb_array_length(${documentReviewRequests.hybridParticipants}) > 0`
+				)
+			)
+			.limit(1)
+		return Boolean(row)
 	}
 
 	/** Puts an invite's role and mode back to what they were before a failed re-delivery. */
@@ -197,6 +217,13 @@ export class HybridSignerSetupService {
 				message: "Only the notary can invite a witness or another principal.",
 			})
 		}
+		// Quote bookings were invited at payment from the review; nobody changes them afterwards.
+		const reviewManaged = await this.isReviewManaged(apt.id)
+		if (reviewManaged && input.guests.length > 0) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Participants are set on the quote and can no longer be changed.",
+			})
+		}
 
 		const { guestRoles } = hybridSignerSeats(apt)
 		const guests = input.guests.map(guest => ({
@@ -242,7 +269,8 @@ export class HybridSignerSetupService {
 		const updatedApt: AppointmentRow = { ...apt, ...patch }
 
 		// The client only changes their own mode; the invited guests are left exactly as they are.
-		for (const invite of isEnpViewer ? existing : []) {
+		// Quote participants stay too, since an empty guest list there means "no guest change".
+		for (const invite of isEnpViewer && !reviewManaged ? existing : []) {
 			if (!nextEmails.has(invite.inviteeEmail)) {
 				await this.sessions.removeGuestInvite(room.id, invite.inviteeEmail)
 			}

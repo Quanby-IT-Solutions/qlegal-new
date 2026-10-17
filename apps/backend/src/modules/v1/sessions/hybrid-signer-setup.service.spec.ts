@@ -92,6 +92,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		internals.syncSignatureRequestAppearance = jest.fn().mockResolvedValue(undefined)
 		internals.deliverClientIenLink = jest.fn().mockResolvedValue(undefined)
 		internals.shapeSetup = jest.fn().mockResolvedValue({ locked: false })
+		internals.isReviewManaged = jest.fn().mockResolvedValue(false)
 	})
 
 	const witnessGuest = (appearanceMode?: "in_person" | "remote") => ({
@@ -235,6 +236,109 @@ describe("HybridSignerSetupService.saveSetup", () => {
 
 		expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+	})
+
+	describe("review-managed appointments (participants set on the quote)", () => {
+		const reviewInvite = {
+			inviteeEmail: "witness@example.com",
+			inviteeUserId: null,
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			updatedAt: new Date(),
+		}
+
+		beforeEach(() => {
+			internals.isReviewManaged = jest.fn().mockResolvedValue(true)
+			internals.loadInvites = jest.fn().mockResolvedValue([reviewInvite])
+			const { db } = jest.requireMock("@/common/database/database.client") as {
+				db: { update: jest.Mock }
+			}
+			db.update.mockReturnValue({
+				set: () => ({ where: jest.fn().mockResolvedValue(undefined) }),
+			})
+		})
+
+		it("rejects an ENP guest change because participants are set on the quote", async () => {
+			arrange("enp")
+
+			await expect(
+				service.saveSetup(ctxFor("enp-1"), {
+					appointmentId: "apt-1",
+					guests: [witnessGuest("in_person")],
+				})
+			).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: expect.stringContaining("set on the quote"),
+			})
+			expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.prepareGuestInviteRoom).not.toHaveBeenCalled()
+		})
+
+		it("still lets the client change their own mode", async () => {
+			arrange("client")
+
+			await expect(
+				service.saveSetup(ctxFor("client-1"), {
+					appointmentId: "apt-1",
+					clientAppearanceMode: "in_person",
+					guests: [],
+				})
+			).resolves.toBeDefined()
+			expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		})
+
+		it("lets the ENP change the client's mode without removing the quote's participants", async () => {
+			arrange("enp")
+
+			await expect(
+				service.saveSetup(ctxFor("enp-1"), {
+					appointmentId: "apt-1",
+					clientAppearanceMode: "remote",
+					guests: [],
+				})
+			).resolves.toBeDefined()
+			expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		})
+	})
+
+	it("keeps the legacy ENP invite path when the appointment is not review-managed", async () => {
+		arrange("enp")
+		internals.isReviewManaged = jest.fn().mockResolvedValue(false)
+
+		await service.saveSetup(ctxFor("enp-1"), {
+			appointmentId: "apt-1",
+			guests: [witnessGuest("remote")],
+		})
+
+		expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+		expect(sessions.deliverGuestInvite).toHaveBeenCalled()
+	})
+})
+
+describe("HybridSignerSetupService.isReviewManaged", () => {
+	const { db } = jest.requireMock("@/common/database/database.client") as {
+		db: { select: jest.Mock }
+	}
+
+	function selectResolving(rows: unknown[]) {
+		db.select.mockReturnValue({
+			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue(rows) }) }),
+		})
+	}
+
+	it("is true when a review with participants points at the appointment", async () => {
+		selectResolving([{ id: "review-1" }])
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		await expect(service.isReviewManaged("apt-1")).resolves.toBe(true)
+	})
+
+	it("is false when no review with participants points at the appointment", async () => {
+		selectResolving([])
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		await expect(service.isReviewManaged("apt-1")).resolves.toBe(false)
 	})
 })
 
