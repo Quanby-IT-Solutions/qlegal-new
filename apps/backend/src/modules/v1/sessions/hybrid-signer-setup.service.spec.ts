@@ -363,6 +363,38 @@ describe("HybridSignerSetupService.shapeSetup lock state", () => {
 	})
 })
 
+describe("HybridSignerSetupService.shapeSetup reviewManaged", () => {
+	const { db } = jest.requireMock("@/common/database/database.client") as {
+		db: { select: jest.Mock }
+	}
+
+	async function shape(reviewManaged: boolean) {
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const internals = service as unknown as Record<string, jest.Mock>
+		internals.isReviewManaged = jest.fn().mockResolvedValue(reviewManaged)
+		db.select.mockReturnValue({
+			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue([]) }) }),
+		})
+		const setup = await (
+			service as unknown as {
+				shapeSetup: (apt: unknown, role: string) => Promise<{ reviewManaged: boolean }>
+			}
+		).shapeSetup(baseApt, "client")
+		return { setup, internals }
+	}
+
+	it("reports reviewManaged when the appointment's participants came from the review", async () => {
+		const { setup, internals } = await shape(true)
+		expect(setup.reviewManaged).toBe(true)
+		expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+	})
+
+	it("reports not reviewManaged for a legacy hybrid booking", async () => {
+		const { setup } = await shape(false)
+		expect(setup.reviewManaged).toBe(false)
+	})
+})
+
 describe("HybridSignerSetupService.provisionFromReview", () => {
 	const { db } = jest.requireMock("@/common/database/database.client") as {
 		db: { select: jest.Mock; update: jest.Mock }

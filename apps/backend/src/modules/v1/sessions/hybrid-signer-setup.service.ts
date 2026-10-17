@@ -384,6 +384,7 @@ export class HybridSignerSetupService {
 			editable: apt.status === "confirmed" && !apt.hybridSignersLockedAt,
 			locked: Boolean(apt.hybridSignersLockedAt),
 			viewerRole,
+			reviewManaged: await this.isReviewManaged(apt.id),
 			slots,
 		}
 	}
