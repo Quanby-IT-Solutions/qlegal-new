@@ -241,7 +241,19 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
  * DocOnChain writes a new PDF on every download GET. One download per vault item, then wait.
  * `GET /api/v2/projects/{id}/download` does not exist and must never be called.
  */
-const VAULT_DOWNLOAD_GAP_MS = 15 * 60_000
+const VAULT_DOWNLOAD_GAP_MS = 6 * 60 * 60_000
+
+/** DocOnChain logs `E_ROUTE_NOT_FOUND` for this path and still allocates a file for the attempt. */
+export function isDoconchainProjectDownloadUrl(url: string): boolean {
+	const raw = url.trim()
+	if (!raw) return false
+	try {
+		const path = new URL(raw, "https://doconchain.local").pathname
+		return /\/projects\/[^/]+\/download\/?$/i.test(path)
+	} catch {
+		return /\/projects\/[^/?#]+\/download(?:[/?#]|$)/i.test(raw)
+	}
+}
 /**
  * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
@@ -2692,10 +2704,11 @@ export class DoconchainAdapterService {
 			if (d > maxDepth || v === null || v === undefined) continue
 			if (typeof v === "string") {
 				const t = v.trim()
+				if (isDoconchainProjectDownloadUrl(t)) continue
 				if (t.startsWith("http")) return t
 				if (apiRoot) {
 					const abs = this.absolutizeVaultPath(apiRoot, t)
-					if (abs?.startsWith("http")) return abs
+					if (abs?.startsWith("http") && !isDoconchainProjectDownloadUrl(abs)) return abs
 				}
 				continue
 			}
@@ -3169,6 +3182,7 @@ export class DoconchainAdapterService {
 	private isSealedNotarizedPdfUrl(url: string): boolean {
 		return (
 			url.trim().startsWith("http") &&
+			!isDoconchainProjectDownloadUrl(url) &&
 			!this.isLikelyPreSealVaultPdfUrl(url) &&
 			!this.isLikelyInterimSignedWithoutNotarialSeal(url)
 		)
@@ -3653,9 +3667,14 @@ export class DoconchainAdapterService {
 		return this.fetchPdfBytesFromUrl(pdfUrl, token)
 	}
 
-	private async fetchPdfBytesFromUrl(pdfUrl: string, token: string): Promise<Buffer | null> {
+	private async fetchPdfBytesFromUrl(
+		pdfUrl: string,
+		token: string,
+		hops = 0
+	): Promise<Buffer | null> {
+		if (hops > 3) return null
 		const resolved = this.resolveDoconchainAbsoluteUrl(pdfUrl)
-		if (!resolved) return null
+		if (!resolved || isDoconchainProjectDownloadUrl(resolved)) return null
 		const presigned = this.isPresignedObjectStorageUrl(resolved)
 		const headers: Record<string, string> = presigned
 			? { Accept: "application/pdf, */*" }
@@ -3665,7 +3684,16 @@ export class DoconchainAdapterService {
 					"Accept": "application/pdf, application/json, */*",
 				}
 		try {
-			const pdfRes = await fetch(resolved, { headers, redirect: "follow" })
+			const pdfRes = await fetch(resolved, { headers, redirect: "manual" })
+			if (pdfRes.status >= 300 && pdfRes.status < 400) {
+				const loc = pdfRes.headers.get("location")?.trim()
+				if (!loc || isDoconchainProjectDownloadUrl(loc)) return null
+				const next = this.resolveDoconchainAbsoluteUrl(loc) ?? loc
+				if (!next.startsWith("http") || next === resolved || isDoconchainProjectDownloadUrl(next)) {
+					return null
+				}
+				return this.fetchPdfBytesFromUrl(next, token, hops + 1)
+			}
 			if (!pdfRes.ok) return null
 			const contentType = pdfRes.headers.get("content-type") ?? ""
 			const buf = Buffer.from(await pdfRes.arrayBuffer())
@@ -3676,8 +3704,12 @@ export class DoconchainAdapterService {
 					const embedded = extractPdfBufferFromDoconchainPayload(json)
 					if (embedded) return embedded
 					const nestedUrl = extractHttpsUrlFromPassportPayload(json)
-					if (nestedUrl && nestedUrl !== resolved) {
-						return this.fetchPdfBytesFromUrl(nestedUrl, token)
+					if (
+						nestedUrl &&
+						nestedUrl !== resolved &&
+						!isDoconchainProjectDownloadUrl(nestedUrl)
+					) {
+						return this.fetchPdfBytesFromUrl(nestedUrl, token, hops + 1)
 					}
 				} catch {
 					/* ignore */
@@ -3893,7 +3925,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Single GET URL: manual redirect, JSON link extraction, then follow redirect (same behavior as vault download probes).
+	 * Single GET URL: manual redirect or JSON link. Never follow `/api/v2/projects/{id}/download`.
 	 */
 	private async tryGetSealedPdfFromSingleDownloadUrl(
 		token: string,
@@ -3901,7 +3933,7 @@ export class DoconchainAdapterService {
 		absolutizeRoot: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
-		if (/\/projects\/[^/?]+\/download/i.test(url)) return undefined
+		if (isDoconchainProjectDownloadUrl(url)) return undefined
 		const vaultItem = url.match(/\/vault\/items\/([^/?]+)\/download/i)?.[1]
 		if (!vaultItem || !this.consumeVaultDownload(vaultItem)) return undefined
 		const headers = {
@@ -3916,7 +3948,7 @@ export class DoconchainAdapterService {
 				const absLoc = /^https?:\/\//i.test(locTrim)
 					? locTrim
 					: this.absolutizeDcLocation(absolutizeRoot, locHdr!)
-				if (absLoc) return absLoc
+				if (absLoc && !isDoconchainProjectDownloadUrl(absLoc)) return absLoc
 			}
 			const raw = await res.text().catch(() => "")
 			if (!res.ok) {
@@ -3924,26 +3956,7 @@ export class DoconchainAdapterService {
 				if (res.status === 404 || res.status === 400) return undefined
 			} else {
 				const fromJson = this.parseDownloadJsonBody(raw, absolutizeRoot)
-				if (fromJson) return fromJson
-			}
-			try {
-				const resFollow = await fetch(url, { method: "GET", headers, redirect: "follow" })
-				const finalUrl = resFollow.url
-				const rawFollow = await resFollow.text().catch(() => "")
-				if (!resFollow.ok) this.recordDownloadDiag(diag, resFollow, "GET+follow", url, rawFollow)
-				else {
-					let leftOrigin = false
-					try {
-						leftOrigin = new URL(finalUrl).origin !== new URL(url).origin
-					} catch {
-						leftOrigin = false
-					}
-					if (leftOrigin && finalUrl.startsWith("http")) return finalUrl
-					const fromJsonFollow = this.parseDownloadJsonBody(rawFollow, absolutizeRoot)
-					if (fromJsonFollow) return fromJsonFollow
-				}
-			} catch {
-				/* continue */
+				if (fromJson && !isDoconchainProjectDownloadUrl(fromJson)) return fromJson
 			}
 		} catch {
 			/* continue */
@@ -3959,20 +3972,20 @@ export class DoconchainAdapterService {
 			return undefined
 		}
 		const link = this.extractDoconchainLinkPayload(j)
-		if (link) return link
+		if (link && !isDoconchainProjectDownloadUrl(link)) return link
 		const d = (j as { data?: unknown }).data
 		if (d && typeof d === "object") {
 			const nested =
 				this.extractVaultDocumentUrlDeep(d, 6, root) ??
 				this.extractVaultDocumentUrl(d as Record<string, unknown>)
-			if (nested?.startsWith("http")) return nested
+			if (nested?.startsWith("http") && !isDoconchainProjectDownloadUrl(nested)) return nested
 		}
 		return undefined
 	}
 
 	/**
 	 * **GET only** on `{host}/vault/items/{slug}/download?user_type=ENTERPRISE_API` (+ optional category_id/client_id).
-	 * Use `redirect: "manual"` then `redirect: "follow"` to capture `Location` / final URL (e.g. S3).
+	 * Follow a redirect only when it is a real file URL. Never follow `/projects/{id}/download`.
 	 */
 	private async tryVaultSealedPdfFromDownloadEndpoints(
 		token: string,
@@ -4593,8 +4606,21 @@ export class DoconchainAdapterService {
 			if (!this.consumeVaultDownload(args.slug)) return null
 			let dcRes: globalThis.Response
 			try {
-				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
+				dcRes = await fetch(url, { method: "GET", headers, redirect: "manual" })
 			} catch {
+				continue
+			}
+			if (dcRes.status >= 300 && dcRes.status < 400) {
+				const loc = dcRes.headers.get("location")?.trim()
+				if (!loc || isDoconchainProjectDownloadUrl(loc)) continue
+				const next = /^https?:\/\//i.test(loc) ? loc : this.absolutizeDcLocation(listHost, loc)
+				if (!next?.startsWith("http") || isDoconchainProjectDownloadUrl(next)) continue
+				try {
+					const linked = await this.fetchPdfBytesFromUrl(next, args.token)
+					if (linked && this.isVaultDownloadAcceptable(linked)) return linked
+				} catch {
+					continue
+				}
 				continue
 			}
 			if (!dcRes.ok) continue
@@ -4604,14 +4630,10 @@ export class DoconchainAdapterService {
 				continue
 			}
 			const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
-			if (!fromJson?.startsWith("http")) continue
+			if (!fromJson?.startsWith("http") || isDoconchainProjectDownloadUrl(fromJson)) continue
 			try {
-				const s3 = await fetch(fromJson, { headers, redirect: "follow" })
-				if (!s3.ok) continue
-				const s3buf = Buffer.from(await s3.arrayBuffer())
-				if (s3buf.subarray(0, 4).toString("ascii") === "%PDF") {
-					if (this.isVaultDownloadAcceptable(s3buf)) return s3buf
-				}
+				const s3buf = await this.fetchPdfBytesFromUrl(fromJson, args.token)
+				if (s3buf && this.isVaultDownloadAcceptable(s3buf)) return s3buf
 			} catch {
 				continue
 			}
@@ -4642,8 +4664,29 @@ export class DoconchainAdapterService {
 			if (!this.consumeVaultDownload(args.slug)) return false
 			let dcRes: globalThis.Response
 			try {
-				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
+				dcRes = await fetch(url, { method: "GET", headers, redirect: "manual" })
 			} catch {
+				continue
+			}
+			if (dcRes.status >= 300 && dcRes.status < 400) {
+				const loc = dcRes.headers.get("location")?.trim()
+				if (!loc || isDoconchainProjectDownloadUrl(loc)) continue
+				const next = /^https?:\/\//i.test(loc) ? loc : this.absolutizeDcLocation(listHost, loc)
+				if (!next?.startsWith("http") || isDoconchainProjectDownloadUrl(next)) continue
+				try {
+					const s3buf = await this.fetchPdfBytesFromUrl(next, args.token)
+					if (!s3buf || s3buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
+					if (
+						this.sendNotarizedPdfBufferToResponse(args.res, s3buf, {
+							asAttachment: args.disposition.includes("attachment"),
+							cacheProjectUuid: args.projectUuid,
+						})
+					) {
+						return true
+					}
+				} catch {
+					continue
+				}
 				continue
 			}
 			if (!dcRes.ok) continue
