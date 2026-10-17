@@ -1,3 +1,5 @@
+import type { HybridParticipant } from "@repo/contracts"
+
 import type {
 	WizardAppointmentPurpose,
 	WizardClientAppearanceMode,
@@ -17,6 +19,8 @@ export interface LandingPendingUploadDraftMeta {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	/** Hybrid only: extra principals/witnesses with their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
 	/** Consultation length in minutes (30-minute steps). */
 	durationMinutes?: number
@@ -105,6 +109,7 @@ export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
 	scheduledAtIso?: string
@@ -125,6 +130,10 @@ export async function saveLandingPendingUploadDraft(args: {
 				? args.clientAppearanceMode === "remote"
 					? "remote"
 					: "in_person"
+				: undefined,
+		hybridParticipants:
+			args.sessionMode === "hybrid" && args.hybridParticipants?.length
+				? args.hybridParticipants
 				: undefined,
 		clientRecordingRequested:
 			args.sessionMode === "remote" || args.sessionMode === "hybrid"

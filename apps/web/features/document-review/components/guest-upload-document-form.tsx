@@ -6,7 +6,11 @@ import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { ConsultationDurationMinutes } from "@repo/contracts"
+import {
+	syncParticipantsToClientMode,
+	type ConsultationDurationMinutes,
+	type HybridParticipant,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -25,6 +29,7 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	LANDING_PENDING_UPLOAD_RESUME_PATH,
 	saveLandingPendingUploadDraft,
@@ -77,6 +82,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
+	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -128,12 +134,23 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			return
 		}
 
+		let participantsToSave: HybridParticipant[] = []
+		if (sessionMode === "hybrid") {
+			const prepared = prepareHybridParticipantsForSubmit(hybridParticipants)
+			if (!prepared.ok) {
+				toast.error(prepared.message)
+				return
+			}
+			participantsToSave = prepared.participants
+		}
+
 		setIsSaving(true)
 		try {
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
 				clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : undefined,
+				hybridParticipants: sessionMode === "hybrid" ? participantsToSave : undefined,
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				durationMinutes:
@@ -179,12 +196,22 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					onSessionModeChange={mode => {
 						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
+						if (mode !== "hybrid") {
+							setClientAppearanceMode("in_person")
+							setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
+						}
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
 					clientAppearanceMode={clientAppearanceMode}
-					onClientAppearanceModeChange={setClientAppearanceMode}
+					onClientAppearanceModeChange={mode => {
+						setClientAppearanceMode(mode)
+						setHybridParticipants(prev => syncParticipantsToClientMode(prev, mode))
+					}}
+					hybridParticipants={hybridParticipants}
+					onHybridParticipantsChange={setHybridParticipants}
+					hybridParticipantsDisabled={isSaving}
 					clientRecordingRequested={clientRecordingRequested}
 					onClientRecordingRequestedChange={checked => {
 						setClientRecordingRequested(checked)

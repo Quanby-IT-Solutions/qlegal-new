@@ -4,7 +4,11 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import { DEFAULT_CONSULTATION_DURATION_MINUTES, type UserProfile } from "@repo/contracts"
+import {
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	type HybridParticipant,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -14,6 +18,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	clearLandingPendingUploadDraft,
 	hasLandingPendingUploadDraft,
@@ -44,6 +49,7 @@ export function LandingUploadResumeHandler() {
 		searchParams.get("resumeLandingUpload") === "1" || hasLandingPendingUploadDraft()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const profileEmail = profile?.email
 
 	const clearResumeQuery = React.useCallback(() => {
 		const params = new URLSearchParams(searchParams.toString())
@@ -67,6 +73,17 @@ export function LandingUploadResumeHandler() {
 				"Your requested consultation time has passed. Please request the consultation again and choose a new date and time."
 			)
 			return
+		}
+
+		let hybridParticipants: HybridParticipant[] = []
+		if (meta.sessionMode === "hybrid" && meta.hybridParticipants?.length) {
+			// Re-check now that the client's own email is known (guest form could not).
+			const prepared = prepareHybridParticipantsForSubmit(
+				meta.hybridParticipants,
+				profileEmail ? [profileEmail] : []
+			)
+			if (!prepared.ok) throw new Error(prepared.message)
+			hybridParticipants = prepared.participants
 		}
 
 		const files = await loadLandingPendingUploadDraftFiles(meta)
@@ -106,6 +123,7 @@ export function LandingUploadResumeHandler() {
 						clientAppearanceMode: meta.clientAppearanceMode === "remote" ? "remote" : "in_person",
 					}
 				: {}),
+			hybridParticipants,
 			clientRecordingRequested:
 				meta.sessionMode === "remote" || meta.sessionMode === "hybrid"
 					? Boolean(meta.clientRecordingRequested)
@@ -138,7 +156,7 @@ export function LandingUploadResumeHandler() {
 					)}. A certified lawyer will confirm it with their quote.`
 				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 		)
-	}, [clearResumeQuery, createMutation])
+	}, [clearResumeQuery, createMutation, profileEmail])
 
 	React.useEffect(() => {
 		if (!shouldResume || resumeAttemptedRef.current) return

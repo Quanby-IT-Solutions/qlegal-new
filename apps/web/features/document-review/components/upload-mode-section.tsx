@@ -4,6 +4,8 @@ import type { Ref } from "react"
 import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
+import type { HybridParticipant } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -16,6 +18,7 @@ import {
 	type WizardClientAppearanceMode,
 	type WizardSessionMode,
 } from "../lib/constants"
+import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 function ChoiceCard({
 	selected,
@@ -90,6 +93,9 @@ export function UploadModeSection({
 	recordingCheckboxRef,
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
+	hybridParticipants,
+	onHybridParticipantsChange,
+	hybridParticipantsDisabled = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -102,6 +108,10 @@ export function UploadModeSection({
 	recordingHighlighted?: boolean
 	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
+	/** Hybrid only: extra principals/witnesses and their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
+	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
+	hybridParticipantsDisabled?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
@@ -183,6 +193,14 @@ export function UploadModeSection({
 							))}
 						</div>
 					</div>
+				) : null}
+				{showHybridAppearance && hybridParticipants && onHybridParticipantsChange ? (
+					<HybridParticipantsEditor
+						value={hybridParticipants}
+						onChange={onHybridParticipantsChange}
+						clientMode={clientAppearanceMode}
+						disabled={hybridParticipantsDisabled}
+					/>
 				) : null}
 				{showRecordingCheckbox ? (
 					<RenRecordingPreferenceCheckbox
