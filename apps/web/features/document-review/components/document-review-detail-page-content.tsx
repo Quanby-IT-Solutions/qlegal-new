@@ -70,6 +70,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -457,6 +458,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const showHybridSetupPanel =
+		request.sessionMode === "hybrid" &&
+		!isConsultation &&
+		(isEnp ? isAssignedEnp : true) &&
+		((request.hybridParticipants?.length ?? 0) > 0 ||
+			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
 	const showEdstDetails =
 		isAssignedEnp &&
 		request.status === "approved" &&
@@ -769,6 +776,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 				</div>
 			</div>
+
+			{showHybridSetupPanel ? (
+				<HybridSetupPanel
+					viewer={isEnp ? "enp" : "client"}
+					request={request}
+					// The client confirms inside the Review quote dialog, next to Accept / Pay.
+					readOnly={!isEnp && request.status === "quote_sent"}
+				/>
+			) : null}
 
 			{showEdstDetails ? (
 				request.approvedAppointmentId ? (

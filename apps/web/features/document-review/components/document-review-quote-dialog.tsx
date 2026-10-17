@@ -38,6 +38,7 @@ import {
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { HybridSetupPanel, hybridSetupNeedsConfirmation } from "./hybrid-setup-panel"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -85,6 +86,28 @@ export function DocumentReviewQuoteDialog({
 	const [selectedSlot, setSelectedSlot] = React.useState("")
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
 
+	// Hybrid: the client confirms the signing setup before accepting or paying.
+	const showHybridSetup = Boolean(
+		request &&
+			request.sessionMode === "hybrid" &&
+			request.status === "quote_sent" &&
+			!request.hybridSetupLockedAt &&
+			(request.appointmentPurpose ?? "notarization") !== "consultation"
+	)
+	const serverNeedsHybridConfirm = hybridSetupNeedsConfirmation(request)
+	const [hybridSetupConfirmed, setHybridSetupConfirmed] = React.useState(
+		() => !serverNeedsHybridConfirm
+	)
+	React.useEffect(() => {
+		setHybridSetupConfirmed(!serverNeedsHybridConfirm)
+	}, [serverNeedsHybridConfirm, request?.id])
+	const hybridGateOpen = !showHybridSetup || hybridSetupConfirmed
+	/** Ask the server to stamp the confirmation on accept / prepare when it has not yet. */
+	const confirmHybridFlag = showHybridSetup && serverNeedsHybridConfirm && hybridSetupConfirmed
+	const hybridConfirmInput = confirmHybridFlag ? { confirmHybridSetup: true } : {}
+	/** The server only serves the payment screen once the confirmation is stamped. */
+	const hybridPaymentReady = hybridGateOpen && !(showHybridSetup && serverNeedsHybridConfirm)
+
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
@@ -92,7 +115,7 @@ export function DocumentReviewQuoteDialog({
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
 	const canPreparePayment =
-		open && mode === "review" && feeRequired && slotReady && Boolean(request)
+		open && mode === "review" && feeRequired && slotReady && hybridGateOpen && Boolean(request)
 	const aptQ = useAppointmentQuery(
 		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
 	)
@@ -185,20 +208,22 @@ export function DocumentReviewQuoteDialog({
 
 	React.useEffect(() => {
 		if (!canPreparePayment || !request) return
-		const ensureKey = `${request.id}:${selectedSlot || "none"}`
+		const ensureKey = `${request.id}:${selectedSlot || "none"}:${confirmHybridFlag ? "confirm" : "-"}`
 		if (ensureAttemptedForRef.current === ensureKey) return
 		ensureAttemptedForRef.current = ensureKey
 
 		let cancelled = false
 		void (async () => {
 			try {
-				if (request.quoteAppointmentId && !requiresSlot) {
+				// An unconfirmed hybrid setup must be confirmed server-side before the payment screen.
+				if (request.quoteAppointmentId && !requiresSlot && !confirmHybridFlag) {
 					if (!cancelled) setQuoteAppointmentId(request.quoteAppointmentId)
 					return
 				}
 				const result = await ensureQuoteAppointment.mutateAsync({
 					id: request.id,
 					...(selectedSlot ? { selectedSlot } : {}),
+					...(confirmHybridFlag ? { confirmHybridSetup: true } : {}),
 				})
 				if (!cancelled) {
 					setQuoteAppointmentId(result.appointmentId)
@@ -214,7 +239,14 @@ export function DocumentReviewQuoteDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [canPreparePayment, request, selectedSlot, requiresSlot, ensureQuoteAppointment])
+	}, [
+		canPreparePayment,
+		request,
+		selectedSlot,
+		requiresSlot,
+		ensureQuoteAppointment,
+		confirmHybridFlag,
+	])
 
 	function handleAcceptZeroFee() {
 		if (!request || acceptQuote.isPending) return
@@ -222,8 +254,12 @@ export function DocumentReviewQuoteDialog({
 			toast.error("Select one of the notary's offered meeting times")
 			return
 		}
+		if (!hybridGateOpen) {
+			toast.error("Confirm the signing setup before accepting the quote.")
+			return
+		}
 		acceptQuote.mutate(
-			{ id: request.id, ...(selectedSlot ? { selectedSlot } : {}) },
+			{ id: request.id, ...(selectedSlot ? { selectedSlot } : {}), ...hybridConfirmInput },
 			{
 				onSuccess: () => {
 					toast.success(
@@ -257,7 +293,12 @@ export function DocumentReviewQuoteDialog({
 		}
 		acceptInFlightRef.current = true
 		acceptQuote.mutate(
-			{ id: request.id, paymentMethod: "online", ...(selectedSlot ? { selectedSlot } : {}) },
+			{
+				id: request.id,
+				paymentMethod: "online",
+				...(selectedSlot ? { selectedSlot } : {}),
+				...(confirmHybridFlag ? { confirmHybridSetup: true } : {}),
+			},
 			{
 				onSuccess: () => {
 					toast.success(
@@ -278,6 +319,7 @@ export function DocumentReviewQuoteDialog({
 		)
 	}, [
 		acceptQuote,
+		confirmHybridFlag,
 		isVideoMeeting,
 		onOpenChange,
 		onResponded,
@@ -471,13 +513,29 @@ export function DocumentReviewQuoteDialog({
 								</p>
 							)}
 
+							{request && showHybridSetup ? (
+								<HybridSetupPanel
+									viewer="client"
+									request={request}
+									onConfirmedChange={setHybridSetupConfirmed}
+								/>
+							) : null}
+
+							{!hybridGateOpen ? (
+								<p className="text-muted-foreground text-sm">
+									{feeRequired
+										? "Confirm the signing setup above to continue to payment."
+										: "Confirm the signing setup above to accept the quote."}
+								</p>
+							) : null}
+
 							{feeRequired && requiresSlot && !selectedSlot ? (
 								<p className="text-muted-foreground text-sm">
 									Select a meeting time above to continue to payment.
 								</p>
 							) : null}
 
-							{feeRequired && canPreparePayment && !paymentApt ? (
+							{feeRequired && canPreparePayment && !(paymentApt && hybridPaymentReady) ? (
 								<EinvoicePaymentStatus
 									einvoice={null}
 									amountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
@@ -485,8 +543,9 @@ export function DocumentReviewQuoteDialog({
 								/>
 							) : null}
 
-							{feeRequired && paymentApt ? (
+							{feeRequired && paymentApt && hybridPaymentReady ? (
 								<BookingQuotePaymentContent
+									key={`${paymentApt.id}:${request?.hybridSetupConfirmedAt ?? "-"}`}
 									appointment={paymentApt}
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
@@ -503,6 +562,7 @@ export function DocumentReviewQuoteDialog({
 															id: request.id,
 															paymentMethod: "cash",
 															...(selectedSlot ? { selectedSlot } : {}),
+															...hybridConfirmInput,
 														},
 														{
 															onSuccess: () => {
@@ -534,7 +594,9 @@ export function DocumentReviewQuoteDialog({
 								<Button
 									type="button"
 									onClick={handleAcceptZeroFee}
-									disabled={acceptQuote.isPending || (requiresSlot && !selectedSlot)}
+									disabled={
+										acceptQuote.isPending || (requiresSlot && !selectedSlot) || !hybridGateOpen
+									}
 								>
 									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 								</Button>
