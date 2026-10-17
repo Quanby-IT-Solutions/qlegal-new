@@ -41,6 +41,8 @@ export const UserProfileSchema = z.object({
 	namePrefix: z.string().nullable(),
 	/** Generational suffix (III, Jr.); null when the profile has none */
 	nameSuffix: z.string().nullable().optional(),
+	/** Name printed on the electronic notarial seal. Null uses first name and surname. */
+	sealDisplayName: z.string().nullable().optional(),
 	/** IBP roll number (ENP onboarding) */
 	rollNumber: z.string().nullable(),
 	/** Roll of Attorneys admission date (`YYYY-MM-DD`) for notarial seal */
@@ -324,6 +326,12 @@ export const UpdateProfileSchema = z
 		organization: z.string().max(500).optional(),
 		position: z.string().max(255).optional(),
 		namePrefix: z.string().max(64).optional(),
+		sealDisplayName: z
+			.string()
+			.max(120)
+			.regex(NAME_PATTERN, "Only letters are allowed")
+			.optional()
+			.or(z.literal("")),
 		rollNumber: z.string().max(128).optional(),
 		rollDate: CalendarYmdStringSchema.optional(),
 		commissionNumber: z.string().max(128).optional(),
