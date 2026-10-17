@@ -23,6 +23,8 @@ import {
 type PersonalTemplate = V1Outputs["legalTemplates"]["getPersonalTemplate"]
 type PersonalTemplateSummary = V1Outputs["legalTemplates"]["listPersonalTemplates"][number]
 type CreateInput = V1Inputs["legalTemplates"]["createPersonalTemplate"]
+type CreateBlankInput = V1Inputs["legalTemplates"]["createBlankPersonalTemplate"]
+type NewTemplate = Omit<typeof personalTemplates.$inferInsert, "id" | "userId">
 type UpdateInput = V1Inputs["legalTemplates"]["updatePersonalTemplate"]
 type Row = typeof personalTemplates.$inferSelect
 type SummaryRow = Pick<
@@ -114,8 +116,35 @@ export class PersonalTemplatesService {
 			throw new BadRequestException("This Word file has no text to edit.")
 		}
 
+		return this.insertWithinLimit(userId, {
+			title: input.title,
+			description: input.description ?? null,
+			contentHtml,
+			sourceFileObjectId: file.id,
+			sourceFileName: input.fileName,
+		})
+	}
+
+	/** An empty page to write from scratch, without uploading a Word file. */
+	async createBlank({
+		userId,
+		input,
+	}: {
+		userId: string
+		input: CreateBlankInput
+	}): Promise<PersonalTemplate> {
+		return this.insertWithinLimit(userId, {
+			title: input.title,
+			description: input.description ?? null,
+			contentHtml: "<p></p>",
+			sourceFileObjectId: null,
+			sourceFileName: null,
+		})
+	}
+
+	private insertWithinLimit(userId: string, values: NewTemplate): Promise<PersonalTemplate> {
 		return db.transaction(async tx => {
-			// One create per user at a time, so two quick uploads cannot both slip under the limit.
+			// One create per user at a time, so two quick creates cannot both slip under the limit.
 			await tx.execute(
 				sql`SELECT pg_advisory_xact_lock(hashtext(${`personal_templates:${userId}`}))`
 			)
@@ -130,14 +159,7 @@ export class PersonalTemplatesService {
 			}
 			const [row] = await tx
 				.insert(personalTemplates)
-				.values({
-					userId,
-					title: input.title,
-					description: input.description ?? null,
-					contentHtml,
-					sourceFileObjectId: file.id,
-					sourceFileName: input.fileName,
-				})
+				.values({ ...values, userId })
 				.returning()
 			if (!row) throw new Error("Failed to create personal template")
 			return toTemplate(row)

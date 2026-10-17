@@ -51,6 +51,15 @@ export function useCreatePersonalTemplateMutation() {
 	})
 }
 
+/** An empty page to write from scratch, no Word file needed. */
+export function useCreateBlankPersonalTemplateMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<PersonalTemplate, Error, { title: string }>({
+		mutationFn: input => client.legalTemplates.createBlankPersonalTemplate(input),
+		onSuccess: () => invalidateList(queryClient),
+	})
+}
+
 export function useUpdatePersonalTemplateMutation() {
 	const queryClient = useQueryClient()
 	return useMutation<PersonalTemplate, Error, UpdateInput>({

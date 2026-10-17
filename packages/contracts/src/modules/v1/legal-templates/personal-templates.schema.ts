@@ -45,6 +45,12 @@ export const CreatePersonalTemplateInputSchema = z.object({
 	fileName: z.string().trim().min(1).max(255),
 })
 
+/** A personal template started from an empty page instead of an uploaded DOCX. */
+export const CreateBlankPersonalTemplateInputSchema = z.object({
+	title: TitleSchema,
+	description: DescriptionSchema.optional(),
+})
+
 export const UpdatePersonalTemplateInputSchema = z
 	.object({
 		id: z.string().min(1),

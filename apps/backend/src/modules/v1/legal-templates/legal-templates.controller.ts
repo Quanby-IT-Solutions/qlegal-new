@@ -259,6 +259,18 @@ export class LegalTemplatesController {
 		)
 	}
 
+	@Implement(v1.legalTemplates.createBlankPersonalTemplate)
+	async createBlankPersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.createBlankPersonalTemplate).handler(
+			async ({ input, context }) => {
+				return this.personalTemplates.createBlank({
+					userId: await requireEnpUserId(context, session),
+					input,
+				})
+			}
+		)
+	}
+
 	@Implement(v1.legalTemplates.updatePersonalTemplate)
 	async updatePersonalTemplate(@Session() session: UserSession) {
 		return implement(v1.legalTemplates.updatePersonalTemplate).handler(

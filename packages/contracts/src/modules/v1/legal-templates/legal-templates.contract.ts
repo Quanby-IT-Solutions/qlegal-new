@@ -28,6 +28,7 @@ import {
 	UpsertDraftInputSchema,
 } from "./legal-templates.schema.js"
 import {
+	CreateBlankPersonalTemplateInputSchema,
 	CreatePersonalTemplateInputSchema,
 	DeletePersonalTemplateResultSchema,
 	PersonalTemplateIdInputSchema,
@@ -233,6 +234,16 @@ export const legalTemplatesContract = {
 			tags: ["Legal Templates"],
 		})
 		.input(CreatePersonalTemplateInputSchema)
+		.output(PersonalTemplateSchema),
+
+	createBlankPersonalTemplate: oc
+		.route({
+			method: "POST",
+			path: "/legal-templates/personal/blank",
+			summary: "Create an empty personal template to write from scratch",
+			tags: ["Legal Templates"],
+		})
+		.input(CreateBlankPersonalTemplateInputSchema)
 		.output(PersonalTemplateSchema),
 
 	updatePersonalTemplate: oc

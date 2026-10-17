@@ -124,6 +124,7 @@ describe("LegalTemplatesController", () => {
 		list: jest.fn(),
 		get: jest.fn(),
 		create: jest.fn(),
+		createBlank: jest.fn(),
 		update: jest.fn(),
 		delete: jest.fn(),
 	}
@@ -350,7 +351,7 @@ describe("LegalTemplatesController", () => {
 			controller.createPersonalTemplate(session as never),
 			controller.updatePersonalTemplate(session as never),
 			controller.deletePersonalTemplate(session as never),
-		])) as unknown as MockHandler[]
+		])) as unknown as [MockHandler, MockHandler, MockHandler, MockHandler, MockHandler]
 		const createInput = { title: "Lease", fileObjectId: "file-1", fileName: "lease.docx" }
 		const updateInput = { id: "tpl-1", contentHtml: "<p>x</p>" }
 
@@ -371,6 +372,17 @@ describe("LegalTemplatesController", () => {
 			input: updateInput,
 		})
 		expect(personalTemplates.delete).toHaveBeenCalledWith({ userId: "enp-user-id", id: "tpl-1" })
+	})
+
+	it("creates a blank personal template under the ENP's own user id", async () => {
+		const handler = (await controller.createBlankPersonalTemplate(
+			session as never
+		)) as unknown as MockHandler
+		const input = { title: "Authorization letter" }
+
+		await handler({ input, context: qlegalAs("enp") })
+
+		expect(personalTemplates.createBlank).toHaveBeenCalledWith({ userId: "enp-user-id", input })
 	})
 
 	it("refuses personal templates to anyone who is not an ENP", async () => {
