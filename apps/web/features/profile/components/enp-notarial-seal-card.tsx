@@ -13,7 +13,7 @@ import { env } from "@/env"
 
 import {
 	buildEnpVerificationUrl,
-	formatNotarialSealDisplayName,
+	notarialSealNameFromProfile,
 	notarialSealFileSlug,
 } from "../lib/notarial-seal"
 import { renderNotarialSeal } from "../lib/render-notarial-seal"
@@ -101,10 +101,7 @@ export function EnpNotarialSealBesideName({
 	const canvasRef = React.useRef<HTMLCanvasElement>(null)
 	const bitmapRef = React.useRef<HTMLCanvasElement | null>(null)
 	const rollNumber = profile.rollNumber?.trim() ?? ""
-	const name = formatNotarialSealDisplayName(
-		[profile.firstName, profile.lastName, profile.nameSuffix].filter(Boolean).join(" ") ||
-			profile.name
-	)
+	const name = notarialSealNameFromProfile(profile)
 	const verifyUrl = buildEnpVerificationUrl(env.NEXT_PUBLIC_APP_URL, profile.id)
 	const [ready, setReady] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -147,14 +144,14 @@ export function EnpNotarialSealBesideName({
 	}
 
 	return (
-		<div className={cn("flex w-full max-w-md shrink-0 flex-col gap-2", className)}>
+		<div className={cn("flex w-fit max-w-full shrink-0 flex-col gap-2", className)}>
 			{rollNumber ? (
 				<>
-					<div className="overflow-hidden bg-white">
+					<div className="w-fit max-w-full overflow-hidden bg-white">
 						<canvas
 							ref={canvasRef}
 							aria-label={`Notarial seal for ${name}`}
-							className="h-auto w-[3in] max-w-full"
+							className="block h-auto w-[3in] max-w-full"
 						/>
 					</div>
 					{error ? <p className="text-destructive text-xs">{error}</p> : null}
