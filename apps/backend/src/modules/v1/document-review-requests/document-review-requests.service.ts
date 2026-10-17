@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
@@ -125,6 +125,7 @@ import {
   secretaryCanActForEnp,
   secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
+import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
 import { TokensService } from "../tokens/tokens.service"
 import {
   assertEnterpriseConsultationProvider,
@@ -144,6 +145,7 @@ import {
   normalizeCreateParticipants,
 } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
+import { assertQuoteAppointmentPaymentNotInFlight } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -298,7 +300,9 @@ export class DocumentReviewRequestsService {
     private readonly tokens: TokensService,
     private readonly googleCalendar: GoogleCalendarService,
     private readonly quoteEinvoice: QuoteEinvoiceService,
-    private readonly quoteExternalPayment: QuoteExternalPaymentService
+    private readonly quoteExternalPayment: QuoteExternalPaymentService,
+    @Inject(forwardRef(() => HybridSignerSetupService))
+    private readonly hybridSignerSetup: HybridSignerSetupService
   ) { }
 
   private enqueueCalendarSync(
@@ -362,6 +366,19 @@ export class DocumentReviewRequestsService {
       .catch(error =>
         this.log.warn(
           `Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
+          }`
+        )
+      )
+    // Hybrid: invite the participants chosen at upload (REN by email + Qchat). Payment has
+    // already succeeded, so a delivery failure is logged and the ENP can re-send later.
+    await this.hybridSignerSetup
+      .provisionFromReview({
+        reviewId: args.reviewId,
+        appointmentId: args.parentAppointmentId,
+      })
+      .catch(error =>
+        this.log.error(
+          `Hybrid participant invites failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
           }`
         )
       )
@@ -2206,9 +2223,29 @@ export class DocumentReviewRequestsService {
       })
     }
 
-    // Payment appointment shells are only needed when the client owes a fee.
-    // ₱0 quotes (including eDST attached but not charged) skip this — acceptQuote
-    // creates the meeting/QuickSign path without checkout.
+    await this.prepareQuotePaymentAfterSend(updated, useExternalPayment)
+
+    const [refreshed] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, row.id))
+      .limit(1)
+    if (!refreshed) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+    }
+    return (await this.shapeMany([refreshed]))[0]!
+  }
+
+  /**
+   * sendQuote's payment step. Payment appointment shells are only needed when the client owes
+   * a fee; ₱0 quotes (including eDST attached but not charged) skip this, and acceptQuote
+   * creates the meeting/QuickSign path without checkout. A hybrid quote whose setup awaits the
+   * client's confirmation gets its shell but no payment link (issued on confirm).
+   */
+  private async prepareQuotePaymentAfterSend(
+    updated: DocumentReviewRequestRow,
+    useExternalPayment: boolean
+  ): Promise<void> {
     const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
     const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
     if (quoteFeeTotal > 0) {
@@ -2223,7 +2260,6 @@ export class DocumentReviewRequestsService {
         })
         .where(eq(appointments.id, quoteAppointmentId))
       if (hybridSetupAwaitingConfirmation(updated)) {
-        // Hybrid: no payment link until the client confirms the signing setup (issued on confirm).
         await this.withdrawQuotePayment(quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
       } else {
         await this.issueQuotePayment(quoteAppointmentId, useExternalPayment ? "external" : "altpaynet")
@@ -2238,16 +2274,6 @@ export class DocumentReviewRequestsService {
         "Quote revised to ₱0"
       )
     }
-
-    const [refreshed] = await db
-      .select()
-      .from(documentReviewRequests)
-      .where(eq(documentReviewRequests.id, row.id))
-      .limit(1)
-    if (!refreshed) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
-    }
-    return (await this.shapeMany([refreshed]))[0]!
   }
 
   async ensureQuoteAppointment(
@@ -2391,6 +2417,10 @@ export class DocumentReviewRequestsService {
       assertHybridParticipantsEditable(row, isEnp ? "enp" : "client")
     } catch (error) {
       throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
+    }
+    // A checkout already under way would be paid for a setup the client never confirmed.
+    if (row.status === "quote_sent") {
+      await assertQuoteAppointmentPaymentNotInFlight(row.quoteAppointmentId)
     }
 
     const partyRows = await db

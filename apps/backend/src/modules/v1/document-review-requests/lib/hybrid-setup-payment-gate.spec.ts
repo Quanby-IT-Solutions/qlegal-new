@@ -1,3 +1,10 @@
+import {
+	assertQuoteAppointmentHybridSetupConfirmed,
+	assertQuoteAppointmentPaymentNotInFlight,
+	quoteAppointmentAwaitingHybridConfirmation,
+	quoteAppointmentPaymentInFlight,
+} from "./hybrid-setup-payment-gate"
+
 const mockRows: { value: unknown[] } = { value: [] }
 
 jest.mock("@/common/database/database.client", () => {
@@ -7,10 +14,7 @@ jest.mock("@/common/database/database.client", () => {
 	return { db: { select: jest.fn(() => node) } }
 })
 
-import {
-	assertQuoteAppointmentHybridSetupConfirmed,
-	quoteAppointmentAwaitingHybridConfirmation,
-} from "./hybrid-setup-payment-gate"
+jest.mock("@/config/env.config", () => ({ env: { PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: 60 } }))
 
 const unconfirmed = {
 	sessionMode: "hybrid",
@@ -38,5 +42,15 @@ describe("hybrid setup payment gate", () => {
 		mockRows.value = []
 		await expect(quoteAppointmentAwaitingHybridConfirmation("appt-1")).resolves.toBe(false)
 		await expect(assertQuoteAppointmentHybridSetupConfirmed("appt-1")).resolves.toBeUndefined()
+	})
+
+	it("reports a checkout in progress on the quote shell", async () => {
+		mockRows.value = [{ id: "pi-1" }]
+		await expect(quoteAppointmentPaymentInFlight("appt-1")).resolves.toBe(true)
+		await expect(assertQuoteAppointmentPaymentNotInFlight("appt-1")).rejects.toThrow(/in progress/)
+		mockRows.value = []
+		await expect(quoteAppointmentPaymentInFlight("appt-1")).resolves.toBe(false)
+		await expect(assertQuoteAppointmentPaymentNotInFlight("appt-1")).resolves.toBeUndefined()
+		await expect(assertQuoteAppointmentPaymentNotInFlight(null)).resolves.toBeUndefined()
 	})
 })

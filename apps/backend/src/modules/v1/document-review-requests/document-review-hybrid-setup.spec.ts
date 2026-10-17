@@ -1,4 +1,9 @@
-import { appointments, documentReviewRequestFiles, documentReviewRequests } from "@repo/db/schema"
+import {
+	appointments,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	paymentIntents,
+} from "@repo/db/schema"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
@@ -102,17 +107,20 @@ function makeService() {
 		supersedeOpen: jest.fn(async () => 0),
 		issueForAppointment: jest.fn(async () => null),
 	}
+	const quicksign = { sendHybridClientIenSigningLink: jest.fn(async () => undefined) }
+	const hybridSignerSetup = { provisionFromReview: jest.fn(async () => undefined) }
 	const service = new DocumentReviewRequestsService(
 		{} as never,
 		events as never,
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never,
+		quicksign as never,
 		{} as never,
 		{} as never,
 		quoteEinvoice as never,
-		quoteExternalPayment as never
+		quoteExternalPayment as never,
+		hybridSignerSetup as never
 	)
 	const internals = service as unknown as Record<
 		| "getOne"
@@ -121,7 +129,9 @@ function makeService() {
 		| "loadOrderedReviewFiles"
 		| "ensureQuoteAppointmentForRow"
 		| "applyMarketplaceOfferForAccept"
-		| "syncHybridQuotePayment",
+		| "syncHybridQuotePayment"
+		| "buildEnpSessionContext"
+		| "bootstrapRenMeetingQuicksignForAppointment",
 		jest.Mock
 	>
 	internals.getOne = jest.fn(async () => ({ id: "rev-1" }))
@@ -130,7 +140,9 @@ function makeService() {
 	internals.loadOrderedReviewFiles = jest.fn(async () => [{ feePhp: 500 }])
 	internals.ensureQuoteAppointmentForRow = jest.fn(async () => "appt-1")
 	internals.applyMarketplaceOfferForAccept = jest.fn()
-	return { service, internals, quoteEinvoice, quoteExternalPayment }
+	internals.buildEnpSessionContext = jest.fn(async () => ({ userId: "enp-1" }))
+	internals.bootstrapRenMeetingQuicksignForAppointment = jest.fn(async () => null)
+	return { service, internals, quoteEinvoice, quoteExternalPayment, quicksign, hybridSignerSetup }
 }
 
 function reviewUpdates() {
@@ -173,6 +185,19 @@ describe("saveHybridParticipants", () => {
 		const { service } = makeService()
 		await expect(save(service, "client-1", { confirm: true })).rejects.toThrow(/locked/)
 		expect(state.updates).toHaveLength(0)
+	})
+
+	it("rejects edits while a checkout for the quote is in progress", async () => {
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...hybridRow, hybridSetupConfirmedAt: new Date() },
+		])
+		state.selectByTable.set(paymentIntents, [{ id: "pi-1" }])
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+
+		await expect(save(service, "enp-1")).rejects.toThrow(/payment .*in progress/i)
+		expect(state.updates).toHaveLength(0)
+		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
 	})
 
 	it("rejects non-hybrid requests", async () => {
@@ -336,5 +361,82 @@ describe("ensureQuoteAppointment hybrid setup gate", () => {
 		expect(reviewUpdates()).toEqual([{ hybridSetupConfirmedAt: expect.any(Date) }])
 		expect(quoteExternalPayment.issueForAppointment).toHaveBeenCalledWith("appt-1")
 		expect(result.appointmentId).toBe("appt-1")
+	})
+})
+
+describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
+	type Prepare = (row: Row, useExternalPayment: boolean) => Promise<void>
+	const prepare = (service: DocumentReviewRequestsService) =>
+		(service as unknown as { prepareQuotePaymentAfterSend: Prepare }).prepareQuotePaymentAfterSend.bind(
+			service
+		)
+
+	it("holds back the payment link for an unconfirmed hybrid setup with participants", async () => {
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+
+		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: null }, false)
+
+		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteEinvoice.supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "appt-1" },
+			expect.stringMatching(/confirm the signing setup/)
+		)
+	})
+
+	it("issues the payment link once the hybrid setup is confirmed", async () => {
+		const { service, quoteEinvoice } = makeService()
+
+		await prepare(service)({ ...hybridRow, hybridSetupConfirmedAt: new Date() }, false)
+
+		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
+	})
+
+	it("issues the payment link for hybrid quotes without participants", async () => {
+		const { service, quoteExternalPayment } = makeService()
+
+		await prepare(service)({ ...hybridRow, hybridParticipants: [] }, true)
+
+		expect(quoteExternalPayment.issueForAppointment).toHaveBeenCalledWith("appt-1")
+	})
+
+	it("issues the payment link for remote quotes", async () => {
+		const { service, quoteEinvoice } = makeService()
+
+		await prepare(service)({ ...hybridRow, sessionMode: "remote" }, false)
+
+		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
+	})
+})
+
+describe("bootstrapQuicksignAfterQuoteFinalize", () => {
+	const paidRow = { ...hybridRow, status: "approved", activeQuicksignProjectId: "qs-1" }
+
+	it("invites the hybrid participants after payment", async () => {
+		state.selectByTable.set(documentReviewRequests, [paidRow])
+		const { service, hybridSignerSetup } = makeService()
+
+		await service.bootstrapQuicksignAfterQuoteFinalize({
+			reviewId: "rev-1",
+			parentAppointmentId: "appt-1",
+		})
+
+		expect(hybridSignerSetup.provisionFromReview).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-1",
+		})
+	})
+
+	it("does not fail the payment finalize when inviting fails", async () => {
+		state.selectByTable.set(documentReviewRequests, [paidRow])
+		const { service, hybridSignerSetup } = makeService()
+		hybridSignerSetup.provisionFromReview.mockRejectedValueOnce(new Error("room unavailable"))
+
+		await expect(
+			service.bootstrapQuicksignAfterQuoteFinalize({
+				reviewId: "rev-1",
+				parentAppointmentId: "appt-1",
+			})
+		).resolves.toBeUndefined()
 	})
 })

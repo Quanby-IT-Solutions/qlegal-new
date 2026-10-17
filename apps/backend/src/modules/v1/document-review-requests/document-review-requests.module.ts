@@ -28,6 +28,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 		TokensModule,
 		WalletModule,
 	],
