@@ -293,7 +293,7 @@ export function PersonalTemplateWorkspace({
 				</Button>
 			</div>
 
-			<div className="bg-card z-10 shrink-0 rounded-lg border shadow-xs">
+			<div className="bg-card relative z-20 shrink-0 rounded-lg border shadow-xs">
 				{editor ? <Toolbar editor={editor} /> : <div className="h-10" />}
 			</div>
 
@@ -308,7 +308,8 @@ export function PersonalTemplateWorkspace({
 			</div>
 			<p className="text-muted-foreground shrink-0 text-xs">
 				Export PDF opens your browser&apos;s print dialog — choose <strong>Save as PDF</strong> as
-				the destination. Alt+click selects an image that is behind text.
+				the destination. Click an image behind text to select it (Alt+click if a letter is on top),
+				then drag to move it.
 			</p>
 		</div>
 	)
@@ -563,7 +564,7 @@ function Toolbar({ editor }: { editor: Editor }) {
 				/>
 			</div>
 			{state.imageSelected ? (
-				<div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-xs">
+				<div className="bg-card absolute inset-x-0 top-full mt-1 flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-xs shadow-md">
 					<span className="text-muted-foreground mr-1 font-medium">Image:</span>
 					{IMAGE_PLACEMENTS.map(option => (
 						<button
@@ -612,8 +613,8 @@ function Toolbar({ editor }: { editor: Editor }) {
 					</button>
 				</div>
 			) : null}
-			{state.inTable ? (
-				<div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-xs">
+			{state.inTable && !state.imageSelected ? (
+				<div className="bg-card absolute inset-x-0 top-full mt-1 flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-xs shadow-md">
 					<span className="text-muted-foreground mr-1 font-medium">Table:</span>
 					<TableAction label="Row above" onClick={() => chain().addRowBefore().run()} />
 					<TableAction label="Row below" onClick={() => chain().addRowAfter().run()} />

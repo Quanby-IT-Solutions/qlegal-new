@@ -145,18 +145,41 @@ function isFloating(placement: ImagePlacement) {
 /** The page-level handler Alt+click uses to reach an image that sits behind text. */
 type SelectableContainer = HTMLElement & { selectPersonalTemplateImage?: () => void }
 
+/** Whether a letter of text is drawn at this point, not just the empty part of a line. */
+function isOverText(x: number, y: number): boolean {
+	const position = document.caretPositionFromPoint?.(x, y)
+	// Older Chromium and Safari only have the non-standard caretRangeFromPoint.
+	const legacy = position ? null : document.caretRangeFromPoint?.(x, y)
+	const node = position?.offsetNode ?? legacy?.startContainer
+	const caretOffset = position?.offset ?? legacy?.startOffset ?? 0
+	if (!node || node.nodeType !== Node.TEXT_NODE) return false
+	const length = node.textContent?.length ?? 0
+	// The caret can land on either side of the letter under the pointer; check both.
+	for (const offset of [caretOffset - 1, caretOffset]) {
+		if (offset < 0 || offset >= length) continue
+		const range = document.createRange()
+		range.setStart(node, offset)
+		range.setEnd(node, offset + 1)
+		const rect = range.getBoundingClientRect()
+		if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return true
+	}
+	return false
+}
+
 /**
- * Alt+click selects an image behind text, which plain clicks cannot reach because the text
- * is on top of it, as in Word's "Select Objects".
+ * Reaches an image that sits behind text, which the text layer would otherwise catch every
+ * click for. A click on the image selects it unless it lands on a letter (which still places
+ * the cursor there); Alt+click selects the image even then, as Word's "Select Objects".
  */
 export function selectImageBehindText(event: MouseEvent): boolean {
-	if (!event.altKey) return false
+	if (event.button !== 0) return false
 	const hit = document
 		.elementsFromPoint(event.clientX, event.clientY)
 		.find(element => (element as SelectableContainer).selectPersonalTemplateImage) as
 		| SelectableContainer
 		| undefined
-	if (!hit) return false
+	if (!hit || hit.dataset.placement !== "behind") return false
+	if (!event.altKey && isOverText(event.clientX, event.clientY)) return false
 	event.preventDefault()
 	hit.selectPersonalTemplateImage?.()
 	return true
