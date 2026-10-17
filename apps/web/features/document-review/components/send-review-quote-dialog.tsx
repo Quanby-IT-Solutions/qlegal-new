@@ -69,7 +69,6 @@ import {
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
-import { useClientBillingEligibilityQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
@@ -209,10 +208,6 @@ export function SendReviewQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
-	})
-	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, {
-		enpUserId: request?.enpId,
-		enabled: open,
 	})
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
@@ -1225,7 +1220,6 @@ export function SendReviewQuoteDialog({
 										state={paymentChannel}
 										disabled={sendPending}
 										idPrefix="review-quote-payment"
-										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (

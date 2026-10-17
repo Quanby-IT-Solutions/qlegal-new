@@ -73,7 +73,7 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
  * available after session settlement — certified true copy requests are a separate optional flow
  * and do not gate view/download of the original notarized document.
  *
- * Settlement matches getMeetingPaymentStatus: cash or billed booking, succeeded meeting_session intent,
+ * Settlement matches getMeetingPaymentStatus: cash booking, succeeded meeting_session intent,
  * or wallet quote_apply credit that fully covers the notarial fee.
  */
 export async function assertMeetingNotarizedPdfViewAllowed(
@@ -84,15 +84,15 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId?: string
 		appointmentStatus?: string
 		clientUserId?: string
-		bookingPaymentMethod?: "cash" | "online" | "billed" | null
+		bookingPaymentMethod?: "cash" | "online" | null
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	if (notarialFeePhp > 0) {
-		if (opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed") {
-			// Cash bookings settle in person and billed bookings settle on the client's statement.
+		if (opts?.bookingPaymentMethod === "cash") {
+			// Cash bookings settle in person; no online intent required.
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {

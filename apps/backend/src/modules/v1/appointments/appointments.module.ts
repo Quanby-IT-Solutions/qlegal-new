@@ -5,7 +5,6 @@ import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-deliv
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
-import { ClientBillingModule } from "../client-billing/client-billing.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
@@ -24,7 +23,6 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 
 @Module({
 	imports: [
-		ClientBillingModule,
 		EventsModule,
 		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EnpDocumentTypesModule,

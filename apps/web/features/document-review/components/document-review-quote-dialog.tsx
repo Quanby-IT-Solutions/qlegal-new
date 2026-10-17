@@ -494,27 +494,6 @@ export function DocumentReviewQuoteDialog({
 									expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
-									acceptBilledPending={acceptQuote.isPending}
-									onAcceptBilled={() => {
-										if (!request || acceptQuote.isPending) return
-										acceptQuote.mutate(
-											{
-												id: request.id,
-												paymentMethod: "billed",
-												...(selectedSlot ? { selectedSlot } : {}),
-											},
-											{
-												onSuccess: () => {
-													toast.success("Quote accepted — added to your billing account")
-													onOpenChange(false)
-													onResponded?.()
-												},
-												onError: err => {
-													toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
-												},
-											}
-										)
-									}}
 									onAcceptCash={
 										!isVideoMeeting
 											? () => {

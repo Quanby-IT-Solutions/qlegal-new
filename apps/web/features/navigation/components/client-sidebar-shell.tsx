@@ -10,7 +10,6 @@ import {
 	Edit02Icon,
 	HelpCircleFreeIcons,
 	Home01Icon,
-	Invoice01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
 	Settings01FreeIcons,
@@ -90,7 +89,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
-	"/billing-statements": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -102,7 +100,7 @@ const clientNavGroups = [
 		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages", "/billing-statements"] },
+	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))

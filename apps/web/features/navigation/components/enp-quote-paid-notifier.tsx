@@ -57,14 +57,6 @@ function quotePaidCopy(appointment: Appointment): { title: string; description: 
 				: `${clientLabel} accepted your quote (cash) — the appointment is confirmed.`,
 		}
 	}
-	if (appointment.bookingPaymentMethod === "billed") {
-		return {
-			title: "Quote accepted",
-			description: title
-				? `${clientLabel} accepted the quote for ${title} (billed to their account).`
-				: `${clientLabel} accepted your quote (billed to their account) — the appointment is confirmed.`,
-		}
-	}
 	return {
 		title: "Quote paid",
 		description: title
@@ -135,8 +127,7 @@ export function EnpQuotePaidNotifier() {
 				// ENP confirming a pending (non-quote) booking has no payment method — skip.
 				if (
 					appointment.bookingPaymentMethod !== "online" &&
-					appointment.bookingPaymentMethod !== "cash" &&
-					appointment.bookingPaymentMethod !== "billed"
+					appointment.bookingPaymentMethod !== "cash"
 				) {
 					return
 				}

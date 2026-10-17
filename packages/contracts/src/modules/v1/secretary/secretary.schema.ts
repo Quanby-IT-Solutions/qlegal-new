@@ -133,7 +133,7 @@ export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.ex
 	cancelReasonCode: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
-	bookingPaymentMethod: z.enum(["cash", "online", "billed"]).nullable(),
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable(),
 	releasedPaymentCreditPhp: z.number().int().nonnegative().nullable(),
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable(),
 	replacementAppointmentStatus: AppointmentStatusEnum.nullable(),

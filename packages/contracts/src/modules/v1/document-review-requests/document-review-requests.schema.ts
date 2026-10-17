@@ -628,7 +628,7 @@ export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ext
 	offerId: z.string().min(1).optional(),
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
-	paymentMethod: z.enum(["cash", "online", "billed"]).optional(),
+	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
 
 /** Client picks one marketplace offer → assigns ENP and materializes quote_sent for pay/accept. */

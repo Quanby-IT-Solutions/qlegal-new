@@ -74,10 +74,6 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** ENP: a super admin approved or rejected their postpaid reload request */
 	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
-	/** ENP + client: billing arrangement account, statement, or payment changed */
-	"client-billing:account-updated": (payload: { accountId: string }) => void
-	"client-billing:statement-updated": (payload: { accountId: string; statementId: string }) => void
-	"client-billing:payment-updated": (payload: { accountId: string; statementId: string }) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
@@ -343,9 +339,6 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("postpaid:statement-settled")
 	forward("postpaid:limit-warning")
 	forward("postpaid:reload-decided")
-	forward("client-billing:account-updated")
-	forward("client-billing:statement-updated")
-	forward("client-billing:payment-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")

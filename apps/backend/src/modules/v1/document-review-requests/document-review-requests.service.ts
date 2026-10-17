@@ -87,10 +87,7 @@ import {
   listReviewRequestEdstDocuments,
   updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
-import {
-  bookingQuoteCashAllowed,
-  resolveBilledQuoteAcceptance,
-} from "../appointments/lib/booking-quote-payment"
+import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
@@ -98,7 +95,6 @@ import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeti
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
-import { ClientBillingService } from "../client-billing/client-billing.service"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import {
   normalizeMeetingAddress,
@@ -287,8 +283,7 @@ export class DocumentReviewRequestsService {
     private readonly tokens: TokensService,
     private readonly googleCalendar: GoogleCalendarService,
     private readonly quoteEinvoice: QuoteEinvoiceService,
-    private readonly quoteExternalPayment: QuoteExternalPaymentService,
-    private readonly clientBilling: ClientBillingService
+    private readonly quoteExternalPayment: QuoteExternalPaymentService
   ) { }
 
   private enqueueCalendarSync(
@@ -1946,16 +1941,8 @@ export class DocumentReviewRequestsService {
         (sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
         0
       )
-    const useBillingArrangement =
-      inputQuoteTotalPhp > 0 && input.paymentChannel === "billing_arrangement"
     const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
-    if (useBillingArrangement) {
-      await this.clientBilling.assertCanBillClient(
-        requireAssignedEnpUserId(row),
-        row.clientUserId,
-        inputQuoteTotalPhp
-      )
-    } else if (useExternalPayment) {
+    if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
         requireAssignedEnpUserId(row),
         input.externalPayment!
@@ -2157,24 +2144,11 @@ export class DocumentReviewRequestsService {
       await db
         .update(appointments)
         .set({
-          quotePaymentChannel: useBillingArrangement
-            ? "billing_arrangement"
-            : useExternalPayment
-              ? "external"
-              : "altpaynet",
+          quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
           updatedAt: new Date(),
         })
         .where(eq(appointments.id, quoteAppointmentId))
-      if (useBillingArrangement) {
-        await this.quoteExternalPayment.supersedeOpen(
-          quoteAppointmentId,
-          "Billed to billing account"
-        )
-        await this.quoteEinvoice.supersedeOpen(
-          { appointmentId: quoteAppointmentId },
-          "Billed to billing account"
-        )
-      } else if (useExternalPayment) {
+      if (useExternalPayment) {
         await this.quoteExternalPayment.issueForAppointment(quoteAppointmentId)
       } else {
         await this.quoteExternalPayment.supersedeOpen(
@@ -2370,36 +2344,7 @@ export class DocumentReviewRequestsService {
         throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote appointment missing" })
       }
 
-      const billedAcceptance = resolveBilledQuoteAcceptance(
-        apt.quotePaymentChannel,
-        input.paymentMethod,
-      )
-      if (billedAcceptance !== null) {
-        if (billedAcceptance !== "billed") {
-          throw new ORPCError("BAD_REQUEST", { message: billedAcceptance.error })
-        }
-        if (apt.status !== "confirmed" || apt.bookingPaymentMethod !== "billed") {
-          await this.chargeBilledReviewQuote(row, apt, ctx.userId)
-          const now = new Date()
-          await db
-            .update(appointments)
-            .set({
-              status: "confirmed",
-              bookingPaymentMethod: "billed",
-              confirmedAt: now,
-              scheduledAt,
-              canStart: true,
-              updatedAt: now,
-            })
-            .where(eq(appointments.id, quoteAppointmentId))
-          const payload = { appointmentId: quoteAppointmentId, status: "confirmed" as const }
-          this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
-          if (enpUserId !== row.clientUserId) {
-            this.events.emitToUser(enpUserId, "appointments:updated", payload)
-          }
-          this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", payload)
-        }
-      } else if (input.paymentMethod === "cash") {
+      if (input.paymentMethod === "cash") {
         if (!bookingQuoteCashAllowed(row.sessionMode)) {
           throw new ORPCError("BAD_REQUEST", {
             message: "Remote sessions must be paid online before acceptance",
@@ -3557,28 +3502,6 @@ export class DocumentReviewRequestsService {
   }
 
   /** File fees win; consultation-only quotes fall back to `quoteFeePhp`. */
-  private async chargeBilledReviewQuote(
-    row: typeof documentReviewRequests.$inferSelect,
-    apt: typeof appointments.$inferSelect,
-    actorUserId: string
-  ): Promise<void> {
-    const enpUserId = requireAssignedEnpUserId(row)
-    const { breakdown } = await this.quoteEinvoice.appointmentPricing(apt)
-    const existing = await this.clientBilling.quoteSummary(enpUserId, row.clientUserId, apt.id)
-    if (!existing?.charged) {
-      await this.clientBilling.assertCanBillClient(enpUserId, row.clientUserId, breakdown.totalPhp)
-    }
-    await this.clientBilling.recordQuoteCharge({
-      enpUserId,
-      clientUserId: row.clientUserId,
-      appointmentId: apt.id,
-      documentReviewRequestId: row.id,
-      amountPhp: breakdown.totalPhp,
-      description: `Document review: ${row.title}`,
-      actorUserId,
-    })
-  }
-
   /** Issue the e-Snapped e-invoice for a review quote shell; provider failures are retried by cron. */
   private async issueQuoteEinvoiceSafe(appointmentId: string): Promise<void> {
     if (!this.quoteEinvoice.isEnabled()) return
@@ -4666,7 +4589,7 @@ export class DocumentReviewRequestsService {
      * Never match on client/enp/title — that cancelled sibling bookings (and even
      * unrelated direct quotes) that shared the same document title.
      */
-    let previousPaymentChannel: "altpaynet" | "external" | "billing_arrangement" = "altpaynet"
+    let previousPaymentChannel: "altpaynet" | "external" = "altpaynet"
     if (row.quoteAppointmentId) {
       const [previousShell] = await db
         .select({ quotePaymentChannel: appointments.quotePaymentChannel })

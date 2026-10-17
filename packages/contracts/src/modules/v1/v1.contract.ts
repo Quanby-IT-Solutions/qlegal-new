@@ -5,7 +5,6 @@ import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
 import { certExamContract } from "./cert-exam/cert-exam.contract.js"
 import { chatbotContract } from "./chatbot/chatbot.contract.js"
-import { clientBillingContract } from "./client-billing/client-billing.contract.js"
 import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
@@ -124,7 +123,6 @@ export type V1Contract = {
 	tokens: typeof tokensContract
 	vouchers: typeof vouchersContract
 	esnappedAccount: typeof esnappedAccountContract
-	clientBilling: typeof clientBillingContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -188,6 +186,5 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		tokens: tokensContract,
 		vouchers: vouchersContract,
 		esnappedAccount: esnappedAccountContract,
-		clientBilling: clientBillingContract,
 	})
 ) as unknown as V1Contract

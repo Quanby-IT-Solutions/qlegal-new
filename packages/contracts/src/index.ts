@@ -432,7 +432,6 @@ export type {
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
-export * from "./modules/v1/client-billing/client-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
