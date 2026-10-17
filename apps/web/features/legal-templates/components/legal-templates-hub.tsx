@@ -1,12 +1,20 @@
 "use client"
 
 import * as React from "react"
-import { ArrowRight01Icon, CloudUploadIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import {
+	Agreement01Icon,
+	CloudUploadIcon,
+	Copy01Icon,
+	Files01Icon,
+	JusticeScale01Icon,
+	QuillWrite01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -33,7 +41,10 @@ import { DeedOfAbsoluteSaleMotorVehicleEditor } from "@/features/legal-templates
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
-import { MyDocumentsSection } from "@/features/legal-templates/components/my-documents-section"
+import {
+	MyDocumentsSection,
+	SearchField,
+} from "@/features/legal-templates/components/my-documents-section"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
 import { PersonalTemplateEditor } from "@/features/legal-templates/components/personal-template-editor"
 import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
@@ -50,6 +61,14 @@ import {
 	type TemplateId,
 	type TemplateInfo,
 } from "@/features/legal-templates/types"
+
+const CATEGORY_ICONS: Record<NotarialAct | "all", IconSvgElement> = {
+	"all": Files01Icon,
+	"jurat": QuillWrite01Icon,
+	"acknowledgment": Agreement01Icon,
+	"oath-affirmation": JusticeScale01Icon,
+	"copy-certification": Copy01Icon,
+}
 
 const NOTARIAL_ACT_CATEGORIES: Array<{ id: NotarialAct; label: string; description: string }> = [
 	{
@@ -166,36 +185,27 @@ function TemplateCard({
 	onClick: () => void
 }) {
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			className={cn(
-				"group bg-card flex items-start gap-3 rounded-lg border p-4 text-left transition-colors",
-				"hover:border-primary/40 hover:bg-accent/5",
-				"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none"
-			)}
-		>
-			<span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-md">
-				<TemplateIcon className="size-4.5" />
-			</span>
-			<span className="min-w-0 flex-1">
-				<span className="flex items-center gap-2">
-					<span className="text-sm leading-snug font-medium">{title}</span>
+		<article className="bg-card hover:border-primary/40 flex flex-col gap-3 rounded-xl border p-4 transition-colors">
+			<div className="flex items-start gap-3">
+				<span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+					<TemplateIcon className="size-5" />
+				</span>
+				<div className="min-w-0">
+					<h3 className="text-sm leading-snug font-semibold">{title}</h3>
 					{sourceLabel === "My template" ? (
-						<span className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium">
+						<span className="bg-primary/10 text-primary mt-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium">
 							My template
 						</span>
 					) : null}
-				</span>
-				<span className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">
-					{description}
-				</span>
-			</span>
-			<HugeiconsIcon
-				icon={ArrowRight01Icon}
-				className="text-muted-foreground group-hover:text-primary mt-0.5 size-4 shrink-0 transition-colors"
-			/>
-		</button>
+				</div>
+			</div>
+			<p className="text-muted-foreground line-clamp-3 flex-1 text-xs leading-relaxed">
+				{description}
+			</p>
+			<Button size="sm" className="w-full" onClick={onClick} aria-label={`Use template: ${title}`}>
+				Use template
+			</Button>
+		</article>
 	)
 }
 
@@ -224,6 +234,8 @@ export function LegalTemplatesHub() {
 		[allowedTemplateIds]
 	)
 	const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>("all")
+	const [templateQuery, setTemplateQuery] = React.useState("")
+	const [templateSort, setTemplateSort] = React.useState<"default" | "name">("default")
 	const templatesByCategory = React.useMemo(() => {
 		const grouped = new Map<NotarialAct, TemplateInfo[]>()
 		for (const template of visibleTemplates) {
@@ -238,6 +250,17 @@ export function LegalTemplatesHub() {
 		categoryFilter === "all"
 			? offeredCategories.filter(category => templatesByCategory.has(category.id))
 			: offeredCategories.filter(category => category.id === categoryFilter)
+	const activeCategoryLabel =
+		offeredCategories.find(category => category.id === categoryFilter)?.label ?? ""
+	const templateNeedle = templateQuery.trim().toLowerCase()
+	const filteredTemplates = shownCategories
+		.flatMap(category => templatesByCategory.get(category.id) ?? [])
+		.filter(
+			template =>
+				!templateNeedle ||
+				`${template.title} ${template.description}`.toLowerCase().includes(templateNeedle)
+		)
+		.sort((a, b) => (templateSort === "name" ? a.title.localeCompare(b.title) : 0))
 	const isEnp = profileQuery.data?.role === "enp"
 	const personalTemplatesQuery = usePersonalTemplatesQuery({ enabled: isEnp })
 	const personalTemplatesFull =
@@ -329,12 +352,12 @@ export function LegalTemplatesHub() {
 	}
 
 	return (
-		<div className="mx-auto max-w-6xl space-y-8">
+		<div className="space-y-5">
 			<header className="flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Fill in a template, preview it, and export it as PDF.
+						Create, manage, and use templates for your notarial documents.
 					</p>
 				</div>
 				{isEnp ? (
@@ -358,6 +381,7 @@ export function LegalTemplatesHub() {
 					onOpenSaved={openSavedDocument}
 					onOpenPersonal={setActivePersonalTemplateId}
 					onUpload={() => setUploadOpen(true)}
+					uploadDisabled={personalTemplatesFull}
 				/>
 			) : null}
 
@@ -369,68 +393,100 @@ export function LegalTemplatesHub() {
 				/>
 			) : null}
 
-			<section className="space-y-4" aria-labelledby="templates-heading">
-				<div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b">
-					<h2 id="templates-heading" className="pb-2 text-base font-semibold">
-						Templates
-					</h2>
-					<div className="-mb-px flex flex-wrap" role="group" aria-label="Filter by notarial act">
-						{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
-							const count =
-								category.id === "all"
-									? visibleTemplates.length
-									: (templatesByCategory.get(category.id)?.length ?? 0)
-							const isActive = categoryFilter === category.id
-							return (
-								<button
-									key={category.id}
-									type="button"
-									aria-pressed={isActive}
-									onClick={() => setCategoryFilter(category.id)}
-									className={cn(
-										"flex items-center gap-1.5 border-b-2 px-3 pb-2 text-sm transition-colors",
-										"focus-visible:ring-primary rounded-t focus-visible:ring-2 focus-visible:outline-none",
-										isActive
-											? "border-primary text-foreground font-medium"
-											: "text-muted-foreground hover:text-foreground border-transparent"
-									)}
-								>
-									{category.label}
-									<span className="text-muted-foreground text-xs tabular-nums">{count}</span>
-								</button>
-							)
-						})}
+			<section
+				aria-labelledby="templates-heading"
+				className="space-y-4 rounded-2xl border p-4 sm:p-5"
+			>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-3">
+						<span className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-lg">
+							<TemplateIcon className="size-5" />
+						</span>
+						<div>
+							<h2 id="templates-heading" className="text-base font-semibold">
+								Templates
+							</h2>
+							<p className="text-muted-foreground text-xs">
+								Ready-to-use legal document templates.
+							</p>
+						</div>
+					</div>
+					<div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+						<SearchField
+							value={templateQuery}
+							onChange={setTemplateQuery}
+							placeholder="Search templates…"
+							label="Search templates"
+							className="min-w-48 flex-1 sm:w-64 sm:flex-none"
+						/>
+						<NativeSelect
+							size="sm"
+							value={templateSort}
+							onChange={event => setTemplateSort(event.target.value as "default" | "name")}
+							aria-label="Sort templates"
+							className="rounded-lg"
+						>
+							<NativeSelectOption value="default">Default order</NativeSelectOption>
+							<NativeSelectOption value="name">Name A–Z</NativeSelectOption>
+						</NativeSelect>
 					</div>
 				</div>
 
-				{shownCategories.map(category => {
-					const templates = templatesByCategory.get(category.id) ?? []
-					return (
-						<div key={category.id} className="space-y-2">
-							<div>
-								<h3 className="text-sm font-medium">{category.label}</h3>
-								<p className="text-muted-foreground text-xs">{category.description}</p>
-							</div>
-							{templates.length > 0 ? (
-								<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-									{templates.map(template => (
-										<TemplateCard
-											key={template.id}
-											title={template.title}
-											description={template.description}
-											sourceLabel={getBuiltInSourceLabel(template.id)}
-											onClick={() => openBuiltInTemplate(template.id)}
-										/>
-									))}
-								</div>
-							) : (
-								<p className="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-xs">
-									No {category.label.toLowerCase()} templates yet.
-								</p>
-							)}
-						</div>
-					)
-				})}
+				<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by notarial act">
+					{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
+						const count =
+							category.id === "all"
+								? visibleTemplates.length
+								: (templatesByCategory.get(category.id)?.length ?? 0)
+						const isActive = categoryFilter === category.id
+						return (
+							<button
+								key={category.id}
+								type="button"
+								aria-pressed={isActive}
+								onClick={() => setCategoryFilter(category.id)}
+								className={cn(
+									"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
+									"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none",
+									isActive
+										? "border-primary bg-primary text-primary-foreground"
+										: "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+								)}
+							>
+								<HugeiconsIcon icon={CATEGORY_ICONS[category.id]} className="size-4" />
+								{category.label}
+								<span
+									className={cn(
+										"text-xs tabular-nums",
+										isActive ? "text-primary-foreground/80" : "text-muted-foreground"
+									)}
+								>
+									{count}
+								</span>
+							</button>
+						)
+					})}
+				</div>
+
+				{filteredTemplates.length === 0 ? (
+					<p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
+						{templateQuery.trim()
+							? `No templates match “${templateQuery.trim()}”.`
+							: `No ${activeCategoryLabel.toLowerCase()} templates yet.`}
+					</p>
+				) : (
+					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+						{filteredTemplates.map(template => (
+							<TemplateCard
+								key={template.id}
+								title={template.title}
+								description={template.description}
+								sourceLabel={getBuiltInSourceLabel(template.id)}
+								onClick={() => openBuiltInTemplate(template.id)}
+							/>
+						))}
+					</div>
+				)}
 			</section>
 
 			{isEnp && uploadedTemplates.length > 0 ? (

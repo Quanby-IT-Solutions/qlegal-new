@@ -373,7 +373,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByText(/Saved 5 of 5/)).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /saved documents · 5 of 5/i })).toBeInTheDocument()
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)
@@ -389,8 +389,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: "Acknowledgment" })).toBeInTheDocument()
-		expect(screen.queryByRole("heading", { name: "Jurat" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^acknowledgment\s*3$/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^jurat\s*0$/i })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^jurat/i }))
 		expect(screen.getByText(/no jurat templates yet/i)).toBeInTheDocument()
@@ -529,7 +529,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		expect(screen.getByRole("heading", { name: /uploaded forms/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /land covered by a TCT/i }))
+		await user.click(screen.getByRole("button", { name: /^use template: deed of absolute sale$/i }))
 
 		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
 			"form-deed-of-absolute-sale|Deed of Absolute Sale|pending"
