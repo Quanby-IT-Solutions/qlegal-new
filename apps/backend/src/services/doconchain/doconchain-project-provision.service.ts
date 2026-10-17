@@ -186,7 +186,7 @@ export class DoconchainProjectProvisionService {
 		const pdfPromise = this.files
 			.openDownloadStreamForTenant(args.fileObjectId, args.subOrgIds)
 			.then(({ stream }) => readableToBuffer(stream))
-		// Settled here so a failed download is not an unhandled rejection while membership runs.
+		// Settled here so a failed download is not an unhandled rejection while the jurat stamp resolves.
 		void pdfPromise.catch(() => undefined)
 		const jurat = await resolveDoconchainJuratStampContext({
 			enpUserId: args.enpUserId,
@@ -214,6 +214,8 @@ export class DoconchainProjectProvisionService {
 			documentType: jurat?.documentType || args.documentName,
 			notarizationType: jurat?.notarizationType,
 		})
+		const pdf = await pdfPromise
+		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
 		const certificatePageCount =
 			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
 		const certificate =
@@ -290,8 +292,6 @@ export class DoconchainProjectProvisionService {
 		}
 
 		await ensureMembership()
-		const pdf = await pdfPromise
-		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
 
 		const obtainEnpToken = async (): Promise<string> => {
 			if (remintForSigningSession) {
