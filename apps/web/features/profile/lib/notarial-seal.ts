@@ -1,27 +1,38 @@
-const SEAL_FONT = "Arial, Helvetica, sans-serif"
+const SEAL_FONT = '"Times New Roman", Times, serif'
 
 /**
- * Sample letterhead is 357×101. Positions below are in those pixels.
- * The download is rendered at 8× so it stays sharp.
+ * A.M. No. 24-10-14-SC, Rule IX: 3 inches by 1.5 inches, Times New Roman, 12-point.
+ * Drawn at 300 DPI. The profile shows it at 3 by 1.5 inches.
  */
-export const NOTARIAL_SEAL_SCALE = 8
-export const NOTARIAL_SEAL_WIDTH = 357 * NOTARIAL_SEAL_SCALE
-export const NOTARIAL_SEAL_HEIGHT = 101 * NOTARIAL_SEAL_SCALE
+export const NOTARIAL_SEAL_DPI = 300
+export const NOTARIAL_SEAL_WIDTH = 3 * NOTARIAL_SEAL_DPI
+export const NOTARIAL_SEAL_HEIGHT = 1.5 * NOTARIAL_SEAL_DPI
+/** 12-point type at {@link NOTARIAL_SEAL_DPI}. */
+export const NOTARIAL_SEAL_FONT_PX = (12 / 72) * NOTARIAL_SEAL_DPI
 
 export const NOTARIAL_SEAL_ARTWORK_SRC = "/registry/enp-letterhead-seal.png"
+
+/** Generational suffixes. A lone "I" is left alone so it is not pulled off a name. */
+const ROMAN_NUMERAL_SUFFIX = /^(?:ii|iii|iv|vi|vii|viii|ix|x|xi|xii)$/i
 
 export function formatNotarialSealDisplayName(name: string): string {
 	const stripped = name.replace(/^atty\.?\s+/i, "").trim()
 	if (!stripped) return "Electronic Notary Public"
-	return stripped
-		.split(/\s+/)
-		.map(word => (word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word))
-		.join(" ")
+	const given: string[] = []
+	const suffixes: string[] = []
+	for (const word of stripped.split(/\s+/).filter(Boolean)) {
+		if (ROMAN_NUMERAL_SUFFIX.test(word)) {
+			suffixes.push(word.toUpperCase())
+			continue
+		}
+		given.push(word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+	}
+	return [...given, ...suffixes].join(" ")
 }
 
 export function notarialSealCaptionLines(rollNumber: string): [string, string, string] {
 	return [
-		`Roll of Attorneys No. ${rollNumber.trim()}`,
+		`Roll No. ${rollNumber.trim()}`,
 		"Electronic Notary Public",
 		"Republic of the Philippines",
 	]

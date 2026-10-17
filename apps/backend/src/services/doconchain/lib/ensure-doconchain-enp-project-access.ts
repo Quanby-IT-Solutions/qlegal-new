@@ -27,6 +27,25 @@ export function isDoconchainGenerateTokenUserNotFoundError(message: string): boo
 	return /user not found/i.test(message)
 }
 
+/**
+ * `POST /generate/token` returned 401 for this email. The API client on this server
+ * (staging `stg-api2` or prelive `sb-api2`) cannot mint a JWT — the notary was usually
+ * onboarded under the other DocOnChain tenant, or under a firm sub-org client key from it.
+ */
+export function isDoconchainGenerateTokenUnauthorizedError(message: string): boolean {
+	return (
+		/could not obtain doconchain token/i.test(message) && isDoconchainUnauthorizedError(message)
+	)
+}
+
+/** Join/move the notary onto this server's DocOnChain org, then mint again. */
+export function shouldRejoinEnpAfterDoconchainTokenFailure(message: string): boolean {
+	return (
+		isDoconchainGenerateTokenUserNotFoundError(message) ||
+		isDoconchainGenerateTokenUnauthorizedError(message)
+	)
+}
+
 export type SubOrgJoinTarget = {
 	doconchainOrganizationId: string
 	subOrganizationUuid: string

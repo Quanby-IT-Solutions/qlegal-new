@@ -15,6 +15,25 @@ const validateUploadMutateAsyncMock = vi.fn()
 const useSavedDocumentsQueryMock = vi.fn()
 const createSavedDocumentMutateAsyncMock = vi.fn()
 const updateSavedDocumentMutateAsyncMock = vi.fn()
+const usePersonalTemplatesQueryMock = vi.fn()
+const createBlankMutateAsyncMock = vi.fn()
+
+vi.mock("@/features/legal-templates/api/personal-templates.hooks", () => ({
+	usePersonalTemplatesQuery: () => usePersonalTemplatesQueryMock(),
+	useCreatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useCreateBlankPersonalTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: createBlankMutateAsyncMock,
+	}),
+	useUpdatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useDeletePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+}))
+
+vi.mock("@/features/legal-templates/components/personal-template-editor", () => ({
+	PersonalTemplateEditor: ({ id }: { id: string }) => (
+		<div data-testid="personal-template-editor">{id}</div>
+	),
+}))
 
 vi.mock("@/features/legal-templates/components/custom-docx-template-editor", () => ({
 	CustomDocxTemplateEditor: ({
@@ -74,6 +93,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		createSavedDocumentMutateAsyncMock.mockReset()
 		updateSavedDocumentMutateAsyncMock.mockReset()
 		useSavedDocumentsQueryMock.mockReturnValue({ data: [], isPending: false })
+		usePersonalTemplatesQueryMock.mockReturnValue({ data: [], isLoading: false })
 		getUploadAccessMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
@@ -106,7 +126,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		)
 	}
 
-	it("does not show the template manager to non-ENP users", () => {
+	it("does not offer template uploads to non-ENP users", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "client" },
 			isPending: false,
@@ -114,10 +134,12 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /upload template/i })).not.toBeInTheDocument()
+		expect(screen.queryByText(/personal templates/i)).not.toBeInTheDocument()
 	})
 
-	it("shows the template manager to ENP users", () => {
+	it("gives ENPs one Upload template button instead of the old template manager", async () => {
+		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
 			isPending: false,
@@ -125,10 +147,59 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /template manager/i })).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
+		// The header button; the empty My documents row offers a second one.
+		await user.click(screen.getAllByRole("button", { name: /upload template/i })[0])
+		expect(screen.getByRole("dialog", { name: /upload template/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /upload and edit/i })).toBeDisabled()
 	})
 
-	it("renders built-in legal templates with default badges while forms are unavailable", () => {
+	it("starts a blank personal template and opens it in the editor", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+		createBlankMutateAsyncMock.mockResolvedValue({ id: "tpl-blank", title: "Authorization letter" })
+
+		renderHub()
+
+		await user.click(screen.getByRole("button", { name: /new template/i }))
+		await user.click(await screen.findByRole("menuitem", { name: /blank document/i }))
+		const title = screen.getByLabelText("Title")
+		await user.clear(title)
+		await user.type(title, "Authorization letter")
+		await user.click(screen.getByRole("button", { name: "Create" }))
+
+		expect(createBlankMutateAsyncMock).toHaveBeenCalledWith({ title: "Authorization letter" })
+		expect(await screen.findByTestId("personal-template-editor")).toHaveTextContent("tpl-blank")
+	})
+
+	it("lists personal templates and opens one in the word-processor editor", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		usePersonalTemplatesQueryMock.mockReturnValue({
+			isLoading: false,
+			data: [
+				{
+					id: "tpl-1",
+					title: "My Deed of Sale",
+					description: "Office format",
+					sourceFileName: "deed.docx",
+					createdAt: "2026-10-17T00:00:00.000Z",
+					updatedAt: "2026-10-17T00:00:00.000Z",
+				},
+			],
+		})
+
+		renderHub()
+
+		expect(screen.getByText(/Personal · Office format/)).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^my deed of sale/i }))
+		expect(screen.getByTestId("personal-template-editor")).toHaveTextContent("tpl-1")
+	})
+
+	it("renders built-in legal templates while forms are unavailable", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "client" },
 			isPending: false,
@@ -144,7 +215,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		expect(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		).toBeInTheDocument()
-		expect(screen.getAllByText("Default")).toHaveLength(3)
+		const templates = within(screen.getByRole("region", { name: "Templates" }))
+		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
 		expect(screen.queryByRole("button", { name: /affidavit of loss/i })).not.toBeInTheDocument()
 	})
 
@@ -159,7 +231,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getAllByText("Default")).toHaveLength(3)
+		const templates = within(screen.getByRole("region", { name: "Templates" }))
+		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
 		expect(screen.queryByRole("button", { name: /contract of lease/i })).not.toBeInTheDocument()
 	})
 
@@ -182,8 +255,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /my saved documents/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Open" }))
+		expect(screen.getByRole("heading", { name: /my documents/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^villanueva to bautista/i }))
 
 		expect(screen.getByText("Villanueva to Bautista — Lot 12")).toBeInTheDocument()
 		expect(screen.getByLabelText("TCT No.")).toHaveValue("123-2021004817")
@@ -216,7 +289,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.queryByRole("heading", { name: /my saved documents/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: /my documents/i })).not.toBeInTheDocument()
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)
@@ -323,7 +396,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByText("5 / 5")).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: /saved documents · 5 of 5/i })).toBeInTheDocument()
 		await user.click(
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		)
@@ -339,14 +412,14 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: "Acknowledgment" })).toBeInTheDocument()
-		expect(screen.queryByRole("heading", { name: "Jurat" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^acknowledgment\s*3$/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^jurat\s*0$/i })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^jurat/i }))
-		expect(screen.getByText(/no jurat templates available yet/i)).toBeInTheDocument()
+		expect(screen.getByText(/no jurat templates yet/i)).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^oath and affirmation/i }))
-		expect(screen.getByText(/no oath and affirmation templates available yet/i)).toBeInTheDocument()
+		expect(screen.getByText(/no oath and affirmation templates yet/i)).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^acknowledgment/i }))
 		await user.click(
@@ -478,8 +551,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /my uploaded forms/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /land covered by a TCT/i }))
+		expect(screen.getByRole("heading", { name: /uploaded forms/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^use template: deed of absolute sale$/i }))
 
 		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
 			"form-deed-of-absolute-sale|Deed of Absolute Sale|pending"

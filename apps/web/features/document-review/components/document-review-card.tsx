@@ -199,7 +199,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -370,7 +370,7 @@ export function DocumentReviewCard({
 	// only on the notary's side of the same component.
 	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
-	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const enpQuoteNotYetSent = isEnp && r.status === "pending"
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -491,28 +491,18 @@ export function DocumentReviewCard({
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
 					</Button>
 					{r.status === "pending" ? (
-						detailHref ? (
-							<Link
-								href={detailHref}
-								className={buttonVariants({ size: "default" })}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Link>
-						) : (
-							<Button
-								size="default"
-								onClick={() => onSendQuote?.(r)}
-								disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Button>
-						)
+						<Button
+							size="default"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
+			{detailHref && !enpQuoteNotYetSent && (!isEnp || r.status !== "open") ? (
 				<Link href={detailHref} className={buttonVariants({ size: "default", variant: "outline" })}>
 					View details
 				</Link>
@@ -584,7 +574,7 @@ export function DocumentReviewCard({
 		) : null
 
 	const cardClassName = cn(
-		"border-border bg-card shadow-xs border ring-0",
+		"border-border bg-card border shadow-xs ring-0",
 		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 
@@ -609,7 +599,7 @@ export function DocumentReviewCard({
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
-							<CardTitle className="min-w-0 break-words text-base leading-snug" title={r.title}>
+							<CardTitle className="min-w-0 text-base leading-snug break-words" title={r.title}>
 								{displayTitle}
 							</CardTitle>
 							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -634,7 +624,7 @@ export function DocumentReviewCard({
 								</Badge>
 							</div>
 						</div>
-						<CardDescription className="line-clamp-3 break-words text-sm leading-snug">
+						<CardDescription className="line-clamp-3 text-sm leading-snug break-words">
 							{partyLine}
 						</CardDescription>
 					</CardHeader>
@@ -658,7 +648,7 @@ export function DocumentReviewCard({
 
 						{!isNotarizationComplete && r.files.length > 0 ? (
 							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 									{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
 								</p>
 								<ReviewRequestFilesList
@@ -724,7 +714,7 @@ export function DocumentReviewCard({
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
 								<h3
-									className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
+									className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 									title={r.title}
 								>
 									{displayTitle}
@@ -751,7 +741,7 @@ export function DocumentReviewCard({
 									</Badge>
 								</div>
 							</div>
-							<p className="text-muted-foreground break-words text-sm leading-snug">
+							<p className="text-muted-foreground text-sm leading-snug break-words">
 								{partyLine}
 								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 									·

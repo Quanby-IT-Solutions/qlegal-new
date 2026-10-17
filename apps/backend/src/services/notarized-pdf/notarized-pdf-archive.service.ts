@@ -32,7 +32,8 @@ import {
 
 import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.service"
 
-const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
+/** One vault download per run. DocOnChain stores a new PDF on every download GET. */
+const ARCHIVE_RETRY_DELAYS_MS = [0]
 /** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
 const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
 /**
@@ -108,7 +109,7 @@ export class NotarizedPdfArchiveService {
 		}
 	}
 
-	private async maybeScheduleArchive(projectId: string, opts?: { force?: boolean }): Promise<void> {
+	private async maybeScheduleArchive(projectId: string, _opts?: { force?: boolean }): Promise<void> {
 		const [existing] = await db
 			.select({
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -126,10 +127,8 @@ export class NotarizedPdfArchiveService {
 			await this.clearInvalidStoredNotarizedPdf(projectId)
 		}
 
-		if (!opts?.force) {
-			const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
-			if (Date.now() < cooldownUntil) return
-		}
+		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
+		if (Date.now() < cooldownUntil) return
 
 		if (this.activeJobs.has(projectId)) {
 			this.log.log(`[DC-WEBHOOK] archive already running quicksign=${projectId}`)
@@ -147,6 +146,7 @@ export class NotarizedPdfArchiveService {
 	private async runArchiveJob(projectId: string): Promise<void> {
 		if (this.activeJobs.has(projectId)) return
 		this.activeJobs.add(projectId)
+		this.archivePollCooldownUntil.set(projectId, Date.now() + 15 * 60_000)
 		try {
 			for (const [i, delay] of ARCHIVE_RETRY_DELAYS_MS.entries()) {
 				if (delay > 0) await sleep(delay)
@@ -162,7 +162,7 @@ export class NotarizedPdfArchiveService {
 				}
 			}
 			this.log.warn(`[DC-WEBHOOK] archive gave up after retries quicksign=${projectId}`)
-			this.archivePollCooldownUntil.set(projectId, Date.now() + 90_000)
+			this.archivePollCooldownUntil.set(projectId, Date.now() + 15 * 60_000)
 			this.archivedListeners.delete(projectId)
 		} finally {
 			this.activeJobs.delete(projectId)

@@ -5873,6 +5873,37 @@ export const legalTemplateSavedDocuments = createTable(
 	t => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
 )
 
+/**
+ * An ENP's own document, uploaded as DOCX and edited in the app like a word processor.
+ *
+ * The DOCX is converted to HTML once, on upload; from then on `content_html` is the document.
+ * The source file is kept only so the original can be traced, never re-read.
+ */
+export const personalTemplates = createTable(
+	"personal_templates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		title: t.text("title").notNull(),
+		description: t.text("description"),
+		/** Sanitized HTML: the editor's document. */
+		contentHtml: t.text("content_html").notNull(),
+		sourceFileObjectId: t
+			.text("source_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		sourceFileName: t.text("source_file_name"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("personal_templates_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({

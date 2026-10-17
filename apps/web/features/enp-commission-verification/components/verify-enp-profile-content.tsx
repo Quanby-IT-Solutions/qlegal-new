@@ -3,15 +3,18 @@
 import * as React from "react"
 import Image from "next/image"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
 
 import {
 	lookupEnpPublicProfile,
 	type VerifyEnpPublicProfileResponse,
 } from "../lib/lookup-enp-public-profile"
+
+const QUANBY_LEGAL_SITE = "https://quanbylegal.com"
 
 const STATUS_BADGE: Record<
 	NonNullable<VerifyEnpPublicProfileResponse["commissionRecordStatus"]>,
@@ -28,6 +31,25 @@ function initials(name: string): string {
 	const first = parts[0]?.[0] ?? ""
 	const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : ""
 	return `${first}${last}`.toUpperCase() || "ENP"
+}
+
+function QuanbyLegalWordmark() {
+	return (
+		<a
+			href={QUANBY_LEGAL_SITE}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="flex w-full justify-center bg-black px-6 py-5 transition-opacity hover:opacity-90"
+		>
+			<Image
+				src="/partners/quanby-legal-wordmark.png"
+				alt={`${brand.operator} by Quanby Solutions, Inc.`}
+				width={692}
+				height={263}
+				className="h-20 w-auto max-w-full sm:h-24"
+			/>
+		</a>
+	)
 }
 
 function CredentialRow({ label, value }: { label: string; value: string | null }) {
@@ -50,18 +72,23 @@ function EnpProfileResult({ result }: { result: VerifyEnpPublicProfileResponse }
 
 	if (!result.found) {
 		return (
-			<Alert variant="destructive">
-				<AlertTitle>{result.headline ?? "Not found"}</AlertTitle>
-				<AlertDescription>
-					{result.message ?? "No Electronic Notary Public matches this verification link."}
-				</AlertDescription>
-			</Alert>
+			<div className="space-y-4">
+				<Alert variant="destructive">
+					<AlertTitle>{result.headline ?? "Not found"}</AlertTitle>
+					<AlertDescription>
+						{result.message ?? "No Electronic Notary Public matches this verification link."}
+					</AlertDescription>
+				</Alert>
+				<div className="overflow-hidden rounded-xl">
+					<QuanbyLegalWordmark />
+				</div>
+			</div>
 		)
 	}
 
 	return (
-		<Card>
-			<CardHeader className="items-center text-center">
+		<Card className="gap-0">
+			<CardHeader className="items-center pb-4 text-center">
 				<div className="bg-primary/10 text-primary flex size-28 items-center justify-center overflow-hidden rounded-full text-3xl font-semibold">
 					{showPhoto ? (
 						<Image
@@ -85,7 +112,7 @@ function EnpProfileResult({ result }: { result: VerifyEnpPublicProfileResponse }
 					</Badge>
 				) : null}
 			</CardHeader>
-			<CardContent className="space-y-4">
+			<CardContent className="space-y-4 pb-5">
 				{result.headline ? <p className="text-sm font-medium">{result.headline}</p> : null}
 				{result.message ? (
 					<p className="text-muted-foreground text-sm leading-relaxed">{result.message}</p>
@@ -109,6 +136,9 @@ function EnpProfileResult({ result }: { result: VerifyEnpPublicProfileResponse }
 					<CredentialRow label="Supreme Court registry" value={result.scCommissionStatus} />
 				</div>
 			</CardContent>
+			<CardFooter className="border-0 bg-black p-0">
+				<QuanbyLegalWordmark />
+			</CardFooter>
 		</Card>
 	)
 }
@@ -140,6 +170,8 @@ export function VerifyEnpProfileContent({ userId }: { userId: string }) {
 		}
 	}, [userId])
 
+	const profileVisible = Boolean(result) && !loading && !error
+
 	return (
 		<div className="mx-auto max-w-lg space-y-6">
 			<div className="space-y-2 text-center">
@@ -158,7 +190,13 @@ export function VerifyEnpProfileContent({ userId }: { userId: string }) {
 				</Alert>
 			) : null}
 
-			{result && !loading ? <EnpProfileResult result={result} /> : null}
+			{profileVisible && result ? <EnpProfileResult result={result} /> : null}
+
+			{profileVisible ? null : (
+				<div className="overflow-hidden rounded-xl">
+					<QuanbyLegalWordmark />
+				</div>
+			)}
 		</div>
 	)
 }
