@@ -4,10 +4,11 @@ import * as React from "react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import type {
-	HybridSignerSetupSlot,
-	SaveHybridSignerSetupInput,
-	SignerAppearanceMode,
+import {
+	HYBRID_MODE_LABEL,
+	type HybridSignerSetupSlot,
+	type SaveHybridSignerSetupInput,
+	type SignerAppearanceMode,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -61,11 +62,15 @@ function guestStatus(
 		)
 	}
 	if (slot.appearanceMode === "in_person") {
-		return <Badge variant="secondary">Hybrid - IEN · signing link sent when plotting is done</Badge>
+		return (
+			<Badge variant="secondary">
+				{HYBRID_MODE_LABEL.in_person} · signing link sent when plotting is done
+			</Badge>
+		)
 	}
 	return (
 		<Badge variant="secondary">
-			Hybrid - REN · meeting link sent
+			{HYBRID_MODE_LABEL.remote} · meeting link sent
 			{HIDE_SCHEDULE_TIMES || !slot.invitedAt
 				? null
 				: ` ${format(parseISO(slot.invitedAt), "MMM d, h:mm a")}`}
@@ -142,11 +147,14 @@ export function HybridSignerSetupCard({
 	const editable = setup.editable
 	const busy = saveMut.isPending
 	const isEnpViewer = setup.viewerRole === "enp"
+	// Quote participants were invited at payment and are locked; only the booking client's mode moves.
+	const reviewManaged = setup.reviewManaged
 	const disabled = !editable || busy
 	// The notary decides IEN or REN for every invited signer before anything is saved or started.
-	const missingModeCount = isEnpViewer
-		? rows.filter(row => !row.isBookingClient && row.email.trim() && !row.appearanceMode).length
-		: 0
+	const missingModeCount =
+		isEnpViewer && !reviewManaged
+			? rows.filter(row => !row.isBookingClient && row.email.trim() && !row.appearanceMode).length
+			: 0
 
 	function updateRow(index: number, patch: Partial<DraftRow>) {
 		setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -168,18 +176,20 @@ export function HybridSignerSetupCard({
 			appointmentId,
 			...(clientAppearanceMode ? { clientAppearanceMode } : {}),
 			// Only the notary invites guests; the client's save changes just their own mode.
-			guests: isEnpViewer
-				? guests.map(row => ({
-						role: row.role,
-						email: row.email.trim(),
-						...(row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
-					}))
-				: [],
+			// Review-managed participants are locked server-side, so they are never resent.
+			guests:
+				isEnpViewer && !reviewManaged
+					? guests.map(row => ({
+							role: row.role,
+							email: row.email.trim(),
+							...(row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
+						}))
+					: [],
 		}
 		try {
 			await saveMut.mutateAsync(payload)
 			toast.success(
-				isEnpViewer && guests.length > 0
+				isEnpViewer && !reviewManaged && guests.length > 0
 					? "Saved. REN signers were emailed their meeting link; IEN signers get their signing link once you finish plotting."
 					: "Signer setup saved."
 			)
@@ -195,9 +205,13 @@ export function HybridSignerSetupCard({
 					Signer setup
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					{isEnpViewer
-						? "Ask each signer whether they will join by video (REN) or sign in person (IEN), then set it here. You always join by video. This locks once you finish plotting signatures."
-						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself. Your notary invites the other signers and sets IEN or REN for each of them."}
+					{reviewManaged
+						? isEnpViewer
+							? "Participants were set on the quote and are locked after payment. The client's own mode can change until you finish plotting."
+							: "Participants were set on the quote and are locked after payment. Your own mode can change until the notary finishes plotting."
+						: isEnpViewer
+							? "Ask each signer whether they will join by video (REN) or sign in person (IEN), then set it here. You always join by video. This locks once you finish plotting signatures."
+							: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself. Your notary invites the other signers and sets IEN or REN for each of them."}
 				</p>
 			</div>
 
@@ -216,7 +230,7 @@ export function HybridSignerSetupCard({
 					const label = rowLabel(row, index, rows, isEnpViewer)
 					const emailId = `hybrid-signer-email-${index}`
 					const appearanceId = `hybrid-signer-appearance-${index}`
-					const showSelect = row.isBookingClient || isEnpViewer
+					const showSelect = row.isBookingClient || (isEnpViewer && !reviewManaged)
 					return (
 						<li key={`${row.role}-${index}`} className="space-y-2 rounded-md border p-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,6 +243,10 @@ export function HybridSignerSetupCard({
 										{isEnpViewer
 											? "Booking client — signs from their own account, no invite needed."
 											: "No invite needed — use this page."}
+									</p>
+								) : reviewManaged ? (
+									<p className="text-muted-foreground self-center text-xs break-all">
+										{row.email || "No participant set on the quote."}
 									</p>
 								) : !isEnpViewer ? (
 									<p className="text-muted-foreground self-center text-xs">
@@ -287,7 +305,11 @@ export function HybridSignerSetupCard({
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{missingModeCount > 0
 							? "Choose IEN or REN for every signer to save. You can't start the meeting until each one has a mode."
-							: "Only new or changed signers are emailed. Removing someone cancels their link."}
+							: reviewManaged
+								? isEnpViewer
+									? "Saving changes only the client's own mode."
+									: "Saving changes only your own mode."
+								: "Only new or changed signers are emailed. Removing someone cancels their link."}
 					</p>
 				</div>
 			) : (
