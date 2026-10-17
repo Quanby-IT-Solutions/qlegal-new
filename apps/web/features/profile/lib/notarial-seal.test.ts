@@ -6,6 +6,7 @@ import {
 	NOTARIAL_SEAL_WIDTH,
 	buildEnpVerificationUrl,
 	formatNotarialSealDisplayName,
+	notarialSealNameFromProfile,
 	notarialSealCaptionLines,
 	notarialSealFileSlug,
 } from "./notarial-seal"
@@ -13,6 +14,24 @@ import {
 describe("notarial seal copy", () => {
 	it("strips the attorney prefix and title-cases the letterhead name", () => {
 		expect(formatNotarialSealDisplayName("Atty. CHRISTIAN montesor")).toBe("Christian Montesor")
+	})
+
+	it("prints the profile full name, including a suffix stored beside it", () => {
+		expect(
+			notarialSealNameFromProfile({
+				name: "Daryl Dominic Feliciano Canoza",
+				firstName: "Daryl",
+				lastName: "Canoza",
+			})
+		).toBe("Daryl Dominic Feliciano Canoza")
+		expect(
+			notarialSealNameFromProfile({
+				name: "Dominador Custodio Mauhay",
+				firstName: "Dominador",
+				lastName: "Mauhay",
+				nameSuffix: "III",
+			})
+		).toBe("Dominador Custodio Mauhay III")
 	})
 
 	it("keeps a generational suffix in roman numerals at the end of the name", () => {
