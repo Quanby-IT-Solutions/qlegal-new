@@ -39,6 +39,8 @@ export const UserProfileSchema = z.object({
 	position: z.string().nullable(),
 	/** ENP name prefix (Atty., etc.); null for clients */
 	namePrefix: z.string().nullable(),
+	/** Generational suffix (III, Jr.); null when the profile has none */
+	nameSuffix: z.string().nullable().optional(),
 	/** IBP roll number (ENP onboarding) */
 	rollNumber: z.string().nullable(),
 	/** Roll of Attorneys admission date (`YYYY-MM-DD`) for notarial seal */

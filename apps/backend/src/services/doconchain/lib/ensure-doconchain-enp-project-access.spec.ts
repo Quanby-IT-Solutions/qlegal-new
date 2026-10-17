@@ -4,8 +4,10 @@ import { env } from "@/config/env.config"
 import type { DoconchainAdapterService } from "../doconchain-adapter.service"
 import {
 	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainGenerateTokenUnauthorizedError,
 	isDoconchainUnauthorizedError,
 	loadSubOrgJoinTargetForEnp,
+	shouldRejoinEnpAfterDoconchainTokenFailure,
 } from "./ensure-doconchain-enp-project-access"
 import { resolveDoconchainApiCredentialsForEmail } from "./resolve-doconchain-api-credentials"
 import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
@@ -62,6 +64,24 @@ describe("isDoconchainUnauthorizedError", () => {
 		).toBe(true)
 		expect(isDoconchainUnauthorizedError("Unauthorized access")).toBe(true)
 		expect(isDoconchainUnauthorizedError("project not found")).toBe(false)
+	})
+})
+
+describe("DocOnChain token mint failures", () => {
+	const unauthorized =
+		'Could not obtain DOCONCHAIN token for configured emails. Last failure: christianmontesor@gmail.com: 401 {"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}'
+
+	it("treats generate-token 401 as a rejoin, including a user onboarded on the other tenant", () => {
+		expect(isDoconchainGenerateTokenUnauthorizedError(unauthorized)).toBe(true)
+		expect(shouldRejoinEnpAfterDoconchainTokenFailure(unauthorized)).toBe(true)
+		expect(
+			shouldRejoinEnpAfterDoconchainTokenFailure(
+				'Could not obtain DOCONCHAIN token for configured emails. Last failure: enp@example.com: 400 {"message":"User not found."}'
+			)
+		).toBe(true)
+		expect(shouldRejoinEnpAfterDoconchainTokenFailure("DC create project 400: corrupted PDF")).toBe(
+			false
+		)
 	})
 })
 
