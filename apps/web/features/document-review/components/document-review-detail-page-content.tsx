@@ -458,6 +458,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const isSecretary = profile?.role === "secretary"
+	const hybridPanelViewer = isEnp || isSecretary ? "enp" : "client"
 	const showHybridSetupPanel =
 		request.sessionMode === "hybrid" &&
 		!isConsultation &&
@@ -779,10 +781,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 			{showHybridSetupPanel ? (
 				<HybridSetupPanel
-					viewer={isEnp ? "enp" : "client"}
+					viewer={hybridPanelViewer}
 					request={request}
-					// The client confirms inside the Review quote dialog, next to Accept / Pay.
-					readOnly={!isEnp && request.status === "quote_sent"}
+					// The client confirms inside the Review quote dialog; secretaries only view.
+					readOnly={isSecretary || (!isEnp && request.status === "quote_sent")}
 				/>
 			) : null}
 

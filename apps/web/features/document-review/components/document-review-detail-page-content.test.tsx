@@ -201,6 +201,26 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
 	})
 
+	it("shows a secretary the ENP-side read-only hybrid setup", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "quote_sent",
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			hybridParticipants: [
+				{ role: "witness", email: "wit@example.com", appearanceMode: "remote", modeEdited: false },
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/changes need the client's confirmation/i)).toBeVisible()
+		expect(screen.getByText("wit@example.com")).toBeVisible()
+		expect(screen.queryByRole("button", { name: /save setup/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+	})
+
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {

@@ -161,6 +161,21 @@ describe("DocumentReviewQuoteDialog", () => {
 			await waitFor(() => expect(screen.getByTestId("inline-payment")).toBeVisible())
 		})
 
+		it("unticks the confirmation when preparing payment fails so the user can retry", async () => {
+			ensureMutateAsync.mockRejectedValueOnce(new Error("boom"))
+			render(<DocumentReviewQuoteDialog request={hybridQuote} open onOpenChange={vi.fn()} />)
+			const box = () => screen.getByRole("checkbox", { name: "I confirm the signing setup" })
+			fireEvent.click(box())
+			await waitFor(() => expect(ensureMutateAsync).toHaveBeenCalledTimes(1))
+			await waitFor(() => expect(box()).not.toBeChecked())
+			expect(
+				screen.getByText("Confirm the signing setup above to continue to payment.")
+			).toBeVisible()
+			ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_existing" })
+			fireEvent.click(box())
+			await waitFor(() => expect(ensureMutateAsync).toHaveBeenCalledTimes(2))
+		})
+
 		it("blocks a free accept until the setup is confirmed, then sends confirmHybridSetup", () => {
 			const freeHybrid = {
 				...hybridQuote,

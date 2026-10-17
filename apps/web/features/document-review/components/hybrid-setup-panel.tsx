@@ -107,7 +107,9 @@ export function HybridSetupPanel({
 
 	const editable = !readOnly && canEditHybridSetup(request, viewer)
 	const locked = Boolean(request.hybridSetupLockedAt)
-	const showConfirm = editable && viewer === "client"
+	// Nothing to confirm when there are no other participants (saved or being drafted).
+	const showConfirm =
+		editable && viewer === "client" && (serverParticipants.length > 0 || draft.length > 0)
 	const reservedEmails = request.clientEmail ? [request.clientEmail] : []
 	const error = draftError(draft, reservedEmails)
 	const dirty = participantsKey(draft) !== serverKey || clientMode !== serverClientMode

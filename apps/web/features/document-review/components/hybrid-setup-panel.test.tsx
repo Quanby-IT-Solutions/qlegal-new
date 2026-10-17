@@ -144,6 +144,13 @@ describe("HybridSetupPanel", () => {
 		expect(screen.getAllByText("Hybrid - IEN").length).toBeGreaterThanOrEqual(1)
 	})
 
+	it("client: hides the confirm checkbox when there are no participants, shows it once one is added", () => {
+		render(<HybridSetupPanel viewer="client" request={makeRequest({ hybridParticipants: [] })} />)
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: /add witness/i }))
+		expect(screen.getByRole("checkbox")).toBeVisible()
+	})
+
 	it("client: pending review is read-only (no checkbox until the quote is sent)", () => {
 		render(<HybridSetupPanel viewer="client" request={makeRequest({ status: "pending" })} />)
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()

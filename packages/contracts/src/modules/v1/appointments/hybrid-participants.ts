@@ -1,9 +1,10 @@
 import { z } from "zod"
 
-import type { SessionSignerSlot } from "../shared/schemas.js"
+import { EXPECTED_SESSION_SIGNER_COUNT_MAX, type SessionSignerSlot } from "../shared/schemas.js"
 import type { SignerAppearanceMode } from "./session-mode.js"
 
-export const MAX_HYBRID_PARTICIPANTS = 10
+/** ENP + principal + one slot per participant must fit the session signer cap. */
+export const MAX_HYBRID_PARTICIPANTS = EXPECTED_SESSION_SIGNER_COUNT_MAX - 2
 
 export const HYBRID_MODE_LABEL: Record<SignerAppearanceMode, string> = {
 	in_person: "Hybrid - IEN",

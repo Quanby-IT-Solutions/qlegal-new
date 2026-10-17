@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { MAX_HYBRID_PARTICIPANTS } from "@repo/contracts"
+
 import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 describe("HybridParticipantsEditor", () => {
@@ -59,7 +61,7 @@ describe("HybridParticipantsEditor", () => {
 	})
 
 	it("disables adding once the participant limit is reached", () => {
-		const rows = Array.from({ length: 10 }, (_, i) => ({
+		const rows = Array.from({ length: MAX_HYBRID_PARTICIPANTS }, (_, i) => ({
 			role: "witness" as const,
 			email: `u${i}@x.com`,
 			appearanceMode: "remote" as const,

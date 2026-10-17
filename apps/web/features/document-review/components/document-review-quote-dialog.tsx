@@ -98,6 +98,8 @@ export function DocumentReviewQuoteDialog({
 	const [hybridSetupConfirmed, setHybridSetupConfirmed] = React.useState(
 		() => !serverNeedsHybridConfirm
 	)
+	/** Bumped to remount the setup panel so its checkbox unticks together with our flag. */
+	const [hybridPanelKey, setHybridPanelKey] = React.useState(0)
 	React.useEffect(() => {
 		setHybridSetupConfirmed(!serverNeedsHybridConfirm)
 	}, [serverNeedsHybridConfirm, request?.id])
@@ -232,6 +234,11 @@ export function DocumentReviewQuoteDialog({
 			} catch (e) {
 				if (!cancelled) {
 					ensureAttemptedForRef.current = null
+					if (confirmHybridFlag) {
+						// The confirmation was not stamped: untick so the user can confirm again.
+						setHybridSetupConfirmed(false)
+						setHybridPanelKey(k => k + 1)
+					}
 					toast.error(getOrpcMutationErrorMessage(e, "Could not prepare payment."))
 				}
 			}
@@ -515,6 +522,7 @@ export function DocumentReviewQuoteDialog({
 
 							{request && showHybridSetup ? (
 								<HybridSetupPanel
+									key={hybridPanelKey}
 									viewer="client"
 									request={request}
 									onConfirmedChange={setHybridSetupConfirmed}
