@@ -17,7 +17,8 @@ ${s("")} {
 	line-height: 1.5;
 	color: #000;
 }
-${s("p")} { margin: 0 0 0.75em; }
+${s("p")} { margin: 0 0 6pt; }
+${s("p:empty::after")} { content: "\\00a0"; }
 ${s("h1, h2, h3, h4")} { font-weight: bold; line-height: 1.25; margin: 0.75em 0 0.5em; }
 ${s("h1")} { font-size: 18pt; }
 ${s("h2")} { font-size: 15pt; }
@@ -33,7 +34,8 @@ ${s("table")} { border-collapse: collapse; width: 100%; margin: 0 0 0.75em; tabl
 ${s("th, td")} { border: 1px solid #000; padding: 4px 6px; vertical-align: top; }
 ${s("th")} { font-weight: bold; }
 ${s("td > p, th > p")} { margin: 0; }
-${s("img")} { max-width: 100%; height: auto; }
+${s("table.pt-borderless th, table.pt-borderless td")} { border: none; }
+${s("img")} { max-width: 100%; height: auto; vertical-align: bottom; }
 ${s("a")} { color: inherit; text-decoration: underline; }
 `
 }

@@ -105,7 +105,53 @@ describe("convertDocxToPersonalTemplateHtml", () => {
 		expect(html).toContain("<h1>DEED OF SALE</h1>")
 		expect(html).toContain("<strong>Seller </strong>")
 		expect(html).toContain("<u>Juan</u>")
-		expect(html).toMatch(/<table>.*<td><p>Lot<\/p><\/td><td><p>12<\/p><\/td>.*<\/table>/)
+		expect(html).toMatch(/<td><p>Lot<\/p><\/td><td><p>12<\/p><\/td>/)
+	})
+
+	it("keeps paragraph alignment, first-line and hanging indents, and blank lines", async () => {
+		const html = await convertDocxToPersonalTemplateHtml(
+			createDocx(
+				'<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>TITLE</w:t></w:r></w:p>' +
+					"<w:p/>" +
+					'<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="720"/></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>' +
+					'<w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>'
+			)
+		)
+
+		expect(html).toBe(
+			'<p style="text-align:center">TITLE</p><p></p>' +
+				'<p style="text-align:justify;text-indent:36pt">Body</p>' +
+				'<p style="text-indent:-18pt;margin-left:36pt">Item</p>'
+		)
+	})
+
+	it("keeps Word's header rows as ordinary cells instead of bold, centered headers", async () => {
+		const html = await convertDocxToPersonalTemplateHtml(
+			createDocx(
+				"<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>Whole page</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+			)
+		)
+
+		expect(html).not.toContain("<th")
+		expect(html).toContain("<td><p>Whole page</p></td>")
+	})
+
+	it("marks tables Word draws without borders, and keeps bordered ones", async () => {
+		const cell = "<w:tr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr>"
+		const html = await convertDocxToPersonalTemplateHtml(
+			createDocx(
+				`<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single"/><w:bottom w:val="single"/></w:tblBorders></w:tblPr>${cell}</w:tbl>` +
+					`<w:tbl><w:tblPr><w:tblBorders><w:top w:val="nil"/><w:bottom w:val="none"/></w:tblBorders></w:tblPr>${cell}</w:tbl>` +
+					`<w:tbl>${cell}</w:tbl>`
+			)
+		)
+
+		const tables = html.match(/<table[^>]*>/g)
+		expect(tables).toEqual([
+			"<table>",
+			'<table class="pt-borderless">',
+			'<table class="pt-borderless">',
+		])
 	})
 
 	it("keeps markup typed into the document as text, never as HTML", async () => {

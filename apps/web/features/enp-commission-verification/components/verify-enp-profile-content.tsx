@@ -3,6 +3,7 @@
 import * as React from "react"
 import Image from "next/image"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -42,7 +43,7 @@ function QuanbyLegalWordmark() {
 		>
 			<Image
 				src="/partners/quanby-legal-wordmark.png"
-				alt="Quanby Legal by Quanby Solutions, Inc."
+				alt={`${brand.operator} by Quanby Solutions, Inc.`}
 				width={692}
 				height={263}
 				className="h-20 w-auto max-w-full sm:h-24"

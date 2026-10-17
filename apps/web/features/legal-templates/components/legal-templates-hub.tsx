@@ -4,7 +4,7 @@ import * as React from "react"
 import { CloudUploadIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { allowedDefaultTemplateIds } from "@repo/contracts"
+import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -13,6 +13,7 @@ import {
 	useLegalTemplateFormsQuery,
 	type LegalTemplateSavedDocument,
 } from "@/features/legal-templates/api/legal-templates.hooks"
+import { usePersonalTemplatesQuery } from "@/features/legal-templates/api/personal-templates.hooks"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
@@ -254,6 +255,9 @@ export function LegalTemplatesHub() {
 			? offeredCategories.filter(category => templatesByCategory.has(category.id))
 			: offeredCategories.filter(category => category.id === categoryFilter)
 	const isEnp = profileQuery.data?.role === "enp"
+	const personalTemplatesQuery = usePersonalTemplatesQuery({ enabled: isEnp })
+	const personalTemplatesFull =
+		(personalTemplatesQuery.data?.length ?? 0) >= PERSONAL_TEMPLATE_LIMIT
 	const legalTemplateForms = (formsQuery.data ?? []) as LegalTemplateForm[]
 	const enpUploadsByTemplateId = React.useMemo(
 		() =>
@@ -351,7 +355,15 @@ export function LegalTemplatesHub() {
 					</p>
 				</div>
 				{isEnp ? (
-					<Button onClick={() => setUploadOpen(true)}>
+					<Button
+						onClick={() => setUploadOpen(true)}
+						disabled={personalTemplatesFull}
+						title={
+							personalTemplatesFull
+								? `You can keep up to ${PERSONAL_TEMPLATE_LIMIT} personal templates. Delete one to upload another.`
+								: undefined
+						}
+					>
 						<HugeiconsIcon icon={CloudUploadIcon} className="size-4" />
 						Upload template
 					</Button>

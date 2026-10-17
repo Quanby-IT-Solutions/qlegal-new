@@ -8,7 +8,7 @@ import { z } from "zod"
 export const PERSONAL_TEMPLATE_TITLE_MAX = 160
 export const PERSONAL_TEMPLATE_DESCRIPTION_MAX = 500
 /** How many personal templates one ENP can keep. */
-export const PERSONAL_TEMPLATE_LIMIT = 20
+export const PERSONAL_TEMPLATE_LIMIT = 5
 /**
  * Upper bound on a document's HTML. Generous because converted DOCX images are inlined as
  * data URIs; a text-only deed is a few tens of kilobytes.

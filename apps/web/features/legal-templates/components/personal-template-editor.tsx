@@ -7,6 +7,7 @@ import {
 	Heading01Icon,
 	Heading02Icon,
 	Heading03Icon,
+	ImageAdd01Icon,
 	LeftToRightListBulletIcon,
 	LeftToRightListNumberIcon,
 	MinusSignIcon,
@@ -18,14 +19,15 @@ import {
 	TextAlignLeftIcon,
 	TextAlignRightIcon,
 	TextBoldIcon,
+	TextIndentIcon,
+	TextIndentLessIcon,
+	TextIndentMoreIcon,
 	TextItalicIcon,
 	TextStrikethroughIcon,
 	TextUnderlineIcon,
 	UndoIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
-import Image from "@tiptap/extension-image"
-import { TableKit } from "@tiptap/extension-table"
 import TextAlign from "@tiptap/extension-text-align"
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
@@ -40,6 +42,14 @@ import {
 	usePersonalTemplateQuery,
 	useUpdatePersonalTemplateMutation,
 } from "@/features/legal-templates/api/personal-templates.hooks"
+import {
+	BORDERLESS_TABLE_CLASS,
+	currentMarginLeftPt,
+	INDENT_STEP_PT,
+	ParagraphIndent,
+	PersonalTemplateImage,
+	personalTemplateTableExtensions,
+} from "@/features/legal-templates/lib/personal-template-extensions"
 import {
 	personalTemplateDocumentCss,
 	printPersonalTemplate,
@@ -58,6 +68,17 @@ const PAGE_CSS = `${personalTemplateDocumentCss(".personal-template-page .ProseM
 .personal-template-page .ProseMirror.resize-cursor { cursor: col-resize; }
 .personal-template-page .ProseMirror .tableWrapper { overflow-x: auto; }
 .personal-template-page .ProseMirror td, .personal-template-page .ProseMirror th { position: relative; }
+.personal-template-page .ProseMirror table.${BORDERLESS_TABLE_CLASS} td,
+.personal-template-page .ProseMirror table.${BORDERLESS_TABLE_CLASS} th {
+	border: 1px dashed rgb(0 0 0 / 0.15);
+}
+.personal-template-page .ProseMirror img.ProseMirror-selectednode,
+.personal-template-page .ProseMirror [data-resize-container].ProseMirror-selectednode {
+	outline: 2px solid rgb(59 130 246 / 0.7);
+}
+.personal-template-page .ProseMirror [data-resize-handle] {
+	width: 10px; height: 10px; background: #fff; border: 1.5px solid rgb(59 130 246); border-radius: 2px;
+}
 `
 
 type SaveState = "saved" | "dirty" | "saving" | "error"
@@ -123,8 +144,9 @@ function LoadedEditor({
 		extensions: [
 			StarterKit.configure({ heading: { levels: [1, 2, 3, 4] }, link: { openOnClick: false } }),
 			TextAlign.configure({ types: ["heading", "paragraph"] }),
-			TableKit.configure({ table: { resizable: true } }),
-			Image.configure({ allowBase64: true }),
+			ParagraphIndent,
+			...personalTemplateTableExtensions,
+			PersonalTemplateImage,
 		],
 		content: initialHtml,
 		editorProps: {
@@ -332,11 +354,46 @@ function Toolbar({ editor }: { editor: Editor }) {
 			alignRight: e.isActive({ textAlign: "right" }),
 			alignJustify: e.isActive({ textAlign: "justify" }),
 			inTable: e.isActive("table"),
+			borderless: Boolean(e.getAttributes("table").borderless),
+			blockType: e.isActive("heading") ? ("heading" as const) : ("paragraph" as const),
+			marginLeftPt: currentMarginLeftPt(
+				e.getAttributes(e.isActive("heading") ? "heading" : "paragraph")
+			),
+			firstLineIndent: Boolean(
+				e.getAttributes(e.isActive("heading") ? "heading" : "paragraph").textIndent
+			),
 			canUndo: e.can().undo(),
 			canRedo: e.can().redo(),
 		}),
 	})
 	const chain = () => editor.chain().focus()
+	const imageInput = React.useRef<HTMLInputElement>(null)
+
+	const setIndent = (deltaPt: number) => {
+		const next = Math.max(0, state.marginLeftPt + deltaPt)
+		chain()
+			.updateAttributes(state.blockType, { marginLeft: next ? `${next}pt` : null })
+			.run()
+	}
+
+	const insertImage = (file: File | undefined) => {
+		if (!file) return
+		if (!file.type.startsWith("image/")) {
+			toast.error("Choose an image file.")
+			return
+		}
+		if (file.size > 2 * 1024 * 1024) {
+			toast.error("Images must be 2 MB or smaller.")
+			return
+		}
+		const reader = new FileReader()
+		reader.onload = () => {
+			if (typeof reader.result === "string") {
+				chain().setImage({ src: reader.result, alt: file.name }).run()
+			}
+		}
+		reader.readAsDataURL(file)
+	}
 
 	return (
 		<div className="flex flex-col">
@@ -428,6 +485,30 @@ function Toolbar({ editor }: { editor: Editor }) {
 				/>
 				<Divider />
 				<ToolbarButton
+					icon={TextIndentLessIcon}
+					label="Decrease indent"
+					disabled={state.marginLeftPt <= 0}
+					onClick={() => setIndent(-INDENT_STEP_PT)}
+				/>
+				<ToolbarButton
+					icon={TextIndentMoreIcon}
+					label="Increase indent"
+					onClick={() => setIndent(INDENT_STEP_PT)}
+				/>
+				<ToolbarButton
+					icon={TextIndentIcon}
+					label="First-line indent"
+					active={state.firstLineIndent}
+					onClick={() =>
+						chain()
+							.updateAttributes(state.blockType, {
+								textIndent: state.firstLineIndent ? null : `${INDENT_STEP_PT}pt`,
+							})
+							.run()
+					}
+				/>
+				<Divider />
+				<ToolbarButton
 					icon={LeftToRightListBulletIcon}
 					label="Bulleted list"
 					active={state.bulletList}
@@ -450,6 +531,21 @@ function Toolbar({ editor }: { editor: Editor }) {
 					disabled={state.inTable}
 					onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}
 				/>
+				<ToolbarButton
+					icon={ImageAdd01Icon}
+					label="Insert image"
+					onClick={() => imageInput.current?.click()}
+				/>
+				<input
+					ref={imageInput}
+					type="file"
+					accept="image/png,image/jpeg,image/gif,image/webp"
+					className="hidden"
+					onChange={event => {
+						insertImage(event.target.files?.[0])
+						event.target.value = ""
+					}}
+				/>
 			</div>
 			{state.inTable ? (
 				<div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-xs">
@@ -459,6 +555,12 @@ function Toolbar({ editor }: { editor: Editor }) {
 					<TableAction label="Column left" onClick={() => chain().addColumnBefore().run()} />
 					<TableAction label="Column right" onClick={() => chain().addColumnAfter().run()} />
 					<TableAction label="Merge / split" onClick={() => chain().mergeOrSplit().run()} />
+					<TableAction
+						label={state.borderless ? "Show borders" : "Hide borders"}
+						onClick={() =>
+							chain().updateAttributes("table", { borderless: !state.borderless }).run()
+						}
+					/>
 					<span className="bg-border mx-1 h-4 w-px" aria-hidden />
 					<TableAction label="Delete row" destructive onClick={() => chain().deleteRow().run()} />
 					<TableAction
