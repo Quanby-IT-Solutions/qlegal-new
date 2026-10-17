@@ -2436,7 +2436,9 @@ export class DocumentReviewRequestsService {
       .limit(1)
     if (!review || review.status !== "quote_sent" || !review.quoteAppointmentId) return
     if (review.hybridSetupLockedAt) return
-    if (review.sessionMode !== "hybrid" || (review.hybridParticipants?.length ?? 0) === 0) return
+    // Hybrid quotes without participants still need their link: a save that withdrew it while
+    // participants were listed must issue it again.
+    if (review.sessionMode !== "hybrid") return
     if (hybridSetupAwaitingConfirmation(review)) {
       await this.withdrawQuotePayment(review.quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
       return
@@ -2502,6 +2504,15 @@ export class DocumentReviewRequestsService {
       ? syncParticipantsToClientMode(participants, nextClientMode)
       : participants
 
+    // A sent quote's seats follow its participants (as in sendQuote). A quote sent without any
+    // keeps the seats the ENP quoted while it still has none.
+    const reseatSentQuote =
+      row.status === "quote_sent" &&
+      ((row.hybridParticipants?.length ?? 0) > 0 || finalParticipants.length > 0)
+    if (reseatSentQuote) {
+      await this.assertRealignedQuoteKeepsHybridMinimum(row, finalParticipants)
+    }
+
     const now = new Date()
     const changed =
       JSON.stringify(finalParticipants) !== JSON.stringify(row.hybridParticipants ?? [])
@@ -2523,7 +2534,9 @@ export class DocumentReviewRequestsService {
       .where(eq(documentReviewRequests.id, row.id))
 
     if (row.status === "quote_sent") {
-      await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
+      if (reseatSentQuote) {
+        await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
+      }
       // Unconfirmed setup voids the payment link; a client confirmation issues it.
       await this.syncHybridQuotePayment(row.id)
     }
@@ -2537,6 +2550,35 @@ export class DocumentReviewRequestsService {
       this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
     }
     return this.getOne(ctx, row.id)
+  }
+
+  /**
+   * Re-seating a sent quote gives it ENP + client + one seat per participant. Reject a save that
+   * would leave a hybrid notarization below the minimum signer count sendQuote enforces.
+   * Consultations and quotes with only pre-signed lines are not re-seated, so they pass.
+   */
+  private async assertRealignedQuoteKeepsHybridMinimum(
+    row: typeof documentReviewRequests.$inferSelect,
+    participants: HybridParticipant[]
+  ): Promise<void> {
+    const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+    if (isConsultation) return
+    const files = await db
+      .select({ signingMode: documentReviewRequestFiles.signingMode })
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+    if (files.length > 0 && files.every(f => f.signingMode === "pre_signed")) return
+    const seats = alignSlotsWithParticipants([], participants, new Date(0).toISOString()).length
+    const error = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: seats,
+    })
+    if (error) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `${error} This quote has already been sent, so keep at least one participant (you can replace them with someone else).`,
+      })
+    }
   }
 
   /** Re-seat a sent quote's signer slots after participants change (live lines only). */

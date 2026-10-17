@@ -294,6 +294,46 @@ describe("saveHybridParticipants", () => {
 		expect((shellUpdate?.values.sessionSignerSlots as unknown[]).length).toBe(3)
 	})
 
+	it("rejects removing every participant from a sent quote, which would drop it below 3 signers", async () => {
+		state.selectByTable.set(documentReviewRequests, [hybridRow])
+		state.selectByTable.set(documentReviewRequestFiles, [{ signingMode: "live" }])
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+
+		await expect(save(service, "enp-1", { participants: [] })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringMatching(/at least 3 signers.*keep at least one participant/),
+		})
+		expect(state.updates).toHaveLength(0)
+		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
+	it("still lets participants be cleared before the quote is sent", async () => {
+		state.selectByTable.set(documentReviewRequests, [{ ...hybridRow, status: "pending" }])
+		const { service } = makeService()
+
+		await expect(save(service, "enp-1", { participants: [] })).resolves.toMatchObject({
+			id: "rev-1",
+		})
+		expect(reviewUpdates()[0]).toMatchObject({ hybridParticipants: [] })
+	})
+
+	it("keeps the quoted seats and issues the payment link on a sent quote without participants", async () => {
+		const noParticipants = { ...hybridRow, hybridParticipants: [] }
+		state.selectByTable.set(documentReviewRequests, [noParticipants])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{ fileObjectId: "file-1", signingMode: "live", slots: hybridRow.sessionSignerSlots },
+		])
+		state.selectByTable.set(appointments, [{ quotePaymentChannel: "altpaynet" }])
+		const { service, quoteEinvoice } = makeService()
+
+		await save(service, "client-1", { participants: [], clientAppearanceMode: "remote" })
+
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		expect(state.updates.find(u => u.table === appointments)).toBeUndefined()
+		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
+	})
+
 	it("does not re-seat consultation quotes", async () => {
 		state.selectByTable.set(documentReviewRequests, [
 			{ ...hybridRow, appointmentPurpose: "consultation" },
