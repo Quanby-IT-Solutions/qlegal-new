@@ -1022,14 +1022,9 @@ export class DoconchainAdapterService {
 			fields.notarial_template = String(args.notarialTemplate)
 		}
 
-		// Must be on `fields` before multipart framing — otherwise DocOnChain never receives
-		// top-level quanby_url and the seal QR falls back to DOC Verify.
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(args.documentStampJson)
-		if (quanbyUrl) {
-			fields.quanby_url = quanbyUrl
-		}
 		this.log.log(
-			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} notarialTemplate=${fields.notarial_template ?? "—"} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} notarialTemplate=${fields.notarial_template ?? "—"} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)}`
 		)
 		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
 			this.log.warn(
@@ -1051,7 +1046,7 @@ export class DoconchainAdapterService {
 			{
 				method: "POST",
 				headers: {
-					"Authorization": `Bearer ${args.token}`,
+					Authorization: `Bearer ${args.token}`,
 					"Content-Type": `multipart/form-data; boundary=${boundary}`,
 				},
 				body,
@@ -2721,7 +2716,7 @@ export class DoconchainAdapterService {
 		const notBefore = this.vaultDownloadNotBefore.get(id) ?? 0
 		if (now < notBefore) return false
 		this.vaultDownloadNotBefore.set(id, now + VAULT_DOWNLOAD_GAP_MS)
-			return true
+		return true
 	}
 
 	/**
@@ -3377,15 +3372,15 @@ export class DoconchainAdapterService {
 			for (let page = 1; page <= maxPages; page++) {
 				const qs = this.buildVaultListQueryString(page, "no")
 				const res = await fetch(`${itemsUrl}?${qs}`, {
-						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-					})
+					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+				})
 				if (!res.ok) {
 					const body = await res.text().catch(() => "")
 					this.log.warn(
 						`[DC-WEBHOOK] vault list HTTP ${res.status} page=${page} project_uuid=${want}: ${body.slice(0, 200)}`
 					)
-						break
-					}
+					break
+				}
 
 				let json: { data?: Array<Record<string, unknown>>; meta?: { last_page?: number } }
 				try {
@@ -3485,12 +3480,12 @@ export class DoconchainAdapterService {
 		let last: Response | null = null
 		for (const qs of this.buildVaultItemDetailQueryVariants(listRow)) {
 			const res = await fetch(`${base}?${qs}`, { headers })
-				last = res
-				if (res.ok) return res
-				if (res.status === 404 || res.status === 400) continue
-				if (res.status >= 500 && res.status < 600) continue
-				if (res.status === 401 || res.status === 403) continue
-				return res
+			last = res
+			if (res.ok) return res
+			if (res.status === 404 || res.status === 400) continue
+			if (res.status >= 500 && res.status < 600) continue
+			if (res.status === 401 || res.status === 403) continue
+			return res
 		}
 		return last!
 	}
@@ -3697,22 +3692,22 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || args.token.startsWith("mock_dc_token_")) return null
 
-			const cached = await readNotarizedPdfBytesCache(projectUuid)
-			if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
+		const cached = await readNotarizedPdfBytesCache(projectUuid)
+		if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
 			if (!this.isInterimSignOnlyNotarizedPdf(cached)) {
 				this.log.log(`[DC-WEBHOOK] vault PDF from cache project_uuid=${projectUuid}`)
 				return cached
 			}
-				await deleteNotarizedPdfBytesCache(projectUuid)
+			await deleteNotarizedPdfBytesCache(projectUuid)
 		}
 
 		this.log.log(
 			`[DC-WEBHOOK] GET /api/v2/vault/items looking for project_uuid=${projectUuid} (up to ${MEETING_VAULT_LIST_MAX_PAGES} pages)`
 		)
-			const hit = await this.findVaultListRowForCreateProjectId(
-				args.token,
-				baseUrl,
-				projectUuid,
+		const hit = await this.findVaultListRowForCreateProjectId(
+			args.token,
+			baseUrl,
+			projectUuid,
 			MEETING_VAULT_LIST_MAX_PAGES
 		)
 		if (!hit) {
@@ -3730,7 +3725,7 @@ export class DoconchainAdapterService {
 			`[DC-WEBHOOK] GET /api/v2/vault/items/${hit.listRowUuid}/download (project_uuid=${projectUuid})`
 		)
 		const buf = await this.tryDownloadVaultPdfBytes({
-				token: args.token,
+			token: args.token,
 			baseUrl,
 			slug: hit.listRowUuid,
 			vaultRow: hit.row,
@@ -5541,4 +5536,3 @@ export class DoconchainAdapterService {
 		})
 	}
 }
-
