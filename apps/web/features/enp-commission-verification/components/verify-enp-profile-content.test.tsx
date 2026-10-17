@@ -43,8 +43,11 @@ describe("VerifyEnpProfileContent", () => {
 		})
 		expect(lookupEnpPublicProfile).toHaveBeenCalledWith("usr_enp_001")
 		expect(screen.getByText("0771-25")).toBeInTheDocument()
-		expect(screen.getByRole("img").getAttribute("src")).toContain(
-			"/api/v1/profile-photos/photo-1"
-		)
+		expect(
+			screen.getByRole("img", { name: "Christian Montesor profile photo" }).getAttribute("src")
+		).toContain("/api/v1/profile-photos/photo-1")
+		expect(
+			screen.getByRole("link", { name: "Quanby Legal by Quanby Solutions, Inc." })
+		).toHaveAttribute("href", "https://quanbylegal.com")
 	})
 })
