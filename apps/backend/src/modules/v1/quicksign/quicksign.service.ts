@@ -1266,10 +1266,8 @@ export class QuicksignService {
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
-			// Match meeting signer list: ready when sealed locally OR signing is complete.
-			// Do not vault-probe on poll (that looped /vault/items/.../download). View/Download
-			// still resolve from DocOnChain via streamNotarizedPdf with freshSync.
-			this.notarizedArchive.scheduleArchiveToS3(id)
+			// Do not vault-download on poll. Each GET stores another PDF on DocOnChain.
+			// The project.completed webhook archives once; View uses the stored copy.
 			notarizedPdfReady =
 				Boolean(effectiveRow.notarizedFileObjectId?.trim()) ||
 				effectiveRow.status === "completed" ||

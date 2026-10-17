@@ -957,12 +957,9 @@ export class MeetingSignersService {
 				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			// Re-arm while nothing is stored: the panel waits on this poll instead of hitting
-			// …/notarized-pdf, so a missed webhook still gets archived (job has its own cooldown).
-			if (
-				!this.completedBackgroundJobsScheduled.has(quicksignProjectId) ||
-				!qs.notarizedFileObjectId?.trim()
-			) {
+			// One archive per project. Re-arming on every signer poll while the file is still
+			// missing calls vault download again, and DocOnChain stores a new PDF on each GET.
+			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
 				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 			}

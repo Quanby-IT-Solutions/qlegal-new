@@ -43,6 +43,11 @@ const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
 const REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS = [0, 2_000, 5_000] as const
 /** Meeting poll: skip heavy DocOnChain vault probes between attempts. */
 const NOTARIZED_PROBE_COOLDOWN_MS = 45_000
+/**
+ * DocOnChain stores a new file on every vault download GET. One attempt per project, then wait.
+ * Meeting polls must not start another download while the sealed copy is still missing.
+ */
+const ARCHIVE_DOWNLOAD_COOLDOWN_MS = 6 * 60 * 60_000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -85,7 +90,13 @@ export class NotarizedPdfArchiveService {
 			listeners.push(opts.onArchived)
 			this.archivedListeners.set(projectId, listeners)
 		}
+		if (this.activeJobs.has(projectId)) return
+		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
+		// `force` still waits out the cooldown. A vault download writes a new file on DocOnChain.
+		if (Date.now() < cooldownUntil) return
+		this.activeJobs.add(projectId)
 		void this.maybeScheduleArchive(projectId, opts).catch(e => {
+			this.activeJobs.delete(projectId)
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
 				`Notarized PDF S3 archive schedule failed project=${projectId}: ${msg.slice(0, 280)}`
@@ -109,7 +120,10 @@ export class NotarizedPdfArchiveService {
 		}
 	}
 
-	private async maybeScheduleArchive(projectId: string, _opts?: { force?: boolean }): Promise<void> {
+	private async maybeScheduleArchive(
+		projectId: string,
+		opts?: { force?: boolean }
+	): Promise<void> {
 		const [existing] = await db
 			.select({
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -121,19 +135,17 @@ export class NotarizedPdfArchiveService {
 		if (existing?.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(existing.notarizedFileObjectId)
 			if (this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+				this.activeJobs.delete(projectId)
 				this.notifyArchived(projectId)
 				return
 			}
-			await this.clearInvalidStoredNotarizedPdf(projectId)
+			if (this.isValidPdfBuffer(stored)) {
+				this.activeJobs.delete(projectId)
+				this.notifyArchived(projectId)
+				return
+			}
 		}
 
-		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
-		if (Date.now() < cooldownUntil) return
-
-		if (this.activeJobs.has(projectId)) {
-			this.log.log(`[DC-WEBHOOK] archive already running quicksign=${projectId}`)
-			return
-		}
 		this.log.log(
 			`[DC-WEBHOOK] archive job start quicksign=${projectId} project_uuid=${existing?.doconchainProjectUuid ?? "-"} force=${opts?.force === true}`
 		)
@@ -144,9 +156,6 @@ export class NotarizedPdfArchiveService {
 	}
 
 	private async runArchiveJob(projectId: string): Promise<void> {
-		if (this.activeJobs.has(projectId)) return
-		this.activeJobs.add(projectId)
-		this.archivePollCooldownUntil.set(projectId, Date.now() + 15 * 60_000)
 		try {
 			for (const [i, delay] of ARCHIVE_RETRY_DELAYS_MS.entries()) {
 				if (delay > 0) await sleep(delay)
@@ -162,7 +171,6 @@ export class NotarizedPdfArchiveService {
 				}
 			}
 			this.log.warn(`[DC-WEBHOOK] archive gave up after retries quicksign=${projectId}`)
-			this.archivePollCooldownUntil.set(projectId, Date.now() + 15 * 60_000)
 			this.archivedListeners.delete(projectId)
 		} finally {
 			this.activeJobs.delete(projectId)
@@ -254,6 +262,10 @@ export class NotarizedPdfArchiveService {
 					return null
 				}
 				try {
+					this.archivePollCooldownUntil.set(
+						projectId,
+						Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS
+					)
 					bytes =
 						(await this.fetchFromDoconchainVault(enp.email, {
 							id: row.id,
@@ -748,7 +760,6 @@ export class NotarizedPdfArchiveService {
 			return false
 		}
 
-		this.scheduleArchiveToS3(projectId)
 		return false
 	}
 
