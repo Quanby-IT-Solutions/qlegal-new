@@ -238,6 +238,11 @@ const PROJECT_GET_MISS_COOLDOWN_MS = 10 * 60_000
 /** When vault metadata probe is negative, do not re-page vault list for this long. */
 const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 /**
+ * DocOnChain writes a new PDF on every download GET. One download per vault item, then wait.
+ * `GET /api/v2/projects/{id}/download` does not exist and must never be called.
+ */
+const VAULT_DOWNLOAD_GAP_MS = 15 * 60_000
+/**
  * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
  */
@@ -310,6 +315,8 @@ export class DoconchainAdapterService {
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	/** Vault item uuid → earliest time another `/vault/items/{uuid}/download` is allowed. */
+	private readonly vaultDownloadNotBefore = new Map<string, number>()
 	private parentOrganizationOverviewCache: {
 		expiresAt: number
 		value: Awaited<ReturnType<DoconchainAdapterService["fetchParentOrganizationOverview"]>>
@@ -2781,28 +2788,27 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Path segments for `GET …/vault/items/{segment}/download` probes only.
-	 * Staging often binds **download** to the **vault list row** `uuid` or numeric `id`; try those before the create-project ref.
+	 * Download path is the vault list row `uuid` only.
+	 * The create-project id belongs on `GET /my/projects/{uuid}`, never on `/download`.
 	 */
 	private buildVaultItemDownloadSlugs(
-		storedProjectUuid: string,
+		_storedProjectUuid: string,
 		row: Record<string, unknown>
 	): string[] {
-		const out: string[] = []
-		const add = (s: string | undefined) => {
-			const t = s?.trim()
-			if (t && !out.includes(t)) out.push(t)
-		}
-		add(this.vaultRowVaultItemUuid(row))
-		const id = row.id
-		if (id !== undefined && id !== null) {
-			const s = String(id).trim()
-			if (s.length > 0) add(s)
-		}
-		add(storedProjectUuid)
-		const rowPu = this.vaultRowProjectUuid(row)
-		if (rowPu) add(rowPu)
-		return out
+		const vaultItemUuid = this.vaultRowVaultItemUuid(row)
+		if (!vaultItemUuid || !isDoconchainVaultItemUuidShape(vaultItemUuid)) return []
+		return [vaultItemUuid]
+	}
+
+	/** One vault download per item. Refuses `/projects/{id}/download` outright. */
+	private consumeVaultDownload(vaultItemUuid: string): boolean {
+		const id = decodeURIComponent(vaultItemUuid).trim()
+		if (!id || !isDoconchainVaultItemUuidShape(id)) return false
+		const now = Date.now()
+		const notBefore = this.vaultDownloadNotBefore.get(id) ?? 0
+		if (now < notBefore) return false
+		this.vaultDownloadNotBefore.set(id, now + VAULT_DOWNLOAD_GAP_MS)
+		return true
 	}
 
 	/**
@@ -3849,47 +3855,22 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * GET vault sealed PDF. Tries **host-root** `GET /vault/items/{slug}/…` (same tree as list/detail) and **`/api/v2/vault/items/…`**
-	 * on stacks that only mount routes under the versioned prefix. Several path suffixes are probed because staging has returned
-	 * `E_ROUTE_NOT_FOUND` for `/api/v2/vault/items/{id}/download` while other shapes exist on other stacks.
+	 * One URL: `GET /api/v2/vault/items/{vaultItemUuid}/download?user_type=ENTERPRISE_API`.
+	 * Project ids and numeric ids are not download paths.
 	 */
 	private vaultDownloadCandidateUrls(
 		apiBaseUrl: string,
 		vaultSlug: string,
-		vaultRow?: Record<string, unknown>
+		_vaultRow?: Record<string, unknown>
 	): string[] {
-		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl).replace(/\/$/, "")
+		const vaultItemUuid = vaultSlug.trim()
+		if (!isDoconchainVaultItemUuidShape(vaultItemUuid)) return []
 		const apiV2 = this.doconchainApiV2Prefix(apiBaseUrl).replace(/\/$/, "")
-		const enc = encodeURIComponent(vaultSlug)
-		// Staging returns E_ROUTE_NOT_FOUND for /document/download and /sealed/download — only probe /download.
-		const pathSuffixes = [`/vault/items/${enc}/download`]
-		const urls: string[] = []
-		const cidRaw = vaultRow?.category_id ?? vaultRow?.categoryId
-		const clidRaw = vaultRow?.client_id ?? vaultRow?.clientId
-		const cid =
-			cidRaw !== undefined && cidRaw !== null && String(cidRaw).trim() !== "" ? String(cidRaw) : ""
-		const clid =
-			clidRaw !== undefined && clidRaw !== null && String(clidRaw).trim() !== ""
-				? String(clidRaw)
-				: ""
-
-		const paramSets: Record<string, string>[] = [{ user_type: "ENTERPRISE_API" }]
-		if (cid) paramSets.push({ user_type: "ENTERPRISE_API", category_id: cid })
-		if (clid) paramSets.push({ user_type: "ENTERPRISE_API", client_id: clid })
-		if (cid && clid)
-			paramSets.push({ user_type: "ENTERPRISE_API", category_id: cid, client_id: clid })
-
-		const roots = listHost === apiV2 ? [listHost] : [...new Set([listHost, apiV2])]
-		for (const pathSuffix of pathSuffixes) {
-			for (const root of roots) {
-				for (const params of paramSets) {
-					const u = new URL(`${root}${pathSuffix}`)
-					for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
-					urls.push(u.toString())
-				}
-			}
-		}
-		return [...new Set(urls)]
+		const u = new URL(
+			`${apiV2}/vault/items/${encodeURIComponent(vaultItemUuid)}/download`
+		)
+		u.searchParams.set("user_type", "ENTERPRISE_API")
+		return [u.toString()]
 	}
 
 	private recordDownloadDiag(
@@ -3920,6 +3901,9 @@ export class DoconchainAdapterService {
 		absolutizeRoot: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
+		if (/\/projects\/[^/?]+\/download/i.test(url)) return undefined
+		const vaultItem = url.match(/\/vault\/items\/([^/?]+)\/download/i)?.[1]
+		if (!vaultItem || !this.consumeVaultDownload(vaultItem)) return undefined
 		const headers = {
 			Authorization: `Bearer ${token}`,
 			Accept: "application/json, application/pdf, */*",
@@ -4606,6 +4590,7 @@ export class DoconchainAdapterService {
 		} as const
 		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow)
 		for (const url of candidates) {
+			if (!this.consumeVaultDownload(args.slug)) return null
 			let dcRes: globalThis.Response
 			try {
 				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
@@ -4654,6 +4639,7 @@ export class DoconchainAdapterService {
 		} as const
 		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow)
 		for (const url of candidates) {
+			if (!this.consumeVaultDownload(args.slug)) return false
 			let dcRes: globalThis.Response
 			try {
 				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
@@ -4889,7 +4875,7 @@ export class DoconchainAdapterService {
 				projectUuid,
 				vaultListPages
 			)
-			const slugs = hit ? this.buildVaultItemDownloadSlugs(projectUuid, hit.row) : [projectUuid]
+			const slugs = hit ? this.buildVaultItemDownloadSlugs(projectUuid, hit.row) : []
 			for (const slug of slugs) {
 				const buf = await this.tryDownloadVaultPdfBytes({
 					token: args.token,

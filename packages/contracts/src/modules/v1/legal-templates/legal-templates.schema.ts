@@ -18,6 +18,8 @@ export const TemplateIdSchema = z.enum([
 	"sworn-statement-assets-liabilities-net-worth",
 	"affidavit-of-desistance",
 	"deed-of-absolute-sale",
+	"deed-of-absolute-sale-land",
+	"deed-of-absolute-sale-motor-vehicle",
 	"special-power-of-attorney",
 	"deed-of-donation",
 	"contract-of-lease",

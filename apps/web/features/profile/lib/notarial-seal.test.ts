@@ -12,9 +12,14 @@ describe("notarial seal copy", () => {
 		expect(formatNotarialSealDisplayName("Atty. CHRISTIAN montesor")).toBe("Christian Montesor")
 	})
 
+	it("keeps a generational suffix in roman numerals at the end of the name", () => {
+		expect(formatNotarialSealDisplayName("DOMINADOR III MAUHAY")).toBe("Dominador Mauhay III")
+		expect(formatNotarialSealDisplayName("Dominador Mauhay III")).toBe("Dominador Mauhay III")
+	})
+
 	it("prints the three letterhead lines under the name", () => {
 		expect(notarialSealCaptionLines("1")).toEqual([
-			"Roll of Attorneys No. 1",
+			"Roll No. 1",
 			"Electronic Notary Public",
 			"Republic of the Philippines",
 		])

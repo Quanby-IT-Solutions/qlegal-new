@@ -62,6 +62,18 @@ describe("doconchain notarial templates", () => {
 				documentType: "Contract Affecting Land",
 			})
 		).toBe(3)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Deed of Absolute Sale (Contract Affecting Land)",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(3)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Deed of Absolute Sale of Motor Vehicle",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(2)
 		expect(resolveDoconchainNotarialTemplate({ documentType: "Affidavit of Loss" })).toBe(1)
 		expect(
 			resolveDoconchainNotarialTemplate({ documentType: "Deed of Absolute Sale of Motor Vehicle" })

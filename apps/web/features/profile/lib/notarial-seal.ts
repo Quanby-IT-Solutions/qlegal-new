@@ -10,18 +10,27 @@ export const NOTARIAL_SEAL_HEIGHT = 101 * NOTARIAL_SEAL_SCALE
 
 export const NOTARIAL_SEAL_ARTWORK_SRC = "/registry/enp-letterhead-seal.png"
 
+/** Generational suffixes. A lone "I" is left alone so it is not pulled off a name. */
+const ROMAN_NUMERAL_SUFFIX = /^(?:ii|iii|iv|vi|vii|viii|ix|x|xi|xii)$/i
+
 export function formatNotarialSealDisplayName(name: string): string {
 	const stripped = name.replace(/^atty\.?\s+/i, "").trim()
 	if (!stripped) return "Electronic Notary Public"
-	return stripped
-		.split(/\s+/)
-		.map(word => (word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word))
-		.join(" ")
+	const given: string[] = []
+	const suffixes: string[] = []
+	for (const word of stripped.split(/\s+/).filter(Boolean)) {
+		if (ROMAN_NUMERAL_SUFFIX.test(word)) {
+			suffixes.push(word.toUpperCase())
+			continue
+		}
+		given.push(word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+	}
+	return [...given, ...suffixes].join(" ")
 }
 
 export function notarialSealCaptionLines(rollNumber: string): [string, string, string] {
 	return [
-		`Roll of Attorneys No. ${rollNumber.trim()}`,
+		`Roll No. ${rollNumber.trim()}`,
 		"Electronic Notary Public",
 		"Republic of the Philippines",
 	]

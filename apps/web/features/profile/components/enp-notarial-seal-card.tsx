@@ -43,7 +43,8 @@ export function EnpNotarialSealBesideName({
 	const bitmapRef = React.useRef<HTMLCanvasElement | null>(null)
 	const rollNumber = profile.rollNumber?.trim() ?? ""
 	const name = formatNotarialSealDisplayName(
-		[profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.name
+		[profile.firstName, profile.lastName, profile.nameSuffix].filter(Boolean).join(" ") ||
+			profile.name
 	)
 	const verifyUrl = buildEnpVerificationUrl(env.NEXT_PUBLIC_APP_URL, profile.id)
 	const [ready, setReady] = React.useState(false)
