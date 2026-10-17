@@ -778,6 +778,7 @@ export class AuthProfileService {
 				position: null,
 				namePrefix: enpRow.prefix ?? null,
 				nameSuffix: enpRow.suffix ?? null,
+				sealDisplayName: enpRow.sealDisplayName ?? null,
 				rollNumber: enpRow.rollNo ?? null,
 				...mapEnpNotarialSealProfileFields(enpRow),
 				regionProvinceCity: enpRow.cityProvince ?? null,
@@ -1238,6 +1239,14 @@ export class AuthProfileService {
 					.set({ firstName, middleName, lastName, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
 			}
+		}
+
+		if (data.sealDisplayName !== undefined && enpRow) {
+			const sealDisplayName = data.sealDisplayName.trim()
+			await db
+				.update(enpProfiles)
+				.set({ sealDisplayName: sealDisplayName || null, updatedAt: now })
+				.where(eq(enpProfiles.userId, userId))
 		}
 
 		if (data.phone !== undefined) {

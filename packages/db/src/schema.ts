@@ -1647,6 +1647,8 @@ export const enpProfiles = createTable(
 		middleName: t.text("middle_name").notNull().default(""),
 		lastName: t.text("last_name").notNull(),
 		suffix: t.text("suffix"),
+		/** Name printed on the electronic notarial seal. Null uses first name and surname. */
+		sealDisplayName: t.text("seal_display_name"),
 		phoneE164: t.text("phone_e164"),
 		rollNo: t.text("roll_no"),
 		/** Date admitted to the Roll of Attorneys (DocOnChain `roll_no_date`). */
