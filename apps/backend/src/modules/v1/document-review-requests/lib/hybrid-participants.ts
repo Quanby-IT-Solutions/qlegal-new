@@ -45,3 +45,34 @@ export function assertHybridSetupConfirmed(
 	}
 	return true
 }
+
+/**
+ * True while a hybrid review with participants still needs the client's confirmation of the
+ * signing setup. No payment link may exist (or be paid) in this state. Locked (paid) rows are past it.
+ */
+export function hybridSetupAwaitingConfirmation(row: {
+	sessionMode: string
+	hybridParticipants: unknown[] | null
+	hybridSetupConfirmedAt: Date | null
+	hybridSetupLockedAt: Date | null
+}): boolean {
+	if (row.hybridSetupLockedAt) return false
+	if (row.sessionMode !== "hybrid" || (row.hybridParticipants?.length ?? 0) === 0) return false
+	return !row.hybridSetupConfirmedAt
+}
+
+/**
+ * Confirmation stamp after a participants save: only the client can confirm (in the same save);
+ * any change to the setup otherwise needs a fresh confirmation.
+ */
+export function nextHybridSetupConfirmedAt(args: {
+	isClient: boolean
+	confirm: boolean | undefined
+	changed: boolean
+	previous: Date | null
+	now: Date
+}): Date | null {
+	if (args.isClient && args.confirm) return args.now
+	if (args.changed) return null
+	return args.previous
+}

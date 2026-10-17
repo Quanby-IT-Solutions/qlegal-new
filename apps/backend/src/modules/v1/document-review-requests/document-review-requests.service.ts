@@ -139,6 +139,8 @@ import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import {
   assertHybridParticipantsEditable,
   assertHybridSetupConfirmed,
+  hybridSetupAwaitingConfirmation,
+  nextHybridSetupConfirmedAt,
   normalizeCreateParticipants,
 } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
@@ -278,6 +280,9 @@ function fileNameFromS3Key(key: string): string {
     return base
   }
 }
+
+/** Supersede reason when a hybrid quote's payment link waits on the client's setup confirmation. */
+const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
 
 @Injectable()
 export class DocumentReviewRequestsService {
@@ -2217,14 +2222,11 @@ export class DocumentReviewRequestsService {
           updatedAt: new Date(),
         })
         .where(eq(appointments.id, quoteAppointmentId))
-      if (useExternalPayment) {
-        await this.quoteExternalPayment.issueForAppointment(quoteAppointmentId)
+      if (hybridSetupAwaitingConfirmation(updated)) {
+        // Hybrid: no payment link until the client confirms the signing setup (issued on confirm).
+        await this.withdrawQuotePayment(quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
       } else {
-        await this.quoteExternalPayment.supersedeOpen(
-          quoteAppointmentId,
-          "Switched to AltPayNet e-invoice"
-        )
-        await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+        await this.issueQuotePayment(quoteAppointmentId, useExternalPayment ? "external" : "altpaynet")
       }
     } else if (updated.quoteAppointmentId) {
       await this.quoteEinvoice.supersedeOpen(
@@ -2269,11 +2271,14 @@ export class DocumentReviewRequestsService {
         message: "Quote payment is only available while a quote is open",
       })
     }
-    if (this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)) {
-      await this.stampHybridSetupConfirmed(row.id)
-    }
+    const stampHybridConfirmed = this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)
 
     const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
+    // Stamp only once the shell exists, so a failed prepare leaves no stray confirmation.
+    if (stampHybridConfirmed) {
+      await this.stampHybridSetupConfirmed(row.id)
+    }
+    await this.syncHybridQuotePayment(row.id)
     const [refreshed] = await db
       .select()
       .from(documentReviewRequests)
@@ -2309,6 +2314,56 @@ export class DocumentReviewRequestsService {
       .update(documentReviewRequests)
       .set({ hybridSetupConfirmedAt: new Date() })
       .where(eq(documentReviewRequests.id, reviewId))
+  }
+
+  /** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
+  private async issueQuotePayment(
+    appointmentId: string,
+    channel?: "altpaynet" | "external"
+  ): Promise<void> {
+    let resolvedChannel = channel
+    if (!resolvedChannel) {
+      const [apt] = await db
+        .select({ quotePaymentChannel: appointments.quotePaymentChannel })
+        .from(appointments)
+        .where(eq(appointments.id, appointmentId))
+        .limit(1)
+      resolvedChannel = apt?.quotePaymentChannel === "external" ? "external" : "altpaynet"
+    }
+    if (resolvedChannel === "external") {
+      await this.quoteExternalPayment.issueForAppointment(appointmentId)
+    } else {
+      await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+      await this.issueQuoteEinvoiceSafe(appointmentId)
+    }
+  }
+
+  /** Void every open payment link (e-invoice and external) for a quote shell. */
+  private async withdrawQuotePayment(appointmentId: string, reason: string): Promise<void> {
+    await this.quoteEinvoice.supersedeOpen({ appointmentId }, reason)
+    await this.quoteExternalPayment.supersedeOpen(appointmentId, reason)
+  }
+
+  /**
+   * Hybrid quotes with participants: a payment link exists only while the client has
+   * confirmed the signing setup. Issues it once confirmed; voids it while unconfirmed.
+   */
+  private async syncHybridQuotePayment(reviewId: string): Promise<void> {
+    const [review] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, reviewId))
+      .limit(1)
+    if (!review || review.status !== "quote_sent" || !review.quoteAppointmentId) return
+    if (review.hybridSetupLockedAt) return
+    if (review.sessionMode !== "hybrid" || (review.hybridParticipants?.length ?? 0) === 0) return
+    if (hybridSetupAwaitingConfirmation(review)) {
+      await this.withdrawQuotePayment(review.quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
+      return
+    }
+    const fileLinks = await this.loadOrderedReviewFiles(review.id)
+    if (this.resolveReviewQuoteFeeTotalPhp(review, fileLinks) <= 0) return
+    await this.issueQuotePayment(review.quoteAppointmentId)
   }
 
   async saveHybridParticipants(
@@ -2372,18 +2427,21 @@ export class DocumentReviewRequestsService {
         hybridParticipants: finalParticipants,
         clientAppearanceMode: nextClientMode,
         // Any change needs a fresh client confirmation; the client confirms in the same save.
-        hybridSetupConfirmedAt:
-          isClient && input.confirm
-            ? now
-            : changed || modeChanged
-              ? null
-              : row.hybridSetupConfirmedAt,
+        hybridSetupConfirmedAt: nextHybridSetupConfirmedAt({
+          isClient,
+          confirm: input.confirm,
+          changed: changed || modeChanged,
+          previous: row.hybridSetupConfirmedAt,
+          now,
+        }),
         updatedAt: now,
       })
       .where(eq(documentReviewRequests.id, row.id))
 
     if (row.status === "quote_sent") {
       await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
+      // Unconfirmed setup voids the payment link; a client confirmation issues it.
+      await this.syncHybridQuotePayment(row.id)
     }
 
     const payload = { reviewRequestId: row.id, status: row.status }
@@ -2408,6 +2466,8 @@ export class DocumentReviewRequestsService {
       .where(eq(documentReviewRequests.id, reviewId))
       .limit(1)
     if (!review) return
+    // Consultation quotes always use two fixed seats (matches sendQuote).
+    if ((review.appointmentPurpose ?? "notarization") === "consultation") return
     const fallback = (review.quoteScheduledAt ?? new Date()).toISOString()
     const files = await db
       .select({
@@ -2451,6 +2511,23 @@ export class DocumentReviewRequestsService {
         expectedSessionSignerCount: aligned.length,
       })
       .where(eq(documentReviewRequests.id, reviewId))
+    // Keep the unpaid payment shell's seats in step with the quote.
+    if (review.quoteAppointmentId) {
+      await db
+        .update(appointments)
+        .set({
+          sessionSignerSlots: aligned,
+          sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+          expectedSessionSignerCount: aligned.length,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(appointments.id, review.quoteAppointmentId),
+            eq(appointments.status, "quote_sent")
+          )
+        )
+    }
   }
 
   async acceptQuote(
@@ -2549,6 +2626,8 @@ export class DocumentReviewRequestsService {
     }
     if (stampHybridConfirmed) {
       await this.stampHybridSetupConfirmed(row.id)
+      // The payment link was held back until now (see sendQuote).
+      await this.syncHybridQuotePayment(row.id)
     }
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
