@@ -18,13 +18,13 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
-import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	clearLandingPendingUploadDraft,
 	hasLandingPendingUploadDraft,
 	loadLandingPendingUploadDraftFiles,
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
+import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -78,12 +78,20 @@ export function LandingUploadResumeHandler() {
 		let hybridParticipants: HybridParticipant[] = []
 		if (meta.sessionMode === "hybrid" && meta.hybridParticipants?.length) {
 			// Re-check now that the client's own email is known (guest form could not).
-			const prepared = prepareHybridParticipantsForSubmit(
-				meta.hybridParticipants,
-				profileEmail ? [profileEmail] : []
-			)
-			if (!prepared.ok) throw new Error(prepared.message)
-			hybridParticipants = prepared.participants
+			const resolved = resolveResumeHybridParticipants(meta.hybridParticipants, profileEmail)
+			if (!resolved.ok) {
+				// Never leave the user stuck on an un-resumable draft.
+				await clearLandingPendingUploadDraft()
+				clearResumeQuery()
+				toast.error(`${resolved.message} Please submit your upload again.`)
+				return
+			}
+			if (resolved.removedOwnEmail) {
+				toast.message(
+					"We removed your own email from the participants because it is the email of the account you signed in with."
+				)
+			}
+			hybridParticipants = resolved.participants
 		}
 
 		const files = await loadLandingPendingUploadDraftFiles(meta)
