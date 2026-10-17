@@ -48,6 +48,7 @@ import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/boo
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -1796,30 +1797,7 @@ export class SessionsService {
 		userId: string,
 		apt: typeof appointments.$inferSelect
 	): Promise<boolean> {
-		const [user] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-		const emailNorm = user?.email?.trim().toLowerCase() ?? ""
-		const [invite] = await db
-			.select({ appearanceMode: sessionRoomGuestInvites.appearanceMode })
-			.from(sessionRoomGuestInvites)
-			.where(
-				and(
-					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
-					emailNorm
-						? or(
-								eq(sessionRoomGuestInvites.inviteeUserId, userId),
-								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
-							)
-						: eq(sessionRoomGuestInvites.inviteeUserId, userId)
-				)
-			)
-			.limit(1)
-		if (!invite) return false
-		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
-		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
+		return hasMeetingInviteForUser(sessionRoomId, userId, apt.sessionMode)
 	}
 
 	/** True when this user's invite on a hybrid room is marked in-person (IEN). */
