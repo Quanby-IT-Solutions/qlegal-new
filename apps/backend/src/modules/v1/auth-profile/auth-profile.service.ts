@@ -815,6 +815,7 @@ export class AuthProfileService {
 				organization: null,
 				position: null,
 				namePrefix: enpRow.prefix ?? null,
+				nameSuffix: enpRow.suffix ?? null,
 				rollNumber: enpRow.rollNo ?? null,
 				...mapEnpNotarialSealProfileFields(enpRow),
 				regionProvinceCity: enpRow.cityProvince ?? null,

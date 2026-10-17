@@ -35,8 +35,9 @@ import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
 import {
 	ensureDoconchainEnpMembershipForProjectCreate,
-	isDoconchainGenerateTokenUserNotFoundError,
+	isDoconchainGenerateTokenUnauthorizedError,
 	isDoconchainUnauthorizedError,
+	shouldRejoinEnpAfterDoconchainTokenFailure,
 } from "./lib/ensure-doconchain-enp-project-access"
 import {
 	resolveDoconchainJuratStampContext,
@@ -293,11 +294,18 @@ export class DoconchainProjectProvisionService {
 
 		await ensureMembership()
 
+		// Firm sub-org keys are stored per onboarding. A key created on stg-api2 returns 401
+		// when this process is pointed at sb-api2 (and the reverse). After that 401, mint with
+		// this server's parent client instead.
+		let mintWithParentCredentials = false
 		const obtainEnpToken = async (): Promise<string> => {
+			const mintOptions = mintWithParentCredentials
+				? { ...tokenOpts, forceParentCredentials: true }
+				: tokenOpts
 			if (remintForSigningSession) {
-				return this.dc.remintAccessTokenForSigningSession(enp.email, tokenOpts)
+				return this.dc.remintAccessTokenForSigningSession(enp.email, mintOptions)
 			}
-			return this.dc.getAccessToken(enp.email, tokenOpts)
+			return this.dc.getAccessToken(enp.email, mintOptions)
 		}
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
@@ -306,17 +314,21 @@ export class DoconchainProjectProvisionService {
 				token = await obtainEnpToken()
 			} catch (tokenErr) {
 				const tokenMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr)
-				if (
-					isDoconchainGenerateTokenUserNotFoundError(tokenMsg) &&
-					attempt < maxCreateAttempts - 1
-				) {
+				if (shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) && attempt < maxCreateAttempts - 1) {
+					const unauthorized = isDoconchainGenerateTokenUnauthorizedError(tokenMsg)
 					this.log.warn(
-						`DC token User not found ${args.logContext} email=${enp.email}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
+						`DC token ${unauthorized ? "401" : "User not found"} ${args.logContext} email=${enp.email} api=${env.DOCONCHAIN_API_URL ?? "unset"} org=${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
 					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
+					if (unauthorized) mintWithParentCredentials = true
 					continue
+				}
+				if (isDoconchainGenerateTokenUnauthorizedError(tokenMsg)) {
+					throw new Error(
+						`${tokenMsg} DocOnChain refused a token for ${enp.email.trim()} on ${env.DOCONCHAIN_API_URL ?? "the configured API"} (organization ${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}). This notary is registered under a different DocOnChain API client. QLegal staging (stg-api2) and Notario prelive (sb-api2) do not share users — onboard the notary on this deployment's organization, or run this environment with the DocOnChain URL and client credentials where the account was created.`
+					)
 				}
 				throw tokenErr
 			}

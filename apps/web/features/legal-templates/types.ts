@@ -132,6 +132,18 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		notarialAct: "acknowledgment",
 	},
 	{
+		id: "deed-of-absolute-sale-land",
+		title: "Deed of Absolute Sale (Contract Affecting Land)",
+		description:
+			"Deed of absolute sale for a contract affecting land, with seller, buyer and spouse details, technical description, and every party signing the left margin of each page.",
+	},
+	{
+		id: "deed-of-absolute-sale-motor-vehicle",
+		title: "Deed of Absolute Sale of Motor Vehicle",
+		description:
+			"Deed for the absolute sale and transfer of a motor vehicle with seller and buyer details, vehicle particulars, and witnesses.",
+	},
+	{
 		id: "special-power-of-attorney",
 		title: "Special Power of Attorney",
 		description:
