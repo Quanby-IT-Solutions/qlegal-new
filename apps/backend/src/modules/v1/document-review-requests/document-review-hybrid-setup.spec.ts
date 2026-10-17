@@ -13,11 +13,20 @@ type Row = Record<string, unknown>
 const state: {
 	selectByTable: Map<unknown, Row[]>
 	updates: Array<{ table: unknown; values: Row }>
-} = { selectByTable: new Map(), updates: [] }
+	inserts: Array<{ table: unknown; values: unknown }>
+	insertReturning: Map<unknown, Row[]>
+	updateReturning: Map<unknown, Row[]>
+} = {
+	selectByTable: new Map(),
+	updates: [],
+	inserts: [],
+	insertReturning: new Map(),
+	updateReturning: new Map(),
+}
 
 function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 	const node: Record<string, unknown> = {}
-	for (const key of ["where", "limit", "set", "returning", "orderBy", "innerJoin"]) {
+	for (const key of ["where", "limit", "set", "returning", "orderBy", "innerJoin", "values"]) {
 		node[key] = jest.fn(() => node)
 	}
 	node.from = jest.fn((table: unknown) => {
@@ -53,9 +62,21 @@ jest.mock("@/common/database/database.client", () => ({
 			let values: Row = {}
 			const node = chain(() => {
 				state.updates.push({ table, values })
-				return []
+				return state.updateReturning.get(table) ?? []
 			})
 			node.set = jest.fn((v: Row) => {
+				values = v
+				return node
+			})
+			return node
+		}),
+		insert: jest.fn((table: unknown) => {
+			let values: unknown
+			const node = chain(() => {
+				state.inserts.push({ table, values })
+				return state.insertReturning.get(table) ?? []
+			})
+			node.values = jest.fn((v: unknown) => {
 				values = v
 				return node
 			})
@@ -153,6 +174,9 @@ function reviewUpdates() {
 beforeEach(() => {
 	state.selectByTable = new Map()
 	state.updates = []
+	state.inserts = []
+	state.insertReturning = new Map()
+	state.updateReturning = new Map()
 	mockSecretaryCanAct.mockResolvedValue(false)
 })
 
@@ -313,6 +337,107 @@ describe("acceptQuote hybrid setup gate", () => {
 		expect(reviewUpdates()).toEqual([{ hybridSetupConfirmedAt: expect.any(Date) }])
 		expect(internals.syncHybridQuotePayment).toHaveBeenCalledWith("rev-1")
 	})
+})
+
+describe("acceptQuote approving a hybrid review directly", () => {
+	const confirmedRow = {
+		...hybridRow,
+		hybridSetupConfirmedAt: new Date("2026-10-01T00:00:00Z"),
+		quoteProposedSlots: null,
+		title: "Affidavit",
+		note: null,
+		quoteNotes: null,
+	}
+
+	function prepareAccept(made: ReturnType<typeof makeService>) {
+		const internals = made.service as unknown as Record<string, jest.Mock>
+		internals.enqueueCalendarSync = jest.fn()
+		internals.ensureConsultationDocumentsLinkedToAppointment = jest.fn(async () => undefined)
+		internals.findSucceededMeetingPaymentIntent = jest.fn(async () => ({ id: "pi-1" }))
+		internals.buildAcceptQuoteResponseForApproved = jest.fn(async () => ({ ok: true }))
+		internals.resolveEnpSubOrgId = jest.fn(async () => null)
+		internals.bootstrapRenMeetingQuicksignProjects = jest.fn(async () => null)
+		internals.loadDisplayName = jest.fn(async () => "Name")
+		return internals
+	}
+
+	it("locks the setup and invites participants when a paid quote is approved by the accept fallback", async () => {
+		state.selectByTable.set(documentReviewRequests, [confirmedRow])
+		state.selectByTable.set(appointments, [
+			{ id: "appt-1", status: "confirmed", bookingPaymentMethod: "online" },
+		])
+		const made = makeService()
+		prepareAccept(made)
+
+		await service_accept(made.service)
+
+		const approve = reviewUpdates().find(v => v.status === "approved")
+		expect(approve).toMatchObject({
+			approvedAppointmentId: "appt-1",
+			hybridSetupLockedAt: expect.any(Date),
+		})
+		expect(made.hybridSignerSetup.provisionFromReview).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-1",
+		})
+	})
+
+	it("locks the setup and invites participants when a free quote is accepted", async () => {
+		state.selectByTable.set(documentReviewRequests, [confirmedRow])
+		const created = {
+			id: "appt-new",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			title: "Affidavit",
+			status: "confirmed",
+			kind: "standard",
+			sessionMode: "hybrid",
+			scheduledAt: new Date("2026-11-01T02:00:00Z"),
+			createdAt: new Date("2026-10-17T00:00:00Z"),
+			updatedAt: new Date("2026-10-17T00:00:00Z"),
+			confirmedAt: new Date("2026-10-17T00:00:00Z"),
+			durationMinutes: 60,
+		}
+		state.insertReturning.set(appointments, [created])
+		state.updateReturning.set(documentReviewRequests, [{ ...confirmedRow, status: "approved" }])
+		const made = makeService()
+		prepareAccept(made)
+		made.internals.loadOrderedReviewFiles.mockResolvedValue([])
+
+		await expect(service_accept(made.service)).resolves.toMatchObject({ appointment: { id: "appt-new" } })
+
+		const approve = reviewUpdates().find(v => v.status === "approved")
+		expect(approve).toMatchObject({
+			approvedAppointmentId: "appt-new",
+			hybridSetupLockedAt: expect.any(Date),
+		})
+		expect(made.hybridSignerSetup.provisionFromReview).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-new",
+		})
+	})
+
+	it("does not lock or provision remote reviews", async () => {
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...confirmedRow, sessionMode: "remote", hybridParticipants: [] },
+		])
+		state.selectByTable.set(appointments, [
+			{ id: "appt-1", status: "confirmed", bookingPaymentMethod: "online" },
+		])
+		const made = makeService()
+		prepareAccept(made)
+
+		await service_accept(made.service)
+
+		const approve = reviewUpdates().find(v => v.status === "approved")
+		expect(approve).toBeDefined()
+		expect(approve).not.toHaveProperty("hybridSetupLockedAt")
+		expect(made.hybridSignerSetup.provisionFromReview).not.toHaveBeenCalled()
+	})
+
+	function service_accept(service: DocumentReviewRequestsService) {
+		return service.acceptQuote({ userId: "client-1" } as never, { id: "rev-1" } as never)
+	}
 })
 
 describe("ensureQuoteAppointment hybrid setup gate", () => {

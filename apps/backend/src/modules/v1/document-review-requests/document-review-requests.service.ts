@@ -382,6 +382,15 @@ export class DocumentReviewRequestsService {
     }
   }
 
+  /** Approving a hybrid review locks its signing setup (same as the payment finalize). */
+  private hybridSetupLockPatch(
+    row: Pick<typeof documentReviewRequests.$inferSelect, "sessionMode" | "hybridSetupLockedAt">,
+    now: Date
+  ): { hybridSetupLockedAt?: Date } {
+    if (row.sessionMode !== "hybrid") return {}
+    return { hybridSetupLockedAt: row.hybridSetupLockedAt ?? now }
+  }
+
   private async provisionHybridParticipantsAfterFinalize(args: {
     reviewId: string
     parentAppointmentId: string
@@ -2858,9 +2867,18 @@ export class DocumentReviewRequestsService {
             approvedAppointmentId: apt.id,
             activeQuicksignProjectId,
             respondedAt: now,
+            ...this.hybridSetupLockPatch(row, now),
             updatedAt: now,
           })
           .where(eq(documentReviewRequests.id, reviewId))
+        // Paid but the finalize hook never moved the review off quote_sent, so it will not run
+        // again: invite the hybrid participants here (idempotent, never throws).
+        if (row.sessionMode === "hybrid") {
+          await this.provisionHybridParticipantsAfterFinalize({
+            reviewId,
+            parentAppointmentId: apt.id,
+          })
+        }
         const [approved] = await db
           .select()
           .from(documentReviewRequests)
@@ -3405,6 +3423,7 @@ export class DocumentReviewRequestsService {
         activeQuicksignProjectId,
         quoteScheduledAt: input.scheduledAt,
         respondedAt: now,
+        ...this.hybridSetupLockPatch(row, now),
         updatedAt: now,
       })
       .where(eq(documentReviewRequests.id, row.id))
@@ -3412,6 +3431,14 @@ export class DocumentReviewRequestsService {
 
     if (!updated) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
+    }
+    // A free (or otherwise directly approved) hybrid quote skips the payment finalize, which is
+    // where the setup is locked and the participants are invited; do both here.
+    if (row.sessionMode === "hybrid") {
+      await this.provisionHybridParticipantsAfterFinalize({
+        reviewId: row.id,
+        parentAppointmentId: createdAppt.id,
+      })
     }
 
     const [clientUser] = await db
