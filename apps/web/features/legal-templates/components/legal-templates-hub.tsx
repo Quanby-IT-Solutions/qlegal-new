@@ -1,9 +1,12 @@
 "use client"
 
 import * as React from "react"
+import { CloudUploadIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { allowedDefaultTemplateIds } from "@repo/contracts"
 
+import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -27,10 +30,11 @@ import {
 } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfAbsoluteSaleMotorVehicleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-motor-vehicle-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
-import { EnpTemplateManager } from "@/features/legal-templates/components/enp-template-manager"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
+import { PersonalTemplateEditor } from "@/features/legal-templates/components/personal-template-editor"
+import { PersonalTemplatesSection } from "@/features/legal-templates/components/personal-templates-section"
 import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
 import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
 import { SavedDocumentProvider } from "@/features/legal-templates/components/saved-document"
@@ -38,6 +42,7 @@ import { SavedDocumentsSection } from "@/features/legal-templates/components/sav
 import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { UploadPersonalTemplateDialog } from "@/features/legal-templates/components/upload-personal-template-dialog"
 import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
 import {
 	LEGAL_TEMPLATES,
@@ -213,6 +218,10 @@ function TemplateCard({
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
 	const [activeUploadedFormId, setActiveUploadedFormId] = React.useState<string | null>(null)
+	const [activePersonalTemplateId, setActivePersonalTemplateId] = React.useState<string | null>(
+		null
+	)
+	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [openedDocument, setOpenedDocument] = React.useState<LegalTemplateSavedDocument | null>(
 		null
 	)
@@ -269,6 +278,7 @@ export function LegalTemplatesHub() {
 	const handleBack = () => {
 		setActiveTemplate(null)
 		setActiveUploadedFormId(null)
+		setActivePersonalTemplateId(null)
 		setOpenedDocument(null)
 		setEditorKey("working-draft")
 	}
@@ -286,6 +296,16 @@ export function LegalTemplatesHub() {
 			return
 		}
 		setActiveTemplate(templateId)
+	}
+
+	if (activePersonalTemplateId) {
+		return (
+			<PersonalTemplateEditor
+				key={activePersonalTemplateId}
+				id={activePersonalTemplateId}
+				onBack={handleBack}
+			/>
+		)
 	}
 
 	if (activeUploadedForm) {
@@ -322,17 +342,38 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-6">
-			{isEnp ? <EnpTemplateManager /> : null}
-
 			{/* Page header */}
-			<div>
-				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-				<p className="text-muted-foreground mt-1 text-sm">
-					Select a template to fill in, preview, and export as PDF.
-				</p>
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
+					<p className="text-muted-foreground mt-1 text-sm">
+						Select a template to fill in, preview, and export as PDF.
+					</p>
+				</div>
+				{isEnp ? (
+					<Button onClick={() => setUploadOpen(true)}>
+						<HugeiconsIcon icon={CloudUploadIcon} className="size-4" />
+						Upload template
+					</Button>
+				) : null}
 			</div>
 
 			{isEnp ? <SavedDocumentsSection onOpen={openSavedDocument} /> : null}
+
+			{isEnp ? (
+				<PersonalTemplatesSection
+					onOpen={setActivePersonalTemplateId}
+					onUpload={() => setUploadOpen(true)}
+				/>
+			) : null}
+
+			{isEnp ? (
+				<UploadPersonalTemplateDialog
+					open={uploadOpen}
+					onOpenChange={setUploadOpen}
+					onCreated={template => setActivePersonalTemplateId(template.id)}
+				/>
+			) : null}
 
 			<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by notarial act">
 				{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {

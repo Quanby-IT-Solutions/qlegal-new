@@ -119,6 +119,16 @@ export {
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	PERSONAL_TEMPLATE_CONTENT_MAX,
+	PERSONAL_TEMPLATE_DESCRIPTION_MAX,
+	PERSONAL_TEMPLATE_LIMIT,
+	PERSONAL_TEMPLATE_TITLE_MAX,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
+export type {
+	PersonalTemplate,
+	PersonalTemplateSummary,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {

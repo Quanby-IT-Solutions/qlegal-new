@@ -15,6 +15,20 @@ const validateUploadMutateAsyncMock = vi.fn()
 const useSavedDocumentsQueryMock = vi.fn()
 const createSavedDocumentMutateAsyncMock = vi.fn()
 const updateSavedDocumentMutateAsyncMock = vi.fn()
+const usePersonalTemplatesQueryMock = vi.fn()
+
+vi.mock("@/features/legal-templates/api/personal-templates.hooks", () => ({
+	usePersonalTemplatesQuery: () => usePersonalTemplatesQueryMock(),
+	useCreatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useUpdatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useDeletePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+}))
+
+vi.mock("@/features/legal-templates/components/personal-template-editor", () => ({
+	PersonalTemplateEditor: ({ id }: { id: string }) => (
+		<div data-testid="personal-template-editor">{id}</div>
+	),
+}))
 
 vi.mock("@/features/legal-templates/components/custom-docx-template-editor", () => ({
 	CustomDocxTemplateEditor: ({
@@ -74,6 +88,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		createSavedDocumentMutateAsyncMock.mockReset()
 		updateSavedDocumentMutateAsyncMock.mockReset()
 		useSavedDocumentsQueryMock.mockReturnValue({ data: [], isPending: false })
+		usePersonalTemplatesQueryMock.mockReturnValue({ data: [], isLoading: false })
 		getUploadAccessMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
@@ -106,7 +121,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		)
 	}
 
-	it("does not show the template manager to non-ENP users", () => {
+	it("does not offer template uploads to non-ENP users", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "client" },
 			isPending: false,
@@ -114,10 +129,12 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /upload template/i })).not.toBeInTheDocument()
+		expect(screen.queryByText(/personal templates/i)).not.toBeInTheDocument()
 	})
 
-	it("shows the template manager to ENP users", () => {
+	it("gives ENPs one Upload template button instead of the old template manager", async () => {
+		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
 			isPending: false,
@@ -125,7 +142,38 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /template manager/i })).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /upload template/i }))
+		expect(screen.getByRole("dialog", { name: /upload template/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /upload and edit/i })).toBeDisabled()
+	})
+
+	it("lists personal templates and opens one in the word-processor editor", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		usePersonalTemplatesQueryMock.mockReturnValue({
+			isLoading: false,
+			data: [
+				{
+					id: "tpl-1",
+					title: "My Deed of Sale",
+					description: "Office format",
+					sourceFileName: "deed.docx",
+					createdAt: "2026-10-17T00:00:00.000Z",
+					updatedAt: "2026-10-17T00:00:00.000Z",
+				},
+			],
+		})
+
+		renderHub()
+
+		expect(screen.getByText("My Deed of Sale")).toBeInTheDocument()
+		expect(screen.getByText("Personal")).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Edit" }))
+		expect(screen.getByTestId("personal-template-editor")).toHaveTextContent("tpl-1")
 	})
 
 	it("renders built-in legal templates with default badges while forms are unavailable", () => {

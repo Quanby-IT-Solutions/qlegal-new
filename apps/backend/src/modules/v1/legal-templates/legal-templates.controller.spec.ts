@@ -2,6 +2,7 @@ import { Test, type TestingModule } from "@nestjs/testing"
 
 import { LegalTemplatesController } from "./legal-templates.controller"
 import { LegalTemplatesService } from "./legal-templates.service"
+import { PersonalTemplatesService } from "./personal-templates.service"
 
 jest.mock("@orpc/nest", () => ({
 	Implement: () => () => undefined,
@@ -19,6 +20,17 @@ jest.mock("@orpc/server", () => ({
 	implement: jest.fn(() => ({
 		handler: jest.fn((fn: unknown) => fn),
 	})),
+}))
+
+/** User ids that have an `enp_profiles` row, for the ENP fallback when the session role is stale. */
+const enpProfileUserIds = new Set<string>()
+
+jest.mock("@/modules/v1/auth-profile/lib/assert-enp-session-access", () => ({
+	assertEnpSessionAccess: jest.fn(async (ctx: { userId: string; role: string }) => {
+		if (ctx.role === "enp" || enpProfileUserIds.has(ctx.userId)) return ctx
+		const { ORPCError } = jest.requireMock<typeof import("@orpc/server")>("@orpc/server")
+		throw new ORPCError("FORBIDDEN", { message: "Only ENPs can use QuickSign" })
+	}),
 }))
 
 jest.mock("@thallesp/nestjs-better-auth", () => ({
@@ -108,13 +120,23 @@ describe("LegalTemplatesController", () => {
 		updateSavedDocument: jest.fn(),
 		deleteSavedDocument: jest.fn(),
 	}
+	const personalTemplates = {
+		list: jest.fn(),
+		get: jest.fn(),
+		create: jest.fn(),
+		update: jest.fn(),
+		delete: jest.fn(),
+	}
 	const session = { user: { id: "enp-user-id" } }
 
 	beforeEach(async () => {
 		jest.clearAllMocks()
 		const module: TestingModule = await Test.createTestingModule({
 			controllers: [LegalTemplatesController],
-			providers: [{ provide: LegalTemplatesService, useValue: service }],
+			providers: [
+				{ provide: LegalTemplatesService, useValue: service },
+				{ provide: PersonalTemplatesService, useValue: personalTemplates },
+			],
 		}).compile()
 		controller = module.get(LegalTemplatesController)
 	})
@@ -286,6 +308,22 @@ describe("LegalTemplatesController", () => {
 		expect(service.createSavedDocument).toHaveBeenCalledWith({ userId: "enp-user-id", input })
 	})
 
+	it("lets an ENP save when the session role comes through as none", async () => {
+		enpProfileUserIds.add("enp-user-id")
+		service.listSavedDocuments.mockResolvedValue([])
+		const listHandler = (await controller.listSavedDocuments(
+			session as never
+		)) as unknown as MockHandler
+
+		try {
+			await listHandler({ input: undefined, context: qlegalAs("none") })
+		} finally {
+			enpProfileUserIds.clear()
+		}
+
+		expect(service.listSavedDocuments).toHaveBeenCalledWith({ userId: "enp-user-id" })
+	})
+
 	it("refuses saved documents to anyone who is not an ENP", async () => {
 		const handlers = (await Promise.all([
 			controller.listSavedDocuments(session as never),
@@ -303,6 +341,47 @@ describe("LegalTemplatesController", () => {
 		expect(service.createSavedDocument).not.toHaveBeenCalled()
 		expect(service.updateSavedDocument).not.toHaveBeenCalled()
 		expect(service.deleteSavedDocument).not.toHaveBeenCalled()
+	})
+
+	it("delegates personal templates under the ENP's own user id", async () => {
+		const [list, get, create, update, remove] = (await Promise.all([
+			controller.listPersonalTemplates(session as never),
+			controller.getPersonalTemplate(session as never),
+			controller.createPersonalTemplate(session as never),
+			controller.updatePersonalTemplate(session as never),
+			controller.deletePersonalTemplate(session as never),
+		])) as unknown as MockHandler[]
+		const createInput = { title: "Lease", fileObjectId: "file-1", fileName: "lease.docx" }
+		const updateInput = { id: "tpl-1", contentHtml: "<p>x</p>" }
+
+		await list({ input: undefined, context: qlegalAs("enp") })
+		await get({ input: { id: "tpl-1" }, context: qlegalAs("enp") })
+		await create({ input: createInput, context: qlegalAs("enp") })
+		await update({ input: updateInput, context: qlegalAs("enp") })
+		await remove({ input: { id: "tpl-1" }, context: qlegalAs("enp") })
+
+		expect(personalTemplates.list).toHaveBeenCalledWith({ userId: "enp-user-id" })
+		expect(personalTemplates.get).toHaveBeenCalledWith({ userId: "enp-user-id", id: "tpl-1" })
+		expect(personalTemplates.create).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			input: createInput,
+		})
+		expect(personalTemplates.update).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			input: updateInput,
+		})
+		expect(personalTemplates.delete).toHaveBeenCalledWith({ userId: "enp-user-id", id: "tpl-1" })
+	})
+
+	it("refuses personal templates to anyone who is not an ENP", async () => {
+		const handler = (await controller.listPersonalTemplates(
+			session as never
+		)) as unknown as MockHandler
+
+		await expect(handler({ input: undefined, context: qlegalAs("client") })).rejects.toThrow(
+			"Only ENPs can save documents"
+		)
+		expect(personalTemplates.list).not.toHaveBeenCalled()
 	})
 
 	it("rejects a session/context user mismatch before calling the service", async () => {

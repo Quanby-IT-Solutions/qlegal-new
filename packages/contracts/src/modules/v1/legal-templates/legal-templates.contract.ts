@@ -27,6 +27,14 @@ import {
 	UpdateLegalTemplateSavedDocumentInputSchema,
 	UpsertDraftInputSchema,
 } from "./legal-templates.schema.js"
+import {
+	CreatePersonalTemplateInputSchema,
+	DeletePersonalTemplateResultSchema,
+	PersonalTemplateIdInputSchema,
+	PersonalTemplateSchema,
+	PersonalTemplateSummarySchema,
+	UpdatePersonalTemplateInputSchema,
+} from "./personal-templates.schema.js"
 
 export const legalTemplatesContract = {
 	listForms: oc
@@ -197,4 +205,53 @@ export const legalTemplatesContract = {
 		})
 		.input(LegalTemplateSavedDocumentIdInputSchema)
 		.output(DeleteLegalTemplateSavedDocumentResultSchema),
+
+	listPersonalTemplates: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/personal",
+			summary: "List the ENP's personal templates, most recently updated first",
+			tags: ["Legal Templates"],
+		})
+		.output(PersonalTemplateSummarySchema.array()),
+
+	getPersonalTemplate: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/personal/{id}",
+			summary: "Get a personal template with its document",
+			tags: ["Legal Templates"],
+		})
+		.input(PersonalTemplateIdInputSchema)
+		.output(PersonalTemplateSchema),
+
+	createPersonalTemplate: oc
+		.route({
+			method: "POST",
+			path: "/legal-templates/personal",
+			summary: "Create a personal template from an uploaded DOCX",
+			tags: ["Legal Templates"],
+		})
+		.input(CreatePersonalTemplateInputSchema)
+		.output(PersonalTemplateSchema),
+
+	updatePersonalTemplate: oc
+		.route({
+			method: "PATCH",
+			path: "/legal-templates/personal/{id}",
+			summary: "Rename a personal template or replace its document",
+			tags: ["Legal Templates"],
+		})
+		.input(UpdatePersonalTemplateInputSchema)
+		.output(PersonalTemplateSchema),
+
+	deletePersonalTemplate: oc
+		.route({
+			method: "DELETE",
+			path: "/legal-templates/personal/{id}",
+			summary: "Delete a personal template",
+			tags: ["Legal Templates"],
+		})
+		.input(PersonalTemplateIdInputSchema)
+		.output(DeletePersonalTemplateResultSchema),
 }
