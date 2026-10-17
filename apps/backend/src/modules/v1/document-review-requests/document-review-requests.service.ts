@@ -800,35 +800,30 @@ export class DocumentReviewRequestsService {
       })
     }
 
-    let participantsForInsert: HybridParticipant[]
-    try {
-      const [clientUserRow] = await db
+    let participantsForInsert: HybridParticipant[] = []
+    if (input.sessionMode === "hybrid") {
+      // Participants may not reuse the client's or the assigned ENP's email.
+      const partyRows = await db
         .select({ email: users.email })
         .from(users)
-        .where(eq(users.id, ctx.userId))
-        .limit(1)
-      const [enpUserRow] = targetEnpId
-        ? await db
-          .select({ email: users.email })
-          .from(users)
-          .where(eq(users.id, targetEnpId))
-          .limit(1)
-        : []
-      participantsForInsert = normalizeCreateParticipants({
-        sessionMode: input.sessionMode,
-        clientAppearanceMode: resolveClientAppearanceModeForSession({
+        .where(inArray(users.id, [ctx.userId, ...(targetEnpId ? [targetEnpId] : [])]))
+      const reservedEmails = partyRows.map(r => r.email).filter((e): e is string => Boolean(e))
+      // Only validation errors map to BAD_REQUEST; lookup failures above surface as-is.
+      try {
+        participantsForInsert = normalizeCreateParticipants({
           sessionMode: input.sessionMode,
-          preferred: input.clientAppearanceMode,
-        }),
-        participants: input.hybridParticipants ?? [],
-        reservedEmails: [clientUserRow?.email, enpUserRow?.email].filter(
-          (e): e is string => Boolean(e)
-        ),
-      })
-    } catch (error) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: error instanceof Error ? error.message : "Invalid participants",
-      })
+          clientAppearanceMode: resolveClientAppearanceModeForSession({
+            sessionMode: input.sessionMode,
+            preferred: input.clientAppearanceMode,
+          }),
+          participants: input.hybridParticipants ?? [],
+          reservedEmails,
+        })
+      } catch (error) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: error instanceof Error ? error.message : "Invalid participants",
+        })
+      }
     }
 
     const now = new Date()
@@ -1838,6 +1833,29 @@ export class DocumentReviewRequestsService {
     })
   }
 
+  /**
+   * Open-pool reviews reserve only the client's email at upload, so a participant may share the
+   * email of the ENP who later claimed the review. That person cannot be both notary and signer.
+   */
+  private async assertEnpIsNotHybridParticipant(
+    row: typeof documentReviewRequests.$inferSelect
+  ): Promise<void> {
+    const participants = row.hybridParticipants ?? []
+    if (!row.enpUserId || participants.length === 0) return
+    const [enp] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, row.enpUserId))
+      .limit(1)
+    const enpEmail = enp?.email?.trim().toLowerCase()
+    if (!enpEmail) return
+    if (participants.some(p => p.email.trim().toLowerCase() === enpEmail)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `${enpEmail} is listed as a participant on this request. The notary cannot also be a signer; remove that participant before sending the quote.`,
+      })
+    }
+  }
+
   async sendQuote(
     ctx: QlegalSessionContext | null,
     input: SendDocumentReviewQuote
@@ -1877,6 +1895,7 @@ export class DocumentReviewRequestsService {
         row.quoteAppointmentId,
         HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE
       )
+      await this.assertEnpIsNotHybridParticipant(row)
     }
 
 		const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)

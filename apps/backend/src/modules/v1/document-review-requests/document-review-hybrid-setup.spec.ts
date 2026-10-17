@@ -3,6 +3,7 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	paymentIntents,
+	users,
 } from "@repo/db/schema"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
@@ -430,6 +431,27 @@ describe("sendQuote while a checkout is in progress", () => {
 		expect(state.updates).toHaveLength(0)
 		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
 		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
+	it("rejects a hybrid quote whose assigned ENP is also a participant", async () => {
+		const { service, internals } = prepareSend(hybridRow)
+		state.selectByTable.set(paymentIntents, [])
+		state.selectByTable.set(users, [{ email: "Witness@Example.com" }])
+
+		await expect(send(service)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringMatching(/witness@example\.com is listed as a participant/),
+		})
+		expect(internals.loadOrderedReviewFiles).not.toHaveBeenCalled()
+		expect(state.updates).toHaveLength(0)
+	})
+
+	it("lets a hybrid quote through when the ENP is not a participant", async () => {
+		const { service } = prepareSend(hybridRow)
+		state.selectByTable.set(paymentIntents, [])
+		state.selectByTable.set(users, [{ email: "enp@example.com" }])
+
+		await expect(send(service)).rejects.toThrow("stop after guard")
 	})
 
 	it("does not apply the guard to remote quotes", async () => {
