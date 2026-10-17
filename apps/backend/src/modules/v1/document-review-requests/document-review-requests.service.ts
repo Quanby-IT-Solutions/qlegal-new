@@ -39,6 +39,7 @@ import {
   type DocumentReviewQuicksignQueue,
   type DocumentReviewRequest,
   type EnpClient,
+  type HybridParticipant,
   type ListEnpClientsInput,
   type ReplaceDocumentReviewFile,
   type SelectDocumentReviewOffer,
@@ -131,6 +132,7 @@ import {
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
+import { normalizeCreateParticipants } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -752,6 +754,37 @@ export class DocumentReviewRequestsService {
       })
     }
 
+    let participantsForInsert: HybridParticipant[]
+    try {
+      const [clientUserRow] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, ctx.userId))
+        .limit(1)
+      const [enpUserRow] = targetEnpId
+        ? await db
+          .select({ email: users.email })
+          .from(users)
+          .where(eq(users.id, targetEnpId))
+          .limit(1)
+        : []
+      participantsForInsert = normalizeCreateParticipants({
+        sessionMode: input.sessionMode,
+        clientAppearanceMode: resolveClientAppearanceModeForSession({
+          sessionMode: input.sessionMode,
+          preferred: input.clientAppearanceMode,
+        }),
+        participants: input.hybridParticipants ?? [],
+        reservedEmails: [clientUserRow?.email, enpUserRow?.email].filter(
+          (e): e is string => Boolean(e)
+        ),
+      })
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: error instanceof Error ? error.message : "Invalid participants",
+      })
+    }
+
     const now = new Date()
     const creation = await db.transaction(async tx => {
     const [inserted] = await tx
@@ -770,6 +803,7 @@ export class DocumentReviewRequestsService {
           sessionMode: input.sessionMode,
           preferred: input.clientAppearanceMode,
         }),
+        hybridParticipants: participantsForInsert,
         signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
         appointmentPurpose,
         clientRecordingRequested:
@@ -5443,6 +5477,9 @@ export class DocumentReviewRequestsService {
           sessionMode: row.sessionMode,
           preferred: row.clientAppearanceMode,
         }),
+        hybridParticipants: row.hybridParticipants ?? [],
+        hybridSetupConfirmedAt: row.hybridSetupConfirmedAt?.toISOString() ?? null,
+        hybridSetupLockedAt: row.hybridSetupLockedAt?.toISOString() ?? null,
         clientRecordingRequested: row.clientRecordingRequested ?? false,
         enpRecordingRequested: row.enpRecordingRequested ?? false,
         status: row.status,
