@@ -8,6 +8,7 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -267,6 +268,10 @@ export const DocumentReviewRequestSchema = z.object({
 	 * Null for remote / in-person sessions.
 	 */
 	clientAppearanceMode: SignerAppearanceModeEnum.nullable().optional().default(null),
+	/** Hybrid only: additional principals/witnesses and how each appears. */
+	hybridParticipants: HybridParticipantsSchema.default([]),
+	hybridSetupConfirmedAt: z.string().nullable().default(null),
+	hybridSetupLockedAt: z.string().nullable().default(null),
 	clientRecordingRequested: z.boolean().default(false),
 	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
@@ -374,6 +379,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
 		 */
 		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+		/** Hybrid only: additional principals/witnesses with their IEN/REN setup. */
+		hybridParticipants: HybridParticipantsSchema.optional().default([]),
 		/** Client opt-in for REN room recording (ignored for in-person). */
 		clientRecordingRequested: z.boolean().default(false).optional(),
 		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
@@ -629,7 +636,18 @@ export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ext
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
+	/** Hybrid: client confirms the signing setup before accepting or paying. */
+	confirmHybridSetup: z.boolean().optional(),
 })
+
+export const SaveHybridParticipantsSchema = DocumentReviewRequestIdSchema.extend({
+	/** Booking client's own mode; participants without `modeEdited` follow it. */
+	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+	participants: HybridParticipantsSchema,
+	/** Client only: true means the client ticked the confirm checkbox with this exact setup. */
+	confirm: z.boolean().optional(),
+})
+export type SaveHybridParticipants = z.infer<typeof SaveHybridParticipantsSchema>
 
 /** Client picks one marketplace offer → assigns ENP and materializes quote_sent for pay/accept. */
 export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.extend({
@@ -650,6 +668,8 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
+	/** Hybrid: client confirms the signing setup before paying. */
+	confirmHybridSetup: z.boolean().optional(),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
