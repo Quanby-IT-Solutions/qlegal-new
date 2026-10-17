@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	NOTARIAL_SEAL_FONT_PX,
+	NOTARIAL_SEAL_HEIGHT,
+	NOTARIAL_SEAL_WIDTH,
 	buildEnpVerificationUrl,
 	formatNotarialSealDisplayName,
 	notarialSealCaptionLines,
@@ -12,9 +15,20 @@ describe("notarial seal copy", () => {
 		expect(formatNotarialSealDisplayName("Atty. CHRISTIAN montesor")).toBe("Christian Montesor")
 	})
 
+	it("keeps a generational suffix in roman numerals at the end of the name", () => {
+		expect(formatNotarialSealDisplayName("DOMINADOR III MAUHAY")).toBe("Dominador Mauhay III")
+		expect(formatNotarialSealDisplayName("Dominador Mauhay III")).toBe("Dominador Mauhay III")
+	})
+
+	it("is 3 by 1.5 inches at 300 DPI with 12-point type", () => {
+		expect(NOTARIAL_SEAL_WIDTH).toBe(3 * 300)
+		expect(NOTARIAL_SEAL_HEIGHT).toBe(1.5 * 300)
+		expect(NOTARIAL_SEAL_FONT_PX).toBe(50)
+	})
+
 	it("prints the three letterhead lines under the name", () => {
 		expect(notarialSealCaptionLines("1")).toEqual([
-			"Roll of Attorneys No. 1",
+			"Roll No. 1",
 			"Electronic Notary Public",
 			"Republic of the Philippines",
 		])
