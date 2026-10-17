@@ -5,7 +5,7 @@ import type { ContentFilterService } from "@/common/content-filter/content-filte
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
-import { isReviewManagedAppointment } from "./lib/is-review-managed-appointment"
+import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
 
 jest.mock("@orpc/server", () => ({
@@ -97,7 +97,7 @@ jest.mock("@repo/contracts", () => ({
 jest.mock("./lib/is-review-managed-appointment", () => ({
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
 		"Participants are set on the quote and can no longer be changed.",
-	isReviewManagedAppointment: jest.fn().mockResolvedValue(false),
+	loadReviewManagedParticipants: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -611,7 +611,10 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 		clientUserId: "client-1",
 		title: "Hybrid Affidavit",
 	}
-	const mockIsReviewManaged = isReviewManagedAppointment as jest.Mock
+	const mockQuoteParticipants = loadReviewManagedParticipants as jest.Mock
+	const quoteParticipants = [
+		{ role: "witness", email: "witness@example.com", appearanceMode: "remote", modeEdited: false },
+	]
 
 	let service: SessionsService
 	let deliver: jest.Mock
@@ -620,7 +623,7 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 		jest.clearAllMocks()
 		mockDb.select.mockReset()
 		mockDb.insert.mockReset()
-		mockIsReviewManaged.mockResolvedValue(true)
+		mockQuoteParticipants.mockResolvedValue(quoteParticipants)
 		service = new SessionsService(
 			{} as never,
 			{} as never,
@@ -647,7 +650,7 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
 	})
 
-	afterAll(() => mockIsReviewManaged.mockResolvedValue(false))
+	afterAll(() => mockQuoteParticipants.mockResolvedValue(null))
 
 	it("rejects adding a new guest once the quote set the participants", async () => {
 		mockSelectLimitOnce([hybridApt])
@@ -666,7 +669,7 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 			code: "FORBIDDEN",
 			message: "Participants are set on the quote and can no longer be changed.",
 		})
-		expect(mockIsReviewManaged).toHaveBeenCalledWith("apt-hybrid")
+		expect(mockQuoteParticipants).toHaveBeenCalledWith("apt-hybrid")
 		expect(deliver).not.toHaveBeenCalled()
 	})
 
@@ -738,8 +741,62 @@ describe("SessionsService inviteSessionGuest on review-managed hybrid bookings",
 		)
 	})
 
+	it("sends a quote participant whose invite failed at payment their first link", async () => {
+		mockSelectLimitOnce([hybridApt])
+		// Provisioning removed the failed invite row, so there is no invite for this email.
+		mockSelectLimitOnce([])
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: " Witness@Example.com ",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+
+		expect(result.guestInviteToken).toBe("guest-token")
+		expect(deliver).toHaveBeenCalledWith(
+			hybridApt,
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ appearanceMode: "remote", intendedRole: "witness" })
+		)
+	})
+
+	it("rejects a quote participant re-sent with a mode the quote did not set, even with no invite yet", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects an existing invite that is not on the quote, even with an unchanged role and mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "someone-else@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
 	it("leaves non-review-managed hybrid bookings on the legacy invite path", async () => {
-		mockIsReviewManaged.mockResolvedValue(false)
+		mockQuoteParticipants.mockResolvedValue(null)
 		mockSelectLimitOnce([hybridApt])
 		mockSelectLimitOnce([])
 

@@ -401,7 +401,9 @@ export class DocumentReviewRequestsService {
         appointmentId: args.parentAppointmentId,
       })
     } catch (error) {
-      // Payment has already succeeded, so a delivery failure is logged and the ENP can re-send.
+      // Payment has already succeeded, so a failure is logged rather than thrown. Participants
+      // that were not invited can be sent their link by the ENP through inviteSessionGuest,
+      // which accepts quote participants with the role and mode set on the review.
       this.log.error(
         `Hybrid participant invites failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
         }`

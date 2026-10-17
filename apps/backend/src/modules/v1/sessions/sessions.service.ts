@@ -63,7 +63,7 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import {
-	isReviewManagedAppointment,
+	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
@@ -964,14 +964,21 @@ export class SessionsService {
 		const emailNorm = input.recipientEmail.trim().toLowerCase()
 		const existingInvite = await this.findGuestInviteForEmail(room.id, emailNorm)
 		const alreadyInvited = Boolean(existingInvite)
-		// Quote participants are fixed at payment. Only a resend with the same role and mode passes.
-		if (apt.sessionMode === "hybrid" && (await isReviewManagedAppointment(apt.id))) {
-			const unchangedResend =
-				existingInvite &&
-				(existingInvite.intendedRole ?? "witness") === input.intendedRole &&
-				existingInvite.appearanceMode === (input.appearanceMode ?? null)
-			if (!unchangedResend) {
-				throw new ORPCError("FORBIDDEN", { message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE })
+		// Quote participants are fixed at payment. The ENP may only (re-)send the link to someone on
+		// the quote with exactly the role and mode set there. This is also how an invite that failed
+		// at payment is recovered, since provisioning removes the failed invite row.
+		if (apt.sessionMode === "hybrid") {
+			const quoteParticipants = await loadReviewManagedParticipants(apt.id)
+			if (quoteParticipants) {
+				const onQuote = quoteParticipants.some(
+					p =>
+						p.email.trim().toLowerCase() === emailNorm &&
+						p.role === input.intendedRole &&
+						p.appearanceMode === (input.appearanceMode ?? null)
+				)
+				if (!onQuote) {
+					throw new ORPCError("FORBIDDEN", { message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE })
+				}
 			}
 		}
 		const slotsUsed = await this.countSessionSignerSlots({

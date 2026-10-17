@@ -104,16 +104,25 @@ export class HybridSignerSetupService {
 					await this.sendMeetingLinkDm(apt, email, participant.role, invite.joinMeetingUrl)
 				}
 			} catch (error) {
-				// Without this, a retry would see the invite as unchanged and never email it.
-				if (!prior) {
-					await this.sessions.removeGuestInvite(room.id, email).catch(() => undefined)
-				} else {
-					await this.restoreInvite(room.id, prior).catch(() => undefined)
-				}
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.error(
-					`Hybrid participant invite failed appointment=${apt.id} email=${email}: ${message}`
+					`Hybrid participant invite failed appointment=${apt.id} email=${email}: ${message}. ` +
+						"The ENP can send it again from the meeting's guest invite (same email, role and mode)."
 				)
+				// Without this, a retry would see the invite as unchanged and never email it.
+				try {
+					if (!prior) {
+						await this.sessions.removeGuestInvite(room.id, email)
+					} else {
+						await this.restoreInvite(room.id, prior)
+					}
+				} catch (cleanupError) {
+					this.log.error(
+						`Hybrid participant invite cleanup failed appointment=${apt.id} email=${email}: ${
+							cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+						}`
+					)
+				}
 			}
 		}
 		await this.syncSignatureRequestAppearance(apt, room.id)

@@ -330,7 +330,13 @@ describe("HybridSignerSetupService.isReviewManaged", () => {
 	}
 
 	it("is true when a review with participants points at the appointment", async () => {
-		selectResolving([{ id: "review-1" }])
+		selectResolving([
+			{
+				participants: [
+					{ role: "witness", email: "w@example.com", appearanceMode: "remote", modeEdited: false },
+				],
+			},
+		])
 		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
 		await expect(service.isReviewManaged("apt-1")).resolves.toBe(true)
 	})
@@ -537,6 +543,23 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 
 		expect(sessions.removeGuestInvite).toHaveBeenCalledWith("room-1", "ren@example.com")
 		expect(sessions.deliverGuestInvite).toHaveBeenCalledTimes(2)
+	})
+
+	it("logs the failure with how the ENP can re-send it, and logs a failed cleanup instead of hiding it", async () => {
+		queueSelects([review([ren])], [paidApt])
+		const log = { error: jest.fn(), warn: jest.fn() }
+		;(service as unknown as { log: typeof log }).log = log
+		sessions.deliverGuestInvite.mockRejectedValueOnce(new Error("smtp down"))
+		sessions.removeGuestInvite.mockRejectedValueOnce(new Error("db down"))
+
+		await expect(provision()).resolves.toBeUndefined()
+
+		expect(log.error).toHaveBeenCalledWith(
+			expect.stringMatching(/invite failed appointment=apt-1 email=ren@example\.com: smtp down.*guest invite/)
+		)
+		expect(log.error).toHaveBeenCalledWith(
+			expect.stringMatching(/cleanup failed appointment=apt-1 email=ren@example\.com: db down/)
+		)
 	})
 
 	it("restores a changed invite's prior role and mode when delivery fails, so a retry re-sends it", async () => {
