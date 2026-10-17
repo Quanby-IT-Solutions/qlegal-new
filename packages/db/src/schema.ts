@@ -4738,6 +4738,8 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
+		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
 	]
 )
 
