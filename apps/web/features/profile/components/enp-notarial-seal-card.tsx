@@ -8,7 +8,9 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
+import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { env } from "@/env"
 
 import {
@@ -100,8 +102,15 @@ export function EnpNotarialSealBesideName({
 }) {
 	const canvasRef = React.useRef<HTMLCanvasElement>(null)
 	const bitmapRef = React.useRef<HTMLCanvasElement | null>(null)
+	const updateProfile = useUpdateAuthProfileMutation()
 	const rollNumber = profile.rollNumber?.trim() ?? ""
-	const name = notarialSealNameFromProfile(profile)
+	const automaticName = notarialSealNameFromProfile(profile)
+	const savedName = profile.sealDisplayName?.trim() || automaticName
+	const [draftName, setDraftName] = React.useState(savedName)
+	React.useEffect(() => {
+		setDraftName(savedName)
+	}, [savedName])
+	const name = draftName.trim() || automaticName
 	const verifyUrl = buildEnpVerificationUrl(env.NEXT_PUBLIC_APP_URL, profile.id)
 	const [ready, setReady] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -158,7 +167,32 @@ export function EnpNotarialSealBesideName({
 					{!ready && !error ? (
 						<p className="text-muted-foreground text-xs">Preparing seal…</p>
 					) : null}
+					<label className="flex w-[3in] max-w-full flex-col gap-1">
+						<span className="text-muted-foreground text-xs">Name on seal</span>
+						<Input
+							value={draftName}
+							maxLength={120}
+							aria-label="Name on seal"
+							onChange={event => setDraftName(event.target.value)}
+						/>
+					</label>
 					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							disabled={!name || name === savedName || updateProfile.isPending}
+							onClick={() => {
+								void updateProfile
+									.mutateAsync({
+										sealDisplayName: draftName.trim() === automaticName ? "" : draftName.trim(),
+									})
+									.then(() => toast.success("Seal name saved"))
+									.catch(() => toast.error("Could not save the seal name"))
+							}}
+						>
+							Save name
+						</Button>
 						<Button type="button" size="sm" disabled={!ready} onClick={() => download("png")}>
 							<HugeiconsIcon icon={Download01Icon} strokeWidth={2} className="size-3.5" />
 							PNG
