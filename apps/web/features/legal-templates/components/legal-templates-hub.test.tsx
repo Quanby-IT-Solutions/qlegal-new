@@ -16,10 +16,15 @@ const useSavedDocumentsQueryMock = vi.fn()
 const createSavedDocumentMutateAsyncMock = vi.fn()
 const updateSavedDocumentMutateAsyncMock = vi.fn()
 const usePersonalTemplatesQueryMock = vi.fn()
+const createBlankMutateAsyncMock = vi.fn()
 
 vi.mock("@/features/legal-templates/api/personal-templates.hooks", () => ({
 	usePersonalTemplatesQuery: () => usePersonalTemplatesQueryMock(),
 	useCreatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useCreateBlankPersonalTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: createBlankMutateAsyncMock,
+	}),
 	useUpdatePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
 	useDeletePersonalTemplateMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
@@ -147,6 +152,24 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		await user.click(screen.getAllByRole("button", { name: /upload template/i })[0])
 		expect(screen.getByRole("dialog", { name: /upload template/i })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /upload and edit/i })).toBeDisabled()
+	})
+
+	it("starts a blank personal template and opens it in the editor", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+		createBlankMutateAsyncMock.mockResolvedValue({ id: "tpl-blank", title: "Authorization letter" })
+
+		renderHub()
+
+		await user.click(screen.getByRole("button", { name: /new template/i }))
+		await user.click(await screen.findByRole("menuitem", { name: /blank document/i }))
+		const title = screen.getByLabelText("Title")
+		await user.clear(title)
+		await user.type(title, "Authorization letter")
+		await user.click(screen.getByRole("button", { name: "Create" }))
+
+		expect(createBlankMutateAsyncMock).toHaveBeenCalledWith({ title: "Authorization letter" })
+		expect(await screen.findByTestId("personal-template-editor")).toHaveTextContent("tpl-blank")
 	})
 
 	it("lists personal templates and opens one in the word-processor editor", async () => {

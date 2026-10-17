@@ -4,9 +4,11 @@ import * as React from "react"
 import {
 	Add01Icon,
 	ArrowRight02Icon,
+	CloudUploadIcon,
 	Delete02Icon,
 	Doc01Icon,
 	File01Icon,
+	FileAddIcon,
 	FolderLibraryIcon,
 	MoreVerticalIcon,
 	PencilEdit02Icon,
@@ -43,6 +45,7 @@ import {
 	type LegalTemplateSavedDocument,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import {
+	useCreateBlankPersonalTemplateMutation,
 	useDeletePersonalTemplateMutation,
 	usePersonalTemplatesQuery,
 	useUpdatePersonalTemplateMutation,
@@ -289,6 +292,18 @@ export function MyDocumentsSection({
 	const deletePersonal = useDeletePersonalTemplateMutation()
 	const [renaming, setRenaming] = React.useState<Pending | null>(null)
 	const [deleting, setDeleting] = React.useState<Pending | null>(null)
+	const [namingBlank, setNamingBlank] = React.useState(false)
+	const createBlank = useCreateBlankPersonalTemplateMutation()
+
+	const startBlank = async (title: string) => {
+		try {
+			const created = await createBlank.mutateAsync({ title })
+			setNamingBlank(false)
+			onOpenPersonal(created.id)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not create the document.")
+		}
+	}
 
 	const savedDocuments = savedQuery.data ?? []
 	const savedRows: Row[] = savedDocuments.map(document => ({
@@ -349,24 +364,49 @@ export function MyDocumentsSection({
 			<div className="grid gap-4 lg:grid-cols-2">
 				<DocumentPanel
 					title="My Templates"
-					subtitle="Word documents you uploaded and can reuse."
+					subtitle="Your own documents, uploaded or written here, to reuse."
 					icon={Doc01Icon}
 					tone="primary"
 					kindLabel="Personal"
 					rows={personalRows}
 					limit={PERSONAL_TEMPLATE_LIMIT}
-					emptyText="No templates yet. Upload a Word document to edit it here."
+					emptyText="No templates yet. Use New template to upload a Word document or start a blank one."
 					action={
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={onUpload}
-							disabled={uploadDisabled}
-							className="bg-background shrink-0"
-						>
-							<HugeiconsIcon icon={Add01Icon} className="size-4" />
-							New template
-						</Button>
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={uploadDisabled}
+										className="bg-background shrink-0"
+									/>
+								}
+							>
+								<HugeiconsIcon icon={Add01Icon} className="size-4" />
+								New template
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-64">
+								<DropdownMenuItem onClick={onUpload} className="items-start py-2">
+									<HugeiconsIcon icon={CloudUploadIcon} className="mt-0.5" />
+									<span>
+										<span className="block font-medium">Upload Word document</span>
+										<span className="text-muted-foreground block text-xs">
+											Edit a .docx you already have
+										</span>
+									</span>
+								</DropdownMenuItem>
+								<DropdownMenuItem onClick={() => setNamingBlank(true)} className="items-start py-2">
+									<HugeiconsIcon icon={FileAddIcon} className="mt-0.5" />
+									<span>
+										<span className="block font-medium">Blank document</span>
+										<span className="text-muted-foreground block text-xs">
+											Start from an empty page
+										</span>
+									</span>
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 					}
 					onOpen={row => onOpenPersonal(row.id)}
 					onRename={row => setRenaming({ kind: "personal", row })}
@@ -389,6 +429,17 @@ export function MyDocumentsSection({
 					onDelete={row => setDeleting({ kind: "saved", row })}
 				/>
 			</div>
+
+			<SavedDocumentTitleDialog
+				open={namingBlank}
+				onOpenChange={setNamingBlank}
+				heading="New blank document"
+				description="Name it; you can change the name later."
+				initialTitle="Untitled document"
+				confirmLabel="Create"
+				pending={createBlank.isPending}
+				onConfirm={startBlank}
+			/>
 
 			<SavedDocumentTitleDialog
 				open={renaming !== null}
