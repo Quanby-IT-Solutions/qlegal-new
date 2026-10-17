@@ -12,6 +12,7 @@ import {
 	type EnpClient,
 	type RejectDocumentReviewRequest,
 	type ReplaceDocumentReviewFile,
+	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 } from "@repo/contracts"
@@ -209,6 +210,20 @@ export function useAcceptDocumentReviewQuoteMutation() {
 	})
 }
 
+/** Hybrid: save the participant list (ENP or client); the client may confirm in the same save. */
+export function useSaveHybridParticipantsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SaveHybridParticipants) =>
+			(orpcClient as any).documentReviewRequest.saveHybridParticipants(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useSelectDocumentReviewOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -225,7 +240,12 @@ export function useSelectDocumentReviewOfferMutation() {
 export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; selectedSlot?: string }) =>
+		mutationFn: async (input: {
+			id: string
+			selectedSlot?: string
+			/** Hybrid: client confirms the signing setup while preparing payment. */
+			confirmHybridSetup?: boolean
+		}) =>
 			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(input) as Promise<{
 				appointmentId: string
 				reviewRequest: DocumentReviewRequest
