@@ -409,6 +409,37 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	})
 })
 
+describe("sendQuote while a checkout is in progress", () => {
+	function prepareSend(row: Row) {
+		state.selectByTable.set(documentReviewRequests, [row])
+		state.selectByTable.set(paymentIntents, [{ id: "pi-1" }])
+		const made = makeService()
+		const internals = made.service as unknown as Record<string, jest.Mock>
+		internals.assertEnpCanRespondToReview = jest.fn(async () => row)
+		made.internals.loadOrderedReviewFiles.mockRejectedValue(new Error("stop after guard"))
+		return made
+	}
+	const send = (service: DocumentReviewRequestsService) =>
+		service.sendQuote({ userId: "enp-1" } as never, { id: "rev-1", lineItems: [] } as never)
+
+	it("refuses to re-send a hybrid quote under an in-flight checkout", async () => {
+		const { service, internals, quoteEinvoice, quoteExternalPayment } = prepareSend(hybridRow)
+
+		await expect(send(service)).rejects.toThrow(/payment .*in progress/i)
+		expect(internals.loadOrderedReviewFiles).not.toHaveBeenCalled()
+		expect(state.updates).toHaveLength(0)
+		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
+	it("does not apply the guard to remote quotes", async () => {
+		const { service, internals } = prepareSend({ ...hybridRow, sessionMode: "remote" })
+
+		await expect(send(service)).rejects.toThrow("stop after guard")
+		expect(internals.loadOrderedReviewFiles).toHaveBeenCalled()
+	})
+})
+
 describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 	const paidRow = { ...hybridRow, status: "approved", activeQuicksignProjectId: "qs-1" }
 

@@ -145,7 +145,10 @@ import {
   normalizeCreateParticipants,
 } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
-import { assertQuoteAppointmentPaymentNotInFlight } from "./lib/hybrid-setup-payment-gate"
+import {
+  assertQuoteAppointmentPaymentNotInFlight,
+  HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
+} from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -1866,6 +1869,14 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("BAD_REQUEST", {
         message: "Signing setup is locked because the quote has been paid.",
       })
+    }
+    // Re-sending a hybrid quote clears the setup confirmation and withdraws the payment link,
+    // which cannot stop a card / TLPE checkout or a submitted direct-payment proof.
+    if (row.sessionMode === "hybrid") {
+      await assertQuoteAppointmentPaymentNotInFlight(
+        row.quoteAppointmentId,
+        HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE
+      )
     }
 
 		const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)

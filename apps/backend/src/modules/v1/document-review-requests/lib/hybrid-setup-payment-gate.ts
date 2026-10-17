@@ -79,10 +79,14 @@ export async function quoteAppointmentPaymentInFlight(appointmentId: string): Pr
 	return Boolean(row)
 }
 
+export const HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE =
+	"A payment for this quote is in progress, so the quote can't be re-sent right now."
+
 export async function assertQuoteAppointmentPaymentNotInFlight(
-	appointmentId: string | null
+	appointmentId: string | null,
+	message: string = HYBRID_SETUP_PAYMENT_IN_FLIGHT_MESSAGE
 ): Promise<void> {
 	if (appointmentId && (await quoteAppointmentPaymentInFlight(appointmentId))) {
-		throw new ORPCError("BAD_REQUEST", { message: HYBRID_SETUP_PAYMENT_IN_FLIGHT_MESSAGE })
+		throw new ORPCError("BAD_REQUEST", { message })
 	}
 }
