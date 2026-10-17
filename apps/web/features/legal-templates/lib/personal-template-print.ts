@@ -16,8 +16,11 @@ ${s("")} {
 	font-size: 12pt;
 	line-height: 1.5;
 	color: #000;
+	position: relative;
+	isolation: isolate;
 }
 ${s("p")} { margin: 0 0 6pt; }
+${s("p, h1, h2, h3, h4, li, td, th")} { position: relative; }
 ${s("p:empty::after")} { content: "\\00a0"; }
 ${s("h1, h2, h3, h4")} { font-weight: bold; line-height: 1.25; margin: 0.75em 0 0.5em; }
 ${s("h1")} { font-size: 18pt; }

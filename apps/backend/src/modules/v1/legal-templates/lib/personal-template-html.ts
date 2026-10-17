@@ -49,7 +49,7 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 	],
 	allowedAttributes: {
 		a: ["href", "target", "rel"],
-		img: ["src", "alt", "width", "height"],
+		img: ["src", "alt", "width", "height", "style"],
 		table: ["class"],
 		th: ["colspan", "rowspan", "colwidth", "style"],
 		td: ["colspan", "rowspan", "colwidth", "style"],
@@ -64,6 +64,15 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 	allowedStyles: {
 		"*": { "text-align": ALIGNMENTS, "text-indent": INDENT, "margin-left": INDENT },
 		"col": { "width": LENGTH, "min-width": LENGTH },
+		// Word-style image placement: in line, wrapped left/right, or behind/in front of text.
+		"img": {
+			"float": [/^left$/, /^right$/],
+			"margin": [/^\d+px \d+px \d+px \d+px$/],
+			"position": [/^absolute$/],
+			"left": [/^-?\d+px$/],
+			"top": [/^-?\d+px$/],
+			"z-index": [/^-1$/, /^2$/],
+		},
 	},
 	allowedSchemes: ["http", "https", "mailto"],
 	allowedSchemesByTag: { img: ["data", "https"] },

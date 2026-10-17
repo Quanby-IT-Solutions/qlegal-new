@@ -45,10 +45,13 @@ import {
 import {
 	BORDERLESS_TABLE_CLASS,
 	currentMarginLeftPt,
+	IMAGE_PLACEMENTS,
 	INDENT_STEP_PT,
 	ParagraphIndent,
 	PersonalTemplateImage,
 	personalTemplateTableExtensions,
+	selectImageBehindText,
+	type ImagePlacement,
 } from "@/features/legal-templates/lib/personal-template-extensions"
 import {
 	personalTemplateDocumentCss,
@@ -60,6 +63,10 @@ const AUTOSAVE_DELAY_MS = 1500
 
 const PAGE_CSS = `${personalTemplateDocumentCss(".personal-template-page .ProseMirror")}
 .personal-template-page .ProseMirror { outline: none; min-height: 9in; }
+.personal-template-page .ProseMirror [data-placement="behind"],
+.personal-template-page .ProseMirror [data-placement="front"] { touch-action: none; }
+/* A selected image behind text comes to the top so it can be dragged; it drops back after. */
+.personal-template-page .ProseMirror [data-placement="behind"].ProseMirror-selectednode { z-index: 3 !important; }
 .personal-template-page .ProseMirror .selectedCell { background: rgb(59 130 246 / 0.12); }
 .personal-template-page .ProseMirror .column-resize-handle {
 	position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: rgb(59 130 246 / 0.5);
@@ -76,6 +83,9 @@ const PAGE_CSS = `${personalTemplateDocumentCss(".personal-template-page .ProseM
 .personal-template-page .ProseMirror [data-resize-container].ProseMirror-selectednode {
 	outline: 2px solid rgb(59 130 246 / 0.7);
 }
+.personal-template-page .ProseMirror [data-resize-handle] { display: none; }
+.personal-template-page .ProseMirror .ProseMirror-selectednode [data-resize-handle],
+.personal-template-page .ProseMirror [data-resize-state="true"] [data-resize-handle] { display: block; }
 .personal-template-page .ProseMirror [data-resize-handle] {
 	width: 10px; height: 10px; background: #fff; border: 1.5px solid rgb(59 130 246); border-radius: 2px;
 }
@@ -112,7 +122,7 @@ export function PersonalTemplateEditor({ id, onBack }: { id: string; onBack: () 
 		)
 	}
 	return (
-		<LoadedEditor
+		<PersonalTemplateWorkspace
 			id={id}
 			initialTitle={templateQuery.data.title}
 			initialHtml={templateQuery.data.contentHtml}
@@ -121,7 +131,7 @@ export function PersonalTemplateEditor({ id, onBack }: { id: string; onBack: () 
 	)
 }
 
-function LoadedEditor({
+export function PersonalTemplateWorkspace({
 	id,
 	initialTitle,
 	initialHtml,
@@ -232,9 +242,11 @@ function LoadedEditor({
 	}
 
 	return (
-		<div className="flex flex-col gap-3">
+		// A fixed-height workspace: only the page scrolls, so the title bar and toolbar stay in
+		// view. (`position: sticky` cannot work here — the app's <main> clips overflow-x.)
+		<div className="flex h-[calc(100svh-6.5rem)] min-h-[32rem] flex-col gap-3">
 			<style>{PAGE_CSS}</style>
-			<div className="flex flex-wrap items-center gap-3">
+			<div className="flex shrink-0 flex-wrap items-center gap-3">
 				<Button variant="outline" size="sm" onClick={() => void handleBack()}>
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
 					Templates
@@ -281,21 +293,22 @@ function LoadedEditor({
 				</Button>
 			</div>
 
-			<div className="bg-card sticky top-0 z-10 rounded-lg border shadow-xs">
+			<div className="bg-card z-10 shrink-0 rounded-lg border shadow-xs">
 				{editor ? <Toolbar editor={editor} /> : <div className="h-10" />}
 			</div>
 
-			<div className="bg-muted/40 overflow-x-auto rounded-lg border px-2 py-6 sm:px-6">
+			<div className="bg-muted/40 min-h-0 flex-1 overflow-auto rounded-lg border px-2 py-6 sm:px-6">
 				<div
 					className="personal-template-page mx-auto w-full max-w-[8.5in] bg-white px-6 py-8 shadow-sm sm:px-[1in] sm:py-[1in]"
+					onMouseDownCapture={event => selectImageBehindText(event.nativeEvent)}
 					onClick={() => editor?.chain().focus().run()}
 				>
 					<EditorContent editor={editor} />
 				</div>
 			</div>
-			<p className="text-muted-foreground text-xs">
+			<p className="text-muted-foreground shrink-0 text-xs">
 				Export PDF opens your browser&apos;s print dialog — choose <strong>Save as PDF</strong> as
-				the destination.
+				the destination. Alt+click selects an image that is behind text.
 			</p>
 		</div>
 	)
@@ -354,6 +367,8 @@ function Toolbar({ editor }: { editor: Editor }) {
 			alignRight: e.isActive({ textAlign: "right" }),
 			alignJustify: e.isActive({ textAlign: "justify" }),
 			inTable: e.isActive("table"),
+			imageSelected: e.isActive("image"),
+			imagePlacement: (e.getAttributes("image").placement ?? "inline") as ImagePlacement,
 			borderless: Boolean(e.getAttributes("table").borderless),
 			blockType: e.isActive("heading") ? ("heading" as const) : ("paragraph" as const),
 			marginLeftPt: currentMarginLeftPt(
@@ -547,6 +562,56 @@ function Toolbar({ editor }: { editor: Editor }) {
 					}}
 				/>
 			</div>
+			{state.imageSelected ? (
+				<div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-xs">
+					<span className="text-muted-foreground mr-1 font-medium">Image:</span>
+					{IMAGE_PLACEMENTS.map(option => (
+						<button
+							key={option.value}
+							type="button"
+							aria-pressed={state.imagePlacement === option.value}
+							onMouseDown={event => event.preventDefault()}
+							onClick={() => {
+								// Changing attributes drops the node selection; re-select the image after.
+								const imagePos = editor.state.selection.from
+								chain()
+									.updateAttributes("image", {
+										placement: option.value,
+										// Free-floating images keep their last position; flowing ones drop it.
+										...(option.value === "behind" || option.value === "front"
+											? {}
+											: { offsetX: 0, offsetY: 0 }),
+									})
+									.setNodeSelection(imagePos)
+									.run()
+							}}
+							className={cn(
+								"rounded px-2 py-1",
+								state.imagePlacement === option.value
+									? "bg-primary/15 text-primary"
+									: "hover:bg-muted"
+							)}
+						>
+							{option.label}
+						</button>
+					))}
+					<span className="bg-border mx-1 h-4 w-px" aria-hidden />
+					<span className="text-muted-foreground">
+						{state.imagePlacement === "behind" || state.imagePlacement === "front"
+							? "Drag the image to move it."
+							: "Drag a corner to resize."}
+					</span>
+					<button
+						type="button"
+						onMouseDown={event => event.preventDefault()}
+						onClick={() => chain().deleteSelection().run()}
+						className="text-destructive hover:bg-destructive/10 ml-auto inline-flex items-center gap-1 rounded px-2 py-1"
+					>
+						<HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
+						Delete image
+					</button>
+				</div>
+			) : null}
 			{state.inTable ? (
 				<div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-xs">
 					<span className="text-muted-foreground mr-1 font-medium">Table:</span>

@@ -60,4 +60,14 @@ describe("personal template editor extensions", () => {
 			/<p style="text-align: center;?"><img[^>]*width="120"[^>]*><img[^>]*width="80"/
 		)
 	})
+
+	it("keeps where an image was placed: wrapped, behind or in front of text", () => {
+		const html = roundTrip(
+			'<p><img src="data:image/png;base64,AAAA" style="float: right; margin: 0px 0px 6px 12px" />' +
+				'<img src="data:image/png;base64,BBBB" style="position: absolute; left: 30px; top: -8px; z-index: -1" /></p>'
+		)
+
+		expect(html).toContain("float: right")
+		expect(html).toMatch(/position: absolute; left: 30px; top: -8px; z-index: -1/)
+	})
 })

@@ -44,6 +44,30 @@ describe("sanitizePersonalTemplateHtml", () => {
 	})
 })
 
+describe("image placement", () => {
+	it("keeps Word-style image placement", () => {
+		const behind =
+			'<img src="data:image/png;base64,AA" style="position:absolute;left:-12px;top:40px;z-index:-1" />'
+		const wrapped =
+			'<img src="data:image/png;base64,AA" style="float:right;margin:0px 0px 6px 12px" />'
+
+		expect(sanitizePersonalTemplateHtml(behind)).toBe(
+			'<img src="data:image/png;base64,AA" style="position:absolute;left:-12px;top:40px;z-index:-1" />'
+		)
+		expect(sanitizePersonalTemplateHtml(wrapped)).toBe(
+			'<img src="data:image/png;base64,AA" style="float:right;margin:0px 0px 6px 12px" />'
+		)
+	})
+
+	it("drops any other image styling", () => {
+		const html = sanitizePersonalTemplateHtml(
+			'<img src="data:image/png;base64,AA" style="position:fixed;top:0;left:0;z-index:9999;width:100vw;background:url(https://evil.test)" />'
+		)
+
+		expect(html).toBe('<img src="data:image/png;base64,AA" />')
+	})
+})
+
 describe("hasVisibleContent", () => {
 	it("is false for empty paragraphs", () => {
 		expect(hasVisibleContent("<p></p><p>&nbsp;</p><p> </p>")).toBe(false)
