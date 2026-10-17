@@ -403,6 +403,36 @@ describe("HybridSignerSetupService.provisionFromReview", () => {
 		expect(sessions.deliverGuestInvite).toHaveBeenCalledTimes(2)
 	})
 
+	it("restores a changed invite's prior role and mode when delivery fails, so a retry re-sends it", async () => {
+		queueSelects([review([ren])], [paidApt])
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "ren@example.com",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				updatedAt: new Date(),
+			},
+		])
+		sessions.deliverGuestInvite.mockRejectedValueOnce(new Error("smtp down"))
+		const set = jest.fn()
+		const where = jest.fn().mockResolvedValue(undefined)
+		set.mockReturnValue({ where })
+		db.update.mockReset()
+		db.update.mockReturnValue({ set })
+
+		await expect(provision()).resolves.toBeUndefined()
+
+		expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+		const schema = jest.requireMock("@repo/db/schema") as { sessionRoomGuestInvites: unknown }
+		expect(db.update).toHaveBeenCalledTimes(1)
+		expect(db.update.mock.calls[0][0]).toBe(schema.sessionRoomGuestInvites)
+		expect(set).toHaveBeenCalledWith(
+			expect.objectContaining({ intendedRole: "witness", appearanceMode: "in_person" })
+		)
+		expect(where).toHaveBeenCalled()
+	})
+
 	it("does nothing for reviews without hybrid participants", async () => {
 		queueSelects([{ participants: [], sessionMode: "hybrid" }])
 

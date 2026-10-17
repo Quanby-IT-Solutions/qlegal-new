@@ -101,6 +101,8 @@ export class HybridSignerSetupService {
 				// Without this, a retry would see the invite as unchanged and never email it.
 				if (!prior) {
 					await this.sessions.removeGuestInvite(room.id, email).catch(() => undefined)
+				} else {
+					await this.restoreInvite(room.id, prior).catch(() => undefined)
 				}
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.error(
@@ -109,6 +111,26 @@ export class HybridSignerSetupService {
 			}
 		}
 		await this.syncSignatureRequestAppearance(apt, room.id)
+	}
+
+	/** Puts an invite's role and mode back to what they were before a failed re-delivery. */
+	private async restoreInvite(
+		sessionRoomId: string,
+		prior: Pick<HybridGuestInviteRow, "inviteeEmail" | "intendedRole" | "appearanceMode">
+	): Promise<void> {
+		await db
+			.update(sessionRoomGuestInvites)
+			.set({
+				intendedRole: prior.intendedRole,
+				appearanceMode: prior.appearanceMode,
+				updatedAt: new Date(),
+			})
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, prior.inviteeEmail)
+				)
+			)
 	}
 
 	/** Qchat copy of a REN participant's meeting link; skipped when they have no account. */
