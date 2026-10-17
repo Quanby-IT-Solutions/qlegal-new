@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+  alignSlotsWithParticipants,
   clampPreSignedSessionSignerCount,
   CONSULTATION_DEFAULT_DURATION_MINUTES,
   consultationFeePhpForDuration,
@@ -20,6 +21,8 @@ import {
   resolveClientAppearanceModeForSession,
   resolveQuotedFeeAndEdst,
   sessionUsesVideoMeeting,
+  syncParticipantsToClientMode,
+  validateHybridParticipants,
   validateSessionSignerRolesForSigningMode,
   validateSignerAdmissionMode,
   type AcceptDocumentReviewQuote,
@@ -42,6 +45,7 @@ import {
   type HybridParticipant,
   type ListEnpClientsInput,
   type ReplaceDocumentReviewFile,
+  type SaveHybridParticipants,
   type SelectDocumentReviewOffer,
   type SendDocumentReviewQuote,
   type SessionSignerSlot,
@@ -132,7 +136,11 @@ import {
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
-import { normalizeCreateParticipants } from "./lib/hybrid-participants"
+import {
+  assertHybridParticipantsEditable,
+  assertHybridSetupConfirmed,
+  normalizeCreateParticipants,
+} from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -1819,6 +1827,11 @@ export class DocumentReviewRequestsService {
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
 			allowedStatuses: ["pending", "quote_sent"],
 		})
+    if (row.hybridSetupLockedAt) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Signing setup is locked because the quote has been paid.",
+      })
+    }
 
 		const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 		const quoteProposedSlots =
@@ -1888,20 +1901,12 @@ export class DocumentReviewRequestsService {
       }
     }
 
-    const quoteSignerCount = isConsultation
+    const derivedQuoteSignerCount = isConsultation
       ? 2
       : deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-    const quoteSignerRoles = isConsultation
+    const derivedQuoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
-    const hybridSignerError = hybridQuoteSignerError({
-      sessionMode: row.sessionMode,
-      isConsultation,
-      signerCount: quoteSignerCount,
-    })
-    if (hybridSignerError) {
-      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
-    }
     const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
       consultationScheduledAt: isConsultation
         ? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -1909,9 +1914,23 @@ export class DocumentReviewRequestsService {
       quoteProposedSlots,
       clientProposedSlots: row.proposedSlots,
     })
-    const quoteSignerSlots: SessionSignerSlot[] = isConsultation
+    // Hybrid participants chosen at upload decide the seats: ENP + client + one per participant.
+    // Pre-signed lines never seat the client, so they keep the ENP's own slots.
+    const alignToHybridParticipants =
+      !isConsultation &&
+      row.sessionMode === "hybrid" &&
+      (row.hybridParticipants?.length ?? 0) > 0 &&
+      input.lineItems.some(li => li.signingMode !== "pre_signed")
+    const alignedSlots = (
+      slots: SessionSignerSlot[],
+      signingMode: "live" | "pre_signed" = "live"
+    ): SessionSignerSlot[] =>
+      alignToHybridParticipants && signingMode === "live"
+        ? alignSlotsWithParticipants(slots, row.hybridParticipants, quoteFallbackSchedule)
+        : slots
+    const quoteSignerSlots: SessionSignerSlot[] = alignedSlots(isConsultation
       ? resolveLineSessionSignerSlots({
-        sessionSignerRoles: quoteSignerRoles,
+        sessionSignerRoles: derivedQuoteSignerRoles,
         fallbackScheduledAt: quoteFallbackSchedule,
       })
       : (() => {
@@ -1928,11 +1947,25 @@ export class DocumentReviewRequestsService {
         return (
           fromLines ??
           resolveLineSessionSignerSlots({
-            sessionSignerRoles: quoteSignerRoles,
+            sessionSignerRoles: derivedQuoteSignerRoles,
             fallbackScheduledAt: quoteFallbackSchedule,
           })
         )
-      })()
+      })())
+    const quoteSignerCount = alignToHybridParticipants
+      ? quoteSignerSlots.length
+      : derivedQuoteSignerCount
+    const quoteSignerRoles = alignToHybridParticipants
+      ? rolesFromSessionSignerSlots(quoteSignerSlots)
+      : derivedQuoteSignerRoles
+    const hybridSignerError = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerError) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
+    }
     if (isConsultation) {
       await assertConsultationSlotsOpen({
         enpId: requireAssignedEnpUserId(row),
@@ -2033,7 +2066,7 @@ export class DocumentReviewRequestsService {
       const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
       const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
       const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
-      const lineSignerSlots = (() => {
+      const lineSignerSlots = alignedSlots((() => {
         try {
           return resolveLineSessionSignerSlots({
             sessionSignerSlots: item.sessionSignerSlots,
@@ -2046,7 +2079,7 @@ export class DocumentReviewRequestsService {
             message: error instanceof Error ? error.message : "Invalid signer schedules",
           })
         }
-      })()
+      })(), lineSigningMode)
       const lineSignerCount = lineSignerSlots.length
       const lineSignerRoles = rolesFromSessionSignerSlots(lineSignerSlots)
       const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
@@ -2118,6 +2151,8 @@ export class DocumentReviewRequestsService {
       .update(documentReviewRequests)
       .set({
         status: "quote_sent",
+        // The client must re-confirm the signing setup the ENP just quoted.
+        hybridSetupConfirmedAt: null,
         ...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
         signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
         expectedSessionSignerCount: quoteSignerCount,
@@ -2215,7 +2250,7 @@ export class DocumentReviewRequestsService {
 
   async ensureQuoteAppointment(
     ctx: QlegalSessionContext | null,
-    input: { id: string; selectedSlot?: string }
+    input: { id: string; selectedSlot?: string; confirmHybridSetup?: boolean }
   ): Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }> {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2234,6 +2269,9 @@ export class DocumentReviewRequestsService {
         message: "Quote payment is only available while a quote is open",
       })
     }
+    if (this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)) {
+      await this.stampHybridSetupConfirmed(row.id)
+    }
 
     const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
     const [refreshed] = await db
@@ -2245,6 +2283,174 @@ export class DocumentReviewRequestsService {
       ? (await this.shapeMany([refreshed]))[0]!
       : (await this.shapeMany([row]))[0]!
     return { appointmentId, reviewRequest: shaped }
+  }
+
+  /**
+   * Hybrid gate for accept / pay: true when this call confirms the setup and the row
+   * should be stamped. Rows whose setup is already locked (paid) are never blocked.
+   */
+  private checkHybridSetupConfirmed(
+    row: typeof documentReviewRequests.$inferSelect,
+    confirmFlag: boolean | undefined
+  ): boolean {
+    if (row.hybridSetupLockedAt) return false
+    try {
+      return assertHybridSetupConfirmed(
+        { ...row, hybridParticipants: row.hybridParticipants ?? [] },
+        confirmFlag
+      )
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
+    }
+  }
+
+  private async stampHybridSetupConfirmed(reviewId: string): Promise<void> {
+    await db
+      .update(documentReviewRequests)
+      .set({ hybridSetupConfirmedAt: new Date() })
+      .where(eq(documentReviewRequests.id, reviewId))
+  }
+
+  async saveHybridParticipants(
+    ctx: QlegalSessionContext | null,
+    input: SaveHybridParticipants
+  ): Promise<DocumentReviewRequest> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    const [row] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, input.id))
+      .limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+
+    const isClient = row.clientUserId === ctx.userId
+    const isEnp =
+      !isClient &&
+      !!row.enpUserId &&
+      (row.enpUserId === ctx.userId || (await secretaryCanActForEnp(ctx.userId, row.enpUserId)))
+    if (!isClient && !isEnp) {
+      throw new ORPCError("FORBIDDEN", { message: "You are not a party to this request" })
+    }
+
+    try {
+      assertHybridParticipantsEditable(row, isEnp ? "enp" : "client")
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
+    }
+
+    const partyRows = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(inArray(users.id, [row.clientUserId, ...(row.enpUserId ? [row.enpUserId] : [])]))
+    const nextClientMode =
+      resolveClientAppearanceModeForSession({
+        sessionMode: "hybrid",
+        preferred: input.clientAppearanceMode ?? row.clientAppearanceMode,
+      }) ?? "in_person"
+    const participants = input.participants.map(p => ({
+      ...p,
+      email: p.email.trim().toLowerCase(),
+    }))
+    const validationError = validateHybridParticipants(
+      participants,
+      partyRows.map(r => r.email)
+    )
+    if (validationError) throw new ORPCError("BAD_REQUEST", { message: validationError })
+
+    // Changing the client's own mode flips participants that nobody edited by hand.
+    const modeChanged = nextClientMode !== row.clientAppearanceMode
+    const finalParticipants = modeChanged
+      ? syncParticipantsToClientMode(participants, nextClientMode)
+      : participants
+
+    const now = new Date()
+    const changed =
+      JSON.stringify(finalParticipants) !== JSON.stringify(row.hybridParticipants ?? [])
+    await db
+      .update(documentReviewRequests)
+      .set({
+        hybridParticipants: finalParticipants,
+        clientAppearanceMode: nextClientMode,
+        // Any change needs a fresh client confirmation; the client confirms in the same save.
+        hybridSetupConfirmedAt:
+          isClient && input.confirm
+            ? now
+            : changed || modeChanged
+              ? null
+              : row.hybridSetupConfirmedAt,
+        updatedAt: now,
+      })
+      .where(eq(documentReviewRequests.id, row.id))
+
+    if (row.status === "quote_sent") {
+      await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
+    }
+
+    const payload = { reviewRequestId: row.id, status: row.status }
+    this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+    if (row.enpUserId) {
+      if (row.enpUserId !== row.clientUserId) {
+        this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+      }
+      this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+    }
+    return this.getOne(ctx, row.id)
+  }
+
+  /** Re-seat a sent quote's signer slots after participants change (live lines only). */
+  private async realignQuoteSlotsToParticipants(
+    reviewId: string,
+    participants: HybridParticipant[]
+  ): Promise<void> {
+    const [review] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, reviewId))
+      .limit(1)
+    if (!review) return
+    const fallback = (review.quoteScheduledAt ?? new Date()).toISOString()
+    const files = await db
+      .select({
+        fileObjectId: documentReviewRequestFiles.fileObjectId,
+        signingMode: documentReviewRequestFiles.signingMode,
+        slots: documentReviewRequestFiles.sessionSignerSlots,
+      })
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
+    let anyLive = false
+    for (const file of files) {
+      // Pre-signed lines never seat the client; leave their ENP-only slots alone.
+      if (file.signingMode === "pre_signed") continue
+      anyLive = true
+      const aligned = alignSlotsWithParticipants(file.slots ?? [], participants, fallback)
+      await db
+        .update(documentReviewRequestFiles)
+        .set({
+          sessionSignerSlots: aligned,
+          sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+          expectedSessionSignerCount: aligned.length,
+        })
+        .where(
+          and(
+            eq(documentReviewRequestFiles.reviewRequestId, reviewId),
+            eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
+          )
+        )
+    }
+    if (files.length > 0 && !anyLive) return
+    const aligned = alignSlotsWithParticipants(
+      review.sessionSignerSlots ?? [],
+      participants,
+      fallback
+    )
+    await db
+      .update(documentReviewRequests)
+      .set({
+        sessionSignerSlots: aligned,
+        sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+        expectedSessionSignerCount: aligned.length,
+      })
+      .where(eq(documentReviewRequests.id, reviewId))
   }
 
   async acceptQuote(
@@ -2265,6 +2471,13 @@ export class DocumentReviewRequestsService {
     if (initialRow.clientUserId !== ctx.userId) {
       throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
     }
+
+    // Hybrid: the client must confirm the signing setup before accepting. Check before an
+    // offer is applied so a missing confirmation has no side effects; approved re-entries skip it.
+    const stampHybridConfirmed =
+      initialRow.status === "approved"
+        ? false
+        : this.checkHybridSetupConfirmed(initialRow, input.confirmHybridSetup)
 
     let row = initialRow
     if (input.offerId?.trim()) {
@@ -2333,6 +2546,9 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("BAD_REQUEST", {
         message: "Only review requests with a sent quote can be accepted",
       })
+    }
+    if (stampHybridConfirmed) {
+      await this.stampHybridSetupConfirmed(row.id)
     }
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)

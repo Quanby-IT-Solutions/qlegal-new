@@ -133,4 +133,36 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("rememberEnpMeetingAddress(")
 		expect(source).toContain("location: row.quoteMeetingAddress ?? null")
 	})
+
+	it("aligns hybrid quote slots to participants and resets the client confirmation on send", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async ensureQuoteAppointment(")
+		)
+		expect(sendQuote).toContain("if (row.hybridSetupLockedAt)")
+		expect(sendQuote).toContain("alignSlotsWithParticipants(slots, row.hybridParticipants, quoteFallbackSchedule)")
+		expect(sendQuote).toContain("})(), lineSigningMode)")
+		expect(sendQuote).toContain("hybridSetupConfirmedAt: null")
+	})
+
+	it("requires hybrid setup confirmation before paying or accepting a sent quote", () => {
+		const ensure = source.slice(
+			source.indexOf("async ensureQuoteAppointment("),
+			source.indexOf("private checkHybridSetupConfirmed(")
+		)
+		expect(ensure).toContain("this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)")
+		expect(ensure.indexOf("checkHybridSetupConfirmed")).toBeLessThan(
+			ensure.indexOf("ensureQuoteAppointmentForRow(")
+		)
+
+		const accept = source.slice(source.indexOf("async acceptQuote("))
+		const gate = accept.indexOf("this.checkHybridSetupConfirmed(initialRow, input.confirmHybridSetup)")
+		expect(gate).toBeGreaterThan(-1)
+		expect(gate).toBeLessThan(accept.indexOf("applyMarketplaceOfferForAccept("))
+		expect(accept).toContain('initialRow.status === "approved"')
+		expect(accept.indexOf("stampHybridSetupConfirmed(row.id)")).toBeGreaterThan(
+			accept.indexOf("Only review requests with a sent quote can be accepted")
+		)
+		expect(source).toContain("if (row.hybridSetupLockedAt) return false")
+	})
 })
