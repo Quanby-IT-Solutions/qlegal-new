@@ -53,6 +53,7 @@ import {
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
+	useHybridSignerSetupQuery,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
@@ -413,6 +414,21 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
+
+	// Hybrid: the notary must set IEN or REN for every invited signer before starting.
+	const hybridSetupQ = useHybridSignerSetupQuery(
+		appointmentId,
+		Boolean(
+			!isGuestInvite &&
+			apt?.sessionMode === "hybrid" &&
+			apt.status === "confirmed" &&
+			currentUserId &&
+			currentUserId === apt.enpId
+		)
+	)
+	const hybridModesMissing = (hybridSetupQ.data?.slots ?? []).some(
+		slot => !slot.isBookingClient && slot.email && !slot.appearanceMode
+	)
 
 	const meetingAptEarly = apt
 	// Legacy-only compatibility: dedicated ENA commission hearings now use
@@ -812,31 +828,33 @@ export function AppointmentLobbyContent({
 		!isConsultation &&
 		templateReadiness?.ready === false
 
-	const enterBlockedReason = !identityOk
-		? "Complete today's liveness check on your Profile before entering this session."
-		: !geoOk
-			? "Complete the location verification before entering this session."
-			: !attestationOk
-				? "Confirm the notarial acknowledgment before entering this session."
-				: enpTemplateMissing
-					? "Set attestation template before starting this session."
-					: hearingOutsideStartWindow
-						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-						: renOutsideStartWindow
-							? isConsultation
-								? "This consultation's scheduled window has ended. Reschedule to continue."
-								: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-							: isGuestInvite && !guestPrejoinReady
-								? "Complete the guest pre-join checks before entering this session."
-								: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-									? "Your notarial commission must be active to start this session."
-									: !canEnterMeeting && meetingNotStartedYet
-										? isCommissionHearing
-											? "The ENA has not started this hearing yet."
-											: "This meeting is not open yet. Start activates at the scheduled time."
-										: !canEnterMeeting
-											? "You cannot enter this session from the lobby yet."
-											: null
+	const enterBlockedReason = hybridModesMissing
+		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
+		: !identityOk
+			? "Complete today's liveness check on your Profile before entering this session."
+			: !geoOk
+				? "Complete the location verification before entering this session."
+				: !attestationOk
+					? "Confirm the notarial acknowledgment before entering this session."
+					: enpTemplateMissing
+						? "Set attestation template before starting this session."
+						: hearingOutsideStartWindow
+							? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+							: renOutsideStartWindow
+								? isConsultation
+									? "This consultation's scheduled window has ended. Reschedule to continue."
+									: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+								: isGuestInvite && !guestPrejoinReady
+									? "Complete the guest pre-join checks before entering this session."
+									: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+										? "Your notarial commission must be active to start this session."
+										: !canEnterMeeting && meetingNotStartedYet
+											? isCommissionHearing
+												? "The ENA has not started this hearing yet."
+												: "This meeting is not open yet. Start activates at the scheduled time."
+											: !canEnterMeeting
+												? "You cannot enter this session from the lobby yet."
+												: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {

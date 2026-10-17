@@ -66,9 +66,11 @@ export class HybridSignerSetupService {
 			})
 		}
 
-		if (viewerRole !== "enp" && input.guests.some(guest => guest.appearanceMode)) {
+		const isEnpViewer = viewerRole === "enp"
+		// Only the notary invites witnesses or additional principals and sets how they appear.
+		if (!isEnpViewer && input.guests.length > 0) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the notary can set how a witness or additional principal appears.",
+				message: "Only the notary can invite a witness or another principal.",
 			})
 		}
 
@@ -88,7 +90,22 @@ export class HybridSignerSetupService {
 			})
 		}
 
-		const isEnpViewer = viewerRole === "enp"
+		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+		const existing = await this.loadInvites(room.id)
+		const existingByEmail = new Map(existing.map(invite => [invite.inviteeEmail, invite]))
+		const nextEmails = new Set(guests.map(guest => guest.email))
+
+		// The ENP decides IEN or REN for every guest, so nobody is saved without a mode.
+		if (isEnpViewer) {
+			const unset = guests.find(
+				guest => !(guest.appearanceMode ?? existingByEmail.get(guest.email)?.appearanceMode)
+			)
+			if (unset) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Choose IEN or REN for ${unset.email} before saving.`,
+				})
+			}
+		}
 		const now = new Date()
 		const patch: Partial<AppointmentRow> = {}
 		if (input.clientAppearanceMode) patch.clientAppearanceMode = input.clientAppearanceMode
@@ -100,12 +117,8 @@ export class HybridSignerSetupService {
 		}
 		const updatedApt: AppointmentRow = { ...apt, ...patch }
 
-		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
-		const existing = await this.loadInvites(room.id)
-		const existingByEmail = new Map(existing.map(invite => [invite.inviteeEmail, invite]))
-		const nextEmails = new Set(guests.map(guest => guest.email))
-
-		for (const invite of existing) {
+		// The client only changes their own mode; the invited guests are left exactly as they are.
+		for (const invite of isEnpViewer ? existing : []) {
 			if (!nextEmails.has(invite.inviteeEmail)) {
 				await this.sessions.removeGuestInvite(room.id, invite.inviteeEmail)
 			}
@@ -114,7 +127,6 @@ export class HybridSignerSetupService {
 		for (const guest of guests) {
 			const prior = existingByEmail.get(guest.email)
 			const priorRole = prior ? (prior.intendedRole ?? "witness") : null
-			// Only the ENP sets how a guest appears; the client can add emails but not modes.
 			const override = isEnpViewer ? (guest.appearanceMode ?? null) : null
 			const appearance = override ?? prior?.appearanceMode ?? null
 			const unchanged =
