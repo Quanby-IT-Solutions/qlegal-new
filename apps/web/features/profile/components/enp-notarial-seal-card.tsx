@@ -147,14 +147,14 @@ export function EnpNotarialSealBesideName({
 	}
 
 	return (
-		<div className={cn("flex w-full max-w-md shrink-0 flex-col gap-2", className)}>
+		<div className={cn("flex w-fit max-w-full shrink-0 flex-col gap-2", className)}>
 			{rollNumber ? (
 				<>
-					<div className="overflow-hidden bg-white">
+					<div className="w-fit max-w-full overflow-hidden bg-white">
 						<canvas
 							ref={canvasRef}
 							aria-label={`Notarial seal for ${name}`}
-							className="h-auto w-[3in] max-w-full"
+							className="block h-auto w-[3in] max-w-full"
 						/>
 					</div>
 					{error ? <p className="text-destructive text-xs">{error}</p> : null}
