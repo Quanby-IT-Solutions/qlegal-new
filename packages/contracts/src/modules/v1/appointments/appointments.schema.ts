@@ -12,6 +12,7 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
+import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -134,6 +135,11 @@ export const AppointmentSchema = z.object({
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
+	/**
+	 * Fee the client already paid outside QLegal when the platform quote is ₱0.
+	 * The client is not charged this amount on the platform.
+	 */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when the client accepts the booking quote (cash or online). */
@@ -331,7 +337,7 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	/** Notarial fee in PHP when set by the ENP (0 = already paid outside QLegal). */
 	feePhp: z.number().int().nonnegative().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
@@ -690,7 +696,14 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+	/**
+	 * Required when every line fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
+})
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),

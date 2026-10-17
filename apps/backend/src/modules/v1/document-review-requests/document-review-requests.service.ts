@@ -18,7 +18,9 @@ import {
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
   resolveClientAppearanceModeForSession,
+  resolveConsultationPlatformFeePhp,
   resolveQuotedFeeAndEdst,
+  resolveQuoteExternalPaidFeePhp,
   sessionUsesVideoMeeting,
   validateSessionSignerRolesForSigningMode,
   validateSignerAdmissionMode,
@@ -168,6 +170,27 @@ function resolveClientConsultationQuote(
     durationMinutes,
     feePhp: consultationFeePhpForDuration(durationMinutes),
   }
+}
+
+function quoteExternalPaidFeeOrThrow(input: {
+  platformTotalPhp: number
+  externalPaidFeePhp?: number | null
+}): number | null {
+  try {
+    return resolveQuoteExternalPaidFeePhp(input)
+  } catch (error) {
+    throw new ORPCError("BAD_REQUEST", {
+      message:
+        error instanceof Error
+          ? error.message
+          : "Enter the fee the client already paid outside QLegal.",
+    })
+  }
+}
+
+function externalPaidFeeFromPayload(payload: Record<string, unknown> | null | undefined): number | null {
+  const raw = payload?.externalPaidFeePhp
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null
 }
 
 function normalizeReviewSigningMode(
@@ -1473,21 +1496,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
     } else {
@@ -1509,7 +1528,11 @@ export class DocumentReviewRequestsService {
       const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
       return sum + feePhp
     }, 0)
-    const totalPhp = totalFromLines > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    const totalPhp = fileLinks.length > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: totalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
 
     const quoteSignerCount = isConsultation
       ? 2
@@ -1822,21 +1845,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
       if (input.lineItems.length > 0) {
@@ -1941,6 +1960,10 @@ export class DocumentReviewRequestsService {
         (sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
         0
       )
+    const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: inputQuoteTotalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
     const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
@@ -2106,6 +2129,7 @@ export class DocumentReviewRequestsService {
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
+        quoteExternalPaidFeePhp,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
           : false,
@@ -4170,6 +4194,7 @@ export class DocumentReviewRequestsService {
         declineReason: null,
         quoteSentAt: null,
         quoteNotes: null,
+        quoteExternalPaidFeePhp: null,
         quoteProposedSlots: [],
         quoteScheduledAt: null,
         quoteAppointmentId: null,
@@ -5407,6 +5432,7 @@ export class DocumentReviewRequestsService {
         quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
         quoteDurationMinutes: offer.quoteDurationMinutes,
         quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
+        quoteExternalPaidFeePhp: externalPaidFeeFromPayload(offer.payloadJson),
         enpRecordingRequested: Boolean(offer.enpRecordingRequested),
         createdAt: dateToIsoOrEpoch(offer.createdAt),
         updatedAt: dateToIsoOrEpoch(offer.updatedAt),
@@ -5467,6 +5493,10 @@ export class DocumentReviewRequestsService {
         quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
         quoteAppointmentId: row.quoteAppointmentId,
         approvedAppointmentId,

@@ -21,6 +21,7 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
@@ -789,16 +790,24 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
+								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+									? isEnp
+										? "Awaiting client acceptance"
+										: "Quote ready for your review"
+									: isEnp
+										? "Awaiting client payment"
+										: "Quote ready for your review"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
-								{sessionUsesVideoMeeting(r.sessionMode)
-									? isEnp
-										? "The encrypted meeting is created as soon as the client pays."
-										: "Pay to start your encrypted meeting immediately — no scheduling step."
-									: isEnp
-										? "The visit is confirmed as soon as the client pays."
-										: "Pay to confirm your visit immediately — no scheduling step."}
+								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+									? "This quote is on a billing arrangement. Nothing is due on the platform."
+									: sessionUsesVideoMeeting(r.sessionMode)
+										? isEnp
+											? "The encrypted meeting is created as soon as the client pays."
+											: "Pay to start your encrypted meeting immediately — no scheduling step."
+										: isEnp
+											? "The visit is confirmed as soon as the client pays."
+											: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">
@@ -810,6 +819,23 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
+
+					{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0 ? (
+						<ExternalPaidQuoteStatement
+							lines={
+								r.files.length > 0
+									? r.files.map(file => ({
+											label: file.displayName ?? file.documentType ?? "Document",
+										}))
+									: [{ label: "Consultation" }]
+							}
+							externalPaidFeePhp={r.quoteExternalPaidFeePhp}
+							reference={r.id}
+							clientName={r.clientName}
+							enpName={r.enpName}
+							issuedAt={r.quoteSentAt}
+						/>
+					) : null}
 
 					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
 						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />

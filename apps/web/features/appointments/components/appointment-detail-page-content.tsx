@@ -47,6 +47,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
@@ -406,6 +407,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						{appointment.status === "quote_sent" && !isClientForAppointment ? (
 							<ExternalPaymentReviewCard appointmentId={appointment.id} />
 						) : null}
+						{typeof appointment.quoteExternalPaidFeePhp === "number" &&
+						appointment.quoteExternalPaidFeePhp > 0 ? (
+							<ExternalPaidQuoteStatement
+								lines={[
+									{
+										label: formatAppointmentTitleDisplay(appointment.title),
+									},
+								]}
+								externalPaidFeePhp={appointment.quoteExternalPaidFeePhp}
+								reference={appointment.id}
+								clientName={appointment.clientName}
+								enpName={appointment.enpName}
+								issuedAt={appointment.quoteSentAt}
+							/>
+						) : null}
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}
@@ -440,7 +456,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						) : null}
 						{!appointment.appliedSavedPaymentCredit &&
 						appointment.status !== "cancelled" &&
-						appointment.status !== "ended" ? (
+						appointment.status !== "ended" &&
+						!(
+							typeof appointment.quoteExternalPaidFeePhp === "number" &&
+							appointment.quoteExternalPaidFeePhp > 0
+						) ? (
 							<p className="text-muted-foreground text-sm leading-relaxed">
 								No payment changes are recorded for this appointment yet.
 							</p>

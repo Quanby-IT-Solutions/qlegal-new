@@ -70,6 +70,11 @@ import { SessionSignerRolesField } from "@/features/appointments/components/sess
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	ExternalPaidQuoteStatement,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "@/features/appointments/components/external-paid-quote-statement"
+import { parsePositiveWholePhp } from "@/features/appointments/lib/external-paid-quote-statement-pdf"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
@@ -196,6 +201,7 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [externalPaidFeePhp, setExternalPaidFeePhp] = React.useState("")
 	const [meetingAddress, setMeetingAddress] = React.useState("")
 	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
@@ -337,6 +343,11 @@ export function SendReviewQuoteDialog({
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
 		setNotes("")
+		setExternalPaidFeePhp(
+			typeof request.quoteExternalPaidFeePhp === "number"
+				? String(request.quoteExternalPaidFeePhp)
+				: ""
+		)
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
@@ -438,9 +449,16 @@ export function SendReviewQuoteDialog({
 			toast.error("Check the payment details before sending")
 			return
 		}
+		if (totalPhp === 0 && externalPaidAmount === null) {
+			toast.error("Enter the billing arrangement fee.")
+			return
+		}
 
 		const quote: DraftQuotePayload = {
 			...payment,
+			...(totalPhp === 0 && externalPaidAmount !== null
+				? { externalPaidFeePhp: externalPaidAmount }
+				: {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
 			clientTimeDecision: quoteDraft.clientTimeDecision,
 			...(quoteDraft.reviewerProposedSlot
@@ -607,6 +625,7 @@ export function SendReviewQuoteDialog({
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
+	const externalPaidAmount = parsePositiveWholePhp(externalPaidFeePhp)
 	const totalPhp = consultationOnlyQuote
 		? (() => {
 				const feePhp = Number.parseInt(consultationFeePhp, 10)
@@ -769,6 +788,7 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
+												<p className="text-muted-foreground text-xs">{ZERO_PLATFORM_FEE_HELPER}</p>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -984,10 +1004,10 @@ export function SendReviewQuoteDialog({
 																/>
 																<p className="text-muted-foreground text-xs">
 																	{isConsultationQuote
-																		? "Set the consultation fee for reviewing this document."
+																		? ZERO_PLATFORM_FEE_HELPER
 																		: edstInclusiveFeePhp(line.edstCount) > 0
-																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
-																			: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
+																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
+																			: ZERO_PLATFORM_FEE_HELPER}
 																</p>
 															</div>
 														</div>
@@ -1215,6 +1235,39 @@ export function SendReviewQuoteDialog({
 										showVat={enpVatRegistered}
 									/>
 								) : null}
+								{totalPhp === 0 ? (
+									<div className="space-y-3">
+										<div className="space-y-1.5">
+											<Label htmlFor="review-quote-external-paid-fee">
+												Billing arrangement (PHP)
+											</Label>
+											<Input
+												id="review-quote-external-paid-fee"
+												type="number"
+												min={1}
+												step={1}
+												inputMode="numeric"
+												required
+												placeholder="e.g. 1500"
+												value={externalPaidFeePhp}
+												onChange={e => setExternalPaidFeePhp(e.target.value)}
+											/>
+										</div>
+										{externalPaidAmount !== null ? (
+											<ExternalPaidQuoteStatement
+												lines={
+													consultationOnlyQuote
+														? [{ label: "Consultation" }]
+														: lines.map(line => ({ label: line.label }))
+												}
+												externalPaidFeePhp={externalPaidAmount}
+												reference={request?.id ?? "quote"}
+												clientName={request?.clientName}
+												enpName={request?.enpName}
+											/>
+										) : null}
+									</div>
+								) : null}
 								{totalPhp > 0 ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}
@@ -1253,6 +1306,7 @@ export function SendReviewQuoteDialog({
 								disabled={
 									sendPending ||
 									esnappedBlocked ||
+									(totalPhp === 0 && externalPaidAmount === null) ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}
