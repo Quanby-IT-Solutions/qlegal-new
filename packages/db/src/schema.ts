@@ -4615,6 +4615,23 @@ export const documentReviewRequests = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: additional principals/witnesses the client chose at upload (ENP/client may edit until paid). */
+		hybridParticipants: t
+			.jsonb("hybrid_participants")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				{
+					role: "principal" | "witness"
+					email: string
+					appearanceMode: "in_person" | "remote"
+					modeEdited: boolean
+				}[]
+			>(),
+		/** Client ticked "I confirm the signing setup" on the quote; cleared whenever participants change. */
+		hybridSetupConfirmedAt: t.timestamp("hybrid_setup_confirmed_at"),
+		/** Set at quote payment; participants can no longer be edited. */
+		hybridSetupLockedAt: t.timestamp("hybrid_setup_locked_at"),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t
