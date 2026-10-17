@@ -1033,7 +1033,8 @@ export function AppointmentLobbyContent({
 						{meetingApt?.sessionMode === "hybrid" ? (
 							<Badge variant="secondary" className="mt-2">
 								{isGuestInvite
-									? "Hybrid - REN"
+									? // Guests in the lobby were assigned REN (their link is the meeting link); read-only.
+										sessionModeDisplayLabel(meetingApt, "other", "remote")
 									: sessionModeDisplayLabel(
 											meetingApt,
 											isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"

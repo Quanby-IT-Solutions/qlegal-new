@@ -30,6 +30,12 @@ describe("sessionModeDisplayLabel", () => {
 		).toBe("Hybrid - REN")
 	})
 
+	it("shows an invited participant the mode the client and notary assigned them", () => {
+		const hybrid = { sessionMode: "hybrid" as const, clientAppearanceMode: "in_person" as const }
+		expect(sessionModeDisplayLabel(hybrid, "other", "remote")).toBe("Hybrid - REN")
+		expect(sessionModeDisplayLabel(hybrid, "other", "in_person")).toBe("Hybrid - IEN")
+	})
+
 	it("falls back to Hybrid when the viewer's mode is unknown", () => {
 		expect(
 			sessionModeDisplayLabel({ sessionMode: "hybrid", clientAppearanceMode: "remote" }, "other")
