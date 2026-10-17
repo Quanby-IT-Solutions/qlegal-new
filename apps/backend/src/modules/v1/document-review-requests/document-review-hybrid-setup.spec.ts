@@ -439,4 +439,39 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 			})
 		).resolves.toBeUndefined()
 	})
+
+	it("still invites the participants when the QuickSign bootstrap throws, and rethrows that error", async () => {
+		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		const { service, internals, hybridSignerSetup } = makeService()
+		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
+		const quicksignError = new Error("quicksign down")
+		internals.bootstrapRenMeetingQuicksignForAppointment.mockRejectedValueOnce(quicksignError)
+
+		await expect(
+			service.bootstrapQuicksignAfterQuoteFinalize({
+				reviewId: "rev-1",
+				parentAppointmentId: "appt-1",
+			})
+		).rejects.toBe(quicksignError)
+		expect(hybridSignerSetup.provisionFromReview).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-1",
+		})
+	})
+
+	it("keeps the QuickSign error when inviting also fails", async () => {
+		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		const { service, internals, hybridSignerSetup } = makeService()
+		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
+		const quicksignError = new Error("quicksign down")
+		internals.bootstrapRenMeetingQuicksignForAppointment.mockRejectedValueOnce(quicksignError)
+		hybridSignerSetup.provisionFromReview.mockRejectedValueOnce(new Error("room unavailable"))
+
+		await expect(
+			service.bootstrapQuicksignAfterQuoteFinalize({
+				reviewId: "rev-1",
+				parentAppointmentId: "appt-1",
+			})
+		).rejects.toBe(quicksignError)
+	})
 })

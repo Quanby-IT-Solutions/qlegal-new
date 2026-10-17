@@ -333,55 +333,68 @@ export class DocumentReviewRequestsService {
     if (!row) return
     if ((row.appointmentPurpose ?? "notarization") === "consultation") return
     if (!row.enpUserId) return
+    const enpUserId = row.enpUserId
 
-    const fileLinks = await this.loadOrderedReviewFiles(row.id)
-    const primaryNotarizationType =
-      row.notarizationType ??
-      fileLinks.find(f => f.notarizationType)?.notarizationType ??
-      "acknowledgment"
-    const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
-    const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
-    for (const targetId of targets) {
-      this.enqueueCalendarSync(targetId)
-    }
-    let activeQuicksignProjectId = row.activeQuicksignProjectId
-    for (const targetId of targets) {
-      const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-        enpCtx,
-        row,
-        targetId,
-        primaryNotarizationType
-      )
-      if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
-      if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
-    }
-    if (activeQuicksignProjectId && activeQuicksignProjectId !== row.activeQuicksignProjectId) {
-      await db
-        .update(documentReviewRequests)
-        .set({ activeQuicksignProjectId, updatedAt: new Date() })
-        .where(eq(documentReviewRequests.id, row.id))
-    }
-    await this.quicksign
-      .sendHybridClientIenSigningLink(args.parentAppointmentId)
-      .catch(error =>
-        this.log.warn(
-          `Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
-          }`
+    try {
+      const fileLinks = await this.loadOrderedReviewFiles(row.id)
+      const primaryNotarizationType =
+        row.notarizationType ??
+        fileLinks.find(f => f.notarizationType)?.notarizationType ??
+        "acknowledgment"
+      const enpCtx = await this.buildEnpSessionContext(enpUserId)
+      const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
+      for (const targetId of targets) {
+        this.enqueueCalendarSync(targetId)
+      }
+      let activeQuicksignProjectId = row.activeQuicksignProjectId
+      for (const targetId of targets) {
+        const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+          enpCtx,
+          row,
+          targetId,
+          primaryNotarizationType
         )
-      )
-    // Hybrid: invite the participants chosen at upload (REN by email + Qchat). Payment has
-    // already succeeded, so a delivery failure is logged and the ENP can re-send later.
-    await this.hybridSignerSetup
-      .provisionFromReview({
+        if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+        if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
+      }
+      if (activeQuicksignProjectId && activeQuicksignProjectId !== row.activeQuicksignProjectId) {
+        await db
+          .update(documentReviewRequests)
+          .set({ activeQuicksignProjectId, updatedAt: new Date() })
+          .where(eq(documentReviewRequests.id, row.id))
+      }
+      await this.quicksign
+        .sendHybridClientIenSigningLink(args.parentAppointmentId)
+        .catch(error =>
+          this.log.warn(
+            `Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
+            }`
+          )
+        )
+    } finally {
+      // Hybrid: invite the participants chosen at upload (REN by email + Qchat). This runs even
+      // when the QuickSign bootstrap above throws, because finalize does not run again after
+      // payment. It never throws, so the QuickSign error (if any) still propagates unchanged.
+      await this.provisionHybridParticipantsAfterFinalize(args)
+    }
+  }
+
+  private async provisionHybridParticipantsAfterFinalize(args: {
+    reviewId: string
+    parentAppointmentId: string
+  }): Promise<void> {
+    try {
+      await this.hybridSignerSetup.provisionFromReview({
         reviewId: args.reviewId,
         appointmentId: args.parentAppointmentId,
       })
-      .catch(error =>
-        this.log.error(
-          `Hybrid participant invites failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
-          }`
-        )
+    } catch (error) {
+      // Payment has already succeeded, so a delivery failure is logged and the ENP can re-send.
+      this.log.error(
+        `Hybrid participant invites failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
+        }`
       )
+    }
   }
 
   async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
