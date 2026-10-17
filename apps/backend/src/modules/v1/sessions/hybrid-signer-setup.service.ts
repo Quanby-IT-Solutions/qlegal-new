@@ -1,10 +1,11 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { type HybridSignerSetup, type SaveHybridSignerSetupInput } from "@repo/contracts"
 import {
 	appointments,
+	documentReviewRequests,
 	meetingSignatureRequests,
 	sessionRoomGuestInvites,
 	sessionRooms,
@@ -14,6 +15,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
+import { MessagesService } from "../messages/messages.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
@@ -38,8 +40,108 @@ export class HybridSignerSetupService {
 	constructor(
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => QuicksignService))
-		private readonly quicksign: QuicksignService
+		private readonly quicksign: QuicksignService,
+		@Inject(forwardRef(() => MessagesService))
+		private readonly messages: MessagesService
 	) {}
+
+	/**
+	 * After a hybrid review quote is paid: invite the participants the client chose at upload.
+	 * REN participants get their meeting link by email and, when they have an account, Qchat.
+	 * IEN participants are registered only; their signing link goes out once the ENP plots.
+	 * Never throws for a single participant: payment has already succeeded.
+	 */
+	async provisionFromReview(args: { reviewId: string; appointmentId: string }): Promise<void> {
+		const [review] = await db
+			.select({
+				participants: documentReviewRequests.hybridParticipants,
+				sessionMode: documentReviewRequests.sessionMode,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, args.reviewId))
+			.limit(1)
+		if (!review || review.sessionMode !== "hybrid" || (review.participants?.length ?? 0) === 0) {
+			return
+		}
+
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		if (!apt) return
+
+		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+		const existing = await this.loadInvites(room.id)
+		const existingByEmail = new Map(existing.map(invite => [invite.inviteeEmail, invite]))
+
+		for (const participant of review.participants) {
+			const email = participant.email.trim().toLowerCase()
+			const prior = existingByEmail.get(email)
+			if (
+				prior &&
+				(prior.intendedRole ?? "witness") === participant.role &&
+				prior.appearanceMode === participant.appearanceMode
+			) {
+				continue
+			}
+			const isRen = participant.appearanceMode === "remote"
+			try {
+				const invite = await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+					recipientEmail: email,
+					intendedRole: participant.role,
+					appearanceMode: participant.appearanceMode,
+					// IEN signing links are sent after the ENP plots signatures.
+					sendEmail: isRen,
+				})
+				if (isRen) {
+					await this.sendMeetingLinkDm(apt, email, participant.role, invite.joinMeetingUrl)
+				}
+			} catch (error) {
+				// Without this, a retry would see the invite as unchanged and never email it.
+				if (!prior) {
+					await this.sessions.removeGuestInvite(room.id, email).catch(() => undefined)
+				}
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.error(
+					`Hybrid participant invite failed appointment=${apt.id} email=${email}: ${message}`
+				)
+			}
+		}
+		await this.syncSignatureRequestAppearance(apt, room.id)
+	}
+
+	/** Qchat copy of a REN participant's meeting link; skipped when they have no account. */
+	private async sendMeetingLinkDm(
+		apt: AppointmentRow,
+		email: string,
+		role: "principal" | "witness",
+		joinMeetingUrl: string
+	): Promise<void> {
+		try {
+			const [user] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)))
+				.limit(1)
+			if (!user) return
+			await this.messages.sendDirectTextMessage({
+				senderUserId: apt.enpUserId,
+				recipientUserId: user.id,
+				content: [
+					`You are invited as a ${role} (Hybrid - REN) for "${apt.title}".`,
+					"Join the video meeting with this link:",
+					joinMeetingUrl,
+				].join("\n"),
+			})
+		} catch (error) {
+			this.log.warn(
+				`Hybrid REN meeting link DM failed appointment=${apt.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
 
 	async getSetup(
 		ctx: QlegalSessionContext | null,
