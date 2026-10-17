@@ -477,6 +477,15 @@ describe("DocOnChain seal date formatting", () => {
 				suffix: null,
 			})
 		).toBe("Jocelyn Isanan Racho")
+		expect(
+			formatEnpSealName({
+				prefix: "Atty.",
+				firstName: "Marrielle",
+				lastName: "Alindogan",
+				suffix: null,
+				sealDisplayName: "Marrielle Bia M. Alindogan",
+			})
+		).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
 		expect(stamp.seal.enp_role_number).toBe("94942")
 		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
