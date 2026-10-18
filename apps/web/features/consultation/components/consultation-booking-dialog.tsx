@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation"
 import { Calendar03Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { CONSULTATION_RATE_PHP_PER_STEP } from "@repo/contracts"
-
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -19,7 +17,6 @@ import {
 } from "@/core/components/ui/dialog"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
-import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
 import {
 	consultationAuthHref,
@@ -120,7 +117,7 @@ function ConsultationBookingDialogContent({
 							<p className="text-muted-foreground text-xs">
 								{isNotarization
 									? "Upload your documents for this ENP on the next step."
-									: `${formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)} per 30 minutes. You can attach documents for the lawyer on the next step.`}
+									: "You can attach documents for the lawyer on the next step."}
 							</p>
 						</div>
 
