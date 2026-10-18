@@ -138,8 +138,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
 	// pick the viewer's document, then reopen this page with it in the query string.
+	// Hybrid only: pure IEN QuickSign keeps its original behavior (waiting card until a link
+	// with `documentFileId` is used).
 	const needsDefaultDocument = Boolean(
-		!documentFileId && userId && apt && role !== "enp" && appointmentSupportsIenSigning(apt)
+		!documentFileId &&
+			userId &&
+			apt &&
+			apt.sessionMode === "hybrid" &&
+			role !== "enp" &&
+			appointmentSupportsIenSigning(apt)
 	)
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
