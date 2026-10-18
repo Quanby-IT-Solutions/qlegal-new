@@ -149,7 +149,7 @@ import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
+import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -1918,6 +1918,9 @@ export function AppointmentMeetingContent({
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
+								</div>
+								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
+									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
