@@ -379,16 +379,7 @@ export function DocumentReviewsContent({
 			if (previous !== "open" && previous !== "pending" && previous !== "quote_sent") continue
 			if (!request.enpId || !profile?.id || request.enpId !== profile.id) continue
 
-			const title = request.title.trim()
-			toast.success(
-				title ? `Client accepted your quote for “${title}”` : "Client accepted your quote",
-				{
-					action: {
-						label: "View",
-						onClick: () => setActiveTab("approved"),
-					},
-				}
-			)
+			// The site-wide payment toast announces it; here the list just moves to Approved.
 			setActiveTab("approved")
 		}
 	}, [isEnp, listQuery.isLoading, profile?.id, requests, setActiveTab])

@@ -1,18 +1,36 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { formatDistanceToNowStrict } from "date-fns"
+import { toast } from "sonner"
 
-import type { Conversation, DocumentReviewRequest, SessionBootstrap } from "@repo/contracts"
+import type {
+	Appointment,
+	Conversation,
+	DocumentReviewRequest,
+	SessionBootstrap,
+} from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import {
+	selectAppointmentList,
+	useAppointmentsQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
+
+import {
+	newlyPaidAppointments,
+	paymentNotificationMessage,
+	recentPaymentAppointments,
+} from "../lib/payment-notifications"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -77,6 +95,23 @@ function buildDocumentReviewNotifications(
 		})
 }
 
+/** Where a paid booking opens: the Transactions calendar, which is where paid work lives. */
+const TRANSACTIONS_HREF = "/book-appointments"
+
+function buildPaymentNotifications(
+	appointments: Appointment[],
+	userId: string
+): SiteNotificationItem[] {
+	return recentPaymentAppointments(appointments, userId).map(appointment => ({
+		id: `payment-${appointment.id}`,
+		message: paymentNotificationMessage(appointment),
+		time: formatNotificationTime(appointment.confirmedAt),
+		href: TRANSACTIONS_HREF,
+		urgency: "accent" as const,
+		sortAt: toTimestamp(appointment.confirmedAt),
+	}))
+}
+
 function buildMessageNotifications(
 	conversations: Conversation[],
 	userId: string,
@@ -110,6 +145,7 @@ function buildMessageNotifications(
 }
 
 export function useSiteNotifications() {
+	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useSessionBootstrapQuery()
 	const profile = profileQ.data as SessionBootstrap | undefined
@@ -120,6 +156,13 @@ export function useSiteNotifications() {
 
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const conversationsQ = useConversationsQuery()
+	// The notary's own bookings: same query as the Sessions list and Transactions, so the
+	// cache is shared and a payment refreshes all three at once.
+	const appointmentsQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	const appointments = React.useMemo(
+		() => (isEnp ? (selectAppointmentList(appointmentsQ.data)?.items ?? []) : []),
+		[appointmentsQ.data, isEnp]
+	)
 
 	React.useEffect(() => {
 		const invalidateReviews = () => {
@@ -129,7 +172,16 @@ export function useSiteNotifications() {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		}
 
+		const invalidateAppointments = () => {
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+		}
+
 		const offOpen = subscribeQlegalEvent("document-review:open", invalidateReviews)
+		const offReviewUpdated = subscribeQlegalEvent("document-review:updated", invalidateReviews)
+		const offAppointmentUpdated = subscribeQlegalEvent(
+			"appointments:updated",
+			invalidateAppointments
+		)
 		const offPending = subscribeQlegalEvent("document-review:pending", invalidateReviews)
 		const offMessage = subscribeQlegalEvent("dm:message", invalidateMessages)
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", invalidateMessages)
@@ -141,6 +193,8 @@ export function useSiteNotifications() {
 
 		return () => {
 			offOpen()
+			offReviewUpdated()
+			offAppointmentUpdated()
 			offPending()
 			offMessage()
 			offConversation()
@@ -149,8 +203,30 @@ export function useSiteNotifications() {
 		}
 	}, [queryClient])
 
+	// Toast the moment a client pays: compare each read of the list with the one before, so
+	// it fires on the WebSocket push and, without a socket, on the next poll.
+	const priorStatusRef = React.useRef<Map<string, Appointment["status"]> | null>(null)
+	React.useEffect(() => {
+		if (!isEnp || !userId || appointmentsQ.isLoading) return
+		const prior = priorStatusRef.current
+		priorStatusRef.current = new Map(appointments.map(a => [a.id, a.status]))
+		if (!prior) return
+
+		for (const appointment of newlyPaidAppointments(appointments, prior, userId)) {
+			toast.success(paymentNotificationMessage(appointment), {
+				id: `payment-${appointment.id}`,
+				duration: 10_000,
+				action: {
+					label: "View",
+					onClick: () => router.push(TRANSACTIONS_HREF as Route),
+				},
+			})
+		}
+	}, [appointments, appointmentsQ.isLoading, isEnp, router, userId])
+
 	const notifications = React.useMemo(() => {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
+		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
 		const messageItems = userId
 			? buildMessageNotifications(
 					(conversationsQ.data as Conversation[] | undefined) ?? [],
@@ -159,8 +235,8 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [...reviewItems, ...messageItems].sort((a, b) => b.sortAt - a.sortAt)
-	}, [reviewsQ.data, isEnp, conversationsQ.data, userId, messagesHref])
+		return [...reviewItems, ...paymentItems, ...messageItems].sort((a, b) => b.sortAt - a.sortAt)
+	}, [reviewsQ.data, isEnp, appointments, conversationsQ.data, userId, messagesHref])
 
 	return {
 		notifications,
