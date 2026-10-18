@@ -10,21 +10,21 @@ export function QuanbyLegalAttribution({ className }: { className?: string }) {
 				className
 			)}
 			role="img"
-			aria-label="Operated by’ Quanby Legal"
+			aria-label="Operated by Quanby Legal"
 		>
 			<Image
 				src="/partners/quanby-legal-operated-wordmark.png"
 				alt=""
 				fill
 				sizes="(max-width: 640px) 110px, 160px"
-				className="object-contain dark:hidden"
+				className="object-contain [clip-path:polygon(0_0,34.9%_0,34.9%_9%,100%_9%,100%_100%,0_100%)] dark:hidden"
 			/>
 			<Image
 				src="/partners/quanby-legal-operated-wordmark-dark.png"
 				alt=""
 				fill
 				sizes="(max-width: 640px) 110px, 160px"
-				className="hidden object-contain dark:block"
+				className="hidden object-contain [clip-path:polygon(0_0,34.9%_0,34.9%_9%,100%_9%,100%_100%,0_100%)] dark:block"
 			/>
 		</span>
 	)
