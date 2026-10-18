@@ -22,6 +22,7 @@ import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 import { defaultNavItems, type NavbarItem } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 
 export function Navbar({
 	user,
@@ -69,7 +70,7 @@ export function Navbar({
 					size="sm"
 					variant="header"
 					priority
-					className="origin-left sm:scale-105"
+					className="origin-left max-[380px]:-mr-5 max-[380px]:scale-85 sm:scale-105"
 				/>
 
 				<div className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 xl:flex">
@@ -101,6 +102,7 @@ export function Navbar({
 				</div>
 
 				<div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+					<QuanbyLegalAttribution className="w-16 sm:w-24 xl:w-28" />
 					<ThemeSwitcher />
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />

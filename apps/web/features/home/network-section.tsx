@@ -18,15 +18,22 @@ import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { ConnectedPhilippinesAccent } from "@/features/home/connected-philippines-accent"
+import { EventPosterAttribution } from "@/features/home/event-poster-attribution"
 import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
 import { notarioEvents } from "@/features/home/lib/notario-events"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const networkNodes = [
 	{
 		icon: UserIcon,
 		title: "Webinars",
-		subtitle: "Platform walkthrough and onboarding",
+		subtitle: (
+			<>
+				Electrical notarial facility <QuanbyLegalAttribution className="mx-1 w-20" /> walkthrough
+				and onboarding
+			</>
+		),
 	},
 	{
 		icon: LaptopIcon,
@@ -90,7 +97,8 @@ export function NetworkSection() {
 						</h2>
 						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
 							{brand.name} connects the people who need notarization with the ENPs and institutions
-							that deliver it under one secure, Supreme Court–aligned platform.
+							that deliver it under one secure, Supreme Court–aligned electrical notarial facility{" "}
+							<QuanbyLegalAttribution className="mx-1 w-24" />.
 						</p>
 					</MotionEffect>
 					<div className="flex justify-center xl:justify-end xl:pt-2">
@@ -253,7 +261,7 @@ export function EventsGrid() {
 											>
 												<a
 													href="#notarioph-events"
-													className="block overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
+													className="relative block overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
 													aria-label={`View poster: ${event.title}`}
 												>
 													<Image
@@ -268,6 +276,7 @@ export function EventsGrid() {
 														}
 														className="h-auto w-full"
 													/>
+													<EventPosterAttribution landscape={isLandscape} />
 												</a>
 												<div className={cn("min-w-0", isLandscape && "lg:mt-auto")}>
 													<p className="text-xs font-semibold text-[var(--brand-royal)]">

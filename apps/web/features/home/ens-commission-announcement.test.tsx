@@ -1,10 +1,41 @@
+import { StrictMode } from "react"
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { brand } from "@/core/brand/brand"
 
 import { EnsCommissionAnnouncement } from "./ens-commission-announcement"
+
+const youtube = vi.hoisted(() => ({
+	events: undefined as
+		| undefined
+		| {
+				onReady: (event: { target: { mute: () => void; playVideo: () => void } }) => void
+				onStateChange: (event: { data: number }) => void
+				onError: () => void
+		  },
+	mute: vi.fn(),
+	playVideo: vi.fn(),
+	destroy: vi.fn(),
+}))
+beforeEach(() => {
+	youtube.events = undefined
+	vi.clearAllMocks()
+	vi.stubGlobal("YT", {
+		Player: vi.fn(function (
+			_iframe: HTMLIFrameElement,
+			options: { events: NonNullable<typeof youtube.events> }
+		) {
+			youtube.events = options.events
+			youtube.destroy.mockImplementation(() => _iframe.remove())
+			return youtube
+		}),
+	})
+})
+afterEach(() => {
+	Reflect.deleteProperty(window, "YT")
+})
 
 vi.mock("@/env", () => ({
 	env: {
@@ -22,16 +53,88 @@ vi.mock("@mux/mux-player-react", () => ({
 vi.mock("next/image", async () => {
 	const React = await import("react")
 	return {
-		default: ({ alt, src, ...props }: { alt: string; src: string }) =>
-			React.createElement("img", { alt, src, ...props }),
+		default: ({
+			alt,
+			src,
+			fill: _fill,
+			unoptimized: _unoptimized,
+			...props
+		}: {
+			alt: string
+			src: string
+			fill?: boolean
+			unoptimized?: boolean
+		}) => React.createElement("img", { alt, src, ...props }),
 	}
 })
 
 describe("EnsCommissionAnnouncement", () => {
+	it("starts the livestream muted when selected and stops it when switching tabs", async () => {
+		const user = userEvent.setup()
+		render(<EnsCommissionAnnouncement />)
+		const title = `${brand.shortName} livestream on YouTube`
+		expect(screen.getByTitle(title)).toBeInTheDocument()
+		expect(screen.getByRole("tab", { name: "Livestream" })).toHaveAttribute("aria-selected", "true")
+		const player = screen.getByTitle(title)
+		expect(screen.getByTestId("livestream-thumbnail")).toBeInTheDocument()
+		act(() => {
+			player.dispatchEvent(new Event("load"))
+			youtube.events?.onReady({ target: youtube })
+		})
+		await user.click(screen.getByRole("button", { name: "Play livestream" }))
+		expect(youtube.mute).toHaveBeenCalledTimes(2)
+		expect(youtube.playVideo).toHaveBeenCalledTimes(2)
+		expect(screen.getByTestId("livestream-thumbnail")).toBeInTheDocument()
+		act(() => youtube.events?.onStateChange({ data: 1 }))
+		expect(screen.queryByTestId("livestream-thumbnail")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Play livestream" })).not.toBeInTheDocument()
+		act(() => youtube.events?.onError())
+		expect(screen.getByRole("button", { name: "Play livestream" })).toBeInTheDocument()
+		expect(screen.getByTestId("livestream-thumbnail")).toBeInTheDocument()
+		expect(player).toHaveAttribute(
+			"src",
+			`https://www.youtube.com/embed/601uVCa4Zyc?si=QJIxeDbsVf4KNOnJ&autoplay=1&mute=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(
+				window.location.origin
+			)}`
+		)
+		expect(player).toHaveAttribute(
+			"allow",
+			"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+		)
+		expect(player).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin")
+		expect(player).toHaveAttribute("allowfullscreen")
+		expect(player).toHaveClass("aspect-video", "w-full")
+		const externalLink = screen.getByRole("link", { name: "Watch on YouTube" })
+		expect(externalLink).toHaveAttribute("href", "https://www.youtube.com/watch?v=601uVCa4Zyc")
+		expect(externalLink).toHaveAttribute("target", "_blank")
+		expect(externalLink).toHaveAttribute("rel", "noopener noreferrer")
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		expect(player).not.toBeInTheDocument()
+		expect(youtube.destroy).toHaveBeenCalledOnce()
+		act(() => youtube.events?.onStateChange({ data: 1 }))
+		await user.click(screen.getByRole("tab", { name: "Livestream" }))
+		expect(screen.getByTitle(title)).toBeInTheDocument()
+		expect(screen.getByText(/Starts muted/)).toBeInTheDocument()
+	})
+
+	it("recreates the API-owned iframe after StrictMode cleanup", async () => {
+		const user = userEvent.setup()
+		render(
+			<StrictMode>
+				<EnsCommissionAnnouncement />
+			</StrictMode>
+		)
+		await user.click(screen.getByRole("tab", { name: "Livestream" }))
+		expect(screen.getByTitle(`${brand.shortName} livestream on YouTube`)).toBeInTheDocument()
+		act(() => youtube.events?.onStateChange({ data: 1 }))
+		expect(screen.queryByTestId("livestream-thumbnail")).not.toBeInTheDocument()
+	})
+
 	it("provides an Events tab with an invitation and poster", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+			"Livestream",
 			"Video",
 			"Announcement",
 			"Events",
@@ -161,9 +264,10 @@ describe("EnsCommissionAnnouncement", () => {
 		expect(screen.getByRole("img", { name: /august 10, 2026/i })).toBeInTheDocument()
 	})
 
-	it("defaults to the supplied video and switches to training without keeping video playing", async () => {
+	it("plays the supplied video when selected and switches to training without keeping video playing", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement />)
+		await user.click(screen.getByRole("tab", { name: "Video" }))
 		expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
 		const video = screen.getByLabelText(`${brand.shortName}: The Future Needs You`)
 		expect(video).toHaveAttribute("data-playback-id", "test-notarioph-playback-id")

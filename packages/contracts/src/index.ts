@@ -188,6 +188,9 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_MAX_LENGTH,
+	normalizeFeeRemarks,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
@@ -229,6 +232,19 @@ export type {
 	AppointmentSessionMode,
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
+export {
+	alignSlotsWithParticipants,
+	HYBRID_MODE_LABEL,
+	HybridParticipantSchema,
+	HybridParticipantsSchema,
+	MAX_HYBRID_PARTICIPANTS,
+	newHybridParticipant,
+	oppositeAppearance,
+	participantSeatRoles,
+	syncParticipantsToClientMode,
+	validateHybridParticipants,
+} from "./modules/v1/appointments/hybrid-participants.js"
+export type { HybridParticipant } from "./modules/v1/appointments/hybrid-participants.js"
 export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
@@ -457,6 +473,7 @@ export type {
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
+export * from "./modules/v1/shared/external-paid-fee.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -948,12 +965,15 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	UploadDocumentReviewFileVersion,
+	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	SaveHybridParticipantsSchema,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -1028,6 +1048,11 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export type {
+	MarkNotificationReadInput,
+	NotificationReadState,
+} from "./modules/v1/notification-read-state/notification-read-state.schema.js"
+export { NOTIFICATION_READ_IDS_MAX } from "./modules/v1/notification-read-state/notification-read-state.schema.js"
 export {
 	MEETING_ADDRESS_MAX_LENGTH,
 	MEETING_ADDRESS_MIN_LENGTH,

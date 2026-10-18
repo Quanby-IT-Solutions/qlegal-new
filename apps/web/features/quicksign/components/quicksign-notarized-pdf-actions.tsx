@@ -97,9 +97,9 @@ export function QuicksignNotarizedPdfActions({
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
+	const sealedPdfStored = signers?.notarizedStoredInDb === true
 	const notarizedPdfExpected = canAccessNotarized && !isPreSigned
-	// Load once the webhook/archive job has stored the sealed PDF — no 425 polling while DocOnChain seals.
-	const notarizedPdfFetchable = notarizedPdfExpected && signers?.notarizedStoredInDb === true
+	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
 	const viewPreparing = notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
@@ -148,16 +148,24 @@ export function QuicksignNotarizedPdfActions({
 						: "Syncing signature status…"
 					: isPreSigned
 						? "Pre-signed document is ready — use View or Download."
-						: viewPreparing
-							? "Preparing notarial seal on the PDF…"
-							: notarizedPdfPrefetchError
-								? "Sealed notarized PDF could not be loaded — try View again."
-								: "Sealed notarized PDF is ready — use View or Download."}
+							: !sealedPdfStored
+								? "Waiting for the sealed PDF."
+								: viewPreparing
+									? "Preparing notarial seal on the PDF…"
+									: notarizedPdfPrefetchError
+										? "Sealed notarized PDF could not be loaded — try View again."
+										: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
+					{!isPreSigned && !sealedPdfStored ? (
+						<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
+							<Spinner className="size-3.5 shrink-0" />
+							Saving the sealed PDF. View and Download appear when it is ready.
+						</p>
+					) : (
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -205,6 +213,7 @@ export function QuicksignNotarizedPdfActions({
 							</Link>
 						) : null}
 					</div>
+					)}
 					{notarizedPdfPrefetchError ? (
 						<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 					) : null}

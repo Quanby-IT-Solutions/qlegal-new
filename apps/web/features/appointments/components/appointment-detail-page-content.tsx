@@ -21,10 +21,10 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
@@ -35,7 +35,11 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
+import {
+	buildIenSignHref,
+	canAccessMeetingLobby,
+	viewerIsHybridIenBookingClient,
+} from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -47,6 +51,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
@@ -120,6 +125,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	// The payment card only earns its column when it has something to say: a proof to review,
+	// a billing arrangement, a saved credit, a cancellation's money, or a finished session's
+	// receipt. Otherwise the details take the full width.
+	const showPaymentCard =
+		(appointment.status === "quote_sent" && !isClientForAppointment) ||
+		(typeof appointment.quoteExternalPaidFeePhp === "number" &&
+			appointment.quoteExternalPaidFeePhp > 0) ||
+		Boolean(appointment.appliedSavedPaymentCredit) ||
+		appointment.status === "cancelled" ||
+		appointment.status === "ended"
 	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
 	const showIenSigningAction =
 		clientUsesIenSigning &&
@@ -229,7 +244,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showIenSigningAction ? (
 				<Link
-					href={`/appointments/${appointment.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
@@ -330,7 +345,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
 
-			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
+			<div
+				className={cn(
+					"grid min-w-0 gap-4",
+					showPaymentCard && "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]"
+				)}
+			>
 				<Card className="min-w-0">
 					<CardHeader>
 						<AppointmentStatusSummary appointment={appointment} />
@@ -397,56 +417,68 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</CardContent>
 				</Card>
 
-				<Card className="min-w-0">
-					<CardHeader>
-						<CardTitle>Payment and changes</CardTitle>
-						<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-3">
-						{appointment.status === "quote_sent" && !isClientForAppointment ? (
-							<ExternalPaymentReviewCard appointmentId={appointment.id} />
-						) : null}
-						{appointment.appliedSavedPaymentCredit ? (
-							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
-						) : null}
-						{isClientForAppointment &&
-						appointment.status === "cancelled" &&
-						appointment.activeReassignmentProposal ? (
-							<AppointmentEnpChangeRequestPanel appointment={appointment} />
-						) : null}
-						{appointment.status === "cancelled" && appointment.refundRequestStatus ? (
-							<AppointmentRefundStatusNotice status={appointment.refundRequestStatus} />
-						) : appointment.status === "cancelled" ? (
-							<AppointmentEnpCancelledPaymentNotice
-								appointment={appointment}
-								viewer={isEnpForAppointment ? "enp" : "client"}
-							/>
-						) : null}
-						{appointment.status === "ended" ? (
-							<AppointmentPaymentReceiptDisclosure
-								appointmentId={appointment.id}
-								appointmentTitle={appointment.title}
-								status={appointment.status}
-								variant="compact"
-								presentation="dialog"
-								className="w-full"
-							/>
-						) : null}
-						{isEnpForAppointment && appointment.status === "ended" ? (
-							<SessionQreditsConsumedCard
-								appointmentId={appointment.id}
-								appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
-							/>
-						) : null}
-						{!appointment.appliedSavedPaymentCredit &&
-						appointment.status !== "cancelled" &&
-						appointment.status !== "ended" ? (
-							<p className="text-muted-foreground text-sm leading-relaxed">
-								No payment changes are recorded for this appointment yet.
-							</p>
-						) : null}
-					</CardContent>
-				</Card>
+				{showPaymentCard ? (
+					<Card className="min-w-0">
+						<CardHeader>
+							<CardTitle>Payment and changes</CardTitle>
+							<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{appointment.status === "quote_sent" && !isClientForAppointment ? (
+								<ExternalPaymentReviewCard appointmentId={appointment.id} />
+							) : null}
+							{typeof appointment.quoteExternalPaidFeePhp === "number" &&
+							appointment.quoteExternalPaidFeePhp > 0 ? (
+								<ExternalPaidQuoteStatement
+									lines={[
+										{
+											label: formatAppointmentTitleDisplay(appointment.title),
+										},
+									]}
+									externalPaidFeePhp={appointment.quoteExternalPaidFeePhp}
+									reference={appointment.id}
+									clientName={appointment.clientName}
+									enpName={appointment.enpName}
+									issuedAt={appointment.quoteSentAt}
+									canDownload={appointment.status === "ended"}
+								/>
+							) : null}
+							{appointment.appliedSavedPaymentCredit ? (
+								<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
+							) : null}
+							{isClientForAppointment &&
+							appointment.status === "cancelled" &&
+							appointment.activeReassignmentProposal ? (
+								<AppointmentEnpChangeRequestPanel appointment={appointment} />
+							) : null}
+							{appointment.status === "cancelled" && appointment.refundRequestStatus ? (
+								<AppointmentRefundStatusNotice status={appointment.refundRequestStatus} />
+							) : appointment.status === "cancelled" ? (
+								<AppointmentEnpCancelledPaymentNotice
+									appointment={appointment}
+									viewer={isEnpForAppointment ? "enp" : "client"}
+								/>
+							) : null}
+							{appointment.status === "ended" ? (
+								<AppointmentPaymentReceiptDisclosure
+									appointmentId={appointment.id}
+									appointmentTitle={appointment.title}
+									status={appointment.status}
+									variant="compact"
+									presentation="dialog"
+									className="w-full"
+									billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
+								/>
+							) : null}
+							{isEnpForAppointment && appointment.status === "ended" ? (
+								<SessionQreditsConsumedCard
+									appointmentId={appointment.id}
+									appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
+								/>
+							) : null}
+						</CardContent>
+					</Card>
+				) : null}
 			</div>
 
 			<Card>

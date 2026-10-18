@@ -119,6 +119,7 @@ import {
 } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
@@ -126,6 +127,11 @@ import {
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import {
+	clientNoShowAppliesToSession,
+	endSessionConfirmVariant,
+	HYBRID_END_SESSION_CONFIRM_COPY,
+} from "../lib/meeting-client-no-show"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
@@ -143,7 +149,7 @@ import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
+import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -168,7 +174,7 @@ const NO_SHOW_CANCEL_ACTION_CLASS =
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error,
+	error: _error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
@@ -282,6 +288,7 @@ export function AppointmentMeetingContent({
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
+	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -360,11 +367,12 @@ export function AppointmentMeetingContent({
 		[isEnp]
 	)
 
+	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
 	const runMeetingTimeBlockSync = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await syncMeetingTimeBlock.mutateAsync(appointmentId)
+			const result = await syncMeetingTimeBlockAsync(appointmentId)
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
@@ -384,7 +392,7 @@ export function AppointmentMeetingContent({
 		isEnp,
 		isRenMeetingTimeBilling,
 		showTimeBlockNotice,
-		syncMeetingTimeBlock.mutateAsync,
+		syncMeetingTimeBlockAsync,
 	])
 
 	React.useEffect(() => {
@@ -433,13 +441,25 @@ export function AppointmentMeetingContent({
 	}, [payload?.sessionStartedAt])
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
+	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
+	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
 	const showNoShowCancelButton =
-		isEnp && !clientHasJoinedRoom && keepWaitingAfterNoShow && apt?.status === "in_session"
+		isEnp &&
+		clientNoShowEnabled &&
+		!clientHasJoinedRoom &&
+		keepWaitingAfterNoShow &&
+		apt?.status === "in_session"
 	const showEnpNoShowCancelButton =
 		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
 
 	React.useEffect(() => {
-		if (!isEnp || clientHasJoinedRoom || keepWaitingAfterNoShow || !sessionStartedAtMs) {
+		if (
+			!isEnp ||
+			!clientNoShowEnabled ||
+			clientHasJoinedRoom ||
+			keepWaitingAfterNoShow ||
+			!sessionStartedAtMs
+		) {
 			return undefined
 		}
 		if (apt?.status !== "in_session") return undefined
@@ -461,6 +481,7 @@ export function AppointmentMeetingContent({
 		appointmentId,
 		apt?.status,
 		clientHasJoinedRoom,
+		clientNoShowEnabled,
 		clientNoShowGraceMinutes,
 		isEnp,
 		keepWaitingAfterNoShow,
@@ -612,7 +633,11 @@ export function AppointmentMeetingContent({
 		void joinSessionRoom(roomId).catch(error => {
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
-				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				console.error(
+					`[qlegal-ws] Failed to join session room ${roomId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
 			}
 			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
@@ -1283,7 +1308,15 @@ export function AppointmentMeetingContent({
 			)
 			return
 		}
-		if (!clientHasJoinedRoom) {
+		const confirmVariant = endSessionConfirmVariant({
+			sessionMode: apt?.sessionMode,
+			clientHasJoinedRoom,
+		})
+		if (confirmVariant === "hybrid") {
+			setEndHybridSessionOpen(true)
+			return
+		}
+		if (confirmVariant === "without_client") {
 			setEndWithoutClientOpen(true)
 			return
 		}
@@ -1292,6 +1325,7 @@ export function AppointmentMeetingContent({
 
 	async function confirmEndSessionForEnp() {
 		setEndWithoutClientOpen(false)
+		setEndHybridSessionOpen(false)
 		endedLocallyRef.current = true
 		sessionEndedRef.current = true
 		try {
@@ -1437,7 +1471,7 @@ export function AppointmentMeetingContent({
 					You chose to appear in person (IEN), so you do not join the video meeting.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
@@ -1804,7 +1838,7 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				{isEnp && !clientHasJoinedRoom && !isQueuedAdmission ? (
+				{isEnp && clientNoShowEnabled && !clientHasJoinedRoom && !isQueuedAdmission ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
@@ -1885,6 +1919,9 @@ export function AppointmentMeetingContent({
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
+								</div>
+								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
+									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
@@ -2223,7 +2260,35 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && !clientNoShowEnabled ? (
+				<AlertDialog open={endHybridSessionOpen} onOpenChange={setEndHybridSessionOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>{HYBRID_END_SESSION_CONFIRM_COPY.title}</AlertDialogTitle>
+							<AlertDialogDescription>
+								{HYBRID_END_SESSION_CONFIRM_COPY.description}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							{HYBRID_END_SESSION_CONFIRM_COPY.body}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={startSession.isPending}>
+								{HYBRID_END_SESSION_CONFIRM_COPY.cancelLabel}
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={startSession.isPending}
+								onClick={() => void confirmEndSessionForEnp()}
+							>
+								{startSession.isPending ? "Ending…" : HYBRID_END_SESSION_CONFIRM_COPY.confirmLabel}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog
 					open={clientNoShowPromptOpen}
 					onOpenChange={open => {
@@ -2293,7 +2358,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog open={clientNoShowConfirmOpen} onOpenChange={setClientNoShowConfirmOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>

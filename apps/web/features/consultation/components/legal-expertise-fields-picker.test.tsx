@@ -74,7 +74,7 @@ describe("choosing the fields of law a consultation is about", () => {
 		const user = userEvent.setup()
 		render(<LegalExpertiseFieldsPicker value={["Criminal Law"]} onChange={onChange} />)
 
-		await user.type(screen.getByLabelText("Other Legal Expertise"), "Maritime")
+		await user.type(screen.getByLabelText("Other Area of Practice"), "Maritime")
 
 		expect(onChange).toHaveBeenLastCalledWith(["Criminal Law", "Maritime"])
 	})

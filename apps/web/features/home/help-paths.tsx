@@ -15,6 +15,7 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const paths = [
@@ -78,9 +79,11 @@ export function HelpPaths({
 				>
 					<h2
 						id="help-paths-title"
-						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+						className="flex flex-col items-center gap-2 text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-3 sm:gap-y-2 sm:text-3xl md:text-4xl dark:text-white"
 					>
-						How Can {brand.name} Help You?
+						<span>How Can NotarioPH</span>
+						<QuanbyLegalAttribution className="h-10 w-auto sm:h-11 md:h-12" />
+						<span>Help You?</span>
 					</h2>
 					<p className="mt-3 text-base font-medium text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
 						Choose your path and get started.

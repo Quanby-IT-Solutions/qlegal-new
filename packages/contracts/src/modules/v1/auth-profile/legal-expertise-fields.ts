@@ -29,5 +29,5 @@ export type LegalExpertiseField = (typeof LEGAL_EXPERTISE_FIELDS)[number]
 /** Free-text rows under the list, each stored as its own entry. */
 export const LEGAL_EXPERTISE_OTHER_LABELS = {
 	practiceAreas: "Other Practice Areas",
-	expertise: "Other Legal Expertise",
+	expertise: "Other Area of Practice",
 } as const

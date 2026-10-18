@@ -17,6 +17,7 @@ import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
+import { AppointmentsSessionLimitsCron } from "./appointments-session-limits.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
@@ -46,7 +47,12 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
-	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
+	providers: [
+		AppointmentsService,
+		AppointmentsCanStartCron,
+		AppointmentsSessionLimitsCron,
+		emailAdapterProvider,
+	],
 	exports: [AppointmentsService],
 })
 export class AppointmentsModule {}

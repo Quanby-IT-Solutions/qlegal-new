@@ -35,7 +35,7 @@ function esnappedBaseUrl(): string {
 	return raw.replace(/\/$/, "")
 }
 
-type CachedToken = { token: string; expiresAtMs: number }
+type CachedToken = { token: string; expiresAtMs: number; scope: string | null }
 const tokenCache = new Map<string, CachedToken>()
 const inflightAuth = new Map<string, Promise<string>>()
 
@@ -60,14 +60,20 @@ type AuthResponse = {
 async function authenticate(creds: EsnappedCredentials): Promise<string> {
 	const body = JSON.stringify({ username: creds.username, password: creds.password })
 	const data = await rawRequest<AuthResponse>("POST", "/api/v1/auth", body, {})
-	const token = data.access_token?.trim()
+	const token = data.body.access_token?.trim()
 	if (!token) throw new EsnappedApiError("e-Snapped auth returned no access_token", 502, null, null)
-	const ttlMs = Math.max(30, data.expires_in ?? 900) * 1000
+	const ttlMs = Math.max(30, data.body.expires_in ?? 900) * 1000
 	tokenCache.set(creds.accountId, {
 		token,
 		expiresAtMs: Date.now() + ttlMs - TOKEN_REFRESH_SKEW_MS,
+		scope: data.body.scope?.trim() || null,
 	})
 	return token
+}
+
+/** Scope string from the last login for this account, if the auth response included one. */
+export function esnappedTokenScope(accountId: string): string | null {
+	return tokenCache.get(accountId)?.scope ?? null
 }
 
 /** Fresh `POST /api/v1/auth` for these credentials (checks username + password only). */
@@ -90,12 +96,18 @@ async function getAccessToken(creds: EsnappedCredentials, forceRefresh = false):
 	return pending
 }
 
+export type EsnappedHttpResult<T> = {
+	status: number
+	body: T
+	contentType: string | null
+}
+
 async function rawRequest<T>(
 	method: string,
 	path: string,
 	body: string,
 	headers: Record<string, string>
-): Promise<T> {
+): Promise<EsnappedHttpResult<T>> {
 	return withProviderMetrics("esnapped", `${method} ${path.split("?")[0]}`, async () => {
 		let response: Response
 		try {
@@ -122,17 +134,20 @@ async function rawRequest<T>(
 		}
 
 		const text = await response.text()
+		const contentType = response.headers.get("content-type")
 		if (!response.ok) {
 			const problem = parseEsnappedProblem(text)
 			throw new EsnappedApiError(
 				`e-Snapped ${method} ${path} failed (${response.status}): ${summarizeEsnappedProblem(text)}`,
 				response.status,
 				problem?.code ?? null,
-				problem?.traceId ?? null
+				problem?.traceId ?? null,
+				contentType,
+				problem
 			)
 		}
-		if (!text.trim()) return {} as T
-		return JSON.parse(text) as T
+		const parsed = text.trim() ? (JSON.parse(text) as T) : ({} as T)
+		return { status: response.status, body: parsed, contentType }
 	})
 }
 
@@ -140,30 +155,41 @@ async function rawRequest<T>(
  * Signed, authenticated request. JSON bodies are sent in canonical form so the bytes
  * signed are exactly the bytes sent. Retries once with a fresh token on 401 token errors.
  */
-export async function esnappedRequest<T>(
+export type EsnappedRequestOptions = {
+	body?: unknown
+	idempotencyKey?: string
+	/** Drop security headers. Used by the UAT script to confirm the API rejects them. */
+	omit?: Array<"authorization" | "timestamp" | "signature">
+}
+
+export async function esnappedRequestDetailed<T>(
 	creds: EsnappedCredentials,
 	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
 	path: string,
-	options: { body?: unknown; idempotencyKey?: string } = {}
-): Promise<T> {
+	options: EsnappedRequestOptions = {}
+): Promise<EsnappedHttpResult<T>> {
 	const body = options.body === undefined ? "" : canonicalizeJson(options.body)
 	const secret = creds.hmacSecret
+	const omit = new Set(options.omit ?? [])
 
-	const send = async (token: string) => {
+	const send = async (token: string | null) => {
 		const timestamp = esnappedTimestamp()
-		return rawRequest<T>(method, path, body, {
-			"Authorization": `Bearer ${token}`,
-			"X-Timestamp": timestamp,
-			"X-Signature": signEsnappedRequest({ method, path, body, timestamp, secret }),
-			"X-Correlation-ID": randomUUID(),
-			...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
-		})
+		const headers: Record<string, string> = { "X-Correlation-ID": randomUUID() }
+		if (!omit.has("authorization") && token) headers.Authorization = `Bearer ${token}`
+		if (!omit.has("timestamp")) headers["X-Timestamp"] = timestamp
+		if (!omit.has("signature")) {
+			headers["X-Signature"] = signEsnappedRequest({ method, path, body, timestamp, secret })
+		}
+		if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey
+		return rawRequest<T>(method, path, body, headers)
 	}
 
+	const token = omit.has("authorization") ? null : await getAccessToken(creds)
 	try {
-		return await send(await getAccessToken(creds))
+		return await send(token)
 	} catch (e) {
 		if (
+			token &&
 			e instanceof EsnappedApiError &&
 			e.status === 401 &&
 			(e.code === "EXPIRED_TOKEN" || e.code === "INVALID_TOKEN")
@@ -172,4 +198,14 @@ export async function esnappedRequest<T>(
 		}
 		throw e
 	}
+}
+
+export async function esnappedRequest<T>(
+	creds: EsnappedCredentials,
+	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+	path: string,
+	options: EsnappedRequestOptions = {}
+): Promise<T> {
+	const result = await esnappedRequestDetailed<T>(creds, method, path, options)
+	return result.body
 }

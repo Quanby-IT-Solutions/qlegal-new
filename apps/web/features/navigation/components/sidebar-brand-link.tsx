@@ -4,12 +4,12 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brandAssets } from "@/core/brand/brand-assets"
 import { LogoIcon } from "@/core/components/logo"
 import { useSidebar } from "@/core/components/ui/sidebar"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 const SIDEBAR_LOGO = brandAssets.sidebar
 const SIDEBAR_LOGO_DARK = brandAssets.sidebarOnDark

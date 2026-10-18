@@ -489,9 +489,10 @@ export function useListMeetingDocumentSignersQuery(
 ) {
 	const socketConnected = useQlegalSocketConnected()
 	const pollWhileSigning = Boolean(options?.pollWhileSigning)
-	// While parties are signing, sync DocOnChain on each fetch — WS alone does not observe
-	// external DocOnChain completions until something polls with awaitDoconchainSync.
-	const awaitDoconchainSync = pollWhileSigning
+	// Refresh our own signer rows while the screen is open. DocOnChain status arrives on the
+	// Start/Finish webhook, which updates these rows and pushes session:meeting-signing-updated.
+	// Do not send awaitDoconchainSync — that was a GET /my/projects every 15 seconds.
+	const awaitDoconchainSync = false
 
 	const syncedQ = useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
@@ -605,11 +606,6 @@ export function useMeetingSigningUpdatedSync(
 				})
 				// Also refetch the syncing variant used while parties are still signing.
 				void queryClient.invalidateQueries({
-					queryKey: api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId, awaitDoconchainSync: true },
-					}),
-				})
-				void queryClient.refetchQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
 						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),

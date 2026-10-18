@@ -32,7 +32,7 @@ export class DoconchainWebhookController {
 	constructor(private readonly webhook: DoconchainWebhookService) {}
 
 	/**
-	 * DocOnChain outbound webhooks (`project.completed` / `signed` / `validated`).
+	 * DocOnChain outbound webhooks (`project.completed` / `signed` / `validated`, plus Start and Finish).
 	 * Register via `POST {{host}}/api/v2/webhooks` with this public URL.
 	 */
 	@Post("webhook")

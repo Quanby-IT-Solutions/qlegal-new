@@ -124,7 +124,7 @@ export function QuotePaymentChannelFields({
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
-			<legend className="px-1 text-sm font-medium">How will the client pay?</legend>
+			<legend className="px-1 text-sm font-medium">Outright</legend>
 			<RadioGroup
 				value={channel}
 				onValueChange={value => setChannel(value as QuotePaymentChannel)}

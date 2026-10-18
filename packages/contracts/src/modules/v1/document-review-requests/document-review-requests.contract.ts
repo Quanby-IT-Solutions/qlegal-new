@@ -27,6 +27,8 @@ import {
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
+	UploadDocumentReviewFileVersionSchema,
+	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
@@ -142,6 +144,16 @@ export const documentReviewRequestsContract = {
 		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
 
+	saveHybridParticipants: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/hybrid-participants",
+			summary: "Save hybrid additional principals/witnesses and their IEN/REN setup",
+			tags: ["Document Review Requests"],
+		})
+		.input(SaveHybridParticipantsSchema)
+		.output(DocumentReviewRequestSchema),
+
 	selectOffer: oc
 		.route({
 			method: "POST",
@@ -227,6 +239,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(ReplaceDocumentReviewFileSchema)
+		.output(DocumentReviewRequestSchema),
+
+	uploadFileVersion: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/upload-file-version",
+			summary:
+				"Client or assigned ENP uploads a new version of one document; only the newest version is signed",
+			tags: ["Document Review Requests"],
+		})
+		.input(UploadDocumentReviewFileVersionSchema)
 		.output(DocumentReviewRequestSchema),
 
 	claim: oc

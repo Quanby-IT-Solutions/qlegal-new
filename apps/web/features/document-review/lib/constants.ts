@@ -1,3 +1,5 @@
+import { HYBRID_MODE_LABEL } from "@repo/contracts"
+
 export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
@@ -99,7 +101,7 @@ export function sessionModeLabel(
 ): string {
 	const base = SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
 	if (value !== "hybrid" || !clientAppearanceMode) return base
-	return `${base} - ${clientAppearanceMode === "in_person" ? "IEN" : "REN"}`
+	return HYBRID_MODE_LABEL[clientAppearanceMode]
 }
 
 export function appointmentPurposeLabel(value: string | null | undefined): string {
@@ -157,12 +159,18 @@ export function reviewStatusLabel(
 	}
 }
 
-/** Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting review" orange, "Approved" green. */
+/**
+ * Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting notary" soft blue,
+ * "Awaiting review" orange, "Approved" green.
+ */
 export function reviewStatusBadgeClass(
 	status: ReviewRequestStatus,
 	approvedPath?: ReviewApprovedPath,
 	notarizationComplete?: boolean
 ): string | undefined {
+	if (status === "open") {
+		return "border-transparent bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300"
+	}
 	if (status === "pending") return "border-transparent bg-orange-500 text-white"
 	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
 		return "border-transparent bg-green-600 text-white"

@@ -23,7 +23,7 @@ const ENABLED_DESCRIPTION =
 	"View and download your notarized documents, request copies directly from your Electronic Notaries Public (ENP), and access your consultation notes — all in one place."
 
 const ENP_ENABLED_DESCRIPTION =
-	"Upload your own documents to be notarized by another notary or reviewed by a lawyer. Track your uploads, sessions, and appointments as a principal here — your notary work stays under Appointments."
+	"View and manage your notarization and consultation transactions — the ones you notarize and the ones you booked with another notary. Filter by date, search by client or document, and see the status of each."
 
 /**
  * The server bootstrap read is time-boxed and returns `null` when Nest is slow;

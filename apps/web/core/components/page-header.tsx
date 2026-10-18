@@ -2,11 +2,20 @@ import { cn } from "@/core/lib/utils"
 
 interface PageHeaderProps extends React.ComponentProps<"div"> {
 	title: string
+	/** Overrides the heading size, for pages that lead with a larger title. */
+	titleClassName?: string
 	description?: React.ReactNode
 	actions?: React.ReactNode
 }
 
-export function PageHeader({ title, description, actions, className, ...props }: PageHeaderProps) {
+export function PageHeader({
+	title,
+	titleClassName,
+	description,
+	actions,
+	className,
+	...props
+}: PageHeaderProps) {
 	return (
 		<div
 			className={cn(
@@ -16,7 +25,7 @@ export function PageHeader({ title, description, actions, className, ...props }:
 			{...props}
 		>
 			<div className="space-y-1">
-				<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+				<h1 className={cn("text-2xl font-semibold tracking-tight", titleClassName)}>{title}</h1>
 				{description && (
 					<div className="text-muted-foreground text-sm">
 						{typeof description === "string" ? <p>{description}</p> : description}

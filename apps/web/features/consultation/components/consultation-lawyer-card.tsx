@@ -3,13 +3,12 @@
 import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
+import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
-import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
 import {
 	ConsultationScheduleGrid,
@@ -125,22 +124,6 @@ export function ConsultationLawyerCard({
 										{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
 									</p>
 								</div>
-								{purpose === "consultation" ? (
-									<>
-										<div>
-											<p className="text-foreground text-base font-semibold tabular-nums">
-												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
-											</p>
-											<p className="text-muted-foreground text-xs">30 min</p>
-										</div>
-										<div>
-											<p className="text-foreground text-base font-semibold tabular-nums">
-												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
-											</p>
-											<p className="text-muted-foreground text-xs">60 min</p>
-										</div>
-									</>
-								) : null}
 							</div>
 						</div>
 					</div>
@@ -149,10 +132,11 @@ export function ConsultationLawyerCard({
 					<h3 className="text-foreground text-sm font-semibold">
 						About the {kind === "enp" ? "ENP" : "lawyer"}
 					</h3>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						{kind === "enp"
-							? "This electronic notary’s bionote will appear here, including credentials and practice areas."
-							: "This lawyer’s bionote will appear here, including education, Bar admission, and practice areas."}
+					<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+						{lawyer.bionote?.trim() ||
+							(kind === "enp"
+								? "This electronic notary has not added a bionote yet."
+								: "This lawyer has not added a bionote yet.")}
 					</p>
 				</div>
 			</div>

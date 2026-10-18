@@ -26,6 +26,47 @@ describe("deferredCancellationFeePhp", () => {
 			50
 		)
 	})
+
+	it("client no-show on a remote or in-person session still creates ₱50 debt", () => {
+		expect(deferredCancellationFeePhp({ event: "client_no_show", sessionMode: "remote" })).toBe(50)
+		expect(deferredCancellationFeePhp({ event: "client_no_show", sessionMode: "in_person" })).toBe(
+			50
+		)
+	})
+
+	it("client no-show on a hybrid session creates no debt (nothing on the next quote)", () => {
+		expect(deferredCancellationFeePhp({ event: "client_no_show", sessionMode: "hybrid" })).toBe(0)
+		expect(
+			quoteChargeWithDeferredFeesPhp({
+				breakdownTotalPhp: 500,
+				pendingDebtsPhp: deferredCancellationFeePhp({
+					event: "client_no_show",
+					sessionMode: "hybrid",
+				}),
+			})
+		).toBe(500)
+	})
+
+	it("REN and IEN no-show debt still lands on the next quote", () => {
+		for (const sessionMode of ["remote", "in_person"] as const) {
+			expect(
+				quoteChargeWithDeferredFeesPhp({
+					breakdownTotalPhp: 500,
+					pendingDebtsPhp: deferredCancellationFeePhp({ event: "client_no_show", sessionMode }),
+				})
+			).toBe(550)
+		}
+	})
+
+	it("hybrid does not change the 2nd+ client cancel fee", () => {
+		expect(
+			deferredCancellationFeePhp({
+				event: "client_cancel",
+				priorClientCancelCount: 1,
+				sessionMode: "hybrid",
+			})
+		).toBe(50)
+	})
 })
 
 describe("quoteChargeWithDeferredFeesPhp", () => {

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto"
-import { Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+  alignSlotsWithParticipants,
   clampPreSignedSessionSignerCount,
   CONSULTATION_DEFAULT_DURATION_MINUTES,
   consultationFeePhpForDuration,
@@ -14,12 +15,18 @@ import {
   expectedSessionSignerCountForDocumentSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
+  FEE_REMARKS_REQUIRED_MESSAGE,
   normalizeEdstCount,
+  normalizeFeeRemarks,
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
   resolveClientAppearanceModeForSession,
+  resolveConsultationPlatformFeePhp,
   resolveQuotedFeeAndEdst,
+  resolveQuoteExternalPaidFeePhp,
   sessionUsesVideoMeeting,
+  syncParticipantsToClientMode,
+  validateHybridParticipants,
   validateSessionSignerRolesForSigningMode,
   validateSignerAdmissionMode,
   type AcceptDocumentReviewQuote,
@@ -39,12 +46,15 @@ import {
   type DocumentReviewQuicksignQueue,
   type DocumentReviewRequest,
   type EnpClient,
+  type HybridParticipant,
   type ListEnpClientsInput,
   type ReplaceDocumentReviewFile,
+  type SaveHybridParticipants,
   type SelectDocumentReviewOffer,
   type SendDocumentReviewQuote,
   type SessionSignerSlot,
   type UpdateAppointmentDocumentEdst,
+  type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
 import {
   appointmentDocuments,
@@ -53,6 +63,7 @@ import {
   appointments,
   clientProfiles,
   documentReviewEnpApprovals,
+  documentReviewFileVersions,
   documentReviewOffers,
   documentReviewRequestDocumentTypes,
   documentReviewRequestFiles,
@@ -109,6 +120,7 @@ import {
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -120,6 +132,7 @@ import {
   secretaryCanActForEnp,
   secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
+import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
 import { TokensService } from "../tokens/tokens.service"
 import {
   assertEnterpriseConsultationProvider,
@@ -131,7 +144,17 @@ import {
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
+import {
+  assertHybridParticipantsEditable,
+  assertHybridSetupConfirmed,
+  hybridSetupAwaitingConfirmation,
+  normalizeCreateParticipants,
+} from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
+import {
+  assertQuoteAppointmentPaymentNotInFlight,
+  HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
+} from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -168,6 +191,48 @@ function resolveClientConsultationQuote(
     durationMinutes,
     feePhp: consultationFeePhpForDuration(durationMinutes),
   }
+}
+
+function quoteExternalPaidFeeOrThrow(input: {
+  platformTotalPhp: number
+  externalPaidFeePhp?: number | null
+}): number | null {
+  try {
+    return resolveQuoteExternalPaidFeePhp(input)
+  } catch (error) {
+    throw new ORPCError("BAD_REQUEST", {
+      message:
+        error instanceof Error
+          ? error.message
+          : "Enter the fee the client already paid outside QLegal.",
+    })
+  }
+}
+
+function assertQuoteFeeRemarks(input: {
+  lineItems: { feePhp: number; edstCount?: number; feeRemarks?: string | null }[]
+  consultationOnly: boolean
+  consultationFeePhp: number | null
+  quoteFeeRemarks?: string | null
+}) {
+  if (
+    input.consultationOnly &&
+    input.consultationFeePhp === 0 &&
+    !normalizeFeeRemarks(input.quoteFeeRemarks)
+  ) {
+    throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+  }
+  for (const item of input.lineItems) {
+    const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount ?? 0)
+    if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
+      throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+    }
+  }
+}
+
+function externalPaidFeeFromPayload(payload: Record<string, unknown> | null | undefined): number | null {
+  const raw = payload?.externalPaidFeePhp
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null
 }
 
 function normalizeReviewSigningMode(
@@ -269,6 +334,11 @@ function fileNameFromS3Key(key: string): string {
   }
 }
 
+/** Supersede reason when a hybrid quote's payment link waits on the client's setup confirmation. */
+const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
+const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
+  "Your notary sets the signing setup. Review it and confirm to continue."
+
 @Injectable()
 export class DocumentReviewRequestsService {
   private readonly log = new Logger(DocumentReviewRequestsService.name)
@@ -283,7 +353,10 @@ export class DocumentReviewRequestsService {
     private readonly tokens: TokensService,
     private readonly googleCalendar: GoogleCalendarService,
     private readonly quoteEinvoice: QuoteEinvoiceService,
-    private readonly quoteExternalPayment: QuoteExternalPaymentService
+    private readonly quoteExternalPayment: QuoteExternalPaymentService,
+    @Inject(forwardRef(() => HybridSignerSetupService))
+    private readonly hybridSignerSetup: HybridSignerSetupService,
+    private readonly messages: MessagesService
   ) { }
 
   private enqueueCalendarSync(
@@ -314,42 +387,79 @@ export class DocumentReviewRequestsService {
     if (!row) return
     if ((row.appointmentPurpose ?? "notarization") === "consultation") return
     if (!row.enpUserId) return
+    const enpUserId = row.enpUserId
 
-    const fileLinks = await this.loadOrderedReviewFiles(row.id)
-    const primaryNotarizationType =
-      row.notarizationType ??
-      fileLinks.find(f => f.notarizationType)?.notarizationType ??
-      "acknowledgment"
-    const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
-    const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
-    for (const targetId of targets) {
-      this.enqueueCalendarSync(targetId)
-    }
-    let activeQuicksignProjectId = row.activeQuicksignProjectId
-    for (const targetId of targets) {
-      const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-        enpCtx,
-        row,
-        targetId,
-        primaryNotarizationType
-      )
-      if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
-      if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
-    }
-    if (activeQuicksignProjectId && activeQuicksignProjectId !== row.activeQuicksignProjectId) {
-      await db
-        .update(documentReviewRequests)
-        .set({ activeQuicksignProjectId, updatedAt: new Date() })
-        .where(eq(documentReviewRequests.id, row.id))
-    }
-    await this.quicksign
-      .sendHybridClientIenSigningLink(args.parentAppointmentId)
-      .catch(error =>
-        this.log.warn(
-          `Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
-          }`
+    try {
+      const fileLinks = await this.loadOrderedReviewFiles(row.id)
+      const primaryNotarizationType =
+        row.notarizationType ??
+        fileLinks.find(f => f.notarizationType)?.notarizationType ??
+        "acknowledgment"
+      const enpCtx = await this.buildEnpSessionContext(enpUserId)
+      const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
+      for (const targetId of targets) {
+        this.enqueueCalendarSync(targetId)
+      }
+      let activeQuicksignProjectId = row.activeQuicksignProjectId
+      for (const targetId of targets) {
+        const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+          enpCtx,
+          row,
+          targetId,
+          primaryNotarizationType
         )
+        if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+        if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
+      }
+      if (activeQuicksignProjectId && activeQuicksignProjectId !== row.activeQuicksignProjectId) {
+        await db
+          .update(documentReviewRequests)
+          .set({ activeQuicksignProjectId, updatedAt: new Date() })
+          .where(eq(documentReviewRequests.id, row.id))
+      }
+      await this.quicksign
+        .sendHybridClientIenSigningLink(args.parentAppointmentId)
+        .catch(error =>
+          this.log.warn(
+            `Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
+            }`
+          )
+        )
+    } finally {
+      // Hybrid: invite the participants chosen at upload (REN by email + Qchat). This runs even
+      // when the QuickSign bootstrap above throws, because finalize does not run again after
+      // payment. It never throws, so the QuickSign error (if any) still propagates unchanged.
+      await this.provisionHybridParticipantsAfterFinalize(args)
+    }
+  }
+
+  /** Approving a hybrid review locks its signing setup (same as the payment finalize). */
+  private hybridSetupLockPatch(
+    row: Pick<typeof documentReviewRequests.$inferSelect, "sessionMode" | "hybridSetupLockedAt">,
+    now: Date
+  ): { hybridSetupLockedAt?: Date } {
+    if (row.sessionMode !== "hybrid") return {}
+    return { hybridSetupLockedAt: row.hybridSetupLockedAt ?? now }
+  }
+
+  private async provisionHybridParticipantsAfterFinalize(args: {
+    reviewId: string
+    parentAppointmentId: string
+  }): Promise<void> {
+    try {
+      await this.hybridSignerSetup.provisionFromReview({
+        reviewId: args.reviewId,
+        appointmentId: args.parentAppointmentId,
+      })
+    } catch (error) {
+      // Payment has already succeeded, so a failure is logged rather than thrown. Participants
+      // that were not invited can be sent their link by the ENP through inviteSessionGuest,
+      // which accepts quote participants with the role and mode set on the review.
+      this.log.error(
+        `Hybrid participant invites failed appointment=${args.parentAppointmentId}: ${error instanceof Error ? error.message : String(error)
+        }`
       )
+    }
   }
 
   async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -752,6 +862,32 @@ export class DocumentReviewRequestsService {
       })
     }
 
+    let participantsForInsert: HybridParticipant[] = []
+    if (input.sessionMode === "hybrid") {
+      // Participants may not reuse the client's or the assigned ENP's email.
+      const partyRows = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(inArray(users.id, [ctx.userId, ...(targetEnpId ? [targetEnpId] : [])]))
+      const reservedEmails = partyRows.map(r => r.email).filter((e): e is string => Boolean(e))
+      // Only validation errors map to BAD_REQUEST; lookup failures above surface as-is.
+      try {
+        participantsForInsert = normalizeCreateParticipants({
+          sessionMode: input.sessionMode,
+          clientAppearanceMode: resolveClientAppearanceModeForSession({
+            sessionMode: input.sessionMode,
+            preferred: input.clientAppearanceMode,
+          }),
+          participants: input.hybridParticipants ?? [],
+          reservedEmails,
+        })
+      } catch (error) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: error instanceof Error ? error.message : "Invalid participants",
+        })
+      }
+    }
+
     const now = new Date()
     const creation = await db.transaction(async tx => {
     const [inserted] = await tx
@@ -770,6 +906,7 @@ export class DocumentReviewRequestsService {
           sessionMode: input.sessionMode,
           preferred: input.clientAppearanceMode,
         }),
+        hybridParticipants: participantsForInsert,
         signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
         appointmentPurpose,
         clientRecordingRequested:
@@ -1475,21 +1612,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
     } else {
@@ -1511,7 +1644,17 @@ export class DocumentReviewRequestsService {
       const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
       return sum + feePhp
     }, 0)
-    const totalPhp = totalFromLines > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    const totalPhp = fileLinks.length > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: totalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
+    })
 
     const quoteSignerCount = isConsultation
       ? 2
@@ -1760,6 +1903,29 @@ export class DocumentReviewRequestsService {
     })
   }
 
+  /**
+   * Open-pool reviews reserve only the client's email at upload, so a participant may share the
+   * email of the ENP who later claimed the review. That person cannot be both notary and signer.
+   */
+  private async assertEnpIsNotHybridParticipant(
+    row: typeof documentReviewRequests.$inferSelect
+  ): Promise<void> {
+    const participants = row.hybridParticipants ?? []
+    if (!row.enpUserId || participants.length === 0) return
+    const [enp] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, row.enpUserId))
+      .limit(1)
+    const enpEmail = enp?.email?.trim().toLowerCase()
+    if (!enpEmail) return
+    if (participants.some(p => p.email.trim().toLowerCase() === enpEmail)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `${enpEmail} is listed as a participant on this request. The notary cannot also be a signer; remove that participant before sending the quote.`,
+      })
+    }
+  }
+
   async sendQuote(
     ctx: QlegalSessionContext | null,
     input: SendDocumentReviewQuote
@@ -1788,6 +1954,20 @@ export class DocumentReviewRequestsService {
 			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
+    if (row.hybridSetupLockedAt) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Signing setup is locked because the quote has been paid.",
+      })
+    }
+    // Re-sending a hybrid quote clears the setup confirmation and withdraws the payment link,
+    // which cannot stop a card / TLPE checkout or a submitted direct-payment proof.
+    if (row.sessionMode === "hybrid") {
+      await assertQuoteAppointmentPaymentNotInFlight(
+        row.quoteAppointmentId,
+        HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE
+      )
+      await this.assertEnpIsNotHybridParticipant(row)
+    }
 
 		const parsedQuoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 		const quoteProposedSlots =
@@ -1825,21 +2005,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
       if (input.lineItems.length > 0) {
@@ -1857,20 +2033,12 @@ export class DocumentReviewRequestsService {
       }
     }
 
-    const quoteSignerCount = isConsultation
+    const derivedQuoteSignerCount = isConsultation
       ? 2
       : deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-    const quoteSignerRoles = isConsultation
+    const derivedQuoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
-    const hybridSignerError = hybridQuoteSignerError({
-      sessionMode: row.sessionMode,
-      isConsultation,
-      signerCount: quoteSignerCount,
-    })
-    if (hybridSignerError) {
-      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
-    }
     const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
       consultationScheduledAt: isConsultation
         ? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -1878,9 +2046,23 @@ export class DocumentReviewRequestsService {
       quoteProposedSlots,
       clientProposedSlots: row.proposedSlots,
     })
-    const quoteSignerSlots: SessionSignerSlot[] = isConsultation
+    // Hybrid participants chosen at upload decide the seats: ENP + client + one per participant.
+    // Pre-signed lines never seat the client, so they keep the ENP's own slots.
+    const alignToHybridParticipants =
+      !isConsultation &&
+      row.sessionMode === "hybrid" &&
+      (row.hybridParticipants?.length ?? 0) > 0 &&
+      input.lineItems.some(li => li.signingMode !== "pre_signed")
+    const alignedSlots = (
+      slots: SessionSignerSlot[],
+      signingMode: "live" | "pre_signed" = "live"
+    ): SessionSignerSlot[] =>
+      alignToHybridParticipants && signingMode === "live"
+        ? alignSlotsWithParticipants(slots, row.hybridParticipants, quoteFallbackSchedule)
+        : slots
+    const quoteSignerSlots: SessionSignerSlot[] = alignedSlots(isConsultation
       ? resolveLineSessionSignerSlots({
-        sessionSignerRoles: quoteSignerRoles,
+        sessionSignerRoles: derivedQuoteSignerRoles,
         fallbackScheduledAt: quoteFallbackSchedule,
       })
       : (() => {
@@ -1897,11 +2079,25 @@ export class DocumentReviewRequestsService {
         return (
           fromLines ??
           resolveLineSessionSignerSlots({
-            sessionSignerRoles: quoteSignerRoles,
+            sessionSignerRoles: derivedQuoteSignerRoles,
             fallbackScheduledAt: quoteFallbackSchedule,
           })
         )
-      })()
+      })())
+    const quoteSignerCount = alignToHybridParticipants
+      ? quoteSignerSlots.length
+      : derivedQuoteSignerCount
+    const quoteSignerRoles = alignToHybridParticipants
+      ? rolesFromSessionSignerSlots(quoteSignerSlots)
+      : derivedQuoteSignerRoles
+    const hybridSignerError = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerError) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
+    }
     if (isConsultation) {
       await assertConsultationSlotsOpen({
         enpId: requireAssignedEnpUserId(row),
@@ -1944,6 +2140,16 @@ export class DocumentReviewRequestsService {
         (sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
         0
       )
+    const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: inputQuoteTotalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
+    })
     const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
@@ -2002,7 +2208,7 @@ export class DocumentReviewRequestsService {
       const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
       const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
       const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
-      const lineSignerSlots = (() => {
+      const lineSignerSlots = alignedSlots((() => {
         try {
           return resolveLineSessionSignerSlots({
             sessionSignerSlots: item.sessionSignerSlots,
@@ -2015,7 +2221,7 @@ export class DocumentReviewRequestsService {
             message: error instanceof Error ? error.message : "Invalid signer schedules",
           })
         }
-      })()
+      })(), lineSigningMode)
       const lineSignerCount = lineSignerSlots.length
       const lineSignerRoles = rolesFromSessionSignerSlots(lineSignerSlots)
       const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
@@ -2023,11 +2229,13 @@ export class DocumentReviewRequestsService {
         throw new ORPCError("BAD_REQUEST", { message: roleError })
       }
       const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+      const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
       await db
         .update(documentReviewRequestFiles)
         .set({
           notarizationType: item.notarizationType,
           feePhp,
+          feeRemarks,
           enpDocumentTypeId: enpDocTypeId ?? null,
           signingMode: lineSigningMode,
           expectedSessionSignerCount: lineSignerCount,
@@ -2087,6 +2295,8 @@ export class DocumentReviewRequestsService {
       .update(documentReviewRequests)
       .set({
         status: "quote_sent",
+        // The client must re-confirm the signing setup the ENP just quoted.
+        hybridSetupConfirmedAt: null,
         ...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
         signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
         expectedSessionSignerCount: quoteSignerCount,
@@ -2109,6 +2319,9 @@ export class DocumentReviewRequestsService {
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
+        quoteFeeRemarks:
+          fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
+        quoteExternalPaidFeePhp,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
           : false,
@@ -2135,9 +2348,29 @@ export class DocumentReviewRequestsService {
       })
     }
 
-    // Payment appointment shells are only needed when the client owes a fee.
-    // ₱0 quotes (including eDST attached but not charged) skip this — acceptQuote
-    // creates the meeting/QuickSign path without checkout.
+    await this.prepareQuotePaymentAfterSend(updated, useExternalPayment)
+
+    const [refreshed] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, row.id))
+      .limit(1)
+    if (!refreshed) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+    }
+    return (await this.shapeMany([refreshed]))[0]!
+  }
+
+  /**
+   * sendQuote's payment step. Payment appointment shells are only needed when the client owes
+   * a fee; ₱0 quotes (including eDST attached but not charged) skip this, and acceptQuote
+   * creates the meeting/QuickSign path without checkout. A hybrid quote whose setup awaits the
+   * client's confirmation gets its shell but no payment link (issued on confirm).
+   */
+  private async prepareQuotePaymentAfterSend(
+    updated: DocumentReviewRequestRow,
+    useExternalPayment: boolean
+  ): Promise<void> {
     const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
     const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
     if (quoteFeeTotal > 0) {
@@ -2151,14 +2384,10 @@ export class DocumentReviewRequestsService {
           updatedAt: new Date(),
         })
         .where(eq(appointments.id, quoteAppointmentId))
-      if (useExternalPayment) {
-        await this.quoteExternalPayment.issueForAppointment(quoteAppointmentId)
+      if (hybridSetupAwaitingConfirmation(updated)) {
+        await this.withdrawQuotePayment(quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
       } else {
-        await this.quoteExternalPayment.supersedeOpen(
-          quoteAppointmentId,
-          "Switched to AltPayNet e-invoice"
-        )
-        await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+        await this.issueQuotePayment(quoteAppointmentId, useExternalPayment ? "external" : "altpaynet")
       }
     } else if (updated.quoteAppointmentId) {
       await this.quoteEinvoice.supersedeOpen(
@@ -2170,21 +2399,11 @@ export class DocumentReviewRequestsService {
         "Quote revised to ₱0"
       )
     }
-
-    const [refreshed] = await db
-      .select()
-      .from(documentReviewRequests)
-      .where(eq(documentReviewRequests.id, row.id))
-      .limit(1)
-    if (!refreshed) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
-    }
-    return (await this.shapeMany([refreshed]))[0]!
   }
 
   async ensureQuoteAppointment(
     ctx: QlegalSessionContext | null,
-    input: { id: string; selectedSlot?: string }
+    input: { id: string; selectedSlot?: string; confirmHybridSetup?: boolean }
   ): Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }> {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2203,8 +2422,14 @@ export class DocumentReviewRequestsService {
         message: "Quote payment is only available while a quote is open",
       })
     }
+    const stampHybridConfirmed = this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)
 
     const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
+    // Stamp only once the shell exists, so a failed prepare leaves no stray confirmation.
+    if (stampHybridConfirmed) {
+      await this.stampHybridSetupConfirmed(row.id)
+    }
+    await this.syncHybridQuotePayment(row.id)
     const [refreshed] = await db
       .select()
       .from(documentReviewRequests)
@@ -2214,6 +2439,289 @@ export class DocumentReviewRequestsService {
       ? (await this.shapeMany([refreshed]))[0]!
       : (await this.shapeMany([row]))[0]!
     return { appointmentId, reviewRequest: shaped }
+  }
+
+  /**
+   * Hybrid gate for accept / pay: true when this call confirms the setup and the row
+   * should be stamped. Rows whose setup is already locked (paid) are never blocked.
+   */
+  private checkHybridSetupConfirmed(
+    row: typeof documentReviewRequests.$inferSelect,
+    confirmFlag: boolean | undefined
+  ): boolean {
+    if (row.hybridSetupLockedAt) return false
+    try {
+      return assertHybridSetupConfirmed(
+        { ...row, hybridParticipants: row.hybridParticipants ?? [] },
+        confirmFlag
+      )
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
+    }
+  }
+
+  private async stampHybridSetupConfirmed(reviewId: string): Promise<void> {
+    await db
+      .update(documentReviewRequests)
+      .set({ hybridSetupConfirmedAt: new Date() })
+      .where(eq(documentReviewRequests.id, reviewId))
+  }
+
+  /** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
+  private async issueQuotePayment(
+    appointmentId: string,
+    channel?: "altpaynet" | "external"
+  ): Promise<void> {
+    let resolvedChannel = channel
+    if (!resolvedChannel) {
+      const [apt] = await db
+        .select({ quotePaymentChannel: appointments.quotePaymentChannel })
+        .from(appointments)
+        .where(eq(appointments.id, appointmentId))
+        .limit(1)
+      resolvedChannel = apt?.quotePaymentChannel === "external" ? "external" : "altpaynet"
+    }
+    if (resolvedChannel === "external") {
+      await this.quoteExternalPayment.issueForAppointment(appointmentId)
+    } else {
+      await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+      await this.issueQuoteEinvoiceSafe(appointmentId)
+    }
+  }
+
+  /** Void every open payment link (e-invoice and external) for a quote shell. */
+  private async withdrawQuotePayment(appointmentId: string, reason: string): Promise<void> {
+    await this.quoteEinvoice.supersedeOpen({ appointmentId }, reason)
+    await this.quoteExternalPayment.supersedeOpen(appointmentId, reason)
+  }
+
+  /**
+   * Hybrid quotes with participants: a payment link exists only while the client has
+   * confirmed the signing setup. Issues it once confirmed; voids it while unconfirmed.
+   */
+  private async syncHybridQuotePayment(reviewId: string): Promise<void> {
+    const [review] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, reviewId))
+      .limit(1)
+    if (!review || review.status !== "quote_sent" || !review.quoteAppointmentId) return
+    if (review.hybridSetupLockedAt) return
+    // Hybrid quotes without participants still need their link: a save that withdrew it while
+    // participants were listed must issue it again.
+    if (review.sessionMode !== "hybrid") return
+    if (hybridSetupAwaitingConfirmation(review)) {
+      await this.withdrawQuotePayment(review.quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
+      return
+    }
+    const fileLinks = await this.loadOrderedReviewFiles(review.id)
+    if (this.resolveReviewQuoteFeeTotalPhp(review, fileLinks) <= 0) return
+    await this.issueQuotePayment(review.quoteAppointmentId)
+  }
+
+  async saveHybridParticipants(
+    ctx: QlegalSessionContext | null,
+    input: SaveHybridParticipants
+  ): Promise<DocumentReviewRequest> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    const [row] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, input.id))
+      .limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+
+    // Only the assigned ENP (or a secretary acting for them) sets up the signing; the client
+    // reviews it and confirms through acceptQuote / ensureQuoteAppointment (confirmHybridSetup).
+    if (row.clientUserId === ctx.userId) {
+      throw new ORPCError("FORBIDDEN", { message: HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE })
+    }
+    const isEnp =
+      !!row.enpUserId &&
+      (row.enpUserId === ctx.userId || (await secretaryCanActForEnp(ctx.userId, row.enpUserId)))
+    if (!isEnp) {
+      throw new ORPCError("FORBIDDEN", { message: "You are not a party to this request" })
+    }
+
+    try {
+      assertHybridParticipantsEditable(row)
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
+    }
+    // A checkout already under way would be paid for a setup the client never confirmed.
+    if (row.status === "quote_sent") {
+      await assertQuoteAppointmentPaymentNotInFlight(row.quoteAppointmentId)
+    }
+
+    const partyRows = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(inArray(users.id, [row.clientUserId, ...(row.enpUserId ? [row.enpUserId] : [])]))
+    const nextClientMode =
+      resolveClientAppearanceModeForSession({
+        sessionMode: "hybrid",
+        preferred: input.clientAppearanceMode ?? row.clientAppearanceMode,
+      }) ?? "in_person"
+    const participants = input.participants.map(p => ({
+      ...p,
+      email: p.email.trim().toLowerCase(),
+    }))
+    const validationError = validateHybridParticipants(
+      participants,
+      partyRows.map(r => r.email)
+    )
+    if (validationError) throw new ORPCError("BAD_REQUEST", { message: validationError })
+
+    // Changing the client's own mode flips participants that nobody edited by hand.
+    const modeChanged = nextClientMode !== row.clientAppearanceMode
+    const finalParticipants = modeChanged
+      ? syncParticipantsToClientMode(participants, nextClientMode)
+      : participants
+
+    // A sent quote's seats follow its participants (as in sendQuote). A quote sent without any
+    // keeps the seats the ENP quoted while it still has none.
+    const reseatSentQuote =
+      row.status === "quote_sent" &&
+      ((row.hybridParticipants?.length ?? 0) > 0 || finalParticipants.length > 0)
+    if (reseatSentQuote) {
+      await this.assertRealignedQuoteKeepsHybridMinimum(row, finalParticipants)
+    }
+
+    const now = new Date()
+    const changed =
+      JSON.stringify(finalParticipants) !== JSON.stringify(row.hybridParticipants ?? [])
+    await db
+      .update(documentReviewRequests)
+      .set({
+        hybridParticipants: finalParticipants,
+        clientAppearanceMode: nextClientMode,
+        // Any change needs a fresh client confirmation.
+        hybridSetupConfirmedAt: changed || modeChanged ? null : row.hybridSetupConfirmedAt,
+        updatedAt: now,
+      })
+      .where(eq(documentReviewRequests.id, row.id))
+
+    if (row.status === "quote_sent") {
+      if (reseatSentQuote) {
+        await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
+      }
+      // Unconfirmed setup voids the payment link; an unchanged confirmed setup keeps it.
+      await this.syncHybridQuotePayment(row.id)
+    }
+
+    const payload = { reviewRequestId: row.id, status: row.status }
+    this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+    if (row.enpUserId) {
+      if (row.enpUserId !== row.clientUserId) {
+        this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+      }
+      this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+    }
+    return this.getOne(ctx, row.id)
+  }
+
+  /**
+   * Re-seating a sent quote gives it ENP + client + one seat per participant. Reject a save that
+   * would leave a hybrid notarization below the minimum signer count sendQuote enforces.
+   * Consultations and quotes with only pre-signed lines are not re-seated, so they pass.
+   */
+  private async assertRealignedQuoteKeepsHybridMinimum(
+    row: typeof documentReviewRequests.$inferSelect,
+    participants: HybridParticipant[]
+  ): Promise<void> {
+    const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+    if (isConsultation) return
+    const files = await db
+      .select({ signingMode: documentReviewRequestFiles.signingMode })
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+    if (files.length > 0 && files.every(f => f.signingMode === "pre_signed")) return
+    const seats = alignSlotsWithParticipants([], participants, new Date(0).toISOString()).length
+    const error = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: seats,
+    })
+    if (error) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `${error} This quote has already been sent, so keep at least one participant (you can replace them with someone else).`,
+      })
+    }
+  }
+
+  /** Re-seat a sent quote's signer slots after participants change (live lines only). */
+  private async realignQuoteSlotsToParticipants(
+    reviewId: string,
+    participants: HybridParticipant[]
+  ): Promise<void> {
+    const [review] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, reviewId))
+      .limit(1)
+    if (!review) return
+    // Consultation quotes always use two fixed seats (matches sendQuote).
+    if ((review.appointmentPurpose ?? "notarization") === "consultation") return
+    const fallback = (review.quoteScheduledAt ?? new Date()).toISOString()
+    const files = await db
+      .select({
+        fileObjectId: documentReviewRequestFiles.fileObjectId,
+        signingMode: documentReviewRequestFiles.signingMode,
+        slots: documentReviewRequestFiles.sessionSignerSlots,
+      })
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
+    let anyLive = false
+    for (const file of files) {
+      // Pre-signed lines never seat the client; leave their ENP-only slots alone.
+      if (file.signingMode === "pre_signed") continue
+      anyLive = true
+      const aligned = alignSlotsWithParticipants(file.slots ?? [], participants, fallback)
+      await db
+        .update(documentReviewRequestFiles)
+        .set({
+          sessionSignerSlots: aligned,
+          sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+          expectedSessionSignerCount: aligned.length,
+        })
+        .where(
+          and(
+            eq(documentReviewRequestFiles.reviewRequestId, reviewId),
+            eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
+          )
+        )
+    }
+    if (files.length > 0 && !anyLive) return
+    const aligned = alignSlotsWithParticipants(
+      review.sessionSignerSlots ?? [],
+      participants,
+      fallback
+    )
+    await db
+      .update(documentReviewRequests)
+      .set({
+        sessionSignerSlots: aligned,
+        sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+        expectedSessionSignerCount: aligned.length,
+      })
+      .where(eq(documentReviewRequests.id, reviewId))
+    // Keep the unpaid payment shell's seats in step with the quote.
+    if (review.quoteAppointmentId) {
+      await db
+        .update(appointments)
+        .set({
+          sessionSignerSlots: aligned,
+          sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
+          expectedSessionSignerCount: aligned.length,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(appointments.id, review.quoteAppointmentId),
+            eq(appointments.status, "quote_sent")
+          )
+        )
+    }
   }
 
   async acceptQuote(
@@ -2234,6 +2742,13 @@ export class DocumentReviewRequestsService {
     if (initialRow.clientUserId !== ctx.userId) {
       throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
     }
+
+    // Hybrid: the client must confirm the signing setup before accepting. Check before an
+    // offer is applied so a missing confirmation has no side effects; approved re-entries skip it.
+    const stampHybridConfirmed =
+      initialRow.status === "approved"
+        ? false
+        : this.checkHybridSetupConfirmed(initialRow, input.confirmHybridSetup)
 
     let row = initialRow
     if (input.offerId?.trim()) {
@@ -2302,6 +2817,11 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("BAD_REQUEST", {
         message: "Only review requests with a sent quote can be accepted",
       })
+    }
+    if (stampHybridConfirmed) {
+      await this.stampHybridSetupConfirmed(row.id)
+      // The payment link was held back until now (see sendQuote).
+      await this.syncHybridQuotePayment(row.id)
     }
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
@@ -2459,9 +2979,18 @@ export class DocumentReviewRequestsService {
             approvedAppointmentId: apt.id,
             activeQuicksignProjectId,
             respondedAt: now,
+            ...this.hybridSetupLockPatch(row, now),
             updatedAt: now,
           })
           .where(eq(documentReviewRequests.id, reviewId))
+        // Paid but the finalize hook never moved the review off quote_sent, so it will not run
+        // again: invite the hybrid participants here (idempotent, never throws).
+        if (row.sessionMode === "hybrid") {
+          await this.provisionHybridParticipantsAfterFinalize({
+            reviewId,
+            parentAppointmentId: apt.id,
+          })
+        }
         const [approved] = await db
           .select()
           .from(documentReviewRequests)
@@ -2916,7 +3445,16 @@ export class DocumentReviewRequestsService {
         kind: "standard",
         scheduledAt: input.scheduledAt,
         durationMinutes: input.durationMinutes,
+        quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
+        bookingPaymentMethod:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? "billed"
+            : null,
         notes: input.notes ?? null,
         notarizationType: input.notarizationType,
         sessionMode: row.sessionMode,
@@ -2954,6 +3492,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? input.notarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -3006,6 +3545,7 @@ export class DocumentReviewRequestsService {
         activeQuicksignProjectId,
         quoteScheduledAt: input.scheduledAt,
         respondedAt: now,
+        ...this.hybridSetupLockPatch(row, now),
         updatedAt: now,
       })
       .where(eq(documentReviewRequests.id, row.id))
@@ -3013,6 +3553,14 @@ export class DocumentReviewRequestsService {
 
     if (!updated) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
+    }
+    // A free (or otherwise directly approved) hybrid quote skips the payment finalize, which is
+    // where the setup is locked and the participants are invited; do both here.
+    if (row.sessionMode === "hybrid") {
+      await this.provisionHybridParticipantsAfterFinalize({
+        reviewId: row.id,
+        parentAppointmentId: createdAppt.id,
+      })
     }
 
     const [clientUser] = await db
@@ -3426,6 +3974,390 @@ export class DocumentReviewRequestsService {
     return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
   }
 
+  /**
+   * Client or assigned ENP adds a new version of one document. Both sides see it live;
+   * the review file row (and the meeting/QuickSign links) always point at the newest
+   * version, so the signing provider only ever receives that one.
+   */
+  async uploadFileVersion(
+    ctx: QlegalSessionContext | null,
+    input: UploadDocumentReviewFileVersion
+  ): Promise<DocumentReviewRequest> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const nextFileObjectId = input.fileObjectId.trim()
+    const refreshedCopies = await this.prepareSigningCopiesForNewVersion(input, nextFileObjectId)
+    const result = await db.transaction(async tx => {
+      const [row] = await tx
+        .select()
+        .from(documentReviewRequests)
+        .where(eq(documentReviewRequests.id, input.id))
+        .limit(1)
+        .for("update")
+      if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+
+      const isClient = row.clientUserId === ctx.userId
+      const isAssignedEnp = Boolean(row.enpUserId) && row.enpUserId === ctx.userId
+      if (!isClient && !isAssignedEnp) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only the client or the assigned ENP can upload a new version",
+        })
+      }
+      // Versions open once the client has paid the quote (approved) and stay open through the session.
+      if (row.status !== "approved") {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "New versions can be uploaded after the client has paid the quote",
+        })
+      }
+
+      const fileRows = await tx
+        .select()
+        .from(documentReviewRequestFiles)
+        .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+      const requestedKey = input.documentKey.trim()
+      const target = fileRows.find(
+        f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+      )
+      if (!target) {
+        throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
+      }
+      const documentKey = target.documentKey ?? target.fileObjectId
+      if (fileRows.some(f => f.fileObjectId === nextFileObjectId)) {
+        throw new ORPCError("BAD_REQUEST", { message: "That file is already attached to this upload" })
+      }
+      const [reused] = await tx
+        .select({ fileObjectId: documentReviewFileVersions.fileObjectId })
+        .from(documentReviewFileVersions)
+        .where(
+          and(
+            eq(documentReviewFileVersions.reviewRequestId, row.id),
+            eq(documentReviewFileVersions.fileObjectId, nextFileObjectId)
+          )
+        )
+        .limit(1)
+      if (reused) {
+        throw new ORPCError("BAD_REQUEST", { message: "That file was already uploaded as a version" })
+      }
+
+      const linkedAppointmentIds = await this.listLinkedAppointmentIds(tx, row)
+      // The signing provider already holds this file — the review copy or the notary's copy
+      // of it in the meeting or QuickSign queue: a new version would never reach it.
+      const signingCopies = await this.findSigningCopiesOfReviewFile(tx, {
+        reviewFileObjectId: target.fileObjectId,
+        appointmentIds: linkedAppointmentIds,
+        quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
+      })
+      if (signingCopies.projects.some(project => project.atProvider)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Signing has already started for this document, so it can no longer be changed",
+        })
+      }
+
+      const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
+      await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
+        skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
+        maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
+      })
+
+      const now = new Date()
+      const baseName = (target.displayName?.trim() || "Document")
+        .replace(/\.[A-Za-z0-9]{1,5}$/, "")
+        .replace(/_v\d+$/i, "")
+      const versionedName = (version: number) => `${baseName}_v${version}.pdf`
+      const nextVersion = (target.version ?? 1) + 1
+
+      if (!target.documentKey) {
+        // First re-upload: record the original as v1 so the history is complete.
+        await tx.insert(documentReviewFileVersions).values({
+          reviewRequestId: row.id,
+          documentKey,
+          version: 1,
+          fileObjectId: target.fileObjectId,
+          displayName: target.displayName,
+          uploadedByUserId: row.clientUserId,
+          uploadedByRole: "client",
+          createdAt: target.createdAt,
+        })
+      }
+      await tx.insert(documentReviewFileVersions).values({
+        reviewRequestId: row.id,
+        documentKey,
+        version: nextVersion,
+        fileObjectId: nextFileObjectId,
+        displayName: versionedName(nextVersion),
+        uploadedByUserId: ctx.userId,
+        uploadedByRole: isClient ? "client" : "enp",
+        createdAt: now,
+      })
+
+      await tx
+        .update(documentReviewRequestFiles)
+        .set({
+          fileObjectId: nextFileObjectId,
+          displayName: versionedName(nextVersion),
+          documentKey,
+          version: nextVersion,
+        })
+        .where(
+          and(
+            eq(documentReviewRequestFiles.reviewRequestId, row.id),
+            eq(documentReviewRequestFiles.fileObjectId, target.fileObjectId)
+          )
+        )
+
+      // Everything the signers see and the signing provider reads from must point at the
+      // newest version. Meetings and the QuickSign queue usually hold the notary's own copy of
+      // the review file (copied when the booking was approved), so each copy is swapped for a
+      // fresh copy of the new version; a row that held the review file itself gets it directly.
+      const replacementFor = (fileObjectId: string): string => {
+        if (fileObjectId === target.fileObjectId) return nextFileObjectId
+        const purpose = signingCopies.purposeByFileId.get(fileObjectId)
+        const copy =
+          purpose === "qs_original"
+            ? refreshedCopies?.qsOriginalFileObjectId
+            : refreshedCopies?.meetingFileObjectId
+        return copy ?? nextFileObjectId
+      }
+      for (const doc of signingCopies.appointmentDocuments) {
+        await tx
+          .update(appointmentDocuments)
+          .set({
+            fileObjectId: replacementFor(doc.fileObjectId),
+            displayName: versionedName(nextVersion),
+          })
+          .where(
+            and(
+              eq(appointmentDocuments.appointmentId, doc.appointmentId),
+              eq(appointmentDocuments.fileObjectId, doc.fileObjectId)
+            )
+          )
+      }
+      for (const project of signingCopies.projects) {
+        await tx
+          .update(quicksignProjects)
+          .set({ documentFileObjectId: replacementFor(project.documentFileObjectId), updatedAt: now })
+          .where(eq(quicksignProjects.id, project.id))
+      }
+
+      const [updated] = await tx
+        .update(documentReviewRequests)
+        .set({ updatedAt: now })
+        .where(eq(documentReviewRequests.id, row.id))
+        .returning()
+
+      return {
+        row,
+        updated: updated ?? row,
+        linkedAppointmentIds,
+        uploaderIsClient: isClient,
+        documentName: baseName,
+        version: nextVersion,
+      }
+    })
+
+    const { row, updated, linkedAppointmentIds, uploaderIsClient, documentName, version } = result
+    const payload = { reviewRequestId: row.id, status: row.status }
+    this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+    if (row.enpUserId) {
+      this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+      this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+    }
+    for (const appointmentId of linkedAppointmentIds) {
+      this.events.emitToUser(row.clientUserId, "appointments:updated", { appointmentId })
+      if (row.enpUserId) {
+        this.events.emitToUser(row.enpUserId, "appointments:updated", { appointmentId })
+      }
+    }
+
+    // Tell the other side in QChat, sent by the uploader; the bell derives its notice from this.
+    const peerUserId = uploaderIsClient ? row.enpUserId : row.clientUserId
+    if (peerUserId) {
+      try {
+        const conversation = await this.messages.openConversation(ctx.userId, peerUserId)
+        await this.messages.sendMessage(ctx.userId, {
+          conversationId: conversation.id,
+          content: `${uploaderIsClient ? "Client" : "ENP"} uploaded a new version of ${documentName} - Version ${version}`,
+        })
+      } catch (error) {
+        this.log.warn(
+          `Version upload QChat message failed for review ${row.id}: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+    }
+
+    return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
+  }
+
+  /**
+   * Where a review document is used for signing: meeting documents and QuickSign projects
+   * that hold either the review file itself or the notary's copy of it.
+   *
+   * Copies are made by reusing the stored bytes, so a copy shares the review file's sha256;
+   * that is how they are found, limited to this review's own meetings and projects.
+   */
+  private async findSigningCopiesOfReviewFile(
+    executor: Pick<typeof db, "select">,
+    args: {
+      reviewFileObjectId: string
+      appointmentIds: string[]
+      quicksignProjectIds: (string | null | undefined)[]
+    }
+  ): Promise<{
+    appointmentDocuments: { appointmentId: string; fileObjectId: string }[]
+    projects: { id: string; documentFileObjectId: string; atProvider: boolean }[]
+    purposeByFileId: Map<string, string>
+  }> {
+    const [source] = await executor
+      .select({ sha256: fileObjects.sha256 })
+      .from(fileObjects)
+      .where(eq(fileObjects.id, args.reviewFileObjectId))
+      .limit(1)
+    const sameBytes = source?.sha256
+      ? await executor
+          .select({ id: fileObjects.id, purpose: fileObjects.purpose })
+          .from(fileObjects)
+          .where(and(eq(fileObjects.sha256, source.sha256), isNull(fileObjects.deletedAt)))
+      : []
+    const purposeByFileId = new Map<string, string>(sameBytes.map(f => [f.id, f.purpose]))
+    const fileIds = [...new Set([args.reviewFileObjectId, ...purposeByFileId.keys()])]
+
+    const appointmentDocs = args.appointmentIds.length
+      ? await executor
+          .select({
+            appointmentId: appointmentDocuments.appointmentId,
+            fileObjectId: appointmentDocuments.fileObjectId,
+          })
+          .from(appointmentDocuments)
+          .where(
+            and(
+              inArray(appointmentDocuments.appointmentId, args.appointmentIds),
+              inArray(appointmentDocuments.fileObjectId, fileIds)
+            )
+          )
+      : []
+
+    const projectIds = args.quicksignProjectIds.filter((id): id is string => Boolean(id))
+    const scope = [
+      ...(args.appointmentIds.length
+        ? [inArray(quicksignProjects.appointmentId, args.appointmentIds)]
+        : []),
+      ...(projectIds.length ? [inArray(quicksignProjects.id, projectIds)] : []),
+    ]
+    const projectRows = scope.length
+      ? await executor
+          .select({
+            id: quicksignProjects.id,
+            documentFileObjectId: quicksignProjects.documentFileObjectId,
+            doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+          })
+          .from(quicksignProjects)
+          .where(and(inArray(quicksignProjects.documentFileObjectId, fileIds), or(...scope)))
+      : []
+
+    return {
+      appointmentDocuments: appointmentDocs,
+      projects: projectRows.map(project => ({
+        id: project.id,
+        documentFileObjectId: project.documentFileObjectId,
+        atProvider: Boolean(project.doconchainProjectUuid),
+      })),
+      purposeByFileId,
+    }
+  }
+
+  /**
+   * Copy a new version into the notary's own space before it replaces their copies, the same
+   * way the originals were copied at approval: one meeting copy, one QuickSign-queue copy,
+   * each only when something will use it.
+   *
+   * Runs before the version transaction because it touches storage. A copy that ends up
+   * unused (the transaction refuses the upload) is an orphan file, nothing worse.
+   */
+  private async prepareSigningCopiesForNewVersion(
+    input: UploadDocumentReviewFileVersion,
+    nextFileObjectId: string
+  ): Promise<{ meetingFileObjectId?: string; qsOriginalFileObjectId?: string } | null> {
+    const [row] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, input.id))
+      .limit(1)
+    if (!row?.enpUserId || row.status !== "approved") return null
+
+    const fileRows = await db
+      .select()
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+    const requestedKey = input.documentKey.trim()
+    const target = fileRows.find(
+      f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+    )
+    if (!target) return null
+
+    const copies = await this.findSigningCopiesOfReviewFile(db, {
+      reviewFileObjectId: target.fileObjectId,
+      appointmentIds: await this.listLinkedAppointmentIds(db, row),
+      quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
+    })
+    const usedPurposes = new Set(
+      [
+        ...copies.appointmentDocuments.map(d => d.fileObjectId),
+        ...copies.projects.map(p => p.documentFileObjectId),
+      ]
+        .filter(id => id !== target.fileObjectId)
+        .map(id => copies.purposeByFileId.get(id))
+    )
+    if (usedPurposes.size === 0) return null
+
+    const enpUserId = row.enpUserId
+    const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+    const baseName = (target.displayName?.trim() || "Document")
+      .replace(/\.[A-Za-z0-9]{1,5}$/, "")
+      .replace(/_v\d+$/i, "")
+    const displayName = `${baseName}_v${(target.version ?? 1) + 1}.pdf`
+
+    const result: { meetingFileObjectId?: string; qsOriginalFileObjectId?: string } = {}
+    if ([...usedPurposes].some(purpose => purpose !== "qs_original")) {
+      result.meetingFileObjectId = (
+        await this.files.copyReviewAttachmentToMeetingDocument({
+          sourceFileId: nextFileObjectId,
+          enpUserId,
+          subOrgId,
+          displayName,
+        })
+      ).fileObjectId
+    }
+    if (usedPurposes.has("qs_original")) {
+      result.qsOriginalFileObjectId = (
+        await this.files.copyReviewAttachmentToQsOriginal({
+          sourceFileId: nextFileObjectId,
+          enpUserId,
+          subOrgId,
+          displayName,
+        })
+      ).fileObjectId
+    }
+    return result
+  }
+
+  /** The quote shell, the approved meeting, and any split-REN child meetings of this review. */
+  private async listLinkedAppointmentIds(
+    executor: Pick<typeof db, "select">,
+    row: typeof documentReviewRequests.$inferSelect
+  ): Promise<string[]> {
+    const ids = new Set<string>()
+    if (row.quoteAppointmentId) ids.add(row.quoteAppointmentId)
+    if (row.approvedAppointmentId) {
+      ids.add(row.approvedAppointmentId)
+      const children = await executor
+        .select({ id: appointments.id })
+        .from(appointments)
+        .where(eq(appointments.parentAppointmentId, row.approvedAppointmentId))
+      for (const child of children) ids.add(child.id)
+    }
+    return [...ids]
+  }
+
   private async assertEnpCanRespondToReview(
     ctx: QlegalSessionContext,
     reviewId: string,
@@ -3490,6 +4422,7 @@ export class DocumentReviewRequestsService {
         sortOrder: documentReviewRequestFiles.sortOrder,
         notarizationType: documentReviewRequestFiles.notarizationType,
         feePhp: documentReviewRequestFiles.feePhp,
+        feeRemarks: documentReviewRequestFiles.feeRemarks,
         edstCount: documentReviewRequestFiles.edstCount,
         signingMode: documentReviewRequestFiles.signingMode,
         clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -4175,6 +5108,7 @@ export class DocumentReviewRequestsService {
         declineReason: null,
         quoteSentAt: null,
         quoteNotes: null,
+        quoteExternalPaidFeePhp: null,
         quoteProposedSlots: [],
         quoteScheduledAt: null,
         quoteAppointmentId: null,
@@ -4676,6 +5610,10 @@ export class DocumentReviewRequestsService {
         quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
         quoteNotes: row.quoteNotes,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quotePaymentChannel: previousPaymentChannel,
         expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
         sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
@@ -4702,6 +5640,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? primaryNotarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -4908,6 +5847,7 @@ export class DocumentReviewRequestsService {
         documentType: this.resolveReviewFileDocumentType(f, row.title),
         notarizationType: f.notarizationType ?? primaryNotarizationType,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: f.feeRemarks ?? null,
         edstCount: normalizeEdstCount(f.edstCount),
         enpDocumentTypeId: f.enpDocumentTypeId ?? null,
         expectedSessionSignerCount:
@@ -5250,6 +6190,7 @@ export class DocumentReviewRequestsService {
           sortOrder: documentReviewRequestFiles.sortOrder,
           notarizationType: documentReviewRequestFiles.notarizationType,
           feePhp: documentReviewRequestFiles.feePhp,
+          feeRemarks: documentReviewRequestFiles.feeRemarks,
           edstCount: documentReviewRequestFiles.edstCount,
           signingMode: documentReviewRequestFiles.signingMode,
           clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -5260,6 +6201,8 @@ export class DocumentReviewRequestsService {
           sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
           enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
           quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+          documentKey: documentReviewRequestFiles.documentKey,
+          version: documentReviewRequestFiles.version,
           mime: fileObjects.mime,
           sizeBytes: fileObjects.sizeBytes,
           createdAt: documentReviewRequestFiles.createdAt,
@@ -5272,6 +6215,28 @@ export class DocumentReviewRequestsService {
           asc(documentReviewRequestFiles.createdAt)
         )
       : []
+
+    const versionRows = requestIds.length
+      ? await db
+          .select()
+          .from(documentReviewFileVersions)
+          .where(inArray(documentReviewFileVersions.reviewRequestId, requestIds))
+          .orderBy(desc(documentReviewFileVersions.version))
+      : []
+    const versionsByDocument = new Map<string, DocumentReviewRequest["files"][number]["versions"]>()
+    for (const v of versionRows) {
+      const key = `${v.reviewRequestId}:${v.documentKey}`
+      const list = versionsByDocument.get(key) ?? []
+      list.push({
+        version: v.version,
+        fileObjectId: v.fileObjectId,
+        // v1 keeps the original file name (earlier rows were stored as `<name>_v1`).
+        displayName: v.version === 1 ? (v.displayName?.replace(/_v1(\.[A-Za-z0-9]+)$/i, "$1") ?? null) : (v.displayName ?? null),
+        uploadedByRole: v.uploadedByRole,
+        createdAt: dateToIsoOrEpoch(v.createdAt),
+      })
+      versionsByDocument.set(key, list)
+    }
 
     const projectIdsForResults = [...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id)))]
     const resultRows = projectIdsForResults.length ? await db.select({
@@ -5299,6 +6264,9 @@ export class DocumentReviewRequestsService {
       const result = f.quicksignProjectId ? resultsByProject.get(f.quicksignProjectId) : null
       const ready = result?.status === "completed" && result.appointmentId && result.size > 0 && /^[a-f0-9]{64}$/.test(result.checksum) && (result.signingMode !== "pre_signed" || result.enbStatus === "completed" || result.appointmentStatus === "ended")
       arr.push({
+        documentKey: f.documentKey ?? f.fileObjectId,
+        version: f.version ?? 1,
+        versions: versionsByDocument.get(`${f.reviewRequestId}:${f.documentKey ?? f.fileObjectId}`) ?? [],
         notarizedResult: { status: ready ? "completed" : "pending", fileId: ready ? result!.resultFileId : null, appointmentId: ready ? result!.appointmentId : null, checksumSha256: ready ? result!.checksum : null, sizeBytes: ready ? result!.size : null, completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null },
         fileObjectId: f.fileObjectId,
         dmsReference: f.dmsReference ?? null,
@@ -5311,6 +6279,7 @@ export class DocumentReviewRequestsService {
         sortOrder: f.sortOrder ?? 0,
         notarizationType: f.notarizationType ?? null,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: normalizeFeeRemarks(f.feeRemarks),
         edstCount: normalizeEdstCount(f.edstCount),
         signingMode: f.signingMode ?? "live",
         clientSigningMode: f.clientSigningMode ?? null,
@@ -5412,6 +6381,7 @@ export class DocumentReviewRequestsService {
         quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
         quoteDurationMinutes: offer.quoteDurationMinutes,
         quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
+        quoteExternalPaidFeePhp: externalPaidFeeFromPayload(offer.payloadJson),
         enpRecordingRequested: Boolean(offer.enpRecordingRequested),
         createdAt: dateToIsoOrEpoch(offer.createdAt),
         updatedAt: dateToIsoOrEpoch(offer.updatedAt),
@@ -5448,6 +6418,9 @@ export class DocumentReviewRequestsService {
           sessionMode: row.sessionMode,
           preferred: row.clientAppearanceMode,
         }),
+        hybridParticipants: row.hybridParticipants ?? [],
+        hybridSetupConfirmedAt: row.hybridSetupConfirmedAt?.toISOString() ?? null,
+        hybridSetupLockedAt: row.hybridSetupLockedAt?.toISOString() ?? null,
         clientRecordingRequested: row.clientRecordingRequested ?? false,
         enpRecordingRequested: row.enpRecordingRequested ?? false,
         status: row.status,
@@ -5472,6 +6445,11 @@ export class DocumentReviewRequestsService {
         quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
+        quoteFeeRemarks: normalizeFeeRemarks(row.quoteFeeRemarks),
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
         quoteAppointmentId: row.quoteAppointmentId,
         approvedAppointmentId,
