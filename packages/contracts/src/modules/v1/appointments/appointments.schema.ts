@@ -140,6 +140,8 @@ export const AppointmentSchema = z.object({
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
 	confirmedAt: z.string().nullable().optional(),
+	/** Last time the ENP moved the signer schedule of this booking; null if never. */
+	rescheduledAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),

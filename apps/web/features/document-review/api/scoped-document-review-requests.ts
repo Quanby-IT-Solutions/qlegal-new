@@ -18,8 +18,12 @@ import { useDocumentReviewRequestsQuery } from "./document-review.hooks"
  * A client sees their own uploads; a notary sees everyone else's (their own uploads as a
  * client live on the booking pages); a lawyer account sees consultations only. Shared by the
  * list and the Appointments stat cards so the two never disagree.
+ *
+ * `bothSides` is the notary's Transactions page, which holds all of their uploads: the ones
+ * clients sent them and the ones they sent another notary. Rows keep the notary's actions;
+ * the list tells the two apart by `clientId`.
  */
-export function useScopedDocumentReviewRequests({ asPrincipal = false } = {}) {
+export function useScopedDocumentReviewRequests({ asPrincipal = false, bothSides = false } = {}) {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const viewerId = profile?.id
@@ -30,11 +34,13 @@ export function useScopedDocumentReviewRequests({ asPrincipal = false } = {}) {
 	const listQuery = useDocumentReviewRequestsQuery()
 	const requests = React.useMemo(() => {
 		let all = listQuery.data ?? []
-		if (viewerId && asPrincipal) all = all.filter(r => r.clientId === viewerId)
+		if (bothSides && isEnp) {
+			// Keep every row: the viewer's own uploads sit beside their clients'.
+		} else if (viewerId && asPrincipal) all = all.filter(r => r.clientId === viewerId)
 		else if (viewerId && isEnp) all = all.filter(r => r.clientId !== viewerId)
 		if (!consultationsOnly) return all
 		return all.filter(r => isConsultationOnlyPurpose(r.appointmentPurpose))
-	}, [listQuery.data, viewerId, asPrincipal, isEnp, consultationsOnly])
+	}, [listQuery.data, viewerId, asPrincipal, bothSides, isEnp, consultationsOnly])
 
 	return { profile, isEnp, consultationsOnly, isFirmEnp, listQuery, requests }
 }

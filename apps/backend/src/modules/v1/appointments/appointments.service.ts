@@ -1603,6 +1603,7 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1875,6 +1876,7 @@ export class AppointmentsService {
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
 					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1916,6 +1918,7 @@ export class AppointmentsService {
 						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						...(child.status === "in_session" ? { canRejoin: false } : {}),
+						rescheduledAt: now,
 						updatedAt: now,
 					})
 					.where(eq(appointments.id, child.id))
@@ -8731,6 +8734,7 @@ export class AppointmentsService {
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
+				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

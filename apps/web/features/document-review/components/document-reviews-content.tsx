@@ -112,6 +112,9 @@ const api = orpc as any
 
 type StatusTab = ReviewStatusTab
 
+/** Tabs that mean "waiting on you, the notary". */
+const NOTARY_ACTION_TABS = new Set<StatusTab>(["for_approval", "open", "pending"])
+
 function DocumentReviewStatusMobileFilter({
 	activeTab,
 	counts,
@@ -180,6 +183,7 @@ export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
 	showEnpIenDemo = false,
 	asPrincipal = false,
+	bothSides = false,
 	purpose,
 	statusTab,
 	onStatusTabChange,
@@ -189,6 +193,11 @@ export function DocumentReviewsContent({
 	showEnpIenDemo?: boolean
 	/** Show only the viewer's own uploads with principal actions, even when the viewer is an ENP. */
 	asPrincipal?: boolean
+	/**
+	 * A notary's whole upload list: what clients sent them and what they sent other notaries.
+	 * Each row gets the actions for the side the viewer is on.
+	 */
+	bothSides?: boolean
 	/**
 	 * Which service this list is for, when a tab has already chosen.
 	 *
@@ -213,7 +222,7 @@ export function DocumentReviewsContent({
 	const queryClient = useQueryClient()
 	const isMobile = useIsMobile()
 	const { profile, isEnp, consultationsOnly, isFirmEnp, listQuery, requests } =
-		useScopedDocumentReviewRequests({ asPrincipal })
+		useScopedDocumentReviewRequests({ asPrincipal, bothSides })
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
@@ -408,10 +417,29 @@ export function DocumentReviewsContent({
 		[purposeScopedRequests, sessionModeTab]
 	)
 
-	const counts = React.useMemo(
-		() => countReviewStatusTabs(modeScopedRequests),
-		[modeScopedRequests]
+	// On a two-sided list the viewer's own uploads are waiting on someone else, so they stay
+	// out of the tabs that mean "waiting on you" — For approval, Available, Pending.
+	const isOwnUpload = React.useCallback(
+		(r: DocumentReviewRequest) => bothSides && r.clientId === profile?.id,
+		[bothSides, profile?.id]
 	)
+	const matchesTab = React.useCallback(
+		(r: DocumentReviewRequest, tab: StatusTab) =>
+			!(isOwnUpload(r) && NOTARY_ACTION_TABS.has(tab)) && matchesReviewStatusTab(r, tab),
+		[isOwnUpload]
+	)
+
+	const counts = React.useMemo(() => {
+		const all = countReviewStatusTabs(modeScopedRequests)
+		if (!bothSides) return all
+		const theirs = countReviewStatusTabs(modeScopedRequests.filter(r => !isOwnUpload(r)))
+		return {
+			...all,
+			for_approval: theirs.for_approval,
+			open: theirs.open,
+			pending: theirs.pending,
+		}
+	}, [bothSides, isOwnUpload, modeScopedRequests])
 
 	const visibleTabs = React.useMemo(
 		() =>
@@ -431,8 +459,8 @@ export function DocumentReviewsContent({
 	const showSessionModeTabs = !consultationsOnly
 
 	const filtered = React.useMemo(
-		() => modeScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
-		[modeScopedRequests, activeTab]
+		() => modeScopedRequests.filter(r => matchesTab(r, activeTab)),
+		[modeScopedRequests, activeTab, matchesTab]
 	)
 
 	// Uploads waiting on a notary that came in today — the ones most worth answering first.
@@ -444,10 +472,10 @@ export function DocumentReviewsContent({
 			r =>
 				matchesPurposeTab(r, purposeTab) &&
 				matchesSessionModeTab(r, sessionModeTab) &&
-				matchesReviewStatusTab(r, "for_approval") &&
+				matchesTab(r, "for_approval") &&
 				matchesDocumentReviewDateFilter(r.createdAt, "today")
 		).length
-	}, [isEnp, purposeTab, requests, sessionModeTab])
+	}, [isEnp, matchesTab, purposeTab, requests, sessionModeTab])
 	const showingTodaysApprovals = activeTab === "for_approval" && dateFilter === "today"
 
 	function toggleTodaysApprovals() {
@@ -652,14 +680,14 @@ export function DocumentReviewsContent({
 							onChange={setActiveTab}
 						/>
 					</div>
-					{(showBookNotarizationActions && !isEnp) || !hostOwnsToolbar ? (
+					{(showBookNotarizationActions && (!isEnp || bothSides)) || !hostOwnsToolbar ? (
 						<div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
-							{showBookNotarizationActions && !isEnp ? (
+							{showBookNotarizationActions && (!isEnp || bothSides) ? (
 								<BookNotarizationPageActions
 									purpose={purpose === "consultation" ? "consultation" : "notarization"}
 								/>
 							) : null}
-							{!hostOwnsToolbar && isEnp && !consultationsOnly ? (
+							{!hostOwnsToolbar && isEnp && !consultationsOnly && !bothSides ? (
 								<EnpUploadForClientDialog />
 							) : null}
 							{!hostOwnsToolbar ? (
@@ -713,7 +741,7 @@ export function DocumentReviewsContent({
 									<DocumentReviewCard
 										key={r.id}
 										request={r}
-										isEnp={isEnp}
+										isEnp={isEnp && !isOwnUpload(r)}
 										layout={renderLayout}
 										onCancel={id => void cancelRequest(id)}
 										cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}

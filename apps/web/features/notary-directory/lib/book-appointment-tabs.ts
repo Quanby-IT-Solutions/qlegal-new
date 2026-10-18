@@ -14,12 +14,23 @@ export function bookAppointmentTabFromParam(value: string | null): BookAppointme
 }
 
 /**
- * Principal list/hub href under Book Appointment (replaces standalone `/appointments`).
+ * Principal Transactions href for a former tab (replaces standalone `/appointments`).
  *
- * `uploads` stays the default and keeps its bare URL: it is the notarization tab, and the
- * dozen links that already point at it mean notarization.
+ * The page is now a service filter with a calendar, list and signing view, but links still
+ * name the old tabs. Each lands where that tab's content now lives: the upload lists open
+ * in the uploads view, Appointments opens the calendar, Principal signing opens the queue.
  */
 export function bookAppointmentHref(tab: BookAppointmentTab = "uploads"): string {
-	if (tab === "uploads") return "/book-appointments"
-	return `/book-appointments?tab=${tab}`
+	switch (tab) {
+		case "uploads":
+			return "/book-appointments?service=notarization&view=uploads"
+		case "consultations":
+			return "/book-appointments?service=consultation&view=uploads"
+		case "find-notary":
+			return "/book-appointments?tab=find-notary"
+		case "appointments":
+			return "/book-appointments"
+		case "ien-signing":
+			return "/book-appointments?view=signing"
+	}
 }
