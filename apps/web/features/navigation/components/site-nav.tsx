@@ -50,6 +50,7 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -328,10 +329,18 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	const activeRole: SiteRole = role || "client"
+	// Prefer live bootstrap over the SSR prop. Never treat a failed/pending bootstrap as
+	// "client" — that flips real ENPs into Client Portal. Keep bootstrap timeout short
+	// (PERF-5); resolve role via client refetch instead of blocking navigation for 10s+.
+	const roleFromBootstrap = siteRoleFromUserProfile(profile?.role)
+	const resolvedRole = roleFromBootstrap ?? role
+	const activeRole: SiteRole = resolvedRole ?? "client"
+	const roleUnresolved =
+		!resolvedRole && (profileQ.isPending || profileQ.isFetching || !profileQ.isFetched)
+	const bootstrapFailed = !resolvedRole && profileQ.isFetched && !profileQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
-	const isClientRole = activeRole === "client"
+	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
 	function wrapGuidedTours(node: React.ReactNode) {
@@ -380,6 +389,42 @@ export function SiteNav({
 					</>
 				) : null}
 				<main className="flex flex-1 flex-col">{children}</main>
+			</div>
+		)
+	}
+
+	if (roleUnresolved || bootstrapFailed) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+					{bootstrapFailed ? (
+						<>
+							<p className="text-foreground text-sm font-medium">
+								We could not load your account role
+							</p>
+							<p className="text-muted-foreground max-w-sm text-sm">
+								The profile service timed out or was unreachable. Refreshing usually fixes this — we
+								will not assume you are a client.
+							</p>
+							<button
+								type="button"
+								className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+								onClick={() => void profileQ.refetch()}
+							>
+								Try again
+							</button>
+						</>
+					) : (
+						<>
+							<div
+								className="border-muted-foreground/30 border-t-primary size-8 animate-spin rounded-full border-2"
+								aria-hidden
+							/>
+							<p className="text-muted-foreground text-sm">Loading your workspace…</p>
+						</>
+					)}
+				</main>
 			</div>
 		)
 	}

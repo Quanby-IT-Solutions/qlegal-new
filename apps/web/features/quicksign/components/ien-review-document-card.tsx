@@ -20,6 +20,7 @@ import {
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -1094,7 +1095,7 @@ export function IenReviewDocumentCard({
 			const displayMessage =
 				(e as { data?: { quicksign?: { code?: string } } })?.data?.quicksign?.code ===
 				"SIGNER_NOT_REGISTERED"
-					? "A signer email must match a registered QLegal account (client or ENP)."
+					? `A signer email must match a registered ${brand.shortName} account (client or ENP).`
 					: message
 			toast.error(displayMessage)
 		}

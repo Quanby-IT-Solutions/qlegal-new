@@ -2,58 +2,28 @@
 
 import { toast } from "sonner"
 
-import type { MeetingRecording } from "@repo/contracts"
+import type { MeetingRecording, UserProfile } from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
-import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
 } from "@/features/recordings/api/recordings.hooks"
 import { env } from "@/env"
 
-function RecordingsDescription({ isEnp }: { isEnp: boolean }) {
-	return (
-		<div className="space-y-3">
-			<p>
-				Each REN appointment may include continuous video and screen-sharing recording, which
-				is automatically saved when the ENP ends the session.
-			</p>
-			<p>
-				{isEnp ? (
-					<>
-						At the start of the session, the ENP chooses to record the session and informs all
-						signers that recording and screen sharing will take place.
-					</>
-				) : (
-					<>
-						At the start of the session, the Client/Principal chooses to record the session and
-						informs the ENP that recording and screen sharing will take place.
-					</>
-				)}
-			</p>
-			<div>
-				<p>Qredit Charges</p>
-				<ul className="list-disc space-y-1 pl-5">
-					<li>+1 Qredit if the client opts in to recording</li>
-					<li>+1 Qredit if the ENP opts in to recording</li>
-				</ul>
-			</div>
-			<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
-		</div>
-	)
-}
-
 export function RecordingsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	// Who starts a recording, and who they tell, depends on which side of the session you are
+	// on — the page is otherwise the same for both.
+	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
 	const recordingsQ = useAllMeetingRecordingsQuery()
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const deleteMutation = useDeleteMeetingRecordingGlobalMutation()
-	const sessionBootstrapQ = useSessionBootstrapQuery()
-	const isEnp = sessionBootstrapQ.data?.role === "enp"
 
 	function handleDeleteRecording(recording: MeetingRecording) {
 		void deleteMutation
@@ -66,7 +36,39 @@ export function RecordingsContent() {
 
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6">
-			<PageHeader title="Recordings" description={<RecordingsDescription isEnp={isEnp} />} />
+			<PageHeader title="Recordings" />
+
+			{/*
+			 * Two things an ENP needs before a session, not one paragraph to scan.
+			 *
+			 * What a recording is and when it starts is one answer; what it costs is another,
+			 * and the charges are the part people come back to check. `PageHeader` takes a
+			 * single string, so the explanation sits beneath it.
+			 */}
+			<div className="text-muted-foreground space-y-4 text-sm leading-relaxed">
+				<div className="space-y-2">
+					<p>
+						Each REN appointment may include continuous video and screen-sharing recording, which is
+						automatically saved when the ENP ends the session.
+					</p>
+					<p>
+						{isEnp
+							? "At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
+							: "At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."}
+					</p>
+				</div>
+
+				<section aria-labelledby="recording-qredit-charges" className="space-y-1.5">
+					<h2 id="recording-qredit-charges" className="text-foreground text-sm font-semibold">
+						Qredit Charges
+					</h2>
+					<ul className="list-disc space-y-1 pl-5">
+						<li>+1 Qredit if the client opts in to recording</li>
+						<li>+1 Qredit if the ENP opts in to recording</li>
+					</ul>
+					<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
+				</section>
+			</div>
 
 			{recordingsQ.isLoading ? (
 				<RecordingsSkeleton />

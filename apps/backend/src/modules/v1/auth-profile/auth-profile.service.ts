@@ -4,6 +4,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	formatEnpTin,
+	normalizeEnpServices,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
@@ -111,6 +112,8 @@ function mapEnpNotarialSealProfileFields(
 		| "mclePeriod"
 		| "mcleDate"
 		| "ulasCompliance"
+		| "ulasNote"
+		| "ulasDate"
 	>
 ) {
 	return {
@@ -123,6 +126,8 @@ function mapEnpNotarialSealProfileFields(
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
 		ulasCompliance: enp.ulasCompliance ?? null,
+		ulasNote: enp.ulasNote ?? null,
+		ulasDate: calendarYmdFromDate(enp.ulasDate ?? undefined),
 	}
 }
 
@@ -510,27 +515,41 @@ export class AuthProfileService {
 				const now = new Date()
 				const previousSubOrgId = enpBefore.subOrgId
 				await db.transaction(async tx => {
+					let personalId = previousSubOrgId
+					const [personalOrg] = await tx
+						.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+						.from(subOrgs)
+						.where(eq(subOrgs.id, previousSubOrgId))
+						.limit(1)
+					if (!personalOrg || personalOrg.kind !== "personal" || personalOrg.deletedAt) {
+						const [created] = await tx
+							.insert(subOrgs)
+							.values({
+								ownerId: userId,
+								name:
+									`${enpBefore.firstName ?? ""} ${enpBefore.lastName ?? ""}`.trim() ||
+									"ENP workspace",
+								kind: "personal",
+								createdAt: now,
+								updatedAt: now,
+							})
+							.returning({ id: subOrgs.id })
+						if (!created) throw new NotFoundException("Failed to create personal workspace")
+						personalId = created.id
+					}
 					await tx
 						.update(enpProfiles)
 						.set({
-							subOrgId: selectedSubOrg.id,
+							subOrgId: personalId,
+							firmSubOrgId: selectedSubOrg.id,
 							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
 							updatedAt: now,
 						})
 						.where(eq(enpProfiles.userId, userId))
-					if (previousSubOrgId && previousSubOrgId !== selectedSubOrg.id) {
-						await tx
-							.update(subOrgs)
-							.set({ deletedAt: now, updatedAt: now })
-							.where(
-								and(
-									eq(subOrgs.id, previousSubOrgId),
-									eq(subOrgs.ownerId, userId),
-									eq(subOrgs.kind, "personal"),
-									isNull(subOrgs.deletedAt)
-								)
-							)
-					}
+					await tx
+						.update(users)
+						.set({ activeWorkspace: "firm", updatedAt: now })
+						.where(eq(users.id, userId))
 				})
 			}
 			await this.tryAutoJoinDoconchainOrganization(userRow)
@@ -569,11 +588,23 @@ export class AuthProfileService {
 		const subOrgLocked = Boolean(input.enpOnboardingSubOrgLocked)
 
 		await db.transaction(async tx => {
-			let subOrgId: string
-			if (firmClaim) {
-				subOrgId = firmClaim.qlegalSubOrgId
-			} else if (selectedSubOrg) {
-				subOrgId = selectedSubOrg.id
+			let personalId: string
+			let firmSubOrgId: string | null = null
+
+			if (firmClaim || selectedSubOrg) {
+				firmSubOrgId = firmClaim?.qlegalSubOrgId ?? selectedSubOrg!.id
+				const [personal] = await tx
+					.insert(subOrgs)
+					.values({
+						ownerId: userId,
+						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+						kind: "personal",
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+				if (!personal) throw new NotFoundException("Failed to create sub-organization for ENP")
+				personalId = personal.id
 			} else {
 				const [sub] = await tx
 					.insert(subOrgs)
@@ -586,12 +617,13 @@ export class AuthProfileService {
 					})
 					.returning()
 				if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
-				subOrgId = sub.id
+				personalId = sub.id
 			}
 
 			await tx.insert(enpProfiles).values({
 				userId,
-				subOrgId,
+				subOrgId: personalId,
+				firmSubOrgId,
 				firstName,
 				middleName,
 				lastName,
@@ -600,6 +632,12 @@ export class AuthProfileService {
 				createdAt: now,
 				updatedAt: now,
 			})
+			if (firmSubOrgId) {
+				await tx
+					.update(users)
+					.set({ activeWorkspace: "firm", updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		})
 
 		if (firmClaim) {
@@ -807,6 +845,8 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
+				bionote: enpRow.bionote ?? null,
+				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
@@ -847,6 +887,8 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 							ulasCompliance: null,
+							ulasNote: null,
+							ulasDate: null,
 						}
 			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -883,6 +925,9 @@ export class AuthProfileService {
 				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
 				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
+				servicesProvided: enpRow?.servicesProvided ?? [],
+				legalSpecializations: enpRow?.legalSpecializations ?? [],
+				bionote: enpRow?.bionote ?? null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
@@ -971,6 +1016,9 @@ export class AuthProfileService {
 			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
+			servicesProvided: [],
+			legalSpecializations: [],
+			bionote: null,
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1034,6 +1082,16 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: userRow.name,
 		} as typeof users.$inferSelect)
+
+		// Not awaited: the web layout time-boxes this endpoint, so a healed firm membership
+		// shows up on the next bootstrap instead of delaying (or timing out) this one.
+		void this.doconchainInvites
+			.healFirmMembershipFromInviteClaims(userId, userRow.email)
+			.catch((error: unknown) => {
+				this.log.warn(
+					`Firm membership heal failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
 
 		const [
 			[enpRow],
@@ -1408,6 +1466,12 @@ export class AuthProfileService {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
 			}
+			if (data.ulasNote !== undefined) {
+				enpPatch.ulasNote = data.ulasNote.trim() || null
+			}
+			if (data.ulasDate !== undefined) {
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
+			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
 				dirty = true
@@ -1416,8 +1480,16 @@ export class AuthProfileService {
 				enpPatch.homeStreet = data.residentialAddress || null
 				dirty = true
 			}
+			if (data.servicesProvided !== undefined) {
+				enpPatch.servicesProvided = normalizeEnpServices(data.servicesProvided)
+				dirty = true
+			}
 			if (data.legalSpecializations !== undefined) {
 				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.bionote !== undefined) {
+				enpPatch.bionote = data.bionote.trim() || null
 				dirty = true
 			}
 			if (data.notarialActRates !== undefined) {

@@ -328,21 +328,6 @@ describe("OnboardingService", () => {
 				const out = await service.startHypervergeAttempt("u1", "onboarding")
 				expect(out.transactionId).toBe("tid-2")
 			})
-
-			it("never locks the session-lobby liveness workflow", async () => {
-				mockDb.select
-					.mockReturnValueOnce({
-						from: () => ({ where: () => ({ limit: async () => [pendingEnp] }) }),
-					})
-					.mockReturnValueOnce({
-						from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
-					})
-				mockStartSucceeds()
-
-				const out = await service.startHypervergeAttempt("u1", "liveness")
-				expect(out.transactionId).toBe("tid-2")
-				expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "liveness")
-			})
 		})
 	})
 

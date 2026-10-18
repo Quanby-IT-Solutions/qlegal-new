@@ -14,6 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useForm } from "@tanstack/react-form"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -31,6 +32,7 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 const BACK_FALLBACK = "/" as const
 
@@ -152,7 +154,7 @@ export function BusinessRegisterForm() {
 						<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 						<Logo
 							href={"/" as Route}
-							text="NotarioPH"
+							text={brand.name}
 							size="sm"
 							className="truncate dark:text-white"
 						/>
@@ -176,11 +178,11 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:px-10 xl:px-14">
 					<div className="mx-auto w-full max-w-[26rem] lg:mx-0 lg:max-w-[28rem]">
 						<div className="mb-6 space-y-1.5 lg:mb-7">
-							<p className="text-primary text-[11px] font-semibold tracking-[0.16em] uppercase dark:text-violet-300">
+							<p className="text-primary text-[11px] font-semibold tracking-[0.16em] uppercase dark:text-[var(--brand-royal-soft,#6b93ff)]">
 								Business
 							</p>
 							<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
-								Join Quanby Legal for Business
+								Join {brand.name} for Business
 							</h1>
 							<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/55">
 								One account for your firm — sign, verify, and collaborate with your team.
@@ -437,7 +439,7 @@ export function BusinessRegisterForm() {
 					className="absolute inset-0"
 					style={{
 						background:
-							"radial-gradient(ellipse 85% 75% at 55% 40%, rgb(110 35 150 / 0.98) 0%, rgb(55 16 85 / 0.98) 42%, rgb(18 6 32) 100%)",
+							"radial-gradient(ellipse 85% 75% at 55% 40%, rgb(47 107 255 / 0.55) 0%, rgb(11 42 104 / 0.98) 42%, rgb(6 21 48) 100%)",
 					}}
 				/>
 				<div
@@ -445,14 +447,14 @@ export function BusinessRegisterForm() {
 					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 				>
 					<img
-						src="/qlegal-mark.png"
+						src={brandAssets.icon}
 						alt=""
 						width={800}
 						height={800}
 						className="size-[min(42rem,95%)] max-w-none object-contain opacity-40 blur-[10px] select-none"
 					/>
 					<img
-						src="/qlegal-mark.png"
+						src={brandAssets.icon}
 						alt=""
 						width={640}
 						height={640}
@@ -470,7 +472,7 @@ export function BusinessRegisterForm() {
 				/>
 				<div
 					aria-hidden
-					className="pointer-events-none absolute top-1/3 left-1/2 size-[28rem] -translate-x-1/2 rounded-full bg-fuchsia-400/18 blur-3xl"
+					className="pointer-events-none absolute top-1/3 left-1/2 size-[28rem] -translate-x-1/2 rounded-full bg-[rgb(47,107,255)]/18 blur-3xl"
 				/>
 				<div
 					aria-hidden
@@ -480,12 +482,12 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-between px-10 py-12 xl:px-14 xl:py-14">
 					<div>
 						<Image
-							src="/qlegal_long.png"
-							alt="Quanby Legal"
+							src={brandAssets.wordmark}
+							alt={brand.name}
 							width={240}
 							height={64}
 							priority
-							className="h-10 w-auto object-contain brightness-0 invert xl:h-11"
+							className="h-10 w-auto object-contain xl:h-11"
 						/>
 					</div>
 
@@ -518,7 +520,9 @@ export function BusinessRegisterForm() {
 						</ul>
 					</div>
 
-					<p className="text-xs text-white/45">&copy; {new Date().getFullYear()} Quanby Legal</p>
+					<p className="text-xs text-white/45">
+						&copy; {new Date().getFullYear()} {brand.name}
+					</p>
 				</div>
 			</aside>
 

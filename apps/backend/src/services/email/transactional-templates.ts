@@ -1,3 +1,5 @@
+import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@/common/brand/brand"
+import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
 import type { TransactionalEmailTemplate } from "./email-adapter"
@@ -6,25 +8,14 @@ export type RenderedEmail = { subject: string; text: string; html?: string }
 
 type Vars = Record<string, string>
 
-const BRAND = {
-	bg: "#f4f2f8",
-	card: "#ffffff",
-	surface: "#faf8fd",
-	border: "#e5dff0",
-	text: "#140c20",
-	muted: "#5c526b",
-	primary: "#8b30ec",
-	accent: "#c300b0",
-	secondary: "#e22c9a",
-	hot: "#ff5e7e",
-} as const
-
-/** Support contact shown in the "Need help?" block. Adjust to your real values. */
-const SUPPORT = {
-	email: "support@quanby.legal",
-	phone: "+63 (2) 8000-0000",
-	hours: "Monday – Friday, 9:00 AM – 6:00 PM (PHT)",
-} as const
+/**
+ * The colours this mail is drawn in (`SET-3`).
+ *
+ * Every renderer resolves its own from the brand it is rendering for; this is the shape
+ * they all read. The palette used to be a module constant — one brand's purple and pink,
+ * on every email both front doors send.
+ */
+type Palette = EmailPalette
 
 function escapeHtml(input: string): string {
 	return input
@@ -35,23 +26,76 @@ function escapeHtml(input: string): string {
 		.replaceAll("'", "&#39;")
 }
 
-function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp") {
+function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp", brand: Brand) {
+	// The short name, not the lockup: these read inside sentences, where "NotarioPH by
+	// Qlegal account" would be said three times in one paragraph.
+	const label = brand.shortName
 	if (template === "login_mfa_otp") {
 		return {
 			title: "Verify Your Login",
-			tagline: "Secure sign-in to your QLegal account",
-			subject: "Your QLegal login code",
-			intro:
-				"We received a request to sign in to your QLegal account. To continue, enter the 6-digit verification code below. For your security, this code is required to complete your sign-in.",
+			tagline: `Secure sign-in to your ${label} account`,
+			subject: `Your ${label} login code`,
+			intro: `We received a request to sign in to your ${label} account. To continue, enter the 6-digit verification code below. For your security, this code is required to complete your sign-in.`,
+			security: `This code is confidential. ${label} will never ask you to share it. If you didn't request this code, you can safely ignore this email.`,
+			securityHtml: `This code is confidential. ${label} will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.`,
 		}
 	}
 	return {
-		title: "Verify Your Email Address",
-		tagline: "Thank you for registering with QLegal",
-		subject: "Verify your email — QLegal",
-		intro:
-			"Welcome to QLegal! To complete your registration and secure your account, please verify your email address using the 6-digit code below.",
+		title: "Verify Your Email",
+		tagline: `Thank you for registering with ${label}`,
+		subject: `Verify your email — ${label}`,
+		intro: `Welcome to ${brand.name}! To complete your registration and secure your account, please verify your email address using the 6-digit code below.`,
+		security: `This code is confidential. ${label} will never ask you to share it. If you didn't request this code, you can safely ignore this email.`,
+		securityHtml: `This code is confidential. ${label} will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.`,
 	}
+}
+
+/**
+ * The brand an email is being rendered for (`SET-3`).
+ *
+ * **Explicit vars first, then the request.** A caller that knows whose mail this is — the
+ * welcome, which has already resolved the recipient's brand — passes it; everything else is
+ * rendered inside the request that triggered it, where the async store already holds the
+ * door the user came through. Neither is available for a queued send, and then it falls
+ * back to the brand the product shipped as.
+ *
+ * This is why no sender had to change to get the right wordmark: every template that draws
+ * one reads it from here.
+ */
+function brandForRender(vars: Vars): Brand {
+	const live = currentBrand()
+	const explicit = {
+		name: String(vars.brandName ?? "").trim(),
+		shortName: String(vars.brandShortName ?? "").trim(),
+		operator: String(vars.brandOperator ?? "").trim(),
+		appUrl: String(vars.appUrl ?? "").trim(),
+		emailLogoPath: String(vars.logoPath ?? "").trim(),
+	}
+	// **The deployment's env describes the deployment's own brand.** `PUBLIC_APP_URL` is one
+	// value and this process serves both front doors: right for the default brand — and what
+	// keeps local mail pointing at localhost — silently wrong for the white label, which
+	// carries its own. That is also what serves its logo from the origin its sender domain
+	// matches, which Gmail weighs.
+	const appUrl = explicit.appUrl || (live.id === DEFAULT_BRAND_ID ? publicAppUrl() : live.appUrl)
+	return {
+		...live,
+		appUrl,
+		...(explicit.name ? { name: explicit.name, shortName: explicit.name } : {}),
+		// The lockup introduces the brand; mid-sentence it is the short name, so a caller that
+		// knows both says both. Without this the welcome reads "NotarioPH by Qlegal" five times.
+		...(explicit.shortName ? { shortName: explicit.shortName } : {}),
+		...(explicit.operator ? { operator: explicit.operator } : {}),
+		...(explicit.emailLogoPath ? { emailLogoPath: explicit.emailLogoPath } : {}),
+	}
+}
+
+/** The origin a brand's mail points at: its links and its wordmark. */
+function brandOrigin(brand: Brand): string {
+	return (brand.appUrl || publicAppUrl()).replace(/\/$/, "")
+}
+
+function brandLogoUrl(brand: Brand): string {
+	return `${brandOrigin(brand)}${brand.emailLogoPath}`
 }
 
 function firstName(raw: string): string {
@@ -68,9 +112,11 @@ function renderOtpEmail(
 	const expiresMinutes = String(vars.expiresMinutes ?? "5").trim()
 	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
 	const safeOtp = otp.replace(/\D+/g, "")
-	const copy = otpEmailCopy(template)
+	const brand = brandForRender(vars)
+	const palette = emailPalette(brand)
+	const copy = otpEmailCopy(template, brand)
 	const name = firstName(String(vars.name ?? ""))
-	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const logoUrl = brandLogoUrl(brand)
 	const year = new Date().getFullYear()
 
 	const text = [
@@ -85,14 +131,9 @@ function renderOtpEmail(
 		`This code expires in ${expiresMinutes} minutes.`,
 		"",
 		"Security Notice:",
-		"This code is confidential. QLegal will never ask you to share it. If you didn't request this code, you can safely ignore this email.",
+		copy.security,
 		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
-		"",
-		`© ${year} Quanby Legal. All rights reserved.`,
+		`© ${year} ${brand.operator}. All rights reserved.`,
 	].join("\n")
 
 	// Table-based layout + inline styles for broad email client compatibility.
@@ -105,29 +146,29 @@ function renderOtpEmail(
     <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(copy.subject)}</title>
   </head>
-  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+  <body style="margin:0; padding:0; background:${palette.bg}; color:${palette.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.bg}; margin:0; padding:0;">
       <tr>
         <td align="center" style="padding:32px 16px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
             <tr>
-              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+              <td style="background:${palette.card}; border:1px solid ${palette.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                   <tr>
-                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                    <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
                   </tr>
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="${escapeHtml(brand.name)}" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
                     <td align="center" style="padding:14px 32px 0 32px;">
-                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${palette.text}; letter-spacing:-0.01em;">
                         ${escapeHtml(copy.title)}
                       </div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${palette.muted};">
                         ${escapeHtml(copy.tagline)}
                       </div>
                     </td>
@@ -135,10 +176,10 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:24px 32px 0 32px;">
-                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                      <div style="font-size:15px; line-height:1.6; color:${palette.text}; font-weight:600;">
                         Hello ${escapeHtml(name)},
                       </div>
-                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${palette.muted};">
                         ${escapeHtml(copy.intro)}
                       </div>
                     </td>
@@ -146,21 +187,21 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:22px 32px 4px 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.surface}; border:1px solid ${BRAND.border}; border-radius:14px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.surface}; border:1px solid ${palette.border}; border-radius:14px;">
                         <tr>
                           <td align="center" style="padding:22px 16px 10px 16px;">
-                            <div style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:${BRAND.muted}; font-weight:700;">
+                            <div style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:${palette.muted}; font-weight:700;">
                               Your verification code
                             </div>
-                            <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${BRAND.text}; letter-spacing:0.2em;">
+                            <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${palette.text}; letter-spacing:0.2em;">
                               ${escapeHtml(safeOtp)}
                             </div>
                           </td>
                         </tr>
                         <tr>
                           <td align="center" style="padding:0 16px 18px 16px;">
-                            <div style="font-size:12px; line-height:1.6; color:${BRAND.muted};">
-                              This code expires in <span style="color:${BRAND.hot}; font-weight:700;">${escapeHtml(expiresMinutes)} minutes</span>.
+                            <div style="font-size:12px; line-height:1.6; color:${palette.muted};">
+                              This code expires in <span style="color:${palette.hot}; font-weight:700;">${escapeHtml(expiresMinutes)} minutes</span>.
                             </div>
                           </td>
                         </tr>
@@ -170,14 +211,14 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:14px 32px 0 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.border}; border-radius:12px; background: rgba(255,94,126,0.06);">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${palette.border}; border-radius:12px; background: rgba(255,94,126,0.06);">
                         <tr>
                           <td style="padding:14px 16px;">
-                            <div style="font-size:13px; font-weight:700; color:${BRAND.text};">
+                            <div style="font-size:13px; font-weight:700; color:${palette.text};">
                               🔒 Security Notice
                             </div>
-                            <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${BRAND.muted};">
-                              This code is confidential. QLegal will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.
+                            <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${palette.muted};">
+                              ${escapeHtml(copy.securityHtml)}
                             </div>
                           </td>
                         </tr>
@@ -187,32 +228,18 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:22px 32px 0 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                    </td>
-                  </tr>
-
-                  <tr>
-                    <td style="padding:18px 32px 0 32px;">
-                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
-                        Our support team is here to assist you:
-                      </div>
-                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
-                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
-                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
-                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
-                      </div>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
                     </td>
                   </tr>
 
                   <tr>
                     <td style="padding:24px 32px 28px 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
-                        © ${year} Quanby Legal. All rights reserved.<br>
-                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${palette.muted};">
+                        © ${year} ${escapeHtml(brandForRender(vars).operator)}. All rights reserved.<br>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -231,14 +258,21 @@ function renderOtpEmail(
 
 function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
-	const appUrl = publicAppUrl()
-	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	// **The door this user came through, not the one the process was started with**
+	// (`SET-3`). One backend serves both brands, so `publicAppUrl()` and the QLegal wordmark
+	// were sending NotarioPH users mail that named the wrong product and linked to the wrong
+	// site. The caller passes what it knows; the old values remain the fallback.
+	const brand = brandForRender(vars)
+	const palette = emailPalette(brand)
+	const brandName = brand.name
+	const brandOperator = brand.operator
+	const appUrl = brandOrigin(brand)
+	const logoUrl = brandLogoUrl(brand)
 	const year = new Date().getFullYear()
-	const subject = "Welcome to Quanby Legal"
-	const title = "Welcome to Quanby Legal"
+	const subject = `Welcome to ${brandName}`
+	const title = `Welcome to ${brandName}`
 	const tagline = "Thank you for signing up"
-	const intro =
-		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
+	const intro = `Thanks for joining ${brand.shortName}. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more.`
 	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
 
 	const text = [
@@ -253,12 +287,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 		"",
 		`Get started: ${appUrl}`,
 		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
-		"",
-		`© ${year} Quanby Legal. All rights reserved.`,
+		`© ${year} ${brandOperator}. All rights reserved.`,
 	].join("\n")
 
 	const html = `<!doctype html>
@@ -270,29 +299,29 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
     <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+  <body style="margin:0; padding:0; background:${palette.bg}; color:${palette.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.bg}; margin:0; padding:0;">
       <tr>
         <td align="center" style="padding:32px 16px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
             <tr>
-              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+              <td style="background:${palette.card}; border:1px solid ${palette.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                   <tr>
-                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                    <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
                   </tr>
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="${escapeHtml(brandName)}" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
                     <td align="center" style="padding:14px 32px 0 32px;">
-                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${palette.text}; letter-spacing:-0.01em;">
                         ${escapeHtml(title)}
                       </div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${palette.muted};">
                         ${escapeHtml(tagline)}
                       </div>
                     </td>
@@ -300,10 +329,10 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td style="padding:24px 32px 0 32px;">
-                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                      <div style="font-size:15px; line-height:1.6; color:${palette.text}; font-weight:600;">
                         Hello ${escapeHtml(name)},
                       </div>
-                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${palette.muted};">
                         ${escapeHtml(intro)}
                       </div>
                     </td>
@@ -311,14 +340,14 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td style="padding:18px 32px 0 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${palette.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
                         <tr>
                           <td style="padding:14px 16px;">
-                            <div style="font-size:13px; font-weight:700; color:${BRAND.primary};">
+                            <div style="font-size:13px; font-weight:700; color:${palette.primary};">
                               Important update for ENPs
                             </div>
-                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
-                              Official Certification for ENPs will commence on <span style="color:${BRAND.primary}; font-weight:700;">August 10, 2026</span>.
+                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${palette.text}; font-weight:600;">
+                              Official Certification for ENPs will commence on <span style="color:${palette.primary}; font-weight:700;">August 10, 2026</span>.
                             </div>
                           </td>
                         </tr>
@@ -328,40 +357,26 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td align="center" style="padding:28px 32px 4px 32px;">
-                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${BRAND.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
-                        Open Quanby Legal
+                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${palette.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
+                        Open ${escapeHtml(brandName)}
                       </a>
                     </td>
                   </tr>
 
                   <tr>
                     <td style="padding:22px 32px 0 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                    </td>
-                  </tr>
-
-                  <tr>
-                    <td style="padding:18px 32px 0 32px;">
-                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
-                        Our support team is here to assist you:
-                      </div>
-                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
-                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
-                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
-                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
-                      </div>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
                     </td>
                   </tr>
 
                   <tr>
                     <td style="padding:24px 32px 28px 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
-                        © ${year} Quanby Legal. All rights reserved.<br>
-                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${palette.muted};">
+                        © ${year} ${escapeHtml(brandOperator)}. All rights reserved.<br>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -379,17 +394,20 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 }
 
 function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = emailPalette(brandForRender(vars))
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const registerUrl =
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
-	const subject = subjectFallback ?? "Create your Quanby Legal sub-organization admin account"
+	const subject =
+		subjectFallback ??
+		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited to administer ${orgName} on Quanby Legal.`,
+		`You have been invited to administer ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Create your account with this email (or open the invite link):",
 		registerUrl,
 		"",
@@ -399,27 +417,27 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your admin account</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited to administer
-                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
                 Sign up with this email to become the sub-organization admin. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>
@@ -434,17 +452,19 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 }
 
 function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = emailPalette(brandForRender(vars))
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const roleLabel = vars.roleLabel?.trim() || "Secretary"
 	const registerUrl =
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
-	const subject = subjectFallback ?? "Create your Quanby Legal secretary account"
+	const subject =
+		subjectFallback ?? `Create your ${brandForRender(vars).shortName} secretary account`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited as ${roleLabel} for ${orgName} on Quanby Legal.`,
+		`You have been invited as ${roleLabel} for ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Create your account with this email, or continue with Google using the same address:",
 		registerUrl,
 		"",
@@ -452,28 +472,28 @@ function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): Rende
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your secretary account</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited as
-                <strong style="color:${BRAND.text};">${escapeHtml(roleLabel)}</strong> for
-                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                <strong style="color:${palette.text};">${escapeHtml(roleLabel)}</strong> for
+                <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
                 Sign up with this email, or continue with Google using the same address. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>
@@ -491,11 +511,11 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your law firm"
 	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Join your law firm on Quanby Legal"
+	const subject = subjectFallback ?? `Join your law firm on ${brandForRender(vars).shortName}`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited to join ${orgName} on Quanby Legal.`,
+		`You have been invited to join ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Accept the invite using this link (expires in 7 days):",
 		inviteUrl,
 		"",
@@ -585,7 +605,7 @@ function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars:
 
 	const copy: Record<PostpaidStatementTemplate, { subject: string; lines: (string | null)[] }> = {
 		postpaid_statement_issued: {
-			subject: `Your QLegal Qredit statement for ${period}`,
+			subject: `Your ${currentBrand().name} Qredit statement for ${period}`,
 			lines: [
 				`Your postpaid Qredit usage for ${period} comes to ${total}.`,
 				...(breakdown ? ["", "Breakdown:", breakdown] : []),
@@ -682,56 +702,53 @@ function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Reset your QLegal password"
+	const brand = brandForRender(vars)
+	const palette = emailPalette(brand)
+	const subject = subjectFallback ?? `Reset your ${brand.shortName} password`
 	const text = [
-		"Reset your QLegal password",
+		`Reset your ${brand.shortName} password`,
 		"",
 		`Hello ${name},`,
 		"",
-		"We received a request to reset the password for your QLegal account.",
+		`We received a request to reset the password for your ${brand.shortName} account.`,
 		"This works whether you sign in with email or Google.",
 		"",
 		"Set a new password using this link (expires in 1 hour):",
 		resetUrl,
 		"",
 		"If you did not request this, you can ignore this email. Your password will stay the same.",
-		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+              <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Reset your password</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
-                Hello ${escapeHtml(name)}, we received a request to reset the password for your QLegal account.
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
+                Hello ${escapeHtml(name)}, we received a request to reset the password for your ${escapeHtml(brand.shortName)} account.
                 This works whether you sign in with email or Google. The link expires in 1 hour.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Set a new password
                 </a>
               </td>
             </tr>
             <tr>
-              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${palette.muted};">
                 If you did not request this, you can ignore this email. Your password will stay the same.
               </td>
             </tr>
@@ -745,6 +762,7 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 }
 
 function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = emailPalette(brandForRender(vars))
 	const ticketId = vars.ticketId?.trim() || ""
 	const ticketCode = vars.ticketCode?.trim() || "your support ticket"
 	const ticketSubject = vars.subject?.trim() || "Support request"
@@ -771,32 +789,32 @@ function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): R
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px;background:linear-gradient(90deg,${BRAND.primary} 0%,${BRAND.accent} 33%,${BRAND.secondary} 66%,${BRAND.hot} 100%);">&nbsp;</td>
+              <td style="height:5px;background:linear-gradient(90deg,${palette.primary} 0%,${palette.accent} 33%,${palette.secondary} 66%,${palette.hot} 100%);">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">Your support ticket status was updated</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0;font-size:14px;line-height:1.7;color:${BRAND.muted};">
-                <div><strong style="color:${BRAND.text};">Ticket:</strong> ${escapeHtml(ticketCode)}</div>
-                <div><strong style="color:${BRAND.text};">Subject:</strong> ${escapeHtml(ticketSubject)}</div>
-                <div><strong style="color:${BRAND.text};">Category:</strong> ${escapeHtml(category)}</div>
-                <div><strong style="color:${BRAND.text};">Previous status:</strong> ${escapeHtml(previousStatus)}</div>
-                <div><strong style="color:${BRAND.text};">New status:</strong> ${escapeHtml(newStatus)}</div>
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.7;color:${palette.muted};">
+                <div><strong style="color:${palette.text};">Ticket:</strong> ${escapeHtml(ticketCode)}</div>
+                <div><strong style="color:${palette.text};">Subject:</strong> ${escapeHtml(ticketSubject)}</div>
+                <div><strong style="color:${palette.text};">Category:</strong> ${escapeHtml(category)}</div>
+                <div><strong style="color:${palette.text};">Previous status:</strong> ${escapeHtml(previousStatus)}</div>
+                <div><strong style="color:${palette.text};">New status:</strong> ${escapeHtml(newStatus)}</div>
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(ticketUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">View ticket</a>
+                <a href="${escapeHtml(ticketUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">View ticket</a>
               </td>
             </tr>
           </table>
@@ -807,6 +825,241 @@ function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): R
 </html>`
 
 	return { subject, text, html }
+}
+
+/**
+ * Render an appointment timestamp for humans, in Philippine time.
+ *
+ * The caller passes an ISO-8601 string. The zone is pinned rather than taken from the host so
+ * output is identical in every container and asserted deterministically in tests. Falls back to
+ * the raw input if it is not parseable, which beats printing "Invalid Date" to a client.
+ */
+export function formatAppointmentDateTime(iso: string): string {
+	const value = new Date(iso)
+	if (Number.isNaN(value.getTime())) return iso
+	const formatted = new Intl.DateTimeFormat("en-PH", {
+		timeZone: "Asia/Manila",
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		hour12: true,
+	}).format(value)
+	return `${formatted} (PHT)`
+}
+
+/**
+ * Shared shell for short notice emails: heading, optional intro, labelled detail rows, an
+ * optional highlighted reason, and an optional call to action.
+ *
+ * Every other renderer in this file inlines its own copy of this table markup. New notices use
+ * this instead so the lifecycle emails cannot drift apart from one another.
+ */
+function renderNoticeEmail(args: {
+	subject: string
+	heading: string
+	intro?: string
+	rows?: Array<{ label: string; value: string }>
+	callout?: { label: string; value: string }
+	cta?: { label: string; url: string }
+	footerNote?: string
+}): RenderedEmail {
+	const palette = emailPalette(currentBrand())
+	const rows = (args.rows ?? []).filter(r => r.value.trim().length > 0)
+	const year = new Date().getFullYear()
+
+	const text = [
+		args.heading,
+		"",
+		...(args.intro ? [args.intro, ""] : []),
+		...rows.map(r => `${r.label}: ${r.value}`),
+		...(args.callout?.value.trim() ? ["", `${args.callout.label}: ${args.callout.value}`] : []),
+		...(args.cta ? ["", `${args.cta.label}: ${args.cta.url}`] : []),
+		...(args.footerNote ? ["", args.footerNote] : []),
+		"",
+		`© ${year} ${escapeHtml(currentBrand().operator)}. All rights reserved.`,
+	].join("\n")
+
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(args.subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:5px;background:linear-gradient(90deg,${palette.primary} 0%,${palette.accent} 33%,${palette.secondary} 66%,${palette.hot} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(currentBrand().name)}</div>
+                <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">${escapeHtml(args.heading)}</h1>
+              </td>
+            </tr>
+            ${
+							args.intro
+								? `<tr>
+              <td style="padding:14px 32px 0;font-size:14px;line-height:1.7;color:${palette.muted};">${escapeHtml(args.intro)}</td>
+            </tr>`
+								: ""
+						}
+            ${
+							rows.length > 0
+								? `<tr>
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.9;color:${palette.muted};">
+                ${rows
+									.map(
+										r =>
+											`<div><strong style="color:${palette.text};">${escapeHtml(r.label)}:</strong> ${escapeHtml(r.value)}</div>`
+									)
+									.join("\n                ")}
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.callout?.value.trim()
+								? `<tr>
+              <td style="padding:18px 32px 0;">
+                <div style="background:${palette.surface};border:1px solid ${palette.border};border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;color:${palette.muted};">
+                  <strong style="color:${palette.text};">${escapeHtml(args.callout.label)}</strong><br>${escapeHtml(args.callout.value)}
+                </div>
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.cta
+								? `<tr>
+              <td align="center" style="padding:28px 32px 8px;">
+                <a href="${escapeHtml(args.cta.url)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">${escapeHtml(args.cta.label)}</a>
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.footerNote
+								? `<tr>
+              <td style="padding:16px 32px 0;font-size:13px;line-height:1.7;color:${palette.muted};">${escapeHtml(args.footerNote)}</td>
+            </tr>`
+								: ""
+						}
+            <tr>
+              <td style="padding:24px 32px 28px 32px;">
+                <div style="height:1px;background:${palette.border};line-height:1px;font-size:0;">&nbsp;</div>
+                <div style="margin-top:16px;text-align:center;font-size:12px;line-height:1.7;color:${palette.muted};">
+                  &copy; ${year} ${escapeHtml(currentBrand().operator)}. All rights reserved.<br>
+                  <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted};text-decoration:underline;">Privacy Policy</a>
+                  &nbsp;&nbsp;|&nbsp;&nbsp;
+                  <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted};text-decoration:underline;">Terms of Use</a>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject: args.subject, text, html }
+}
+
+type AppointmentLifecycleTemplate =
+	| "appointment_requested"
+	| "appointment_confirmed"
+	| "appointment_declined"
+	| "appointment_cancelled"
+	| "appointment_signing_slot_rescheduled"
+
+const APPOINTMENT_LIFECYCLE_COPY: Record<
+	AppointmentLifecycleTemplate,
+	{ heading: string; intro: string; calloutLabel?: string; footerNote?: string }
+> = {
+	appointment_requested: {
+		heading: "We received your appointment request",
+		intro:
+			"Your request has been sent to the notary public. You will get another email as soon as it is confirmed or declined.",
+	},
+	appointment_confirmed: {
+		heading: "Your appointment is confirmed",
+		intro: "Your notarization appointment is scheduled. The details are below.",
+		footerNote:
+			"A calendar file is attached to this email so you can add the appointment to Outlook, Apple Calendar or any other calendar app.",
+	},
+	appointment_declined: {
+		heading: "Your appointment request was declined",
+		intro: "The notary public could not take this appointment.",
+		calloutLabel: "Reason given",
+	},
+	appointment_cancelled: {
+		heading: "Your appointment was cancelled",
+		intro: "This notarization appointment is no longer scheduled.",
+		calloutLabel: "Reason given",
+	},
+	appointment_signing_slot_rescheduled: {
+		heading: "Your signing time was changed",
+		intro: "The notary public moved your signing window for this appointment.",
+	},
+}
+
+function renderAppointmentLifecycleEmail(
+	template: AppointmentLifecycleTemplate,
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const copy = APPOINTMENT_LIFECYCLE_COPY[template]
+	const scheduledAt = vars.scheduledAt?.trim() ?? ""
+	const rows = [
+		{ label: "Appointment", value: vars.appointmentTitle?.trim() || "Notarization appointment" },
+		{ label: "Date and time", value: scheduledAt ? formatAppointmentDateTime(scheduledAt) : "" },
+		{ label: "Notary public", value: vars.enpName?.trim() || "" },
+		{ label: "Location", value: vars.location?.trim() || "" },
+	]
+	const appointmentUrl = vars.appointmentUrl?.trim()
+	const reason = vars.declineReason?.trim() || vars.reason?.trim() || ""
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? copy.heading,
+		heading: copy.heading,
+		intro: copy.intro,
+		rows,
+		...(copy.calloutLabel && reason
+			? { callout: { label: copy.calloutLabel, value: reason } }
+			: {}),
+		...(appointmentUrl ? { cta: { label: "View appointment", url: appointmentUrl } } : {}),
+		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
+	})
+}
+
+function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const rows = [
+		{ label: "Document", value: vars.documentTitle?.trim() || "Notarized document" },
+		{
+			label: "Voided on",
+			value: vars.voidedAt?.trim() ? formatAppointmentDateTime(vars.voidedAt.trim()) : "",
+		},
+		{ label: "Requested by", value: vars.requestedBy?.trim() || "" },
+	]
+	const reason = vars.reason?.trim() || ""
+	const documentUrl = vars.documentUrl?.trim()
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "A notarized document was voided",
+		heading: "A notarized document was voided",
+		intro:
+			"This document has been marked void and is no longer valid for use. Any copy already downloaded should be treated as void.",
+		rows,
+		...(reason ? { callout: { label: "Reason given", value: reason } } : {}),
+		...(documentUrl ? { cta: { label: "View document", url: documentUrl } } : {}),
+	})
 }
 
 export function renderTransactionalEmail(
@@ -869,6 +1122,20 @@ export function renderTransactionalEmail(
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {
 		return renderEnpTokenGrantDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "appointment_requested" ||
+		template === "appointment_confirmed" ||
+		template === "appointment_declined" ||
+		template === "appointment_cancelled" ||
+		template === "appointment_signing_slot_rescheduled"
+	) {
+		return renderAppointmentLifecycleEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (template === "document_voided") {
+		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

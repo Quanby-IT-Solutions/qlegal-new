@@ -3,23 +3,22 @@ import { describe, expect, it, vi } from "vitest"
 
 import { AttestationTemplateEditorDialog } from "./attestation-template-editor-dialog"
 
-vi.mock("@/features/appointments/api/ien-attestation.hooks", () => {
-	const emptyTemplates = { templates: [] as unknown[] }
-	return {
-		asAttestationTemplateList: (data: unknown) => data ?? emptyTemplates,
-		useIenAttestationTemplatesQuery: () => ({
-			data: emptyTemplates,
-		}),
-		useResetIenAttestationTemplateMutation: () => ({
-			isPending: false,
-			mutateAsync: vi.fn(),
-		}),
-		useUpsertIenAttestationTemplateMutation: () => ({
-			isPending: false,
-			mutateAsync: vi.fn(),
-		}),
-	}
-})
+// One object for every render, as React Query returns: a fresh object each call looks like
+// new data to the editor's effects, which then re-render forever and exhaust the heap.
+const templatesResult = vi.hoisted(() => ({ data: { templates: [] } }))
+
+vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
+	asAttestationTemplateList: (data: unknown) => data ?? { templates: [] },
+	useIenAttestationTemplatesQuery: () => templatesResult,
+	useResetIenAttestationTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+	useUpsertIenAttestationTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+}))
 
 vi.mock("sonner", () => ({
 	toast: {

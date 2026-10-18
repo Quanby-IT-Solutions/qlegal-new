@@ -558,12 +558,10 @@ function DocumentInstrumentCard({
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
 	const documentPassword = signersResult?.documentPassword?.trim() || null
+	const notarizedPdfExpected =
+		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
 	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
-	const notarizedPdfFetchable =
-		signingComplete &&
-		sealedPdfStored &&
-		(!isPreSigned || hasDoconchainProject) &&
-		!notarizedPdfLocked
+	const notarizedPdfFetchable = notarizedPdfExpected && (isPreSigned || sealedPdfStored)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -583,7 +581,7 @@ function DocumentInstrumentCard({
 
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing = notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)

@@ -139,6 +139,10 @@ describe("notarial IBP date and MCLE note", () => {
 		expect(fieldsFor("1234567")).toEqual(["mcleNumber"])
 		expect(fieldsFor("IIII-1234567")).toEqual(["mcleNumber"])
 		expect(fieldsFor("VIII-")).toEqual(["mcleNumber"])
+		// The mistake the profile now warns about before it is made: the period written as a
+		// number. `8-0012345` is the same compliance period and the certificate must not
+		// print it that way.
+		expect(fieldsFor("8-0012345")).toEqual(["mcleNumber"])
 	})
 
 	it("rejects unknown MCLE status", () => {

@@ -81,6 +81,19 @@ function getSocketUserId(client: Socket): string | undefined {
 }
 
 /**
+ * The socket's user, once the connection's session lookup has finished.
+ *
+ * Socket.IO reports "connected" to the browser before `handleConnection` resolves the
+ * session, so a page that joins a room right on connect could otherwise be read as
+ * anonymous ("Missing user").
+ */
+async function resolveSocketUserId(client: Socket): Promise<string | undefined> {
+	const authReady = client.data.authReady as Promise<void> | undefined
+	if (authReady) await authReady
+	return getSocketUserId(client)
+}
+
+/**
  * Authenticated Socket.IO gateway (namespace `/events`).
  *
  * Rooms: `user:<userId>` (auto), `session:<roomId>`, `dm:<conversationId>`.
@@ -113,6 +126,18 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	async handleConnection(client: Socket): Promise<void> {
+		let markAuthReady: () => void = () => undefined
+		client.data.authReady = new Promise<void>(resolve => {
+			markAuthReady = resolve
+		})
+		try {
+			await this.authenticateConnection(client)
+		} finally {
+			markAuthReady()
+		}
+	}
+
+	private async authenticateConnection(client: Socket): Promise<void> {
 		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null = null
 		try {
 			session = await getAuth().api.getSession({
@@ -141,7 +166,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 	@SubscribeMessage("ping")
 	async handlePing(client: Socket): Promise<void> {
-		const userId = getSocketUserId(client)
+		const userId = await resolveSocketUserId(client)
 		if (userId) {
 			try {
 				const session = await getAuth().api.getSession({
@@ -184,7 +209,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await resolveSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -242,7 +267,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await resolveSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -290,7 +315,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await resolveSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -327,7 +352,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 
-		const userId = getSocketUserId(client)
+		const userId = await resolveSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -433,7 +458,9 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.where(eq(sessionRooms.id, roomId))
 		.limit(1)
 
-	if (row && !row.endedAt && row.aptStatus === "in_session") {
+	// The room exists from confirmation on, and the meeting page opens it before the session
+	// is started (lobby, waiting for the other party): its parties may listen from then.
+	if (row && !row.endedAt && (row.aptStatus === "in_session" || row.aptStatus === "confirmed")) {
 		if (row.clientId === userId || row.enpId === userId) {
 			return true
 		}

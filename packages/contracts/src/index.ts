@@ -6,6 +6,18 @@
 // Export version contracts and types
 export * from "./contracts.js"
 
+// The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
+// the name on the page it links to cannot drift.
+export {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	NOTARIOPH,
+	QLEGAL,
+	brandById,
+	isBrandId,
+} from "./common/brand.js"
+export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
 export {
@@ -90,6 +102,7 @@ export type {
 } from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	LegalTemplateDraft,
+	LegalTemplateSavedDocument,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
@@ -101,9 +114,21 @@ export {
 	FIRM_DEFAULT_TEMPLATE_LIMIT,
 	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_TITLE_MAX,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	PERSONAL_TEMPLATE_CONTENT_MAX,
+	PERSONAL_TEMPLATE_DESCRIPTION_MAX,
+	PERSONAL_TEMPLATE_LIMIT,
+	PERSONAL_TEMPLATE_TITLE_MAX,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
+export type {
+	PersonalTemplate,
+	PersonalTemplateSummary,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -462,6 +487,26 @@ export {
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export {
+	ENP_SERVICES,
+	EnpServiceEnum,
+	EnpServicesSchema,
+	enpServiceLabel,
+	normalizeEnpServices,
+	type EnpService,
+} from "./modules/v1/auth-profile/enp-services.js"
+export {
+	hasCompleteNotarialCertificateFields,
+	listNotarialCertificateFields,
+	missingNotarialCertificateFields,
+	type NotarialCertificateField,
+	type NotarialCertificateValues,
+} from "./modules/v1/auth-profile/notarial-certificate-fields.js"
+export {
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+	type LegalExpertiseField,
+} from "./modules/v1/auth-profile/legal-expertise-fields.js"
 export {
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATION_PRESETS,
@@ -838,6 +883,7 @@ export type {
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
+	RequestEmailMfaOtpInput,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
@@ -880,12 +926,12 @@ export {
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
+	normalizeNotarialAttestationText,
 	notarialAttestationTextFor,
 	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
-export { normalizeNotarialAttestationText } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
@@ -916,6 +962,7 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	UploadDocumentReviewFileVersion,
 	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
@@ -998,6 +1045,11 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export type {
+	MarkNotificationReadInput,
+	NotificationReadState,
+} from "./modules/v1/notification-read-state/notification-read-state.schema.js"
+export { NOTIFICATION_READ_IDS_MAX } from "./modules/v1/notification-read-state/notification-read-state.schema.js"
 export {
 	MEETING_ADDRESS_MAX_LENGTH,
 	MEETING_ADDRESS_MIN_LENGTH,
@@ -1054,8 +1106,10 @@ export {
 	SubmitExternalTokenPurchaseProofInputSchema,
 	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
 	TokenApplyToQuoteInputSchema,
 	TokenApplyToQuoteResultSchema,

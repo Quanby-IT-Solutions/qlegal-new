@@ -54,7 +54,9 @@ export function EnpProfileBento({
 	credentialsCard,
 	taxCard,
 	qreditsPaymentCard,
+	servicesCard,
 	specializationsCard,
+	bionoteCard,
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
@@ -70,7 +72,10 @@ export function EnpProfileBento({
 	credentialsCard: ReactNode
 	taxCard?: ReactNode
 	qreditsPaymentCard?: ReactNode
+	/** What this ENP offers: notarization, consultation, or both. */
+	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
+	bionoteCard?: ReactNode
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
@@ -132,9 +137,11 @@ export function EnpProfileBento({
 				<div className="grid items-start gap-4 lg:grid-cols-12">
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
+						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
 						{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
 						{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
+						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
 						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					</div>
 					<aside className="min-w-0 lg:col-span-5">

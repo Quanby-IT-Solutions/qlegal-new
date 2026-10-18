@@ -12,6 +12,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { brandForUser, stampSignupBrand } from "@/common/brand/brand-account"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import {
@@ -34,6 +35,9 @@ import {
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
+
+/** One-shot identity for the welcome DM. Never derived from the words (`SET-3`). */
+const WELCOME_DEDUPE_KEY = "welcome"
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -193,8 +197,8 @@ export class MessagesService {
 	}
 
 	/**
-	 * One-time welcome notification DM (Quanby Legal system chat).
-	 * Called after MFA success or MFA-free login; content dedupe keeps it one-shot.
+	 * One-time welcome notification DM, in the brand the user came through (`SET-3`).
+	 * Called after MFA success or MFA-free login; the `welcome` key keeps it one-shot.
 	 * Returns true only when a new DM was inserted (caller may then send welcome email).
 	 */
 	async postWelcomeSystemMessage(recipientUserId: string): Promise<boolean> {
@@ -204,9 +208,14 @@ export class MessagesService {
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
 		if (userId === systemUserId) return false
 
-		// Fixed body so content-based dedupe keeps this one-shot across retries.
+		// The door this account arrived through, remembered for the work that happens later
+		// with no request attached to read it from.
+		const brand = await brandForUser(userId)
+		await stampSignupBrand(userId, brand)
+
+		// The words are free to change: `dedupeKey` is what makes this one-shot, not the text.
 		const content = [
-			"Welcome to Quanby Legal",
+			`Welcome to ${brand.name}`,
 			"",
 			"Thank you for signing up. Your account is ready — you can book notarization sessions, manage documents, and more from your dashboard.",
 		].join("\n")
@@ -215,6 +224,7 @@ export class MessagesService {
 			systemUserId,
 			recipientUserId: userId,
 			content,
+			dedupeKey: WELCOME_DEDUPE_KEY,
 		})
 	}
 
@@ -257,6 +267,17 @@ export class MessagesService {
 		systemUserId: string
 		recipientUserId: string
 		content: string
+		/**
+		 * What this message *is* — `welcome`, and whatever follows it (`SET-3`).
+		 *
+		 * **The identity of a one-shot message, which its words are not.** Dedupe used to
+		 * compare `content`, so any edit to the text re-delivered the message to every user
+		 * who already had it: a typo fix, a punctuation change, or naming the brand the user
+		 * signed up under would each have greeted everyone a second time. Omitted for
+		 * messages that are not one-shot, which keep comparing content — two identical
+		 * hearing invites really are the same invite.
+		 */
+		dedupeKey?: string
 	}): Promise<boolean> {
 		const conv = await this.ensureConversationForUsers(args.systemUserId, args.recipientUserId)
 
@@ -268,7 +289,9 @@ export class MessagesService {
 					eq(dmMessages.conversationId, conv.id),
 					eq(dmMessages.senderUserId, args.systemUserId),
 					eq(dmMessages.type, "notification"),
-					eq(dmMessages.content, args.content)
+					args.dedupeKey
+						? eq(dmMessages.dedupeKey, args.dedupeKey)
+						: eq(dmMessages.content, args.content)
 				)
 			)
 			.limit(1)
@@ -283,6 +306,7 @@ export class MessagesService {
 				type: "notification",
 				content: args.content,
 				fileUrl: null,
+				dedupeKey: args.dedupeKey ?? null,
 				createdAt: now,
 			})
 			.returning()

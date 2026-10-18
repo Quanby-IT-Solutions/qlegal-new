@@ -48,7 +48,7 @@ export function SecretaryMessageClientButton({
 		return (
 			<DropdownMenuItem disabled={openConversation.isPending} onClick={() => void handleOpen()}>
 				<HugeiconsIcon icon={Message01FreeIcons} className="size-4" strokeWidth={2} />
-				{openConversation.isPending ? "Opening message..." : "Message client"}
+				{openConversation.isPending ? "Opening QChat…" : "QChat with client"}
 			</DropdownMenuItem>
 		)
 	}
@@ -62,7 +62,8 @@ export function SecretaryMessageClientButton({
 			onClick={() => void handleOpen()}
 		>
 			<HugeiconsIcon icon={Message01FreeIcons} className="size-3.5" strokeWidth={2} />
-			Message
+			{/* Both land on /secretary/messages, which the sidebar calls QChat. */}
+			QChat
 		</Button>
 	)
 }

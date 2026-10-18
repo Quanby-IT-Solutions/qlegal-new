@@ -115,6 +115,7 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -812,6 +813,7 @@ export class AppointmentsService {
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
 				legalSpecializations: enpProfiles.legalSpecializations,
+				bionote: enpProfiles.bionote,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
@@ -842,6 +844,7 @@ export class AppointmentsService {
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
 				legalSpecializations: r.legalSpecializations ?? [],
+				bionote: r.bionote?.trim() || null,
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 0,
@@ -1606,6 +1609,7 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1878,6 +1882,7 @@ export class AppointmentsService {
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
 					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1919,6 +1924,7 @@ export class AppointmentsService {
 						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						...(child.status === "in_session" ? { canRejoin: false } : {}),
+						rescheduledAt: now,
 						updatedAt: now,
 					})
 					.where(eq(appointments.id, child.id))
@@ -4216,6 +4222,23 @@ export class AppointmentsService {
 		}
 	}
 
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+	}
+
 	private async notifyAppointmentLifecycle(
 		row: typeof appointments.$inferSelect,
 		template:
@@ -4243,9 +4266,20 @@ export class AppointmentsService {
 				reason: opts.reason ?? "",
 				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
 			}
+			// Only a confirmed appointment is worth adding to a calendar.
+			const attachments =
+				template === "appointment_confirmed"
+					? this.confirmedAppointmentIcs(row, opts.enpName)
+					: undefined
+
 			for (const recipient of recipients) {
 				if (!recipient.email) continue
-				await this.email.sendTransactional(recipient.email, template, vars)
+				await this.email.sendTransactional(
+					recipient.email,
+					template,
+					vars,
+					attachments ? { attachments } : undefined
+				)
 			}
 		} catch (error) {
 			this.log.error(
@@ -5126,6 +5160,49 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		}
 		return (await this.shapeMany([updated]))[0]!
+	}
+
+	/**
+	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
+	 * Consultations and in-person sessions have no end time and are never listed.
+	 */
+	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
+		const rows = await db
+			.select({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					isNull(sessionRooms.endedAt),
+					lte(sessionRooms.meetingEndsAt, now)
+				)
+			)
+		return rows.map(r => r.appointmentId)
+	}
+
+	/** End a meeting whose booked time is up, as the assigned ENP, on the system's behalf. */
+	async endMeetingAtTimeLimit(appointmentId: string): Promise<void> {
+		const [row] = await db
+			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || row.status !== "in_session") return
+		const systemCtx: QlegalSessionContext = {
+			userId: row.enpUserId,
+			sessionId: "system:meeting-time-limit",
+			role: "enp",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+		await this.updateStatus(systemCtx, appointmentId, "ended", undefined, undefined, {
+			endedBySystem: "time_limit",
+		})
+		this.log.log(JSON.stringify({ event: "meeting_ended_at_time_limit", appointmentId }))
 	}
 
 	/**
@@ -7578,7 +7655,13 @@ export class AppointmentsService {
 		id: string,
 		status: Appointment["status"],
 		declineReason?: string,
-		reasonCode?: string
+		reasonCode?: string,
+		/**
+		 * Internal only (never from the API): `time_limit` is the scheduled job ending a meeting
+		 * whose booked time is up. It ends even when signing is unfinished — signed documents are
+		 * kept, unsigned ones need a new booking — so the payment and signing guards are skipped.
+		 */
+		options?: { endedBySystem?: "time_limit" }
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -7816,7 +7899,7 @@ export class AppointmentsService {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			if (!isLegacyCommissionHearingAppointment) {
+			if (!isLegacyCommissionHearingAppointment && !options?.endedBySystem) {
 				await this.assertMeetingPaymentCompleteForEnd(id)
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {
@@ -8757,6 +8840,7 @@ export class AppointmentsService {
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
+				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

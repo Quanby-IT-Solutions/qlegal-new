@@ -11,6 +11,7 @@ import {
 	type MeetingPaymentStatus,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -171,7 +172,7 @@ function ReceiptDetails({
 								{formatFeePhp(billingArrangementFeePhp)}
 							</p>
 						) : null}
-						<p className="text-muted-foreground">Nothing due on QLegal.</p>
+						<p className="text-muted-foreground">Nothing due on {brand.shortName}.</p>
 					</div>
 				) : null}
 				{paymentStatus.externalPayment ? (

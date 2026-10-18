@@ -2,10 +2,10 @@
 
 ## Immediate Analytics Checks
 
-1. Set `NEXT_PUBLIC_GA_MEASUREMENT_ID=G-FCG92SV27P` in the production and staging host `.env`.
+1. Set `NEXT_PUBLIC_GA_MEASUREMENT_ID=G-XQEGCRZNQ2` in the production and staging host `.env`.
 2. If the web image is built outside the VPS compose flow, pass the same variable to that image build.
 3. Rebuild/redeploy the web app.
-4. Verify page source on `https://quanbylegal.com/` contains `googletagmanager.com/gtag/js?id=G-FCG92SV27P`.
+4. Verify page source on `https://quanbylegal.com/` contains `googletagmanager.com/gtag/js?id=G-XQEGCRZNQ2`.
 5. Open Google Analytics Realtime, visit the site, and confirm a live user appears.
 
 GA4 reports can take 24-48 hours to settle, but Realtime should confirm collection much sooner after

@@ -6,6 +6,7 @@ import Link from "next/link"
 
 import type { AdminEnpPartnerApplication } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -336,7 +337,7 @@ export function AdminEnpPartnerApplicationDetailContent({
 
 			<Card>
 				<CardHeader>
-					<CardTitle className="text-base">V. QLegal Partner Preferences</CardTitle>
+					<CardTitle className="text-base">V. {brand.shortName} Partner Preferences</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<ListDetailItem

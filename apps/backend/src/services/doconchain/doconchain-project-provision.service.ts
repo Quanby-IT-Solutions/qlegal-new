@@ -136,11 +136,16 @@ export class DoconchainProjectProvisionService {
 		/** Session Personal vs Firm — firm DocOnChain branding only when `"firm"`. */
 		activeContext?: "personal" | "firm" | null
 	}): Promise<DoconchainProjectCreateResult> {
-		const [fileRow] = await db
-			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
-			.from(fileObjects)
-			.where(eq(fileObjects.id, args.fileObjectId))
-			.limit(1)
+		const [[fileRow], enp, govId, commission] = await Promise.all([
+			db
+				.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, args.fileObjectId))
+				.limit(1),
+			this.loadEnpForDoconchain(args.enpUserId),
+			assertGovernmentIdAllowsNotarialActs(args.enpUserId),
+			assertEnpCommissionAllowsNotarialActs(args.enpUserId),
+		])
 		const mime = (fileRow?.mime ?? "").toLowerCase()
 		if (mime !== "application/pdf") {
 			throw new Error(
@@ -148,15 +153,12 @@ export class DoconchainProjectProvisionService {
 			)
 		}
 
-		const enp = await this.loadEnpForDoconchain(args.enpUserId)
 		if (!enp?.email?.trim()) {
 			throw new Error("ENP profile email is required for document signing")
 		}
-		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
 		if (!govId.ok) {
 			throw new Error(govId.detail)
 		}
-		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
 		if (!commission.ok) {
 			throw new Error(commission.detail)
 		}
@@ -182,12 +184,11 @@ export class DoconchainProjectProvisionService {
 			})
 		}
 
-		const { stream } = await this.files.openDownloadStreamForTenant(
-			args.fileObjectId,
-			args.subOrgIds
-		)
-		const pdf = await readableToBuffer(stream)
-		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const pdfPromise = this.files
+			.openDownloadStreamForTenant(args.fileObjectId, args.subOrgIds)
+			.then(({ stream }) => readableToBuffer(stream))
+		// Settled here so a failed download is not an unhandled rejection while the jurat stamp resolves.
+		void pdfPromise.catch(() => undefined)
 		const jurat = await resolveDoconchainJuratStampContext({
 			enpUserId: args.enpUserId,
 			fileObjectId: args.fileObjectId,
@@ -214,6 +215,8 @@ export class DoconchainProjectProvisionService {
 			documentType: jurat?.documentType || args.documentName,
 			notarizationType: jurat?.notarizationType,
 		})
+		const pdf = await pdfPromise
+		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
 		const certificatePageCount =
 			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
 		const certificate =
@@ -367,20 +370,22 @@ export class DoconchainProjectProvisionService {
 			}
 
 			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
-			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
-				token,
-				projectUuid: uuid,
-			})
-			if (apiIntegrated === false) {
-				this.log.warn(
-					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
-				)
-			}
+			// Diagnostic only, so it must not hold up the create response.
+			void this.dc
+				.readProjectApiIntegrationFlag({ token, projectUuid: uuid })
+				.then(apiIntegrated => {
+					if (apiIntegrated === false) {
+						this.log.warn(
+							`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
+						)
+					}
+				})
+				.catch(() => undefined)
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
 			} else {
 				this.log.debug(
-					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} password=set`
 				)
 			}
 			return { uuid, documentPassword }

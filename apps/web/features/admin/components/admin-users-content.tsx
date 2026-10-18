@@ -75,14 +75,14 @@ import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	usePromoteUserToEnpMutation,
-	useSetUserAccountTierMutation,
-	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
 	useRevokeCertificateMutation,
 	useSetComplianceAccessMutation,
 	useSetEnpScCommissionStatusMutation,
+	useSetUserAccountTierMutation,
 	useSetUserEmailMfaMutation,
+	useSetUserKycBypassMutation,
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -723,7 +723,7 @@ export function AdminUsersContent() {
 													</span>
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
-															KYC bypass
+															eKYC + liveness bypass
 														</Badge>
 													) : null}
 													{user.accountTier === "enterprise" ? (

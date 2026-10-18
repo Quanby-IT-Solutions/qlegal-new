@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
 const requestFixture: DocumentReviewRequest = {
@@ -129,7 +131,7 @@ vi.mock("@/features/appointments/components/appointment-enp-change-request-panel
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 	useSearchParams: () => new URLSearchParams(),
 }))
 
@@ -142,6 +144,13 @@ vi.mock("./document-review-offers-dialog", () => ({
 	DocumentReviewOffersDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Offers dialog</div> : null,
 }))
+
+vi.mock("./enp-review-document-dialog", () => ({ EnpReviewDocumentDialog: () => null }))
+vi.mock("./upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: () => false,
+	UploadReviewFileVersionButton: () => null,
+}))
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
 
 vi.mock("./send-review-quote-dialog", () => ({
 	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
@@ -441,6 +450,48 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 
+	/**
+	 * A consultation inherited the notarization's words: an upload under review, a principal
+	 * paying, a notary opening a room. None of those are what a client booked — they booked
+	 * a meeting with a lawyer — and the page said so on every line of the timeline.
+	 */
+	it("describes a consultation in a consultation's words", () => {
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		// Partial matchers: the timeline truncates long lines, so the DOM holds "…quo…".
+		expect(screen.getByText("Every step of this consultation.")).toBeVisible()
+		expect(screen.getAllByText(/reviewing this booking/).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/ENP \/ Lawyer/).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/client to accept and pay/).length).toBeGreaterThan(0)
+		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
+	})
+
+	it("still describes a notarization as one", () => {
+		// `files: []` keeps the replace-file control (and its hook) out of this render.
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "notarization",
+			status: "pending",
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Every step of this notarization, in order.")).toBeVisible()
+		expect(screen.getAllByText(/reviewing this upload/).length).toBeGreaterThan(0)
+		// The consultation's vocabulary must not leak into the service it was written against.
+		expect(screen.queryByText(/ENP \/ Lawyer/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/reviewing this booking/)).not.toBeInTheDocument()
+	})
+
 	it("shows consultation duration as 30 minutes when quoted", () => {
 		requestData = {
 			...requestFixture,
@@ -521,7 +572,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("Billing arrangement · ₱300")).toBeVisible()
 		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
 		expect(screen.getByText("₱300")).toBeVisible()
-		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(screen.getByText(`Amount due on ${brand.shortName}`)).toBeVisible()
 		expect(
 			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
 		).not.toBeInTheDocument()

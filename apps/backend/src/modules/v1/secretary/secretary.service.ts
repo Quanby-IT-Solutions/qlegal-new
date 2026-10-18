@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm"
 
 import type {
+	AppointmentReassignmentProposal,
 	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
 	GetMyEnpAvailabilityInput,

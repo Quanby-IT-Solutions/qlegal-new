@@ -8,6 +8,7 @@ import {
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -417,8 +418,8 @@ export function IenQuoteSignerFields({
 				<p className="text-muted-foreground text-[11px] leading-snug">{roleSummary}</p>
 			)}
 			<p className="text-muted-foreground text-[11px] leading-snug">
-				Enter invite emails for each quote slot below. Signers can create a QLegal account (client
-				or ENP) with that address when they sign.
+				Enter invite emails for each quote slot below. Signers can create a {brand.shortName}{" "}
+				account (client or ENP) with that address when they sign.
 			</p>
 			{hideEnpSchedule && !HIDE_SCHEDULE_TIMES ? (
 				<p className="text-muted-foreground text-[11px] leading-snug">

@@ -18,6 +18,9 @@ export const NOTARIAL_FIELD_HINTS = {
 	admissionDate: "2026-02-06",
 	/** Full exempt note is kept in profile; the seal exports a compact `Exempt & MM/DD/YYYY` line. */
 	officeAddress: "Uranus St Dreamland Subdv Namayan Mandaluyong City",
+	commissionArea: "Makati City, Metro Manila",
 	residentialAddress: "123 Rizal St., Barangay 1, Legazpi City",
 	ulasCompliance: "N/A (if you have no ULAS compliance yet)",
+	ulasNote: "Exempt — admitted to the Bar on 24 January 2026",
+	ulasDate: "2026-03-18",
 } as const

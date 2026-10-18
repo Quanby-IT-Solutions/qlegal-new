@@ -98,10 +98,11 @@ export function QuicksignNotarizedPdfActions({
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const sealedPdfStored = signers?.notarizedStoredInDb === true
-	const notarizedPdfFetchable = canAccessNotarized && !isPreSigned && sealedPdfStored
+	const notarizedPdfExpected = canAccessNotarized && !isPreSigned
+	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing = notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 

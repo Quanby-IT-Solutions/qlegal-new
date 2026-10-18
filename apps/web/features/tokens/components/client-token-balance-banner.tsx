@@ -110,14 +110,7 @@ export function ClientTokenBalanceBanner({
 				>
 					Available soon
 				</span>
-			) : (
-				<Link
-					href={profilePath(role, { focus: "tokens" }) as Route}
-					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
-				>
-					Purchase Qredits
-				</Link>
-			)}
+			) : null}
 		</section>
 	)
 }

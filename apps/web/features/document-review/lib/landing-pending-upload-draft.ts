@@ -26,6 +26,10 @@ export interface LandingPendingUploadDraftMeta {
 	durationMinutes?: number
 	/** Consultation only — client-requested meeting time (ISO). */
 	scheduledAtIso?: string
+	/** Consultation only — fields of law the concern falls under. */
+	legalSpecializations?: string[]
+	/** Consultation only — the client accepted the Online Consultation Disclaimer. */
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{
 		id: string
@@ -113,6 +117,8 @@ export async function saveLandingPendingUploadDraft(args: {
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
 	scheduledAtIso?: string
+	legalSpecializations?: string[]
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -143,6 +149,10 @@ export async function saveLandingPendingUploadDraft(args: {
 			args.appointmentPurpose === "consultation" && typeof args.durationMinutes === "number"
 				? args.durationMinutes
 				: undefined,
+		legalSpecializations:
+			args.appointmentPurpose === "consultation" ? args.legalSpecializations : undefined,
+		disclaimerAccepted:
+			args.appointmentPurpose === "consultation" ? args.disclaimerAccepted : undefined,
 		scheduledAtIso:
 			args.appointmentPurpose === "consultation" && args.scheduledAtIso?.trim()
 				? args.scheduledAtIso.trim()

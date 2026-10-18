@@ -65,12 +65,14 @@ import {
 	useQuotePaymentChannelDraft,
 } from "@/features/appointments/components/quote-payment-channel-fields"
 import {
+	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
+import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	BILLING_ARRANGEMENT_FEE_HELP,
@@ -97,6 +99,7 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { admissionModeLabels } from "../lib/admission-mode-labels"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import {
 	clampConsultationDurationMinutes,
@@ -219,6 +222,13 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	/**
+	 * The lawyer's Professional Acknowledgment, ticked.
+	 *
+	 * Per quote, not per account: it is an undertaking about this consultation, and sending
+	 * the quote is the moment the lawyer commits to conducting it.
+	 */
+	const [lawyerDisclaimerAccepted, setLawyerDisclaimerAccepted] = React.useState(false)
 	const [externalPaidFeePhp, setExternalPaidFeePhp] = React.useState("")
 	const [meetingAddress, setMeetingAddress] = React.useState("")
 	const queryClient = useQueryClient()
@@ -392,6 +402,8 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		// Asked again each time the dialog opens: the undertaking is about this consultation.
+		setLawyerDisclaimerAccepted(false)
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
@@ -534,8 +546,10 @@ export function SendReviewQuoteDialog({
 			...(quoteDraft.consultationFeePhp !== undefined
 				? { consultationFeePhp: quoteDraft.consultationFeePhp }
 				: {}),
+			// One place, for every consultation quote: the undertaking travels with the quote.
 			...(isConsultation
 				? {
+						professionalAcknowledgmentAccepted: lawyerDisclaimerAccepted,
 						durationMinutes: clampConsultationDurationMinutes(
 							quoteDraft.durationMinutes ?? consultationDurationMinutes
 						),
@@ -590,6 +604,11 @@ export function SendReviewQuoteDialog({
 		}
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		// The button is disabled without it; this catches the Enter key, which is not.
+		if (isConsultation && !lawyerDisclaimerAccepted) {
+			toast.error("Read and accept the Professional Acknowledgment to send this quote.")
+			return
+		}
 		const hasNoDocuments = lines.length === 0
 
 		if (hasNoDocuments) {
@@ -705,6 +724,12 @@ export function SendReviewQuoteDialog({
 			}, 0)
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
+	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
+	const admission = admissionModeLabels(isConsultationQuote)
+	const canRecordSession = renRecordingAvailable({
+		sessionMode: request?.sessionMode,
+		appointmentPurpose: request?.appointmentPurpose,
+	})
 
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
@@ -788,7 +813,7 @@ export function SendReviewQuoteDialog({
 									? "Set your consultation fee and send the quote to the client."
 									: "Review each document and send quote."}
 								{isConsultationQuote
-									? " Consultation sessions are a meeting between you and the client — no notarization or signing."
+									? " Consultation sessions are an online meeting between you and the client."
 									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
 							</DialogDescription>
 						</DialogHeader>
@@ -1263,7 +1288,11 @@ export function SendReviewQuoteDialog({
 
 								{isVideoMeeting ? (
 									<div className="space-y-2">
-										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
+										{/*
+										 * Nobody signs anything in a consultation — there is a client and a
+										 * lawyer in a video call — so the control that admits them says so.
+										 */}
+										<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
 										<Select
 											value={signerAdmissionMode}
 											onValueChange={value => {
@@ -1275,27 +1304,23 @@ export function SendReviewQuoteDialog({
 											<SelectTrigger id="rq-signer-admission" className="w-full">
 												<span className="truncate">
 													{signerAdmissionMode === "queued_1to1"
-														? "Queued one-at-a-time (one ENP, many signers)"
-														: "Shared room (all signers together)"}
+														? admission.queued
+														: admission.sharedRoom}
 												</span>
 											</SelectTrigger>
 											<SelectContent>
-												<SelectItem value="shared_room">
-													Shared room (all signers together)
-												</SelectItem>
-												<SelectItem value="queued_1to1">
-													Queued one-at-a-time (one ENP, many signers)
-												</SelectItem>
+												<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
+												<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
 											</SelectContent>
 										</Select>
 										<p className="text-muted-foreground text-xs">
-											Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
-											Firm (enterprise) ENPs only.
+											Keep waiting participants out of the live video session until the ENP / lawyer
+											admits them.
 										</p>
 									</div>
 								) : null}
 
-								{isVideoMeeting ? (
+								{canRecordSession ? (
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
 										checked={enpRecordingRequested}
@@ -1382,6 +1407,18 @@ export function SendReviewQuoteDialog({
 										blocked={esnappedBlocked}
 									/>
 								) : null}
+
+								{/*
+								 * Last thing before sending, under the documents and the fee: what the
+								 * lawyer is undertaking by taking this consultation.
+								 */}
+								{isConsultationQuote ? (
+									<ConsultationLawyerDisclaimer
+										accepted={lawyerDisclaimerAccepted}
+										onAcceptedChange={setLawyerDisclaimerAccepted}
+										disabled={sendQuote.isPending}
+									/>
+								) : null}
 							</form>
 						)}
 					</div>
@@ -1407,18 +1444,21 @@ export function SendReviewQuoteDialog({
 								disabled={
 									sendPending ||
 									esnappedBlocked ||
+									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
 									(totalPhp === 0 && externalPaidAmount === null) ||
 									hybridSetupBlocksSend ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={
-									hybridSetupBlocksSend
-										? !hybridDraft.valid
-											? "Enter a valid email for every participant."
-											: hybridDraft.dirty
-												? "Save the signing setup before sending the quote."
-												: "Confirm these are all the participants needed."
-										: qreditGateTitle
+									isConsultationQuote && !lawyerDisclaimerAccepted
+										? "Read and accept the Professional Acknowledgment to send this quote."
+										: hybridSetupBlocksSend
+											? !hybridDraft.valid
+												? "Enter a valid email for every participant."
+												: hybridDraft.dirty
+													? "Save the signing setup before sending the quote."
+													: "Confirm these are all the participants needed."
+											: qreditGateTitle
 								}
 							>
 								{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}

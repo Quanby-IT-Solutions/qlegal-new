@@ -30,6 +30,16 @@ export const users = createTable("users", t => ({
 		>(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+	/**
+	 * The brand this account was first seen on (`qlegal` | `notarioph`); null predates the
+	 * stamp.
+	 *
+	 * **A fallback, not an owner.** One database serves both front doors and `email` is
+	 * unique across it, so the same person can sign in at either — the brand of anything
+	 * being written is the request's. This is only consulted when there is no request:
+	 * a cron, a webhook, a queued email.
+	 */
+	signupBrand: t.text("signup_brand"),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
@@ -1691,8 +1701,28 @@ export const enpProfiles = createTable(
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
-		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		/**
+		 * The services this ENP / lawyer offers: `notarization`, `consultation`, or both.
+		 *
+		 * The platform used to infer it — a commission meant notarization, enterprise tier
+		 * meant consultations — so a notary who did not want consultations could not say so.
+		 */
+		servicesProvided: t
+			.jsonb("services_provided")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/** ULAS compliance number printed on the notarial certificate; `N/A` when not yet compliant. */
 		ulasCompliance: t.text("ulas_compliance"),
+		/**
+		 * The rest of the ULAS membership compliance record, as the MCLE one already has.
+		 *
+		 * The note carries what a number cannot — an exemption, a period it is valid for —
+		 * and the date is when compliance was certified. Neither is printed on the seal; they
+		 * are what an ENA checks a commission against.
+		 */
+		ulasNote: t.text("ulas_note"),
+		ulasDate: t.timestamp("ulas_date"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -1759,6 +1789,8 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Short biography shown on the profile and on Book a Consultation. */
+		bionote: t.text("bionote"),
 		/** Default fee in PHP per notarial act (snake_case act key → whole pesos); pre-fills quotes. */
 		notarialActRates: t
 			.jsonb("notarial_act_rates")
@@ -3626,6 +3658,8 @@ export const appointments = createTable(
 			.text("booking_payment_method")
 			.$type<"cash" | "online" | "billed" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
+		/** Last time the ENP moved this booking's signer schedule after it was set. */
+		rescheduledAt: t.timestamp("rescheduled_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
 		/** Section 4 ENB principal e-sign phase before session may end. */
@@ -4665,6 +4699,27 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
+		/**
+		 * Consultation only — the fields of law the client says their concern falls under.
+		 *
+		 * Free-form strings, like `enp_profiles.legal_specializations`: the picker offers ten
+		 * grouped choices and two "Other" rows, and a client must never be made to misfile
+		 * their own problem to get past the screen.
+		 */
+		legalSpecializations: t
+			.jsonb("legal_specializations")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/**
+		 * When the client accepted the Online Consultation Disclaimer, and when the lawyer
+		 * accepted the Professional Acknowledgment.
+		 *
+		 * Both are enforced in the UI and at the API, but a blocked button proves nothing six
+		 * months later. These are the record: who agreed to what, and when.
+		 */
+		clientDisclaimerAcceptedAt: t.timestamp("client_disclaimer_accepted_at"),
+		lawyerAcknowledgmentAcceptedAt: t.timestamp("lawyer_acknowledgment_accepted_at"),
 		/** Reviewer decision about the client's proposed appointment time. */
 		quoteClientTimeDecision: t
 			.text("quote_client_time_decision")
@@ -4902,12 +4957,46 @@ export const documentReviewRequestFiles = createTable(
 		quicksignProjectId: t
 			.text("quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/**
+		 * Stable id of this document across versions. `file_object_id` always points at the
+		 * newest version (the only one signing uses); null means the document was never re-uploaded.
+		 */
+		documentKey: t.text("document_key"),
+		/** Newest version number, shown as `<name>_v<n>`. */
+		version: t.integer("version").notNull().default(1),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
 		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
+/** Every uploaded version of a review document, oldest first by `version`. */
+export const documentReviewFileVersions = createTable(
+	"document_review_file_versions",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		documentKey: t.text("document_key").notNull(),
+		version: t.integer("version").notNull(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		displayName: t.text("display_name"),
+		uploadedByUserId: t
+			.text("uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		uploadedByRole: t.text("uploaded_by_role").notNull().$type<"client" | "enp">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.documentKey, t.version] }),
+		index("document_review_file_versions_file_object_id_idx").on(t.fileObjectId),
 	]
 )
 
@@ -5250,6 +5339,23 @@ export const enpSavedAddresses = createTable(
 	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
+/**
+ * What a user has already seen in the notification bell.
+ *
+ * Bell items are built from live data (an upload stays "to claim" until claimed), so "read"
+ * is the user's own mark: everything up to `readAllAt`, plus items opened one by one since.
+ * One row per user, so the mark follows them across browsers and devices.
+ */
+export const notificationReadStates = createTable("notification_read_states", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	readAllAt: t.timestamp("read_all_at"),
+	readIds: t.jsonb("read_ids").$type<string[]>().notNull().default([]),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 export const appointmentDocumentTypes = createTable(
 	"appointment_document_types",
 	t => ({
@@ -5427,11 +5533,25 @@ export const dmMessages = createTable(
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+		/**
+		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
+		 * follows it. Null for everything a person typed.
+		 *
+		 * **The identity of the message, which its words are not.** One-shot system DMs used
+		 * to be deduped by exact `content`, so editing the text re-delivered the message to
+		 * every user who already had it: a typo fix, a punctuation change, or naming the
+		 * brand the user actually signed up under would each have greeted everyone a second
+		 * time.
+		 */
+		dedupeKey: t.text("dedupe_key"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 
@@ -5814,6 +5934,64 @@ export const legalTemplateFields = createTable(
 	]
 )
 
+/**
+ * Filled-in built-in templates an ENP saved under their own title, to reopen and reuse.
+ * Unlike `legal_template_drafts` (one working draft per template), a user keeps any number
+ * of these per template — one per client or transaction.
+ */
+export const legalTemplateSavedDocuments = createTable(
+	"legal_template_saved_documents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** A built-in TemplateId, e.g. deed-of-absolute-sale. */
+		templateId: t.text("template_id").notNull(),
+		title: t.text("title").notNull(),
+		/** The editor's full form state. */
+		data: t.jsonb("data").$type<Record<string, unknown>>().notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
+/**
+ * An ENP's own document, uploaded as DOCX and edited in the app like a word processor.
+ *
+ * The DOCX is converted to HTML once, on upload; from then on `content_html` is the document.
+ * The source file is kept only so the original can be traced, never re-read.
+ */
+export const personalTemplates = createTable(
+	"personal_templates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		title: t.text("title").notNull(),
+		description: t.text("description"),
+		/** Sanitized HTML: the editor's document. */
+		contentHtml: t.text("content_html").notNull(),
+		sourceFileObjectId: t
+			.text("source_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		sourceFileName: t.text("source_file_name"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("personal_templates_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({
@@ -5978,6 +6156,7 @@ export const relations = defineRelations(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7358,6 +7537,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7390,3 +7570,4 @@ export const schema: Record<string, unknown> = Object.assign(
 	},
 	relations
 )
+

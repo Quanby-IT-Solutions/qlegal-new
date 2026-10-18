@@ -20,8 +20,8 @@ import { EnbAccessModule } from "./enb-access/enb-access.module"
 import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
-import { EnpSavedAddressesModule } from "./enp-saved-addresses/enp-saved-addresses.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnpSavedAddressesModule } from "./enp-saved-addresses/enp-saved-addresses.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
@@ -38,6 +38,7 @@ import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
+import { NotificationReadStateModule } from "./notification-read-state/notification-read-state.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
@@ -121,6 +122,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		CommissionHearingsModule,
 		EnpDocumentTypesModule,
 		EnpSavedAddressesModule,
+		NotificationReadStateModule,
 		LegalTemplatesModule,
 		LivekitUsageModule,
 		WalletModule,

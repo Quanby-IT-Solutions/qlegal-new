@@ -2,6 +2,7 @@ import {
 	BadRequestException,
 	ForbiddenException,
 	HttpException,
+	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -40,8 +41,8 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
-	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
+	type EnpLedgerSignature,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
@@ -88,14 +89,15 @@ import {
 	isDoconchainProjectDownloadUrl,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
-import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	getSupremeCourtAccessToken,
 	isCompleteScAddress,
@@ -115,15 +117,12 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
-import {
-	billerooRedeemLedgerMetadata,
-	TokensService,
-} from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
+import { billerooRedeemLedgerMetadata, TokensService } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -514,7 +513,8 @@ export class RegistryService {
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly events: EventsService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1660,7 +1660,10 @@ export class RegistryService {
 		}
 	}
 
-	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+	async saveLedgerSignature(
+		enpUserId: string,
+		imageData: string | null
+	): Promise<EnpLedgerSignature> {
 		const now = new Date()
 		const [row] = await db
 			.update(enpProfiles)
@@ -1705,7 +1708,9 @@ export class RegistryService {
 				)
 				.returning({ id: registryActs.id })
 			if (repaired.length > 0) {
-				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+				this.log.log(
+					`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`
+				)
 			}
 		} catch (e) {
 			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
@@ -2284,25 +2289,13 @@ export class RegistryService {
 				appointmentId
 			)
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
-			if (!projectUuid) return null
+			if (!projectUuid || qs?.status !== "completed") return null
 
 			const enpEmail = await this.loadEnpEmail(enpUserId)
 			if (!enpEmail) return null
 
 			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-
-			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({
-					token,
-					projectUuid,
-					maxVaultListPages: 3,
-				})
-				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
-					url = vault.signedPdfUrl
-				}
-			}
-			return url?.startsWith("http") ? url : null
+			return await this.dc.fetchNotarizedPdfUrl({ token, projectUuid })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Registry notarized PDF URL resolve failed: ${msg.slice(0, 240)}`)
@@ -2420,7 +2413,6 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			fetchFromDoconchain: opts?.download === true,
 			registryResolve: true,
 		})
 	}
@@ -3362,7 +3354,9 @@ export class RegistryService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
+			this.log.warn(
+				`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`
+			)
 			return {
 				...base,
 				status: "failed",
@@ -3371,7 +3365,8 @@ export class RegistryService {
 			}
 		}
 
-		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		const envLabel =
+			supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
 		if (result.status === "already_exists") {
 			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
 			return {
@@ -3740,7 +3735,53 @@ export class RegistryService {
 		if (!row) throw new NotFoundException(`Registry act ${actId} not found`)
 
 		this.scheduleEnbBackup(row.id)
+		await this.notifyDocumentVoided(row, voidReason)
 		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+	}
+
+	/**
+	 * Tell the client and the notary that a notarized document is now void.
+	 *
+	 * Voiding previously notified nobody on any channel, so a client could keep relying on a
+	 * document the notarial book had already voided. Failures are logged and swallowed: the void
+	 * itself is committed and must not be rolled back by a mail problem.
+	 */
+	private async notifyDocumentVoided(
+		row: typeof registryActs.$inferSelect,
+		voidReason: string
+	): Promise<void> {
+		try {
+			const recipientIds = new Set<string>([row.enpUserId])
+			if (row.voidRequestedByUserId) recipientIds.add(row.voidRequestedByUserId)
+			if (row.appointmentId) {
+				const [apt] = await db
+					.select({ clientUserId: appointments.clientUserId })
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+				if (apt?.clientUserId) recipientIds.add(apt.clientUserId)
+			}
+
+			const recipients = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(inArray(users.id, [...recipientIds]))
+
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				await this.email.sendTransactional(recipient.email, "document_voided", {
+					documentTitle: row.title ?? "",
+					voidedAt: (row.updatedAt ?? new Date()).toISOString(),
+					reason: voidReason,
+				})
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send document_voided email for registry act ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
 	}
 
 	private async assertVoidRequestAttachment(
@@ -4497,6 +4538,13 @@ export class RegistryService {
 		const matches = await this.findRegistryActsForDocument(args)
 		if (!matches.length) return null
 		return this.pickCanonicalRegistryActRow(matches)
+	}
+
+	async hasRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		return Boolean(await this.findRegistryActForAppointmentDocument(appointmentId, documentFileId))
 	}
 
 	/**

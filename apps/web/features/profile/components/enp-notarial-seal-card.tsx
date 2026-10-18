@@ -15,7 +15,7 @@ import { env } from "@/env"
 
 import {
 	buildEnpVerificationUrl,
-	formatNotarialSealDisplayName,
+	notarialSealNameFromProfile,
 	notarialSealFileSlug,
 } from "../lib/notarial-seal"
 import { renderNotarialSeal } from "../lib/render-notarial-seal"
@@ -104,10 +104,7 @@ export function EnpNotarialSealBesideName({
 	const bitmapRef = React.useRef<HTMLCanvasElement | null>(null)
 	const updateProfile = useUpdateAuthProfileMutation()
 	const rollNumber = profile.rollNumber?.trim() ?? ""
-	const automaticName = formatNotarialSealDisplayName(
-		[profile.firstName, profile.lastName, profile.nameSuffix].filter(Boolean).join(" ") ||
-			profile.name
-	)
+	const automaticName = notarialSealNameFromProfile(profile)
 	const savedName = profile.sealDisplayName?.trim() || automaticName
 	const [draftName, setDraftName] = React.useState(savedName)
 	React.useEffect(() => {

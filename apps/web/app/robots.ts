@@ -19,6 +19,10 @@ const PRIVATE_PATHS = [
 	"/quicksign",
 	"/enb-access",
 	"/tokens",
+	"/sales",
+	"/warehouse",
+	"/accounting",
+	"/login",
 	"/api/",
 ]
 

@@ -1,6 +1,13 @@
 import { z } from "zod"
 
-/** Common Philippine practice areas offered as one-tap choices; ENPs may also add their own. */
+/**
+ * @deprecated Superseded by `LEGAL_EXPERTISE_FIELDS`, which both sides now choose from.
+ *
+ * These sixteen were what a lawyer ticked on their profile while clients described their
+ * concern in different words entirely, so neither list could be matched against the other.
+ * Kept because profiles saved from it still hold these values — they display and can be
+ * removed as the lawyer's own entries — but nothing offers them any more.
+ */
 export const LEGAL_SPECIALIZATION_PRESETS = [
 	"Civil Law",
 	"Criminal Law",

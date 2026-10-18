@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -40,8 +41,7 @@ const landingContent = {
 	individual: {
 		eyebrow: "Online notarization Philippines",
 		title: "Online Notarization in the Philippines",
-		subtitle:
-			"Start a secure electronic notarization workflow with identity verification, document signing, and sealed records through QLegal.",
+		subtitle: `Start a secure electronic notarization workflow with identity verification, document signing, and sealed records through ${brand.name}.`,
 		primary: "Start notarization",
 		secondary: "Talk to sales",
 		secondaryHref: "/talk-to-sales" as Route,
@@ -58,7 +58,7 @@ const landingContent = {
 			["Meet the notarial workflow", "Proceed through IEN or REN steps as applicable."],
 			["Receive secured records", "Keep notarized documents and records in one platform."],
 		],
-		useCasesHeading: "Documents and workflows QLegal can support",
+		useCasesHeading: `Documents and workflows ${brand.name} can support`,
 		useCasesIntro:
 			"Use this page for people who already know they need a document notarized and want to confirm that the online process fits their situation.",
 		useCases: [
@@ -82,12 +82,12 @@ const landingContent = {
 				"Online notarization lets qualified users complete supported notarial workflows through a secure digital process with identity verification, signing, and electronic records.",
 			],
 			[
-				"Is QLegal for the Philippines?",
-				"Yes. QLegal is positioned for electronic notarization workflows in the Philippines and highlights Supreme Court-accredited ENF infrastructure.",
+				`Is ${brand.name} for the Philippines?`,
+				`Yes. ${brand.name} is positioned for electronic notarization workflows in the Philippines and highlights Supreme Court-accredited ENF infrastructure.`,
 			],
 			[
 				"Can businesses use this too?",
-				"Yes. Businesses can use QLegal for repeat notarization workflows, team access, records, and integration planning.",
+				`Yes. Businesses can use ${brand.name} for repeat notarization workflows, team access, records, and integration planning.`,
 			],
 			[
 				"How do I start?",
@@ -116,8 +116,7 @@ const landingContent = {
 			["Scale with support", "Plan volume, integrations, reporting, and compliance operations."],
 		],
 		useCasesHeading: "Built for repeat business notarization needs",
-		useCasesIntro:
-			"QLegal helps teams that need a consistent way to move documents from intake to verified session, signing, records, and compliance review.",
+		useCasesIntro: `${brand.name} helps teams that need a consistent way to move documents from intake to verified session, signing, records, and compliance review.`,
 		useCases: [
 			"Enterprise legal document execution",
 			"Real estate and lending document workflows",
@@ -139,12 +138,12 @@ const landingContent = {
 				"It is for organizations that need repeat electronic notarization workflows, operational controls, and a sales conversation before rollout.",
 			],
 			[
-				"Can QLegal support integrations?",
-				"QLegal is positioned for enterprise integration planning alongside notarization workflows, records, and compliance operations.",
+				`Can ${brand.name} support integrations?`,
+				`${brand.name} is positioned for enterprise integration planning alongside notarization workflows, records, and compliance operations.`,
 			],
 			[
 				"What happens after we contact sales?",
-				"The QLegal team can review your workflow, confirm business requirements, discuss rollout options, and guide the next step for your organization.",
+				`The ${brand.name} team can review your workflow, confirm business requirements, discuss rollout options, and guide the next step for your organization.`,
 			],
 		],
 	},
@@ -154,7 +153,7 @@ function Header() {
 	return (
 		<header className="border-border/70 bg-background/90 sticky top-0 z-30 border-b backdrop-blur-md">
 			<div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-				<Logo href={"/" as Route} text="QLegal" size="sm" />
+				<Logo href={"/" as Route} text={brand.name} size="sm" />
 				<div className="flex items-center gap-2">
 					<Link
 						href={"/enp-commission-application" as Route}
@@ -182,7 +181,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 			<main>
 				<section className="relative isolate overflow-hidden px-4 py-14 sm:px-6 sm:py-18 lg:px-8">
 					<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
-					<div className="from-primary/8 via-background absolute inset-0 bg-linear-to-br to-[rgb(233,30,140)]/8" />
+					<div className="from-primary/8 via-background absolute inset-0 bg-linear-to-br to-[rgb(215,25,32)]/8" />
 					<div className="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:items-center">
 						<div className="max-w-3xl">
 							<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">

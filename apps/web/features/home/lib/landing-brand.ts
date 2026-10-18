@@ -1,28 +1,32 @@
-/** Quanby Legal brand tokens for the public portal. */
+import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
+
+/**
+ * Brand tokens for the public portal, from the brand this build serves (`SET-3`).
+ *
+ * These values were NotarioPH's, hard-coded — which is why the white label needed a branch
+ * of its own. The shape is unchanged, so the dozen files reading `LANDING_BRAND` carry on
+ * as they were; what changed is that the other door now gets its own name, lockup and
+ * colours from the same shape instead of wearing these.
+ */
 export const LANDING_BRAND = {
-	name: "Quanby Legal",
-	fullName: "Quanby Legal",
-	/** Primary lockup */
-	logoSrc: "/LOGO.png",
-	/** Same lockup for light surfaces */
-	logoSrcDark: "/LOGO.png",
-	logoAlt: "Quanby Legal",
+	name: brand.name,
+	fullName: brand.name,
+	/** The brand said inside a sentence, where the lockup would read as a mouthful. */
+	shortName: brand.shortName,
+	/** The company operating it — terms, receipts, and anything a notarial record carries. */
+	operator: brand.operator,
+	/** Full lockup (icon + wordmark + tagline), for dark surfaces. */
+	logoSrc: brandAssets.wordmarkOnDark,
+	/** The same lockup for light surfaces. */
+	logoSrcDark: brandAssets.wordmark,
+	/** The mark alone — structured data, link previews, anything square. */
+	markSrc: brandAssets.primary,
+	logoAlt: `${brand.name}. Digital. Secure. Trusted.`,
 	portalLabel: {
 		enp: "ENP Portal",
 		lawyer: "Lawyer Portal",
 		client: "Client Portal",
 	},
-	colors: {
-		navy: "#4a0173",
-		royal: "#8b30ec",
-		royalSoft: "#b57cff",
-		red: "#d91f8c",
-		gold: "#d7ad4b",
-		goldSoft: "#f7f4fb",
-		white: "#ffffff",
-		darkGray: "#5d536b",
-		midnight: "#13091f",
-		midnightElevated: "#1d0d2e",
-		midnightMuted: "#2a1440",
-	},
+	colors: brand.palette,
 } as const

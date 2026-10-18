@@ -398,20 +398,31 @@ export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 				fileObjectId: input.fileObjectId,
 				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
 			}) as Promise<AppointmentAttachment>,
-		onSuccess: async (_data, variables) => {
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSigners.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+		onSuccess: (data, variables) => {
+			queryClient.setQueryData(
+				api.appointment.listAttachments.queryKey({ input: { id: appointmentId } }),
+				(prev: AppointmentAttachment[] | undefined) =>
+					prev?.map(a =>
+						a.fileObjectId === data.fileObjectId || a.fileObjectId === variables.fileObjectId
+							? data
+							: a
+					)
+			)
+			void Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
 				}),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
 				}),
-			})
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
+				}),
+			])
 		},
 	})
 }
@@ -478,11 +489,11 @@ export function useListMeetingDocumentSignersQuery(
 ) {
 	const socketConnected = useQlegalSocketConnected()
 	const pollWhileSigning = Boolean(options?.pollWhileSigning)
-	// While parties are signing, sync DocOnChain on each fetch — WS alone does not observe
-	// external DocOnChain completions until something polls with awaitDoconchainSync.
+	// While someone still has to sign, ask DocOnChain for signer status. The server allows one
+	// GET /my/projects per 15s. The sealed PDF is not fetched on this poll.
 	const awaitDoconchainSync = pollWhileSigning
 
-	return useQuery({
+	const syncedQ = useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
@@ -494,8 +505,7 @@ export function useListMeetingDocumentSignersQuery(
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (!pollWhileSigning) return false
-			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
+			const tabHidden = typeof document !== "undefined" && document.visibilityState === "hidden"
 			const data = query.state.data as
 				| {
 						completed?: boolean
@@ -503,19 +513,41 @@ export function useListMeetingDocumentSignersQuery(
 						doconchainProjectUuid?: string | null
 						totalCount?: number
 						notarizedPdfReady?: boolean
+						notarizedStoredInDb?: boolean
+						signingMode?: string
 						signedCount?: number
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			// Keep polling until parties finish (and notarized PDF is ready when applicable).
-			// When the socket is up, still poll slowly — DocOnChain does not push to us.
+			const pdfAvailable =
+				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
+			// Signed but the webhook-stored PDF not seen yet: a cheap DB read (the server skips
+			// DocOnChain once completed). Runs in hidden tabs too — clients often sign or screen-share
+			// from another tab and can miss the socket push.
+			if (data.completed && !pdfAvailable) return pollWhileSigning ? 4_000 : 20_000
+			if (!pollWhileSigning || tabHidden) return false
+			if (data.totalCount === 0) return 10_000
 			if (!data.completed) return socketConnected ? 8_000 : 5_000
 			return false
 		},
-		refetchIntervalInBackground: false,
+		refetchIntervalInBackground: true,
 	})
+
+	// First paint from the DB-only read (no DocOnChain round trip); disabled once the synced
+	// result lands so invalidations do not refetch both.
+	const dbOnlyQ = useQuery({
+		...api.session.listMeetingDocumentSigners.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__", documentId: documentId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId && documentId) && awaitDoconchainSync && syncedQ.data === undefined,
+		staleTime: 5 * 1000,
+	})
+
+	if (!awaitDoconchainSync || syncedQ.data !== undefined || dbOnlyQ.data === undefined) {
+		return syncedQ
+	}
+	return { ...syncedQ, data: dbOnlyQ.data, isPending: false, isLoading: false } as typeof syncedQ
 }
 
 /** ENP government ID images for in-meeting document preview (participants only). */
@@ -573,11 +605,6 @@ export function useMeetingSigningUpdatedSync(
 				})
 				// Also refetch the syncing variant used while parties are still signing.
 				void queryClient.invalidateQueries({
-					queryKey: api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId, awaitDoconchainSync: true },
-					}),
-				})
-				void queryClient.refetchQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
 						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),

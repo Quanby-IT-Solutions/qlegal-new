@@ -136,8 +136,8 @@ export const enpProfileTour: Tour = {
 		{
 			...fieldStepOptions,
 			icon: tourIcon.notes,
-			title: "MCLE date",
-			content: "The date of your MCLE compliance.",
+			title: "Date of MCLE Compliance",
+			content: "The date of your MCLE compliance, or your admission date if newly admitted.",
 			selector: `#${tourAnchors.profileNcMcleDate}`,
 		},
 		{

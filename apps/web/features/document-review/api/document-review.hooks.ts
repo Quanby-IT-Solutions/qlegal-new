@@ -15,6 +15,7 @@ import {
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
+	type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -157,6 +158,20 @@ export function useReplaceDocumentReviewFileMutation() {
 		mutationFn: async (input: ReplaceDocumentReviewFile) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.replaceFile(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useUploadDocumentReviewFileVersionMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: UploadDocumentReviewFileVersion) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.uploadFileVersion(
 				input
 			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {

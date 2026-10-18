@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useForm } from "@tanstack/react-form"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -18,11 +19,6 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
-import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
-import {
-	getStoredEnpOnboardingSubOrgId,
-	isEnpOnboardingSubOrgLocked,
-} from "@/features/enp-onboarding/lib/enp-onboarding-sub-org-cookie"
 
 import {
 	AVAILABILITY_OPTIONS,
@@ -320,7 +316,6 @@ export function EnpPartnerNetworkContent() {
 	const router = useRouter()
 	const [submitting, setSubmitting] = React.useState(false)
 	const [currentStep, setCurrentStep] = React.useState(0)
-	const [partnerLocked, setPartnerLocked] = React.useState(false)
 	const isLastStep = currentStep === TOTAL_STEPS - 1
 
 	const form = useForm({
@@ -335,8 +330,7 @@ export function EnpPartnerNetworkContent() {
 					orpcClient as unknown as EnpPartnerApplicationApiClient
 				).enpPartnerApplication.submit(value)
 				toast.success("Application submitted", {
-					description:
-						"Thank you. QLegal will review your application and follow up about document verification.",
+					description: `Thank you. ${brand.name} will review your application and follow up about document verification.`,
 				})
 				router.push("/" as Route)
 			} catch (error) {
@@ -346,17 +340,6 @@ export function EnpPartnerNetworkContent() {
 			}
 		},
 	})
-
-	React.useEffect(() => {
-		const stored = getStoredEnpOnboardingSubOrgId()
-		const locked = Boolean(stored && isEnpOnboardingSubOrgLocked())
-		if (stored) {
-			form.setFieldValue("subOrgId", stored)
-		}
-		setPartnerLocked(locked)
-		// Prefill once on mount from invite cookie.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only
-	}, [])
 
 	const goNext = async () => {
 		const values = form.state.values as EnpPartnerNetworkForm
@@ -399,7 +382,7 @@ export function EnpPartnerNetworkContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Back</span>
 						</Link>
-						<Logo href={"/" as Route} text="Quanby Legal" size="sm" />
+						<Logo href={"/" as Route} text={brand.name} size="sm" />
 					</div>
 					<ThemeSwitcher />
 				</div>
@@ -410,14 +393,14 @@ export function EnpPartnerNetworkContent() {
 			<main className="relative mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
 				<header className="space-y-3">
 					<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-						QLegal ENP Partner Network
+						{brand.name} ENP Partner Network
 					</p>
 					<h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-						Application Form for QLegal ENP Partner
+						Application Form for Electronic Notary Public Partners
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
-						Thank you for your interest in joining the QLegal ENP Partner Network. Complete the{" "}
-						{TOTAL_STEPS} short steps below. All applications are subject to verification,
+						Thank you for your interest in joining the {brand.name} ENP Partner Network. Complete
+						the {TOTAL_STEPS} short steps below. All applications are subject to verification,
 						accreditation, and compliance with applicable Supreme Court rules.
 					</p>
 				</header>
@@ -438,25 +421,6 @@ export function EnpPartnerNetworkContent() {
 				>
 					{currentStep === 0 ? (
 						<>
-							<Section title="Partner group">
-								<form.Field
-									name="subOrgId"
-									children={(field: PartnerFieldApi) => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-										return (
-											<Field className="gap-1.5">
-												<EnpOnboardingSubOrgSelect
-													value={String(field.state.value ?? "")}
-													onChange={subOrgId => field.handleChange(subOrgId)}
-													locked={partnerLocked}
-												/>
-												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-											</Field>
-										)
-									}}
-								/>
-							</Section>
-
 							<Section title="I. Personal Information">
 								<FieldGroup className="grid gap-4 sm:grid-cols-2">
 									<div className="sm:col-span-2">
@@ -598,7 +562,7 @@ export function EnpPartnerNetworkContent() {
 									<CheckboxGroupField
 										form={form}
 										name="serviceCoverage"
-										label="Preferred QLegal Service Coverage"
+										label={`Preferred ${brand.name} Service Coverage`}
 										options={SERVICE_COVERAGE_OPTIONS}
 									/>
 									<CheckboxGroupField
@@ -614,12 +578,12 @@ export function EnpPartnerNetworkContent() {
 
 					{currentStep === 2 ? (
 						<>
-							<Section title="V. QLegal Partner Preferences">
+							<Section title={`V. ${brand.name} Partner Preferences`}>
 								<FieldGroup className="space-y-4">
 									<CheckboxGroupField
 										form={form}
 										name="interests"
-										label="Why are you interested in joining the QLegal ENP Partner Network?"
+										label={`Why are you interested in joining the ${brand.name} ENP Partner Network?`}
 										options={INTEREST_OPTIONS}
 									/>
 									<form.Subscribe
@@ -655,7 +619,7 @@ export function EnpPartnerNetworkContent() {
 								<FieldGroup className="space-y-4">
 									<p className="text-foreground/80 text-justify text-sm leading-relaxed">
 										Please indicate which clear and valid copies you can provide. After submission,
-										QLegal will follow up for document upload or email instructions.
+										{brand.name} will follow up for document upload or email instructions.
 									</p>
 									<CheckboxGroupField
 										form={form}
@@ -686,17 +650,19 @@ export function EnpPartnerNetworkContent() {
 									</li>
 									<li>
 										I understand that submission of this application does not automatically
-										constitute accreditation or appointment as a QLegal ENP Partner. My application
-										is subject to verification, qualification, and approval by QLegal and compliance
-										with applicable laws, regulations, and Supreme Court rules.
+										constitute accreditation or appointment as a {brand.name} ENP Partner. My
+										application is subject to verification, qualification, and approval by{" "}
+										{brand.shortName}
+										by {brand.shortName} and compliance with applicable laws, regulations, and
+										Supreme Court rules.
 									</li>
 									<li>
 										I agree to comply with the applicable requirements, standards, policies,
 										security procedures, professional responsibilities, and data privacy
-										requirements governing the QLegal ENP Partner Network.
+										requirements governing the {brand.name} ENP Partner Network.
 									</li>
 									<li>
-										I authorize QLegal to verify the information and documents submitted in
+										I authorize {brand.name} to verify the information and documents submitted in
 										connection with this application for purposes of accreditation, onboarding, and
 										compliance.
 									</li>

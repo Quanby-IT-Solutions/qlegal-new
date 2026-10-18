@@ -53,6 +53,7 @@ import {
 	useQuotePaymentChannelDraft,
 } from "@/features/appointments/components/quote-payment-channel-fields"
 import {
+	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -538,7 +539,12 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
-							{appointment && sessionUsesVideoMeeting(appointment.sessionMode) ? (
+							{/* Never for a consultation: privileged, and the API refuses to record one. */}
+							{appointment &&
+							renRecordingAvailable({
+								sessionMode: appointment.sessionMode,
+								appointmentPurpose: appointment.appointmentPurpose,
+							}) ? (
 								<RenRecordingPreferenceCheckbox
 									id="booking-quote-enp-recording"
 									checked={enpRecordingRequested}

@@ -6,6 +6,8 @@ import {
 	fileObjects,
 } from "@repo/db/schema"
 
+import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
+
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 type Row = Record<string, unknown>
@@ -144,6 +146,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		{} as never,
 		{} as never
 	)
 	const internals = service as unknown as Record<
@@ -214,6 +217,7 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 			expect.objectContaining({ maxBytes: expect.any(Number) })
 		)
 		expect(internals.assertFreshEnpUploadsForClient).toHaveBeenCalledWith("enp-1", ["file-1"])
+		expect(assertSameFirmOrIndependent).not.toHaveBeenCalled()
 		expect(internals.sendQuote).toHaveBeenCalledWith(
 			enpCtx,
 			expect.objectContaining({

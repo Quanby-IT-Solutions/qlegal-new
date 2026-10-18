@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
+
 import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
@@ -155,7 +157,21 @@ export const DmsNotarizedResultSchema = z
 			ctx.addIssue({ code: "custom", message: "Completed results require all artifact fields" })
 	})
 
+export const DocumentReviewFileVersionSchema = z.object({
+	version: z.number().int().positive(),
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	uploadedByRole: z.enum(["client", "enp"]),
+	createdAt: z.string(),
+})
+
 export const DocumentReviewRequestFileSchema = z.object({
+	/** Stable id of the document across versions (falls back to the first file id). */
+	documentKey: z.string().nullable().optional().default(null),
+	/** Newest version number; `fileObjectId` is always this version. */
+	version: z.number().int().positive().optional().default(1),
+	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
+	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
 	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
@@ -280,6 +296,17 @@ export const DocumentReviewRequestSchema = z.object({
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	/**
+	 * Consultation only — the fields of law the client says their concern falls under.
+	 *
+	 * The same vocabulary a lawyer lists on their profile, so a lawyer reading the open pool
+	 * can tell at a glance whether a request is theirs to take.
+	 */
+	legalSpecializations: z.array(z.string()).default([]),
+	/** When the client accepted the Online Consultation Disclaimer (consultations only). */
+	clientDisclaimerAcceptedAt: z.string().nullable().default(null),
+	/** When the lawyer accepted the Professional Acknowledgment, sending the quote. */
+	lawyerAcknowledgmentAcceptedAt: z.string().nullable().default(null),
 	clientTimeDecision: z
 		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
 		.default("no_client_time"),
@@ -415,6 +442,15 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
 		 */
 		durationMinutes: z.number().int().positive().optional(),
+		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
+		legalSpecializations: LegalSpecializationsSchema.optional(),
+		/**
+		 * Consultation only — the client ticked the Online Consultation Disclaimer.
+		 *
+		 * Required, and recorded with the time the server accepted it. A screen that blocks
+		 * the button proves nothing six months later; a timestamp on the row does.
+		 */
+		disclaimerAccepted: z.boolean().optional(),
 		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
@@ -443,6 +479,13 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
+			})
+		}
+		if (purpose === "consultation" && value.disclaimerAccepted !== true) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["disclaimerAccepted"],
+				message: "Accept the Online Consultation Disclaimer to request a consultation.",
 			})
 		}
 		if (purpose === "consultation") {
@@ -544,6 +587,14 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	consultationFeePhp: z.number().int().nonnegative().optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
+	/**
+	 * Consultation only — the lawyer ticked the Professional Acknowledgment.
+	 *
+	 * Required for a consultation quote, and recorded with the time it was received. This is
+	 * the undertaking about independent judgment, confidentiality and not recording the
+	 * session, so whether it was given has to survive the click.
+	 */
+	professionalAcknowledgmentAccepted: z.boolean().optional(),
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
@@ -677,7 +728,15 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	displayName: z.string().max(255).optional(),
 })
 
-export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
+/** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
+export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSchema.extend({
+	/** Any file id of the document being versioned (its current id, or the key). */
+	documentKey: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
+})
+
+export const EnsureDocumentReviewQuoteAppointmentSchema =DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	/** Hybrid: client confirms the signing setup before paying. */
@@ -748,6 +807,9 @@ export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuote
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
+export type UploadDocumentReviewFileVersion = z.infer<
+	typeof UploadDocumentReviewFileVersionSchema
+>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >
@@ -784,3 +846,4 @@ export const DocumentReviewClientKycIdSchema = z.object({
 
 export type DocumentReviewClientKycImage = z.infer<typeof DocumentReviewClientKycImageSchema>
 export type DocumentReviewClientKycId = z.infer<typeof DocumentReviewClientKycIdSchema>
+

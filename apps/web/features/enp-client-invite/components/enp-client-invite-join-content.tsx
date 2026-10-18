@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -142,7 +143,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 							{invite && !session?.user ? (
 								<div className="space-y-4">
 									<p className="text-muted-foreground text-center text-sm leading-relaxed">
-										Sign in or create a free Quanby Legal account to upload your document to{" "}
+										Sign in or create a free {brand.shortName} account to upload your document to{" "}
 										<span className="text-foreground font-medium">{invite.enpDisplayName}</span>.
 									</p>
 									<div className="flex flex-col gap-2.5">

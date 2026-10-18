@@ -7,7 +7,10 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import type { HybridParticipant } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
-import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import {
+	renRecordingAvailable,
+	RenRecordingPreferenceCheckbox,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -93,6 +96,8 @@ export function UploadModeSection({
 	recordingCheckboxRef,
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
+	lockedToNotarizationRen = false,
+	lockedPurpose,
 	hybridParticipants,
 	onHybridParticipantsChange,
 	hybridParticipantsDisabled = false,
@@ -108,6 +113,16 @@ export function UploadModeSection({
 	recordingHighlighted?: boolean
 	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
+	lockedToNotarizationRen?: boolean
+	/**
+	 * The service is settled, the session mode is not.
+	 *
+	 * Set when the upload was started from the Notarizations or Consultations tab, which
+	 * has already said which of the two this is. Unlike the `*Ren` locks it leaves the
+	 * session-mode choice alone, so a notarization started from its own tab can still be
+	 * remote, in-person or hybrid.
+	 */
+	lockedPurpose?: WizardAppointmentPurpose
 	/** Hybrid only: extra principals/witnesses and their IEN/REN mode. */
 	hybridParticipants?: HybridParticipant[]
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
@@ -115,20 +130,23 @@ export function UploadModeSection({
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
-		(sessionMode === "remote" || sessionMode === "hybrid") &&
+		renRecordingAvailable({ sessionMode, appointmentPurpose }) &&
 		typeof onClientRecordingRequestedChange === "function"
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
 
-	if (lockedToConsultationRen) {
+	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
-					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
+					<p className="text-sm font-semibold tracking-tight">
+						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
+					</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not
-						available for consultations.
+						{lockedToNotarizationRen
+							? "Upload your document for remote notarization with your selected ENP."
+							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
 					</p>
 				</div>
 				{showRecordingCheckbox ? (
@@ -148,21 +166,36 @@ export function UploadModeSection({
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
 			<div className="space-y-3">
-				<div className="grid gap-2 sm:grid-cols-2">
-					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
-						<ChoiceCard
-							key={option.value}
-							selected={appointmentPurpose === option.value}
-							title={option.label}
-							description={
-								option.value === "notarization"
-									? "Electronic notarization with an available notary."
-									: "Document review and legal consultation (remote / REN only)."
-							}
-							onClick={() => onAppointmentPurposeChange(option.value)}
-						/>
-					))}
-				</div>
+				{lockedPurpose ? (
+					// The tab already said which service this is; repeating the choice here is
+					// what made the page read as two ways to ask the same question.
+					<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+						<p className="text-sm font-semibold tracking-tight">
+							{lockedPurpose === "consultation" ? "Consultation" : "Notarization"}
+						</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{lockedPurpose === "consultation"
+								? "A remote (REN) video session with a lawyer. Documents are optional."
+								: "Electronic notarization with an available notary."}
+						</p>
+					</div>
+				) : (
+					<div className="grid gap-2 sm:grid-cols-2">
+						{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+							<ChoiceCard
+								key={option.value}
+								selected={appointmentPurpose === option.value}
+								title={option.label}
+								description={
+									option.value === "notarization"
+										? "Electronic notarization with an available notary."
+										: "Document review and legal consultation (remote / REN only)."
+								}
+								onClick={() => onAppointmentPurposeChange(option.value)}
+							/>
+						))}
+					</div>
+				)}
 				<div className="grid gap-2">
 					{sessionModeOptions.map(option => (
 						<ChoiceCard

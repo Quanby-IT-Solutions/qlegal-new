@@ -57,13 +57,13 @@ describe("TemplateIdSchema", () => {
 })
 
 describe("default template entitlements", () => {
-	it("exposes 3 basic and 10 firm default template ids", () => {
+	it("exposes the 3 deeds to basic and firm accounts default template ids", () => {
 		expect(BASIC_DEFAULT_TEMPLATE_IDS).toHaveLength(BASIC_DEFAULT_TEMPLATE_LIMIT)
 		expect(FIRM_DEFAULT_TEMPLATE_IDS).toHaveLength(FIRM_DEFAULT_TEMPLATE_LIMIT)
 		expect(BASIC_DEFAULT_TEMPLATE_LIMIT).toBe(3)
-		expect(FIRM_DEFAULT_TEMPLATE_LIMIT).toBe(10)
+		expect(FIRM_DEFAULT_TEMPLATE_LIMIT).toBe(3)
 		expect(defaultTemplateLimit(false)).toBe(3)
-		expect(defaultTemplateLimit(true)).toBe(10)
+		expect(defaultTemplateLimit(true)).toBe(3)
 		expect(allowedDefaultTemplateIds(false)).toEqual([...BASIC_DEFAULT_TEMPLATE_IDS])
 		expect(allowedDefaultTemplateIds(true)).toEqual([...FIRM_DEFAULT_TEMPLATE_IDS])
 		expect(BASIC_DEFAULT_TEMPLATE_IDS.every(id => FIRM_DEFAULT_TEMPLATE_IDS.includes(id))).toBe(

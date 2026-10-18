@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { EnpServicesSchema } from "./enp-services.js"
+
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
@@ -87,6 +89,10 @@ export const UserProfileSchema = z.object({
 	mcleDate: z.string().nullable(),
 	/** ULAS compliance printed on the notarial certificate (`N/A` when none yet) */
 	ulasCompliance: z.string().nullable().optional(),
+	/** ULAS compliance note — an exemption, or the period the compliance covers. */
+	ulasNote: z.string().nullable().optional(),
+	/** Date the ULAS compliance was certified (`YYYY-MM-DD`). */
+	ulasDate: z.string().nullable().optional(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
@@ -119,7 +125,11 @@ export const UserProfileSchema = z.object({
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
+	/** Services this ENP / lawyer offers; see `ENP_SERVICES`. */
+	servicesProvided: z.array(z.string()).default([]),
 	legalSpecializations: z.array(z.string()).optional(),
+	/** Short biography shown on the profile and on Book a Consultation. */
+	bionote: z.string().nullable().optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
 	/** BIR VAT registration; VAT is added to client quotes only when `vat`. ENP-only. */
@@ -353,8 +363,12 @@ export const UpdateProfileSchema = z
 		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
 		ulasCompliance: z.string().max(255).optional(),
+		ulasNote: z.string().max(500).optional(),
+		ulasDate: z.string().max(40).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
+		bionote: z.string().max(2000).optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
 		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 		tin: EnpTinInputSchema.optional(),

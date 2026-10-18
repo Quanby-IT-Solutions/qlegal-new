@@ -5,13 +5,12 @@ export type NavbarItem = {
 
 /** Lives outside `navbar.tsx` so server components can read it (client-module exports are references on the server). */
 export const defaultNavItems: NavbarItem[] = [
-	{ label: "Book a consultation", href: "/consultation" },
-	{ label: "Why QLegal", href: "#why-qlegal" },
-	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Features", href: "#solutions" },
-	{ label: "Pricing", href: "#get-started" },
-	{ label: "FAQs", href: "#faqs" },
-	{ label: "Contact", href: "#contact" },
+	{ label: "Book Consultation", href: "/consultation" },
+	{ label: "Upcoming Events", href: "#upcoming-events" },
+	{ label: "Services", href: "#services" },
+	{ label: "How It Works", href: "#how-it-works" },
+	{ label: "Notarization Options", href: "#notarize-options" },
+	{ label: "Frequently Asked Questions", href: "#faqs" },
 ]
 
 /** Same items for pages other than `/`, where in-page anchors must point back to the landing page. */

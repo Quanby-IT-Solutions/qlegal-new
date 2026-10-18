@@ -8,6 +8,8 @@ import type {
 	MeetingPaymentStatus,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 export interface SessionChargesLineItem {
 	name: string
 	notarialFeePhp: number | null
@@ -545,7 +547,7 @@ export async function buildSessionChargesReceiptPdf(
 	y -= 16
 
 	const footerLines = [
-		"Thank you for using Quanby Legal.",
+		`Thank you for using ${brand.shortName}.`,
 		"This receipt summarizes session charges for your",
 		"notarization appointment. Keep for your records.",
 	]

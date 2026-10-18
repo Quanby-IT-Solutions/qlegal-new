@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -40,14 +41,14 @@ export function AdminNotarioPhTokensContent() {
 	const [amount, setAmount] = React.useState("")
 
 	if (inventoryQ.isPending) {
-		return <p className="text-muted-foreground text-sm">Loading NotarioPH token inventory…</p>
+		return <p className="text-muted-foreground text-sm">Loading {brand.name} token inventory…</p>
 	}
 	if (inventoryQ.isError) {
 		return (
 			<p className="text-destructive text-sm">
 				{inventoryQ.error instanceof Error
 					? inventoryQ.error.message
-					: "Could not load NotarioPH token inventory"}
+					: `Could not load ${brand.name} token inventory`}
 			</p>
 		)
 	}
@@ -59,7 +60,7 @@ export function AdminNotarioPhTokensContent() {
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>NotarioPH token inventory</CardTitle>
+					<CardTitle>{brand.name} token inventory</CardTitle>
 					<CardDescription>
 						Tokens supplied by the warehouse. Sub-org allocations are filled from this pool.
 					</CardDescription>

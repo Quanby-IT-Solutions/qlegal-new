@@ -510,9 +510,67 @@ function mockSelectLimitRows(rows: unknown[]) {
 	return { from, where, limit }
 }
 
+function mockSelectOrderedRows(rows: unknown[]) {
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const innerJoin = jest.fn().mockReturnValue({ where })
+	const from = jest.fn().mockReturnValue({ where, innerJoin })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, innerJoin, orderBy }
+}
+
 describe("QuicksignService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+	})
+
+	describe("list", () => {
+		it("batches signers and document types per project with a single ENP lookup", async () => {
+			const { service } = createService()
+			const olderProject = { ...baseProject, id: "qs-2", title: "Older" }
+			mockSelectOrderedRows([baseProject, olderProject])
+			mockSelectOrderedRows([
+				{
+					id: "signer-1",
+					projectId: "qs-1",
+					firstName: "Priya",
+					lastName: "Client",
+					email: "p@example.com",
+					role: "principal",
+					sequenceOrder: 1,
+					signedAt: null,
+				},
+				{
+					id: "signer-2",
+					projectId: "qs-2",
+					firstName: "Wes",
+					lastName: "Witness",
+					email: "w@example.com",
+					role: "witness",
+					sequenceOrder: 1,
+					signedAt: null,
+				},
+			])
+			mockSelectOrderedRows([
+				{ projectId: "qs-2", id: "dt-1", name: "Affidavit", pricePhpSnapshot: 250 },
+			])
+
+			const result = await service.list(ctx)
+
+			expect(result.map(p => p.id)).toEqual(["qs-1", "qs-2"])
+			expect(result[0]).toMatchObject({
+				ownerName: expect.stringContaining("Erin"),
+				signatories: [expect.objectContaining({ id: "signer-1", email: "p@example.com" })],
+				documentTypes: [],
+			})
+			expect(result[1]).toMatchObject({
+				signatories: [expect.objectContaining({ id: "signer-2", role: "witness" })],
+				documentTypes: [{ id: "dt-1", name: "Affidavit", pricePhpSnapshot: 250 }],
+			})
+			expect((service as any).loadEnpRow).toHaveBeenCalledTimes(1)
+			expect((service as any).loadSigners).not.toHaveBeenCalled()
+			expect(mockDb.select).toHaveBeenCalledTimes(3)
+		})
 	})
 
 	describe("create", () => {

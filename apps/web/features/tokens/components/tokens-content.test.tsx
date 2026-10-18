@@ -104,7 +104,7 @@ function awaitingProofStatus(): TokenPurchaseStatus {
 
 async function openBuyDialog() {
 	render(<TokensContent role="enp" />)
-	await userEvent.click(screen.getByRole("button", { name: "Buy Qredits" }))
+	await userEvent.click(screen.getByRole("button", { name: "Increase Qredits" }))
 }
 
 describe("TokensContent postpaid", () => {
@@ -112,29 +112,29 @@ describe("TokensContent postpaid", () => {
 		balanceQ.data = prepaidBalance
 	})
 
-	it("hides Buy Qredits while postpaid is active", () => {
+	it("hides Increase Qredits while postpaid is active", () => {
 		balanceQ.data = postpaidBalance()
 		render(<TokensContent role="enp" />)
 
-		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
 		expect(screen.getByText("Available postpaid Qredits")).toBeInTheDocument()
 		expect(screen.getByText("1,005")).toBeInTheDocument()
 		expect(screen.getByText("Includes 5 Qredits from your balance")).toBeInTheDocument()
 	})
 
-	it("hides Buy Qredits when the postpaid limit is reached", () => {
+	it("hides Increase Qredits when the postpaid limit is reached", () => {
 		balanceQ.data = postpaidBalance({ remainingTokens: 0 })
 		render(<TokensContent role="enp" />)
 
-		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
 		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
 	})
 
-	it("shows Buy Qredits again while postpaid is paused", () => {
+	it("shows Increase Qredits again while postpaid is paused", () => {
 		balanceQ.data = postpaidBalance({ active: false, suspended: true })
 		render(<TokensContent role="enp" />)
 
-		expect(screen.getByRole("button", { name: "Buy Qredits" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Increase Qredits" })).toBeInTheDocument()
 	})
 })
 
@@ -154,7 +154,7 @@ describe("TokensContent payment method", () => {
 			"aria-checked",
 			"false"
 		)
-		expect(screen.getByText(/Confirming creates a Billeroo invoice/)).toBeInTheDocument()
+		expect(screen.getByText(/Confirming sends a verification email/)).toBeInTheDocument()
 	})
 
 	it("starts a bank-transfer purchase without the Billeroo auto-checkout", async () => {
@@ -169,9 +169,9 @@ describe("TokensContent payment method", () => {
 		await userEvent.click(screen.getByRole("radio", { name: /Bank transfer to Quanby/ }))
 		expect(screen.getByText(/Confirming shows Quanby's bank accounts/)).toBeInTheDocument()
 
-		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱500/ }))
+		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱1,000/ }))
 
-		expect(createExternalMutate).toHaveBeenCalledWith(500, expect.any(Object))
+		expect(createExternalMutate).toHaveBeenCalledWith(1_000, expect.any(Object))
 		expect(await screen.findByText("012748005712")).toBeInTheDocument()
 		expect(screen.getByLabelText("Reference number")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit proof of payment" })).toBeInTheDocument()

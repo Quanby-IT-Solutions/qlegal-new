@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
+
 import { metadata } from "./page"
 
 vi.mock("@/services/better-auth/auth-server", () => ({ getSession: vi.fn() }))
@@ -8,13 +10,12 @@ vi.mock("@/features/dashboard/server/load-session-bootstrap", () => ({
 }))
 
 describe("homepage metadata", () => {
-	it("uses an online-notarization title for browser tabs and social sharing", () => {
-		const title = "Online Notarization Philippines | Electronic Notarial Facility"
-		const description =
-			"Notarize documents online in the Philippines with QLegal. Supreme Court-accredited ENF workflows, verified identity, electronic signing, and sealed records."
+	it("uses a descriptive title for browser tabs and social sharing", () => {
+		const title = `Online Electronic Notarization in the Philippines | ${brand.name}`
 
-		expect(metadata.title).toBe(title)
-		expect(metadata.description).toBe(description)
-		expect(metadata.openGraph).toMatchObject({ title, description })
+		expect(metadata.title).toEqual({ absolute: title })
+		expect(metadata.openGraph).toMatchObject({ title })
+		expect(metadata.alternates).toMatchObject({ canonical: "/" })
+		expect(metadata.robots).toMatchObject({ index: true, follow: true })
 	})
 })

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Link04Icon, SecurityCheckFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -112,11 +113,11 @@ export function PartnerConnectConsent({
 
 	return (
 		<ConsentShell
-			title={`Connect ${data.partnerName} to QLegal`}
+			title={`Connect ${data.partnerName} to ${brand.shortName}`}
 			description={
 				data.alreadyLinked
 					? `${data.partnerName} is already connected. Approving again issues it a new access token.`
-					: `${data.partnerName} is asking to use your QLegal account for notarization.`
+					: `${data.partnerName} is asking to use your ${brand.shortName} account for notarization.`
 			}
 		>
 			<CardContent className="space-y-5">

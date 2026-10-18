@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { ArrowRight01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment, AppointmentStatusCounts, EnpDocumentTypeOverview } from "@repo/contracts"
@@ -14,8 +15,16 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/document-type-overview"
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
+import { brand } from "@/core/brand/brand"
 
-const DOCUMENT_TYPE_COLORS = ["#4a0173", "#8b30ec", "#c300b0", "#e22c9a", "#ff5e7e"] as const
+/** Slice colours for the document-type donut, from this build's brand (`SET-3`). */
+const DOCUMENT_TYPE_COLORS = [
+	brand.palette.navy,
+	brand.palette.royal,
+	brand.palette.red,
+	brand.palette.royalSoft,
+	brand.palette.gold,
+] as const
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"
@@ -27,7 +36,7 @@ function toneDot(tone: StatTone) {
 	if (tone === "warning") {
 		return (
 			<span
-				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#ba1318)]"
+				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#d91f8c)]"
 				aria-hidden
 			/>
 		)
@@ -223,6 +232,180 @@ const accountStatusGridClass = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-co
 export const activityBentoGridClass =
 	"grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:grid-rows-[minmax(7.5rem,1fr)_minmax(7.5rem,1fr)_auto] lg:items-stretch"
 
+/**
+ * One shortcut row inside a "Quick actions" tile.
+ *
+ * Shared so the client and ENP workspace sections render identical affordances; it lives here
+ * with the other bento primitives rather than in either role's own file.
+ */
+export function QuickActionRow({
+	href,
+	external = false,
+	icon,
+	title,
+	description,
+}: {
+	href: Route
+	external?: boolean
+	icon: HugeIcon
+	title: string
+	description: string
+}) {
+	return (
+		<Link
+			href={href}
+			target={external ? "_blank" : undefined}
+			rel={external ? "noopener noreferrer" : undefined}
+			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
+		>
+			<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
+				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
+				<span className="text-muted-foreground block text-xs leading-relaxed break-words">
+					{description}
+				</span>
+			</span>
+			<HugeiconsIcon
+				icon={ArrowRight01FreeIcons}
+				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
+				strokeWidth={2}
+			/>
+		</Link>
+	)
+}
+
+/**
+ * "My workspace" — the ENP counterpart to the client's workspace section.
+ *
+ * The client dashboard opened with this section while the ENP jumped straight into statistics,
+ * so the two roles read as different products. Same heading, same grid and the same tile
+ * primitives; the content is the ENP's own work rather than a copy of the client's, and it
+ * deliberately avoids repeating the counts already shown under Activities.
+ */
+export function EnpWorkspaceBento({
+	appointmentsLoading,
+	pendingRequests,
+	verificationRequired,
+	verificationLabel,
+	organizationName,
+	profileHref,
+	icons,
+}: {
+	appointmentsLoading: boolean
+	/** Requests waiting on this notary to send a quote. */
+	pendingRequests: number
+	verificationRequired: boolean
+	verificationLabel: string
+	organizationName?: string | null
+	profileHref: Route
+	icons: {
+		workspace: HugeIcon
+		actionRequired: HugeIcon
+		quickActions: HugeIcon
+		appointments: HugeIcon
+		notarialBook: HugeIcon
+		messages: HugeIcon
+		profile: HugeIcon
+	}
+}) {
+	return (
+		<section className="space-y-3">
+			<BentoSectionTitle icon={icons.workspace}>My workspace</BentoSectionTitle>
+			{organizationName ? (
+				<p className="text-muted-foreground text-sm">
+					Notary public at <span className="text-foreground font-medium">{organizationName}</span>
+				</p>
+			) : null}
+			<div className="grid gap-4 md:grid-cols-2">
+				<VizBentoTile fillHeight label="Action required" icon={icons.actionRequired}>
+					{appointmentsLoading ? (
+						<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
+					) : verificationRequired ? (
+						<div className="from-primary/10 via-background to-background border-primary/20 space-y-3 rounded-xl border bg-linear-to-br p-4 shadow-sm">
+							<p className="text-primary text-[0.65rem] font-semibold tracking-[0.18em] uppercase">
+								{verificationLabel}
+							</p>
+							<p className="mt-2 text-base leading-tight font-semibold">
+								Verification pending in profile
+							</p>
+							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+								Finish your profile to keep accepting bookings and notarizing sessions.
+							</p>
+							<Link
+								href={profileHref}
+								className="border-border/70 hover:border-primary/30 hover:bg-muted/40 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors"
+							>
+								Open profile
+								<HugeiconsIcon icon={ArrowRight01FreeIcons} className="size-4" strokeWidth={2} />
+							</Link>
+						</div>
+					) : pendingRequests > 0 ? (
+						<div className="from-primary/10 via-background to-background border-primary/20 space-y-3 rounded-xl border bg-linear-to-br p-4 shadow-sm">
+							<p className="text-primary text-[0.65rem] font-semibold tracking-[0.18em] uppercase">
+								Awaiting your quote
+							</p>
+							<p className="mt-2 text-3xl leading-none font-semibold tabular-nums">
+								{pendingRequests}
+							</p>
+							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+								{pendingRequests === 1 ? "request needs" : "requests need"} a fee quote before the
+								client can confirm.
+							</p>
+							<Link
+								href={"/appointments" as Route}
+								className="border-border/70 hover:border-primary/30 hover:bg-muted/40 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors"
+							>
+								Review requests
+								<HugeiconsIcon icon={ArrowRight01FreeIcons} className="size-4" strokeWidth={2} />
+							</Link>
+						</div>
+					) : (
+						<div className="border-border/70 text-muted-foreground rounded-xl border border-dashed p-4 text-sm leading-relaxed">
+							Nothing needs your attention. New booking requests will appear here.
+						</div>
+					)}
+				</VizBentoTile>
+
+				<VizBentoTile
+					fillHeight
+					label="Quick actions"
+					icon={icons.quickActions}
+					className="min-h-[360px]"
+				>
+					<div className="flex h-full min-h-0 flex-col gap-3">
+						<QuickActionRow
+							href={"/appointments" as Route}
+							icon={icons.appointments}
+							title="Appointments"
+							description="Quote, confirm, and join your notarization sessions."
+						/>
+						<QuickActionRow
+							href={"/registry" as Route}
+							icon={icons.notarialBook}
+							title="Notarial Book (ENB)"
+							description="Review notarial acts and Supreme Court sync status."
+						/>
+						<QuickActionRow
+							href={"/messages" as Route}
+							icon={icons.messages}
+							title="QChat"
+							description="Message clients and follow up on documents."
+						/>
+						<QuickActionRow
+							href={profileHref}
+							icon={icons.profile}
+							title="Profile"
+							description="Update your commission details and verification."
+						/>
+					</div>
+				</VizBentoTile>
+			</div>
+		</section>
+	)
+}
+
 export function EnpAccountStatusBento({
 	onboarding,
 	certification,
@@ -383,7 +566,7 @@ export function EnpActivityBento({
 
 	return (
 		<section className="space-y-3">
-			<BentoSectionTitle icon={icons.notarialActs}>Activity statistics</BentoSectionTitle>
+			<BentoSectionTitle icon={icons.notarialActs}>Activities</BentoSectionTitle>
 			<div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<BentoTile
 					fillHeight

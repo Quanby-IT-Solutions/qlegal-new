@@ -132,6 +132,47 @@ describe("runAppProxyGates", () => {
 		expect(response.headers.get("location")).toBe("https://app.example.test/mfa")
 	})
 
+	it("reuses a cached verified MFA status on later navigations", async () => {
+		mockMfaStatus(200, { enabled: true, mfaVerified: true })
+		const cookie = "better-auth.session_token=abc"
+
+		await runAppProxyGates(createRequest("/dashboard", cookie))
+		const second = await runAppProxyGates(createRequest("/signed", cookie))
+
+		expect(second.status).toBe(200)
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it("re-checks MFA status for an unverified session once the short TTL passes", async () => {
+		vi.useFakeTimers()
+		try {
+			mockMfaStatus(200, { enabled: true, mfaVerified: false })
+			const cookie = "better-auth.session_token=abc"
+
+			await runAppProxyGates(createRequest("/dashboard", cookie))
+			vi.advanceTimersByTime(16_000)
+			mockMfaStatus(200, { enabled: true, mfaVerified: true })
+			const response = await runAppProxyGates(createRequest("/dashboard", cookie))
+
+			expect(response.status).toBe(200)
+			expect(fetch).toHaveBeenCalledTimes(1)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("does not share cached MFA status across session cookies", async () => {
+		mockMfaStatus(200, { enabled: true, mfaVerified: true })
+		await runAppProxyGates(createRequest("/dashboard", "better-auth.session_token=abc"))
+
+		mockMfaStatus(200, { enabled: true, mfaVerified: false })
+		const response = await runAppProxyGates(
+			createRequest("/dashboard", "better-auth.session_token=other")
+		)
+
+		expect(response.status).toBe(307)
+	})
+
 	it("continues on non-OK MFA status HTTP", async () => {
 		mockMfaStatus(503, { enabled: true, mfaVerified: false })
 
