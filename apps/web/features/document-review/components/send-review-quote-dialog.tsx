@@ -257,7 +257,13 @@ export function SendReviewQuoteDialog({
 			hybridParticipantsKey ? (JSON.parse(hybridParticipantsKey) as HybridParticipant[]) : null,
 		[hybridParticipantsKey]
 	)
-	const hybridSetupBlocksSend = showHybridSetup && (!hybridDraft.valid || hybridDraft.dirty)
+	const [hybridAllSignersConfirmed, setHybridAllSignersConfirmed] = React.useState(false)
+	// Any change to the participants needs a fresh confirmation.
+	React.useEffect(() => {
+		setHybridAllSignersConfirmed(false)
+	}, [hybridParticipantsKey, hybridDraft.dirty])
+	const hybridSetupBlocksSend =
+		showHybridSetup && (!hybridDraft.valid || hybridDraft.dirty || !hybridAllSignersConfirmed)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -555,9 +561,11 @@ export function SendReviewQuoteDialog({
 		if (!request || sendPending || esnappedBlocked) return
 		if (hybridSetupBlocksSend) {
 			toast.error(
-				hybridDraft.valid
-					? "Save the signing setup before sending the quote."
-					: "Enter a valid email for every participant before sending the quote."
+				!hybridDraft.valid
+					? "Enter a valid email for every participant before sending the quote."
+					: hybridDraft.dirty
+						? "Save the signing setup before sending the quote."
+						: "Confirm these are all the participants needed before sending the quote."
 			)
 			return
 		}
@@ -767,13 +775,6 @@ export function SendReviewQuoteDialog({
 
 						{request && (
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-								{showHybridSetup ? (
-									<HybridSetupPanel
-										viewer="enp"
-										request={request}
-										onDraftChange={setHybridDraft}
-									/>
-								) : null}
 								{isConsultationQuote ? (
 									<section className="space-y-3">
 										<div>
@@ -1193,6 +1194,32 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 
+								{showHybridSetup ? (
+									<section className="space-y-3">
+										<HybridSetupPanel
+											viewer="enp"
+											request={request}
+											onDraftChange={setHybridDraft}
+										/>
+										<div className="flex items-start gap-2">
+											<input
+												id="rq-hybrid-all-signers"
+												type="checkbox"
+												checked={hybridAllSignersConfirmed}
+												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
+												disabled={sendPending}
+												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+											/>
+											<Label
+												htmlFor="rq-hybrid-all-signers"
+												className="cursor-pointer text-sm font-normal"
+											>
+												I confirm these are all the participants needed.
+											</Label>
+										</div>
+									</section>
+								) : null}
+
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea
@@ -1328,9 +1355,11 @@ export function SendReviewQuoteDialog({
 								}
 								title={
 									hybridSetupBlocksSend
-										? hybridDraft.valid
-											? "Save the signing setup before sending the quote."
-											: "Enter a valid email for every participant."
+										? !hybridDraft.valid
+											? "Enter a valid email for every participant."
+											: hybridDraft.dirty
+												? "Save the signing setup before sending the quote."
+												: "Confirm these are all the participants needed."
 										: qreditGateTitle
 								}
 							>
