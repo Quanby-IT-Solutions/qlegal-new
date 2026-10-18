@@ -254,6 +254,34 @@ export function isDoconchainProjectDownloadUrl(url: string): boolean {
 		return /\/projects\/[^/?#]+\/download(?:[/?#]|$)/i.test(raw)
 	}
 }
+
+/**
+ * DocOnChain fetch that never follows a redirect onto `/projects/{id}/download`.
+ * Node's default `redirect: "follow"` was turning vault and project GETs into that missing route.
+ */
+async function fetchDoconchainNoProjectDownload(url: string, init: RequestInit): Promise<Response> {
+	if (isDoconchainProjectDownloadUrl(url)) {
+		return new Response(null, { status: 404 })
+	}
+	const res = await fetch(url, { ...init, redirect: "manual" })
+	if (res.status < 300 || res.status >= 400) return res
+	const loc = res.headers.get("location")?.trim()
+	if (!loc || isDoconchainProjectDownloadUrl(loc)) {
+		return new Response(null, { status: 404 })
+	}
+	let next = loc
+	if (!/^https?:\/\//i.test(loc)) {
+		try {
+			next = new URL(loc, url).toString()
+		} catch {
+			return new Response(null, { status: 404 })
+		}
+	}
+	if (!next.startsWith("http") || isDoconchainProjectDownloadUrl(next)) {
+		return new Response(null, { status: 404 })
+	}
+	return fetch(next, { ...init, redirect: "manual" })
+}
 /**
  * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
@@ -3202,7 +3230,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await fetchDoconchainNoProjectDownload(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -3343,7 +3371,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await fetchDoconchainNoProjectDownload(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -3375,7 +3403,7 @@ export class DoconchainAdapterService {
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await fetchDoconchainNoProjectDownload(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
 			} catch {
@@ -3767,7 +3795,7 @@ export class DoconchainAdapterService {
 				]
 				let res: Response | null = null
 				for (const listUrl of listCandidates) {
-					const r = await fetch(listUrl, {
+					const r = await fetchDoconchainNoProjectDownload(listUrl, {
 						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 					})
 					if (r.status === 401 || r.status === 403) return null
@@ -3860,7 +3888,7 @@ export class DoconchainAdapterService {
 		for (const base of bases) {
 			for (const qs of variants) {
 				const url = `${base}?${qs}`
-				const res = await fetch(url, { headers })
+				const res = await fetchDoconchainNoProjectDownload(url, { headers })
 				last = res
 				if (res.ok) return res
 				if (res.status === 404 || res.status === 400) continue
@@ -4298,7 +4326,7 @@ export class DoconchainAdapterService {
 				]
 				let res: Response | null = null
 				for (const listUrl of listCandidates) {
-					const r = await fetch(listUrl, {
+					const r = await fetchDoconchainNoProjectDownload(listUrl, {
 						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 					})
 					if (r.status === 401 || r.status === 403) {
