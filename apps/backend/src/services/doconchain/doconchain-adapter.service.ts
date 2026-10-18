@@ -215,10 +215,8 @@ const VAULT_LIST_MAX_PAGES = 20
 const VAULT_LIST_PROJECT_UUID_LOOKUP_MAX_PAGES = VAULT_LIST_MAX_PAGES
 /** Vault list pages for in-meeting notarized PDF (balance latency vs finding sealed row). */
 const MEETING_VAULT_LIST_MAX_PAGES = 3
-/** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
+/** Short TTL for `GET /my/projects/{uuid}` — meeting polls reuse this snapshot. */
 const PROJECT_DETAILS_CACHE_MS = 15_000
-/** One live project read per id per window, including bypassCache poll bursts. */
-const PROJECT_GET_MIN_GAP_MS = 15_000
 /**
  * After `/my/projects` + `/api/v2/projects` all miss (404 / E_ROUTE_NOT_FOUND), skip reminting
  * HTTP for this long so UI polls cannot stampede DocOnChain with a bad stored id.
@@ -336,8 +334,6 @@ export class DoconchainAdapterService {
 	>()
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
-	/** Last successful project GET, so a poll cannot repeat `/my/projects/{uuid}` inside the gap. */
-	private readonly projectGetLastNetworkAt = new Map<string, number>()
 	private readonly projectGetInflight = new Map<string, Promise<DoconchainProjectDetailsSnapshot | null>>()
 	/** Create-project id → vault list row (the row `uuid` never changes once vaulted). */
 	private readonly vaultListRowCache = new Map<
@@ -3015,11 +3011,8 @@ export class DoconchainAdapterService {
 
 		const cacheKey = projectUuid
 		const cached = this.projectDetailsCache.get(cacheKey)
-		const lastNetworkAt = this.projectGetLastNetworkAt.get(projectUuid) ?? 0
-		const withinMinGap = Date.now() - lastNetworkAt < PROJECT_GET_MIN_GAP_MS
-		if (cached && Date.now() < cached.expiresAt && cached.details) {
-			if (!args.bypassCache || withinMinGap) return cached.details
-		}
+		// Polls reuse the snapshot. mark-signed and the webhook pass bypassCache so they
+		// see a signature that landed after the last poll.
 		if (!args.bypassCache && cached && Date.now() < cached.expiresAt) {
 			return cached.details
 		}
@@ -3049,7 +3042,6 @@ export class DoconchainAdapterService {
 			this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
 		} else {
 			this.projectGetMissUntil.delete(projectUuid)
-			this.projectGetLastNetworkAt.set(projectUuid, Date.now())
 		}
 		this.projectDetailsCache.set(projectUuid, {
 			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
