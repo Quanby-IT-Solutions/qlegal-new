@@ -1,8 +1,31 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { cn } from "@/core/lib/utils"
+
+/**
+ * Warnings before the booked time runs out, once each per meeting end time. At zero the
+ * server ends the session within a minute, whatever is left unsigned.
+ */
+const TIME_WARNINGS: { atSeconds: number; message: string; tone: "warning" | "error" }[] = [
+	{
+		atSeconds: 5 * 60,
+		message: "5 minutes left. Finish signing — the session ends automatically when time is up.",
+		tone: "warning",
+	},
+	{
+		atSeconds: 60,
+		message: "1 minute left. The session will end automatically.",
+		tone: "warning",
+	},
+	{
+		atSeconds: 0,
+		message: "Time is up. The session is ending now.",
+		tone: "error",
+	},
+]
 
 function formatMmSs(totalSeconds: number): string {
 	const clamped = Math.max(0, Math.floor(totalSeconds))
@@ -38,6 +61,21 @@ export function MeetingRenCountdown({
 		const id = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(id)
 	}, [endsAtMs])
+
+	// Warnings fire as each threshold is crossed. Opening the page past a threshold does not
+	// replay the earlier ones, only the latest one that applies.
+	const warnedRef = React.useRef<{ endsAtMs: number; atSeconds: number } | null>(null)
+	React.useEffect(() => {
+		if (!endsAtMs) return
+		const remaining = Math.ceil((endsAtMs - nowMs) / 1000)
+		const due = TIME_WARNINGS.filter(w => remaining <= w.atSeconds).at(-1)
+		if (!due) return
+		const last = warnedRef.current
+		if (last && last.endsAtMs === endsAtMs && last.atSeconds <= due.atSeconds) return
+		warnedRef.current = { endsAtMs, atSeconds: due.atSeconds }
+		const show = due.tone === "error" ? toast.error : toast.warning
+		show(due.message, { id: "meeting-time-left", duration: due.atSeconds === 0 ? 15_000 : 10_000 })
+	}, [endsAtMs, nowMs])
 
 	React.useEffect(() => {
 		if (!endsAtMs) return
