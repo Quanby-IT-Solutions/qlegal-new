@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { type z } from "zod"
 
 import { resolveQuotedFeeAndEdst } from "../appointments/edst.schema.js"
 
@@ -39,7 +39,7 @@ export function externalPaidFeeQuoteIssue(input: {
 }): { path: "externalPaidFeePhp"; message: string } | null {
 	const raw = input.externalPaidFeePhp
 	if (input.platformTotalPhp > 0) {
-		if (raw != null) {
+		if (raw !== undefined && raw !== null) {
 			return { path: "externalPaidFeePhp", message: EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE }
 		}
 		return null
@@ -98,7 +98,7 @@ export function resolveConsultationPlatformFeePhp(input: {
 		return Math.floor(input.consultationFeePhp)
 	}
 	if (
-		input.consultationFeePhp == null &&
+		(input.consultationFeePhp === undefined || input.consultationFeePhp === null) &&
 		typeof input.existingQuoteFeePhp === "number" &&
 		input.existingQuoteFeePhp > 0
 	) {

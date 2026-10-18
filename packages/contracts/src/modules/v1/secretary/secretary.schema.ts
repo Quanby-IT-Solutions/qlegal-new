@@ -7,7 +7,6 @@ import {
 	BookingPaymentMethodEnum,
 	AppointmentSessionModeEnum,
 	GetMyEnpAvailabilityInputSchema,
-	GetMyEnpAvailabilityResultSchema,
 	UpdateMyEnpAvailabilitySchema,
 } from "../appointments/appointments.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
