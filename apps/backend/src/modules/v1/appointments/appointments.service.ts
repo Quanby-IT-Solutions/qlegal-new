@@ -157,6 +157,10 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
+import {
+	assertQuoteAppointmentHybridSetupConfirmed,
+	quoteAppointmentAwaitingHybridConfirmation,
+} from "../document-review-requests/lib/hybrid-setup-payment-gate"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { isEnpOnline } from "../events/lib/enp-presence"
@@ -4109,6 +4113,7 @@ export class AppointmentsService {
 				message: "Only appointments with a sent quote can be accepted",
 			})
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (notarialFeePhp <= 0) {
@@ -5916,6 +5921,8 @@ export class AppointmentsService {
 	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
 	 */
 	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		// Hybrid review quotes get no payment link until the client confirms the signing setup.
+		if (await quoteAppointmentAwaitingHybridConfirmation(appointmentId)) return
 		const [channelRow] = await db
 			.select({
 				quotePaymentChannel: appointments.quotePaymentChannel,
@@ -6441,6 +6448,7 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		const [proof] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
@@ -6564,6 +6572,8 @@ export class AppointmentsService {
 				message: "Payment is only available while a quote is open",
 			})
 		}
+		// Hybrid review quotes: the client must confirm the signing setup before paying.
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		return row
 	}
 

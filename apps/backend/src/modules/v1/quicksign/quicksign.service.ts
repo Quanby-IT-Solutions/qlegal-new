@@ -1266,8 +1266,7 @@ export class QuicksignService {
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
-			// Do not vault-download on poll. Each GET stores another PDF on DocOnChain.
-			// The project.completed webhook archives once; View uses the stored copy.
+			// Do not vault-download on poll. The project.completed webhook archives once.
 			notarizedPdfReady =
 				Boolean(effectiveRow.notarizedFileObjectId?.trim()) ||
 				effectiveRow.status === "completed" ||
@@ -4060,18 +4059,16 @@ export class QuicksignService {
 		}
 
 		if (!appointmentId) {
-			if (signingComplete) {
+			if (signingComplete && !opts?.pollSync) {
 				if (!row.notarizedPdfEmailedAt) {
 					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 				}
 				this.notarizedArchive.scheduleArchiveToS3(row.id)
-				if (!opts?.pollSync) {
-					void this.registry.ensureNotarizedDocumentUrlForDocument(
-						row.enpUserId,
-						row.documentFileObjectId,
-						null
-					)
-				}
+				void this.registry.ensureNotarizedDocumentUrlForDocument(
+					row.enpUserId,
+					row.documentFileObjectId,
+					null
+				)
 			}
 			return {
 				signingComplete,
@@ -4113,18 +4110,16 @@ export class QuicksignService {
 			}
 		}
 
-		if (signingComplete) {
+		if (signingComplete && !opts?.pollSync) {
 			if (!row.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(row.id)
-			if (!opts?.pollSync) {
-				void this.registry.ensureNotarizedDocumentUrlForDocument(
-					row.enpUserId,
-					row.documentFileObjectId,
-					appointmentId
-				)
-			}
+			void this.registry.ensureNotarizedDocumentUrlForDocument(
+				row.enpUserId,
+				row.documentFileObjectId,
+				appointmentId
+			)
 		}
 
 		return {

@@ -175,10 +175,7 @@ export class NotarizedPdfDeliveryService {
 		}
 
 		const pdfBytes = await this.notarizedArchive.readStoredNotarizedPdf(projectId)
-		if (!pdfBytes) {
-			this.notarizedArchive.scheduleArchiveToS3(projectId)
-			return "retry"
-		}
+		if (!pdfBytes) return "retry"
 
 		const enpName = formatEnpName(enp)
 
