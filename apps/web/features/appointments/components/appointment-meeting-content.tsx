@@ -632,7 +632,11 @@ export function AppointmentMeetingContent({
 		void joinSessionRoom(roomId).catch(error => {
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
-				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				console.error(
+					`[qlegal-ws] Failed to join session room ${roomId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
 			}
 			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
