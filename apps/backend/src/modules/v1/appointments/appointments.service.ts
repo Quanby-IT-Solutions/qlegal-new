@@ -199,7 +199,10 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
-import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import {
+	CLIENT_NO_SHOW_CANCEL_REASON,
+	clientNoShowCancelBlockedReason,
+} from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -5125,6 +5128,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(appointments.status, "in_session"),
+					/** Hybrid sessions are never client no-show candidates. */
+					ne(appointments.sessionMode, "hybrid"),
 					isNull(sessionRooms.endedAt),
 					lte(sessionRooms.startedAt, cutoff)
 				)
@@ -5172,6 +5177,11 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row || row.status !== "in_session") {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
+		}
+		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		if (hybridBlockedReason) {
+			return { status: "skipped", reason: hybridBlockedReason }
 		}
 
 		const [room] = await db
