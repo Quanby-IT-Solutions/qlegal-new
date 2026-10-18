@@ -234,15 +234,17 @@ export function TransactionsCalendar({
 													)}
 												>
 													<span className="flex items-center gap-1 font-semibold">
-														<span
-															className={cn(
-																"size-1.5 shrink-0 rounded-full",
-																STATUS_STYLES[t.status].dot
-															)}
-														/>
+														<span className="size-1.5 shrink-0 rounded-full bg-current" />
 														{STATUS_LABEL[t.status]}
 													</span>
-													<span className="block truncate opacity-80">{t.appointment.title}</span>
+													<span
+														className={cn(
+															"block truncate opacity-90",
+															STATUS_STYLES[t.status].title
+														)}
+													>
+														{t.appointment.title}
+													</span>
 												</span>
 											))}
 											{extra > 0 ? (
@@ -370,14 +372,14 @@ function TransactionDayCard({
 						style.pill
 					)}
 				>
-					<span className={cn("size-1.5 rounded-full", style.dot)} aria-hidden />
+					<span className="size-1.5 rounded-full bg-current" aria-hidden />
 					{STATUS_LABEL[status]}
 				</span>
 				<span className="text-muted-foreground tabular-nums">
 					{format(start, "h:mm a")} – {format(end, "h:mm a")}
 				</span>
 			</div>
-			<h4 className="leading-snug font-semibold">{appointment.title}</h4>
+			<h4 className={cn("leading-snug font-semibold", style.title)}>{appointment.title}</h4>
 			<dl className="text-muted-foreground space-y-1 text-sm">
 				<div className="flex items-center gap-2">
 					<dt className="sr-only">{counterpart.role}</dt>

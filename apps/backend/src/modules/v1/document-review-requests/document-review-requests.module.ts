@@ -7,6 +7,7 @@ import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
+import { MessagesModule } from "../messages/messages.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
@@ -25,6 +26,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		EnpDocumentTypesModule,
 		FilesModule,
 		forwardRef(() => IenAttestationModule),
+		MessagesModule,
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,

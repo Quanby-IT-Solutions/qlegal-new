@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm"
 
 import {
   alignSlotsWithParticipants,
@@ -52,6 +52,7 @@ import {
   type SendDocumentReviewQuote,
   type SessionSignerSlot,
   type UpdateAppointmentDocumentEdst,
+  type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
 import {
   appointmentDocuments,
@@ -60,6 +61,7 @@ import {
   appointments,
   clientProfiles,
   documentReviewEnpApprovals,
+  documentReviewFileVersions,
   documentReviewOffers,
   documentReviewRequestDocumentTypes,
   documentReviewRequestFiles,
@@ -116,6 +118,7 @@ import {
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -329,7 +332,8 @@ export class DocumentReviewRequestsService {
     private readonly quoteEinvoice: QuoteEinvoiceService,
     private readonly quoteExternalPayment: QuoteExternalPaymentService,
     @Inject(forwardRef(() => HybridSignerSetupService))
-    private readonly hybridSignerSetup: HybridSignerSetupService
+    private readonly hybridSignerSetup: HybridSignerSetupService,
+    private readonly messages: MessagesService
   ) { }
 
   private enqueueCalendarSync(
@@ -3930,6 +3934,225 @@ export class DocumentReviewRequestsService {
     return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
   }
 
+  /**
+   * Client or assigned ENP adds a new version of one document. Both sides see it live;
+   * the review file row (and the meeting/QuickSign links) always point at the newest
+   * version, so the signing provider only ever receives that one.
+   */
+  async uploadFileVersion(
+    ctx: QlegalSessionContext | null,
+    input: UploadDocumentReviewFileVersion
+  ): Promise<DocumentReviewRequest> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const nextFileObjectId = input.fileObjectId.trim()
+    const result = await db.transaction(async tx => {
+      const [row] = await tx
+        .select()
+        .from(documentReviewRequests)
+        .where(eq(documentReviewRequests.id, input.id))
+        .limit(1)
+        .for("update")
+      if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+
+      const isClient = row.clientUserId === ctx.userId
+      const isAssignedEnp = Boolean(row.enpUserId) && row.enpUserId === ctx.userId
+      if (!isClient && !isAssignedEnp) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only the client or the assigned ENP can upload a new version",
+        })
+      }
+      // Versions open once the client has paid the quote (approved) and stay open through the session.
+      if (row.status !== "approved") {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "New versions can be uploaded after the client has paid the quote",
+        })
+      }
+
+      const fileRows = await tx
+        .select()
+        .from(documentReviewRequestFiles)
+        .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+      const requestedKey = input.documentKey.trim()
+      const target = fileRows.find(
+        f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+      )
+      if (!target) {
+        throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
+      }
+      const documentKey = target.documentKey ?? target.fileObjectId
+      if (fileRows.some(f => f.fileObjectId === nextFileObjectId)) {
+        throw new ORPCError("BAD_REQUEST", { message: "That file is already attached to this upload" })
+      }
+      const [reused] = await tx
+        .select({ fileObjectId: documentReviewFileVersions.fileObjectId })
+        .from(documentReviewFileVersions)
+        .where(
+          and(
+            eq(documentReviewFileVersions.reviewRequestId, row.id),
+            eq(documentReviewFileVersions.fileObjectId, nextFileObjectId)
+          )
+        )
+        .limit(1)
+      if (reused) {
+        throw new ORPCError("BAD_REQUEST", { message: "That file was already uploaded as a version" })
+      }
+
+      // The signing provider already holds this exact file: a new version would never reach it.
+      const providerProjects = await tx
+        .select({ doconchainProjectUuid: quicksignProjects.doconchainProjectUuid })
+        .from(quicksignProjects)
+        .where(
+          and(
+            eq(quicksignProjects.documentFileObjectId, target.fileObjectId),
+            isNotNull(quicksignProjects.doconchainProjectUuid)
+          )
+        )
+      if (providerProjects.length > 0) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Signing has already started for this document, so it can no longer be changed",
+        })
+      }
+      const linkedAppointmentIds = await this.listLinkedAppointmentIds(tx, row)
+
+      const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
+      await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
+        skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
+        maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
+      })
+
+      const now = new Date()
+      const baseName = (target.displayName?.trim() || "Document")
+        .replace(/\.[A-Za-z0-9]{1,5}$/, "")
+        .replace(/_v\d+$/i, "")
+      const versionedName = (version: number) => `${baseName}_v${version}.pdf`
+      const nextVersion = (target.version ?? 1) + 1
+
+      if (!target.documentKey) {
+        // First re-upload: record the original as v1 so the history is complete.
+        await tx.insert(documentReviewFileVersions).values({
+          reviewRequestId: row.id,
+          documentKey,
+          version: 1,
+          fileObjectId: target.fileObjectId,
+          displayName: target.displayName,
+          uploadedByUserId: row.clientUserId,
+          uploadedByRole: "client",
+          createdAt: target.createdAt,
+        })
+      }
+      await tx.insert(documentReviewFileVersions).values({
+        reviewRequestId: row.id,
+        documentKey,
+        version: nextVersion,
+        fileObjectId: nextFileObjectId,
+        displayName: versionedName(nextVersion),
+        uploadedByUserId: ctx.userId,
+        uploadedByRole: isClient ? "client" : "enp",
+        createdAt: now,
+      })
+
+      await tx
+        .update(documentReviewRequestFiles)
+        .set({
+          fileObjectId: nextFileObjectId,
+          displayName: versionedName(nextVersion),
+          documentKey,
+          version: nextVersion,
+        })
+        .where(
+          and(
+            eq(documentReviewRequestFiles.reviewRequestId, row.id),
+            eq(documentReviewRequestFiles.fileObjectId, target.fileObjectId)
+          )
+        )
+
+      // Everything the signing provider reads from must point at the newest version.
+      if (linkedAppointmentIds.length) {
+        await tx
+          .update(appointmentDocuments)
+          .set({ fileObjectId: nextFileObjectId, displayName: versionedName(nextVersion) })
+          .where(
+            and(
+              inArray(appointmentDocuments.appointmentId, linkedAppointmentIds),
+              eq(appointmentDocuments.fileObjectId, target.fileObjectId)
+            )
+          )
+      }
+      if (target.quicksignProjectId) {
+        await tx
+          .update(quicksignProjects)
+          .set({ documentFileObjectId: nextFileObjectId, updatedAt: now })
+          .where(eq(quicksignProjects.id, target.quicksignProjectId))
+      }
+
+      const [updated] = await tx
+        .update(documentReviewRequests)
+        .set({ updatedAt: now })
+        .where(eq(documentReviewRequests.id, row.id))
+        .returning()
+
+      return {
+        row,
+        updated: updated ?? row,
+        linkedAppointmentIds,
+        uploaderIsClient: isClient,
+        documentName: baseName,
+        version: nextVersion,
+      }
+    })
+
+    const { row, updated, linkedAppointmentIds, uploaderIsClient, documentName, version } = result
+    const payload = { reviewRequestId: row.id, status: row.status }
+    this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+    if (row.enpUserId) {
+      this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+      this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+    }
+    for (const appointmentId of linkedAppointmentIds) {
+      this.events.emitToUser(row.clientUserId, "appointments:updated", { appointmentId })
+      if (row.enpUserId) {
+        this.events.emitToUser(row.enpUserId, "appointments:updated", { appointmentId })
+      }
+    }
+
+    // Tell the other side in QChat, sent by the uploader; the bell derives its notice from this.
+    const peerUserId = uploaderIsClient ? row.enpUserId : row.clientUserId
+    if (peerUserId) {
+      try {
+        const conversation = await this.messages.openConversation(ctx.userId, peerUserId)
+        await this.messages.sendMessage(ctx.userId, {
+          conversationId: conversation.id,
+          content: `${uploaderIsClient ? "Client" : "ENP"} uploaded a new version of ${documentName} - Version ${version}`,
+        })
+      } catch (error) {
+        this.log.warn(
+          `Version upload QChat message failed for review ${row.id}: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+    }
+
+    return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
+  }
+
+  /** The quote shell, the approved meeting, and any split-REN child meetings of this review. */
+  private async listLinkedAppointmentIds(
+    executor: Pick<typeof db, "select">,
+    row: typeof documentReviewRequests.$inferSelect
+  ): Promise<string[]> {
+    const ids = new Set<string>()
+    if (row.quoteAppointmentId) ids.add(row.quoteAppointmentId)
+    if (row.approvedAppointmentId) {
+      ids.add(row.approvedAppointmentId)
+      const children = await executor
+        .select({ id: appointments.id })
+        .from(appointments)
+        .where(eq(appointments.parentAppointmentId, row.approvedAppointmentId))
+      for (const child of children) ids.add(child.id)
+    }
+    return [...ids]
+  }
+
   private async assertEnpCanRespondToReview(
     ctx: QlegalSessionContext,
     reviewId: string,
@@ -5769,6 +5992,8 @@ export class DocumentReviewRequestsService {
           sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
           enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
           quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+          documentKey: documentReviewRequestFiles.documentKey,
+          version: documentReviewRequestFiles.version,
           mime: fileObjects.mime,
           sizeBytes: fileObjects.sizeBytes,
           createdAt: documentReviewRequestFiles.createdAt,
@@ -5781,6 +6006,28 @@ export class DocumentReviewRequestsService {
           asc(documentReviewRequestFiles.createdAt)
         )
       : []
+
+    const versionRows = requestIds.length
+      ? await db
+          .select()
+          .from(documentReviewFileVersions)
+          .where(inArray(documentReviewFileVersions.reviewRequestId, requestIds))
+          .orderBy(desc(documentReviewFileVersions.version))
+      : []
+    const versionsByDocument = new Map<string, DocumentReviewRequest["files"][number]["versions"]>()
+    for (const v of versionRows) {
+      const key = `${v.reviewRequestId}:${v.documentKey}`
+      const list = versionsByDocument.get(key) ?? []
+      list.push({
+        version: v.version,
+        fileObjectId: v.fileObjectId,
+        // v1 keeps the original file name (earlier rows were stored as `<name>_v1`).
+        displayName: v.version === 1 ? (v.displayName?.replace(/_v1(\.[A-Za-z0-9]+)$/i, "$1") ?? null) : (v.displayName ?? null),
+        uploadedByRole: v.uploadedByRole,
+        createdAt: dateToIsoOrEpoch(v.createdAt),
+      })
+      versionsByDocument.set(key, list)
+    }
 
     const projectIdsForResults = [...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id)))]
     const resultRows = projectIdsForResults.length ? await db.select({
@@ -5808,6 +6055,9 @@ export class DocumentReviewRequestsService {
       const result = f.quicksignProjectId ? resultsByProject.get(f.quicksignProjectId) : null
       const ready = result?.status === "completed" && result.appointmentId && result.size > 0 && /^[a-f0-9]{64}$/.test(result.checksum) && (result.signingMode !== "pre_signed" || result.enbStatus === "completed" || result.appointmentStatus === "ended")
       arr.push({
+        documentKey: f.documentKey ?? f.fileObjectId,
+        version: f.version ?? 1,
+        versions: versionsByDocument.get(`${f.reviewRequestId}:${f.documentKey ?? f.fileObjectId}`) ?? [],
         notarizedResult: { status: ready ? "completed" : "pending", fileId: ready ? result!.resultFileId : null, appointmentId: ready ? result!.appointmentId : null, checksumSha256: ready ? result!.checksum : null, sizeBytes: ready ? result!.size : null, completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null },
         fileObjectId: f.fileObjectId,
         dmsReference: f.dmsReference ?? null,

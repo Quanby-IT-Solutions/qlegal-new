@@ -962,6 +962,7 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	UploadDocumentReviewFileVersion,
 	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
@@ -1044,6 +1045,11 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export type {
+	MarkNotificationReadInput,
+	NotificationReadState,
+} from "./modules/v1/notification-read-state/notification-read-state.schema.js"
+export { NOTIFICATION_READ_IDS_MAX } from "./modules/v1/notification-read-state/notification-read-state.schema.js"
 export {
 	MEETING_ADDRESS_MAX_LENGTH,
 	MEETING_ADDRESS_MIN_LENGTH,

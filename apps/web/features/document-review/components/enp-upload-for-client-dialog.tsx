@@ -108,6 +108,9 @@ function buildDraftRequest(args: {
 		initiatedBy: "enp",
 		respondedAt: null,
 		files: args.documents.map((doc, index) => ({
+			documentKey: null,
+			version: 1,
+			versions: [],
 			fileObjectId: doc.fileObjectId,
 			displayName: doc.displayName,
 			documentType: null,

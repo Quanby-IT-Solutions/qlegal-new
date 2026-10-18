@@ -4957,12 +4957,46 @@ export const documentReviewRequestFiles = createTable(
 		quicksignProjectId: t
 			.text("quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/**
+		 * Stable id of this document across versions. `file_object_id` always points at the
+		 * newest version (the only one signing uses); null means the document was never re-uploaded.
+		 */
+		documentKey: t.text("document_key"),
+		/** Newest version number, shown as `<name>_v<n>`. */
+		version: t.integer("version").notNull().default(1),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
 		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
+/** Every uploaded version of a review document, oldest first by `version`. */
+export const documentReviewFileVersions = createTable(
+	"document_review_file_versions",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		documentKey: t.text("document_key").notNull(),
+		version: t.integer("version").notNull(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		displayName: t.text("display_name"),
+		uploadedByUserId: t
+			.text("uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		uploadedByRole: t.text("uploaded_by_role").notNull().$type<"client" | "enp">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.documentKey, t.version] }),
+		index("document_review_file_versions_file_object_id_idx").on(t.fileObjectId),
 	]
 )
 
@@ -5304,6 +5338,23 @@ export const enpSavedAddresses = createTable(
 	}),
 	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
+
+/**
+ * What a user has already seen in the notification bell.
+ *
+ * Bell items are built from live data (an upload stays "to claim" until claimed), so "read"
+ * is the user's own mark: everything up to `readAllAt`, plus items opened one by one since.
+ * One row per user, so the mark follows them across browsers and devices.
+ */
+export const notificationReadStates = createTable("notification_read_states", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	readAllAt: t.timestamp("read_all_at"),
+	readIds: t.jsonb("read_ids").$type<string[]>().notNull().default([]),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
 
 export const appointmentDocumentTypes = createTable(
 	"appointment_document_types",
@@ -6105,6 +6156,7 @@ export const relations = defineRelations(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7485,6 +7537,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

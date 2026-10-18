@@ -1,11 +1,8 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { formatDistanceToNowStrict } from "date-fns"
-import { toast } from "sonner"
 
 import type {
 	Appointment,
@@ -26,11 +23,7 @@ import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hoo
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
-import {
-	newlyPaidAppointments,
-	paymentNotificationMessage,
-	recentPaymentAppointments,
-} from "../lib/payment-notifications"
+import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -38,9 +31,15 @@ const api = orpc as any
 
 export type SiteNotificationUrgency = "critical" | "accent" | "info"
 
+export type SiteNotificationKind = "payment" | "upload" | "message"
+
 export type SiteNotificationItem = {
 	id: string
-	message: string
+	kind: SiteNotificationKind
+	/** Short headline: what happened. */
+	title: string
+	/** Who and what it is about. */
+	body: string
 	time: string
 	href: string
 	urgency: SiteNotificationUrgency
@@ -76,7 +75,9 @@ function buildDocumentReviewNotifications(
 			if (request.status === "open") {
 				return {
 					id: `review-open-${request.id}`,
-					message: `${request.clientName} uploaded ${docLabel} (${request.title}) — available to claim`,
+					kind: "upload" as const,
+					title: "New upload to claim",
+					body: `${request.clientName} · ${request.title} · ${docLabel}`,
 					time: formatNotificationTime(request.createdAt),
 					href: "/appointments",
 					urgency: "accent" as const,
@@ -86,13 +87,50 @@ function buildDocumentReviewNotifications(
 
 			return {
 				id: `review-pending-${request.id}`,
-				message: `${request.clientName} uploaded ${docLabel} (${request.title}) — awaiting your approval`,
+				kind: "upload" as const,
+				title: "Waiting for your approval",
+				body: `${request.clientName} · ${request.title} · ${docLabel}`,
 				time: formatNotificationTime(request.createdAt),
 				href: "/appointments",
 				urgency: "critical" as const,
 				sortAt,
 			}
 		})
+}
+
+const VERSION_NOTIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** The other party's newest upload of a document, for a day after they made it. */
+function buildVersionNotifications(
+	requests: DocumentReviewRequest[],
+	userId: string
+): SiteNotificationItem[] {
+	const items: SiteNotificationItem[] = []
+	for (const request of requests) {
+		if (request.status !== "approved") continue
+		const viewerRole = request.enpId === userId ? "enp" : "client"
+		for (const file of request.files) {
+			const latest = file.versions?.[0]
+			if (!latest || latest.version < 2 || latest.uploadedByRole === viewerRole) continue
+			const sortAt = toTimestamp(latest.createdAt)
+			if (Date.now() - sortAt > VERSION_NOTIFICATION_WINDOW_MS) continue
+			const name = (latest.displayName ?? file.displayName ?? "document").replace(
+				/_v\d+(\.\w+)?$/i,
+				""
+			)
+			items.push({
+				id: `review-version-${request.id}-${latest.fileObjectId}`,
+				kind: "upload",
+				title: `New version of ${name}`,
+				body: `${latest.uploadedByRole === "enp" ? "ENP" : "Client"} uploaded version ${latest.version} · ${request.title}`,
+				time: formatNotificationTime(latest.createdAt),
+				href: `/upload-document/${request.id}`,
+				urgency: "accent",
+				sortAt,
+			})
+		}
+	}
+	return items
 }
 
 /** Where a paid booking opens: the Transactions calendar, which is where paid work lives. */
@@ -104,7 +142,8 @@ function buildPaymentNotifications(
 ): SiteNotificationItem[] {
 	return recentPaymentAppointments(appointments, userId).map(appointment => ({
 		id: `payment-${appointment.id}`,
-		message: paymentNotificationMessage(appointment),
+		kind: "payment" as const,
+		...paymentNotificationText(appointment),
 		time: formatNotificationTime(appointment.confirmedAt),
 		href: TRANSACTIONS_HREF,
 		urgency: "accent" as const,
@@ -126,16 +165,17 @@ function buildMessageNotifications(
 			const hearingPreview =
 				preview.startsWith("Commission summary hearing") ||
 				preview.includes("virtual summary hearing")
-			const message = hearingPreview
-				? preview.length > 120
-					? `${preview.slice(0, 117)}…`
-					: preview
+			const title = hearingPreview
+				? "Commission hearing"
 				: count === 1
 					? `New message from ${peer}`
-					: `${count} unread messages from ${peer}`
+					: `${count} new messages from ${peer}`
+			const body = preview.length > 140 ? `${preview.slice(0, 137)}…` : preview
 			return {
 				id: `message-${conversation.id}`,
-				message,
+				kind: "message" as const,
+				title,
+				body,
 				time: formatNotificationTime(conversation.lastMessageAt),
 				href: `${messagesHref}?conversation=${conversation.id}`,
 				urgency: hearingPreview ? ("critical" as const) : ("info" as const),
@@ -145,7 +185,6 @@ function buildMessageNotifications(
 }
 
 export function useSiteNotifications() {
-	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useSessionBootstrapQuery()
 	const profile = profileQ.data as SessionBootstrap | undefined
@@ -203,29 +242,12 @@ export function useSiteNotifications() {
 		}
 	}, [queryClient])
 
-	// Toast the moment a client pays: compare each read of the list with the one before, so
-	// it fires on the WebSocket push and, without a socket, on the next poll.
-	const priorStatusRef = React.useRef<Map<string, Appointment["status"]> | null>(null)
-	React.useEffect(() => {
-		if (!isEnp || !userId || appointmentsQ.isLoading) return
-		const prior = priorStatusRef.current
-		priorStatusRef.current = new Map(appointments.map(a => [a.id, a.status]))
-		if (!prior) return
-
-		for (const appointment of newlyPaidAppointments(appointments, prior, userId)) {
-			toast.success(paymentNotificationMessage(appointment), {
-				id: `payment-${appointment.id}`,
-				duration: 10_000,
-				action: {
-					label: "View",
-					onClick: () => router.push(TRANSACTIONS_HREF as Route),
-				},
-			})
-		}
-	}, [appointments, appointmentsQ.isLoading, isEnp, router, userId])
+	// Toasts for a payment come from EnpQuotePaidNotifier (with sound and a desktop alert);
+	// this hook only keeps the bell's list.
 
 	const notifications = React.useMemo(() => {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
+		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
 		const messageItems = userId
 			? buildMessageNotifications(
@@ -235,11 +257,14 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [...reviewItems, ...paymentItems, ...messageItems].sort((a, b) => b.sortAt - a.sortAt)
+		return [...reviewItems, ...versionItems, ...paymentItems, ...messageItems].sort(
+			(a, b) => b.sortAt - a.sortAt
+		)
 	}, [reviewsQ.data, isEnp, appointments, conversationsQ.data, userId, messagesHref])
 
 	return {
 		notifications,
+		userId,
 		isLoading: profileQ.isLoading || reviewsQ.isLoading || conversationsQ.isLoading,
 	}
 }

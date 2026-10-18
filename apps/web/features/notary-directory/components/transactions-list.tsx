@@ -49,7 +49,7 @@ import {
 	transactionStatus,
 	type TransactionStatus,
 } from "../lib/transaction-calendar"
-import { TransactionStatusBadge } from "./transaction-status-badge"
+import { STATUS_STYLES, TransactionStatusBadge } from "./transaction-status-badge"
 
 const PAGE_SIZE = 10
 
@@ -348,7 +348,11 @@ function TransactionRow({
 				</span>
 				<div className="min-w-0 space-y-1">
 					<h3 className="truncate text-base font-semibold sm:text-lg">
-						<button type="button" onClick={openDetails} className="text-left hover:underline">
+						<button
+							type="button"
+							onClick={openDetails}
+							className={cn("text-left hover:underline", STATUS_STYLES[status].title)}
+						>
 							{appointment.title}
 						</button>
 					</h3>

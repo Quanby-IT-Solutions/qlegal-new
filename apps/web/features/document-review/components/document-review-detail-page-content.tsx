@@ -31,11 +31,11 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import {
@@ -44,6 +44,7 @@ import {
 } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
@@ -74,11 +75,15 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
-import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
+import {
+	canUploadReviewFileVersion,
+	UploadReviewFileVersionButton,
+} from "./upload-review-file-version-button"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -308,6 +313,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const [chatOpen, setChatOpen] = React.useState(false)
+	const [viewTarget, setViewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
@@ -438,6 +445,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
+	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
+	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
+		? request.enpId === profile?.id
+			? "assigned-enp"
+			: "other"
+		: "client"
+	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -623,6 +639,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
 			/>
+			<EnpReviewDocumentDialog
+				open={viewTarget !== null}
+				onOpenChange={open => !open && setViewTarget(null)}
+				reviewRequestId={request.id}
+				clientName={request.clientName}
+				target={viewTarget}
+				showClientKyc={false}
+			/>
+			<DmPeerChatSheet
+				open={chatOpen}
+				onOpenChange={setChatOpen}
+				peerUserId={chatPeerId}
+				peerName={chatPeerName}
+				contextLabel={request.title}
+			/>
 			<SendReviewQuoteDialog
 				request={request}
 				open={sendQuoteOpen}
@@ -671,6 +702,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
+					{showChatButton ? (
+						<Button type="button" variant="outline" onClick={() => setChatOpen(true)}>
+							QChat
+						</Button>
+					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
@@ -1059,41 +1095,94 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Card>
 
 					<Card>
-						<CardHeader>
-							<CardTitle>Documents</CardTitle>
-							<CardDescription>
-								{clientCanReplaceReviewFiles(request, isEnp)
-									? "Files attached to this upload. You can replace a file until the notary sends a quote."
-									: "Files attached to this upload."}
-							</CardDescription>
+						<CardHeader className="flex flex-row items-start justify-between gap-3">
+							<div className="space-y-1.5">
+								<CardTitle>Documents</CardTitle>
+								<CardDescription>
+									{uploadViewer === "other"
+										? "Files attached to this upload."
+										: canUploadVersions
+											? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
+											: "The ENP and the client can upload new versions after the client has paid the quote."}
+								</CardDescription>
+							</div>
+							{uploadViewer !== "other" ? (
+								<UploadReviewFileVersionButton
+									request={request}
+									documents={request.files.map(file => ({
+										documentKey: file.documentKey ?? file.fileObjectId,
+										displayName: file.displayName,
+									}))}
+									viewer={uploadViewer}
+									disabledReason={
+										canUploadVersions ? undefined : "Available after the client has paid the quote"
+									}
+									className="shrink-0"
+								/>
+							) : null}
 						</CardHeader>
-						<CardContent>
+						<CardContent className="space-y-3">
 							<ul className="grid gap-2">
-								{request.files.map(file => (
-									<li
-										key={file.fileObjectId}
-										className="bg-muted/30 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
-									>
-										<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
-											PDF
-										</div>
-										<div className="min-w-0 flex-1">
-											<p className="truncate font-medium">{file.displayName ?? "Document"}</p>
-											<p className="text-muted-foreground text-xs">{formatBytes(file.sizeBytes)}</p>
-										</div>
-										{typeof file.feePhp === "number" && file.feePhp > 0 ? (
-											<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
-										) : null}
-										{clientCanReplaceReviewFiles(request, isEnp) ? (
-											<ReplaceReviewFileButton
-												request={request}
-												fileObjectId={file.fileObjectId}
-												displayName={file.displayName}
-												className="shrink-0"
-											/>
-										) : null}
-									</li>
-								))}
+								{request.files.flatMap(file => {
+									// Newest first; documents never re-uploaded have no history rows.
+									const rows =
+										(file.versions?.length ?? 0) > 0
+											? (file.versions ?? []).map(v => ({
+													fileObjectId: v.fileObjectId,
+													displayName: v.displayName,
+													latest: v.fileObjectId === file.fileObjectId,
+												}))
+											: [
+													{
+														fileObjectId: file.fileObjectId,
+														displayName: file.displayName,
+														latest: true,
+													},
+												]
+									return rows.map(row => (
+										<li
+											key={row.fileObjectId}
+											className={cn(
+												"flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+												row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70"
+											)}
+										>
+											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+												PDF
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="flex flex-wrap items-center gap-2">
+													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
+													{row.latest ? <Badge>Used for signing</Badge> : null}
+												</div>
+												{row.latest ? (
+													<p className="text-muted-foreground text-xs">
+														{formatBytes(file.sizeBytes)} · Latest version
+													</p>
+												) : null}
+											</div>
+											{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
+												<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												className="h-7 shrink-0 px-2.5 text-xs"
+												onClick={() =>
+													setViewTarget({
+														fileObjectId: row.fileObjectId,
+														displayName: row.displayName,
+													})
+												}
+											>
+												View
+											</Button>
+										</li>
+									))
+								})}
 							</ul>
 						</CardContent>
 					</Card>
