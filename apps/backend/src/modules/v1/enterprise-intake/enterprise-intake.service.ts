@@ -930,6 +930,7 @@ export class EnterpriseIntakeService {
 				note: `Enterprise intake via ${tokenRow.employeeLabel}`,
 				notarizationType: workflow.notarizationType as EnterpriseIntakeWorkflow["notarizationType"],
 				sessionMode: "remote",
+				hybridParticipants: [],
 				appointmentPurpose: "notarization",
 				documentTypeIds: parseDocumentTypeIds(workflow.enpDocumentTypeIdsJson),
 				documents: [

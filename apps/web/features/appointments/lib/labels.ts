@@ -1,4 +1,4 @@
-import type { Appointment } from "@repo/contracts"
+import { HYBRID_MODE_LABEL, type Appointment, type SignerAppearanceMode } from "@repo/contracts"
 
 export type AppointmentStatus = Appointment["status"]
 
@@ -49,16 +49,21 @@ export type SessionModeViewer = "client" | "enp" | "other"
 /**
  * Hybrid sessions mix video (REN) and in-person (IEN) signers, so the label says how the viewer
  * takes part: the notary always joins by video; the booking client follows their own choice.
- * Other participants only see "Hybrid" because their mode is not part of the appointment.
+ * Invited participants see the mode assigned to them when it is passed in, otherwise "Hybrid".
  */
 export function sessionModeDisplayLabel(
 	appointment: Pick<Appointment, "sessionMode" | "clientAppearanceMode">,
-	viewer: SessionModeViewer = "other"
+	viewer: SessionModeViewer = "other",
+	/** An invited participant's assigned mode; they see it but never choose it. */
+	participantAppearanceMode?: SignerAppearanceMode | null
 ): string {
 	if (appointment.sessionMode !== "hybrid") return SESSION_MODE_LABELS[appointment.sessionMode]
-	if (viewer === "enp") return "Hybrid - REN"
+	if (viewer === "enp") return HYBRID_MODE_LABEL.remote
 	if (viewer === "client" && appointment.clientAppearanceMode) {
-		return appointment.clientAppearanceMode === "in_person" ? "Hybrid - IEN" : "Hybrid - REN"
+		return HYBRID_MODE_LABEL[appointment.clientAppearanceMode]
+	}
+	if (viewer === "other" && participantAppearanceMode) {
+		return HYBRID_MODE_LABEL[participantAppearanceMode]
 	}
 	return SESSION_MODE_LABELS.hybrid
 }

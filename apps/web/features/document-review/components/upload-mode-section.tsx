@@ -4,6 +4,8 @@ import type { Ref } from "react"
 import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
+import type { HybridParticipant } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
 import {
 	renRecordingAvailable,
@@ -19,6 +21,7 @@ import {
 	type WizardClientAppearanceMode,
 	type WizardSessionMode,
 } from "../lib/constants"
+import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 function ChoiceCard({
 	selected,
@@ -95,6 +98,9 @@ export function UploadModeSection({
 	lockedToConsultationRen = false,
 	lockedToNotarizationRen = false,
 	lockedPurpose,
+	hybridParticipants,
+	onHybridParticipantsChange,
+	hybridParticipantsDisabled = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -117,6 +123,10 @@ export function UploadModeSection({
 	 * remote, in-person or hybrid.
 	 */
 	lockedPurpose?: WizardAppointmentPurpose
+	/** Hybrid only: extra principals/witnesses and their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
+	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
+	hybridParticipantsDisabled?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
@@ -216,6 +226,14 @@ export function UploadModeSection({
 							))}
 						</div>
 					</div>
+				) : null}
+				{showHybridAppearance && hybridParticipants && onHybridParticipantsChange ? (
+					<HybridParticipantsEditor
+						value={hybridParticipants}
+						onChange={onHybridParticipantsChange}
+						clientMode={clientAppearanceMode}
+						disabled={hybridParticipantsDisabled}
+					/>
 				) : null}
 				{showRecordingCheckbox ? (
 					<RenRecordingPreferenceCheckbox

@@ -190,6 +190,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.saveHybridParticipants)
+	async saveHybridParticipants(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.saveHybridParticipants).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.saveHybridParticipants(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.selectOffer)
 	async selectOffer(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.selectOffer).handler(async ({ input, context }) => {

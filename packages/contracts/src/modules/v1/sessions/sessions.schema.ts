@@ -121,6 +121,11 @@ export const HybridSignerSetupSchema = z.object({
 	/** True once the ENP confirmed plotting is done; modes can no longer change. */
 	locked: z.boolean().default(false),
 	viewerRole: z.enum(["client", "enp"]),
+	/**
+	 * True when the participants were set on the quote (hybrid review) and invited at payment.
+	 * Guests are then read-only; only the booking client's own mode can still change.
+	 */
+	reviewManaged: z.boolean().default(false),
 	slots: z.array(HybridSignerSetupSlotSchema),
 })
 

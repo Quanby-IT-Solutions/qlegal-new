@@ -32,6 +32,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { quoteAppointmentAwaitingHybridConfirmation } from "@/modules/v1/document-review-requests/lib/hybrid-setup-payment-gate"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import {
@@ -1000,6 +1001,8 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!row || row.status !== "quote_sent") return
+		// Hybrid review quotes: never settle with credit before the client confirms the setup.
+		if (await quoteAppointmentAwaitingHybridConfirmation(row.id)) return
 
 		await db
 			.update(paymentIntents)

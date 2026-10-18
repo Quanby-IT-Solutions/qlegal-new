@@ -1,3 +1,5 @@
+import { HYBRID_MODE_LABEL } from "@repo/contracts"
+
 export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
@@ -99,7 +101,7 @@ export function sessionModeLabel(
 ): string {
 	const base = SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
 	if (value !== "hybrid" || !clientAppearanceMode) return base
-	return `${base} - ${clientAppearanceMode === "in_person" ? "IEN" : "REN"}`
+	return HYBRID_MODE_LABEL[clientAppearanceMode]
 }
 
 export function appointmentPurposeLabel(value: string | null | undefined): string {

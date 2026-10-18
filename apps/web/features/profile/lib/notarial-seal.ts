@@ -15,6 +15,26 @@ export const NOTARIAL_SEAL_ARTWORK_SRC = "/registry/enp-letterhead-seal.png"
 /** Generational suffixes. A lone "I" is left alone so it is not pulled off a name. */
 const ROMAN_NUMERAL_SUFFIX = /^(?:ii|iii|iv|vi|vii|viii|ix|x|xi|xii)$/i
 
+/**
+ * The seal prints the profile Full Name. First name and surname are only a fallback
+ * when that name is blank. A suffix stored apart from the full name is kept.
+ */
+export function notarialSealNameFromProfile(profile: {
+	name?: string | null
+	firstName?: string | null
+	lastName?: string | null
+	nameSuffix?: string | null
+}): string {
+	const profileName = profile.name?.trim() ?? ""
+	const suffix = profile.nameSuffix?.trim() ?? ""
+	const source = profileName
+		? suffix && !profileName.split(/\s+/).some(word => word.toLowerCase() === suffix.toLowerCase())
+			? `${profileName} ${suffix}`
+			: profileName
+		: [profile.firstName, profile.lastName, suffix].filter(Boolean).join(" ")
+	return formatNotarialSealDisplayName(source)
+}
+
 export function formatNotarialSealDisplayName(name: string): string {
 	const stripped = name.replace(/^atty\.?\s+/i, "").trim()
 	if (!stripped) return "Electronic Notary Public"

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
@@ -6,6 +6,7 @@ import type { DocumentReviewRequest } from "@repo/contracts"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
 const ensureMutateAsync = vi.fn()
+const acceptMutate = vi.fn()
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({ data: undefined }),
@@ -21,7 +22,8 @@ vi.mock("@/features/edst/components/edst-quote-attach", () => ({
 }))
 
 vi.mock("../api/document-review.hooks", () => ({
-	useAcceptDocumentReviewQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useAcceptDocumentReviewQuoteMutation: () => ({ mutate: acceptMutate, isPending: false }),
+	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDeclineDocumentReviewQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useEnsureDocumentReviewQuoteAppointmentMutation: () => ({
 		mutateAsync: ensureMutateAsync,
@@ -108,5 +110,106 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+	})
+
+	describe("hybrid signing setup", () => {
+		const hybridQuote = {
+			...requestFixture,
+			status: "quote_sent",
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			quoteAppointmentId: "apt_existing",
+			hybridParticipants: [
+				{ role: "witness", email: "wit@x.com", appearanceMode: "remote", modeEdited: false },
+			],
+			hybridSetupConfirmedAt: null,
+			hybridSetupLockedAt: null,
+		} as unknown as DocumentReviewRequest
+
+		it("confirms the setup before showing payment, even when a quote appointment exists", async () => {
+			const { rerender } = render(
+				<DocumentReviewQuoteDialog request={hybridQuote} open onOpenChange={vi.fn()} />
+			)
+			expect(
+				screen.getByText("Confirm the signing setup above to continue to payment.")
+			).toBeVisible()
+			expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+			expect(ensureMutateAsync).not.toHaveBeenCalled()
+
+			fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the signing setup" }))
+			await waitFor(() =>
+				expect(ensureMutateAsync).toHaveBeenCalledWith({
+					id: "rev_1",
+					confirmHybridSetup: true,
+				})
+			)
+			// Still waiting on the server stamp: no payment screen yet.
+			expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+
+			rerender(
+				<DocumentReviewQuoteDialog
+					request={
+						{
+							...hybridQuote,
+							hybridSetupConfirmedAt: "2026-10-17T00:00:00.000Z",
+						} as unknown as DocumentReviewRequest
+					}
+					open
+					onOpenChange={vi.fn()}
+				/>
+			)
+			await waitFor(() => expect(screen.getByTestId("inline-payment")).toBeVisible())
+		})
+
+		it("unticks the confirmation when preparing payment fails so the user can retry", async () => {
+			ensureMutateAsync.mockRejectedValueOnce(new Error("boom"))
+			render(<DocumentReviewQuoteDialog request={hybridQuote} open onOpenChange={vi.fn()} />)
+			const box = () => screen.getByRole("checkbox", { name: "I confirm the signing setup" })
+			fireEvent.click(box())
+			await waitFor(() => expect(ensureMutateAsync).toHaveBeenCalledTimes(1))
+			await waitFor(() => expect(box()).not.toBeChecked())
+			expect(
+				screen.getByText("Confirm the signing setup above to continue to payment.")
+			).toBeVisible()
+			ensureMutateAsync.mockResolvedValue({ appointmentId: "apt_existing" })
+			fireEvent.click(box())
+			await waitFor(() => expect(ensureMutateAsync).toHaveBeenCalledTimes(2))
+		})
+
+		it("blocks a free accept until the setup is confirmed, then sends confirmHybridSetup", () => {
+			const freeHybrid = {
+				...hybridQuote,
+				quoteTotalPhp: 0,
+				files: [{ ...requestFixture.files[0], feePhp: 0 }],
+			} as unknown as DocumentReviewRequest
+			render(<DocumentReviewQuoteDialog request={freeHybrid} open onOpenChange={vi.fn()} />)
+			const accept = screen.getByRole("button", { name: "Accept quote" })
+			expect(accept).toBeDisabled()
+			fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the signing setup" }))
+			expect(accept).not.toBeDisabled()
+			fireEvent.click(accept)
+			expect(acceptMutate).toHaveBeenCalledWith(
+				{ id: "rev_1", confirmHybridSetup: true },
+				expect.anything()
+			)
+		})
+
+		it("shows payment straight away once the server already has the confirmation", async () => {
+			render(
+				<DocumentReviewQuoteDialog
+					request={
+						{
+							...hybridQuote,
+							hybridSetupConfirmedAt: "2026-10-17T00:00:00.000Z",
+						} as unknown as DocumentReviewRequest
+					}
+					open
+					onOpenChange={vi.fn()}
+				/>
+			)
+			expect(screen.getByRole("checkbox", { name: "I confirm the signing setup" })).toBeChecked()
+			await waitFor(() => expect(screen.getByTestId("inline-payment")).toBeVisible())
+			expect(ensureMutateAsync).not.toHaveBeenCalled()
+		})
 	})
 })
