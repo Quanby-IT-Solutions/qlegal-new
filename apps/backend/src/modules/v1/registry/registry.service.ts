@@ -140,7 +140,12 @@ import {
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
-import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
+import {
+	explicitFeePhp,
+	positiveFeePhp,
+	resolveRegistryFeePhp,
+	resolveRegistryFeeRemarks,
+} from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -465,6 +470,7 @@ function rowToAct(
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
@@ -1022,6 +1028,7 @@ export class RegistryService {
 				executedAt: Date
 				actType: RegistryAct["actType"]
 				feePhp: number | null
+				feeRemarks: string | null
 				parties: { name: string; role: string }[]
 				description: string
 			}
@@ -1213,6 +1220,10 @@ export class RegistryService {
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
+				const feeRemarks = resolveRegistryFeeRemarks({
+					appointmentDocumentFeeRemarks: link.feeRemarks,
+					reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
+				})
 				const parties = await this.buildPartiesForRegistryAct(
 					args.enpUserId,
 					enpDisplayName,
@@ -1261,6 +1272,7 @@ export class RegistryService {
 							title: titleBase,
 							actType,
 							feePhp,
+							feeRemarks,
 							description: registryActDescription(
 								projectUuid,
 								link.fileObjectId,
@@ -1306,6 +1318,7 @@ export class RegistryService {
 					executedAt,
 					actType,
 					feePhp,
+					feeRemarks,
 					parties,
 					description: registryActDescription(
 						projectUuid,
@@ -1340,6 +1353,7 @@ export class RegistryService {
 							title: candidate.titleBase,
 							actType: candidate.actType,
 							feePhp: candidate.feePhp,
+							feeRemarks: candidate.feeRemarks,
 							description: candidate.description,
 							...(publishToNotarialBook
 								? {
@@ -1398,6 +1412,7 @@ export class RegistryService {
 						bookNo,
 						pageNo,
 						feePhp: candidate.feePhp,
+						feeRemarks: candidate.feeRemarks,
 						description: candidate.description,
 						scStatus: "draft",
 						scSubmittedAt: null,
@@ -3961,11 +3976,13 @@ export class RegistryService {
 		const now = new Date()
 
 		let reservedFeePhp: number | null = null
+		let reservedFeeRemarks: string | null = null
 		if (appointmentId) {
 			const [docLink] = await db
 				.select({
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					feeRemarks: appointmentDocuments.feeRemarks,
 				})
 				.from(appointmentDocuments)
 				.where(
@@ -3981,6 +3998,10 @@ export class RegistryService {
 				appointmentId,
 			})
 			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			reservedFeeRemarks = resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: docLink?.feeRemarks,
+				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
+			})
 			if (quotedFee !== null) {
 				const edst =
 					explicitFeePhp(docLink?.feePhp) !== null
@@ -3992,6 +4013,9 @@ export class RegistryService {
 			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
 				enpUserId: args.enpUserId,
 				fileObjectId,
+			})
+			reservedFeeRemarks = resolveRegistryFeeRemarks({
+				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
 			})
 			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
@@ -4013,6 +4037,7 @@ export class RegistryService {
 				bookNo,
 				pageNo,
 				feePhp: reservedFeePhp,
+				feeRemarks: reservedFeeRemarks,
 				description: `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
 				scStatus: "draft",
 				scSubmittedAt: null,
@@ -4338,7 +4363,7 @@ export class RegistryService {
 		enpUserId: string
 		fileObjectId: string
 		appointmentId?: string | null
-	}): Promise<{ feePhp: number | null; edstCount: number } | null> {
+	}): Promise<{ feePhp: number | null; edstCount: number; feeRemarks: string | null } | null> {
 		const fileObjectId = args.fileObjectId.trim()
 		if (!fileObjectId) return null
 
@@ -4353,6 +4378,7 @@ export class RegistryService {
 				.select({
 					feePhp: documentReviewRequestFiles.feePhp,
 					edstCount: documentReviewRequestFiles.edstCount,
+					feeRemarks: documentReviewRequestFiles.feeRemarks,
 				})
 				.from(quicksignProjects)
 				.innerJoin(
@@ -4366,6 +4392,7 @@ export class RegistryService {
 			return {
 				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+				feeRemarks: row.feeRemarks?.trim() || null,
 			}
 		}
 
@@ -4401,14 +4428,17 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let appointmentFeeRemarks: string | null = null
 			let reviewFee: number | null = null
 			let reviewEdstCount = 0
+			let reviewFeeRemarks: string | null = null
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
 					.select({
 						feePhp: appointmentDocuments.feePhp,
 						edstCount: appointmentDocuments.edstCount,
+						feeRemarks: appointmentDocuments.feeRemarks,
 					})
 					.from(appointmentDocuments)
 					.where(
@@ -4420,6 +4450,7 @@ export class RegistryService {
 					.limit(1)
 				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+				appointmentFeeRemarks = docLink?.feeRemarks ?? null
 
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
 					enpUserId,
@@ -4428,6 +4459,7 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 
 				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
 				if (
@@ -4455,7 +4487,14 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 			}
+
+			const feeRemarks = resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: appointmentFeeRemarks,
+				reviewDocumentFeeRemarks: reviewFeeRemarks,
+			})
+			const remarksChanged = (feeRemarks ?? null) !== (row.feeRemarks?.trim() || null)
 
 			const hasExplicitQuote = appointmentFee !== null || reviewFee !== null
 			// Keep existing positive fees unless we have an explicit quote (incl. ₱0) or eDST to fold in.
@@ -4465,6 +4504,13 @@ export class RegistryService {
 				appointmentEdstCount <= 0 &&
 				reviewEdstCount <= 0
 			) {
+				if (!remarksChanged) continue
+				await db
+					.update(registryActs)
+					.set({ feeRemarks, updatedAt: new Date() })
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				updated++
 				continue
 			}
 
@@ -4476,11 +4522,11 @@ export class RegistryService {
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
-			if (feePhp === row.feePhp) continue
+			if (feePhp === row.feePhp && !remarksChanged) continue
 
 			await db
 				.update(registryActs)
-				.set({ feePhp, updatedAt: new Date() })
+				.set({ feePhp, feeRemarks, updatedAt: new Date() })
 				.where(eq(registryActs.id, row.id))
 			this.scheduleEnbBackup(row.id)
 			updated++

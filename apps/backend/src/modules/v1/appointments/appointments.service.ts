@@ -31,7 +31,9 @@ import {
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	normalizeEdstCount,
+	normalizeFeeRemarks,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -4061,11 +4063,16 @@ export class AppointmentsService {
 				})
 			}
 			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			if (feePhp === 0 && !feeRemarks) {
+				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+			}
 			await db
 				.update(appointmentDocuments)
 				.set({
 					notarizationType: item.notarizationType,
 					feePhp,
+					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					edstCount,
 				})
@@ -8362,6 +8369,7 @@ export class AppointmentsService {
 				displayName: documentReviewRequestFiles.displayName,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				feeRemarks: documentReviewRequestFiles.feeRemarks,
 				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
@@ -8417,6 +8425,7 @@ export class AppointmentsService {
 				documentType: review.title,
 				notarizationType: file.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
+				feeRemarks: file.feeRemarks ?? null,
 				edstCount: normalizeEdstCount(file.edstCount),
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,

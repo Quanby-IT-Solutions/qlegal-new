@@ -468,6 +468,7 @@ export function RegistryExpandPanel({
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+				<DetailRow label="Remarks" value={act.feeRemarks?.trim() || "—"} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
 						className="sm:col-span-2 lg:col-span-3"

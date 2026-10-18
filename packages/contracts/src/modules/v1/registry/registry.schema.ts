@@ -81,6 +81,8 @@ export const RegistryActSchema = z.object({
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
+	/** ENP note shown on every notarial book row. Null when none was entered. */
+	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
 	notarizationLocation: z.string().nullable(),
 	/** Principal e-signatures captured during the live session (Rule §4). */

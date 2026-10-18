@@ -7,6 +7,8 @@ import { toast } from "sonner"
 
 import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -22,6 +24,36 @@ function formatPhp(amount: number): string {
 export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is a billing arrangement. Enter the fee the client already paid outside ${brand.shortName}. They will not be charged on the platform.`
 
 export const BILLING_ARRANGEMENT_FEE_HELP = `Enter the amount the client already paid you outside ${brand.shortName}. This quote stays ₱0 on the platform, so the client is not charged here and nothing is added to their ${brand.shortName} bill. The amount is saved on the billing arrangement statement. CSV and PDF downloads are available after the notarization is complete.`
+
+export function FeeRemarksField({
+	id,
+	value,
+	onChange,
+	required,
+	disabled,
+}: {
+	id: string
+	value: string
+	onChange: (value: string) => void
+	required: boolean
+	disabled?: boolean
+}) {
+	return (
+		<div className="space-y-1.5">
+			<Label htmlFor={id}>Remarks</Label>
+			<Textarea
+				id={id}
+				value={value}
+				required={required}
+				disabled={disabled}
+				rows={2}
+				maxLength={500}
+				placeholder={required ? "Why is this fee ₱0?" : "Optional note for the notarial book"}
+				onChange={event => onChange(event.target.value)}
+			/>
+		</div>
+	)
+}
 
 function ReceiptRow({
 	label,

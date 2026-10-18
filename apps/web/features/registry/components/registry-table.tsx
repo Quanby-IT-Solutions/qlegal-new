@@ -128,7 +128,7 @@ export function RegistryTable({
 					<table
 						data-slot="table"
 						className={cn(
-							"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
+							"w-full min-w-[90rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
 						)}
 					>
 						<TableHeader>
@@ -142,6 +142,7 @@ export function RegistryTable({
 								<TableHead className="w-[11rem]">Document</TableHead>
 								<TableHead className="w-[7.5rem]">Notarial act</TableHead>
 								<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+								<TableHead className="w-[10rem]">Remarks</TableHead>
 								<TableHead className="w-[6.5rem]">SC Sync</TableHead>
 								<TableHead className="w-[9rem]">NRID</TableHead>
 								<TableHead className="w-[10rem]">Project UUID</TableHead>
@@ -288,6 +289,9 @@ export function RegistryTable({
 											className="text-right text-xs tabular-nums"
 										>
 											₱{act.fee.toLocaleString()}
+										</TableCell>
+										<TableCell className="truncate text-xs" title={act.feeRemarks ?? undefined}>
+											{act.feeRemarks?.trim() || "—"}
 										</TableCell>
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge

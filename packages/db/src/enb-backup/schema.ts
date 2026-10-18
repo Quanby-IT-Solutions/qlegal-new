@@ -21,6 +21,7 @@ export const enbBackupRegistryActs = createTable(
 		bookNo: t.text("book_no"),
 		pageNo: t.text("page_no"),
 		feePhp: t.integer("fee_php"),
+		feeRemarks: t.text("fee_remarks"),
 		description: t.text("description"),
 		scStatus: t.text("sc_status").notNull(),
 		scSubmittedAt: t.timestamp("sc_submitted_at"),
