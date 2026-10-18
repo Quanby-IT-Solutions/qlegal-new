@@ -262,6 +262,7 @@ export function ClientAppointmentCard({
 			variant="compact"
 			presentation="dialog"
 			className="w-full"
+			billingArrangementFeePhp={a.quoteExternalPaidFeePhp}
 		/>
 	) : null
 

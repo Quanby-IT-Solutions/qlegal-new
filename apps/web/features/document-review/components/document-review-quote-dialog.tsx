@@ -25,6 +25,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
@@ -113,6 +114,10 @@ export function DocumentReviewQuoteDialog({
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const externalPaidFeePhp =
+		typeof request?.quoteExternalPaidFeePhp === "number" && request.quoteExternalPaidFeePhp > 0
+			? request.quoteExternalPaidFeePhp
+			: null
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
@@ -153,22 +158,24 @@ export function DocumentReviewQuoteDialog({
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const enpInitiated = request?.initiatedBy === "enp"
+	const alreadyPaidCopy =
+		"This quote is on a billing arrangement. Nothing is due on the platform."
 	const reviewDescription =
 		enpInitiated && !requiresSlot
 		? feeRequired
 			? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
-			: "Your notary prepared this document for you at no charge. Accept to confirm your session."
+			: `Your notary prepared this document for you. ${alreadyPaidCopy} Accept to confirm your session.`
 		: requiresSlot
 		? feeRequired
 			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
-			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
+			: `Your notary reviewed your document and offered meeting times. ${alreadyPaidCopy} Choose a time, then accept.`
 		: isVideoMeeting
 			? feeRequired
 				? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
-				: "Your notary reviewed your document at no charge. Accept to start the meeting immediately."
+				: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to start the meeting immediately.`
 			: feeRequired
 				? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
-				: "Your notary reviewed your document at no charge. Accept to confirm your visit."
+				: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to confirm your visit.`
 	const meetingCardBody = requiresSlot
 		? feeRequired
 			? "Pick one of the times below. Your session is scheduled for that slot after payment."
@@ -499,6 +506,23 @@ export function DocumentReviewQuoteDialog({
 									<p className="text-muted-foreground text-xs font-medium">Notary notes</p>
 									<p className="leading-relaxed">{request.quoteNotes}</p>
 								</div>
+							) : null}
+
+							{!feeRequired && externalPaidFeePhp !== null ? (
+								<ExternalPaidQuoteStatement
+									lines={
+										quotedLines.length > 0
+											? quotedLines.map(line => ({
+													label: line.displayName ?? line.documentType ?? "Document",
+												}))
+											: [{ label: "Consultation" }]
+									}
+									externalPaidFeePhp={externalPaidFeePhp}
+									reference={request?.id ?? "quote"}
+									clientName={request?.clientName}
+									enpName={request?.enpName}
+									issuedAt={request?.quoteSentAt}
+								/>
 							) : null}
 
 							{quotation?.show && feeRequired ? (

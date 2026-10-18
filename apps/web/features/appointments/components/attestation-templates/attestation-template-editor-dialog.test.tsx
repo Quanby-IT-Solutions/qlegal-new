@@ -3,20 +3,23 @@ import { describe, expect, it, vi } from "vitest"
 
 import { AttestationTemplateEditorDialog } from "./attestation-template-editor-dialog"
 
-vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
-	asAttestationTemplateList: (data: unknown) => data ?? { templates: [] },
-	useIenAttestationTemplatesQuery: () => ({
-		data: { templates: [] },
-	}),
-	useResetIenAttestationTemplateMutation: () => ({
-		isPending: false,
-		mutateAsync: vi.fn(),
-	}),
-	useUpsertIenAttestationTemplateMutation: () => ({
-		isPending: false,
-		mutateAsync: vi.fn(),
-	}),
-}))
+vi.mock("@/features/appointments/api/ien-attestation.hooks", () => {
+	const emptyTemplates = { templates: [] as unknown[] }
+	return {
+		asAttestationTemplateList: (data: unknown) => data ?? emptyTemplates,
+		useIenAttestationTemplatesQuery: () => ({
+			data: emptyTemplates,
+		}),
+		useResetIenAttestationTemplateMutation: () => ({
+			isPending: false,
+			mutateAsync: vi.fn(),
+		}),
+		useUpsertIenAttestationTemplateMutation: () => ({
+			isPending: false,
+			mutateAsync: vi.fn(),
+		}),
+	}
+})
 
 vi.mock("sonner", () => ({
 	toast: {

@@ -78,10 +78,11 @@ describe("DocumentReviewQuoteDialog", () => {
 		})
 	})
 
-	it("shows ₱0 line and total with left-aligned free-quote copy", () => {
+	it("shows a billing arrangement when the platform fee is ₱0", () => {
 		const freeQuote = {
 			...requestFixture,
 			quoteTotalPhp: 0,
+			quoteExternalPaidFeePhp: 1500,
 			files: [
 				{
 					...requestFixture.files[0],
@@ -95,9 +96,18 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(
 			screen.getByText(
-				"Your notary reviewed your document at no charge. Accept to start the meeting immediately."
+				"Your notary reviewed your document. This quote is on a billing arrangement. Nothing is due on the platform. Accept to start the meeting immediately."
 			)
 		).toBeVisible()
+		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
+		expect(screen.getByText("₱1,500")).toBeVisible()
+		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as PDF" })
+		).not.toBeInTheDocument()
 		expect(
 			screen.getByText(
 				"Your encrypted meeting is created as soon as you accept — no scheduling step."

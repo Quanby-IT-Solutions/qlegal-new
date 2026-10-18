@@ -31,6 +31,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
@@ -834,9 +835,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<p className="text-sm font-medium">
 									{totalPhp
 										? formatPhp(totalPhp)
-										: request.quoteSentAt
-											? "No notarial fee"
-											: "Not quoted yet"}
+										: typeof request.quoteExternalPaidFeePhp === "number" &&
+											  request.quoteExternalPaidFeePhp > 0
+											? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+											: request.quoteSentAt
+												? "No notarial fee"
+												: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -916,6 +920,25 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 						</CardContent>
 					</Card>
+
+					{typeof request.quoteExternalPaidFeePhp === "number" &&
+					request.quoteExternalPaidFeePhp > 0 ? (
+						<ExternalPaidQuoteStatement
+							lines={
+								request.files.length > 0
+									? request.files.map(file => ({
+											label: file.displayName ?? file.documentType ?? "Document",
+										}))
+									: [{ label: "Consultation" }]
+							}
+							externalPaidFeePhp={request.quoteExternalPaidFeePhp}
+							reference={request.id}
+							clientName={request.clientName}
+							enpName={request.enpName}
+							issuedAt={request.quoteSentAt}
+							canDownload={approvedMeeting?.status === "ended"}
+						/>
+					) : null}
 
 					<Card>
 						<CardHeader className="gap-2">

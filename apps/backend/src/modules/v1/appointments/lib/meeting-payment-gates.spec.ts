@@ -78,6 +78,16 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		).resolves.toBeUndefined()
 	})
 
+	it("allows billing-arrangement bookings without a succeeded online intent", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+				bookingPaymentMethod: "billed",
+			})
+		).resolves.toBeUndefined()
+	})
+
 	it("allows cash bookings with fees without a succeeded online intent", async () => {
 		mockSelectResolved([{ feePhp: 100 }])
 
