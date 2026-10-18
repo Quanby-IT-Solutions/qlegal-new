@@ -4595,6 +4595,9 @@ export class DoconchainAdapterService {
 		baseUrl: string
 		slug: string
 		vaultRow?: Record<string, unknown>
+		trustPublished?: boolean
+		/** Webhook fetch: do not skip because an earlier failed download already used the gap. */
+		bypassDownloadGap?: boolean
 	}): Promise<Buffer | null> {
 		const listHost = this.doconchainVaultListHostRoot(args.baseUrl)
 		const headers = {
@@ -4603,7 +4606,13 @@ export class DoconchainAdapterService {
 		} as const
 		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow)
 		for (const url of candidates) {
-			if (!this.consumeVaultDownload(args.slug)) return null
+			if (!args.bypassDownloadGap && !this.consumeVaultDownload(args.slug)) return null
+			if (args.bypassDownloadGap) {
+				this.vaultDownloadNotBefore.set(
+					decodeURIComponent(args.slug).trim(),
+					Date.now() + VAULT_DOWNLOAD_GAP_MS
+				)
+			}
 			let dcRes: globalThis.Response
 			try {
 				dcRes = await fetch(url, { method: "GET", headers, redirect: "manual" })
@@ -4612,12 +4621,20 @@ export class DoconchainAdapterService {
 			}
 			if (dcRes.status >= 300 && dcRes.status < 400) {
 				const loc = dcRes.headers.get("location")?.trim()
+				const buf = Buffer.from(await dcRes.arrayBuffer())
+				if (
+					buf.length >= 5 &&
+					buf.subarray(0, 4).toString("ascii") === "%PDF" &&
+					this.isVaultDownloadAcceptable(buf, args.trustPublished)
+				) {
+					return buf
+				}
 				if (!loc || isDoconchainProjectDownloadUrl(loc)) continue
 				const next = /^https?:\/\//i.test(loc) ? loc : this.absolutizeDcLocation(listHost, loc)
 				if (!next?.startsWith("http") || isDoconchainProjectDownloadUrl(next)) continue
 				try {
 					const linked = await this.fetchPdfBytesFromUrl(next, args.token)
-					if (linked && this.isVaultDownloadAcceptable(linked)) return linked
+					if (linked && this.isVaultDownloadAcceptable(linked, args.trustPublished)) return linked
 				} catch {
 					continue
 				}
@@ -4626,14 +4643,14 @@ export class DoconchainAdapterService {
 			if (!dcRes.ok) continue
 			const buf = Buffer.from(await dcRes.arrayBuffer())
 			if (buf.length >= 5 && buf.subarray(0, 4).toString("ascii") === "%PDF") {
-				if (this.isVaultDownloadAcceptable(buf)) return buf
+				if (this.isVaultDownloadAcceptable(buf, args.trustPublished)) return buf
 				continue
 			}
 			const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
 			if (!fromJson?.startsWith("http") || isDoconchainProjectDownloadUrl(fromJson)) continue
 			try {
 				const s3buf = await this.fetchPdfBytesFromUrl(fromJson, args.token)
-				if (s3buf && this.isVaultDownloadAcceptable(s3buf)) return s3buf
+				if (s3buf && this.isVaultDownloadAcceptable(s3buf, args.trustPublished)) return s3buf
 			} catch {
 				continue
 			}
@@ -4875,6 +4892,8 @@ export class DoconchainAdapterService {
 		 * readable in a latin1 scan (compressed streams) — used by notarial-book View.
 		 */
 		trustPublished?: boolean
+		/** Completed webhook: download even if an earlier attempt already used the vault gap. */
+		bypassDownloadGap?: boolean
 	}): Promise<Buffer | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid || args.token.startsWith("mock_dc_token_")) return null
@@ -4925,6 +4944,8 @@ export class DoconchainAdapterService {
 					baseUrl,
 					slug,
 					vaultRow: hit?.row,
+					trustPublished,
+					bypassDownloadGap: args.bypassDownloadGap === true,
 				})
 				if (!buf) continue
 				if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") continue

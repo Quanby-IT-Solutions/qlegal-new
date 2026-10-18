@@ -80,7 +80,12 @@ export class NotarizedPdfArchiveService {
 	 */
 	scheduleArchiveToS3(
 		projectId: string,
-		opts?: { force?: boolean; onArchived?: () => void | Promise<void> }
+		opts?: {
+			force?: boolean
+			/** project.completed: download once even if an earlier attempt already used the vault gap. */
+			webhookFetch?: boolean
+			onArchived?: () => void | Promise<void>
+		}
 	): void {
 		if (opts?.onArchived) {
 			const listeners = this.archivedListeners.get(projectId) ?? []
@@ -89,7 +94,7 @@ export class NotarizedPdfArchiveService {
 		}
 		if (this.activeJobs.has(projectId)) return
 		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
-		if (Date.now() < cooldownUntil) return
+		if (!opts?.force && Date.now() < cooldownUntil) return
 		this.activeJobs.add(projectId)
 		void this.maybeScheduleArchive(projectId, opts).catch(e => {
 			this.activeJobs.delete(projectId)
@@ -140,19 +145,21 @@ export class NotarizedPdfArchiveService {
 		this.log.log(
 			`[DC-WEBHOOK] archive job start quicksign=${projectId} project_uuid=${existing?.doconchainProjectUuid ?? "-"} force=${opts?.force === true}`
 		)
-		void this.runArchiveJob(projectId).catch(e => {
+		void this.runArchiveJob(projectId, opts?.webhookFetch === true).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Notarized PDF S3 archive failed project=${projectId}: ${msg.slice(0, 280)}`)
 		})
 	}
 
-	private async runArchiveJob(projectId: string): Promise<void> {
-		this.archivePollCooldownUntil.set(projectId, Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS)
+	private async runArchiveJob(projectId: string, fromWebhook = false): Promise<void> {
 		try {
 			for (const delay of ARCHIVE_RETRY_DELAYS_MS) {
 				if (delay > 0) await sleep(delay)
-				const fileId = await this.archiveQuicksignProjectPdf(projectId)
+				const fileId = await this.archiveQuicksignProjectPdf(projectId, undefined, {
+					bypassDownloadGap: fromWebhook,
+				})
 				if (fileId) {
+					this.archivePollCooldownUntil.set(projectId, Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS)
 					this.log.log(`Notarized PDF archived to S3 project=${projectId} file=${fileId}`)
 					this.notifyArchived(projectId)
 					return
@@ -169,7 +176,23 @@ export class NotarizedPdfArchiveService {
 	 * Copy sealed PDF bytes into `file_objects` / S3 and link on `quicksign_projects.notarized_file_object_id`.
 	 * Returns the file object id when stored (existing or new).
 	 */
-	async archiveQuicksignProjectPdf(projectId: string, pdf?: Buffer): Promise<string | null> {
+	/** Stored sealed copy only. Does not call DocOnChain. */
+	async readStoredNotarizedPdfBytes(projectId: string): Promise<Buffer | null> {
+		const [row] = await db
+			.select({ notarizedFileObjectId: quicksignProjects.notarizedFileObjectId })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (!row?.notarizedFileObjectId) return null
+		const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+		return this.isValidPdfBuffer(stored) ? stored : null
+	}
+
+	async archiveQuicksignProjectPdf(
+		projectId: string,
+		pdf?: Buffer,
+		opts?: { bypassDownloadGap?: boolean }
+	): Promise<string | null> {
 		const [row] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -245,6 +268,7 @@ export class NotarizedPdfArchiveService {
 							projectUuid: row.doconchainProjectUuid.trim(),
 							tryVault: true,
 							trustPublished,
+							bypassDownloadGap: opts?.bypassDownloadGap === true,
 						})) ?? undefined
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -260,10 +284,7 @@ export class NotarizedPdfArchiveService {
 			if (!this.isValidPdfBuffer(bytes)) return null
 		} else if (this.isUnusableStoredNotarizedPdf(bytes)) {
 			return null
-		} else if (
-			!pdfHasDoconchainSealedExportEvidence(bytes) &&
-			!(trustPublished && isAcceptableSealedNotarizedPdf(bytes, true))
-		) {
+		} else if (!trustPublished && !pdfHasDoconchainSealedExportEvidence(bytes)) {
 			return null
 		}
 
@@ -733,8 +754,6 @@ export class NotarizedPdfArchiveService {
 			if (!opts?.quickResolve) void this.archiveQuicksignProjectPdf(row.id, pdfBytes)
 			return
 		}
-
-		if (opts?.quickResolve) this.scheduleArchiveToS3(row.id)
 
 		throw new HttpException(
 			{
