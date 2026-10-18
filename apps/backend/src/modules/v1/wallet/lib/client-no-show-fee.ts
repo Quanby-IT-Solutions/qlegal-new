@@ -14,9 +14,7 @@ export const HYBRID_CLIENT_NO_SHOW_UNAVAILABLE_REASON =
  * Hybrid sessions never bill the client no-show fee: the booking client may appear in person
  * (IEN) and never join the video room. Remote / in-person (and unknown) modes are unchanged.
  */
-export function clientNoShowFeeApplies(input: {
-	sessionMode: string | null | undefined
-}): boolean {
+export function clientNoShowFeeApplies(input: { sessionMode: string | null | undefined }): boolean {
 	return input.sessionMode !== "hybrid"
 }
 

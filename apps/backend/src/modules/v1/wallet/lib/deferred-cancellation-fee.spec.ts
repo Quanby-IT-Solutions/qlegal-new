@@ -47,6 +47,17 @@ describe("deferredCancellationFeePhp", () => {
 		).toBe(500)
 	})
 
+	it("REN and IEN no-show debt still lands on the next quote", () => {
+		for (const sessionMode of ["remote", "in_person"] as const) {
+			expect(
+				quoteChargeWithDeferredFeesPhp({
+					breakdownTotalPhp: 500,
+					pendingDebtsPhp: deferredCancellationFeePhp({ event: "client_no_show", sessionMode }),
+				})
+			).toBe(550)
+		}
+	})
+
 	it("hybrid does not change the 2nd+ client cancel fee", () => {
 		expect(
 			deferredCancellationFeePhp({

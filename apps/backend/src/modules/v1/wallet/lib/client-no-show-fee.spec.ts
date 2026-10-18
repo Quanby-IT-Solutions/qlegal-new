@@ -30,9 +30,33 @@ describe("clientNoShowCancelBlockedReason", () => {
 		expect(HYBRID_CLIENT_NO_SHOW_UNAVAILABLE_REASON).toMatch(/hybrid/i)
 	})
 
-	it("does not block remote sessions", () => {
+	it("does not block REN (remote) or IEN (in_person) sessions", () => {
 		expect(clientNoShowCancelBlockedReason({ sessionMode: "remote" })).toBeNull()
+		expect(clientNoShowCancelBlockedReason({ sessionMode: "in_person" })).toBeNull()
 		expect(clientNoShowCancelBlockedReason({ sessionMode: null })).toBeNull()
+	})
+})
+
+describe("held-payment no-show split by session mode", () => {
+	const feeCapFor = (sessionMode: string) =>
+		clientNoShowFeeApplies({ sessionMode }) ? CLIENT_NO_SHOW_FEE_PHP : 0
+
+	it("REN and IEN still net the ₱50 fee from a held payment", () => {
+		expect(allocateNoShowFeeFromPaymentPhp(1000, feeCapFor("remote"))).toEqual({
+			feePhp: 50,
+			creditPhp: 950,
+		})
+		expect(allocateNoShowFeeFromPaymentPhp(1000, feeCapFor("in_person"))).toEqual({
+			feePhp: 50,
+			creditPhp: 950,
+		})
+	})
+
+	it("hybrid takes no fee", () => {
+		expect(allocateNoShowFeeFromPaymentPhp(1000, feeCapFor("hybrid"))).toEqual({
+			feePhp: 0,
+			creditPhp: 1000,
+		})
 	})
 })
 
