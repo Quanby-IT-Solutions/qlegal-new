@@ -4311,6 +4311,8 @@ export const registryActs = createTable(
 		bookNo: t.text("book_no"),
 		pageNo: t.text("page_no"),
 		feePhp: t.integer("fee_php"),
+		/** ENP note shown in the notarial book. Required on the quote when the fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		description: t.text("description"),
 		scStatus: t
 			.text("sc_status")
@@ -4584,6 +4586,8 @@ export const appointmentDocuments = createTable(
 			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details the ENP enters after the client pays; printed on the certificate. */
@@ -4747,6 +4751,8 @@ export const documentReviewRequests = createTable(
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
 		quoteFeePhp: t.integer("quote_fee_php"),
+		/** Consultation-only note. Required when that consultation fee is ₱0. */
+		quoteFeeRemarks: t.text("quote_fee_remarks"),
 		/**
 		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
 		 * Not charged again on the platform.
@@ -4924,6 +4930,8 @@ export const documentReviewRequestFiles = createTable(
 				| "signature_witnessing"
 			>(),
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */

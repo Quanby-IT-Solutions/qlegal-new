@@ -15,7 +15,9 @@ import {
   expectedSessionSignerCountForDocumentSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
+  FEE_REMARKS_REQUIRED_MESSAGE,
   normalizeEdstCount,
+  normalizeFeeRemarks,
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
   resolveClientAppearanceModeForSession,
@@ -204,6 +206,27 @@ function quoteExternalPaidFeeOrThrow(input: {
           ? error.message
           : "Enter the fee the client already paid outside QLegal.",
     })
+  }
+}
+
+function assertQuoteFeeRemarks(input: {
+  lineItems: { feePhp: number; edstCount?: number; feeRemarks?: string | null }[]
+  consultationOnly: boolean
+  consultationFeePhp: number | null
+  quoteFeeRemarks?: string | null
+}) {
+  if (
+    input.consultationOnly &&
+    input.consultationFeePhp === 0 &&
+    !normalizeFeeRemarks(input.quoteFeeRemarks)
+  ) {
+    throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+  }
+  for (const item of input.lineItems) {
+    const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount ?? 0)
+    if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
+      throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+    }
   }
 }
 
@@ -1626,6 +1649,12 @@ export class DocumentReviewRequestsService {
       platformTotalPhp: totalPhp,
       externalPaidFeePhp: input.externalPaidFeePhp,
     })
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
+    })
 
     const quoteSignerCount = isConsultation
       ? 2
@@ -2115,6 +2144,12 @@ export class DocumentReviewRequestsService {
       platformTotalPhp: inputQuoteTotalPhp,
       externalPaidFeePhp: input.externalPaidFeePhp,
     })
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
+    })
     const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
@@ -2194,11 +2229,13 @@ export class DocumentReviewRequestsService {
         throw new ORPCError("BAD_REQUEST", { message: roleError })
       }
       const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+      const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
       await db
         .update(documentReviewRequestFiles)
         .set({
           notarizationType: item.notarizationType,
           feePhp,
+          feeRemarks,
           enpDocumentTypeId: enpDocTypeId ?? null,
           signingMode: lineSigningMode,
           expectedSessionSignerCount: lineSignerCount,
@@ -2282,6 +2319,8 @@ export class DocumentReviewRequestsService {
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
+        quoteFeeRemarks:
+          fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
         quoteExternalPaidFeePhp,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
@@ -3453,6 +3492,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? input.notarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -4382,6 +4422,7 @@ export class DocumentReviewRequestsService {
         sortOrder: documentReviewRequestFiles.sortOrder,
         notarizationType: documentReviewRequestFiles.notarizationType,
         feePhp: documentReviewRequestFiles.feePhp,
+        feeRemarks: documentReviewRequestFiles.feeRemarks,
         edstCount: documentReviewRequestFiles.edstCount,
         signingMode: documentReviewRequestFiles.signingMode,
         clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -5599,6 +5640,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? primaryNotarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -5805,6 +5847,7 @@ export class DocumentReviewRequestsService {
         documentType: this.resolveReviewFileDocumentType(f, row.title),
         notarizationType: f.notarizationType ?? primaryNotarizationType,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: f.feeRemarks ?? null,
         edstCount: normalizeEdstCount(f.edstCount),
         enpDocumentTypeId: f.enpDocumentTypeId ?? null,
         expectedSessionSignerCount:
@@ -6147,6 +6190,7 @@ export class DocumentReviewRequestsService {
           sortOrder: documentReviewRequestFiles.sortOrder,
           notarizationType: documentReviewRequestFiles.notarizationType,
           feePhp: documentReviewRequestFiles.feePhp,
+          feeRemarks: documentReviewRequestFiles.feeRemarks,
           edstCount: documentReviewRequestFiles.edstCount,
           signingMode: documentReviewRequestFiles.signingMode,
           clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -6235,6 +6279,7 @@ export class DocumentReviewRequestsService {
         sortOrder: f.sortOrder ?? 0,
         notarizationType: f.notarizationType ?? null,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: normalizeFeeRemarks(f.feeRemarks),
         edstCount: normalizeEdstCount(f.edstCount),
         signingMode: f.signingMode ?? "live",
         clientSigningMode: f.clientSigningMode ?? null,
@@ -6400,6 +6445,7 @@ export class DocumentReviewRequestsService {
         quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
+        quoteFeeRemarks: normalizeFeeRemarks(row.quoteFeeRemarks),
         quoteExternalPaidFeePhp:
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp

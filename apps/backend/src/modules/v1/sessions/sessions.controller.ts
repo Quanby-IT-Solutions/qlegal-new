@@ -361,8 +361,7 @@ export class SessionsController {
 			return this.meetingSigners.listMeetingDocumentSigners(
 				qlegal,
 				input.meetingId,
-				input.documentId,
-				{ awaitDoconchainSync: input.awaitDoconchainSync === true }
+				input.documentId
 			)
 		})
 	}
