@@ -3,13 +3,12 @@
 import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
+import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
-import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
 import {
 	ConsultationScheduleGrid,
@@ -125,25 +124,6 @@ export function ConsultationLawyerCard({
 										{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
 									</p>
 								</div>
-								{purpose === "consultation" ? (
-									<div>
-										<p className="text-muted-foreground text-xs">Estimated rates</p>
-										<div className="mt-1 flex items-end gap-6">
-											<div>
-												<p className="text-foreground text-base font-semibold tabular-nums">
-													{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
-												</p>
-												<p className="text-muted-foreground text-xs">30 min</p>
-											</div>
-											<div>
-												<p className="text-foreground text-base font-semibold tabular-nums">
-													{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
-												</p>
-												<p className="text-muted-foreground text-xs">60 min</p>
-											</div>
-										</div>
-									</div>
-								) : null}
 							</div>
 						</div>
 					</div>
