@@ -71,6 +71,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
+	BILLING_ARRANGEMENT_FEE_HELP,
 	ExternalPaidQuoteStatement,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
@@ -1241,6 +1242,9 @@ export function SendReviewQuoteDialog({
 											<Label htmlFor="review-quote-external-paid-fee">
 												Billing arrangement (PHP)
 											</Label>
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												{BILLING_ARRANGEMENT_FEE_HELP}
+											</p>
 											<Input
 												id="review-quote-external-paid-fee"
 												type="number"

@@ -3380,9 +3380,9 @@ export class AppointmentsService {
 		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
-			if (!Number.isFinite(nextFee) || nextFee <= 0) {
+			if (!Number.isFinite(nextFee) || nextFee < 0) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Enter a notarization fee greater than zero (PHP).",
+					message: "Enter a notarization fee of zero or greater (PHP).",
 				})
 			}
 			feePhp = nextFee
@@ -4250,7 +4250,7 @@ export class AppointmentsService {
 
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | null
+		bookingPaymentMethod: "cash" | "online" | "billed" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
 			return (await this.shapeMany([row]))[0]!
@@ -5480,7 +5480,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | null,
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -5668,7 +5668,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | null
+			bookingPaymentMethod?: "cash" | "online" | "billed" | null
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -8628,6 +8628,30 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
+		const reviewExternalFees =
+			ids.length === 0
+				? []
+				: await db
+						.select({
+							approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+							quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+							quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+						})
+						.from(documentReviewRequests)
+						.where(
+							or(
+								inArray(documentReviewRequests.approvedAppointmentId, ids),
+								inArray(documentReviewRequests.quoteAppointmentId, ids)
+							)
+						)
+		const reviewFeeByAppointmentId = new Map<string, number>()
+		for (const review of reviewExternalFees) {
+			const fee = review.quoteExternalPaidFeePhp
+			if (typeof fee !== "number" || fee <= 0) continue
+			if (review.approvedAppointmentId) reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
+			if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+		}
+
 		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
 		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
 		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
@@ -8709,7 +8733,7 @@ export class AppointmentsService {
 				quoteExternalPaidFeePhp:
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
-						: null,
+						: (reviewFeeByAppointmentId.get(row.id) ?? null),
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,

@@ -97,9 +97,15 @@ describe("DocumentReviewQuoteDialog", () => {
 				"Your notary reviewed your document. This quote is on a billing arrangement. Nothing is due on the platform. Accept to start the meeting immediately."
 			)
 		).toBeVisible()
-		expect(screen.getByText("Billing arrangement: ₱1,500")).toBeVisible()
-		expect(screen.getByText("Amount due on QLegal: ₱0")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Download billing arrangement" })).toBeVisible()
+		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
+		expect(screen.getByText("₱1,500")).toBeVisible()
+		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as PDF" })
+		).not.toBeInTheDocument()
 		expect(
 			screen.getByText(
 				"Your encrypted meeting is created as soon as you accept — no scheduling step."

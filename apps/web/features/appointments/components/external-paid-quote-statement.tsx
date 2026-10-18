@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 
 import {
 	downloadExternalPaidQuoteStatement,
+	downloadExternalPaidQuoteStatementCsv,
 	type ExternalPaidQuoteStatementInput,
 } from "../lib/external-paid-quote-statement-pdf"
 
@@ -17,45 +21,118 @@ function formatPhp(amount: number): string {
 export const ZERO_PLATFORM_FEE_HELPER =
 	"A ₱0 fee is a billing arrangement. Enter the fee the client already paid outside QLegal. They will not be charged on the platform."
 
-export function ExternalPaidQuoteStatement(props: ExternalPaidQuoteStatementInput) {
-	const [downloading, setDownloading] = React.useState(false)
+export const BILLING_ARRANGEMENT_FEE_HELP =
+	"Enter the amount the client already paid you outside QLegal. This quote stays ₱0 on the platform, so the client is not charged here and nothing is added to their QLegal bill. The amount is saved on the billing arrangement statement. CSV and PDF downloads are available after the notarization is complete."
+
+function ReceiptRow({
+	label,
+	amountPhp,
+	emphasis = false,
+}: {
+	label: string
+	amountPhp: number
+	emphasis?: boolean
+}) {
+	return (
+		<div
+			className={cn(
+				"grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3",
+				emphasis && "border-foreground/15 border-t pt-2"
+			)}
+		>
+			<span className={cn(emphasis ? "text-xs font-semibold tracking-wide uppercase" : "text-muted-foreground")}>
+				{label}
+			</span>
+			<span className={cn("text-right tabular-nums", emphasis && "text-base font-semibold")}>
+				{formatPhp(amountPhp)}
+			</span>
+		</div>
+	)
+}
+
+export function ExternalPaidQuoteStatement({
+	canDownload = false,
+	...props
+}: ExternalPaidQuoteStatementInput & { canDownload?: boolean }) {
+	const [busy, setBusy] = React.useState<"csv" | "pdf" | null>(null)
 	const lines = props.lines.length > 0 ? props.lines : [{ label: "Notarial service" }]
 
-	async function handleDownload() {
-		setDownloading(true)
+	function handleCsv() {
+		setBusy("csv")
+		try {
+			downloadExternalPaidQuoteStatementCsv(props)
+			toast.success("Billing arrangement CSV downloaded.")
+		} catch {
+			toast.error("Could not generate CSV.")
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	async function handlePdf() {
+		setBusy("pdf")
 		try {
 			await downloadExternalPaidQuoteStatement(props)
+			toast.success("Billing arrangement PDF downloaded.")
 		} catch {
-			toast.error("Could not download the billing arrangement")
+			toast.error("Could not generate PDF.")
 		} finally {
-			setDownloading(false)
+			setBusy(null)
 		}
 	}
 
 	return (
-		<div className="space-y-3 rounded-lg border p-3 text-sm">
+		<div className="bg-card space-y-3 rounded-lg border p-3 text-sm">
 			<div>
 				<p className="font-medium">Billing arrangement</p>
-				<p className="text-muted-foreground text-xs">Nothing due on QLegal.</p>
+				<ul className="text-muted-foreground mt-1 space-y-0.5 text-xs">
+					{lines.map((line, index) => (
+						<li key={`${line.label}-${index}`}>{line.label}</li>
+					))}
+				</ul>
 			</div>
-			<ul className="space-y-1">
-				{lines.map((line, index) => (
-					<li key={`${line.label}-${index}`}>{line.label}</li>
-				))}
-			</ul>
-			<p className="font-medium tabular-nums">
-				Billing arrangement: {formatPhp(props.externalPaidFeePhp)}
-			</p>
-			<p className="font-medium tabular-nums">Amount due on QLegal: {formatPhp(0)}</p>
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				onClick={() => void handleDownload()}
-				disabled={downloading}
-			>
-				{downloading ? "Preparing…" : "Download billing arrangement"}
-			</Button>
+			<div className="space-y-2 text-xs" aria-label="Billing arrangement receipt">
+				<ReceiptRow label="Billing arrangement" amountPhp={props.externalPaidFeePhp} />
+				<ReceiptRow label="Amount due on QLegal" amountPhp={0} />
+				<ReceiptRow label="Total" amountPhp={0} emphasis />
+			</div>
+			<div className="rounded-md border px-3 py-2.5 text-xs">
+				<p className="font-medium">Nothing due on QLegal.</p>
+			</div>
+			{canDownload ? (
+				<div className="flex justify-end gap-1">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busy !== null}
+						onClick={handleCsv}
+						aria-label="Download billing arrangement as CSV"
+					>
+						{busy === "csv" ? (
+							<HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" strokeWidth={2} />
+						) : (
+							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+						)}
+						CSV
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busy !== null}
+						onClick={() => void handlePdf()}
+						aria-label="Download billing arrangement as PDF"
+					>
+						{busy === "pdf" ? (
+							<HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" strokeWidth={2} />
+						) : (
+							<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+						)}
+						PDF
+					</Button>
+				</div>
+			) : null}
 		</div>
 	)
 }

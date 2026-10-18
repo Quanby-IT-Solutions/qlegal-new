@@ -84,15 +84,15 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId?: string
 		appointmentStatus?: string
 		clientUserId?: string
-		bookingPaymentMethod?: "cash" | "online" | null
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	if (notarialFeePhp > 0) {
-		if (opts?.bookingPaymentMethod === "cash") {
-			// Cash bookings settle in person; no online intent required.
+		if (opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed") {
+			// Cash settles in person. A billing arrangement is already paid outside QLegal.
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {

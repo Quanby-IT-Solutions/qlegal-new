@@ -137,7 +137,7 @@ function parseFeePhpInput(raw: string): number | null {
 }
 
 function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
-	if (feePhp === null || feePhp === undefined || feePhp <= 0) return ""
+	if (feePhp === null || feePhp === undefined || !Number.isFinite(feePhp) || feePhp < 0) return ""
 	return String(Math.floor(feePhp))
 }
 
@@ -150,11 +150,14 @@ function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): bo
 	return !hasProject
 }
 
+/** Explicit 0 is already paid. null means the fee was never set. */
 function resolveInitiationFeePhp(
 	att: AppointmentAttachment,
 	bookedTypes: AppointmentBookedDocumentType[]
 ): number | null {
-	if (typeof att.feePhp === "number" && att.feePhp > 0) return att.feePhp
+	if (typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0) {
+		return Math.floor(att.feePhp)
+	}
 	if (att.enpDocumentTypeId) {
 		const booked = bookedTypes.find(t => t.id === att.enpDocumentTypeId)
 		if (booked && booked.pricePhpSnapshot > 0) return booked.pricePhpSnapshot
@@ -212,7 +215,7 @@ function InitiateAllSigningDialog({
 								<Input
 									id={`initiate-all-fee-${doc.fileObjectId}`}
 									type="number"
-									min={1}
+									min={0}
 									step={1}
 									inputMode="numeric"
 									value={feeDrafts[doc.fileObjectId] ?? ""}
@@ -266,7 +269,7 @@ function summarizeDocumentFees(items: AppointmentAttachment[]): {
 	let totalFeePhp = 0
 	let pricedCount = 0
 	for (const item of items) {
-		if (typeof item.feePhp === "number" && item.feePhp > 0) {
+		if (typeof item.feePhp === "number" && Number.isFinite(item.feePhp) && item.feePhp >= 0) {
 			totalFeePhp += item.feePhp
 			pricedCount += 1
 		}
@@ -366,7 +369,10 @@ function MeetingDocumentsPosTotal({
 					>
 						{items.map((att, idx) => {
 							const name = meetingDocumentDisplayName(att, idx)
-							const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+							const fee =
+								typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0
+									? att.feePhp
+									: null
 							return (
 								<li
 									key={att.id}
@@ -407,7 +413,13 @@ function MeetingDocumentsPosTotal({
 					feeSummary.pricedCount === items.length &&
 					items.length > 0 ? (
 						<div className="border-foreground/15 mt-2 border-t pt-2.5">
-							<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
+							<MeetingFeeBreakdownView
+								breakdown={paymentStatus.breakdown}
+								compact
+								indicateBillingArrangement={
+									(paymentStatus.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0
+								}
+							/>
 						</div>
 					) : (
 						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
@@ -439,6 +451,12 @@ function MeetingDocumentsPosTotal({
 							{isClient
 								? "Pay this total in the Payment tab via QRPH."
 								: "The client pays this total in their Payment tab."}
+						</p>
+					) : feeSummary.pricedCount === items.length &&
+					  items.length > 0 &&
+					  (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0 ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							Billing arrangement. Nothing is due.
 						</p>
 					) : null}
 				</div>
@@ -659,7 +677,9 @@ function DocumentInstrumentCard({
 		deleteDocument.isPending && deleteDocument.variables?.fileObjectId === attachment.fileObjectId
 
 	const savedFeePhp =
-		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0
+		typeof attachment.feePhp === "number" &&
+		Number.isFinite(attachment.feePhp) &&
+		attachment.feePhp >= 0
 			? Math.floor(attachment.feePhp)
 			: null
 	const draftFeePhp = parseFeePhpInput(feeDraft)
@@ -769,12 +789,7 @@ function DocumentInstrumentCard({
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
 	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
-	const showFeeReadOnly =
-		!showFeeEditor &&
-		!isConsultationViewOnly &&
-		savedFeePhp !== null &&
-		savedFeePhp !== undefined &&
-		savedFeePhp > 0
+	const showFeeReadOnly = !showFeeEditor && !isConsultationViewOnly && savedFeePhp !== null
 
 	return (
 		<>
@@ -847,7 +862,7 @@ function DocumentInstrumentCard({
 							</a>
 						</div>
 					) : null}
-					{!isConsultationViewOnly && showFeeEditor ? (
+					{!isConsultationViewOnly && showFeeEditor && savedFeePhp !== 0 ? (
 						<div className="space-y-2 rounded-md border border-dashed p-2.5">
 							<Label htmlFor={`fee-edit-${attachment.fileObjectId}`} className="text-xs">
 								Notarization fee (PHP)
@@ -888,9 +903,10 @@ function DocumentInstrumentCard({
 								</p>
 							) : null}
 						</div>
-					) : showFeeReadOnly ? (
+					) : showFeeReadOnly || (!isConsultationViewOnly && savedFeePhp === 0) ? (
 						<p className="text-muted-foreground text-xs">
 							Fee: {savedFeePhp !== null ? formatFeePhp(savedFeePhp) : "—"}
+							{savedFeePhp === 0 ? " · Billing arrangement. Nothing is due." : ""}
 						</p>
 					) : null}
 					{!isConsultationViewOnly && needsDcProjectInitiation ? (
@@ -1496,12 +1512,18 @@ export function SessionDocumentsPanel({
 		const docs: { fileObjectId: string; feePhp: number }[] = []
 
 		for (const att of pendingInitiationDocs) {
-			const feePhp = parseFeePhpInput(initiateAllFees[att.fileObjectId] ?? "")
-			if (feePhp === null) {
-				errors[att.fileObjectId] = "Enter a fee greater than zero (PHP)."
+			const raw = (initiateAllFees[att.fileObjectId] ?? "").trim()
+			const resolved = resolveInitiationFeePhp(att, bookedTypes)
+			const feePhp = parseFeePhpInput(raw)
+			if (feePhp !== null) {
+				docs.push({ fileObjectId: att.fileObjectId, feePhp })
 				continue
 			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp })
+			if (resolved === 0 && raw === "0") {
+				docs.push({ fileObjectId: att.fileObjectId, feePhp: 0 })
+				continue
+			}
+			errors[att.fileObjectId] = "Enter a fee greater than zero (PHP)."
 		}
 
 		if (Object.keys(errors).length > 0) {

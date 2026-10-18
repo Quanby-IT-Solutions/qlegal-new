@@ -3622,7 +3622,9 @@ export const appointments = createTable(
 			.default("altpaynet")
 			.$type<"altpaynet" | "external">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
-		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
+		bookingPaymentMethod: t
+			.text("booking_payment_method")
+			.$type<"cash" | "online" | "billed" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),

@@ -21,7 +21,6 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
-import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
@@ -819,23 +818,6 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
-
-					{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0 ? (
-						<ExternalPaidQuoteStatement
-							lines={
-								r.files.length > 0
-									? r.files.map(file => ({
-											label: file.displayName ?? file.documentType ?? "Document",
-										}))
-									: [{ label: "Consultation" }]
-							}
-							externalPaidFeePhp={r.quoteExternalPaidFeePhp}
-							reference={r.id}
-							clientName={r.clientName}
-							enpName={r.enpName}
-							issuedAt={r.quoteSentAt}
-						/>
-					) : null}
 
 					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
 						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />

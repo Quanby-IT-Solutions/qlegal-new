@@ -15,6 +15,16 @@ function php(amount: number): string {
 	return `PHP ${amount.toLocaleString("en-PH")}`
 }
 
+function escapeCsvField(value: string): string {
+	if (/[",\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`
+	return value
+}
+
+function statementFilenameStem(reference: string): string {
+	const safe = reference.trim().replace(/[^\w.-]+/g, "-")
+	return `billing-arrangement-${safe || "quote"}`
+}
+
 export async function buildExternalPaidQuoteStatementPdf(
 	input: ExternalPaidQuoteStatementInput
 ): Promise<Uint8Array> {
@@ -46,28 +56,98 @@ export async function buildExternalPaidQuoteStatementPdf(
 	if (input.clientName) draw(`Client: ${input.clientName}`)
 	if (input.enpName) draw(`Notary: ${input.enpName}`)
 	y -= 6
-	draw("Quoted acts", { bold: true })
 	const lines = input.lines.length > 0 ? input.lines : [{ label: "Notarial service" }]
+	const amountRight = 547
+	const row = (label: string, amount: string, options?: { bold?: boolean }) => {
+		const size = 11
+		const face = options?.bold ? bold : font
+		const clipped = label.length > 70 ? `${label.slice(0, 67)}...` : label
+		page.drawText(clipped, { x: 48, y, size, font: face, color: ink })
+		const amountWidth = face.widthOfTextAtSize(amount, size)
+		page.drawText(amount, { x: amountRight - amountWidth, y, size, font: face, color: ink })
+		y -= size + 8
+	}
+
+	draw("Description", { size: 10, bold: true, muted: true })
 	for (const line of lines) {
 		draw(line.label)
 	}
 	y -= 6
-	draw(`Billing arrangement: ${php(input.externalPaidFeePhp)}`, { bold: true })
-	draw("Amount due on QLegal: PHP 0", { bold: true })
+	row("Billing arrangement", php(input.externalPaidFeePhp))
+	row("Amount due on QLegal", php(0))
+	y -= 4
+	row("TOTAL", php(0), { bold: true })
 	return pdf.save()
+}
+
+export function buildExternalPaidQuoteStatementCsv(input: ExternalPaidQuoteStatementInput): string {
+	const lines = input.lines.length > 0 ? input.lines : [{ label: "Notarial service" }]
+	const rows = [
+		"Billing arrangement",
+		`Reference,${escapeCsvField(input.reference)}`,
+	]
+	if (input.issuedAt) rows.push(`Issued,${escapeCsvField(input.issuedAt)}`)
+	if (input.clientName) rows.push(`Client,${escapeCsvField(input.clientName)}`)
+	if (input.enpName) rows.push(`Notary,${escapeCsvField(input.enpName)}`)
+	rows.push("", "Description")
+	for (const line of lines) {
+		rows.push(escapeCsvField(line.label))
+	}
+	rows.push(
+		"",
+		"Line,Amount (PHP)",
+		`Billing arrangement,${input.externalPaidFeePhp}`,
+		"Amount due on QLegal,0",
+		"Total,0"
+	)
+	return rows.join("\n")
+}
+
+async function statementPdfBlob(input: ExternalPaidQuoteStatementInput): Promise<Blob> {
+	const bytes = await buildExternalPaidQuoteStatementPdf(input)
+	return new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })
+}
+
+export async function viewExternalPaidQuoteStatement(
+	input: ExternalPaidQuoteStatementInput,
+	preview: Window
+): Promise<void> {
+	try {
+		const blob = await statementPdfBlob(input)
+		const url = URL.createObjectURL(blob)
+		preview.location.href = url
+		window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+	} catch (error) {
+		preview.close()
+		throw error
+	}
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string) {
+	const url = URL.createObjectURL(blob)
+	const anchor = document.createElement("a")
+	anchor.href = url
+	anchor.download = filename
+	anchor.rel = "noopener"
+	document.body.appendChild(anchor)
+	anchor.click()
+	anchor.remove()
+	URL.revokeObjectURL(url)
+}
+
+export function downloadExternalPaidQuoteStatementCsv(input: ExternalPaidQuoteStatementInput): void {
+	const csv = buildExternalPaidQuoteStatementCsv(input)
+	triggerBrowserDownload(
+		new Blob([csv], { type: "text/csv;charset=utf-8" }),
+		`${statementFilenameStem(input.reference)}.csv`
+	)
 }
 
 export async function downloadExternalPaidQuoteStatement(
 	input: ExternalPaidQuoteStatementInput
 ): Promise<void> {
-	const bytes = await buildExternalPaidQuoteStatementPdf(input)
-	const blob = new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })
-	const url = URL.createObjectURL(blob)
-	const anchor = document.createElement("a")
-	anchor.href = url
-	anchor.download = `billing-arrangement-${input.reference}.pdf`
-	anchor.click()
-	URL.revokeObjectURL(url)
+	const blob = await statementPdfBlob(input)
+	triggerBrowserDownload(blob, `${statementFilenameStem(input.reference)}.pdf`)
 }
 
 /** Whole pesos greater than zero, or null when the field is empty or invalid. */

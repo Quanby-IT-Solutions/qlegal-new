@@ -2937,7 +2937,16 @@ export class DocumentReviewRequestsService {
         kind: "standard",
         scheduledAt: input.scheduledAt,
         durationMinutes: input.durationMinutes,
+        quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
+        bookingPaymentMethod:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? "billed"
+            : null,
         notes: input.notes ?? null,
         notarizationType: input.notarizationType,
         sessionMode: row.sessionMode,
@@ -4696,6 +4705,10 @@ export class DocumentReviewRequestsService {
         quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
         quoteNotes: row.quoteNotes,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quotePaymentChannel: previousPaymentChannel,
         expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
         sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),

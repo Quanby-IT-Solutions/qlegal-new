@@ -420,6 +420,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								clientName={appointment.clientName}
 								enpName={appointment.enpName}
 								issuedAt={appointment.quoteSentAt}
+								canDownload={appointment.status === "ended"}
 							/>
 						) : null}
 						{appointment.appliedSavedPaymentCredit ? (
@@ -446,6 +447,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								variant="compact"
 								presentation="dialog"
 								className="w-full"
+								billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
 							/>
 						) : null}
 						{isEnpForAppointment && appointment.status === "ended" ? (

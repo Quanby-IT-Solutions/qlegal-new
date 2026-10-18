@@ -71,7 +71,7 @@ import {
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import { ExternalPaidQuoteStatement, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
+import { ExternalPaidQuoteStatement, BILLING_ARRANGEMENT_FEE_HELP, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
 import { parsePositiveWholePhp } from "../lib/external-paid-quote-statement-pdf"
 
 type NotarizationType = Appointment["notarizationType"]
@@ -579,6 +579,9 @@ export function SendBookingQuoteDialog({
 										<Label htmlFor="booking-quote-external-paid-fee">
 											Billing arrangement (PHP)
 										</Label>
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{BILLING_ARRANGEMENT_FEE_HELP}
+										</p>
 										<Input
 											id="booking-quote-external-paid-fee"
 											type="number"
