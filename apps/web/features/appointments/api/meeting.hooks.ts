@@ -489,9 +489,9 @@ export function useListMeetingDocumentSignersQuery(
 ) {
 	const socketConnected = useQlegalSocketConnected()
 	const pollWhileSigning = Boolean(options?.pollWhileSigning)
-	// This interval only re-reads our database. DocOnChain signer status is applied by the
-	// webhook, and the sealed PDF is fetched once when that webhook says the project is completed.
-	const awaitDoconchainSync = false
+	// While someone still has to sign, ask DocOnChain for signer status. The server allows one
+	// GET /my/projects per 15s. The sealed PDF is not fetched on this poll.
+	const awaitDoconchainSync = pollWhileSigning
 
 	const syncedQ = useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
