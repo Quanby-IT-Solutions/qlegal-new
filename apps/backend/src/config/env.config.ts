@@ -276,7 +276,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/**
 		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
@@ -287,7 +287,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),

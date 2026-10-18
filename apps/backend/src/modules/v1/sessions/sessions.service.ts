@@ -1438,6 +1438,7 @@ export class SessionsService {
 				appointmentPurpose: appointments.appointmentPurpose,
 				signerAdmissionMode: appointments.signerAdmissionMode,
 				enpUserId: appointments.enpUserId,
+				durationMinutes: appointments.durationMinutes,
 			})
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
@@ -1458,7 +1459,10 @@ export class SessionsService {
 			roomMeta.sessionMode !== "in_person" &&
 			(roomMeta.appointmentPurpose ?? "notarization") !== "consultation"
 		if (isRen && !meetingEndsAt) {
-			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_DURATION_MS)
+			// The meeting runs for the time the client booked (30 minutes when none is recorded).
+			const bookedMs =
+				roomMeta.durationMinutes > 0 ? roomMeta.durationMinutes * 60_000 : REN_MEETING_DURATION_MS
+			const computed = new Date(roomMeta.startedAt.getTime() + bookedMs)
 			await db
 				.update(sessionRooms)
 				.set({ meetingEndsAt: computed, updatedAt: new Date() })
@@ -1479,6 +1483,13 @@ export class SessionsService {
 					}`
 				)
 			}
+		}
+
+		// Time is up: the scheduled job ends the meeting within a minute; nobody joins meanwhile.
+		if (meetingEndsAt && meetingEndsAt.getTime() <= Date.now()) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This session's booked time is up, so it can no longer be joined.",
+			})
 		}
 
 		let token: string
