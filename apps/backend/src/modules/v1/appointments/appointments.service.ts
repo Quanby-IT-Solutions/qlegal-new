@@ -5163,6 +5163,49 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
+	 * Consultations and in-person sessions have no end time and are never listed.
+	 */
+	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
+		const rows = await db
+			.select({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					isNull(sessionRooms.endedAt),
+					lte(sessionRooms.meetingEndsAt, now)
+				)
+			)
+		return rows.map(r => r.appointmentId)
+	}
+
+	/** End a meeting whose booked time is up, as the assigned ENP, on the system's behalf. */
+	async endMeetingAtTimeLimit(appointmentId: string): Promise<void> {
+		const [row] = await db
+			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || row.status !== "in_session") return
+		const systemCtx: QlegalSessionContext = {
+			userId: row.enpUserId,
+			sessionId: "system:meeting-time-limit",
+			role: "enp",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+		await this.updateStatus(systemCtx, appointmentId, "ended", undefined, undefined, {
+			endedBySystem: "time_limit",
+		})
+		this.log.log(JSON.stringify({ event: "meeting_ended_at_time_limit", appointmentId }))
+	}
+
+	/**
 	 * Appointments where ENP started the meeting long enough ago and the client never joined LiveKit.
 	 */
 	async listEligibleClientNoShowAppointmentIds(now = new Date()): Promise<string[]> {
@@ -7612,7 +7655,13 @@ export class AppointmentsService {
 		id: string,
 		status: Appointment["status"],
 		declineReason?: string,
-		reasonCode?: string
+		reasonCode?: string,
+		/**
+		 * Internal only (never from the API): `time_limit` is the scheduled job ending a meeting
+		 * whose booked time is up. It ends even when signing is unfinished — signed documents are
+		 * kept, unsigned ones need a new booking — so the payment and signing guards are skipped.
+		 */
+		options?: { endedBySystem?: "time_limit" }
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -7850,7 +7899,7 @@ export class AppointmentsService {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			if (!isLegacyCommissionHearingAppointment) {
+			if (!isLegacyCommissionHearingAppointment && !options?.endedBySystem) {
 				await this.assertMeetingPaymentCompleteForEnd(id)
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {

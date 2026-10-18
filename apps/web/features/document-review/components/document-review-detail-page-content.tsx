@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -118,7 +118,8 @@ function requestTotalPhp(request: DocumentReviewRequest): number | null {
 	return total > 0 ? total : null
 }
 
-type TimelineItemState = "complete" | "current" | "pending"
+/** `stopped`: the booking was cancelled at this step (e.g. a no-show), so nothing follows. */
+type TimelineItemState = "complete" | "current" | "pending" | "stopped"
 
 interface ReviewProgressStep {
 	key: "uploaded" | "quoted" | "paid" | "session"
@@ -126,6 +127,16 @@ interface ReviewProgressStep {
 	description: string
 	timestamp: string | Date | null
 	state: TimelineItemState
+}
+
+/**
+ * The meeting behind this upload was cancelled — by either party, or as a no-show.
+ *
+ * The upload itself stays approved (it was paid), so its own status cannot say so; the
+ * header and the timeline read the meeting instead.
+ */
+function isMeetingStopped(meeting: { status?: string | null } | undefined): boolean {
+	return meeting?.status === "cancelled" || meeting?.status === "declined"
 }
 
 function isPaymentReceived(request: DocumentReviewRequest): boolean {
@@ -225,6 +236,7 @@ function reviewProgressSteps({
 				confirmedAt?: string | null
 				scheduledAt?: string | null
 				updatedAt?: string | Date | null
+				declineReason?: string | null
 		  }
 		| undefined
 }): ReviewProgressStep[] {
@@ -238,6 +250,7 @@ function reviewProgressSteps({
 		request.approvedPath === "quicksign" &&
 		Boolean(request.activeIenSigning)
 	const paymentTimestamp = request.respondedAt ?? approvedMeeting?.confirmedAt ?? null
+	const meetingStopped = isMeetingStopped(approvedMeeting)
 	const sessionTimestamp = sessionStarted
 		? (approvedMeeting?.updatedAt ??
 			approvedMeeting?.scheduledAt ??
@@ -281,21 +294,29 @@ function reviewProgressSteps({
 			timestamp: paymentTimestamp,
 			state: paymentReceived ? "complete" : request.status === "quote_sent" ? "current" : "pending",
 		},
-		{
-			key: "session",
-			title: "Session started",
-			description: sessionStarted
-				? isConsultation
-					? "Consultation session started."
-					: "Remote online notarization room opened."
-				: ienLinksSent
-					? "Your notary sent signing links. Click Start IEN to sign."
-					: isConsultation
-						? "Waiting for the ENP / Lawyer to start the session."
-						: "Waiting for the ENP to open the room.",
-			timestamp: sessionTimestamp,
-			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
-		},
+		meetingStopped
+			? {
+					key: "session",
+					title: isConsultation ? "Consultation cancelled" : "Session cancelled",
+					description: approvedMeeting?.declineReason?.trim() || "The appointment was cancelled.",
+					timestamp: approvedMeeting?.updatedAt ?? null,
+					state: "stopped",
+				}
+			: {
+					key: "session",
+					title: "Session started",
+					description: sessionStarted
+						? isConsultation
+							? "Consultation session started."
+							: "Remote online notarization room opened."
+						: ienLinksSent
+							? "Your notary sent signing links. Click Start IEN to sign."
+							: isConsultation
+								? "Waiting for the ENP / Lawyer to start the session."
+								: "Waiting for the ENP to open the room.",
+					timestamp: sessionTimestamp,
+					state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
+				},
 	]
 }
 
@@ -683,13 +704,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
-							<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
-								{reviewStatusLabel(
-									request.status,
-									request.approvedPath,
-									request.notarizationComplete
-								)}
-							</Badge>
+							{isMeetingStopped(approvedMeeting) ? (
+								<Badge variant="outline" className="border-destructive/40 text-destructive">
+									Cancelled
+								</Badge>
+							) : (
+								<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
+									{reviewStatusLabel(
+										request.status,
+										request.approvedPath,
+										request.notarizationComplete
+									)}
+								</Badge>
+							)}
 						</div>
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
@@ -1024,12 +1051,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												className={cn(
 													"bg-background ring-border relative z-10 flex size-8 items-center justify-center rounded-full text-xs font-semibold ring-1",
 													step.state === "complete" && "bg-primary/10 text-primary ring-primary/40",
-													step.state === "current" && "bg-primary/5 text-primary ring-primary/70"
+													step.state === "current" && "bg-primary/5 text-primary ring-primary/70",
+													step.state === "stopped" &&
+														"bg-destructive/10 text-destructive ring-destructive/40"
 												)}
 												aria-hidden="true"
 											>
 												{step.state === "complete" ? (
 													<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-4" />
+												) : step.state === "stopped" ? (
+													<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
 												) : (
 													index + 1
 												)}
@@ -1042,6 +1073,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													<Badge variant="secondary">In progress</Badge>
 												) : null}
 												{step.state === "pending" ? <Badge variant="outline">Pending</Badge> : null}
+												{step.state === "stopped" ? (
+													<Badge
+														variant="outline"
+														className="border-destructive/40 text-destructive"
+													>
+														Cancelled
+													</Badge>
+												) : null}
 											</div>
 											<p className="text-muted-foreground mt-1 text-sm">{step.description}</p>
 											{HIDE_SCHEDULE_TIMES && step.timestamp ? null : (

@@ -280,7 +280,7 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(server.paths).toEqual([])
 
 			for (let poll = 0; poll < POLLS; poll++) {
-				await dc.getProjectDetails({ token, projectUuid: PROJECT, bypassCache: true })
+				await dc.getProjectDetails({ token, projectUuid: PROJECT })
 			}
 			const counts = tally(server.paths)
 			expect(counts.v1VaultList).toBe(0)
@@ -289,6 +289,9 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(counts.myProjects).toBe(1)
 			expect(counts.v2Projects).toBe(0)
 			expect(server.paths).toHaveLength(1)
+
+			await dc.getProjectDetails({ token, projectUuid: PROJECT, bypassCache: true })
+			expect(tally(server.paths).myProjects).toBe(2)
 		} finally {
 			await server.close()
 		}
