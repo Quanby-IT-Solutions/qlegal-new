@@ -5303,6 +5303,23 @@ export const enpSavedAddresses = createTable(
 	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
+/**
+ * What a user has already seen in the notification bell.
+ *
+ * Bell items are built from live data (an upload stays "to claim" until claimed), so "read"
+ * is the user's own mark: everything up to `readAllAt`, plus items opened one by one since.
+ * One row per user, so the mark follows them across browsers and devices.
+ */
+export const notificationReadStates = createTable("notification_read_states", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	readAllAt: t.timestamp("read_all_at"),
+	readIds: t.jsonb("read_ids").$type<string[]>().notNull().default([]),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 export const appointmentDocumentTypes = createTable(
 	"appointment_document_types",
 	t => ({
@@ -6103,6 +6120,7 @@ export const relations = defineRelations(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7483,6 +7501,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
 		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

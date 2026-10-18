@@ -4,7 +4,6 @@ import type { Appointment } from "@repo/contracts"
 export const PAYMENT_NOTIFICATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
 const PAID_STATUSES = new Set<Appointment["status"]>(["confirmed", "in_session", "ended"])
-const AWAITING_PAYMENT_STATUSES = new Set<Appointment["status"]>(["pending", "quote_sent"])
 
 type PaymentAppointment = Pick<
 	Appointment,
@@ -25,22 +24,32 @@ function isNotaryBooking(appointment: PaymentAppointment, viewerId: string): boo
 }
 
 /**
- * What to tell the notary about a booking the client just paid for.
+ * What to tell the notary about a booking the client just paid for, as a short headline and
+ * the detail under it.
  *
  * Online payment is money received; cash means the client committed to pay at the session,
- * so the wording says so rather than claiming a payment that has not happened yet.
+ * so the wording says so rather than claiming a payment that has not happened yet. Some
+ * confirm paths (hybrid set-up, a ₱0 billing arrangement) record no method at all — those
+ * say the booking is confirmed and nothing about money.
  */
-export function paymentNotificationMessage(appointment: PaymentAppointment): string {
-	const title = appointment.title.trim() || "a booking"
+export function paymentNotificationText(appointment: PaymentAppointment): {
+	title: string
+	body: string
+} {
+	const title = appointment.title.trim() || "Booking"
 	const amount =
 		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
 			? `₱${appointment.quoteTotalPhp.toLocaleString("en-PH")}`
 			: null
+	const detail = [appointment.clientName, title, amount].filter(Boolean).join(" · ")
 
-	if (appointment.bookingPaymentMethod === "cash") {
-		return `${appointment.clientName} confirmed ${title} — paying${amount ? ` ${amount}` : ""} in cash at the session`
+	if (!appointment.bookingPaymentMethod) {
+		return { title: "Booking confirmed", body: detail }
 	}
-	return `${appointment.clientName} paid${amount ? ` ${amount}` : ""} for ${title} — session confirmed`
+	if (appointment.bookingPaymentMethod === "cash") {
+		return { title: "Booking confirmed · cash at session", body: detail }
+	}
+	return { title: "Payment received", body: detail }
 }
 
 /** Recent paid bookings for the bell, newest first. */
@@ -52,31 +61,9 @@ export function recentPaymentAppointments<T extends PaymentAppointment>(
 	return appointments
 		.filter(a => {
 			if (!isNotaryBooking(a, viewerId)) return false
-			if (!PAID_STATUSES.has(a.status) || !a.bookingPaymentMethod || !a.confirmedAt) return false
+			if (!PAID_STATUSES.has(a.status) || !a.confirmedAt) return false
 			const confirmedAt = new Date(a.confirmedAt).getTime()
 			return Number.isFinite(confirmedAt) && now - confirmedAt <= PAYMENT_NOTIFICATION_WINDOW_MS
 		})
 		.sort((a, b) => new Date(b.confirmedAt!).getTime() - new Date(a.confirmedAt!).getTime())
-}
-
-/**
- * Bookings that went from waiting on the client's payment to paid since the last look.
- *
- * `previous` is the status each booking had the last time the list was read; a booking
- * seen for the first time is not news — the bell already shows it.
- */
-export function newlyPaidAppointments<T extends PaymentAppointment>(
-	appointments: T[],
-	previous: ReadonlyMap<string, Appointment["status"]>,
-	viewerId: string
-): T[] {
-	return appointments.filter(a => {
-		const before = previous.get(a.id)
-		return (
-			before !== undefined &&
-			AWAITING_PAYMENT_STATUSES.has(before) &&
-			PAID_STATUSES.has(a.status) &&
-			isNotaryBooking(a, viewerId)
-		)
-	})
 }
