@@ -85,8 +85,9 @@ import {
 
 import {
 	DoconchainAdapterService,
+	fetchDoconchainNoProjectDownload,
+	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectCompleted,
-	isDoconchainProjectDownloadUrl,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -3176,9 +3177,11 @@ export class RegistryService {
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
-			if (!url?.startsWith("http") || isDoconchainProjectDownloadUrl(url)) return null
+			if (!url?.startsWith("http") || isDoconchainAbsentProjectRoute(url)) return null
 			try {
-				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
+				const res = await fetchDoconchainNoProjectDownload(url, {
+					signal: AbortSignal.timeout(25_000),
+				})
 				if (!res.ok) return null
 				const buf = Buffer.from(await res.arrayBuffer())
 				return buf.length > 0 ? buf : null

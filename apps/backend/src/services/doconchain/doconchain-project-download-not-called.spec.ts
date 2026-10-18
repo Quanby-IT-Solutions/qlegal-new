@@ -12,10 +12,10 @@ jest.mock("@/config/env.config", () => ({
 
 import {
 	fetchDoconchainNoProjectDownload,
-	isDoconchainProjectDownloadUrl,
+	isDoconchainAbsentProjectRoute,
 } from "./doconchain-adapter.service"
 
-const PROJECT_DOWNLOAD_PATH = "/api/v2/projects/jEDq7aHfxFcIeYy/download"
+const VAULT_ITEM = "/api/v2/vault/items/11111111-1111-4111-8111-111111111111"
 
 async function startRecordingServer(): Promise<{
 	baseUrl: string
@@ -26,12 +26,15 @@ async function startRecordingServer(): Promise<{
 	const server: Server = createServer((req, res) => {
 		const path = req.url?.split("?")[0] ?? ""
 		paths.push(path)
-		if (path.startsWith("/api/v2/vault/items/") && path.endsWith("/download")) {
+		if (path === VAULT_ITEM) {
 			const location = req.headers["x-test-location"]
-			res.writeHead(302, {
-				Location: typeof location === "string" ? location : PROJECT_DOWNLOAD_PATH,
-			})
-			res.end()
+			if (typeof location === "string" && location.length > 0) {
+				res.writeHead(302, { Location: location })
+				res.end()
+				return
+			}
+			res.writeHead(200, { "Content-Type": "application/json" })
+			res.end(JSON.stringify({ data: { uuid: "11111111-1111-4111-8111-111111111111" } }))
 			return
 		}
 		if (path === "/files/sealed.pdf") {
@@ -52,65 +55,59 @@ async function startRecordingServer(): Promise<{
 	}
 }
 
-describe("DocOnChain project download route", () => {
-	it("recognizes the missing /projects/{id}/download route", () => {
+describe("DocOnChain missing project routes", () => {
+	it("treats the two prelive routes as absent and leaves the real project GET alone", () => {
 		expect(
-			isDoconchainProjectDownloadUrl(
-				"https://stg-api2.doconchain.com/api/v2/projects/jEDq7aHfxFcIeYy/download"
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/api/v2/projects/y1SMlRtt49Foiww/download"
 			)
 		).toBe(true)
 		expect(
-			isDoconchainProjectDownloadUrl(
-				"https://sb-api2.doconchain.com/api/v2/projects/v6Wd8Im/download?user_type=ENTERPRISE_API"
-			)
+			isDoconchainAbsentProjectRoute("https://sb-api2.doconchain.com/projects/s8ZUom6jOXe0GnS")
 		).toBe(true)
 		expect(
-			isDoconchainProjectDownloadUrl(
-				"https://stg-api2.doconchain.com/api/v2/vault/items/11111111-1111-1111-1111-111111111111/download"
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/my/projects/s8ZUom6jOXe0GnS?user_type=ENTERPRISE_API"
+			)
+		).toBe(false)
+		expect(
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/api/v2/vault/items/11111111-1111-4111-8111-111111111111"
 			)
 		).toBe(false)
 	})
 
-	it("does not request /projects/{id}/download when a vault response redirects there", async () => {
+	it("does not follow a vault redirect onto either missing route", async () => {
 		const server = await startRecordingServer()
 		try {
-			const vaultUrl = `${server.baseUrl}/api/v2/vault/items/11111111-1111-1111-1111-111111111111/download?user_type=ENTERPRISE_API`
-			const res = await fetchDoconchainNoProjectDownload(vaultUrl, {
-				headers: { Authorization: "Bearer test" },
-			})
-			expect(res.status).toBe(404)
-			expect(server.paths).toEqual([
-				"/api/v2/vault/items/11111111-1111-1111-1111-111111111111/download",
-			])
-			expect(server.paths.some(path => path.includes("/projects/") && path.endsWith("/download"))).toBe(
-				false
-			)
-		} finally {
-			await server.close()
-		}
-	})
-
-	it("does not follow an absolute redirect onto /projects/{id}/download", async () => {
-		const server = await startRecordingServer()
-		try {
-			const vaultUrl = `${server.baseUrl}/api/v2/vault/items/22222222-2222-2222-2222-222222222222/download`
-			const res = await fetchDoconchainNoProjectDownload(vaultUrl, {
+			const vaultUrl = `${server.baseUrl}${VAULT_ITEM}?user_type=ENTERPRISE_API`
+			const blocked = await fetchDoconchainNoProjectDownload(vaultUrl, {
 				headers: {
 					Authorization: "Bearer test",
-					"x-test-location": `${server.baseUrl}${PROJECT_DOWNLOAD_PATH}?user_type=ENTERPRISE_API`,
+					"x-test-location": "/projects/s8ZUom6jOXe0GnS",
 				},
 			})
-			expect(res.status).toBe(404)
-			expect(server.paths).not.toContain(PROJECT_DOWNLOAD_PATH)
+			expect(blocked.status).toBe(404)
+			expect(server.paths).toEqual([VAULT_ITEM])
+
+			server.paths.length = 0
+			const blockedDownload = await fetchDoconchainNoProjectDownload(vaultUrl, {
+				headers: {
+					Authorization: "Bearer test",
+					"x-test-location": "/api/v2/projects/y1SMlRtt49Foiww/download",
+				},
+			})
+			expect(blockedDownload.status).toBe(404)
+			expect(server.paths).toEqual([VAULT_ITEM])
 		} finally {
 			await server.close()
 		}
 	})
 
-	it("still follows a redirect to a real file", async () => {
+	it("still follows a vault redirect to the sealed file", async () => {
 		const server = await startRecordingServer()
 		try {
-			const vaultUrl = `${server.baseUrl}/api/v2/vault/items/33333333-3333-3333-3333-333333333333/download`
+			const vaultUrl = `${server.baseUrl}${VAULT_ITEM}`
 			const res = await fetchDoconchainNoProjectDownload(vaultUrl, {
 				headers: {
 					Authorization: "Bearer test",
@@ -118,10 +115,8 @@ describe("DocOnChain project download route", () => {
 				},
 			})
 			expect(res.status).toBe(200)
-			expect(server.paths).toEqual([
-				"/api/v2/vault/items/33333333-3333-3333-3333-333333333333/download",
-				"/files/sealed.pdf",
-			])
+			expect(await res.text()).toBe("%PDF-test")
+			expect(server.paths).toEqual([VAULT_ITEM, "/files/sealed.pdf"])
 		} finally {
 			await server.close()
 		}
