@@ -119,6 +119,7 @@ import {
 } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
@@ -1437,7 +1438,7 @@ export function AppointmentMeetingContent({
 					You chose to appear in person (IEN), so you do not join the video meeting.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link

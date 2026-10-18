@@ -80,6 +80,7 @@ import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointm
 import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isInPersonQuicksignAppointment,
@@ -685,7 +686,7 @@ export function AppointmentLobbyContent({
 					notary using your signing link.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link

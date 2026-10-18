@@ -37,7 +37,10 @@ import { ClientCancelAppointmentButton } from "@/features/appointments/component
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
-import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
+import {
+	buildIenSignHref,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -699,7 +702,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{showIenSigningLink && approvedMeetingHref ? (
 						<Link
-							href={`${approvedMeetingHref}/ien-sign?role=principal` as Route}
+							href={
+								buildIenSignHref({
+									appointmentId: approvedMeetingAppointmentId ?? "",
+									role: "principal",
+								}) as Route
+							}
 							className={buttonVariants()}
 						>
 							Open signing link

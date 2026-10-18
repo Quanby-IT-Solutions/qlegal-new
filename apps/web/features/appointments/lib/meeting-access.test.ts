@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isInPersonQuicksignAppointment,
+	resolveDefaultIenSignDocumentFileId,
 	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
@@ -197,5 +199,100 @@ describe("isMeetingDocumentUploadLocked", () => {
 				{ isConsultation: true }
 			)
 		).toBe(false)
+	})
+})
+
+describe("buildIenSignHref", () => {
+	it("omits documentFileId when none is known (sign page resolves a default)", () => {
+		expect(buildIenSignHref({ appointmentId: "apt_1", role: "principal" })).toBe(
+			"/appointments/apt_1/ien-sign?role=principal"
+		)
+		expect(
+			buildIenSignHref({ appointmentId: "apt_1", role: "principal", documentFileId: "  " })
+		).toBe("/appointments/apt_1/ien-sign?role=principal")
+	})
+
+	it("includes documentFileId before role when known", () => {
+		expect(
+			buildIenSignHref({ appointmentId: "apt_1", role: "witness", documentFileId: "file 1" })
+		).toBe("/appointments/apt_1/ien-sign?documentFileId=file+1&role=witness")
+	})
+})
+
+describe("resolveDefaultIenSignDocumentFileId", () => {
+	const attachments = [
+		{ fileObjectId: "file-new", linkedAt: "2026-08-12T10:00:00.000Z" },
+		{ fileObjectId: "file-old", linkedAt: "2026-08-10T10:00:00.000Z" },
+	]
+
+	it("hybrid IEN booking client falls back to the oldest appointment document", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: true,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBe("file-old")
+	})
+
+	it("prefers a document assigned to the viewer", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: true,
+				assignedDocumentFileIds: ["file-new"],
+				attachments,
+			})
+		).toBe("file-new")
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: true,
+				assignedDocumentFileIds: ["file-a", "file-b"],
+				attachments,
+			})
+		).toBe("file-a")
+	})
+
+	it("other signers resolve only a single assigned document", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				assignedDocumentFileIds: ["file-a", "file-a"],
+				attachments,
+			})
+		).toBe("file-a")
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				assignedDocumentFileIds: ["file-a", "file-b"],
+				attachments,
+			})
+		).toBeNull()
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBeNull()
+	})
+
+	it("returns null when the hybrid client has no documents yet", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: true,
+				assignedDocumentFileIds: [],
+				attachments: [{ fileObjectId: "  " }],
+			})
+		).toBeNull()
+	})
+
+	it("keeps list order when link times are missing", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: true,
+				assignedDocumentFileIds: [],
+				attachments: [{ fileObjectId: "file-1" }, { fileObjectId: "file-2" }],
+			})
+		).toBe("file-1")
 	})
 })

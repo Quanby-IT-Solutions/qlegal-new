@@ -35,7 +35,11 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
+import {
+	buildIenSignHref,
+	canAccessMeetingLobby,
+	viewerIsHybridIenBookingClient,
+} from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -229,7 +233,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showIenSigningAction ? (
 				<Link
-					href={`/appointments/${appointment.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: appointment.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
