@@ -957,12 +957,21 @@ export class MeetingSignersService {
 			}
 
 			if (!qs.notarizedPdfEmailedAt) {
-				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
+
+			// project.completed is the normal fetch. If that webhook already passed without
+			// storing a file, fetch the sealed PDF once so View can open our copy.
+			if (
+				!qs.notarizedFileObjectId?.trim() &&
+				!this.completedBackgroundJobsScheduled.has(quicksignProjectId)
+			) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
-				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
+				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId, {
+					force: true,
+					webhookFetch: true,
+					onArchived: () => this.emitMeetingSigningUpdated(apt.id, documentId),
+				})
 			}
 		}
 
@@ -1582,7 +1591,6 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (dcCompleted || allSignedLocally) {
@@ -1741,7 +1749,6 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (dcCompleted || allSignedLocally) {
@@ -2705,7 +2712,6 @@ export class MeetingSignersService {
 						.where(eq(quicksignProjects.id, qs.id))
 				}
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-				this.notarizedArchive.scheduleArchiveToS3(qs.id)
 			}
 			this.markDcSignerSyncRan(apt.id, documentId)
 			await this.emitMeetingSigningUpdated(apt.id, documentId)
@@ -2761,7 +2767,6 @@ export class MeetingSignersService {
 					.where(eq(quicksignProjects.id, qs.id))
 			}
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		} else if (qs?.id) {
 			try {
 				await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
@@ -2826,16 +2831,18 @@ export class MeetingSignersService {
 		}
 
 		if (opts.completed) {
-			if (!qs.notarizedPdfEmailedAt) {
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-			}
 			this.completedBackgroundJobsScheduled.add(qs.id)
 			this.notarizedArchive.scheduleArchiveToS3(qs.id, {
 				force: true,
-				onArchived:
-					appointmentId && documentId
-						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
-						: undefined,
+				webhookFetch: true,
+				onArchived: () => {
+					if (!qs.notarizedPdfEmailedAt) {
+						this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+					}
+					if (appointmentId && documentId) {
+						return this.emitMeetingSigningUpdated(appointmentId, documentId)
+					}
+				},
 			})
 			if (appointmentId && documentId) {
 				this.scheduleRegistryActSync({
