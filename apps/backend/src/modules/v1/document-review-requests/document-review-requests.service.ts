@@ -19,7 +19,9 @@ import {
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
   resolveClientAppearanceModeForSession,
+  resolveConsultationPlatformFeePhp,
   resolveQuotedFeeAndEdst,
+  resolveQuoteExternalPaidFeePhp,
   sessionUsesVideoMeeting,
   syncParticipantsToClientMode,
   validateHybridParticipants,
@@ -141,7 +143,6 @@ import {
   assertHybridParticipantsEditable,
   assertHybridSetupConfirmed,
   hybridSetupAwaitingConfirmation,
-  nextHybridSetupConfirmedAt,
   normalizeCreateParticipants,
 } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
@@ -185,6 +186,27 @@ function resolveClientConsultationQuote(
     durationMinutes,
     feePhp: consultationFeePhpForDuration(durationMinutes),
   }
+}
+
+function quoteExternalPaidFeeOrThrow(input: {
+  platformTotalPhp: number
+  externalPaidFeePhp?: number | null
+}): number | null {
+  try {
+    return resolveQuoteExternalPaidFeePhp(input)
+  } catch (error) {
+    throw new ORPCError("BAD_REQUEST", {
+      message:
+        error instanceof Error
+          ? error.message
+          : "Enter the fee the client already paid outside QLegal.",
+    })
+  }
+}
+
+function externalPaidFeeFromPayload(payload: Record<string, unknown> | null | undefined): number | null {
+  const raw = payload?.externalPaidFeePhp
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null
 }
 
 function normalizeReviewSigningMode(
@@ -288,6 +310,8 @@ function fileNameFromS3Key(key: string): string {
 
 /** Supersede reason when a hybrid quote's payment link waits on the client's setup confirmation. */
 const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
+const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
+  "Your notary sets the signing setup. Review it and confirm to continue."
 
 @Injectable()
 export class DocumentReviewRequestsService {
@@ -1561,21 +1585,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
     } else {
@@ -1597,7 +1617,11 @@ export class DocumentReviewRequestsService {
       const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
       return sum + feePhp
     }, 0)
-    const totalPhp = totalFromLines > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    const totalPhp = fileLinks.length > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
+    quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: totalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
 
     const quoteSignerCount = isConsultation
       ? 2
@@ -1948,21 +1972,17 @@ export class DocumentReviewRequestsService {
       (isConsultation && typeof row.quoteDurationMinutes === "number"
         ? row.quoteDurationMinutes
         : undefined)
-    const consultationOnlyFee =
-      !fileLinks.length && isConsultation
-        ? typeof input.consultationFeePhp === "number" && input.consultationFeePhp > 0
-          ? Math.floor(input.consultationFeePhp)
-          : typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
-            ? Math.floor(row.quoteFeePhp)
-            : null
-        : null
+    const consultationOnlyFee = resolveConsultationPlatformFeePhp({
+      hasDocuments: fileLinks.length > 0,
+      isConsultation,
+      consultationFeePhp: input.consultationFeePhp,
+      existingQuoteFeePhp: row.quoteFeePhp,
+    })
 
     if (!fileLinks.length) {
-      if (!consultationOnlyFee) {
+      if (!isConsultation) {
         throw new ORPCError("BAD_REQUEST", {
-          message: isConsultation
-            ? "Set a consultation fee when there are no documents to quote"
-            : "This review has no documents to quote",
+          message: "This review has no documents to quote",
         })
       }
       if (input.lineItems.length > 0) {
@@ -2087,6 +2107,10 @@ export class DocumentReviewRequestsService {
         (sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
         0
       )
+    const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
+      platformTotalPhp: inputQuoteTotalPhp,
+      externalPaidFeePhp: input.externalPaidFeePhp,
+    })
     const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
@@ -2254,6 +2278,7 @@ export class DocumentReviewRequestsService {
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
+        quoteExternalPaidFeePhp,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
           : false,
@@ -2463,17 +2488,20 @@ export class DocumentReviewRequestsService {
       .limit(1)
     if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 
-    const isClient = row.clientUserId === ctx.userId
+    // Only the assigned ENP (or a secretary acting for them) sets up the signing; the client
+    // reviews it and confirms through acceptQuote / ensureQuoteAppointment (confirmHybridSetup).
+    if (row.clientUserId === ctx.userId) {
+      throw new ORPCError("FORBIDDEN", { message: HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE })
+    }
     const isEnp =
-      !isClient &&
       !!row.enpUserId &&
       (row.enpUserId === ctx.userId || (await secretaryCanActForEnp(ctx.userId, row.enpUserId)))
-    if (!isClient && !isEnp) {
+    if (!isEnp) {
       throw new ORPCError("FORBIDDEN", { message: "You are not a party to this request" })
     }
 
     try {
-      assertHybridParticipantsEditable(row, isEnp ? "enp" : "client")
+      assertHybridParticipantsEditable(row)
     } catch (error) {
       throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
     }
@@ -2524,14 +2552,8 @@ export class DocumentReviewRequestsService {
       .set({
         hybridParticipants: finalParticipants,
         clientAppearanceMode: nextClientMode,
-        // Any change needs a fresh client confirmation; the client confirms in the same save.
-        hybridSetupConfirmedAt: nextHybridSetupConfirmedAt({
-          isClient,
-          confirm: input.confirm,
-          changed: changed || modeChanged,
-          previous: row.hybridSetupConfirmedAt,
-          now,
-        }),
+        // Any change needs a fresh client confirmation.
+        hybridSetupConfirmedAt: changed || modeChanged ? null : row.hybridSetupConfirmedAt,
         updatedAt: now,
       })
       .where(eq(documentReviewRequests.id, row.id))
@@ -2540,7 +2562,7 @@ export class DocumentReviewRequestsService {
       if (reseatSentQuote) {
         await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
       }
-      // Unconfirmed setup voids the payment link; a client confirmation issues it.
+      // Unconfirmed setup voids the payment link; an unchanged confirmed setup keeps it.
       await this.syncHybridQuotePayment(row.id)
     }
 
@@ -3380,7 +3402,16 @@ export class DocumentReviewRequestsService {
         kind: "standard",
         scheduledAt: input.scheduledAt,
         durationMinutes: input.durationMinutes,
+        quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
+        bookingPaymentMethod:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? "billed"
+            : null,
         notes: input.notes ?? null,
         notarizationType: input.notarizationType,
         sessionMode: row.sessionMode,
@@ -4648,6 +4679,7 @@ export class DocumentReviewRequestsService {
         declineReason: null,
         quoteSentAt: null,
         quoteNotes: null,
+        quoteExternalPaidFeePhp: null,
         quoteProposedSlots: [],
         quoteScheduledAt: null,
         quoteAppointmentId: null,
@@ -5149,6 +5181,10 @@ export class DocumentReviewRequestsService {
         quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
         quoteNotes: row.quoteNotes,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quotePaymentChannel: previousPaymentChannel,
         expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
         sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
@@ -5885,6 +5921,7 @@ export class DocumentReviewRequestsService {
         quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
         quoteDurationMinutes: offer.quoteDurationMinutes,
         quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
+        quoteExternalPaidFeePhp: externalPaidFeeFromPayload(offer.payloadJson),
         enpRecordingRequested: Boolean(offer.enpRecordingRequested),
         createdAt: dateToIsoOrEpoch(offer.createdAt),
         updatedAt: dateToIsoOrEpoch(offer.updatedAt),
@@ -5948,6 +5985,10 @@ export class DocumentReviewRequestsService {
         quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
+        quoteExternalPaidFeePhp:
+          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+            ? row.quoteExternalPaidFeePhp
+            : null,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
         quoteAppointmentId: row.quoteAppointmentId,
         approvedAppointmentId,

@@ -675,16 +675,24 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
+								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+									? isEnp
+										? "Awaiting client acceptance"
+										: "Quote ready for your review"
+									: isEnp
+										? "Awaiting client payment"
+										: "Quote ready for your review"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
-								{sessionUsesVideoMeeting(r.sessionMode)
-									? isEnp
-										? "The encrypted meeting is created as soon as the client pays."
-										: "Pay to start your encrypted meeting immediately — no scheduling step."
-									: isEnp
-										? "The visit is confirmed as soon as the client pays."
-										: "Pay to confirm your visit immediately — no scheduling step."}
+								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+									? "This quote is on a billing arrangement. Nothing is due on the platform."
+									: sessionUsesVideoMeeting(r.sessionMode)
+										? isEnp
+											? "The encrypted meeting is created as soon as the client pays."
+											: "Pay to start your encrypted meeting immediately — no scheduling step."
+										: isEnp
+											? "The visit is confirmed as soon as the client pays."
+											: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">

@@ -30,13 +30,19 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	usePendingPrincipalIenQuicksignQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useListMeetingDocumentSignersQuery,
+} from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import {
 	clearEnpSignPending,
@@ -50,6 +56,11 @@ import {
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
 import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
+import {
+	buildIenSignHref,
+	resolveDefaultIenSignDocumentFileId,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 function parseRole(value: string | null): IenAttestationRole {
@@ -124,6 +135,57 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
 	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
+
+	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
+	// pick the viewer's document, then reopen this page with it in the query string.
+	// Hybrid only: pure IEN QuickSign keeps its original behavior (waiting card until a link
+	// with `documentFileId` is used).
+	const needsDefaultDocument = Boolean(
+		!documentFileId &&
+			userId &&
+			apt &&
+			apt.sessionMode === "hybrid" &&
+			role !== "enp" &&
+			appointmentSupportsIenSigning(apt)
+	)
+	const isHybridIenBookingClient = Boolean(
+		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
+	)
+	const pendingIenQ = usePendingPrincipalIenQuicksignQuery({ enabled: needsDefaultDocument })
+	const defaultDocAttachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
+		enabled: needsDefaultDocument && isHybridIenBookingClient,
+	})
+	const defaultDocumentLoading =
+		needsDefaultDocument &&
+		(pendingIenQ.isLoading || (isHybridIenBookingClient && defaultDocAttachmentsQ.isLoading))
+	const defaultDocumentFileId = React.useMemo(() => {
+		if (!needsDefaultDocument) return null
+		const assigned = (pendingIenQ.data?.items ?? [])
+			.filter(item => item.appointmentId === appointmentId && item.signerRole === role)
+			.map(item => item.documentFileId)
+		return resolveDefaultIenSignDocumentFileId({
+			isHybridIenBookingClient,
+			assignedDocumentFileIds: assigned,
+			attachments:
+				(defaultDocAttachmentsQ.data as
+					| { fileObjectId?: string | null; linkedAt?: string | null }[]
+					| undefined) ?? [],
+		})
+	}, [
+		appointmentId,
+		defaultDocAttachmentsQ.data,
+		isHybridIenBookingClient,
+		needsDefaultDocument,
+		pendingIenQ.data,
+		role,
+	])
+	React.useEffect(() => {
+		if (documentFileId || !defaultDocumentFileId) return
+		router.replace(
+			buildIenSignHref({ appointmentId, role, documentFileId: defaultDocumentFileId }) as Route
+		)
+	}, [appointmentId, defaultDocumentFileId, documentFileId, role, router])
+
 	const signerAvailableAt = React.useMemo(() => {
 		const slots = apt?.sessionSignerSlots ?? []
 		const slotRole = role === "enp" ? "enp" : role
@@ -492,6 +554,20 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	])
 
 	if (!documentFileId) {
+		const resolvingDefaultDocument =
+			Boolean(defaultDocumentFileId) ||
+			defaultDocumentLoading ||
+			!hasHydrated ||
+			sessionPending ||
+			(Boolean(userId) && aptLoading)
+		if (resolvingDefaultDocument) {
+			return (
+				<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+					<Spinner />
+					Loading…
+				</div>
+			)
+		}
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>

@@ -12,6 +12,7 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
+import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -48,6 +49,9 @@ export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
+/** How a sent quote was settled. `billed` is a billing arrangement: nothing is due on the platform. */
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed"])
 
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
@@ -134,10 +138,15 @@ export const AppointmentSchema = z.object({
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
+	/**
+	 * Fee the client already paid outside QLegal when the platform quote is ₱0.
+	 * The client is not charged this amount on the platform.
+	 */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Set when the client accepts the booking quote (cash or online). */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the client accepts the booking quote (cash, online, or billing arrangement). */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
 	confirmedAt: z.string().nullable().optional(),
 	/** Last time the ENP moved the signer schedule of this booking; null if never. */
@@ -333,7 +342,7 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	/** Notarial fee in PHP when set by the ENP (0 = already paid outside QLegal). */
 	feePhp: z.number().int().nonnegative().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
@@ -372,7 +381,8 @@ export const CreateMeetingDocumentProjectInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
-		feePhp: z.number().int().positive().optional(),
+		/** 0 = already paid. Omit to use the fee stored on the document. */
+		feePhp: z.number().int().nonnegative().optional(),
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword: z.string().min(1).max(128).optional(),
 	})
@@ -515,8 +525,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	outstandingCancellationFeePhp: z.number().int().nonnegative().optional(),
 	/** Number of pending cancellation-fee debts included in outstandingCancellationFeePhp. */
 	outstandingCancellationFeeCount: z.number().int().nonnegative().optional(),
-	/** Set when fees were committed as cash at quote acceptance. */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when fees were committed as cash, online, or a billing arrangement at quote acceptance. */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
@@ -692,7 +702,14 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+	/**
+	 * Required when every line fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
+})
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -732,8 +749,6 @@ export const SigningScreenShareStatusSchema = z.object({
 	targetId: z.string(),
 	signerRole: SigningScreenShareSignerRoleSchema,
 })
-
-export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentMethod: BookingPaymentMethodEnum.optional(),

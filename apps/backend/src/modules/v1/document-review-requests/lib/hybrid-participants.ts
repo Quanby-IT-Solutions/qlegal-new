@@ -17,11 +17,12 @@ export function normalizeCreateParticipants(args: {
 	return rows
 }
 
-/** Participants may be edited by either party until the quote is paid (setup locked). */
-export function assertHybridParticipantsEditable(
-	row: { sessionMode: string; status: string; hybridSetupLockedAt: Date | null },
-	_viewer: "enp" | "client"
-): void {
+/** Participants may be edited (by the ENP / secretary) until the quote is paid (setup locked). */
+export function assertHybridParticipantsEditable(row: {
+	sessionMode: string
+	status: string
+	hybridSetupLockedAt: Date | null
+}): void {
 	if (row.sessionMode !== "hybrid") {
 		throw new Error("Participants are only for hybrid notarizations.")
 	}
@@ -61,18 +62,3 @@ export function hybridSetupAwaitingConfirmation(row: {
 	return !row.hybridSetupConfirmedAt
 }
 
-/**
- * Confirmation stamp after a participants save: only the client can confirm (in the same save);
- * any change to the setup otherwise needs a fresh confirmation.
- */
-export function nextHybridSetupConfirmedAt(args: {
-	isClient: boolean
-	confirm: boolean | undefined
-	changed: boolean
-	previous: Date | null
-	now: Date
-}): Date | null {
-	if (args.isClient && args.confirm) return args.now
-	if (args.changed) return null
-	return args.previous
-}

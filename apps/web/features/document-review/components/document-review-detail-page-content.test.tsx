@@ -550,6 +550,49 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeVisible()
 	})
 
+	it("shows the billing arrangement statement on the details page", () => {
+		requestData = {
+			...requestFixture,
+			quoteTotalPhp: 0,
+			quoteExternalPaidFeePhp: 300,
+			files: requestFixture.files.map(file => ({ ...file, feePhp: 0 })),
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Billing arrangement · ₱300")).toBeVisible()
+		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
+		expect(screen.getByText("₱300")).toBeVisible()
+		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as PDF" })
+		).not.toBeInTheDocument()
+	})
+
+	it("offers billing arrangement downloads after the notarization ends", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			quoteTotalPhp: 0,
+			quoteExternalPaidFeePhp: 300,
+			files: requestFixture.files.map(file => ({ ...file, feePhp: 0 })),
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "ended",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Download billing arrangement as CSV" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Download billing arrangement as PDF" })).toBeVisible()
+	})
+
 	it("labels a sent quote without fees instead of calling it unquoted", () => {
 		requestData = {
 			...requestFixture,

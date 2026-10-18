@@ -74,6 +74,12 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	BILLING_ARRANGEMENT_FEE_HELP,
+	ExternalPaidQuoteStatement,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "@/features/appointments/components/external-paid-quote-statement"
+import { parsePositiveWholePhp } from "@/features/appointments/lib/external-paid-quote-statement-pdf"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
@@ -223,6 +229,7 @@ export function SendReviewQuoteDialog({
 	 * the quote is the moment the lawyer commits to conducting it.
 	 */
 	const [lawyerDisclaimerAccepted, setLawyerDisclaimerAccepted] = React.useState(false)
+	const [externalPaidFeePhp, setExternalPaidFeePhp] = React.useState("")
 	const [meetingAddress, setMeetingAddress] = React.useState("")
 	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
@@ -267,7 +274,13 @@ export function SendReviewQuoteDialog({
 			hybridParticipantsKey ? (JSON.parse(hybridParticipantsKey) as HybridParticipant[]) : null,
 		[hybridParticipantsKey]
 	)
-	const hybridSetupBlocksSend = showHybridSetup && (!hybridDraft.valid || hybridDraft.dirty)
+	const [hybridAllSignersConfirmed, setHybridAllSignersConfirmed] = React.useState(false)
+	// Any change to the participants needs a fresh confirmation.
+	React.useEffect(() => {
+		setHybridAllSignersConfirmed(false)
+	}, [hybridParticipantsKey, hybridDraft.dirty])
+	const hybridSetupBlocksSend =
+		showHybridSetup && (!hybridDraft.valid || hybridDraft.dirty || !hybridAllSignersConfirmed)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -383,6 +396,11 @@ export function SendReviewQuoteDialog({
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
 		setNotes("")
+		setExternalPaidFeePhp(
+			typeof request.quoteExternalPaidFeePhp === "number"
+				? String(request.quoteExternalPaidFeePhp)
+				: ""
+		)
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
@@ -501,9 +519,16 @@ export function SendReviewQuoteDialog({
 			toast.error("Check the payment details before sending")
 			return
 		}
+		if (totalPhp === 0 && externalPaidAmount === null) {
+			toast.error("Enter the billing arrangement fee.")
+			return
+		}
 
 		const quote: DraftQuotePayload = {
 			...payment,
+			...(totalPhp === 0 && externalPaidAmount !== null
+				? { externalPaidFeePhp: externalPaidAmount }
+				: {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
 			clientTimeDecision: quoteDraft.clientTimeDecision,
 			...(quoteDraft.reviewerProposedSlot
@@ -569,9 +594,11 @@ export function SendReviewQuoteDialog({
 		if (!request || sendPending || esnappedBlocked) return
 		if (hybridSetupBlocksSend) {
 			toast.error(
-				hybridDraft.valid
-					? "Save the signing setup before sending the quote."
-					: "Enter a valid email for every participant before sending the quote."
+				!hybridDraft.valid
+					? "Enter a valid email for every participant before sending the quote."
+					: hybridDraft.dirty
+						? "Save the signing setup before sending the quote."
+						: "Confirm these are all the participants needed before sending the quote."
 			)
 			return
 		}
@@ -685,6 +712,7 @@ export function SendReviewQuoteDialog({
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
+	const externalPaidAmount = parsePositiveWholePhp(externalPaidFeePhp)
 	const totalPhp = consultationOnlyQuote
 		? (() => {
 				const feePhp = Number.parseInt(consultationFeePhp, 10)
@@ -792,13 +820,6 @@ export function SendReviewQuoteDialog({
 
 						{request && (
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-								{showHybridSetup ? (
-									<HybridSetupPanel
-										viewer="enp"
-										request={request}
-										onDraftChange={setHybridDraft}
-									/>
-								) : null}
 								{isConsultationQuote ? (
 									<section className="space-y-3">
 										<div>
@@ -860,6 +881,7 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
+												<p className="text-muted-foreground text-xs">{ZERO_PLATFORM_FEE_HELPER}</p>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -1075,10 +1097,10 @@ export function SendReviewQuoteDialog({
 																/>
 																<p className="text-muted-foreground text-xs">
 																	{isConsultationQuote
-																		? "Set the consultation fee for reviewing this document."
+																		? ZERO_PLATFORM_FEE_HELPER
 																		: edstInclusiveFeePhp(line.edstCount) > 0
-																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
-																			: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
+																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
+																			: ZERO_PLATFORM_FEE_HELPER}
 																</p>
 															</div>
 														</div>
@@ -1218,6 +1240,32 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 
+								{showHybridSetup ? (
+									<section className="space-y-3">
+										<HybridSetupPanel
+											viewer="enp"
+											request={request}
+											onDraftChange={setHybridDraft}
+										/>
+										<div className="flex items-start gap-2">
+											<input
+												id="rq-hybrid-all-signers"
+												type="checkbox"
+												checked={hybridAllSignersConfirmed}
+												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
+												disabled={sendPending}
+												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+											/>
+											<Label
+												htmlFor="rq-hybrid-all-signers"
+												className="cursor-pointer text-sm font-normal"
+											>
+												I confirm these are all the participants needed.
+											</Label>
+										</div>
+									</section>
+								) : null}
+
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea
@@ -1310,6 +1358,42 @@ export function SendReviewQuoteDialog({
 										showVat={enpVatRegistered}
 									/>
 								) : null}
+								{totalPhp === 0 ? (
+									<div className="space-y-3">
+										<div className="space-y-1.5">
+											<Label htmlFor="review-quote-external-paid-fee">
+												Billing arrangement (PHP)
+											</Label>
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												{BILLING_ARRANGEMENT_FEE_HELP}
+											</p>
+											<Input
+												id="review-quote-external-paid-fee"
+												type="number"
+												min={1}
+												step={1}
+												inputMode="numeric"
+												required
+												placeholder="e.g. 1500"
+												value={externalPaidFeePhp}
+												onChange={e => setExternalPaidFeePhp(e.target.value)}
+											/>
+										</div>
+										{externalPaidAmount !== null ? (
+											<ExternalPaidQuoteStatement
+												lines={
+													consultationOnlyQuote
+														? [{ label: "Consultation" }]
+														: lines.map(line => ({ label: line.label }))
+												}
+												externalPaidFeePhp={externalPaidAmount}
+												reference={request?.id ?? "quote"}
+												clientName={request?.clientName}
+												enpName={request?.enpName}
+											/>
+										) : null}
+									</div>
+								) : null}
 								{totalPhp > 0 ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}
@@ -1361,6 +1445,7 @@ export function SendReviewQuoteDialog({
 									sendPending ||
 									esnappedBlocked ||
 									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
+									(totalPhp === 0 && externalPaidAmount === null) ||
 									hybridSetupBlocksSend ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
@@ -1368,9 +1453,11 @@ export function SendReviewQuoteDialog({
 									isConsultationQuote && !lawyerDisclaimerAccepted
 										? "Read and accept the Professional Acknowledgment to send this quote."
 										: hybridSetupBlocksSend
-											? hybridDraft.valid
-												? "Save the signing setup before sending the quote."
-												: "Enter a valid email for every participant."
+											? !hybridDraft.valid
+												? "Enter a valid email for every participant."
+												: hybridDraft.dirty
+													? "Save the signing setup before sending the quote."
+													: "Confirm these are all the participants needed."
 											: qreditGateTitle
 								}
 							>

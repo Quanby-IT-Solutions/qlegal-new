@@ -34,6 +34,7 @@ import {
 	normalizeEdstCount,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
+	resolveQuoteExternalPaidFeePhp,
 	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -200,7 +201,10 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
-import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import {
+	CLIENT_NO_SHOW_CANCEL_REASON,
+	clientNoShowCancelBlockedReason,
+} from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -3387,9 +3391,9 @@ export class AppointmentsService {
 		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
-			if (!Number.isFinite(nextFee) || nextFee <= 0) {
+			if (!Number.isFinite(nextFee) || nextFee < 0) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Enter a notarization fee greater than zero (PHP).",
+					message: "Enter a notarization fee of zero or greater (PHP).",
 				})
 			}
 			feePhp = nextFee
@@ -4024,6 +4028,20 @@ export class AppointmentsService {
 			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 			0
 		)
+		let quoteExternalPaidFeePhp: number | null
+		try {
+			quoteExternalPaidFeePhp = resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: quotedTotalPhp,
+				externalPaidFeePhp: input.externalPaidFeePhp,
+			})
+		} catch (error) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					error instanceof Error
+						? error.message
+						: "Enter the fee the client already paid outside QLegal.",
+			})
+		}
 		const needsOnlinePayment = quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash"
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
 		if (useExternalPayment) {
@@ -4067,6 +4085,7 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
+				quoteExternalPaidFeePhp,
 				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
@@ -4271,7 +4290,7 @@ export class AppointmentsService {
 
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | null
+		bookingPaymentMethod: "cash" | "online" | "billed" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
 			return (await this.shapeMany([row]))[0]!
@@ -4666,6 +4685,7 @@ export class AppointmentsService {
 					quoteSentAt: source.quoteSentAt,
 					quoteVatApplied: source.quoteVatApplied,
 					quoteNotes: source.quoteNotes,
+					quoteExternalPaidFeePhp: source.quoteExternalPaidFeePhp,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
 							? (source.bookingPaymentMethod ?? "online")
@@ -5157,6 +5177,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(appointments.status, "in_session"),
+					/** Hybrid sessions are never client no-show candidates. */
+					ne(appointments.sessionMode, "hybrid"),
 					isNull(sessionRooms.endedAt),
 					lte(sessionRooms.startedAt, cutoff)
 				)
@@ -5204,6 +5226,11 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row || row.status !== "in_session") {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
+		}
+		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		if (hybridBlockedReason) {
+			return { status: "skipped", reason: hybridBlockedReason }
 		}
 
 		const [room] = await db
@@ -5500,7 +5527,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | null,
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -5688,7 +5715,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | null
+			bookingPaymentMethod?: "cash" | "online" | "billed" | null
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -8653,6 +8680,30 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
+		const reviewExternalFees =
+			ids.length === 0
+				? []
+				: await db
+						.select({
+							approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+							quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+							quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+						})
+						.from(documentReviewRequests)
+						.where(
+							or(
+								inArray(documentReviewRequests.approvedAppointmentId, ids),
+								inArray(documentReviewRequests.quoteAppointmentId, ids)
+							)
+						)
+		const reviewFeeByAppointmentId = new Map<string, number>()
+		for (const review of reviewExternalFees) {
+			const fee = review.quoteExternalPaidFeePhp
+			if (typeof fee !== "number" || fee <= 0) continue
+			if (review.approvedAppointmentId) reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
+			if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+		}
+
 		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
 		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
 		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
@@ -8731,6 +8782,10 @@ export class AppointmentsService {
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
+				quoteExternalPaidFeePhp:
+					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+						? row.quoteExternalPaidFeePhp
+						: (reviewFeeByAppointmentId.get(row.id) ?? null),
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,

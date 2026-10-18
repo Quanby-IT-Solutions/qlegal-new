@@ -66,30 +66,24 @@ describe("HybridSetupPanel", () => {
 		expect(box).toBeChecked()
 	})
 
-	it("client: ticking an edited setup saves it with confirm: true first", async () => {
-		const onConfirmedChange = vi.fn()
-		render(
-			<HybridSetupPanel
-				viewer="client"
-				request={makeRequest()}
-				onConfirmedChange={onConfirmedChange}
-			/>
-		)
-		fireEvent.change(screen.getByLabelText(/participant 1 email/i), {
-			target: { value: "new@x.com" },
-		})
-		expect(onConfirmedChange).toHaveBeenLastCalledWith(false)
-		fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the signing setup" }))
-		await waitFor(() => expect(onConfirmedChange).toHaveBeenLastCalledWith(true))
-		expect(mutateAsync).toHaveBeenCalledWith({
-			id: "rev_1",
-			clientAppearanceMode: "in_person",
-			participants: [{ ...witness, email: "new@x.com" }, principal],
-			confirm: true,
-		})
+	it("client: setup is read-only (mode badge, participant rows, no inputs or Add/Remove)", () => {
+		render(<HybridSetupPanel viewer="client" request={makeRequest()} />)
+		expect(screen.getByText("You appear")).toBeVisible()
+		expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+		expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText(/participant 1 email/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /add witness/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /remove participant/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /save setup/i })).not.toBeInTheDocument()
+		expect(screen.getByText("wit@x.com")).toBeVisible()
+		expect(screen.getByText("co@x.com")).toBeVisible()
+		// Client's own mode (in person) plus the in-person principal, and the remote witness.
+		expect(screen.getAllByText("Hybrid - IEN")).toHaveLength(2)
+		expect(screen.getAllByText("Hybrid - REN")).toHaveLength(1)
+		expect(screen.getByText(/your notary set this up/i)).toBeVisible()
 	})
 
-	it("client: unticking and editing a row clears the confirmation", () => {
+	it("client: unticking and re-ticking reports the state without saving", () => {
 		const onConfirmedChange = vi.fn()
 		render(
 			<HybridSetupPanel
@@ -102,31 +96,11 @@ describe("HybridSetupPanel", () => {
 		expect(box).toBeChecked()
 		fireEvent.click(box)
 		expect(onConfirmedChange).toHaveBeenLastCalledWith(false)
+		expect(box).not.toBeChecked()
 		fireEvent.click(box)
 		expect(onConfirmedChange).toHaveBeenLastCalledWith(true)
-		fireEvent.change(screen.getByLabelText(/participant 2 mode/i), {
-			target: { value: "remote" },
-		})
-		expect(onConfirmedChange).toHaveBeenLastCalledWith(false)
-		expect(box).not.toBeChecked()
-	})
-
-	it("client: shows the server error and stays unconfirmed when the save is refused", async () => {
-		mutateAsync.mockRejectedValueOnce(new Error("A payment is already in progress."))
-		const onConfirmedChange = vi.fn()
-		render(
-			<HybridSetupPanel
-				viewer="client"
-				request={makeRequest()}
-				onConfirmedChange={onConfirmedChange}
-			/>
-		)
-		fireEvent.click(screen.getByRole("button", { name: /remove participant 2/i }))
-		const box = screen.getByRole("checkbox", { name: "I confirm the signing setup" })
-		fireEvent.click(box)
-		await waitFor(() => expect(toastError).toHaveBeenCalledWith("A payment is already in progress."))
-		expect(onConfirmedChange).not.toHaveBeenCalledWith(true)
-		expect(box).not.toBeChecked()
+		expect(box).toBeChecked()
+		expect(mutateAsync).not.toHaveBeenCalled()
 	})
 
 	it("locked: no editor, no checkbox, read-only Hybrid badges", () => {
@@ -144,11 +118,16 @@ describe("HybridSetupPanel", () => {
 		expect(screen.getAllByText("Hybrid - IEN").length).toBeGreaterThanOrEqual(1)
 	})
 
-	it("client: hides the confirm checkbox when there are no participants, shows it once one is added", () => {
+	it("client: no confirm checkbox and no Add button when there are no participants", () => {
 		render(<HybridSetupPanel viewer="client" request={makeRequest({ hybridParticipants: [] })} />)
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
-		fireEvent.click(screen.getByRole("button", { name: /add witness/i }))
-		expect(screen.getByRole("checkbox")).toBeVisible()
+		expect(screen.queryByRole("button", { name: /add witness/i })).not.toBeInTheDocument()
+		expect(screen.getByText("No other participants.")).toBeVisible()
+	})
+
+	it("client: readOnly hides the confirm checkbox", () => {
+		render(<HybridSetupPanel viewer="client" request={makeRequest()} readOnly />)
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
 	})
 
 	it("client: pending review is read-only (no checkbox until the quote is sent)", () => {

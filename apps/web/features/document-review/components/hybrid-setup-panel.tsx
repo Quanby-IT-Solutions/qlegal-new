@@ -6,7 +6,6 @@ import { toast } from "sonner"
 import {
 	HYBRID_MODE_LABEL,
 	HybridParticipantSchema,
-	syncParticipantsToClientMode,
 	validateHybridParticipants,
 	type DocumentReviewRequest,
 	type HybridParticipant,
@@ -16,13 +15,10 @@ import {
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useSaveHybridParticipantsMutation } from "../api/document-review.hooks"
 import { HybridParticipantsEditor } from "./hybrid-participants-editor"
-
-const CLIENT_MODES: SignerAppearanceMode[] = ["in_person", "remote"]
 
 export type HybridSetupDraftState = {
 	/** The draft differs from the saved setup. */
@@ -33,10 +29,13 @@ export type HybridSetupDraftState = {
 
 export type HybridSetupViewer = "enp" | "client"
 
-/** Whether this viewer may change the hybrid participants right now (mirrors the server rule). */
+/**
+ * Whether this viewer may change the hybrid participants right now (mirrors the server rule).
+ * Only the ENP (or a secretary acting for them) sets it up; the client reviews and confirms.
+ */
 export function canEditHybridSetup(request: DocumentReviewRequest, viewer: HybridSetupViewer) {
+	if (viewer !== "enp") return false
 	if (request.sessionMode !== "hybrid" || request.hybridSetupLockedAt) return false
-	if (viewer === "client") return request.status === "quote_sent"
 	return request.status === "pending" || request.status === "quote_sent"
 }
 
@@ -66,8 +65,8 @@ function ModeBadge({ mode }: { mode: SignerAppearanceMode }) {
 
 /**
  * Hybrid signing setup on a review: the other principals / witnesses and how each appears.
- * ENP edits and saves it while reviewing; the client edits it on the quote and must tick
- * the confirmation before accepting or paying. Read-only once the quote is paid.
+ * ENP edits and saves it while reviewing; the client sees it read-only on the quote and must
+ * tick the confirmation before accepting or paying. Read-only for everyone once the quote is paid.
  */
 export function HybridSetupPanel({
 	request,
@@ -91,7 +90,6 @@ export function HybridSetupPanel({
 	const serverKey = participantsKey(serverParticipants)
 	const serverClientMode: SignerAppearanceMode = request.clientAppearanceMode ?? "in_person"
 	const [draft, setDraft] = React.useState<HybridParticipant[]>(serverParticipants)
-	const [clientMode, setClientMode] = React.useState<SignerAppearanceMode>(serverClientMode)
 	const [confirmed, setConfirmed] = React.useState(Boolean(request.hybridSetupConfirmedAt))
 
 	// A save (ours or the other party's) replaces the draft with the server copy.
@@ -99,57 +97,27 @@ export function HybridSetupPanel({
 		setDraft(JSON.parse(serverKey) as HybridParticipant[])
 	}, [serverKey])
 	React.useEffect(() => {
-		setClientMode(serverClientMode)
-	}, [serverClientMode])
-	React.useEffect(() => {
 		setConfirmed(Boolean(request.hybridSetupConfirmedAt))
 	}, [request.hybridSetupConfirmedAt])
 
 	const editable = !readOnly && canEditHybridSetup(request, viewer)
 	const locked = Boolean(request.hybridSetupLockedAt)
-	// Nothing to confirm when there are no other participants (saved or being drafted).
+	// The client confirms the ENP's saved setup on a sent quote; nothing to confirm without participants.
 	const showConfirm =
-		editable && viewer === "client" && (serverParticipants.length > 0 || draft.length > 0)
+		viewer === "client" &&
+		!readOnly &&
+		!locked &&
+		request.sessionMode === "hybrid" &&
+		request.status === "quote_sent" &&
+		serverParticipants.length > 0
 	const reservedEmails = request.clientEmail ? [request.clientEmail] : []
 	const error = draftError(draft, reservedEmails)
-	const dirty = participantsKey(draft) !== serverKey || clientMode !== serverClientMode
+	const dirty = participantsKey(draft) !== serverKey
 	const busy = save.isPending
 
 	React.useEffect(() => {
 		onDraftChange?.({ dirty, valid: error === null })
 	}, [dirty, error, onDraftChange])
-
-	function clearConfirmation() {
-		if (viewer !== "client") return
-		setConfirmed(false)
-		onConfirmedChange?.(false)
-	}
-
-	function handleDraftChange(next: HybridParticipant[]) {
-		setDraft(next)
-		clearConfirmation()
-	}
-
-	function handleClientModeChange(mode: SignerAppearanceMode) {
-		setClientMode(mode)
-		setDraft(rows => syncParticipantsToClientMode(rows, mode))
-		clearConfirmation()
-	}
-
-	async function persist(confirm: boolean): Promise<boolean> {
-		try {
-			await save.mutateAsync({
-				id: request.id,
-				clientAppearanceMode: clientMode,
-				participants: draft,
-				...(confirm ? { confirm: true } : {}),
-			})
-			return true
-		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not save the signing setup."))
-			return false
-		}
-	}
 
 	async function handleSave() {
 		if (busy || !dirty) return
@@ -157,21 +125,22 @@ export function HybridSetupPanel({
 			toast.error(error)
 			return
 		}
-		if (await persist(false)) toast.success("Signing setup saved")
+		try {
+			await save.mutateAsync({
+				id: request.id,
+				clientAppearanceMode: serverClientMode,
+				participants: draft,
+			})
+			toast.success("Signing setup saved")
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not save the signing setup."))
+		}
 	}
 
-	async function handleConfirmToggle(checked: boolean) {
-		if (!checked) {
-			clearConfirmation()
-			return
-		}
-		if (error) {
-			toast.error(error)
-			return
-		}
-		if (dirty && !(await persist(true))) return
-		setConfirmed(true)
-		onConfirmedChange?.(true)
+	/** Client only: the server stamps the confirmation when the quote is accepted or paid. */
+	function handleConfirmToggle(checked: boolean) {
+		setConfirmed(checked)
+		onConfirmedChange?.(checked)
 	}
 
 	const clientModeLabel = viewer === "client" ? "You appear" : "Client appears"
@@ -187,7 +156,7 @@ export function HybridSetupPanel({
 							? "Locked after payment."
 							: viewer === "enp"
 								? "Who signs and how each person appears. Changes need the client's confirmation."
-								: "Check who signs and how each person appears before you pay."}
+								: "Check who signs and how each person appears before you pay. Your notary set this up."}
 					</p>
 				</div>
 				{viewer === "enp" && !locked && serverParticipants.length > 0 ? (
@@ -198,37 +167,15 @@ export function HybridSetupPanel({
 			</div>
 
 			<div className="flex flex-wrap items-center gap-2 text-sm">
-				{editable && viewer === "client" ? (
-					<>
-						<Label htmlFor={`hybrid-client-mode-${request.id}`} className="font-normal">
-							{clientModeLabel}
-						</Label>
-						<NativeSelect
-							id={`hybrid-client-mode-${request.id}`}
-							value={clientMode}
-							disabled={busy}
-							onChange={e => handleClientModeChange(e.target.value as SignerAppearanceMode)}
-						>
-							{CLIENT_MODES.map(mode => (
-								<NativeSelectOption key={mode} value={mode}>
-									{HYBRID_MODE_LABEL[mode]}
-								</NativeSelectOption>
-							))}
-						</NativeSelect>
-					</>
-				) : (
-					<>
-						<span className="text-muted-foreground">{clientModeLabel}</span>
-						<ModeBadge mode={serverClientMode} />
-					</>
-				)}
+				<span className="text-muted-foreground">{clientModeLabel}</span>
+				<ModeBadge mode={serverClientMode} />
 			</div>
 
 			{editable ? (
 				<HybridParticipantsEditor
 					value={draft}
-					onChange={handleDraftChange}
-					clientMode={clientMode}
+					onChange={setDraft}
+					clientMode={serverClientMode}
 					disabled={busy}
 				/>
 			) : serverParticipants.length > 0 ? (
@@ -275,8 +222,7 @@ export function HybridSetupPanel({
 						id={confirmId}
 						checked={confirmed}
 						required
-						disabled={busy}
-						onChange={e => void handleConfirmToggle(e.currentTarget.checked)}
+						onChange={e => handleConfirmToggle(e.currentTarget.checked)}
 						className="border-input accent-primary size-4 shrink-0 cursor-pointer rounded border"
 					/>
 					<Label htmlFor={confirmId} className="cursor-pointer text-sm font-normal">

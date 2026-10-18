@@ -23,6 +23,7 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
+import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
@@ -89,6 +90,8 @@ export const DocumentReviewOfferSchema = z.object({
 	quoteProposedSlots: z.array(z.string()).default([]),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative(),
+	/** Fee already paid outside QLegal when this offer's platform total is ₱0. */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().default(null),
 	enpRecordingRequested: z.boolean().default(false),
 	createdAt: z.string(),
 	updatedAt: z.string(),
@@ -310,6 +313,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
+	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
@@ -579,6 +584,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
+	/**
+	 * Required when the platform fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
 })
 
 function refineSendDocumentReviewQuote(
@@ -612,7 +622,9 @@ function refineSendDocumentReviewQuote(
 
 export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.superRefine(
 	refineSendDocumentReviewQuote
-).superRefine(refineQuotePaymentChannel)
+)
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
 
 /** A client the ENP may upload documents for (past requests/appointments, or same firm). */
 export const EnpClientSchema = z.object({
@@ -656,6 +668,7 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 	})
 	.superRefine((val, ctx) => {
 		refineQuotePaymentChannel(val, ctx)
+		refineExternalPaidFeeForQuote(val, ctx)
 		const docIds = new Set(val.documents.map(d => d.fileObjectId))
 		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
 		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {
@@ -677,12 +690,11 @@ export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ext
 	confirmHybridSetup: z.boolean().optional(),
 })
 
+/** ENP / secretary only: the client reviews the setup and confirms on accept or pay. */
 export const SaveHybridParticipantsSchema = DocumentReviewRequestIdSchema.extend({
 	/** Booking client's own mode; participants without `modeEdited` follow it. */
 	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 	participants: HybridParticipantsSchema,
-	/** Client only: true means the client ticked the confirm checkbox with this exact setup. */
-	confirm: z.boolean().optional(),
 })
 export type SaveHybridParticipants = z.infer<typeof SaveHybridParticipantsSchema>
 

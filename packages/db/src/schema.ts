@@ -3640,6 +3640,11 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/**
+		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
+		 * Not charged again on the platform.
+		 */
+		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
@@ -3647,7 +3652,9 @@ export const appointments = createTable(
 			.default("altpaynet")
 			.$type<"altpaynet" | "external">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
-		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
+		bookingPaymentMethod: t
+			.text("booking_payment_method")
+			.$type<"cash" | "online" | "billed" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),
@@ -4738,6 +4745,11 @@ export const documentReviewRequests = createTable(
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
 		quoteFeePhp: t.integer("quote_fee_php"),
+		/**
+		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
+		 * Not charged again on the platform.
+		 */
+		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")

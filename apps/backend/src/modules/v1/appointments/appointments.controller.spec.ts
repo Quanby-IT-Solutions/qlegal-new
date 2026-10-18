@@ -118,6 +118,22 @@ describe("AppointmentsController source contract", () => {
 		expect(method).toContain("this.appointmentWorkspaceScope(ctx)")
 	})
 
+	it("stores an externally paid fee on a ₱0 booking quote and still confirms without checkout", () => {
+		const sendQuote = serviceSource.slice(
+			serviceSource.indexOf("async sendBookingQuote("),
+			serviceSource.indexOf("async acceptBookingQuote(")
+		)
+		expect(sendQuote).toContain("resolveQuoteExternalPaidFeePhp")
+		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
+		expect(sendQuote).toContain("await this.issueQuoteEinvoice(appointmentId)")
+		const acceptQuote = serviceSource.slice(
+			serviceSource.indexOf("async acceptBookingQuote("),
+			serviceSource.indexOf("private async quoteCoveredByWalletCredit(")
+		)
+		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
+		expect(acceptQuote).toContain("return this.finalizeBookingQuoteAcceptance(row, null)")
+	})
+
 	it("stamps reassignment replacement appointments with source workspace", () => {
 		const method = serviceSource.slice(
 			serviceSource.indexOf("async acceptEnpReassignment("),

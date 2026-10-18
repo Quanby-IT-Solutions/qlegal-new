@@ -146,6 +146,22 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(stamps?.length ?? 0).toBe(2)
 	})
 
+	it("stores an externally paid fee on a ₱0 review quote and does not open checkout", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+		expect(sendQuote).toContain("quoteExternalPaidFeeOrThrow")
+		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
+		expect(sendQuote).toContain('if (quoteFeeTotal > 0)')
+		expect(sendQuote).toContain('Quote revised to ₱0')
+		const acceptQuote = source.slice(
+			source.indexOf("async acceptQuote("),
+			source.indexOf("async declineQuote(")
+		)
+		expect(acceptQuote).toContain("feeTotal")
+	})
+
 	/** The meeting place is part of an in-person quote, and the notary gets it back next time. */
 	it("requires and remembers the meeting address on an in-person notarization quote", () => {
 		const sendQuote = source.slice(
