@@ -1,7 +1,6 @@
 import {
 	BadRequestException,
 	ForbiddenException,
-	HttpException,
 	Inject,
 	Injectable,
 	Logger,
@@ -85,8 +84,9 @@ import {
 
 import {
 	DoconchainAdapterService,
+	fetchDoconchainNoProjectDownload,
+	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectCompleted,
-	isDoconchainProjectDownloadUrl,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -122,7 +122,11 @@ import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
-import { billerooRedeemLedgerMetadata, TokensService } from "@/modules/v1/tokens/tokens.service"
+import {
+	billerooRedeemLedgerMetadata,
+	TokensService,
+	type SessionQreditRedeem,
+} from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -2483,7 +2487,8 @@ export class RegistryService {
 			referenceId: `${actId}:${current.storageExpiresAt?.toISOString() ?? "none"}`,
 			entryType: "storage_upgrade",
 		})
-		const { redeem, fromBonus } = plan
+		const { redeem: rawRedeem, fromBonus } = plan
+		const redeem: SessionQreditRedeem | null = rawRedeem
 
 		const result = await db.transaction(async tx => {
 			const [row] = await tx
@@ -3176,9 +3181,11 @@ export class RegistryService {
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
-			if (!url?.startsWith("http") || isDoconchainProjectDownloadUrl(url)) return null
+			if (!url?.startsWith("http") || isDoconchainAbsentProjectRoute(url)) return null
 			try {
-				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
+				const res = await fetchDoconchainNoProjectDownload(url, {
+					signal: AbortSignal.timeout(25_000),
+				})
 				if (!res.ok) return null
 				const buf = Buffer.from(await res.arrayBuffer())
 				return buf.length > 0 ? buf : null
@@ -5559,7 +5566,7 @@ export class RegistryService {
 		if (
 			input.outcome === "granted" &&
 			existing.certifiedTrueCopy &&
-			(existing.quotedFeePhp == null || existing.quotedFeePhp <= 0)
+			(existing.quotedFeePhp === null || existing.quotedFeePhp <= 0)
 		) {
 			throw new BadRequestException(
 				"Send a certified true copy fee quote before granting this request"
