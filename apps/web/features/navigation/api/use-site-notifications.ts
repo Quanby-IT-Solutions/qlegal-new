@@ -120,7 +120,9 @@ function buildVersionNotifications(
 			)
 			items.push({
 				id: `review-version-${request.id}-${latest.fileObjectId}`,
-				message: `${latest.uploadedByRole === "enp" ? "ENP" : "Client"} uploaded a new version of ${name} - Version ${latest.version}`,
+				kind: "upload",
+				title: `New version of ${name}`,
+				body: `${latest.uploadedByRole === "enp" ? "ENP" : "Client"} uploaded version ${latest.version} · ${request.title}`,
 				time: formatNotificationTime(latest.createdAt),
 				href: `/upload-document/${request.id}`,
 				urgency: "accent",
