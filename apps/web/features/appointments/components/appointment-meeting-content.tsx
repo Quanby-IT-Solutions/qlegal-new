@@ -174,7 +174,7 @@ const NO_SHOW_CANCEL_ACTION_CLASS =
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error,
+	error: _error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
@@ -367,11 +367,12 @@ export function AppointmentMeetingContent({
 		[isEnp]
 	)
 
+	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
 	const runMeetingTimeBlockSync = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await syncMeetingTimeBlock.mutateAsync(appointmentId)
+			const result = await syncMeetingTimeBlockAsync(appointmentId)
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
@@ -391,7 +392,7 @@ export function AppointmentMeetingContent({
 		isEnp,
 		isRenMeetingTimeBilling,
 		showTimeBlockNotice,
-		syncMeetingTimeBlock.mutateAsync,
+		syncMeetingTimeBlockAsync,
 	])
 
 	React.useEffect(() => {
