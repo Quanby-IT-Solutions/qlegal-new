@@ -169,6 +169,7 @@ export class NotarizedPdfArchiveService {
 					return
 				}
 			}
+			this.archivePollCooldownUntil.set(projectId, Date.now() + 60_000)
 			this.log.warn(`[DC-WEBHOOK] archive gave up after retries quicksign=${projectId}`)
 			this.archivedListeners.delete(projectId)
 		} finally {

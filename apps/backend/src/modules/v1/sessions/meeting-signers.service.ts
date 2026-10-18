@@ -142,8 +142,6 @@ const lazyIenAttestationService = () =>
 @Injectable()
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
-	/** Avoid blocking listMeetingDocumentSigners on DocOnChain when polls/refetches arrive in bursts. */
-	private readonly dcSignerSyncThrottleMs = 8_000
 	private readonly lastDcSignerSyncAt = new Map<string, number>()
 	/** Skip recreate storms when DocOnChain keeps creating is_api_integration=0 projects. */
 	private readonly apiIntegrationCreateFailureCooldownMs = 90_000
@@ -177,12 +175,6 @@ export class MeetingSignersService {
 		private readonly quicksign: QuicksignService,
 		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
-
-	private isDcSignerSyncThrottled(appointmentId: string, documentId: string): boolean {
-		const key = `${appointmentId}:${documentId}`
-		const last = this.lastDcSignerSyncAt.get(key) ?? 0
-		return Date.now() - last < this.dcSignerSyncThrottleMs
-	}
 
 	private markDcSignerSyncRan(appointmentId: string, documentId: string): void {
 		this.lastDcSignerSyncAt.set(`${appointmentId}:${documentId}`, Date.now())
@@ -773,7 +765,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		opts?: { awaitDoconchainSync?: boolean }
+		_opts?: { awaitDoconchainSync?: boolean }
 	): Promise<ListMeetingDocumentSignersResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
@@ -833,47 +825,11 @@ export class MeetingSignersService {
 		let rows = initialRows
 		let qsSignerCount = initialQsSignerCount
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
 
-		// Completed projects have nothing left to pull from DocOnChain; viewers poll this until the
-		// webhook-stored PDF appears, so keep that poll a DB read.
-		if (
-			opts?.awaitDoconchainSync &&
-			projectUuid &&
-			qs?.status !== "completed" &&
-			(apt.status === "in_session" || apt.status === "confirmed") &&
-			!usesDocusignForLiveSigning(qs?.signingMode)
-		) {
-			if (enp?.email) {
-				const quicksignProjectId = qs?.id
-				const preSignedForSync = isPreSigned
-				await this.syncMeetingSignaturesFromDoconchain(
-					apt.id,
-					documentId,
-					projectUuid,
-					enp.email,
-					apt.enpUserId
-				)
-				if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
-					try {
-						await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
-					} catch (e) {
-						const msg = e instanceof Error ? e.message : String(e)
-						this.log.warn(
-							`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
-						)
-					}
-				}
-				const [freshRows, freshQs] = await Promise.all([
-					loadSignatureRows(),
-					this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
-				])
-				rows = freshRows
-				qs = freshQs ?? qs
-				qsSignerCount = await countQsSigners(qs?.id)
-			}
-		}
+		// Signer status is written by the DocOnChain webhook (`signed` / `project.completed`),
+		// which calls GET /my/projects once. This list is a database read. Polling it must not
+		// call DocOnChain — that was the GET /my/projects loop.
 
 		const userIds = rows.map(r => r.signerUserId)
 		const [emails, names] = await Promise.all([
@@ -962,19 +918,8 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			// One fetch if project.completed already passed and nothing was stored.
-			// Signer polls must not download again; DocOnChain stores a new PDF on each GET.
-			if (
-				!qs.notarizedFileObjectId?.trim() &&
-				!this.completedBackgroundJobsScheduled.has(quicksignProjectId)
-			) {
-				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
-				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId, {
-					force: true,
-					webhookFetch: true,
-					onArchived: () => this.emitMeetingSigningUpdated(apt.id, documentId),
-				})
-			}
+			// The sealed PDF is fetched once from the project.completed webhook
+			// (Get Specific Project In Vault, then the CDN file). This poll must not start that fetch.
 		}
 
 		const notarizationStatus = qs?.status ?? null
@@ -1004,7 +949,8 @@ export class MeetingSignersService {
 		documentFileId: string,
 		projectUuid: string,
 		enpEmail: string,
-		enpUserId: string
+		enpUserId: string,
+		opts?: { freshSync?: boolean }
 	): Promise<boolean> {
 		const qsRow = await this.loadQuicksignProjectForDocument(
 			enpUserId,
@@ -1025,7 +971,11 @@ export class MeetingSignersService {
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
-			const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
+			const details = await this.dc.getProjectDetails({
+				token,
+				projectUuid,
+				bypassCache: opts?.freshSync === true,
+			})
 			if (!details?.signers.length) return false
 
 			const declineKey = `${appointmentId}:${documentFileId}`
@@ -1071,7 +1021,8 @@ export class MeetingSignersService {
 				appointmentId,
 				documentFileId,
 				enpUserId,
-				enpEmail
+				enpEmail,
+				details.signers
 			)
 			for (const row of reqRows) {
 				const [user] = await db
@@ -2778,7 +2729,8 @@ export class MeetingSignersService {
 					documentId,
 					projectUuid,
 					enp.email,
-					qs.enpUserId
+					qs.enpUserId,
+					{ freshSync: true }
 				)
 			}
 		}
@@ -2983,7 +2935,12 @@ export class MeetingSignersService {
 		appointmentId: string,
 		documentFileId: string,
 		enpUserId: string,
-		enpEmail: string
+		enpEmail: string,
+		knownDcSigners?: Array<{
+			email: string
+			status?: string | null
+			signedAt?: Date | string | null
+		}>
 	) {
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileId, appointmentId)
 		const partySigners = qs?.id
@@ -3027,24 +2984,9 @@ export class MeetingSignersService {
 			signerEmail: signerEmails.get(row.signerUserId) ?? "",
 		}))
 
-		let dcSigners: Array<{
-			email: string
-			status?: string | null
-			signedAt?: Date | string | null
-		}> = []
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (projectUuid) {
-			try {
-				const token = await this.dc.getAccessToken(enpEmail, {
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
-				dcSigners = details?.signers ?? []
-			} catch {
-				dcSigners = []
-			}
-		}
+		// Caller passes signers from a project read it already made. This check must not
+		// start its own GET /my/projects — the meeting list calls it on every poll.
+		const dcSigners = knownDcSigners ?? []
 
 		return listPendingIenLivePartySigners({
 			partySigners,
@@ -3057,13 +2999,19 @@ export class MeetingSignersService {
 		appointmentId: string,
 		documentFileId: string,
 		enpUserId: string,
-		enpEmail: string
+		enpEmail: string,
+		knownDcSigners?: Array<{
+			email: string
+			status?: string | null
+			signedAt?: Date | string | null
+		}>
 	): Promise<boolean> {
 		const pending = await this.loadPendingIenLivePartySigners(
 			appointmentId,
 			documentFileId,
 			enpUserId,
-			enpEmail
+			enpEmail,
+			knownDcSigners
 		)
 		return pending.length === 0
 	}

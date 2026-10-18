@@ -216,7 +216,9 @@ const VAULT_LIST_PROJECT_UUID_LOOKUP_MAX_PAGES = VAULT_LIST_MAX_PAGES
 /** Vault list pages for in-meeting notarized PDF (balance latency vs finding sealed row). */
 const MEETING_VAULT_LIST_MAX_PAGES = 3
 /** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
-const PROJECT_DETAILS_CACHE_MS = 10_000
+const PROJECT_DETAILS_CACHE_MS = 15_000
+/** One live project read per id per window, including bypassCache poll bursts. */
+const PROJECT_GET_MIN_GAP_MS = 15_000
 /**
  * After `/my/projects` + `/api/v2/projects` all miss (404 / E_ROUTE_NOT_FOUND), skip reminting
  * HTTP for this long so UI polls cannot stampede DocOnChain with a bad stored id.
@@ -334,11 +336,17 @@ export class DoconchainAdapterService {
 	>()
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
+	/** Last successful project GET, so a poll cannot repeat `/my/projects/{uuid}` inside the gap. */
+	private readonly projectGetLastNetworkAt = new Map<string, number>()
+	private readonly projectGetInflight = new Map<string, Promise<DoconchainProjectDetailsSnapshot | null>>()
 	/** Create-project id → vault list row (the row `uuid` never changes once vaulted). */
 	private readonly vaultListRowCache = new Map<
 		string,
 		{ until: number; hit: { listRowUuid: string; row: Record<string, unknown> } }
 	>()
+	/** Vault item uuid → last Get Specific body, so polls do not repeat `GET /api/v2/vault/items/{uuid}`. */
+	private readonly vaultDetailCache = new Map<string, { until: number; status: number; body: string }>()
+	private readonly vaultDetailInflight = new Map<string, Promise<{ status: number; body: string }>>()
 	/** Vault item uuid → earliest time another `/vault/items/{uuid}/download` is allowed. */
 	private readonly vaultDownloadNotBefore = new Map<string, number>()
 	private parentOrganizationOverviewCache: {
@@ -3006,23 +3014,44 @@ export class DoconchainAdapterService {
 		}
 
 		const cacheKey = projectUuid
-		if (!args.bypassCache) {
-			const cached = this.projectDetailsCache.get(cacheKey)
-			if (cached && Date.now() < cached.expiresAt) {
-				return cached.details
-			}
+		const cached = this.projectDetailsCache.get(cacheKey)
+		const lastNetworkAt = this.projectGetLastNetworkAt.get(projectUuid) ?? 0
+		const withinMinGap = Date.now() - lastNetworkAt < PROJECT_GET_MIN_GAP_MS
+		if (cached && Date.now() < cached.expiresAt && cached.details) {
+			if (!args.bypassCache || withinMinGap) return cached.details
+		}
+		if (!args.bypassCache && cached && Date.now() < cached.expiresAt) {
+			return cached.details
 		}
 
-		const parsed = await this.fetchProjectGetJson(args.token, projectUuid, {
-			bypassMissCooldown: args.bypassCache === true,
+		const inflight = this.projectGetInflight.get(projectUuid)
+		if (inflight) return inflight
+
+		const run = this.loadProjectDetailsFromDoconchain(args.token, projectUuid, args.bypassCache === true)
+		this.projectGetInflight.set(projectUuid, run)
+		try {
+			return await run
+		} finally {
+			this.projectGetInflight.delete(projectUuid)
+		}
+	}
+
+	private async loadProjectDetailsFromDoconchain(
+		token: string,
+		projectUuid: string,
+		bypassCache: boolean
+	): Promise<DoconchainProjectDetailsSnapshot | null> {
+		const parsed = await this.fetchProjectGetJson(token, projectUuid, {
+			bypassMissCooldown: bypassCache,
 		})
 		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
 		if (!details) {
 			this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
 		} else {
 			this.projectGetMissUntil.delete(projectUuid)
+			this.projectGetLastNetworkAt.set(projectUuid, Date.now())
 		}
-		this.projectDetailsCache.set(cacheKey, {
+		this.projectDetailsCache.set(projectUuid, {
 			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
 			details,
 		})
@@ -3072,22 +3101,20 @@ export class DoconchainAdapterService {
 			this.projectGetMissUntil.delete(projectUuid)
 		}
 
-		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
-			let res: Response
+		// Signer status is GET /my/projects/{uuid} only. Do not also call /api/v2/projects/{uuid}.
+		const [url] = this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)
+		if (url) {
 			try {
-				res = await fetchDoconchainNoProjectDownload(url, {
+				const res = await fetchDoconchainNoProjectDownload(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
+				if (res.ok) {
+					const json = (await res.json()) as unknown
+					this.projectGetMissUntil.delete(projectUuid)
+					return json
+				}
 			} catch {
-				continue
-			}
-			if (!res.ok) continue
-			try {
-				const json = (await res.json()) as unknown
-				this.projectGetMissUntil.delete(projectUuid)
-				return json
-			} catch {
-				continue
+				/* miss cooldown below */
 			}
 		}
 		this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
@@ -3498,27 +3525,6 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * DocOnChain **Get Specific Project In Vault** query strings (see DC docs): official example is only
-	 * `user_type=ENTERPRISE_API`. Some stacks need `category_id` / `client_id` from the list row — try **doc-first**
-	 * minimal query, then extended, so we do not skip a 200 body with `url` / `files[].file_url` when extra params confuse the route.
-	 */
-	private buildVaultItemDetailQueryVariants(listRow?: Record<string, unknown>): string[] {
-		const minimal = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		if (!listRow) return [minimal]
-		const p = new URLSearchParams({ user_type: "ENTERPRISE_API" })
-		const cidRaw = listRow.category_id ?? listRow.categoryId
-		const clidRaw = listRow.client_id ?? listRow.clientId
-		if (cidRaw !== undefined && cidRaw !== null && String(cidRaw).trim() !== "") {
-			p.set("category_id", String(cidRaw).trim())
-		}
-		if (clidRaw !== undefined && clidRaw !== null && String(clidRaw).trim() !== "") {
-			p.set("client_id", String(clidRaw).trim())
-		}
-		const extended = p.toString()
-		return extended === minimal ? [minimal] : [minimal, extended]
-	}
-
-	/**
 	 * DocOnChain **Get Specific Project In Vault**: `GET /api/v2/vault/items/{uuid}?user_type=ENTERPRISE_API`.
 	 * `{uuid}` is the vault item `uuid` from `GET /api/v2/vault/items` — never the create-project id — so the
 	 * list row is looked up by `project_uuid` when the caller does not already have it.
@@ -3527,7 +3533,8 @@ export class DoconchainAdapterService {
 		token: string,
 		apiBaseUrl: string,
 		projectUuid: string,
-		listRow?: Record<string, unknown>
+		listRow?: Record<string, unknown>,
+		opts?: { bypassCache?: boolean }
 	): Promise<Response> {
 		let vaultItemUuid = listRow ? this.vaultRowVaultItemUuid(listRow) : undefined
 		if (!vaultItemUuid) {
@@ -3543,22 +3550,52 @@ export class DoconchainAdapterService {
 		if (!vaultItemUuid) {
 			return new Response(JSON.stringify({ message: "No item found in vault" }), { status: 404 })
 		}
-		const base = `${this.doconchainVaultItemsUrl(apiBaseUrl)}/${encodeURIComponent(vaultItemUuid)}`
-		const headers = {
-			Authorization: `Bearer ${token}`,
-			Accept: "application/json",
-		} as const
-		let last: Response | null = null
-		for (const qs of this.buildVaultItemDetailQueryVariants(listRow)) {
-			const res = await fetchDoconchainNoProjectDownload(`${base}?${qs}`, { headers })
-			last = res
-			if (res.ok) return res
-			if (res.status === 404 || res.status === 400) continue
-			if (res.status >= 500 && res.status < 600) continue
-			if (res.status === 401 || res.status === 403) continue
-			return res
+		const cached = this.vaultDetailCache.get(vaultItemUuid)
+		if (!opts?.bypassCache && cached && Date.now() < cached.until) {
+			return new Response(cached.body, {
+				status: cached.status,
+				headers: { "content-type": "application/json" },
+			})
 		}
-		return last!
+		const inflight = this.vaultDetailInflight.get(vaultItemUuid)
+		if (inflight) {
+			const shared = await inflight
+			return new Response(shared.body, {
+				status: shared.status,
+				headers: { "content-type": "application/json" },
+			})
+		}
+
+		const load = this.loadVaultDetailOnce(token, apiBaseUrl, vaultItemUuid)
+		this.vaultDetailInflight.set(vaultItemUuid, load)
+		try {
+			const result = await load
+			const ttl = result.status >= 200 && result.status < 300 ? 60_000 : 20_000
+			this.vaultDetailCache.set(vaultItemUuid, { until: Date.now() + ttl, ...result })
+			return new Response(result.body, {
+				status: result.status,
+				headers: { "content-type": "application/json" },
+			})
+		} finally {
+			this.vaultDetailInflight.delete(vaultItemUuid)
+		}
+	}
+
+	/** Get Specific Project In Vault: `GET /api/v2/vault/items/{uuid}?user_type=ENTERPRISE_API`. */
+	private async loadVaultDetailOnce(
+		token: string,
+		apiBaseUrl: string,
+		vaultItemUuid: string
+	): Promise<{ status: number; body: string }> {
+		const base = `${this.doconchainVaultItemsUrl(apiBaseUrl)}/${encodeURIComponent(vaultItemUuid)}`
+		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
+		const res = await fetchDoconchainNoProjectDownload(`${base}?${qs}`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/json",
+			},
+		})
+		return { status: res.status, body: await res.text() }
 	}
 
 	/**
@@ -4229,12 +4266,7 @@ export class DoconchainAdapterService {
 		listRow: Record<string, unknown>
 		trustPublished: boolean
 	}): Promise<Buffer | null> {
-		const res = await this.vaultDetailFetch(
-			args.token,
-			args.baseUrl,
-			args.projectUuid,
-			args.listRow
-		)
+		const res = await this.vaultDetailFetch(args.token, args.baseUrl, args.projectUuid, args.listRow)
 		if (!res.ok) return null
 		const record = this.parseVaultDetailData(await res.text())
 		if (!record) return null

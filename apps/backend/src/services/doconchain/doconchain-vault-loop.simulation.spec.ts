@@ -218,7 +218,7 @@ describe("DocOnChain vault loop simulation", () => {
 			// Row lookup is cached. A PDF with no readable seal is not kept, so each
 			// extra call repeats Get Specific and the file GET. The archive job calls this once.
 			expect(counts.v2VaultList).toBe(1)
-			expect(counts.v2VaultItem).toBe(POLLS)
+			expect(counts.v2VaultItem).toBe(1)
 			expect(counts.file).toBe(POLLS)
 		} finally {
 			await server.close()
@@ -285,9 +285,9 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(counts.v1VaultList).toBe(0)
 			expect(counts.v2VaultList).toBe(0)
 			expect(counts.download).toBe(0)
-			expect(counts.myProjects).toBe(POLLS)
+			expect(counts.myProjects).toBe(1)
 			expect(counts.v2Projects).toBe(0)
-			expect(server.paths).toHaveLength(POLLS)
+			expect(server.paths).toHaveLength(1)
 		} finally {
 			await server.close()
 		}
