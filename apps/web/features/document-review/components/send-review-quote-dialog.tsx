@@ -13,6 +13,7 @@ import {
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	EDST_COUNT_DEFAULT,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	MEETING_ADDRESS_MIN_LENGTH,
@@ -77,6 +78,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	BILLING_ARRANGEMENT_FEE_HELP,
 	ExternalPaidQuoteStatement,
+	FeeRemarksField,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
 import { parsePositiveWholePhp } from "@/features/appointments/lib/external-paid-quote-statement-pdf"
@@ -176,6 +178,7 @@ interface QuoteLineDraft {
 	notarizationType: NotarizationType
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
+	feeRemarks: string
 	documentType: string
 	documentTypeSelection: string
 	enpDocumentTypeId?: string
@@ -244,6 +247,7 @@ export function SendReviewQuoteDialog({
 		saved: profileQ.data?.externalPaymentDetails,
 	})
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
+	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
@@ -374,6 +378,7 @@ export function SendReviewQuoteDialog({
 								)
 							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 					),
+					feeRemarks: f.feeRemarks?.trim() ?? "",
 					documentType: clientDocumentType ?? configured?.name ?? "",
 					documentTypeSelection: selection,
 					enpDocumentTypeId:
@@ -391,6 +396,7 @@ export function SendReviewQuoteDialog({
 				? String(request.quoteFeePhp)
 				: ""
 		)
+		setConsultationFeeRemarks(request.quoteFeeRemarks?.trim() ?? "")
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
@@ -617,6 +623,10 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			const feePhp = parseQuotedFeePhp(consultationFeePhp)
+			if (feePhp === 0 && consultationFeeRemarks.trim().length === 0) {
+				toast.error(FEE_REMARKS_REQUIRED_MESSAGE)
+				return
+			}
 
 			sendReviewQuote({
 				id: request.id,
@@ -640,6 +650,9 @@ export function SendReviewQuoteDialog({
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
+				...(consultationFeeRemarks.trim()
+					? { quoteFeeRemarks: consultationFeeRemarks.trim() }
+					: {}),
 				durationMinutes: consultationDurationMinutes,
 			})
 			return
@@ -656,6 +669,14 @@ export function SendReviewQuoteDialog({
 				)
 				return
 			}
+		}
+
+		const missingRemarks = lines.find(
+			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+		)
+		if (missingRemarks) {
+			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+			return
 		}
 
 		const lineItems = []
@@ -682,6 +703,7 @@ export function SendReviewQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
 				documentTypeConfirmed: line.documentTypeConfirmed,
 				signingStatusConfirmed: line.signingStatusConfirmed,
@@ -882,6 +904,13 @@ export function SendReviewQuoteDialog({
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
 												<p className="text-muted-foreground text-xs">{ZERO_PLATFORM_FEE_HELPER}</p>
+												<FeeRemarksField
+													id="rq-consultation-fee-remarks"
+													value={consultationFeeRemarks}
+													onChange={setConsultationFeeRemarks}
+													required={parseQuotedFeePhp(consultationFeePhp) === 0}
+													disabled={sendPending}
+												/>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
@@ -1102,6 +1131,15 @@ export function SendReviewQuoteDialog({
 																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
 																			: ZERO_PLATFORM_FEE_HELPER}
 																</p>
+																<FeeRemarksField
+																	id={`rq-fee-remarks-${line.fileObjectId}`}
+																	value={line.feeRemarks}
+																	onChange={feeRemarks =>
+																		patchLine(line.fileObjectId, { feeRemarks })
+																	}
+																	required={parseQuotedFeePhp(line.feePhp) === 0}
+																	disabled={sendPending}
+																/>
 															</div>
 														</div>
 														{!isConsultationQuote ? (
@@ -1446,6 +1484,12 @@ export function SendReviewQuoteDialog({
 									esnappedBlocked ||
 									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
 									(totalPhp === 0 && externalPaidAmount === null) ||
+									(consultationOnlyQuote &&
+										parseQuotedFeePhp(consultationFeePhp) === 0 &&
+										consultationFeeRemarks.trim().length === 0) ||
+									lines.some(
+										line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+									) ||
 									hybridSetupBlocksSend ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}

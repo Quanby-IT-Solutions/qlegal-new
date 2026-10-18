@@ -10,7 +10,7 @@ import {
 } from "./external-paid-fee.js"
 
 const PAID_LINE = { fileObjectId: "file-1", notarizationType: "acknowledgment" as const, feePhp: 1500 }
-const ZERO_LINE = { ...PAID_LINE, feePhp: 0 }
+const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
 
 function messages(result: { success: boolean; error?: { issues: { message: string }[] } }) {
@@ -106,6 +106,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 			lineItems: [],
 			consultationFeePhp: 0,
 			externalPaidFeePhp: 800,
+			quoteFeeRemarks: "Consultation already settled",
 		})
 		expect(present.success).toBe(true)
 	})

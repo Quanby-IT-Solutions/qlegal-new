@@ -9,6 +9,7 @@ import {
 	adjustQuotedFeePhpForEdstCount,
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	notarialActRateFor,
 	parseQuotedFeePhp,
 	resolveQuotedFeeAndEdst,
@@ -72,7 +73,12 @@ import {
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import { ExternalPaidQuoteStatement, BILLING_ARRANGEMENT_FEE_HELP, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
+import {
+	BILLING_ARRANGEMENT_FEE_HELP,
+	ExternalPaidQuoteStatement,
+	FeeRemarksField,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "./external-paid-quote-statement"
 import { parsePositiveWholePhp } from "../lib/external-paid-quote-statement-pdf"
 
 type NotarizationType = Appointment["notarizationType"]
@@ -87,6 +93,7 @@ interface QuoteLineDraft {
 	notarizationType: NotarizationType
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
+	feeRemarks: string
 	enpDocumentTypeId: string
 	edstCount: number
 }
@@ -176,6 +183,7 @@ export function SendBookingQuoteDialog({
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, EDST_COUNT_DEFAULT)),
+				feeRemarks: "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
@@ -247,6 +255,14 @@ export function SendBookingQuoteDialog({
 		if (!appointment || sendQuote.isPending || esnappedBlocked) return
 
 		const lineItems = []
+		const missingRemarks = lines.find(
+			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+		)
+		if (missingRemarks) {
+			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+			return
+		}
+
 		for (const line of lines) {
 			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
 				parseQuotedFeePhp(line.feePhp),
@@ -256,6 +272,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
@@ -467,6 +484,13 @@ export function SendBookingQuoteDialog({
 															? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
 															: ZERO_PLATFORM_FEE_HELPER}
 													</p>
+													<FeeRemarksField
+														id={`booking-quote-fee-remarks-${line.fileObjectId}`}
+														value={line.feeRemarks}
+														onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
+														required={parseQuotedFeePhp(line.feePhp) === 0}
+														disabled={sendQuote.isPending}
+													/>
 												</div>
 											</div>
 											{(bookedTypes?.length ?? 0) > 0 && (
@@ -636,7 +660,10 @@ export function SendBookingQuoteDialog({
 							disabled={
 								sendQuote.isPending ||
 								esnappedBlocked ||
-								(totalPhp === 0 && externalPaidAmount === null)
+								(totalPhp === 0 && externalPaidAmount === null) ||
+								lines.some(
+									line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+								)
 							}
 						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}

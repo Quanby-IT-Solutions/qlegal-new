@@ -142,7 +142,6 @@ const lazyIenAttestationService = () =>
 @Injectable()
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
-	private readonly lastDcSignerSyncAt = new Map<string, number>()
 	/** Skip recreate storms when DocOnChain keeps creating is_api_integration=0 projects. */
 	private readonly apiIntegrationCreateFailureCooldownMs = 90_000
 	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
@@ -175,10 +174,6 @@ export class MeetingSignersService {
 		private readonly quicksign: QuicksignService,
 		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
-
-	private markDcSignerSyncRan(appointmentId: string, documentId: string): void {
-		this.lastDcSignerSyncAt.set(`${appointmentId}:${documentId}`, Date.now())
-	}
 
 	private async meetingDoconchainProjectNeedsPlotRecreate(
 		projectUuid: string,
@@ -764,8 +759,7 @@ export class MeetingSignersService {
 	async listMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
-		documentId: string,
-		_opts?: { awaitDoconchainSync?: boolean }
+		documentId: string
 	): Promise<ListMeetingDocumentSignersResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
@@ -822,15 +816,14 @@ export class MeetingSignersService {
 			countQsSigners(qs?.id),
 			this.loadEnpRow(apt.enpUserId),
 		])
-		let rows = initialRows
-		let qsSignerCount = initialQsSignerCount
+		const rows = initialRows
+		const qsSignerCount = initialQsSignerCount
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
 		const declineKey = `${apt.id}:${documentId}`
 
 		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
 		// project.completed). This list is a database read. awaitDoconchainSync is ignored so an
 		// open signing screen cannot call GET /my/projects every 15 seconds.
-
 		const userIds = rows.map(r => r.signerUserId)
 		const [emails, names] = await Promise.all([
 			this.loadEmails(userIds),
@@ -2617,7 +2610,6 @@ export class MeetingSignersService {
 				}
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.markDcSignerSyncRan(apt.id, documentId)
 			await this.emitMeetingSigningUpdated(apt.id, documentId)
 			this.scheduleProgressiveEnbSync(apt.id, documentId)
 			if (allSigned) {
@@ -2680,7 +2672,6 @@ export class MeetingSignersService {
 			}
 		}
 
-		this.markDcSignerSyncRan(apt.id, documentId)
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
@@ -2723,7 +2714,6 @@ export class MeetingSignersService {
 		if (appointmentId && documentId && projectUuid) {
 			const enp = await this.loadEnpRow(qs.enpUserId)
 			if (enp?.email) {
-				this.markDcSignerSyncRan(appointmentId, documentId)
 				await this.syncMeetingSignaturesFromDoconchain(
 					appointmentId,
 					documentId,

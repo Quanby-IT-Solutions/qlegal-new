@@ -188,6 +188,9 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_MAX_LENGTH,
+	normalizeFeeRemarks,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,

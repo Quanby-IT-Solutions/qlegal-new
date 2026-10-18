@@ -609,11 +609,23 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	}
 })
 
+export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
+
+export const FEE_REMARKS_MAX_LENGTH = 500
+
+/** Blank remarks are stored as null. */
+export function normalizeFeeRemarks(value: string | null | undefined): string | null {
+	const trimmed = value?.trim() ?? ""
+	return trimmed.length > 0 ? trimmed : null
+}
+
 export const BookingQuoteLineItemSchema = z
 	.object({
 		fileObjectId: z.string().min(1),
 		notarizationType: AppointmentNotarizationTypeEnum,
 		feePhp: z.number().int().nonnegative(),
+		/** Shown on every notarial book row. Required when this line's fee is ₱0. */
+		feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
 		enpDocumentTypeId: z.string().min(1).optional(),
 		/** ENP sets per document: live = unsigned, pre_signed = signed. */
 		signingMode: SigningModeEnum.optional(),
@@ -692,6 +704,15 @@ export const BookingQuoteLineItemSchema = z
 				path: ["expectedSessionSignerCount"],
 			})
 		}
+	})
+	.superRefine((data, ctx) => {
+		if (data.feePhp !== 0) return
+		if (normalizeFeeRemarks(data.feeRemarks)) return
+		ctx.addIssue({
+			code: "custom",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+			path: ["feeRemarks"],
+		})
 	})
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
