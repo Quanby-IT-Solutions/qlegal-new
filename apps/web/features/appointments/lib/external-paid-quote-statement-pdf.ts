@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
 
+import { brand } from "@/core/brand/brand"
+
 export type ExternalPaidQuoteStatementLine = { label: string }
 
 export type ExternalPaidQuoteStatementInput = {
@@ -49,7 +51,7 @@ export async function buildExternalPaidQuoteStatementPdf(
 	}
 
 	draw("Billing arrangement", { size: 18, bold: true })
-	draw("Nothing due on QLegal.", { size: 10, muted: true })
+	draw(`Nothing due on ${brand.shortName}.`, { size: 10, muted: true })
 	y -= 6
 	draw(`Reference: ${input.reference}`, { size: 10, muted: true })
 	if (input.issuedAt) draw(`Issued: ${input.issuedAt}`, { size: 10, muted: true })
@@ -74,7 +76,7 @@ export async function buildExternalPaidQuoteStatementPdf(
 	}
 	y -= 6
 	row("Billing arrangement", php(input.externalPaidFeePhp))
-	row("Amount due on QLegal", php(0))
+	row(`Amount due on ${brand.shortName}`, php(0))
 	y -= 4
 	row("TOTAL", php(0), { bold: true })
 	return pdf.save()
@@ -97,7 +99,7 @@ export function buildExternalPaidQuoteStatementCsv(input: ExternalPaidQuoteState
 		"",
 		"Line,Amount (PHP)",
 		`Billing arrangement,${input.externalPaidFeePhp}`,
-		"Amount due on QLegal,0",
+		`Amount due on ${brand.shortName},0`,
 		"Total,0"
 	)
 	return rows.join("\n")

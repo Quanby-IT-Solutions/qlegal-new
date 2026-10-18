@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { MeetingPaymentStatus } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 
 const proofMutate = vi.fn()
@@ -118,7 +120,7 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 		expect(screen.getByText("₱300")).toBeInTheDocument()
 
 		await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
-		expect(await screen.findByText("Nothing due on QLegal.")).toBeInTheDocument()
+		expect(await screen.findByText(`Nothing due on ${brand.shortName}.`)).toBeInTheDocument()
 		expect(screen.getAllByText("₱300").length).toBeGreaterThan(0)
 	})
 

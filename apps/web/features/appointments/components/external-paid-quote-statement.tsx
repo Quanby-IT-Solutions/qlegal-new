@@ -5,6 +5,7 @@ import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
@@ -18,11 +19,9 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER =
-	"A ₱0 fee is a billing arrangement. Enter the fee the client already paid outside QLegal. They will not be charged on the platform."
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is a billing arrangement. Enter the fee the client already paid outside ${brand.shortName}. They will not be charged on the platform.`
 
-export const BILLING_ARRANGEMENT_FEE_HELP =
-	"Enter the amount the client already paid you outside QLegal. This quote stays ₱0 on the platform, so the client is not charged here and nothing is added to their QLegal bill. The amount is saved on the billing arrangement statement. CSV and PDF downloads are available after the notarization is complete."
+export const BILLING_ARRANGEMENT_FEE_HELP = `Enter the amount the client already paid you outside ${brand.shortName}. This quote stays ₱0 on the platform, so the client is not charged here and nothing is added to their ${brand.shortName} bill. The amount is saved on the billing arrangement statement. CSV and PDF downloads are available after the notarization is complete.`
 
 function ReceiptRow({
 	label,
@@ -93,11 +92,11 @@ export function ExternalPaidQuoteStatement({
 			</div>
 			<div className="space-y-2 text-xs" aria-label="Billing arrangement receipt">
 				<ReceiptRow label="Billing arrangement" amountPhp={props.externalPaidFeePhp} />
-				<ReceiptRow label="Amount due on QLegal" amountPhp={0} />
+				<ReceiptRow label={`Amount due on ${brand.shortName}`} amountPhp={0} />
 				<ReceiptRow label="Total" amountPhp={0} emphasis />
 			</div>
 			<div className="rounded-md border px-3 py-2.5 text-xs">
-				<p className="font-medium">Nothing due on QLegal.</p>
+				<p className="font-medium">Nothing due on {brand.shortName}.</p>
 			</div>
 			{canDownload ? (
 				<div className="flex justify-end gap-1">
