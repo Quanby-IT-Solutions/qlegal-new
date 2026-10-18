@@ -609,11 +609,6 @@ export function useMeetingSigningUpdatedSync(
 						input: { meetingId, documentId, awaitDoconchainSync: true },
 					}),
 				})
-				void queryClient.refetchQueries({
-					queryKey: api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId, awaitDoconchainSync: true },
-					}),
-				})
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
 						input: { meetingId, documentId },
