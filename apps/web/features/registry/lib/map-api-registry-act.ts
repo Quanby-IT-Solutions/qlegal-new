@@ -91,6 +91,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentTitle: api.title,
 		actType: api.actType,
 		fee: api.feePhp ?? 0,
+		feeRemarks: api.feeRemarks?.trim() || null,
 		scSync,
 		nrid,
 		nrn,
