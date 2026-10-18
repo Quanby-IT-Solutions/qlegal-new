@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
   alignSlotsWithParticipants,
@@ -3946,6 +3946,7 @@ export class DocumentReviewRequestsService {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
     const nextFileObjectId = input.fileObjectId.trim()
+    const refreshedCopies = await this.prepareSigningCopiesForNewVersion(input, nextFileObjectId)
     const result = await db.transaction(async tx => {
       const [row] = await tx
         .select()
@@ -3998,22 +3999,19 @@ export class DocumentReviewRequestsService {
         throw new ORPCError("BAD_REQUEST", { message: "That file was already uploaded as a version" })
       }
 
-      // The signing provider already holds this exact file: a new version would never reach it.
-      const providerProjects = await tx
-        .select({ doconchainProjectUuid: quicksignProjects.doconchainProjectUuid })
-        .from(quicksignProjects)
-        .where(
-          and(
-            eq(quicksignProjects.documentFileObjectId, target.fileObjectId),
-            isNotNull(quicksignProjects.doconchainProjectUuid)
-          )
-        )
-      if (providerProjects.length > 0) {
+      const linkedAppointmentIds = await this.listLinkedAppointmentIds(tx, row)
+      // The signing provider already holds this file — the review copy or the notary's copy
+      // of it in the meeting or QuickSign queue: a new version would never reach it.
+      const signingCopies = await this.findSigningCopiesOfReviewFile(tx, {
+        reviewFileObjectId: target.fileObjectId,
+        appointmentIds: linkedAppointmentIds,
+        quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
+      })
+      if (signingCopies.projects.some(project => project.atProvider)) {
         throw new ORPCError("BAD_REQUEST", {
           message: "Signing has already started for this document, so it can no longer be changed",
         })
       }
-      const linkedAppointmentIds = await this.listLinkedAppointmentIds(tx, row)
 
       const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
       await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
@@ -4067,23 +4065,38 @@ export class DocumentReviewRequestsService {
           )
         )
 
-      // Everything the signing provider reads from must point at the newest version.
-      if (linkedAppointmentIds.length) {
+      // Everything the signers see and the signing provider reads from must point at the
+      // newest version. Meetings and the QuickSign queue usually hold the notary's own copy of
+      // the review file (copied when the booking was approved), so each copy is swapped for a
+      // fresh copy of the new version; a row that held the review file itself gets it directly.
+      const replacementFor = (fileObjectId: string): string => {
+        if (fileObjectId === target.fileObjectId) return nextFileObjectId
+        const purpose = signingCopies.purposeByFileId.get(fileObjectId)
+        const copy =
+          purpose === "qs_original"
+            ? refreshedCopies?.qsOriginalFileObjectId
+            : refreshedCopies?.meetingFileObjectId
+        return copy ?? nextFileObjectId
+      }
+      for (const doc of signingCopies.appointmentDocuments) {
         await tx
           .update(appointmentDocuments)
-          .set({ fileObjectId: nextFileObjectId, displayName: versionedName(nextVersion) })
+          .set({
+            fileObjectId: replacementFor(doc.fileObjectId),
+            displayName: versionedName(nextVersion),
+          })
           .where(
             and(
-              inArray(appointmentDocuments.appointmentId, linkedAppointmentIds),
-              eq(appointmentDocuments.fileObjectId, target.fileObjectId)
+              eq(appointmentDocuments.appointmentId, doc.appointmentId),
+              eq(appointmentDocuments.fileObjectId, doc.fileObjectId)
             )
           )
       }
-      if (target.quicksignProjectId) {
+      for (const project of signingCopies.projects) {
         await tx
           .update(quicksignProjects)
-          .set({ documentFileObjectId: nextFileObjectId, updatedAt: now })
-          .where(eq(quicksignProjects.id, target.quicksignProjectId))
+          .set({ documentFileObjectId: replacementFor(project.documentFileObjectId), updatedAt: now })
+          .where(eq(quicksignProjects.id, project.id))
       }
 
       const [updated] = await tx
@@ -4133,6 +4146,158 @@ export class DocumentReviewRequestsService {
     }
 
     return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
+  }
+
+  /**
+   * Where a review document is used for signing: meeting documents and QuickSign projects
+   * that hold either the review file itself or the notary's copy of it.
+   *
+   * Copies are made by reusing the stored bytes, so a copy shares the review file's sha256;
+   * that is how they are found, limited to this review's own meetings and projects.
+   */
+  private async findSigningCopiesOfReviewFile(
+    executor: Pick<typeof db, "select">,
+    args: {
+      reviewFileObjectId: string
+      appointmentIds: string[]
+      quicksignProjectIds: (string | null | undefined)[]
+    }
+  ): Promise<{
+    appointmentDocuments: { appointmentId: string; fileObjectId: string }[]
+    projects: { id: string; documentFileObjectId: string; atProvider: boolean }[]
+    purposeByFileId: Map<string, string>
+  }> {
+    const [source] = await executor
+      .select({ sha256: fileObjects.sha256 })
+      .from(fileObjects)
+      .where(eq(fileObjects.id, args.reviewFileObjectId))
+      .limit(1)
+    const sameBytes = source?.sha256
+      ? await executor
+          .select({ id: fileObjects.id, purpose: fileObjects.purpose })
+          .from(fileObjects)
+          .where(and(eq(fileObjects.sha256, source.sha256), isNull(fileObjects.deletedAt)))
+      : []
+    const purposeByFileId = new Map<string, string>(sameBytes.map(f => [f.id, f.purpose]))
+    const fileIds = [...new Set([args.reviewFileObjectId, ...purposeByFileId.keys()])]
+
+    const appointmentDocs = args.appointmentIds.length
+      ? await executor
+          .select({
+            appointmentId: appointmentDocuments.appointmentId,
+            fileObjectId: appointmentDocuments.fileObjectId,
+          })
+          .from(appointmentDocuments)
+          .where(
+            and(
+              inArray(appointmentDocuments.appointmentId, args.appointmentIds),
+              inArray(appointmentDocuments.fileObjectId, fileIds)
+            )
+          )
+      : []
+
+    const projectIds = args.quicksignProjectIds.filter((id): id is string => Boolean(id))
+    const scope = [
+      ...(args.appointmentIds.length
+        ? [inArray(quicksignProjects.appointmentId, args.appointmentIds)]
+        : []),
+      ...(projectIds.length ? [inArray(quicksignProjects.id, projectIds)] : []),
+    ]
+    const projectRows = scope.length
+      ? await executor
+          .select({
+            id: quicksignProjects.id,
+            documentFileObjectId: quicksignProjects.documentFileObjectId,
+            doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+          })
+          .from(quicksignProjects)
+          .where(and(inArray(quicksignProjects.documentFileObjectId, fileIds), or(...scope)))
+      : []
+
+    return {
+      appointmentDocuments: appointmentDocs,
+      projects: projectRows.map(project => ({
+        id: project.id,
+        documentFileObjectId: project.documentFileObjectId,
+        atProvider: Boolean(project.doconchainProjectUuid),
+      })),
+      purposeByFileId,
+    }
+  }
+
+  /**
+   * Copy a new version into the notary's own space before it replaces their copies, the same
+   * way the originals were copied at approval: one meeting copy, one QuickSign-queue copy,
+   * each only when something will use it.
+   *
+   * Runs before the version transaction because it touches storage. A copy that ends up
+   * unused (the transaction refuses the upload) is an orphan file, nothing worse.
+   */
+  private async prepareSigningCopiesForNewVersion(
+    input: UploadDocumentReviewFileVersion,
+    nextFileObjectId: string
+  ): Promise<{ meetingFileObjectId?: string; qsOriginalFileObjectId?: string } | null> {
+    const [row] = await db
+      .select()
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.id, input.id))
+      .limit(1)
+    if (!row?.enpUserId || row.status !== "approved") return null
+
+    const fileRows = await db
+      .select()
+      .from(documentReviewRequestFiles)
+      .where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+    const requestedKey = input.documentKey.trim()
+    const target = fileRows.find(
+      f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+    )
+    if (!target) return null
+
+    const copies = await this.findSigningCopiesOfReviewFile(db, {
+      reviewFileObjectId: target.fileObjectId,
+      appointmentIds: await this.listLinkedAppointmentIds(db, row),
+      quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
+    })
+    const usedPurposes = new Set(
+      [
+        ...copies.appointmentDocuments.map(d => d.fileObjectId),
+        ...copies.projects.map(p => p.documentFileObjectId),
+      ]
+        .filter(id => id !== target.fileObjectId)
+        .map(id => copies.purposeByFileId.get(id))
+    )
+    if (usedPurposes.size === 0) return null
+
+    const enpUserId = row.enpUserId
+    const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+    const baseName = (target.displayName?.trim() || "Document")
+      .replace(/\.[A-Za-z0-9]{1,5}$/, "")
+      .replace(/_v\d+$/i, "")
+    const displayName = `${baseName}_v${(target.version ?? 1) + 1}.pdf`
+
+    const result: { meetingFileObjectId?: string; qsOriginalFileObjectId?: string } = {}
+    if ([...usedPurposes].some(purpose => purpose !== "qs_original")) {
+      result.meetingFileObjectId = (
+        await this.files.copyReviewAttachmentToMeetingDocument({
+          sourceFileId: nextFileObjectId,
+          enpUserId,
+          subOrgId,
+          displayName,
+        })
+      ).fileObjectId
+    }
+    if (usedPurposes.has("qs_original")) {
+      result.qsOriginalFileObjectId = (
+        await this.files.copyReviewAttachmentToQsOriginal({
+          sourceFileId: nextFileObjectId,
+          enpUserId,
+          subOrgId,
+          displayName,
+        })
+      ).fileObjectId
+    }
+    return result
   }
 
   /** The quote shell, the approved meeting, and any split-REN child meetings of this review. */
