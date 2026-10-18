@@ -116,9 +116,10 @@ export function Hero({
 									Not just a place to ENotarize. A facility that connects trust.
 								</p>
 								<p className="text-muted-foreground">
-									QLegal connects businesses, clients, and Electronic Notaries Public through a
-									secure electronic notarization ecosystem supporting IEN, REN, identity
-									verification, signing, records, compliance, and enterprise integration.
+									QLegal Electronic Notarization Facility connects businesses, clients, and
+									Electronic Notaries Public through our NotarioPH by QLegal ecosystem supporting
+									IEN, REN, identity verification, signing, records, compliance, and enterprise
+									integration.
 								</p>
 								<p className="text-foreground font-semibold">
 									One facility. One ecosystem. Digital trust at scale.
@@ -165,7 +166,7 @@ export function Hero({
 								<>
 									<LandingNotarizeButton className="h-12 w-full px-6 sm:w-auto" />
 									<Link
-										href="https://notario.ph/"
+										href="https://notario.ph/consultation"
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
 											"h-12 w-full gap-2 px-7 text-base sm:w-auto sm:text-lg"

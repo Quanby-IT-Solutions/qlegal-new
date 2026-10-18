@@ -7,10 +7,6 @@ vi.mock("@/features/home/components/hero-visual-stage", () => ({
 	HeroVisualStage: () => <div data-testid="hero-visual-stage" />,
 }))
 
-vi.mock("@/features/home/components/landing-notarize-button", () => ({
-	LandingNotarizeButton: () => <button type="button">Notarize now</button>,
-}))
-
 describe("Hero", () => {
 	it("offers branded notarization booking beside the signed-in dashboard link", () => {
 		render(<Hero isLoggedIn />)
@@ -42,13 +38,20 @@ describe("Hero", () => {
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"QLegal connects businesses, clients, and Electronic Notaries Public through a secure electronic notarization ecosystem supporting IEN, REN, identity verification, signing, records, compliance, and enterprise integration."
+				"QLegal Electronic Notarization Facility connects businesses, clients, and Electronic Notaries Public through our NotarioPH by QLegal ecosystem supporting IEN, REN, identity verification, signing, records, compliance, and enterprise integration."
 			)
 		).toBeInTheDocument()
 		expect(
 			screen.getByText("One facility. One ecosystem. Digital trust at scale.")
 		).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: /notarize now/i })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /notarize now/i })).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation?purpose=notarization"
+		)
+		expect(screen.getByRole("link", { name: "Book a consultation" })).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation"
+		)
 		const talkToSalesLink = screen.getByRole("link", { name: "Talk to sales" })
 		const whyQLegalLink = screen.getByRole("link", { name: "Why QLegal" })
 		expect(whyQLegalLink).toHaveAttribute("href", "#why-qlegal")

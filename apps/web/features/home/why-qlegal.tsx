@@ -12,7 +12,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const stories: Array<{
@@ -340,9 +339,12 @@ export function WhyQLegal() {
 						Secure the Transaction. Verify the Identity. Preserve the Trust.
 					</h2>
 					<div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-						<LandingNotarizeButton className="h-12 w-full px-7 text-base sm:w-auto">
+						<Link
+							href="https://notario.ph/consultation?purpose=notarization"
+							className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-7 text-base sm:w-auto")}
+						>
 							Notarize Now
-						</LandingNotarizeButton>
+						</Link>
 						<Link
 							href={"/enp-commission-application" as Route}
 							className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-7 text-base sm:w-auto")}

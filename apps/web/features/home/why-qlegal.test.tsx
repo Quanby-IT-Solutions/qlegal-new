@@ -3,20 +3,6 @@ import { describe, expect, it } from "vitest"
 
 import { WhyQLegal } from "./why-qlegal"
 
-vi.mock("@/features/home/components/landing-notarize-button", () => ({
-	LandingNotarizeButton: ({
-		className,
-		children,
-	}: {
-		className?: string
-		children?: React.ReactNode
-	}) => (
-		<button type="button" className={className}>
-			{children}
-		</button>
-	),
-}))
-
 vi.mock("@/features/home/ui/motion-effect", () => ({
 	MotionEffect: ({
 		children,
@@ -149,8 +135,12 @@ describe("WhyQLegal", () => {
 		expect(heading).not.toHaveClass("sm:whitespace-nowrap")
 		expect(heading.parentElement).toHaveClass("lg:mt-20")
 
-		const notarizeButton = screen.getByRole("button", { name: "Notarize Now" })
+		const notarizeButton = screen.getByRole("link", { name: "Notarize Now" })
 		const applyLink = screen.getByRole("link", { name: "Apply as an ENP" })
+		expect(notarizeButton).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation?purpose=notarization"
+		)
 		expect(applyLink).toHaveAttribute("href", "/enp-commission-application")
 		expect(notarizeButton).toHaveClass("w-full", "sm:w-auto")
 		expect(applyLink).toHaveClass("w-full", "sm:w-auto")
