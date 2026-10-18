@@ -196,7 +196,7 @@ function HeroOrbit({
 
 				{/* Center logo — gentle float; rings stay fixed */}
 				<motion.div
-					className="pointer-events-none absolute inset-[24%] z-10 sm:inset-[22%] lg:inset-[20%]"
+					className="pointer-events-none absolute inset-[29%] z-10 sm:inset-[28%] lg:inset-[27%]"
 					animate={shouldReduceMotion ? undefined : { y: [0, -10, 0] }}
 					transition={
 						shouldReduceMotion
