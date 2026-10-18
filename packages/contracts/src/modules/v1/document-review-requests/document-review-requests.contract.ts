@@ -27,6 +27,7 @@ import {
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
+	UploadDocumentReviewFileVersionSchema,
 	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
@@ -238,6 +239,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(ReplaceDocumentReviewFileSchema)
+		.output(DocumentReviewRequestSchema),
+
+	uploadFileVersion: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/upload-file-version",
+			summary:
+				"Client or assigned ENP uploads a new version of one document; only the newest version is signed",
+			tags: ["Document Review Requests"],
+		})
+		.input(UploadDocumentReviewFileVersionSchema)
 		.output(DocumentReviewRequestSchema),
 
 	claim: oc

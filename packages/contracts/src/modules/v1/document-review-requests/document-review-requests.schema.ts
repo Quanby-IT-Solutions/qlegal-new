@@ -157,7 +157,21 @@ export const DmsNotarizedResultSchema = z
 			ctx.addIssue({ code: "custom", message: "Completed results require all artifact fields" })
 	})
 
+export const DocumentReviewFileVersionSchema = z.object({
+	version: z.number().int().positive(),
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	uploadedByRole: z.enum(["client", "enp"]),
+	createdAt: z.string(),
+})
+
 export const DocumentReviewRequestFileSchema = z.object({
+	/** Stable id of the document across versions (falls back to the first file id). */
+	documentKey: z.string().nullable().optional().default(null),
+	/** Newest version number; `fileObjectId` is always this version. */
+	version: z.number().int().positive().optional().default(1),
+	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
+	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
 	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
@@ -714,7 +728,15 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	displayName: z.string().max(255).optional(),
 })
 
-export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
+/** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
+export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSchema.extend({
+	/** Any file id of the document being versioned (its current id, or the key). */
+	documentKey: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
+})
+
+export const EnsureDocumentReviewQuoteAppointmentSchema =DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	/** Hybrid: client confirms the signing setup before paying. */
@@ -785,6 +807,9 @@ export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuote
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
+export type UploadDocumentReviewFileVersion = z.infer<
+	typeof UploadDocumentReviewFileVersionSchema
+>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

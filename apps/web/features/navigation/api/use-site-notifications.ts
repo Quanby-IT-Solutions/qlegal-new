@@ -95,6 +95,39 @@ function buildDocumentReviewNotifications(
 		})
 }
 
+const VERSION_NOTIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** The other party's newest upload of a document, for a day after they made it. */
+function buildVersionNotifications(
+	requests: DocumentReviewRequest[],
+	userId: string
+): SiteNotificationItem[] {
+	const items: SiteNotificationItem[] = []
+	for (const request of requests) {
+		if (request.status !== "approved") continue
+		const viewerRole = request.enpId === userId ? "enp" : "client"
+		for (const file of request.files) {
+			const latest = file.versions?.[0]
+			if (!latest || latest.version < 2 || latest.uploadedByRole === viewerRole) continue
+			const sortAt = toTimestamp(latest.createdAt)
+			if (Date.now() - sortAt > VERSION_NOTIFICATION_WINDOW_MS) continue
+			const name = (latest.displayName ?? file.displayName ?? "document").replace(
+				/_v\d+(\.\w+)?$/i,
+				""
+			)
+			items.push({
+				id: `review-version-${request.id}-${latest.fileObjectId}`,
+				message: `${latest.uploadedByRole === "enp" ? "ENP" : "Client"} uploaded a new version of ${name} - Version ${latest.version}`,
+				time: formatNotificationTime(latest.createdAt),
+				href: `/upload-document/${request.id}`,
+				urgency: "accent",
+				sortAt,
+			})
+		}
+	}
+	return items
+}
+
 /** Where a paid booking opens: the Transactions calendar, which is where paid work lives. */
 const TRANSACTIONS_HREF = "/book-appointments"
 
@@ -226,6 +259,7 @@ export function useSiteNotifications() {
 
 	const notifications = React.useMemo(() => {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
+		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
 		const messageItems = userId
 			? buildMessageNotifications(
@@ -235,7 +269,9 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [...reviewItems, ...paymentItems, ...messageItems].sort((a, b) => b.sortAt - a.sortAt)
+		return [...reviewItems, ...versionItems, ...paymentItems, ...messageItems].sort(
+			(a, b) => b.sortAt - a.sortAt
+		)
 	}, [reviewsQ.data, isEnp, appointments, conversationsQ.data, userId, messagesHref])
 
 	return {

@@ -143,6 +143,13 @@ vi.mock("./document-review-offers-dialog", () => ({
 		open ? <div role="dialog">Offers dialog</div> : null,
 }))
 
+vi.mock("./enp-review-document-dialog", () => ({ EnpReviewDocumentDialog: () => null }))
+vi.mock("./upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: () => false,
+	UploadReviewFileVersionButton: () => null,
+}))
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
+
 vi.mock("./send-review-quote-dialog", () => ({
 	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Send quote dialog</div> : null,

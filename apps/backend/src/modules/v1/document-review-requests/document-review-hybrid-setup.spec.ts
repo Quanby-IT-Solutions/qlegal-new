@@ -142,7 +142,8 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
-		hybridSignerSetup as never
+		hybridSignerSetup as never,
+		{} as never
 	)
 	const internals = service as unknown as Record<
 		| "getOne"
