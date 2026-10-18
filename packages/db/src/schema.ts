@@ -4955,12 +4955,46 @@ export const documentReviewRequestFiles = createTable(
 		quicksignProjectId: t
 			.text("quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/**
+		 * Stable id of this document across versions. `file_object_id` always points at the
+		 * newest version (the only one signing uses); null means the document was never re-uploaded.
+		 */
+		documentKey: t.text("document_key"),
+		/** Newest version number, shown as `<name>_v<n>`. */
+		version: t.integer("version").notNull().default(1),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
 		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
+/** Every uploaded version of a review document, oldest first by `version`. */
+export const documentReviewFileVersions = createTable(
+	"document_review_file_versions",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		documentKey: t.text("document_key").notNull(),
+		version: t.integer("version").notNull(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		displayName: t.text("display_name"),
+		uploadedByUserId: t
+			.text("uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		uploadedByRole: t.text("uploaded_by_role").notNull().$type<"client" | "enp">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.documentKey, t.version] }),
+		index("document_review_file_versions_file_object_id_idx").on(t.fileObjectId),
 	]
 )
 
