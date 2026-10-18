@@ -1297,21 +1297,18 @@ export class QuicksignService {
 		await ensureReviewFileQuicksignLink(projectId)
 
 		const enpRow = await this.loadEnpRow(ctx.userId)
-		if (!enpRow?.email) {
+		if (!enpRow?.email?.trim()) {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
-		const enpEmail = enpRow.email.trim()
 
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, {
-			freshSync: row.status !== "completed",
-		})
+		const signingComplete = row.status === "completed"
 		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
-		if (!enpDcPresigned && !progress.signingComplete) {
+		if (!enpDcPresigned && !signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Notarized PDF is available after all required signatures are complete",
 			})
 		}
-		if (enpDcPresigned && !progress.signingComplete) {
+		if (enpDcPresigned && !signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Notarized PDF is available after you finish signing as notary in DocOnChain",
 			})
@@ -1329,29 +1326,6 @@ export class QuicksignService {
 				ctx.userId,
 				apt?.clientUserId ?? null
 			)
-		}
-
-		if (
-			progress.signingComplete &&
-			row.appointmentId &&
-			row.documentFileObjectId &&
-			row.signingMode === "live"
-		) {
-			try {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: row.appointmentId,
-					enpUserId: ctx.userId,
-					meetingEndedAt: new Date(),
-					onlyFileObjectId: row.documentFileObjectId,
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: true,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Registry act sync before QuickSign notarized PDF view skipped project=${projectId}: ${msg.slice(0, 200)}`
-				)
-			}
 		}
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
@@ -1372,19 +1346,18 @@ export class QuicksignService {
 		await ensureReviewFileQuicksignLink(projectId)
 
 		const enpRow = await this.loadEnpRow(ctx.userId)
-		if (!enpRow?.email) {
+		if (!enpRow?.email?.trim()) {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
-		const enpEmail = enpRow.email.trim()
 
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const signingComplete = row.status === "completed"
 		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
-		if (!enpDcPresigned && !progress.signingComplete) {
+		if (!enpDcPresigned && !signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Integrated bundle is available after all required signatures are complete",
 			})
 		}
-		if (enpDcPresigned && !progress.signingComplete) {
+		if (enpDcPresigned && !signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Integrated bundle is available after you finish signing as notary in DocOnChain",
 			})
@@ -1404,46 +1377,8 @@ export class QuicksignService {
 			)
 		}
 
-		if (
-			progress.signingComplete &&
-			row.appointmentId &&
-			row.documentFileObjectId &&
-			row.signingMode === "live"
-		) {
-			try {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: row.appointmentId,
-					enpUserId: ctx.userId,
-					meetingEndedAt: new Date(),
-					onlyFileObjectId: row.documentFileObjectId,
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: true,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Registry act sync before QuickSign integrated bundle view skipped project=${projectId}: ${msg.slice(0, 200)}`
-				)
-			}
-		}
-
-		const projectUuid = row.doconchainProjectUuid?.trim()
 		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(projectId, res, {
 			download: opts?.download === true,
-			beforeResolveAttempt: projectUuid
-				? async () => {
-						if (row.appointmentId && row.documentFileObjectId) {
-							await this.syncMeetingSignaturesFromDoconchain(
-								row.appointmentId,
-								row.documentFileObjectId,
-								projectUuid,
-								enpEmail,
-								ctx.userId,
-								{ freshSync: true }
-							)
-						}
-					}
-				: undefined,
 			title: row.title,
 		})
 	}
@@ -3331,7 +3266,8 @@ export class QuicksignService {
 			appointmentId,
 			documentFileId,
 			enpUserId,
-			enpEmail
+			enpEmail,
+			details.signers
 		)
 		for (const row of reqRows) {
 			const [user] = await db
@@ -3916,7 +3852,7 @@ export class QuicksignService {
 						row.documentFileObjectId,
 						appointmentId
 					)
-					if (!registrySynced) {
+					if (!registrySynced && !opts?.pollSync) {
 						try {
 							await this.registry.syncActsFromEndedMeeting({
 								appointmentId,
@@ -3951,6 +3887,28 @@ export class QuicksignService {
 		}
 		if (!projectUuid) {
 			return { signingComplete: row.status === "completed", registrySynced: false }
+		}
+
+		// UI polls (QuickSign get, meeting refresh) must not call DocOnChain. The webhook
+		// writes signer rows and, on project.completed, fetches the sealed PDF once.
+		if (opts?.pollSync && !freshSync) {
+			let signingComplete = row.status === "completed"
+			let registrySynced = false
+			if (appointmentId && row.documentFileObjectId) {
+				const snap = await this.meetingSignaturePollSnapshot(
+					appointmentId,
+					row.documentFileObjectId,
+					row.enpUserId,
+					{ preSignedEnpOnly: isPreSigned || effectiveSigningMode === "pre_signed" }
+				)
+				signingComplete = signingComplete || snap.allSigned
+				registrySynced = await this.hasRegistryActForMeetingDocument(
+					row.enpUserId,
+					row.documentFileObjectId,
+					appointmentId
+				)
+			}
+			return { signingComplete, registrySynced }
 		}
 
 		if (!appointmentId) {
@@ -4134,7 +4092,7 @@ export class QuicksignService {
 		enpEmail: string,
 		opts?: { freshSync?: boolean; pollSync?: boolean }
 	): Promise<void> {
-		if (opts?.pollSync && !opts?.freshSync && this.isStandaloneDcSignerSyncThrottled(projectId)) {
+		if (opts?.pollSync && !opts?.freshSync) {
 			return
 		}
 

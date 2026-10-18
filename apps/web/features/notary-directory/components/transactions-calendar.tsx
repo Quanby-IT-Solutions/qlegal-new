@@ -291,7 +291,7 @@ function TransactionsDayPanel({
 	return (
 		<aside
 			aria-label="Transactions on the selected day"
-			className="border-border bg-card flex flex-col rounded-2xl border lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]"
+			className="border-border bg-card flex min-h-0 flex-col rounded-2xl border lg:sticky lg:top-20 lg:self-start"
 		>
 			<header className="flex items-start justify-between gap-2 border-b p-4">
 				<div>
@@ -322,7 +322,8 @@ function TransactionsDayPanel({
 				</div>
 			</header>
 
-			<div className="flex-1 space-y-3 overflow-y-auto p-3">
+			{/* Room for three cards; a fourth and beyond scroll inside the panel. */}
+			<div className="max-h-[min(45rem,calc(100vh-12rem))] min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:thin]">
 				{loading ? (
 					[0, 1].map(i => <Skeleton key={i} className="h-36 w-full rounded-xl" />)
 				) : transactions.length === 0 ? (

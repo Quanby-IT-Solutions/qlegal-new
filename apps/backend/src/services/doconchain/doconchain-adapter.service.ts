@@ -3101,22 +3101,20 @@ export class DoconchainAdapterService {
 			this.projectGetMissUntil.delete(projectUuid)
 		}
 
-		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
-			let res: Response
+		// Signer status is GET /my/projects/{uuid} only. Do not also call /api/v2/projects/{uuid}.
+		const [url] = this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)
+		if (url) {
 			try {
-				res = await fetchDoconchainNoProjectDownload(url, {
+				const res = await fetchDoconchainNoProjectDownload(url, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
+				if (res.ok) {
+					const json = (await res.json()) as unknown
+					this.projectGetMissUntil.delete(projectUuid)
+					return json
+				}
 			} catch {
-				continue
-			}
-			if (!res.ok) continue
-			try {
-				const json = (await res.json()) as unknown
-				this.projectGetMissUntil.delete(projectUuid)
-				return json
-			} catch {
-				continue
+				/* miss cooldown below */
 			}
 		}
 		this.projectGetMissUntil.set(projectUuid, Date.now() + PROJECT_GET_MISS_COOLDOWN_MS)
