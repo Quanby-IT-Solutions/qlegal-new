@@ -195,6 +195,30 @@ describe("saveHybridParticipants", () => {
 		expect(state.updates).toHaveLength(0)
 	})
 
+	it("refuses every save from the client, who only reviews and confirms", async () => {
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+		for (const row of [
+			hybridRow,
+			{ ...hybridRow, status: "pending" },
+			{ ...hybridRow, hybridParticipants: [] },
+		]) {
+			state.selectByTable.set(documentReviewRequests, [row])
+			await expect(
+				save(service, "client-1", { clientAppearanceMode: "remote" })
+			).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: "Your notary sets the signing setup. Review it and confirm to continue.",
+			})
+		}
+		await expect(save(service, "client-1", { confirm: true })).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		})
+		expect(state.updates).toHaveLength(0)
+		expect(mockSecretaryCanAct).not.toHaveBeenCalledWith("client-1", expect.anything())
+		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
 	it("lets the ENP's secretary edit", async () => {
 		state.selectByTable.set(documentReviewRequests, [{ ...hybridRow, status: "pending" }])
 		mockSecretaryCanAct.mockResolvedValue(true)
@@ -208,7 +232,7 @@ describe("saveHybridParticipants", () => {
 			{ ...hybridRow, hybridSetupLockedAt: new Date() },
 		])
 		const { service } = makeService()
-		await expect(save(service, "client-1", { confirm: true })).rejects.toThrow(/locked/)
+		await expect(save(service, "enp-1")).rejects.toThrow(/locked/)
 		expect(state.updates).toHaveLength(0)
 	})
 
@@ -228,23 +252,20 @@ describe("saveHybridParticipants", () => {
 	it("rejects non-hybrid requests", async () => {
 		state.selectByTable.set(documentReviewRequests, [{ ...hybridRow, sessionMode: "remote" }])
 		const { service } = makeService()
-		await expect(save(service, "client-1")).rejects.toThrow(/hybrid/)
+		await expect(save(service, "enp-1")).rejects.toThrow(/hybrid/)
 	})
 
-	it("stamps the confirmation when the client saves with confirm, and issues the payment link", async () => {
-		const confirmedAfterSave = { ...hybridRow, hybridSetupConfirmedAt: new Date() }
-		state.selectByTable.set(documentReviewRequests, [confirmedAfterSave])
+	it("keeps the confirmation and the payment link when the ENP saves an unchanged setup", async () => {
+		const confirmed = { ...hybridRow, hybridSetupConfirmedAt: new Date("2026-10-01T00:00:00Z") }
+		state.selectByTable.set(documentReviewRequests, [confirmed])
 		state.selectByTable.set(appointments, [{ quotePaymentChannel: "altpaynet" }])
 		const { service, quoteEinvoice } = makeService()
-		// The first read is the row as it was before the save.
-		const select = jest.requireMock("@/common/database/database.client").db.select as jest.Mock
-		select.mockImplementationOnce(() =>
-			chain(() => [hybridRow])
-		)
 
-		await save(service, "client-1", { confirm: true })
+		await save(service, "enp-1")
 
-		expect(reviewUpdates()[0]).toMatchObject({ hybridSetupConfirmedAt: expect.any(Date) })
+		expect(reviewUpdates()[0]).toMatchObject({
+			hybridSetupConfirmedAt: confirmed.hybridSetupConfirmedAt,
+		})
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
 
@@ -257,7 +278,7 @@ describe("saveHybridParticipants", () => {
 		select.mockImplementationOnce(() => chain(() => [confirmed]))
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
 
-		await save(service, "enp-1", { confirm: true })
+		await save(service, "enp-1")
 
 		expect(reviewUpdates()[0]).toMatchObject({ hybridSetupConfirmedAt: null })
 		expect(quoteEinvoice.supersedeOpen).toHaveBeenCalledWith(
@@ -327,7 +348,7 @@ describe("saveHybridParticipants", () => {
 		state.selectByTable.set(appointments, [{ quotePaymentChannel: "altpaynet" }])
 		const { service, quoteEinvoice } = makeService()
 
-		await save(service, "client-1", { participants: [], clientAppearanceMode: "remote" })
+		await save(service, "enp-1", { participants: [], clientAppearanceMode: "remote" })
 
 		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
 		expect(state.updates.find(u => u.table === appointments)).toBeUndefined()

@@ -141,7 +141,6 @@ import {
   assertHybridParticipantsEditable,
   assertHybridSetupConfirmed,
   hybridSetupAwaitingConfirmation,
-  nextHybridSetupConfirmedAt,
   normalizeCreateParticipants,
 } from "./lib/hybrid-participants"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
@@ -288,6 +287,8 @@ function fileNameFromS3Key(key: string): string {
 
 /** Supersede reason when a hybrid quote's payment link waits on the client's setup confirmation. */
 const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signing setup"
+const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
+  "Your notary sets the signing setup. Review it and confirm to continue."
 
 @Injectable()
 export class DocumentReviewRequestsService {
@@ -2460,17 +2461,20 @@ export class DocumentReviewRequestsService {
       .limit(1)
     if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
 
-    const isClient = row.clientUserId === ctx.userId
+    // Only the assigned ENP (or a secretary acting for them) sets up the signing; the client
+    // reviews it and confirms through acceptQuote / ensureQuoteAppointment (confirmHybridSetup).
+    if (row.clientUserId === ctx.userId) {
+      throw new ORPCError("FORBIDDEN", { message: HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE })
+    }
     const isEnp =
-      !isClient &&
       !!row.enpUserId &&
       (row.enpUserId === ctx.userId || (await secretaryCanActForEnp(ctx.userId, row.enpUserId)))
-    if (!isClient && !isEnp) {
+    if (!isEnp) {
       throw new ORPCError("FORBIDDEN", { message: "You are not a party to this request" })
     }
 
     try {
-      assertHybridParticipantsEditable(row, isEnp ? "enp" : "client")
+      assertHybridParticipantsEditable(row)
     } catch (error) {
       throw new ORPCError("BAD_REQUEST", { message: (error as Error).message })
     }
@@ -2521,14 +2525,8 @@ export class DocumentReviewRequestsService {
       .set({
         hybridParticipants: finalParticipants,
         clientAppearanceMode: nextClientMode,
-        // Any change needs a fresh client confirmation; the client confirms in the same save.
-        hybridSetupConfirmedAt: nextHybridSetupConfirmedAt({
-          isClient,
-          confirm: input.confirm,
-          changed: changed || modeChanged,
-          previous: row.hybridSetupConfirmedAt,
-          now,
-        }),
+        // Any change needs a fresh client confirmation.
+        hybridSetupConfirmedAt: changed || modeChanged ? null : row.hybridSetupConfirmedAt,
         updatedAt: now,
       })
       .where(eq(documentReviewRequests.id, row.id))
@@ -2537,7 +2535,7 @@ export class DocumentReviewRequestsService {
       if (reseatSentQuote) {
         await this.realignQuoteSlotsToParticipants(row.id, finalParticipants)
       }
-      // Unconfirmed setup voids the payment link; a client confirmation issues it.
+      // Unconfirmed setup voids the payment link; an unchanged confirmed setup keeps it.
       await this.syncHybridQuotePayment(row.id)
     }
 

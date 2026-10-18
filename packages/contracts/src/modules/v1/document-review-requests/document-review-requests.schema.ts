@@ -640,12 +640,11 @@ export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ext
 	confirmHybridSetup: z.boolean().optional(),
 })
 
+/** ENP / secretary only: the client reviews the setup and confirms on accept or pay. */
 export const SaveHybridParticipantsSchema = DocumentReviewRequestIdSchema.extend({
 	/** Booking client's own mode; participants without `modeEdited` follow it. */
 	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
 	participants: HybridParticipantsSchema,
-	/** Client only: true means the client ticked the confirm checkbox with this exact setup. */
-	confirm: z.boolean().optional(),
 })
 export type SaveHybridParticipants = z.infer<typeof SaveHybridParticipantsSchema>
 
