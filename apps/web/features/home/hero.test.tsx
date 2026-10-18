@@ -16,7 +16,11 @@ describe("Hero", () => {
 		)
 		expect(screen.getByRole("link", { name: /find a notary/i })).toHaveAttribute(
 			"href",
-			"/consultation?purpose=notarization"
+			"https://notario.ph/consultation?purpose=notarization"
+		)
+		expect(screen.getByRole("link", { name: "Book Consultation" })).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation"
 		)
 	})
 

@@ -5,7 +5,7 @@ export type NavbarItem = {
 
 /** Lives outside `navbar.tsx` so server components can read it (client-module exports are references on the server). */
 export const defaultNavItems: NavbarItem[] = [
-	{ label: "Book Consultation", href: "/consultation" },
+	{ label: "Book Consultation", href: "https://notario.ph/consultation" },
 	{ label: "Upcoming Events", href: "#upcoming-events" },
 	{ label: "Services", href: "#services" },
 	{ label: "How It Works", href: "#how-it-works" },
