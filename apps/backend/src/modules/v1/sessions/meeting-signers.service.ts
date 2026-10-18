@@ -112,6 +112,10 @@ import {
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
+import {
+	isReviewManagedAppointment,
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
+} from "./lib/is-review-managed-appointment"
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -556,6 +560,8 @@ export class MeetingSignersService {
 			}
 		}
 
+		await this.enforceQuoteParticipantModes(apt, orderedSigners, userMeta)
+
 		if (!isPreSigned) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
@@ -951,12 +957,21 @@ export class MeetingSignersService {
 			}
 
 			if (!qs.notarizedPdfEmailedAt) {
-				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
+
+			// project.completed is the normal fetch. If that webhook already passed without
+			// storing a file, fetch the sealed PDF once so View can open our copy.
+			if (
+				!qs.notarizedFileObjectId?.trim() &&
+				!this.completedBackgroundJobsScheduled.has(quicksignProjectId)
+			) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
-				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
+				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId, {
+					force: true,
+					webhookFetch: true,
+					onArchived: () => this.emitMeetingSigningUpdated(apt.id, documentId),
+				})
 			}
 		}
 
@@ -1576,7 +1591,6 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (dcCompleted || allSignedLocally) {
@@ -1735,7 +1749,6 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (dcCompleted || allSignedLocally) {
@@ -2699,7 +2712,6 @@ export class MeetingSignersService {
 						.where(eq(quicksignProjects.id, qs.id))
 				}
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-				this.notarizedArchive.scheduleArchiveToS3(qs.id)
 			}
 			this.markDcSignerSyncRan(apt.id, documentId)
 			await this.emitMeetingSigningUpdated(apt.id, documentId)
@@ -2755,7 +2767,6 @@ export class MeetingSignersService {
 					.where(eq(quicksignProjects.id, qs.id))
 			}
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		} else if (qs?.id) {
 			try {
 				await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
@@ -2820,16 +2831,18 @@ export class MeetingSignersService {
 		}
 
 		if (opts.completed) {
-			if (!qs.notarizedPdfEmailedAt) {
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-			}
 			this.completedBackgroundJobsScheduled.add(qs.id)
 			this.notarizedArchive.scheduleArchiveToS3(qs.id, {
 				force: true,
-				onArchived:
-					appointmentId && documentId
-						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
-						: undefined,
+				webhookFetch: true,
+				onArchived: () => {
+					if (!qs.notarizedPdfEmailedAt) {
+						this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+					}
+					if (appointmentId && documentId) {
+						return this.emitMeetingSigningUpdated(appointmentId, documentId)
+					}
+				},
 			})
 			if (appointmentId && documentId) {
 				this.scheduleRegistryActSync({
@@ -3728,6 +3741,53 @@ export class MeetingSignersService {
 			.orderBy(desc(quicksignProjects.updatedAt))
 			.limit(1)
 		return row
+	}
+
+	/**
+	 * Hybrid quote bookings fix each participant's IEN/REN at payment. Rejects a signer list that
+	 * changes a participant's mode and fills a missing mode from the invite, so the default never
+	 * flips it. The booking client's own mode and the ENP are not checked here.
+	 */
+	private async enforceQuoteParticipantModes(
+		apt: Pick<
+			typeof appointments.$inferSelect,
+			"id" | "sessionMode" | "enpUserId" | "clientUserId"
+		>,
+		signers: { userId: string; appearanceMode?: SignerAppearanceMode }[],
+		userMeta: Map<string, { email: string }>
+	): Promise<void> {
+		if (apt.sessionMode !== "hybrid") return
+		if (!(await isReviewManagedAppointment(apt.id))) return
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, apt.id))
+			.limit(1)
+		if (!room?.id) return
+		const invites = await this.loadGuestInviteRows(room.id)
+		const modeOf = (mode: string | null | undefined): SignerAppearanceMode | null =>
+			mode === "in_person" || mode === "remote" ? mode : null
+		const modeByUserId = new Map<string, SignerAppearanceMode>()
+		const modeByEmail = new Map<string, SignerAppearanceMode>()
+		for (const invite of invites) {
+			const mode = modeOf(invite.appearanceMode)
+			if (!mode) continue
+			if (invite.inviteeUserId) modeByUserId.set(invite.inviteeUserId, mode)
+			if (invite.inviteeEmail) modeByEmail.set(invite.inviteeEmail.trim().toLowerCase(), mode)
+		}
+
+		for (const s of signers) {
+			if (s.userId === apt.enpUserId || s.userId === apt.clientUserId) continue
+			const email = userMeta.get(s.userId)?.email?.trim().toLowerCase()
+			const fixedMode = modeByUserId.get(s.userId) ?? (email ? modeByEmail.get(email) : undefined)
+			if (!fixedMode) continue
+			if (s.appearanceMode === undefined) {
+				s.appearanceMode = fixedMode
+			} else if (s.appearanceMode !== fixedMode) {
+				throw new ORPCError("FORBIDDEN", { message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE })
+			}
+		}
 	}
 
 	private async loadGuestInviteRows(sessionRoomId: string): Promise<GuestInviteForSignerList[]> {

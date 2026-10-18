@@ -48,6 +48,7 @@ import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/boo
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -61,6 +62,10 @@ import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
+import {
+	loadReviewManagedParticipants,
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
+} from "./lib/is-review-managed-appointment"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
@@ -957,7 +962,25 @@ export class SessionsService {
 
 		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
 		const emailNorm = input.recipientEmail.trim().toLowerCase()
-		const alreadyInvited = await this.hasGuestInviteForEmail(room.id, emailNorm)
+		const existingInvite = await this.findGuestInviteForEmail(room.id, emailNorm)
+		const alreadyInvited = Boolean(existingInvite)
+		// Quote participants are fixed at payment. The ENP may only (re-)send the link to someone on
+		// the quote with exactly the role and mode set there. This is also how an invite that failed
+		// at payment is recovered, since provisioning removes the failed invite row.
+		if (apt.sessionMode === "hybrid") {
+			const quoteParticipants = await loadReviewManagedParticipants(apt.id)
+			if (quoteParticipants) {
+				const onQuote = quoteParticipants.some(
+					p =>
+						p.email.trim().toLowerCase() === emailNorm &&
+						p.role === input.intendedRole &&
+						p.appearanceMode === (input.appearanceMode ?? null)
+				)
+				if (!onQuote) {
+					throw new ORPCError("FORBIDDEN", { message: REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE })
+				}
+			}
+		}
 		const slotsUsed = await this.countSessionSignerSlots({
 			appointmentId: apt.id,
 			enpUserId: apt.enpUserId,
@@ -1796,30 +1819,7 @@ export class SessionsService {
 		userId: string,
 		apt: typeof appointments.$inferSelect
 	): Promise<boolean> {
-		const [user] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-		const emailNorm = user?.email?.trim().toLowerCase() ?? ""
-		const [invite] = await db
-			.select({ appearanceMode: sessionRoomGuestInvites.appearanceMode })
-			.from(sessionRoomGuestInvites)
-			.where(
-				and(
-					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
-					emailNorm
-						? or(
-								eq(sessionRoomGuestInvites.inviteeUserId, userId),
-								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
-							)
-						: eq(sessionRoomGuestInvites.inviteeUserId, userId)
-				)
-			)
-			.limit(1)
-		if (!invite) return false
-		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
-		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
+		return hasMeetingInviteForUser(sessionRoomId, userId, apt.sessionMode)
 	}
 
 	/** True when this user's invite on a hybrid room is marked in-person (IEN). */
@@ -1880,14 +1880,17 @@ export class SessionsService {
 		}
 	}
 
-	private async hasGuestInviteForEmail(
+	private async findGuestInviteForEmail(
 		sessionRoomId: string,
 		inviteeEmail: string
-	): Promise<boolean> {
+	): Promise<{ intendedRole: string | null; appearanceMode: string | null } | null> {
 		const emailNorm = inviteeEmail.trim().toLowerCase()
-		if (!emailNorm) return false
+		if (!emailNorm) return null
 		const [row] = await db
-			.select({ id: sessionRoomGuestInvites.id })
+			.select({
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+				appearanceMode: sessionRoomGuestInvites.appearanceMode,
+			})
 			.from(sessionRoomGuestInvites)
 			.where(
 				and(
@@ -1896,7 +1899,7 @@ export class SessionsService {
 				)
 			)
 			.limit(1)
-		return Boolean(row?.id)
+		return row ?? null
 	}
 
 	private async assertEnpActiveSessionRoom(

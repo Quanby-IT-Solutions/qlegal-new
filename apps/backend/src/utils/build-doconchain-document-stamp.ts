@@ -480,10 +480,14 @@ function titleCaseWord(word: string): string {
 	return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
 }
 
-/** Seal `ENP NAME` — title case, no `ATTY.` prefix. */
+/** Seal `ENP NAME` — title case, no `ATTY.` prefix. A saved seal name is used as typed. */
 export function formatEnpSealName(
-	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix">
+	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix"> & {
+		sealDisplayName?: string | null
+	}
 ): string {
+	const custom = row.sealDisplayName?.trim()
+	if (custom) return stripAttorneyPrefix(custom) || "ENP"
 	const prefix = str(row.prefix)
 	const parts: string[] = []
 	if (prefix && !/^atty\.?$/i.test(prefix.replace(/\./g, "").trim())) {

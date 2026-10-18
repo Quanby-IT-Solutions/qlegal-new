@@ -512,7 +512,6 @@ export function useListMeetingDocumentSignersQuery(
 			// Keep polling until parties finish (and notarized PDF is ready when applicable).
 			// When the socket is up, still poll slowly — DocOnChain does not push to us.
 			if (!data.completed) return socketConnected ? 8_000 : 5_000
-			if (!data.notarizedPdfReady) return socketConnected ? 15_000 : 10_000
 			return false
 		},
 		refetchIntervalInBackground: false,

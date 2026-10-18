@@ -30,6 +30,7 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
+import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
@@ -184,6 +185,11 @@ export class SessionLivenessService {
 		if (token && room) {
 			const ok = await this.verifyGuestInviteToken(room.id, token)
 			if (ok) return apt
+			/**
+			 * The room keeps one link token, so each new invite replaces it. Same fallback as the
+			 * join gate: the signed-in account must match a meeting invite on this room.
+			 */
+			if (await hasMeetingInviteForUser(room.id, userId, apt.sessionMode)) return apt
 		}
 
 		// IEN witnesses complete liveness on the sign page without joining a LiveKit room.

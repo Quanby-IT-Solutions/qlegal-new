@@ -24,7 +24,11 @@ import { getClientNotaryRating } from "@/features/notary-directory/lib/client-no
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
+import {
+	buildIenSignHref,
+	canAccessMeetingLobby,
+	viewerIsHybridIenBookingClient,
+} from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -175,7 +179,7 @@ export function ClientAppointmentCard({
 			) : null}
 			{showIenSigning ? (
 				<Link
-					href={`/appointments/${a.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: a.id, role: "principal" }) as Route}
 					className={cn(
 						buttonVariants({ size: joinButtonSize, variant: "default" }),
 						"inline-flex"
@@ -258,6 +262,7 @@ export function ClientAppointmentCard({
 			variant="compact"
 			presentation="dialog"
 			className="w-full"
+			billingArrangementFeePhp={a.quoteExternalPaidFeePhp}
 		/>
 	) : null
 

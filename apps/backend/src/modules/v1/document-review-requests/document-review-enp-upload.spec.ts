@@ -143,7 +143,8 @@ function makeService() {
 		{} as never,
 		{} as never,
 		quoteEinvoice as never,
-		quoteExternalPayment as never
+		quoteExternalPayment as never,
+		{} as never
 	)
 	const internals = service as unknown as Record<
 		| "userIsCertifiedEnp"

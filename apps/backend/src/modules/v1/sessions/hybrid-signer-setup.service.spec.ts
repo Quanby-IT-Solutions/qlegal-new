@@ -17,6 +17,7 @@ jest.mock("@repo/db/schema", () => {
 	const table = new Proxy({}, { get: (_target, property) => String(property) })
 	return {
 		appointments: table,
+		documentReviewRequests: table,
 		meetingSignatureRequests: table,
 		sessionRoomGuestInvites: table,
 		sessionRooms: table,
@@ -33,6 +34,7 @@ jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
 jest.mock("./sessions.service", () => ({ SessionsService: class SessionsService {} }))
+jest.mock("../messages/messages.service", () => ({ MessagesService: class MessagesService {} }))
 jest.mock("@repo/contracts", () => ({
 	resolveEnpAppearance: jest
 		.fn()
@@ -83,13 +85,14 @@ describe("HybridSignerSetupService.saveSetup", () => {
 			registerGuestAwaitingAppearance: jest.fn().mockResolvedValue(undefined),
 			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
 		}
-		service = new HybridSignerSetupService(sessions as never, {} as never)
+		service = new HybridSignerSetupService(sessions as never, {} as never, {} as never)
 		internals = service as unknown as Record<string, jest.Mock>
 		internals.loadPartyEmails = jest.fn().mockResolvedValue(new Set())
 		internals.loadInvites = jest.fn().mockResolvedValue([])
 		internals.syncSignatureRequestAppearance = jest.fn().mockResolvedValue(undefined)
 		internals.deliverClientIenLink = jest.fn().mockResolvedValue(undefined)
 		internals.shapeSetup = jest.fn().mockResolvedValue({ locked: false })
+		internals.isReviewManaged = jest.fn().mockResolvedValue(false)
 	})
 
 	const witnessGuest = (appearanceMode?: "in_person" | "remote") => ({
@@ -234,11 +237,120 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
+
+	describe("review-managed appointments (participants set on the quote)", () => {
+		const reviewInvite = {
+			inviteeEmail: "witness@example.com",
+			inviteeUserId: null,
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			updatedAt: new Date(),
+		}
+
+		beforeEach(() => {
+			internals.isReviewManaged = jest.fn().mockResolvedValue(true)
+			internals.loadInvites = jest.fn().mockResolvedValue([reviewInvite])
+			const { db } = jest.requireMock("@/common/database/database.client") as {
+				db: { update: jest.Mock }
+			}
+			db.update.mockReturnValue({
+				set: () => ({ where: jest.fn().mockResolvedValue(undefined) }),
+			})
+		})
+
+		it("rejects an ENP guest change because participants are set on the quote", async () => {
+			arrange("enp")
+
+			await expect(
+				service.saveSetup(ctxFor("enp-1"), {
+					appointmentId: "apt-1",
+					guests: [witnessGuest("in_person")],
+				})
+			).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: expect.stringContaining("set on the quote"),
+			})
+			expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.prepareGuestInviteRoom).not.toHaveBeenCalled()
+		})
+
+		it("still lets the client change their own mode", async () => {
+			arrange("client")
+
+			await expect(
+				service.saveSetup(ctxFor("client-1"), {
+					appointmentId: "apt-1",
+					clientAppearanceMode: "in_person",
+					guests: [],
+				})
+			).resolves.toBeDefined()
+			expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		})
+
+		it("lets the ENP change the client's mode without removing the quote's participants", async () => {
+			arrange("enp")
+
+			await expect(
+				service.saveSetup(ctxFor("enp-1"), {
+					appointmentId: "apt-1",
+					clientAppearanceMode: "remote",
+					guests: [],
+				})
+			).resolves.toBeDefined()
+			expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+			expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		})
+	})
+
+	it("keeps the legacy ENP invite path when the appointment is not review-managed", async () => {
+		arrange("enp")
+		internals.isReviewManaged = jest.fn().mockResolvedValue(false)
+
+		await service.saveSetup(ctxFor("enp-1"), {
+			appointmentId: "apt-1",
+			guests: [witnessGuest("remote")],
+		})
+
+		expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+		expect(sessions.deliverGuestInvite).toHaveBeenCalled()
+	})
+})
+
+describe("HybridSignerSetupService.isReviewManaged", () => {
+	const { db } = jest.requireMock("@/common/database/database.client") as {
+		db: { select: jest.Mock }
+	}
+
+	function selectResolving(rows: unknown[]) {
+		db.select.mockReturnValue({
+			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue(rows) }) }),
+		})
+	}
+
+	it("is true when a review with participants points at the appointment", async () => {
+		selectResolving([
+			{
+				participants: [
+					{ role: "witness", email: "w@example.com", appearanceMode: "remote", modeEdited: false },
+				],
+			},
+		])
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		await expect(service.isReviewManaged("apt-1")).resolves.toBe(true)
+	})
+
+	it("is false when no review with participants points at the appointment", async () => {
+		selectResolving([])
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		await expect(service.isReviewManaged("apt-1")).resolves.toBe(false)
+	})
 })
 
 describe("HybridSignerSetupService.shapeSetup lock state", () => {
 	it("reports locked and not editable once the ENP confirmed plotting", async () => {
-		const service = new HybridSignerSetupService({} as never, {} as never)
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
 		const { db } = jest.requireMock("@/common/database/database.client") as {
 			db: { select: jest.Mock }
 		}
@@ -254,5 +366,245 @@ describe("HybridSignerSetupService.shapeSetup lock state", () => {
 
 		expect(setup.locked).toBe(true)
 		expect(setup.editable).toBe(false)
+	})
+})
+
+describe("HybridSignerSetupService.shapeSetup reviewManaged", () => {
+	const { db } = jest.requireMock("@/common/database/database.client") as {
+		db: { select: jest.Mock }
+	}
+
+	async function shape(reviewManaged: boolean) {
+		const service = new HybridSignerSetupService({} as never, {} as never, {} as never)
+		const internals = service as unknown as Record<string, jest.Mock>
+		internals.isReviewManaged = jest.fn().mockResolvedValue(reviewManaged)
+		db.select.mockReturnValue({
+			from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue([]) }) }),
+		})
+		const setup = await (
+			service as unknown as {
+				shapeSetup: (apt: unknown, role: string) => Promise<{ reviewManaged: boolean }>
+			}
+		).shapeSetup(baseApt, "client")
+		return { setup, internals }
+	}
+
+	it("reports reviewManaged when the appointment's participants came from the review", async () => {
+		const { setup, internals } = await shape(true)
+		expect(setup.reviewManaged).toBe(true)
+		expect(internals.isReviewManaged).toHaveBeenCalledWith("apt-1")
+	})
+
+	it("reports not reviewManaged for a legacy hybrid booking", async () => {
+		const { setup } = await shape(false)
+		expect(setup.reviewManaged).toBe(false)
+	})
+})
+
+describe("HybridSignerSetupService.provisionFromReview", () => {
+	const { db } = jest.requireMock("@/common/database/database.client") as {
+		db: { select: jest.Mock; update: jest.Mock }
+	}
+	const paidApt = {
+		...baseApt,
+		title: "Affidavit",
+		sessionSignerRoles: ["enp", "principal", "witness", "witness"],
+	}
+	let service: HybridSignerSetupService
+	let sessions: {
+		prepareGuestInviteRoom: jest.Mock
+		deliverGuestInvite: jest.Mock
+		removeGuestInvite: jest.Mock
+	}
+	let messages: { sendDirectTextMessage: jest.Mock }
+	let internals: Record<string, jest.Mock>
+
+	/** Each db.select(...).from().where().limit() resolves the next queued result. */
+	function queueSelects(...results: unknown[][]) {
+		db.select.mockReset()
+		for (const rows of results) {
+			db.select.mockReturnValueOnce({
+				from: () => ({ where: () => ({ limit: jest.fn().mockResolvedValue(rows) }) }),
+			})
+		}
+	}
+
+	const review = (participants: unknown[]) => ({ participants, sessionMode: "hybrid" })
+	const ren = {
+		role: "witness",
+		email: "Ren@Example.com",
+		appearanceMode: "remote",
+		modeEdited: false,
+	}
+	const ien = {
+		role: "principal",
+		email: "ien@example.com",
+		appearanceMode: "in_person",
+		modeEdited: false,
+	}
+
+	beforeEach(() => {
+		sessions = {
+			prepareGuestInviteRoom: jest.fn().mockResolvedValue({ id: "room-1" }),
+			deliverGuestInvite: jest
+				.fn()
+				.mockResolvedValue({ joinMeetingUrl: "https://app.test/meet/apt-1?guest=tok" }),
+			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
+		}
+		messages = { sendDirectTextMessage: jest.fn().mockResolvedValue(true) }
+		service = new HybridSignerSetupService(sessions as never, {} as never, messages as never)
+		internals = service as unknown as Record<string, jest.Mock>
+		internals.loadInvites = jest.fn().mockResolvedValue([])
+		internals.syncSignatureRequestAppearance = jest.fn().mockResolvedValue(undefined)
+	})
+
+	const provision = () => service.provisionFromReview({ reviewId: "rev-1", appointmentId: "apt-1" })
+
+	it("emails a REN participant's meeting link and sends it on Qchat when they have an account", async () => {
+		queueSelects([review([ren])], [paidApt], [{ id: "user-ren" }])
+
+		await provision()
+
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "apt-1" }),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({
+				recipientEmail: "ren@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		)
+		expect(messages.sendDirectTextMessage).toHaveBeenCalledTimes(1)
+		expect(messages.sendDirectTextMessage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				senderUserId: "enp-1",
+				recipientUserId: "user-ren",
+				content: expect.stringContaining("https://app.test/meet/apt-1?guest=tok"),
+			})
+		)
+		expect(internals.syncSignatureRequestAppearance).toHaveBeenCalled()
+	})
+
+	it("registers an IEN participant without emailing or messaging them", async () => {
+		queueSelects([review([ien])], [paidApt])
+
+		await provision()
+
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledWith(
+			expect.anything(),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ appearanceMode: "in_person", sendEmail: false })
+		)
+		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
+	})
+
+	it("still emails a REN participant who has no account, without a Qchat message", async () => {
+		queueSelects([review([ren])], [paidApt], [])
+
+		await provision()
+
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledWith(
+			expect.anything(),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ sendEmail: true })
+		)
+		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
+	})
+
+	it("does not re-send an invite that already matches the participant", async () => {
+		queueSelects([review([ren])], [paidApt])
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "ren@example.com",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				updatedAt: new Date(),
+			},
+		])
+
+		await provision()
+
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		expect(messages.sendDirectTextMessage).not.toHaveBeenCalled()
+	})
+
+	it("logs and continues when one invite fails, removing the half-made invite", async () => {
+		queueSelects([review([ren, ien])], [paidApt])
+		sessions.deliverGuestInvite
+			.mockRejectedValueOnce(new Error("smtp down"))
+			.mockResolvedValueOnce({ joinMeetingUrl: "https://app.test/sign" })
+
+		await expect(provision()).resolves.toBeUndefined()
+
+		expect(sessions.removeGuestInvite).toHaveBeenCalledWith("room-1", "ren@example.com")
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledTimes(2)
+	})
+
+	it("logs the failure with how the ENP can re-send it, and logs a failed cleanup instead of hiding it", async () => {
+		queueSelects([review([ren])], [paidApt])
+		const log = { error: jest.fn(), warn: jest.fn() }
+		;(service as unknown as { log: typeof log }).log = log
+		sessions.deliverGuestInvite.mockRejectedValueOnce(new Error("smtp down"))
+		sessions.removeGuestInvite.mockRejectedValueOnce(new Error("db down"))
+
+		await expect(provision()).resolves.toBeUndefined()
+
+		expect(log.error).toHaveBeenCalledWith(
+			expect.stringMatching(/invite failed appointment=apt-1 email=ren@example\.com: smtp down.*guest invite/)
+		)
+		expect(log.error).toHaveBeenCalledWith(
+			expect.stringMatching(/cleanup failed appointment=apt-1 email=ren@example\.com: db down/)
+		)
+	})
+
+	it("restores a changed invite's prior role and mode when delivery fails, so a retry re-sends it", async () => {
+		queueSelects([review([ren])], [paidApt])
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "ren@example.com",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				updatedAt: new Date(),
+			},
+		])
+		sessions.deliverGuestInvite.mockRejectedValueOnce(new Error("smtp down"))
+		const set = jest.fn()
+		const where = jest.fn().mockResolvedValue(undefined)
+		set.mockReturnValue({ where })
+		db.update.mockReset()
+		db.update.mockReturnValue({ set })
+
+		await expect(provision()).resolves.toBeUndefined()
+
+		expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
+		const schema = jest.requireMock("@repo/db/schema") as { sessionRoomGuestInvites: unknown }
+		expect(db.update).toHaveBeenCalledTimes(1)
+		expect(db.update.mock.calls[0][0]).toBe(schema.sessionRoomGuestInvites)
+		expect(set).toHaveBeenCalledWith(
+			expect.objectContaining({ intendedRole: "witness", appearanceMode: "in_person" })
+		)
+		expect(where).toHaveBeenCalled()
+	})
+
+	it("does nothing for reviews without hybrid participants", async () => {
+		queueSelects([{ participants: [], sessionMode: "hybrid" }])
+
+		await provision()
+
+		expect(sessions.prepareGuestInviteRoom).not.toHaveBeenCalled()
+	})
+
+	it("does nothing for non-hybrid reviews", async () => {
+		queueSelects([{ participants: [ren], sessionMode: "remote" }])
+
+		await provision()
+
+		expect(sessions.prepareGuestInviteRoom).not.toHaveBeenCalled()
 	})
 })

@@ -136,19 +136,25 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
-	it("treats a 409 on send as success when the invoice is already out", async () => {
+	it("treats a 409 on send as success when the invoice is paid or cancelled", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
-		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "PAID" })
 
 		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
-			status: "EMAIL_SENT",
+			status: "PAID",
+			paymentUrl: null,
+		})
+
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "CANCELLED",
 			paymentUrl: null,
 		})
 	})
 
-	it("rethrows a 409 on send when the invoice was cancelled", async () => {
+	it("rethrows a 409 on send when the invoice is still sendable", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
-		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
 
 		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).rejects.toBe(conflict)
 	})

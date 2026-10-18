@@ -31,13 +31,17 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
-import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
+import {
+	buildIenSignHref,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -70,6 +74,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -457,6 +462,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const isSecretary = profile?.role === "secretary"
+	const hybridPanelViewer = isEnp || isSecretary ? "enp" : "client"
+	const showHybridSetupPanel =
+		request.sessionMode === "hybrid" &&
+		!isConsultation &&
+		(isEnp ? isAssignedEnp : true) &&
+		((request.hybridParticipants?.length ?? 0) > 0 ||
+			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
 	const showEdstDetails =
 		isAssignedEnp &&
 		request.status === "approved" &&
@@ -690,7 +703,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{showIenSigningLink && approvedMeetingHref ? (
 						<Link
-							href={`${approvedMeetingHref}/ien-sign?role=principal` as Route}
+							href={
+								buildIenSignHref({
+									appointmentId: approvedMeetingAppointmentId ?? "",
+									role: "principal",
+								}) as Route
+							}
 							className={buttonVariants()}
 						>
 							Open signing link
@@ -770,6 +788,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</div>
 
+			{showHybridSetupPanel ? (
+				<HybridSetupPanel
+					viewer={hybridPanelViewer}
+					request={request}
+					// The client confirms inside the Review quote dialog; secretaries only view.
+					readOnly={isSecretary || (!isEnp && request.status === "quote_sent")}
+				/>
+			) : null}
+
 			{showEdstDetails ? (
 				request.approvedAppointmentId ? (
 					<EdstDetailsCard source="appointment" id={request.approvedAppointmentId} />
@@ -808,9 +835,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<p className="text-sm font-medium">
 									{totalPhp
 										? formatPhp(totalPhp)
-										: request.quoteSentAt
-											? "No notarial fee"
-											: "Not quoted yet"}
+										: typeof request.quoteExternalPaidFeePhp === "number" &&
+											  request.quoteExternalPaidFeePhp > 0
+											? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+											: request.quoteSentAt
+												? "No notarial fee"
+												: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -890,6 +920,25 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 						</CardContent>
 					</Card>
+
+					{typeof request.quoteExternalPaidFeePhp === "number" &&
+					request.quoteExternalPaidFeePhp > 0 ? (
+						<ExternalPaidQuoteStatement
+							lines={
+								request.files.length > 0
+									? request.files.map(file => ({
+											label: file.displayName ?? file.documentType ?? "Document",
+										}))
+									: [{ label: "Consultation" }]
+							}
+							externalPaidFeePhp={request.quoteExternalPaidFeePhp}
+							reference={request.id}
+							clientName={request.clientName}
+							enpName={request.enpName}
+							issuedAt={request.quoteSentAt}
+							canDownload={approvedMeeting?.status === "ended"}
+						/>
+					) : null}
 
 					<Card>
 						<CardHeader className="gap-2">

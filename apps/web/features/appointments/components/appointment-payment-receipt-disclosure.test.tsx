@@ -84,6 +84,44 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 		)
 	})
 
+	it("shows a payment receipt after a completed ₱0 notarization", async () => {
+		paymentStatus = {
+			appointmentId: "appt-1",
+			required: false,
+			paid: true,
+			status: null,
+			totalFeePhp: 0,
+			bookingPaymentMethod: "billed",
+			breakdown: {
+				notarialFeePhp: 0,
+				qreditsFeePhp: 0,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 0,
+			},
+		} as unknown as MeetingPaymentStatus
+
+		render(
+			<AppointmentPaymentReceiptDisclosure
+				appointmentId="appt-1"
+				appointmentTitle="Notary docs secretary certificate"
+				status="ended"
+				variant="compact"
+				presentation="dialog"
+				billingArrangementFeePhp={300}
+			/>
+		)
+
+		expect(screen.getByRole("button", { name: "Open payment receipt" })).toBeInTheDocument()
+		expect(screen.getByText("Payment receipt")).toBeInTheDocument()
+		expect(screen.getByText("View breakdown (billing arrangement)")).toBeInTheDocument()
+		expect(screen.getByText("₱300")).toBeInTheDocument()
+
+		await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
+		expect(await screen.findByText("Nothing due on QLegal.")).toBeInTheDocument()
+		expect(screen.getAllByText("₱300").length).toBeGreaterThan(0)
+	})
+
 	it("hides the proof button when no proof was uploaded", async () => {
 		paymentStatus = externalStatus(false)
 		await openReceipt()

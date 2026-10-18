@@ -205,6 +205,19 @@ export type {
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
 export {
+	alignSlotsWithParticipants,
+	HYBRID_MODE_LABEL,
+	HybridParticipantSchema,
+	HybridParticipantsSchema,
+	MAX_HYBRID_PARTICIPANTS,
+	newHybridParticipant,
+	oppositeAppearance,
+	participantSeatRoles,
+	syncParticipantsToClientMode,
+	validateHybridParticipants,
+} from "./modules/v1/appointments/hybrid-participants.js"
+export type { HybridParticipant } from "./modules/v1/appointments/hybrid-participants.js"
+export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
 	SignerAdmissionModeEnum,
@@ -432,6 +445,7 @@ export type {
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
+export * from "./modules/v1/shared/external-paid-fee.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -902,12 +916,14 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	SaveHybridParticipantsSchema,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

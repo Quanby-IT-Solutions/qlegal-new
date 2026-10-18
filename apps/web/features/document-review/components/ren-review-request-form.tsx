@@ -4,7 +4,11 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import {
+	syncParticipantsToClientMode,
+	type HybridParticipant,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -34,7 +38,9 @@ import {
 	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
 	const modes = notary.availableModes
@@ -70,6 +76,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
+	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -81,8 +88,15 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	}, [sessionMode, sessionModeOptions])
 
 	React.useEffect(() => {
-		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
+		if (sessionMode === "hybrid") return
+		setClientAppearanceMode("in_person")
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
+
+	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
+		setClientAppearanceMode(next)
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, next))
+	}
 
 	const selectedMode =
 		sessionModeOptions.find(option => option.value === sessionMode) ?? sessionModeOptions[0]
@@ -99,6 +113,19 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 		e.preventDefault()
 		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
 
+		let participantsToSend: HybridParticipant[] = []
+		if (sessionMode === "hybrid") {
+			const prepared = prepareHybridParticipantsForSubmit(
+				hybridParticipants,
+				profile?.email ? [profile.email] : []
+			)
+			if (!prepared.ok) {
+				toast.error(prepared.message)
+				return
+			}
+			participantsToSend = prepared.participants
+		}
+
 		try {
 			const created = await createMutation.mutateAsync({
 				enpId: notary.id,
@@ -106,6 +133,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				note: note.trim() || undefined,
 				sessionMode,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
+				hybridParticipants: participantsToSend,
 				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
@@ -172,7 +200,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							<Label htmlFor="review-client-appearance">Your appearance</Label>
 							<Select
 								value={clientAppearanceMode}
-								onValueChange={v => setClientAppearanceMode(v as WizardClientAppearanceMode)}
+								onValueChange={v => changeClientAppearanceMode(v as WizardClientAppearanceMode)}
 							>
 								<SelectTrigger id="review-client-appearance" className="w-full">
 									<SelectValue />
@@ -192,6 +220,12 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 									)?.description
 								}
 							</p>
+							<HybridParticipantsEditor
+								value={hybridParticipants}
+								onChange={setHybridParticipants}
+								clientMode={clientAppearanceMode}
+								disabled={createMutation.isPending}
+							/>
 						</div>
 					) : null}
 
