@@ -57,7 +57,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 			return
 		}
 		if (atLimit) {
-			toast.error(`You can add up to ${LEGAL_SPECIALIZATIONS_MAX} areas of expertise.`)
+			toast.error(`You can add up to ${LEGAL_SPECIALIZATIONS_MAX} areas of practice.`)
 			return
 		}
 		setSelected(previous => [...previous, value])
@@ -69,17 +69,17 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 			await updateProfile.mutateAsync({
 				legalSpecializations: normalizeLegalSpecializations(selected),
 			})
-			toast.success("Legal expertise saved")
+			toast.success("Area of practice saved")
 			return true
 		} catch {
-			toast.error("Could not save expertise")
+			toast.error("Could not save area of practice")
 			return false
 		}
 	}
 
 	return (
 		<EditableCard
-			title="Legal Expertise"
+			title="Area of Practice"
 			onSave={save}
 			onCancel={() => {
 				setSelected([...saved])
@@ -146,9 +146,9 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 							</div>
 						</div>
 					</div>
-				) : saved.length > 0 ? (
+				) : selected.length > 0 ? (
 					<div className="flex flex-wrap gap-1.5">
-						{saved.map(value => (
+						{selected.map(value => (
 							<Badge key={value} variant="outline" className="font-normal">
 								{value}
 							</Badge>
@@ -156,7 +156,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm">
-						No expertise added yet. Click Edit to add the areas of law you practice.
+						No area of practice added yet. Click Edit to add the areas of law you practice.
 					</p>
 				)
 			}

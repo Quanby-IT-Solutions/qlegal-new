@@ -126,20 +126,23 @@ export function ConsultationLawyerCard({
 									</p>
 								</div>
 								{purpose === "consultation" ? (
-									<>
-										<div>
-											<p className="text-foreground text-base font-semibold tabular-nums">
-												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
-											</p>
-											<p className="text-muted-foreground text-xs">30 min</p>
+									<div>
+										<p className="text-muted-foreground text-xs">Estimated rates</p>
+										<div className="mt-1 flex items-end gap-6">
+											<div>
+												<p className="text-foreground text-base font-semibold tabular-nums">
+													{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
+												</p>
+												<p className="text-muted-foreground text-xs">30 min</p>
+											</div>
+											<div>
+												<p className="text-foreground text-base font-semibold tabular-nums">
+													{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
+												</p>
+												<p className="text-muted-foreground text-xs">60 min</p>
+											</div>
 										</div>
-										<div>
-											<p className="text-foreground text-base font-semibold tabular-nums">
-												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
-											</p>
-											<p className="text-muted-foreground text-xs">60 min</p>
-										</div>
-									</>
+									</div>
 								) : null}
 							</div>
 						</div>
@@ -149,10 +152,11 @@ export function ConsultationLawyerCard({
 					<h3 className="text-foreground text-sm font-semibold">
 						About the {kind === "enp" ? "ENP" : "lawyer"}
 					</h3>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						{kind === "enp"
-							? "This electronic notary’s bionote will appear here, including credentials and practice areas."
-							: "This lawyer’s bionote will appear here, including education, Bar admission, and practice areas."}
+					<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+						{lawyer.bionote?.trim() ||
+							(kind === "enp"
+								? "This electronic notary has not added a bionote yet."
+								: "This lawyer has not added a bionote yet.")}
 					</p>
 				</div>
 			</div>

@@ -845,6 +845,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
+				bionote: enpRow.bionote ?? null,
 				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
@@ -925,6 +926,8 @@ export class AuthProfileService {
 				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				servicesProvided: enpRow?.servicesProvided ?? [],
+				legalSpecializations: enpRow?.legalSpecializations ?? [],
+				bionote: enpRow?.bionote ?? null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
@@ -1014,6 +1017,8 @@ export class AuthProfileService {
 			residentialAddress: null,
 			commissionArea: null,
 			servicesProvided: [],
+			legalSpecializations: [],
+			bionote: null,
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1477,9 +1482,14 @@ export class AuthProfileService {
 			}
 			if (data.servicesProvided !== undefined) {
 				enpPatch.servicesProvided = normalizeEnpServices(data.servicesProvided)
+				dirty = true
 			}
 			if (data.legalSpecializations !== undefined) {
 				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.bionote !== undefined) {
+				enpPatch.bionote = data.bionote.trim() || null
 				dirty = true
 			}
 			if (data.notarialActRates !== undefined) {

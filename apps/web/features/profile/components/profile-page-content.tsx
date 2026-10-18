@@ -1223,6 +1223,11 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
+				specializationsCard={
+					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
+				}
 				reviewsCard={<EnpReviewsCard />}
 			/>
 		)
@@ -1265,7 +1270,7 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				bionoteCard={<EnpBionoteCard />}
+				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">

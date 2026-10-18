@@ -1789,6 +1789,8 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Short biography shown on the profile and on Book a Consultation. */
+		bionote: t.text("bionote"),
 		/** Default fee in PHP per notarial act (snake_case act key → whole pesos); pre-fills quotes. */
 		notarialActRates: t
 			.jsonb("notarial_act_rates")

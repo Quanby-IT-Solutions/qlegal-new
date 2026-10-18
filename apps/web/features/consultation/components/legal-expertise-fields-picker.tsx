@@ -70,7 +70,7 @@ export function LegalExpertiseFieldsPicker({
 		<section aria-labelledby="legal-expertise-fields-title" className="space-y-3">
 			<div className="space-y-1">
 				<h3 id="legal-expertise-fields-title" className="text-sm font-semibold tracking-tight">
-					Select Fields of Legal Expertise
+					Select Area of Practice
 				</h3>
 				<p className="text-muted-foreground text-sm">Select the field that your concern falls:</p>
 			</div>
