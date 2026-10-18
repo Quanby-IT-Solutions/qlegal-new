@@ -160,8 +160,9 @@ export function QuicksignNotarizedPdfActions({
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
 					{!isPreSigned && !sealedPdfStored ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							View and Download appear after the sealed PDF has been saved.
+						<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
+							<Spinner className="size-3.5 shrink-0" />
+							Saving the sealed PDF. View and Download appear when it is ready.
 						</p>
 					) : (
 					<div className="flex flex-wrap gap-2">
