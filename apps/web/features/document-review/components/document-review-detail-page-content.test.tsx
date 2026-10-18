@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
 const requestFixture: DocumentReviewRequest = {
@@ -563,7 +565,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByText("Billing arrangement · ₱300")).toBeVisible()
 		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
 		expect(screen.getByText("₱300")).toBeVisible()
-		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(screen.getByText(`Amount due on ${brand.shortName}`)).toBeVisible()
 		expect(
 			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
 		).not.toBeInTheDocument()
