@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
 const ensureMutateAsync = vi.fn()
@@ -101,7 +103,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		).toBeVisible()
 		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
 		expect(screen.getByText("₱1,500")).toBeVisible()
-		expect(screen.getByText("Amount due on QLegal")).toBeVisible()
+		expect(screen.getByText(`Amount due on ${brand.shortName}`)).toBeVisible()
 		expect(
 			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
 		).not.toBeInTheDocument()

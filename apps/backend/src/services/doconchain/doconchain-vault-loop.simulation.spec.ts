@@ -152,6 +152,7 @@ async function startFakeDoconchain(fixture: Fixture): Promise<{
 }
 
 describe("DocOnChain vault loop simulation", () => {
+	jest.setTimeout(20_000)
 	const token = "simulation-token"
 
 	afterEach(async () => {

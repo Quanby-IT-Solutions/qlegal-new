@@ -5,14 +5,14 @@ import { io, type Socket } from "socket.io-client"
 
 import type {
 	CommissionHearingChatMessage,
-	PostpaidReloadRequest,
-	PostpaidStatement,
-	TokenPostpaidState,
 	MeetingEnbSigningWsEvent,
 	MeetingSigningWsEvent,
+	PostpaidReloadRequest,
+	PostpaidStatement,
 	SessionChatMessage,
 	SessionMeetingTimeBlockWsEvent,
 	SessionRecordingNotice,
+	TokenPostpaidState,
 } from "@repo/contracts"
 
 import { env } from "@/env"
@@ -415,6 +415,13 @@ function whenSocketConnected(): Promise<void> {
 
 const joinedSessionRooms = new Set<string>()
 
+/** `ws:error` codes the server sends in reply to `join-session`. */
+const JOIN_SESSION_ERROR_CODES = new Set([
+	"session_forbidden",
+	"unauthenticated",
+	"invalid_payload",
+])
+
 /** Join a LiveKit session room for real-time events (chat, recording notices). */
 export async function joinSessionRoom(roomId: string): Promise<void> {
 	ensureQlegalSocketConnected()
@@ -442,8 +449,9 @@ export async function joinSessionRoom(roomId: string): Promise<void> {
 			resolve()
 		}
 
+		// Any refusal of this join ends the wait at once; otherwise it only times out 10s later.
 		const onError = (payload: { code: string; message: string }) => {
-			if (payload.code !== "session_forbidden") {
+			if (!JOIN_SESSION_ERROR_CODES.has(payload.code)) {
 				return
 			}
 			window.clearTimeout(timeout)
