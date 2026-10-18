@@ -33,6 +33,7 @@ export default async function AppointmentsPage() {
 		<div className="w-full space-y-4">
 			<PageHeader
 				title="Appointments"
+				titleClassName="text-3xl font-bold"
 				description="Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
 				// description={
 				// 	moduleEnabled

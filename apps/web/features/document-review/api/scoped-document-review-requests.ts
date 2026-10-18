@@ -1,0 +1,40 @@
+"use client"
+
+import * as React from "react"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
+
+import { useDocumentReviewRequestsQuery } from "./document-review.hooks"
+
+/**
+ * The review requests this viewer's list is about.
+ *
+ * A client sees their own uploads; a notary sees everyone else's (their own uploads as a
+ * client live on the booking pages); a lawyer account sees consultations only. Shared by the
+ * list and the Appointments stat cards so the two never disagree.
+ */
+export function useScopedDocumentReviewRequests({ asPrincipal = false } = {}) {
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const viewerId = profile?.id
+	const isEnp = profile?.role === "enp" && !asPrincipal
+	const consultationsOnly = isEnp && isLawyerAccount(profile)
+	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
+
+	const listQuery = useDocumentReviewRequestsQuery()
+	const requests = React.useMemo(() => {
+		let all = listQuery.data ?? []
+		if (viewerId && asPrincipal) all = all.filter(r => r.clientId === viewerId)
+		else if (viewerId && isEnp) all = all.filter(r => r.clientId !== viewerId)
+		if (!consultationsOnly) return all
+		return all.filter(r => isConsultationOnlyPurpose(r.appointmentPurpose))
+	}, [listQuery.data, viewerId, asPrincipal, isEnp, consultationsOnly])
+
+	return { profile, isEnp, consultationsOnly, isFirmEnp, listQuery, requests }
+}

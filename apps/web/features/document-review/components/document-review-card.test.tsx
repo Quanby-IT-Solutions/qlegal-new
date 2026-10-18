@@ -105,6 +105,54 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
 	})
 
+	it("lays out an open-pool upload as the notary's approval card", () => {
+		const onApprove = vi.fn()
+		const onMessageClient = vi.fn()
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					enpId: null,
+					enpName: null,
+					title: "Deed Of Absolute Sale",
+					note: "TEST",
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+						},
+					],
+				})}
+				isEnp
+				layout="grid"
+				onApprove={onApprove}
+				onMessageClient={onMessageClient}
+			/>
+		)
+
+		expect(screen.getByText("Awaiting notary").className).toContain("bg-blue-500/10")
+		expect(screen.getByText("From Maya Cruz · shared pool")).toBeInTheDocument()
+		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
+		expect(screen.getByText("Document review")).toBeInTheDocument()
+		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
+		expect(screen.getByText("Client note:")).toBeInTheDocument()
+		expect(screen.getByText("TEST")).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole("button", { name: "QChat" }))
+		expect(onMessageClient).toHaveBeenCalledTimes(1)
+		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
+		expect(onApprove).toHaveBeenCalledWith("review_123")
+	})
+
 	it("hides Review/Download files when notarization is complete and tells clients about email", () => {
 		render(
 			<DocumentReviewCard
