@@ -259,7 +259,10 @@ export function isDoconchainProjectDownloadUrl(url: string): boolean {
  * DocOnChain fetch that never follows a redirect onto `/projects/{id}/download`.
  * Node's default `redirect: "follow"` was turning vault and project GETs into that missing route.
  */
-async function fetchDoconchainNoProjectDownload(url: string, init: RequestInit): Promise<Response> {
+export async function fetchDoconchainNoProjectDownload(
+	url: string,
+	init: RequestInit
+): Promise<Response> {
 	if (isDoconchainProjectDownloadUrl(url)) {
 		return new Response(null, { status: 404 })
 	}
