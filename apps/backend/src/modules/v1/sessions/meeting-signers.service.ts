@@ -143,8 +143,6 @@ const lazyIenAttestationService = () =>
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
 	/** One signer-status read per document while parties are still signing. */
-	private readonly dcSignerSyncThrottleMs = 15_000
-	private readonly lastDcSignerSyncAt = new Map<string, number>()
 	/** Skip recreate storms when DocOnChain keeps creating is_api_integration=0 projects. */
 	private readonly apiIntegrationCreateFailureCooldownMs = 90_000
 	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
@@ -177,15 +175,6 @@ export class MeetingSignersService {
 		private readonly quicksign: QuicksignService,
 		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
-
-	private isDcSignerSyncThrottled(appointmentId: string, documentId: string): boolean {
-		const last = this.lastDcSignerSyncAt.get(`${appointmentId}:${documentId}`) ?? 0
-		return Date.now() - last < this.dcSignerSyncThrottleMs
-	}
-
-	private markDcSignerSyncRan(appointmentId: string, documentId: string): void {
-		this.lastDcSignerSyncAt.set(`${appointmentId}:${documentId}`, Date.now())
-	}
 
 	private async meetingDoconchainProjectNeedsPlotRecreate(
 		projectUuid: string,
@@ -771,8 +760,7 @@ export class MeetingSignersService {
 	async listMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
-		documentId: string,
-		opts?: { awaitDoconchainSync?: boolean }
+		documentId: string
 	): Promise<ListMeetingDocumentSignersResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
@@ -829,51 +817,10 @@ export class MeetingSignersService {
 			countQsSigners(qs?.id),
 			this.loadEnpRow(apt.enpUserId),
 		])
-		let rows = initialRows
-		let qsSignerCount = initialQsSignerCount
+		const rows = initialRows
+		const qsSignerCount = initialQsSignerCount
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
-
-		// While parties are signing, read GET /my/projects at most once per 15s so a signature
-		// shows on this screen. Do not fetch the sealed PDF here — that waits for project.completed.
-		if (
-			opts?.awaitDoconchainSync &&
-			projectUuid &&
-			qs?.status !== "completed" &&
-			(apt.status === "in_session" || apt.status === "confirmed") &&
-			!usesDocusignForLiveSigning(qs?.signingMode) &&
-			enp?.email &&
-			!this.isDcSignerSyncThrottled(apt.id, documentId)
-		) {
-			this.markDcSignerSyncRan(apt.id, documentId)
-			const quicksignProjectId = qs?.id
-			const preSignedForSync = isPreSigned
-			await this.syncMeetingSignaturesFromDoconchain(
-				apt.id,
-				documentId,
-				projectUuid,
-				enp.email,
-				apt.enpUserId
-			)
-			if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
-				try {
-					await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
-					)
-				}
-			}
-			const [freshRows, freshQs] = await Promise.all([
-				loadSignatureRows(),
-				this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
-			])
-			rows = freshRows
-			qs = freshQs ?? qs
-			qsSignerCount = await countQsSigners(qs?.id)
-		}
 
 		const userIds = rows.map(r => r.signerUserId)
 		const [emails, names] = await Promise.all([
@@ -2661,7 +2608,6 @@ export class MeetingSignersService {
 				}
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
-			this.markDcSignerSyncRan(apt.id, documentId)
 			await this.emitMeetingSigningUpdated(apt.id, documentId)
 			this.scheduleProgressiveEnbSync(apt.id, documentId)
 			if (allSigned) {
@@ -2724,7 +2670,6 @@ export class MeetingSignersService {
 			}
 		}
 
-		this.markDcSignerSyncRan(apt.id, documentId)
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
@@ -2767,7 +2712,6 @@ export class MeetingSignersService {
 		if (appointmentId && documentId && projectUuid) {
 			const enp = await this.loadEnpRow(qs.enpUserId)
 			if (enp?.email) {
-				this.markDcSignerSyncRan(appointmentId, documentId)
 				await this.syncMeetingSignaturesFromDoconchain(
 					appointmentId,
 					documentId,
