@@ -231,31 +231,47 @@ const VAULT_DOWNLOAD_GAP_MS = 6 * 60 * 60_000
 
 /** DocOnChain logs `E_ROUTE_NOT_FOUND` for this path and still allocates a file for the attempt. */
 export function isDoconchainProjectDownloadUrl(url: string): boolean {
+	const path = doconchainRequestPath(url)
+	if (!path) return false
+	return /\/projects\/[^/]+\/download$/i.test(path)
+}
+
+/**
+ * DocOnChain has no host-root `GET /projects/{id}` and no `GET /projects/{id}/download`
+ * (`E_ROUTE_NOT_FOUND`). `/my/projects/{id}` and `/api/v2/projects/{id}/signers` stay allowed.
+ */
+export function isDoconchainAbsentProjectRoute(url: string): boolean {
+	if (isDoconchainProjectDownloadUrl(url)) return true
+	const path = doconchainRequestPath(url)
+	if (!path) return false
+	return /^\/projects\/[^/]+$/i.test(path)
+}
+
+function doconchainRequestPath(url: string): string | null {
 	const raw = url.trim()
-	if (!raw) return false
+	if (!raw) return null
 	try {
-		const path = new URL(raw, "https://doconchain.local").pathname
-		return /\/projects\/[^/]+\/download\/?$/i.test(path)
+		return new URL(raw, "https://doconchain.local").pathname.replace(/\/+$/, "") || "/"
 	} catch {
-		return /\/projects\/[^/?#]+\/download(?:[/?#]|$)/i.test(raw)
+		return null
 	}
 }
 
 /**
- * DocOnChain fetch that never follows a redirect onto `/projects/{id}/download`.
- * Node's default `redirect: "follow"` was turning vault and project GETs into that missing route.
+ * DocOnChain fetch that never requests the missing project routes.
+ * Node's default `redirect: "follow"` was turning vault and project GETs into them.
  */
 export async function fetchDoconchainNoProjectDownload(
 	url: string,
 	init: RequestInit
 ): Promise<Response> {
-	if (isDoconchainProjectDownloadUrl(url)) {
+	if (isDoconchainAbsentProjectRoute(url)) {
 		return new Response(null, { status: 404 })
 	}
 	const res = await fetch(url, { ...init, redirect: "manual" })
 	if (res.status < 300 || res.status >= 400) return res
 	const loc = res.headers.get("location")?.trim()
-	if (!loc || isDoconchainProjectDownloadUrl(loc)) {
+	if (!loc || isDoconchainAbsentProjectRoute(loc)) {
 		return new Response(null, { status: 404 })
 	}
 	let next = loc
@@ -266,7 +282,7 @@ export async function fetchDoconchainNoProjectDownload(
 			return new Response(null, { status: 404 })
 		}
 	}
-	if (!next.startsWith("http") || isDoconchainProjectDownloadUrl(next)) {
+	if (!next.startsWith("http") || isDoconchainAbsentProjectRoute(next)) {
 		return new Response(null, { status: 404 })
 	}
 	return fetch(next, { ...init, redirect: "manual" })
@@ -1144,7 +1160,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * DocOnChain ENTERPRISE_API add signer.
-	 * Projects are created via `POST /api/v2/projects`, so try v2 signers first, then legacy `/projects/.../signers`.
+	 * Projects are created via `POST /api/v2/projects`. Host-root `POST /projects/{uuid}/signers`
+	 * is not used: DocOnChain redirects that path onto missing `GET /projects/{uuid}`.
 	 */
 	async addSigner(args: {
 		token: string
@@ -1194,53 +1211,29 @@ export class DoconchainAdapterService {
 
 		const root = baseUrl.replace(/\/$/, "")
 		const encodedUuid = encodeURIComponent(projectUuid)
-		const urls = [
-			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
-			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
-		]
+		const url = `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`
+		const res = await fetchDoconchainNoProjectDownload(url, {
+			method: "POST",
+			headers,
+			body: payload,
+		})
+		if (res.status === 409) return
 
-		let lastBad = ""
-		for (let i = 0; i < urls.length; i++) {
-			const url = urls[i]!
-			const res = await fetch(url, { method: "POST", headers, body: payload })
-			if (res.status === 409) return
+		const raw = await res.text()
+		const rawLower = raw.toLowerCase()
 
-			const raw = await res.text()
-			const rawLower = raw.toLowerCase()
+		if (res.ok) return
 
-			if (res.ok) return
-
-			if (
-				rawLower.includes("already") ||
-				rawLower.includes("duplicate") ||
-				rawLower.includes("exists")
-			) {
-				return
-			}
-
-			lastBad = `${res.status}: ${raw.slice(0, 420)}`
-
-			if (res.status === 422) {
-				throw new Error(`DC add signer ${lastBad}`)
-			}
-
-			const hasAlternate = i < urls.length - 1
-			const projectMissingOnRoute =
-				res.status === 404 ||
-				((res.status === 400 || res.status === 403) &&
-					(rawLower.includes("project not found") || rawLower.includes("not found")))
-
-			if (hasAlternate && projectMissingOnRoute) {
-				this.log.warn(
-					`DC add signer ${res.status} on ${url.includes("/api/v2/") ? "v2" : "legacy"} route, retrying alternate (${args.projectUuid.slice(0, 8)}…)`
-				)
-				continue
-			}
-
-			throw new Error(`DC add signer ${lastBad}`)
+		if (
+			rawLower.includes("already") ||
+			rawLower.includes("duplicate") ||
+			rawLower.includes("exists")
+		) {
+			return
 		}
 
-		throw new Error(`DC add signer failed after retries: ${lastBad}`)
+		const lastBad = `${res.status}: ${raw.slice(0, 420)}`
+		throw new Error(`DC add signer ${lastBad}`)
 	}
 
 	async autoJoinMemberInOrganization(args: {
@@ -2416,7 +2409,7 @@ export class DoconchainAdapterService {
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
-		const res = await fetch(url, {
+		const res = await fetchDoconchainNoProjectDownload(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${args.token}`,
@@ -2548,7 +2541,7 @@ export class DoconchainAdapterService {
 
 		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
 
-		const res = await fetch(url, {
+		const res = await fetchDoconchainNoProjectDownload(url, {
 			method: "POST",
 			headers: {
 				Authorization: `Bearer ${args.token}`,
@@ -2704,11 +2697,11 @@ export class DoconchainAdapterService {
 			if (d > maxDepth || v === null || v === undefined) continue
 			if (typeof v === "string") {
 				const t = v.trim()
-				if (isDoconchainProjectDownloadUrl(t)) continue
+				if (isDoconchainAbsentProjectRoute(t)) continue
 				if (t.startsWith("http")) return t
 				if (apiRoot) {
 					const abs = this.absolutizeVaultPath(apiRoot, t)
-					if (abs?.startsWith("http") && !isDoconchainProjectDownloadUrl(abs)) return abs
+					if (abs?.startsWith("http") && !isDoconchainAbsentProjectRoute(abs)) return abs
 				}
 				continue
 			}
@@ -2918,15 +2911,15 @@ export class DoconchainAdapterService {
 	private isSealedNotarizedPdfUrl(url: string): boolean {
 		return (
 			url.trim().startsWith("http") &&
-			!isDoconchainProjectDownloadUrl(url) &&
+			!isDoconchainAbsentProjectRoute(url) &&
 			!this.isLikelyPreSealVaultPdfUrl(url) &&
 			!this.isLikelyInterimSignedWithoutNotarialSeal(url)
 		)
 	}
 
 	/**
-	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
-	 * staging often omits `url` on vault detail but still exposes the sealed file on the project resource.
+	 * `GET /my/projects/{uuid}` only. Staging often omits `url` on vault detail and still
+	 * exposes the sealed file on the project resource.
 	 */
 	private async tryFetchSignedPdfUrlFromProjectGet(
 		token: string,
@@ -2977,7 +2970,11 @@ export class DoconchainAdapterService {
 			if (picked?.startsWith("http")) return picked
 			if (this.isDoconchainProjectRecordCompleted(record)) {
 				const topUrl = typeof record.url === "string" ? record.url.trim() : ""
-				if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+				if (
+					topUrl.startsWith("http") &&
+					!isDoconchainAbsentProjectRoute(topUrl) &&
+					!this.isLikelyPreSealVaultPdfUrl(topUrl)
+				) {
 					return topUrl
 				}
 			}
@@ -2986,8 +2983,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
-	 * project status, completion time, signers. Used when populating the notarial registry on meeting end.
+	 * `GET /my/projects/{uuid}` — project status, completion time, signers.
+	 * Used when populating the notarial registry on meeting end.
 	 */
 	async getProjectDetails(args: {
 		token: string
@@ -3165,19 +3162,17 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Enterprise “Get Specific Project” candidates — published as `GET /my/projects/{uuid}?user_type=ENTERPRISE_API`
-	 * on `stg-api2.doconchain.com`, with `/api/v2/projects/...` as fallback. Host-root `GET /projects/{uuid}`
-	 * does not exist on DocOnChain (E_ROUTE_NOT_FOUND).
+	 * Signer status and sealed-file lookup use `GET /my/projects/{uuid}?user_type=ENTERPRISE_API` only.
+	 * `GET /api/v2/projects/{uuid}` and host-root `GET /projects/{uuid}` are not called.
 	 */
 	private buildDoconchainProjectGetCandidateUrls(
 		apiBaseUrl: string,
 		projectUuid: string
 	): string[] {
-		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid.trim())
 		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		return [`${listHost}/my/projects/${enc}?${qs}`, `${apiPrefix}/projects/${enc}?${qs}`]
+		return [`${listHost}/my/projects/${enc}?${qs}`]
 	}
 
 	private extractProjectGetRecord(parsed: unknown): Record<string, unknown> | null {
@@ -3369,7 +3364,7 @@ export class DoconchainAdapterService {
 	): Promise<Buffer | null> {
 		if (hops > 3) return null
 		const resolved = this.resolveDoconchainAbsoluteUrl(pdfUrl)
-		if (!resolved || isDoconchainProjectDownloadUrl(resolved)) return null
+		if (!resolved || isDoconchainAbsentProjectRoute(resolved)) return null
 		const presigned = this.isPresignedObjectStorageUrl(resolved)
 		const headers: Record<string, string> = presigned
 			? { Accept: "application/pdf, */*" }
@@ -3382,9 +3377,9 @@ export class DoconchainAdapterService {
 			const pdfRes = await fetch(resolved, { headers, redirect: "manual" })
 			if (pdfRes.status >= 300 && pdfRes.status < 400) {
 				const loc = pdfRes.headers.get("location")?.trim()
-				if (!loc || isDoconchainProjectDownloadUrl(loc)) return null
+				if (!loc || isDoconchainAbsentProjectRoute(loc)) return null
 				const next = this.resolveDoconchainAbsoluteUrl(loc) ?? loc
-				if (!next.startsWith("http") || next === resolved || isDoconchainProjectDownloadUrl(next)) {
+				if (!next.startsWith("http") || next === resolved || isDoconchainAbsentProjectRoute(next)) {
 					return null
 				}
 				return this.fetchPdfBytesFromUrl(next, token, hops + 1)
@@ -3402,7 +3397,7 @@ export class DoconchainAdapterService {
 					if (
 						nestedUrl &&
 						nestedUrl !== resolved &&
-						!isDoconchainProjectDownloadUrl(nestedUrl)
+						!isDoconchainAbsentProjectRoute(nestedUrl)
 					) {
 						return this.fetchPdfBytesFromUrl(nestedUrl, token, hops + 1)
 					}
@@ -4785,7 +4780,7 @@ export class DoconchainAdapterService {
 		const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
 		let res: Response
 		try {
-			res = await fetch(url, {
+			res = await fetchDoconchainNoProjectDownload(url, {
 				headers: {
 					"Authorization": `Bearer ${args.token}`,
 					"user-token": args.token,
@@ -4915,7 +4910,7 @@ export class DoconchainAdapterService {
 			const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(view)}`
 			let res: Response
 			try {
-				res = await fetch(url, {
+				res = await fetchDoconchainNoProjectDownload(url, {
 					headers: {
 						Authorization: `Bearer ${args.token}`,
 						Accept: "application/json",

@@ -142,7 +142,6 @@ const lazyIenAttestationService = () =>
 @Injectable()
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
-	/** One signer-status read per document while parties are still signing. */
 	/** Skip recreate storms when DocOnChain keeps creating is_api_integration=0 projects. */
 	private readonly apiIntegrationCreateFailureCooldownMs = 90_000
 	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
@@ -822,6 +821,9 @@ export class MeetingSignersService {
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
 		const declineKey = `${apt.id}:${documentId}`
 
+		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
+		// project.completed). This list is a database read. awaitDoconchainSync is ignored so an
+		// open signing screen cannot call GET /my/projects every 15 seconds.
 		const userIds = rows.map(r => r.signerUserId)
 		const [emails, names] = await Promise.all([
 			this.loadEmails(userIds),
