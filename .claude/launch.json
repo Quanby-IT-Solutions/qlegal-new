@@ -8,23 +8,6 @@
 			"port": 3001
 		},
 		{
-			"name": "web-direct",
-			"runtimeExecutable": "pnpm",
-			"runtimeArgs": [
-				"--filter",
-				"@repo/web",
-				"exec",
-				"node",
-				"--max-http-header-size=131072",
-				"./node_modules/next/dist/bin/next",
-				"dev",
-				"--webpack",
-				"-p",
-				"3001"
-			],
-			"port": 3001
-		},
-		{
 			"name": "backend",
 			"runtimeExecutable": "pnpm",
 			"runtimeArgs": ["--filter", "@repo/backend", "dev"],
