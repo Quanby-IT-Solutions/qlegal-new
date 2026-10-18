@@ -5,6 +5,7 @@ import type { ContentFilterService } from "@/common/content-filter/content-filte
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
+import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
 
 jest.mock("@orpc/server", () => ({
@@ -91,6 +92,12 @@ jest.mock("@repo/contracts", () => ({
 	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
 	nonEnpSessionSignerSlots: (slots: unknown[]) => slots,
 	areSignerSchedulesShared: () => true,
+}))
+
+jest.mock("./lib/is-review-managed-appointment", () => ({
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
+		"Participants are set on the quote and can no longer be changed.",
+	loadReviewManagedParticipants: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -579,6 +586,229 @@ describe("SessionsService inviteSessionGuest", () => {
 			code: "BAD_REQUEST",
 			message: expect.stringContaining("confirmed"),
 		})
+	})
+})
+
+describe("SessionsService inviteSessionGuest on review-managed hybrid bookings", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+	const hybridApt = {
+		id: "apt-hybrid",
+		enpUserId: "enp-1",
+		status: "confirmed",
+		sessionMode: "hybrid",
+		appointmentPurpose: "notarization",
+		expectedSessionSignerCount: 4,
+		sessionSignerRoles: ["enp", "principal", "witness"],
+		clientUserId: "client-1",
+		title: "Hybrid Affidavit",
+	}
+	const mockQuoteParticipants = loadReviewManagedParticipants as jest.Mock
+	const quoteParticipants = [
+		{ role: "witness", email: "witness@example.com", appearanceMode: "remote", modeEdited: false },
+	]
+
+	let service: SessionsService
+	let deliver: jest.Mock
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockQuoteParticipants.mockResolvedValue(quoteParticipants)
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1", appointmentId: "apt-hybrid", endedAt: null })
+		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
+			.fn()
+			.mockResolvedValue(2)
+		deliver = jest.fn().mockResolvedValue({
+			guestInviteToken: "guest-token",
+			expiresAt: "2030-01-01T00:00:00.000Z",
+			joinMeetingUrl: "http://localhost:3000/appointments/apt-hybrid/meeting?guest=guest-token",
+			inviteKind: "meeting",
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+	})
+
+	afterAll(() => mockQuoteParticipants.mockResolvedValue(null))
+
+	it("rejects adding a new guest once the quote set the participants", async () => {
+		mockSelectLimitOnce([hybridApt])
+		// No invite yet for this email.
+		mockSelectLimitOnce([])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "new@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Participants are set on the quote and can no longer be changed.",
+		})
+		expect(mockQuoteParticipants).toHaveBeenCalledWith("apt-hybrid")
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects re-inviting a quote participant with a different role", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "Witness@Example.com",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects re-inviting a quote participant with a different IEN/REN mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects a re-invite that leaves the mode out", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("still resends the link to a quote participant with the same role and mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+
+		expect(result.guestInviteToken).toBe("guest-token")
+		expect(deliver).toHaveBeenCalledWith(
+			hybridApt,
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ recipientEmail: "witness@example.com", appearanceMode: "remote" })
+		)
+	})
+
+	it("sends a quote participant whose invite failed at payment their first link", async () => {
+		mockSelectLimitOnce([hybridApt])
+		// Provisioning removed the failed invite row, so there is no invite for this email.
+		mockSelectLimitOnce([])
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: " Witness@Example.com ",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+
+		expect(result.guestInviteToken).toBe("guest-token")
+		expect(deliver).toHaveBeenCalledWith(
+			hybridApt,
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ appearanceMode: "remote", intendedRole: "witness" })
+		)
+	})
+
+	it("rejects a quote participant re-sent with a mode the quote did not set, even with no invite yet", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects an existing invite that is not on the quote, even with an unchanged role and mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "someone-else@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("leaves non-review-managed hybrid bookings on the legacy invite path", async () => {
+		mockQuoteParticipants.mockResolvedValue(null)
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([])
+
+		await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: "new@example.com",
+			intendedRole: "witness",
+			appearanceMode: "in_person",
+			sendEmail: true,
+		})
+
+		expect(deliver).toHaveBeenCalled()
 	})
 })
 

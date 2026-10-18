@@ -558,8 +558,12 @@ function DocumentInstrumentCard({
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
 	const documentPassword = signersResult?.documentPassword?.trim() || null
+	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
 	const notarizedPdfFetchable =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
+		signingComplete &&
+		sealedPdfStored &&
+		(!isPreSigned || hasDoconchainProject) &&
+		!notarizedPdfLocked
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -951,7 +955,12 @@ function DocumentInstrumentCard({
 								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 							) : null}
 							<div className="flex flex-wrap items-center gap-2">
-								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+								{presignedEnpDoconchain && hasDoconchainProject && signingComplete && !sealedPdfStored ? (
+									<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
+										<Spinner className="size-3.5 shrink-0" />
+										Saving the sealed PDF. View and Download appear when it is ready.
+									</p>
+								) : presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1045,6 +1054,11 @@ function DocumentInstrumentCard({
 									</>
 								) : signersStatusLoading ? (
 									<p className="text-muted-foreground text-xs">Loading…</p>
+								) : signingComplete && !sealedPdfStored ? (
+									<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
+										<Spinner className="size-3.5 shrink-0" />
+										Saving the sealed PDF. View and Download appear when it is ready.
+									</p>
 								) : signingComplete ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">

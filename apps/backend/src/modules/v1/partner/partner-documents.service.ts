@@ -263,6 +263,7 @@ export class PartnerDocumentsService {
 			title: row.title,
 			...(row.note ? { note: row.note } : {}),
 			sessionMode: mode,
+			hybridParticipants: [],
 			signingMode: "live",
 			appointmentPurpose: "notarization",
 			clientRecordingRequested: false,

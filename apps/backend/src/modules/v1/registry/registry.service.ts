@@ -85,6 +85,7 @@ import {
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
+	isDoconchainProjectDownloadUrl,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -3183,7 +3184,7 @@ export class RegistryService {
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
-			if (!url?.startsWith("http")) return null
+			if (!url?.startsWith("http") || isDoconchainProjectDownloadUrl(url)) return null
 			try {
 				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
 				if (!res.ok) return null

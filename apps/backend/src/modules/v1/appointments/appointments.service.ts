@@ -157,6 +157,10 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
+import {
+	assertQuoteAppointmentHybridSetupConfirmed,
+	quoteAppointmentAwaitingHybridConfirmation,
+} from "../document-review-requests/lib/hybrid-setup-payment-gate"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { isEnpOnline } from "../events/lib/enp-presence"
@@ -196,7 +200,10 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
-import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import {
+	CLIENT_NO_SHOW_CANCEL_REASON,
+	clientNoShowCancelBlockedReason,
+} from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -4124,6 +4131,7 @@ export class AppointmentsService {
 				message: "Only appointments with a sent quote can be accepted",
 			})
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (notarialFeePhp <= 0) {
@@ -5137,6 +5145,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(appointments.status, "in_session"),
+					/** Hybrid sessions are never client no-show candidates. */
+					ne(appointments.sessionMode, "hybrid"),
 					isNull(sessionRooms.endedAt),
 					lte(sessionRooms.startedAt, cutoff)
 				)
@@ -5184,6 +5194,11 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row || row.status !== "in_session") {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
+		}
+		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		if (hybridBlockedReason) {
+			return { status: "skipped", reason: hybridBlockedReason }
 		}
 
 		const [room] = await db
@@ -5904,6 +5919,8 @@ export class AppointmentsService {
 	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
 	 */
 	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		// Hybrid review quotes get no payment link until the client confirms the signing setup.
+		if (await quoteAppointmentAwaitingHybridConfirmation(appointmentId)) return
 		const [channelRow] = await db
 			.select({
 				quotePaymentChannel: appointments.quotePaymentChannel,
@@ -6429,6 +6446,7 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		const [proof] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
@@ -6552,6 +6570,8 @@ export class AppointmentsService {
 				message: "Payment is only available while a quote is open",
 			})
 		}
+		// Hybrid review quotes: the client must confirm the signing setup before paying.
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		return row
 	}
 

@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstCount,
+	alignSlotsWithParticipants,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
@@ -27,6 +28,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
+	type HybridParticipant,
 	type NotarialActRates,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
@@ -107,10 +109,25 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
+
+/** Hybrid: live lines seat ENP + booking client + one per participant (matches the server). */
+function alignLiveSlotsToHybridParticipants(
+	slots: SessionSignerSlot[],
+	signingMode: SigningMode,
+	participants: HybridParticipant[] | null
+): SessionSignerSlot[] {
+	if (!participants || participants.length === 0 || signingMode !== "live") return slots
+	return alignSlotsWithParticipants(
+		slots,
+		participants,
+		slots[0]?.scheduledAt || new Date().toISOString()
+	)
+}
 
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -232,6 +249,28 @@ export function SendReviewQuoteDialog({
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const initializedRequestRef = React.useRef<string | null>(null)
+	const [hybridDraft, setHybridDraft] = React.useState<HybridSetupDraftState>({
+		dirty: false,
+		valid: true,
+	})
+	const showHybridSetup = Boolean(request && !draft && request.sessionMode === "hybrid")
+	const isNotarizationQuote = (request?.appointmentPurpose ?? "notarization") !== "consultation"
+	const hybridParticipantsKey =
+		request?.sessionMode === "hybrid" && isNotarizationQuote
+			? JSON.stringify(request.hybridParticipants ?? [])
+			: null
+	const hybridParticipants = React.useMemo(
+		() =>
+			hybridParticipantsKey ? (JSON.parse(hybridParticipantsKey) as HybridParticipant[]) : null,
+		[hybridParticipantsKey]
+	)
+	const [hybridAllSignersConfirmed, setHybridAllSignersConfirmed] = React.useState(false)
+	// Any change to the participants needs a fresh confirmation.
+	React.useEffect(() => {
+		setHybridAllSignersConfirmed(false)
+	}, [hybridParticipantsKey, hybridDraft.dirty])
+	const hybridSetupBlocksSend =
+		showHybridSetup && (!hybridDraft.valid || hybridDraft.dirty || !hybridAllSignersConfirmed)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -303,11 +342,14 @@ export function SendReviewQuoteDialog({
 								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 								scheduledAt
 							)
-				const sessionSignerSlots = seededAt
+				const seededSlots = seededAt
 					? savedSlots.map(slot =>
 							slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
 						)
 					: savedSlots
+				const sessionSignerSlots = isConsultation
+					? seededSlots
+					: alignLiveSlotsToHybridParticipants(seededSlots, signingMode, hybridParticipants)
 				return {
 					fileObjectId: f.fileObjectId,
 					label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -354,6 +396,21 @@ export function SendReviewQuoteDialog({
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct, actRatesKey])
+
+	// Hybrid: re-seat live lines whenever the saved participant list changes.
+	React.useEffect(() => {
+		if (!open || !hybridParticipants) return
+		setLines(current =>
+			current.map(line => ({
+				...line,
+				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+					line.sessionSignerSlots,
+					line.signingMode,
+					hybridParticipants
+				),
+			}))
+		)
+	}, [open, hybridParticipants])
 
 	React.useEffect(() => {
 		if (!open || !request || !documentTypesQ.data?.length) return
@@ -521,6 +578,16 @@ export function SendReviewQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!request || sendPending || esnappedBlocked) return
+		if (hybridSetupBlocksSend) {
+			toast.error(
+				!hybridDraft.valid
+					? "Enter a valid email for every participant before sending the quote."
+					: hybridDraft.dirty
+						? "Save the signing setup before sending the quote."
+						: "Confirm these are all the participants needed before sending the quote."
+			)
+			return
+		}
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -1020,11 +1087,15 @@ export function SendReviewQuoteDialog({
 																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
 																			signingMode,
-																			sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
-																				line.sessionSignerSlots,
+																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																				migrateSessionSignerSlotsToSigningMode(
+																					line.sessionSignerSlots,
+																					signingMode,
+																					line.sessionSignerSlots[0]?.scheduledAt ||
+																						new Date().toISOString()
+																				),
 																				signingMode,
-																				line.sessionSignerSlots[0]?.scheduledAt ||
-																					new Date().toISOString()
+																				hybridParticipants
 																			),
 																		})
 																	}
@@ -1141,6 +1212,32 @@ export function SendReviewQuoteDialog({
 										<p className="text-muted-foreground text-xs">
 											1 Qredit per 30 minutes. You can extend up to 3 hours.
 										</p>
+									</section>
+								) : null}
+
+								{showHybridSetup ? (
+									<section className="space-y-3">
+										<HybridSetupPanel
+											viewer="enp"
+											request={request}
+											onDraftChange={setHybridDraft}
+										/>
+										<div className="flex items-start gap-2">
+											<input
+												id="rq-hybrid-all-signers"
+												type="checkbox"
+												checked={hybridAllSignersConfirmed}
+												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
+												disabled={sendPending}
+												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+											/>
+											<Label
+												htmlFor="rq-hybrid-all-signers"
+												className="cursor-pointer text-sm font-normal"
+											>
+												I confirm these are all the participants needed.
+											</Label>
+										</div>
 									</section>
 								) : null}
 
@@ -1311,9 +1408,18 @@ export function SendReviewQuoteDialog({
 									sendPending ||
 									esnappedBlocked ||
 									(totalPhp === 0 && externalPaidAmount === null) ||
+									hybridSetupBlocksSend ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
-								title={qreditGateTitle}
+								title={
+									hybridSetupBlocksSend
+										? !hybridDraft.valid
+											? "Enter a valid email for every participant."
+											: hybridDraft.dirty
+												? "Save the signing setup before sending the quote."
+												: "Confirm these are all the participants needed."
+										: qreditGateTitle
+								}
 							>
 								{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
 							</Button>

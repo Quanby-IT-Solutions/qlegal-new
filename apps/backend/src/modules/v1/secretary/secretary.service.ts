@@ -266,6 +266,7 @@ export class SecretaryService {
 	): Promise<SecretaryDocumentReview> {
 		const created = await this.documentReviews.createOnBehalfOfClient(ctx, {
 			...input,
+			hybridParticipants: [],
 			enpId: input.enpId,
 			clientUserId: input.clientUserId,
 		})

@@ -1211,10 +1211,7 @@ export class QuicksignService {
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
-			// Match meeting signer list: ready when sealed locally OR signing is complete.
-			// Do not vault-probe on poll (that looped /vault/items/.../download). View/Download
-			// still resolve from DocOnChain via streamNotarizedPdf with freshSync.
-			this.notarizedArchive.scheduleArchiveToS3(id)
+			// The project.completed webhook archives once. Polling must not vault-download.
 			notarizedPdfReady =
 				Boolean(effectiveRow.notarizedFileObjectId?.trim()) ||
 				effectiveRow.status === "completed" ||
@@ -4002,18 +3999,16 @@ export class QuicksignService {
 		}
 
 		if (!appointmentId) {
-			if (signingComplete) {
+			if (signingComplete && !opts?.pollSync) {
 				if (!row.notarizedPdfEmailedAt) {
 					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 				}
 				this.notarizedArchive.scheduleArchiveToS3(row.id)
-				if (!opts?.pollSync) {
-					void this.registry.ensureNotarizedDocumentUrlForDocument(
-						row.enpUserId,
-						row.documentFileObjectId,
-						null
-					)
-				}
+				void this.registry.ensureNotarizedDocumentUrlForDocument(
+					row.enpUserId,
+					row.documentFileObjectId,
+					null
+				)
 			}
 			return {
 				signingComplete,
@@ -4055,18 +4050,16 @@ export class QuicksignService {
 			}
 		}
 
-		if (signingComplete) {
+		if (signingComplete && !opts?.pollSync) {
 			if (!row.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(row.id)
-			if (!opts?.pollSync) {
-				void this.registry.ensureNotarizedDocumentUrlForDocument(
-					row.enpUserId,
-					row.documentFileObjectId,
-					appointmentId
-				)
-			}
+			void this.registry.ensureNotarizedDocumentUrlForDocument(
+				row.enpUserId,
+				row.documentFileObjectId,
+				appointmentId
+			)
 		}
 
 		return {

@@ -11,9 +11,11 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	expectedSessionSignerCountForDocumentSigning,
 	isConsultationDurationMinutes,
+	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
 	type DocumentSigningDetails,
 	type DocumentUploadLimitMb,
+	type HybridParticipant,
 	type NotaryDirectoryEntry,
 	type UserProfile,
 } from "@repo/contracts"
@@ -44,6 +46,7 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	createInitialNotarizationRequestDetails,
 	validateNotarizationRequestDetails,
@@ -186,6 +189,7 @@ export function PrincipalUploadDocumentForm({
 	)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
+	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -223,8 +227,29 @@ export function PrincipalUploadDocumentForm({
 	}, [appointmentPurpose, sessionMode])
 
 	React.useEffect(() => {
-		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
+		if (sessionMode === "hybrid") return
+		setClientAppearanceMode("in_person")
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
+
+	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
+		setClientAppearanceMode(next)
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, next))
+	}
+
+	/** Hybrid participants ready to send, or null after a toast when one is invalid. */
+	function hybridParticipantsForSubmit(): HybridParticipant[] | null {
+		if (sessionMode !== "hybrid") return []
+		const prepared = prepareHybridParticipantsForSubmit(
+			hybridParticipants,
+			profile?.email ? [profile.email] : []
+		)
+		if (!prepared.ok) {
+			toast.error(prepared.message)
+			return null
+		}
+		return prepared.participants
+	}
 
 	React.useEffect(() => {
 		const principalName = profile?.name.trim()
@@ -261,6 +286,7 @@ export function PrincipalUploadDocumentForm({
 			toast.message("Confirm whether you want this meeting recorded before continuing.")
 			return
 		}
+		if (hybridParticipantsForSubmit() === null) return
 		setWizardStep("signing")
 	}
 
@@ -318,6 +344,9 @@ export function PrincipalUploadDocumentForm({
 			return
 		}
 
+		const participantsToSend = hybridParticipantsForSubmit()
+		if (participantsToSend === null) return
+
 		try {
 			const created = await createMutation.mutateAsync({
 				title,
@@ -337,6 +366,7 @@ export function PrincipalUploadDocumentForm({
 					: new Date(notarizationRequest.scheduledNotarizationAt).toISOString(),
 				appointmentPurpose,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
+				hybridParticipants: participantsToSend,
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
@@ -500,7 +530,10 @@ export function PrincipalUploadDocumentForm({
 								recordingNudgeShownRef.current = false
 							}}
 							clientAppearanceMode={clientAppearanceMode}
-							onClientAppearanceModeChange={setClientAppearanceMode}
+							onClientAppearanceModeChange={changeClientAppearanceMode}
+							hybridParticipants={hybridParticipants}
+							onHybridParticipantsChange={setHybridParticipants}
+							hybridParticipantsDisabled={createMutation.isPending}
 							clientRecordingRequested={clientRecordingRequested}
 							onClientRecordingRequestedChange={checked => {
 								setClientRecordingRequested(checked)

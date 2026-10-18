@@ -23,7 +23,9 @@ describe("HybridSignerSetupCard", () => {
 		setupData = {
 			appointmentId: "apt_1",
 			editable: true,
+			locked: false,
 			viewerRole: "client",
+			reviewManaged: false,
 			slots: [
 				{
 					role: "principal",
@@ -132,6 +134,86 @@ describe("HybridSignerSetupCard", () => {
 
 		expect(screen.getByLabelText("Witness email")).toBeDisabled()
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
+	})
+
+	describe("when participants were set on the quote (review-managed)", () => {
+		beforeEach(() => {
+			setupData = {
+				...setupData,
+				reviewManaged: true,
+				slots: [
+					setupData.slots[0]!,
+					{
+						role: "witness",
+						isBookingClient: false,
+						email: "ren@example.com",
+						appearanceMode: "remote",
+						invitedAt: "2026-09-28T10:00:00.000Z",
+					},
+					{
+						role: "principal",
+						isBookingClient: false,
+						email: "ien@example.com",
+						appearanceMode: "in_person",
+						invitedAt: null,
+					},
+				],
+			}
+		})
+
+		it("shows the ENP read-only participant rows with Hybrid - REN / IEN badges", () => {
+			setupData = { ...setupData, viewerRole: "enp" }
+			render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+			expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Principal email")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Principal appearance")).not.toBeInTheDocument()
+			expect(screen.queryAllByRole("textbox")).toHaveLength(0)
+			expect(screen.getByText("ren@example.com")).toBeInTheDocument()
+			expect(screen.getByText("ien@example.com")).toBeInTheDocument()
+			expect(screen.getByText(/Hybrid - REN · meeting link sent/)).toBeInTheDocument()
+			expect(
+				screen.getByText(/Hybrid - IEN · signing link sent when plotting is done/)
+			).toBeInTheDocument()
+			expect(
+				screen.getByText(/Participants were set on the quote and are locked after payment/)
+			).toBeInTheDocument()
+		})
+
+		it("keeps the ENP's override of the booking client's mode and sends no guests", async () => {
+			setupData = { ...setupData, viewerRole: "enp" }
+			render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+			await userEvent.selectOptions(
+				screen.getByLabelText("Client (principal) appearance"),
+				"remote"
+			)
+			await userEvent.click(screen.getByRole("button", { name: "Save" }))
+
+			expect(mutateAsync).toHaveBeenCalledWith({
+				appointmentId: "apt_1",
+				clientAppearanceMode: "remote",
+				guests: [],
+			})
+		})
+
+		it("lets the client change only their own mode and sends guests: []", async () => {
+			render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+			expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+			expect(
+				screen.getByText(/Your own mode can change until the notary finishes plotting/)
+			).toBeInTheDocument()
+			await userEvent.selectOptions(screen.getByLabelText("You (principal) appearance"), "remote")
+			await userEvent.click(screen.getByRole("button", { name: "Save" }))
+
+			expect(mutateAsync).toHaveBeenCalledWith({
+				appointmentId: "apt_1",
+				clientAppearanceMode: "remote",
+				guests: [],
+			})
+		})
 	})
 
 	it("explains the lock once the notary finished plotting", () => {
