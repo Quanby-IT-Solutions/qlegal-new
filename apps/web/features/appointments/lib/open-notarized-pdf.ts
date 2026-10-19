@@ -31,7 +31,7 @@ const DEFAULT_RETRY_BACKOFF = 1.25
  * Notarial book / registry — backend already waits; nested client retries made View look stuck
  * on "Loading PDF…" for many minutes.
  */
-const REGISTRY_MAX_ATTEMPTS = 2
+const REGISTRY_MAX_ATTEMPTS = 1
 const REGISTRY_FETCH_TIMEOUT_MS = 90_000
 
 /** Background prefetch — fewer retries to avoid hammering the API. */
