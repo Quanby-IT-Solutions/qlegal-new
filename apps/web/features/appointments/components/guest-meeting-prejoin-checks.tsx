@@ -65,6 +65,19 @@ export function GuestMeetingPrejoinChecks({
 	const [localKycOk, setLocalKycOk] = React.useState(false)
 	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
 	const [livenessOk, setLivenessOk] = React.useState(false)
+	/**
+	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
+	 * still be true from an earlier attempt, so it must not open the meeting on its own.
+	 */
+	const [locationVerified, setLocationVerified] = React.useState(false)
+
+	const onLocationVerifiedChange = React.useCallback(
+		(verified: boolean) => {
+			setLocationVerified(verified)
+			onGeoVerifiedChange(verified)
+		},
+		[onGeoVerifiedChange]
+	)
 
 	const partyRole =
 		ok?.participantRole === "enp" || ok?.participantRole === "client" ? ok.participantRole : null
@@ -102,8 +115,8 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
-		onAllStepsReady(kycComplete && livenessOk && geoOk && attestationOk)
-	}, [attestationOk, geoOk, kycComplete, livenessOk, onAllStepsReady, partyRole])
+		onAllStepsReady(kycComplete && livenessOk && locationVerified && geoOk && attestationOk)
+	}, [attestationOk, geoOk, kycComplete, livenessOk, locationVerified, onAllStepsReady, partyRole])
 
 	if (lobbyQ.isLoading || profileQ.isLoading || aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
@@ -216,7 +229,7 @@ export function GuestMeetingPrejoinChecks({
 					appointmentId={appointmentId}
 					role="guest_signer"
 					livenessVerified
-					onVerifiedChange={onGeoVerifiedChange}
+					onVerifiedChange={onLocationVerifiedChange}
 				/>
 			) : null}
 
