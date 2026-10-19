@@ -1,0 +1,231 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { toast } from "sonner"
+
+import type { ClientBillingRetainer } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	useBillingAccountQuery,
+	useEndBillingRetainerMutation,
+	useSetBillingRetainerMutation,
+} from "@/features/client-billing/api/client-billing.hooks"
+
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function formatWhen(iso: string | null): string {
+	if (!iso) return "Ongoing"
+	return new Date(iso).toLocaleDateString("en-PH", {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "Asia/Manila",
+	})
+}
+
+function RetainerSummary({ retainer }: { retainer: ClientBillingRetainer }) {
+	return (
+		<div className="space-y-1 text-sm">
+			<p className="font-medium">{formatPhp(retainer.monthlyAmountPhp)} / month</p>
+			<p>{retainer.coverage}</p>
+			<p className="text-muted-foreground text-xs">
+				{formatWhen(retainer.startsAt)} – {formatWhen(retainer.endsAt)}
+			</p>
+		</div>
+	)
+}
+
+export function BillingAccountDetailContent({ accountId }: { accountId: string }) {
+	const accountQ = useBillingAccountQuery(accountId)
+	const setRetainer = useSetBillingRetainerMutation()
+	const endRetainer = useEndBillingRetainerMutation()
+	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
+	const [coverage, setCoverage] = React.useState("")
+	const [startsOn, setStartsOn] = React.useState("")
+	const detail = accountQ.data
+	const active = detail?.account.activeRetainer ?? null
+	const history = (detail?.retainers ?? []).filter(retainer => retainer.status === "ended")
+
+	function saveRetainer() {
+		const amount = Number.parseInt(monthlyAmountPhp, 10)
+		if (!Number.isInteger(amount) || amount < 1) {
+			toast.error("Enter the monthly retainer amount.")
+			return
+		}
+		if (coverage.trim().length === 0) {
+			toast.error("Describe what the retainer covers.")
+			return
+		}
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) {
+			toast.error("Choose the date the retainer starts.")
+			return
+		}
+		setRetainer.mutate(
+			{ accountId, monthlyAmountPhp: amount, coverage: coverage.trim(), startsOn },
+			{
+				onSuccess: () => {
+					setMonthlyAmountPhp("")
+					setCoverage("")
+					setStartsOn("")
+					toast.success("Retainer saved.")
+				},
+				onError: error =>
+					toast.error(getOrpcMutationErrorMessage(error, "Could not save the retainer.")),
+			}
+		)
+	}
+
+	if (accountQ.isLoading) return <p className="text-muted-foreground text-sm">Loading account…</p>
+	if (!detail) return <p className="text-destructive text-sm">Billing account not found.</p>
+
+	return (
+		<div className="space-y-6">
+			<div>
+				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
+					Billing accounts
+				</Link>
+				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.account.clientName}</h1>
+				<p className="text-muted-foreground text-sm">
+					Due on the platform: {formatPhp(detail.account.platformDuePhp)}. Arrangement fees are paid
+					outside.
+				</p>
+			</div>
+
+			<section className="space-y-3 rounded-lg border p-4">
+				<h2 className="text-sm font-medium">Retainer</h2>
+				<p className="text-muted-foreground text-xs">
+					The monthly fee this client already pays you. Each covered month adds one line to the
+					statement. Notarial acts with no separate charge stay ₱0.
+				</p>
+				{active ? (
+					<RetainerSummary retainer={active} />
+				) : (
+					<p className="text-muted-foreground text-sm">No active retainer.</p>
+				)}
+				{active ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={endRetainer.isPending}
+						onClick={() =>
+							endRetainer.mutate(accountId, {
+								onSuccess: () => toast.success("Retainer ended."),
+								onError: error =>
+									toast.error(getOrpcMutationErrorMessage(error, "Could not end the retainer.")),
+							})
+						}
+					>
+						End retainer
+					</Button>
+				) : null}
+				{detail.account.status === "active" ? (
+					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1">
+							<Label htmlFor="retainer-amount">Monthly amount (PHP)</Label>
+							<Input
+								id="retainer-amount"
+								type="number"
+								min={1}
+								step={1}
+								inputMode="numeric"
+								placeholder="e.g. 20000"
+								value={monthlyAmountPhp}
+								onChange={event => setMonthlyAmountPhp(event.target.value)}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label htmlFor="retainer-start">Starts</Label>
+							<Input
+								id="retainer-start"
+								type="date"
+								value={startsOn}
+								onChange={event => setStartsOn(event.target.value)}
+							/>
+						</div>
+						<div className="space-y-1 sm:col-span-2">
+							<Label htmlFor="retainer-coverage">What it covers</Label>
+							<Textarea
+								id="retainer-coverage"
+								rows={2}
+								maxLength={500}
+								placeholder="Secretary’s certificates, board resolutions, bank signature cards"
+								value={coverage}
+								onChange={event => setCoverage(event.target.value)}
+							/>
+						</div>
+						<div>
+							<Button type="button" disabled={setRetainer.isPending} onClick={saveRetainer}>
+								{active ? "Replace retainer" : "Set retainer"}
+							</Button>
+						</div>
+					</div>
+				) : (
+					<p className="text-muted-foreground text-sm">
+						Reactivate this account before setting a retainer.
+					</p>
+				)}
+				{history.length > 0 ? (
+					<div className="space-y-2">
+						<h3 className="text-muted-foreground text-xs font-medium">Earlier agreements</h3>
+						<ul className="space-y-2">
+							{history.map(retainer => (
+								<li key={retainer.id} className="rounded-md border px-3 py-2">
+									<RetainerSummary retainer={retainer} />
+								</li>
+							))}
+						</ul>
+					</div>
+				) : null}
+			</section>
+
+			<section className="space-y-2">
+				<h2 className="text-sm font-medium">Not yet on a statement</h2>
+				{detail.unbilledCharges.length === 0 ? (
+					<p className="text-muted-foreground text-sm">None.</p>
+				) : (
+					<ul className="space-y-2">
+						{detail.unbilledCharges.map(charge => (
+							<li key={charge.id} className="flex justify-between rounded-md border px-3 py-2 text-sm">
+								<span>{charge.description}</span>
+								<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+
+			<section className="space-y-2">
+				<h2 className="text-sm font-medium">Statements</h2>
+				{detail.statements.length === 0 ? (
+					<p className="text-muted-foreground text-sm">No statement issued yet.</p>
+				) : (
+					<ul className="space-y-2">
+						{detail.statements.map(statement => (
+							<li key={statement.id}>
+								<Link
+									href={`/billing-statements/${statement.id}`}
+									className="flex justify-between rounded-md border px-3 py-2 text-sm hover:bg-muted/40"
+								>
+									<span>{statement.periodLabel}</span>
+									<span className="tabular-nums">
+										{formatPhp(statement.arrangementPhp)} outside · {formatPhp(statement.platformDuePhp)}{" "}
+										due
+									</span>
+								</Link>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+		</div>
+	)
+}

@@ -30,7 +30,11 @@ import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-qu
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
-import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "./external-paid-quote-statement"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -208,6 +212,20 @@ export function BookingQuoteReviewDialog({
 							<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
 							<p>{appointment.quoteNotes}</p>
 						</div>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel === "waived" ? (
+						<WaivedNotarialFeeNotice
+							remarks={quotedLines.map(line => line.feeRemarks ?? "").filter(Boolean)}
+						/>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel !== "waived" ? (
+						<QuoteStatementOnlyNotice />
 					) : null}
 
 					{!feeRequired && externalPaidFeePhp !== null ? (

@@ -32,6 +32,8 @@ export type TransactionalEmailTemplate =
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
 	| "enp_document_ready_to_pay"
+	| "client_billing_account_opened"
+	| "client_billing_statement_issued"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -126,6 +128,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
 	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
+	client_billing_account_opened: "Your notary opened a billing account",
+	client_billing_statement_issued: "Your billing statement is ready",
 }
 
 /**
