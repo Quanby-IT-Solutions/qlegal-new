@@ -832,7 +832,7 @@ export function AppointmentLobbyContent({
 	const enterBlockedReason = hybridModesMissing
 		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
 		: !identityOk
-			? "Complete today's liveness check on your Profile before entering this session."
+			? "Complete today's liveness check in this lobby before entering this session."
 			: !geoOk
 				? "Complete the location verification before entering this session."
 				: !attestationOk

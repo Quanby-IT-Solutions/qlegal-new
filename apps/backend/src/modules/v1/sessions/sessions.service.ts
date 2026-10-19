@@ -2012,7 +2012,7 @@ export class SessionsService {
 			if (!passed) {
 				return {
 					ok: false,
-					detail: "Complete today's liveness check on your Profile before joining.",
+					detail: "Complete today's liveness check in the session lobby before joining.",
 				}
 			}
 			return { ok: true }
