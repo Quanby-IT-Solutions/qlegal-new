@@ -5,16 +5,20 @@ import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-deliv
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
+import { ClientBillingModule } from "../client-billing/client-billing.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { MessagesModule } from "../messages/messages.module"
 import { PaymentsModule } from "../payments/payments.module"
+import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
+import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
+import { AppointmentsSessionLimitsCron } from "./appointments-session-limits.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
@@ -22,6 +26,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 @Module({
 	imports: [
 		EventsModule,
+		ClientBillingModule,
 		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EnpDocumentTypesModule,
 		FilesModule,
@@ -30,6 +35,8 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		TlpeModule,
 		VisaSrcModule,
 		PaymentsModule,
+		QuoteEinvoiceModule,
+		QuoteExternalPaymentModule,
 		forwardRef(() => RegistryModule),
 		WalletModule,
 		TokensModule,
@@ -42,7 +49,12 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
-	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
+	providers: [
+		AppointmentsService,
+		AppointmentsCanStartCron,
+		AppointmentsSessionLimitsCron,
+		emailAdapterProvider,
+	],
 	exports: [AppointmentsService],
 })
 export class AppointmentsModule {}

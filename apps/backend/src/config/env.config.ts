@@ -129,8 +129,6 @@ export const env = createEnv({
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
-		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
-		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		/** Liveness + Face Authentication against the dedupe-enrolled onboarding record (e.g. workflow_liveness_faceauth). */
 		HYPERVERGE_FACEAUTH_WORKFLOW_ID: z.string().optional(),
 		/** Workflow input key carrying the enrolled UID for face authentication. */
@@ -147,8 +145,6 @@ export const env = createEnv({
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
-		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
-		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
@@ -203,6 +199,39 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+
+		/**
+		 * Billeroo Voucher API (test: https://test-edc-api.billeroo.com).
+		 * When URL + AUTHORIZATION are set, ENP Qredit purchase calls
+		 * PUT /voucher/company + POST /voucher/purchase-request and skips TLPE checkout;
+		 * the ENP pays via the invoice Billeroo emails them.
+		 * Qredit credit is driven by the inbound generate webhook (not confirm-payment).
+		 * Voucher fee reuses TOKEN_PHP_PER_TOKEN (₱50); company codes are per ENP.
+		 */
+		BILLEROO_VOUCHER_API_URL: z.string().url().optional(),
+		BILLEROO_VOUCHER_AUTHORIZATION: z.string().optional(),
+		/**
+		 * Optional shared secret for inbound Billeroo generate/redeem webhooks.
+		 * When set, requests must send matching `Authorization` header.
+		 */
+		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
+		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Days before `dueAt` the "statement due soon" reminder is sent. */
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
+		/**
+		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
+		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
+		 * are set, ENP quotes are billed through an emailed e-Snapped e-invoice instead of the
+		 * client wallet. HMAC secret is issued by AltPayNet.
+		 */
+		ESNAPPED_ENABLED: z.enum(["true", "false"]).optional(),
+		ESNAPPED_API_URL: z.string().url().optional(),
+		ESNAPPED_USERNAME: z.string().optional(),
+		ESNAPPED_PASSWORD: z.string().optional(),
+		ESNAPPED_HMAC_SECRET: z.string().optional(),
+		/** Days after issue for the invoice due date (minimum tomorrow). Default 3. */
+		ESNAPPED_INVOICE_DUE_DAYS: z.coerce.number().int().min(1).max(90).optional(),
 		/**
 		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
 		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.
@@ -247,7 +276,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/**
 		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
@@ -258,7 +287,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -343,6 +372,18 @@ export const env = createEnv({
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+		/**
+		 * Shared secret for verifying inbound DocOnChain webhooks (`X-Doconchain-Signature`).
+		 * Required for `POST /api/v1/doconchain/webhook`; unset rejects every delivery.
+		 */
+		DOCONCHAIN_WEBHOOK_SECRET: z.string().optional(),
+		/** How `X-Doconchain-Signature` is computed: `body` | `timestamp_dot_body` | `auto` (try both). */
+		DOCONCHAIN_WEBHOOK_SIGNING_MODE: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.enum(["body", "timestamp_dot_body", "auto"]).optional()
+		),
+		/** Override signature header name (default `x-doconchain-signature`). */
+		DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 		/** Optional password for completed signed PDFs on `POST /api/v2/projects` (`document_password`). */
 		DOCONCHAIN_DOCUMENT_PASSWORD: z.string().optional(),
 		/**
@@ -546,6 +587,8 @@ export const env = createEnv({
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
 		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
 		PROXYCHECK_API_KEY: z.string().optional(),
+		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
+		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
@@ -612,15 +655,6 @@ export const env = createEnv({
 			z.string().url().optional()
 		),
 		DMS_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-			z.string().optional()
-		),
-		/**
-		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
-		 * started from this partner's handoff/referral links get a DMS account. Unset = any
-		 * active partner key with the notarization scope.
-		 */
-		DMS_INTEGRATION_KEY_ID: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
@@ -718,14 +752,20 @@ export function tlpePaymentReturnBaseUrl(): string {
 	return "http://localhost:3001"
 }
 
-/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+/**
+ * Terms of Use URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/terms-of-use`.
+ */
 export function termsUrl(): string {
-	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms-of-use`
 }
 
-/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+/**
+ * Privacy Policy URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/privacy-policy`.
+ */
 export function privacyPolicyUrl(): string {
-	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy-policy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

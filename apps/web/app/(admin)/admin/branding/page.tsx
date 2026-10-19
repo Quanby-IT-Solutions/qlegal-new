@@ -3,8 +3,8 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { AdminFirmBrandingContent } from "@/features/admin/components/admin-firm-branding-content"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { canAccessFirmAdminPages } from "@/features/admin/lib/firm-admin-access"
+import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
@@ -13,9 +13,8 @@ export const metadata: Metadata = {
 
 export default async function AdminFirmBrandingPage() {
 	const profile = await loadSessionBootstrap()
-	if (!canAccessFirmAdminPages(profile?.role)) {
-		return <AdminForbidden />
-	}
+	const denied = denyUnlessBootstrapRole(profile, canAccessFirmAdminPages)
+	if (denied) return denied
 
 	return (
 		<div className="space-y-6">

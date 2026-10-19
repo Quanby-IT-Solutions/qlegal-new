@@ -98,7 +98,7 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 	const normalized = normalizeDoconchainPlotLink(trimmed)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized)) {
 		throw new Error(
-			"DocOnChain plot link is missing API workspace parameters. Try Plot Signature Fields again."
+			"Blockchain plot link is missing API workspace parameters. Try Plot Signature Fields again."
 		)
 	}
 

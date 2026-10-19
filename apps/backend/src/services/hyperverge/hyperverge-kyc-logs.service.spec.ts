@@ -19,11 +19,13 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
+type SnapshotEntry = { logs: { status: string; result?: Record<string, unknown> }; at: string }
 type LookupState = {
 	skipped: boolean
 	source: "output" | "link_kyc" | null
 	linkKycModulesAbsent?: boolean
 	createdAt: Date | null
+	snapshot?: { default?: SnapshotEntry; modules?: SnapshotEntry } | null
 }
 const mockLoadLookupState = jest.fn<Promise<LookupState>, [string]>()
 const mockMarkNotFound = jest.fn<Promise<void>, [string]>()
@@ -35,6 +37,17 @@ jest.mock("@/modules/v1/onboarding/lib/hyperverge-txn-not-found", () => ({
 	rememberHypervergeLogsSource: (id: string, source: string) => mockRememberSource(id, source),
 	rememberHypervergeLinkKycModulesAbsent: (id: string) => mockRememberModulesAbsent(id),
 }))
+const mockSaveSnapshot = jest.fn<Promise<void>, [string, string, unknown]>()
+jest.mock("@/modules/v1/onboarding/lib/hyperverge-results-snapshot", () => {
+	const actual = jest.requireActual("@/modules/v1/onboarding/lib/hyperverge-results-snapshot")
+	return {
+		logsHaveFinalApplicationStatus: actual.logsHaveFinalApplicationStatus,
+		logsHaveSettledApplicationStatus: actual.logsHaveSettledApplicationStatus,
+		saveHypervergeResultsSnapshot: (id: string, slot: string, entry: unknown) =>
+			mockSaveSnapshot(id, slot, entry),
+	}
+})
+jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
 function jsonResponse(status: number, body: unknown) {
 	return {
@@ -109,9 +122,225 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		mockMarkNotFound.mockResolvedValue(undefined)
 		mockRememberSource.mockResolvedValue(undefined)
 		mockRememberModulesAbsent.mockResolvedValue(undefined)
+		mockSaveSnapshot.mockResolvedValue(undefined)
 		resetHypervergeResultsRateLimitForTests()
 		resetHypervergeKycLogsCacheForTests()
 		delete process.env.HYPERVERGE_RESULTS_MAX_RPM
+	})
+
+	describe("stored results snapshot", () => {
+		const recent = () => new Date().toISOString()
+		const stale = () => new Date(Date.now() - 60 * 60_000).toISOString()
+
+		it("serves a final snapshot without calling HyperVerge, even when fresh", async () => {
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: detailedOutput, at: stale() } },
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-snap", { fresh: true })).resolves.toEqual(detailedOutput)
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("saves the payload once the application status is final", async () => {
+			global.fetch = jest.fn(async () =>
+				jsonResponse(200, detailedOutput)
+			) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-save")
+			expect(mockSaveSnapshot).toHaveBeenCalledWith("tid-save", "default", {
+				logs: detailedOutput,
+				source: "output",
+			})
+		})
+
+		it("serves a stored review snapshot without calling HyperVerge, even when fresh", async () => {
+			const review = {
+				status: "success",
+				result: { applicationStatus: "needs_review", details: [{ moduleId: "m" }] },
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: review, at: stale() } },
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-review", { fresh: true })).resolves.toEqual(review)
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("re-asks HyperVerge about a stored review snapshot only when recheckReview is set", async () => {
+			const review = {
+				status: "success",
+				result: { applicationStatus: "needs_review", details: [{ moduleId: "m" }] },
+			}
+			const approved = {
+				status: "success",
+				result: { applicationStatus: "manually_approved", details: [{ moduleId: "m" }] },
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: review, at: stale() } },
+			})
+			global.fetch = jest.fn(async () => jsonResponse(200, approved)) as unknown as typeof fetch
+
+			await expect(
+				service.getKycLogs("tid-recheck", { fresh: true, recheckReview: true })
+			).resolves.toEqual(approved)
+			expect(global.fetch).toHaveBeenCalledTimes(1)
+		})
+
+		it("keeps serving a final snapshot when recheckReview is set", async () => {
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: detailedOutput, at: stale() } },
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			await service.getKycLogs("tid-recheck-final", { fresh: true, recheckReview: true })
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("saves a payload that is under review", async () => {
+			const review = {
+				status: "success",
+				result: { applicationStatus: "needs_review", details: [{ moduleId: "m" }] },
+			}
+			global.fetch = jest.fn(async () => jsonResponse(200, review)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-review-save")
+			expect(mockSaveSnapshot).toHaveBeenCalledWith("tid-review-save", "default", {
+				logs: review,
+				source: "output",
+			})
+		})
+
+		it("saves a status-only review payload", async () => {
+			mockLoadLookupState.mockResolvedValue({ skipped: false, source: "output", createdAt: null })
+			const statusOnly = { status: "success", result: { applicationStatus: "needs_review" } }
+			global.fetch = jest.fn(async () => jsonResponse(200, statusOnly)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-status-save")
+			expect(mockSaveSnapshot).toHaveBeenCalledWith("tid-status-save", "default", {
+				logs: statusOnly,
+				source: "output",
+			})
+		})
+
+		it("does not save or serve an in-flight status", async () => {
+			const started = {
+				status: "success",
+				result: { applicationStatus: "kyc_in_progress", details: [{ moduleId: "m" }] },
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: started, at: recent() } },
+			})
+			global.fetch = jest.fn(async () => jsonResponse(200, started)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-started")
+			expect(global.fetch).toHaveBeenCalledTimes(1)
+			expect(mockSaveSnapshot).not.toHaveBeenCalled()
+		})
+
+		it("refetches a stale snapshot when its image URLs may have expired", async () => {
+			const withImages = {
+				status: "success",
+				result: {
+					applicationStatus: "auto_approved",
+					results: [
+						{
+							module: "ID Card Validation front",
+							croppedDocumentImage: "https://hv.example/front.jpg",
+						},
+					],
+				},
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: withImages, at: stale() } },
+			})
+			global.fetch = jest.fn(async () => jsonResponse(200, withImages)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-img", { needsImageUrls: true })
+			expect(global.fetch).toHaveBeenCalledTimes(1)
+		})
+
+		it("serves a stale settled snapshot without image URLs instead of asking HyperVerge again", async () => {
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: detailedOutput, at: stale() } },
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			const logs = await service.getKycLogs("tid-img-none", { needsImageUrls: true })
+			expect(logs).toEqual(detailedOutput)
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("serves a recent snapshot to image URL callers", async () => {
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: detailedOutput, at: recent() } },
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			await service.getKycLogs("tid-img-recent", { needsImageUrls: true })
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("serves module lookups from the modules slot", async () => {
+			const modules = {
+				status: "success",
+				result: { applicationStatus: "auto_approved", results: [{ moduleId: "module_dedupe" }] },
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: {
+					default: { logs: detailedOutput, at: stale() },
+					modules: { logs: modules, at: stale() },
+				},
+			})
+			global.fetch = jest.fn() as unknown as typeof fetch
+
+			await expect(service.getKycLogs("tid-mod-snap", { requireModules: true })).resolves.toEqual(
+				modules
+			)
+			expect(global.fetch).not.toHaveBeenCalled()
+		})
+
+		it("saves Link KYC modules to the modules slot", async () => {
+			const modules = {
+				status: "success",
+				result: { applicationStatus: "auto_approved", results: [{ moduleId: "module_dedupe" }] },
+			}
+			global.fetch = jest.fn(async () => jsonResponse(200, modules)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-mod-save", { requireModules: true })
+			expect(mockSaveSnapshot).toHaveBeenCalledWith("tid-mod-save", "modules", {
+				logs: modules,
+				source: "link_kyc",
+			})
+		})
 	})
 
 	afterEach(() => {

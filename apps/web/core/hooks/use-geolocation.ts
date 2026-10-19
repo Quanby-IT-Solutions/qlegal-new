@@ -2,29 +2,58 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
-export interface GeolocationState {
+export interface GeolocationAcquisitionOptions extends PositionOptions {
+	targetAccuracyMeters?: number
+	acquisitionTimeoutMs?: number
+	cycle?: number
+}
+
+export interface GeolocationAcquisitionState {
 	position: GeolocationPosition | null
+	bestPosition: GeolocationPosition | null
 	error: GeolocationPositionError | null
 	isLoading: boolean
+	isTimedOut: boolean
 	clearWatch: () => void
 }
 
 /**
- * Acquires location via `getCurrentPosition`, then optionally keeps a `watchPosition`
- * subscription for fresher fixes. Callers should set `enabled=false` until ready —
- * otherwise Chrome shows the permission dialog on mount.
+ * Acquires location via `watchPosition` so browsers can refine an initial low-accuracy
+ * fix without forcing users to toggle device radios. Callers should set `enabled=false`
+ * until ready — otherwise Chrome shows the permission dialog on mount.
  *
  * Does not clear a successful position when a later watch error arrives (common when
  * high-accuracy GPS briefly fails after a network fix succeeded).
  */
-export function useGeolocation(options?: PositionOptions, enabled = true): GeolocationState {
+export function useGeolocation(
+	options?: GeolocationAcquisitionOptions,
+	enabled = true
+): GeolocationAcquisitionState {
+	const {
+		acquisitionTimeoutMs,
+		cycle,
+		enableHighAccuracy,
+		maximumAge,
+		timeout,
+		targetAccuracyMeters,
+	} = options ?? {}
 	const [position, setPosition] = useState<GeolocationPosition | null>(null)
+	const [bestPosition, setBestPosition] = useState<GeolocationPosition | null>(null)
 	const [error, setError] = useState<GeolocationPositionError | null>(null)
+	const [isTimedOut, setIsTimedOut] = useState(false)
 
 	const watchId = useRef<number | null>(null)
 	const hasSucceededRef = useRef(false)
+	const timeoutId = useRef<ReturnType<typeof setTimeout> | null>(null)
 	const optionsRef = useRef(options)
 	optionsRef.current = options
+
+	const clearTimeoutRef = useCallback(() => {
+		if (timeoutId.current !== null) {
+			clearTimeout(timeoutId.current)
+			timeoutId.current = null
+		}
+	}, [])
 
 	const clearWatch = useCallback(() => {
 		if (watchId.current !== null && "geolocation" in navigator) {
@@ -36,10 +65,13 @@ export function useGeolocation(options?: PositionOptions, enabled = true): Geolo
 	useEffect(() => {
 		if (!enabled) {
 			clearWatch()
+			clearTimeoutRef()
 			hasSucceededRef.current = false
 			queueMicrotask(() => {
 				setPosition(null)
+				setBestPosition(null)
 				setError(null)
+				setIsTimedOut(false)
 			})
 			return
 		}
@@ -47,6 +79,9 @@ export function useGeolocation(options?: PositionOptions, enabled = true): Geolo
 		if (!("geolocation" in navigator)) {
 			hasSucceededRef.current = false
 			queueMicrotask(() => {
+				setPosition(null)
+				setBestPosition(null)
+				setIsTimedOut(false)
 				setError({
 					code: 0,
 					message: "Geolocation API not supported",
@@ -61,48 +96,57 @@ export function useGeolocation(options?: PositionOptions, enabled = true): Geolo
 		queueMicrotask(() => {
 			if (cancelled) return
 			setPosition(null)
+			setBestPosition(null)
 			setError(null)
+			setIsTimedOut(false)
 		})
 
-		const startWatch = () => {
-			if (cancelled || watchId.current !== null) return
-			watchId.current = navigator.geolocation.watchPosition(
-				fresh => {
-					if (cancelled) return
-					hasSucceededRef.current = true
-					setPosition(fresh)
-					setError(null)
-				},
-				() => {
-					// Keep the last good fix; transient watch errors are common on laptops.
-				},
-				optionsRef.current
-			)
+		if (acquisitionTimeoutMs !== undefined) {
+			timeoutId.current = setTimeout(() => {
+				if (cancelled) return
+				setIsTimedOut(true)
+			}, acquisitionTimeoutMs)
 		}
 
-		const onSuccess = (pos: GeolocationPosition) => {
-			if (cancelled) return
-			hasSucceededRef.current = true
-			setPosition(pos)
-			setError(null)
-			startWatch()
-		}
-
-		const onError = (err: GeolocationPositionError) => {
-			if (cancelled || hasSucceededRef.current) return
-			setError(err)
-			setPosition(null)
-		}
-
-		navigator.geolocation.getCurrentPosition(onSuccess, onError, options)
+		watchId.current = navigator.geolocation.watchPosition(
+			fresh => {
+				if (cancelled) return
+				hasSucceededRef.current = true
+				setPosition(fresh)
+				setBestPosition(current =>
+					!current || fresh.coords.accuracy < current.coords.accuracy ? fresh : current
+				)
+				if (targetAccuracyMeters !== undefined && fresh.coords.accuracy <= targetAccuracyMeters) {
+					clearTimeoutRef()
+				}
+				setError(null)
+			},
+			err => {
+				if (cancelled || hasSucceededRef.current) return
+				setError(err)
+				setPosition(null)
+			},
+			optionsRef.current
+		)
 
 		return () => {
 			cancelled = true
+			clearTimeoutRef()
 			clearWatch()
 		}
-	}, [options, enabled, clearWatch])
+	}, [
+		acquisitionTimeoutMs,
+		cycle,
+		enableHighAccuracy,
+		maximumAge,
+		targetAccuracyMeters,
+		timeout,
+		enabled,
+		clearWatch,
+		clearTimeoutRef,
+	])
 
-	const isLoading = enabled && position === null && error === null
+	const isLoading = enabled && position === null && error === null && !isTimedOut
 
-	return { position, error, isLoading, clearWatch }
+	return { position, bestPosition, error, isLoading, isTimedOut, clearWatch }
 }

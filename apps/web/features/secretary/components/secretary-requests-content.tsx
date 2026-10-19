@@ -52,7 +52,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
@@ -79,8 +78,10 @@ import { SecretaryMessageClientButton } from "@/features/secretary/components/se
 import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secretary-reassign-enp-dialog"
 import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
+import { useIsEnterpriseSecretary } from "@/features/secretary/lib/secretary-kind-context"
 import {
 	appointmentStatusLabel,
+	ENTERPRISE_SECRETARY_REQUEST_VIEWS,
 	isSecretaryUploadsView,
 	partitionSecretaryAppointments,
 	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
@@ -185,7 +186,15 @@ export function SecretaryRequestsContent() {
 	const searchParams = useSearchParams()
 	const [enpUserId, setEnpUserId] = React.useState("all")
 	const [searchQuery, setSearchQuery] = React.useState("")
-	const view = secretaryRequestsViewFromSearch(searchParams)
+	const enterprise = useIsEnterpriseSecretary()
+	const requestedView = secretaryRequestsViewFromSearch(searchParams)
+	const view =
+		enterprise && !ENTERPRISE_SECRETARY_REQUEST_VIEWS.has(requestedView)
+			? "needs_quote"
+			: requestedView
+	const requestViews = enterprise
+		? SECRETARY_REQUEST_VIEWS.filter(item => ENTERPRISE_SECRETARY_REQUEST_VIEWS.has(item.id))
+		: SECRETARY_REQUEST_VIEWS
 	const appointmentsWhen = secretaryAppointmentsWhenFromParam(searchParams.get("when"))
 	const scopedInput = enpUserId === "all" ? PAGE_INPUT : { ...PAGE_INPUT, enpUserId }
 	const enpsQ = useSecretaryAssignedEnpsQuery()
@@ -194,9 +203,9 @@ export function SecretaryRequestsContent() {
 		...scopedInput,
 		status: "quote_sent",
 	})
-	const cancelledQ = useSecretaryCancelledAppointmentsQuery(scopedInput)
+	const cancelledQ = useSecretaryCancelledAppointmentsQuery(scopedInput, { enabled: !enterprise })
 	const reassignedQ = useSecretaryAppointmentReassignmentsQuery(scopedInput, {
-		enabled: view === "reassigned",
+		enabled: view === "reassigned" && !enterprise,
 	})
 	const appointmentsQ = useSecretaryAppointmentsQuery({
 		...scopedInput,
@@ -204,7 +213,7 @@ export function SecretaryRequestsContent() {
 	})
 	const quicksignQ = useSecretaryQuicksignProjectsQuery(
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
-		{ enabled: view === "quicksign" }
+		{ enabled: view === "quicksign" && !enterprise }
 	)
 	const uploadQueries = {
 		needs_quote: needsQuoteQ,
@@ -261,26 +270,28 @@ export function SecretaryRequestsContent() {
 
 	return (
 		<div className="mx-auto w-full max-w-[1440px] space-y-5">
-			<div className="grid gap-3 md:grid-cols-3">
-				<QueueSummary
-					label="Cancelled"
-					value={pageTotal(cancelledQ.data) ?? 0}
-					helper="All time"
-					loading={cancelledQ.isPending}
-				/>
-				<QueueSummary
-					label="Needs Reassignment"
-					value={needsReassignmentCount}
-					helper="Ready to assign"
-					loading={cancelledQ.isPending}
-				/>
-				<QueueSummary
-					label="Awaiting Client"
-					value={awaitingClientCount}
-					helper="Pending confirmation"
-					loading={cancelledQ.isPending}
-				/>
-			</div>
+			{enterprise ? null : (
+				<div className="grid gap-3 md:grid-cols-3">
+					<QueueSummary
+						label="Cancelled"
+						value={pageTotal(cancelledQ.data) ?? 0}
+						helper="All time"
+						loading={cancelledQ.isPending}
+					/>
+					<QueueSummary
+						label="Needs Reassignment"
+						value={needsReassignmentCount}
+						helper="Ready to assign"
+						loading={cancelledQ.isPending}
+					/>
+					<QueueSummary
+						label="Awaiting Client"
+						value={awaitingClientCount}
+						helper="Pending confirmation"
+						loading={cancelledQ.isPending}
+					/>
+				</div>
+			)}
 
 			<div className="flex flex-col gap-3">
 				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -290,7 +301,7 @@ export function SecretaryRequestsContent() {
 						</label>
 						<HugeiconsIcon
 							icon={Search01Icon}
-							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+							className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
 							strokeWidth={2}
 						/>
 						<Input
@@ -324,7 +335,7 @@ export function SecretaryRequestsContent() {
 						>
 							Reset
 						</Button>
-						{view === "needs_quote" ? <SecretaryUploadForClientDialog /> : null}
+						{view === "needs_quote" && !enterprise ? <SecretaryUploadForClientDialog /> : null}
 					</div>
 				</div>
 
@@ -332,7 +343,7 @@ export function SecretaryRequestsContent() {
 					className="border-border/80 bg-card hidden gap-0.5 overflow-x-auto rounded-xl border p-1 backdrop-blur-sm md:flex"
 					aria-label="Request views"
 				>
-					{SECRETARY_REQUEST_VIEWS.map(item => {
+					{requestViews.map(item => {
 						const selected = view === item.id
 						const count = viewCounts[item.id]
 						return (
@@ -341,7 +352,7 @@ export function SecretaryRequestsContent() {
 								type="button"
 								aria-current={selected ? "page" : undefined}
 								className={cn(
-									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors",
+									"flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors",
 									selected
 										? "bg-card text-foreground font-medium shadow-sm"
 										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
@@ -357,7 +368,7 @@ export function SecretaryRequestsContent() {
 								{typeof count === "number" ? (
 									<span
 										className={cn(
-											"rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
+											"rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none",
 											selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
 										)}
 									>
@@ -376,7 +387,7 @@ export function SecretaryRequestsContent() {
 					<Select
 						value={view}
 						onValueChange={value => {
-							const nextView = SECRETARY_REQUEST_VIEWS.find(item => item.id === value)?.id
+							const nextView = requestViews.find(item => item.id === value)?.id
 							if (nextView) replaceView({ view: nextView, appointmentsWhen })
 						}}
 					>
@@ -388,7 +399,7 @@ export function SecretaryRequestsContent() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{SECRETARY_REQUEST_VIEWS.map(item => (
+							{requestViews.map(item => (
 								<SelectItem key={item.id} value={item.id}>
 									{item.label}
 									{typeof viewCounts[item.id] === "number" ? ` (${viewCounts[item.id]})` : ""}
@@ -480,7 +491,7 @@ function QueueSummary({
 	return (
 		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
 			<CardContent className="p-4 sm:p-5">
-				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
 					{label}
 				</p>
 				<div className="mt-1 flex items-baseline gap-2">
@@ -491,7 +502,7 @@ function QueueSummary({
 						</>
 					) : (
 						<>
-							<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
+							<p className="text-3xl font-semibold tabular-nums leading-none">{value}</p>
 							<p className="text-muted-foreground truncate text-sm">{helper}</p>
 						</>
 					)}
@@ -841,6 +852,7 @@ export function AppointmentsTable({
 	loading: boolean
 	empty: string
 }) {
+	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
@@ -853,24 +865,51 @@ export function AppointmentsTable({
 					{appointmentStatusLabel(row.status)}
 				</Badge>,
 				formatDateTime(row.scheduledAt),
-				<RequestActions key="actions">
-					{row.status === "in_session" || row.status === "confirmed" ? (
-						<Link
-							href={`/secretary/appointments/${row.id}/signing` as Route}
-							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
-						>
-							Signers & plot
-						</Link>
-					) : null}
-					<SecretaryReviewFilesButton files={row.files} />
-					<SecretaryMessageClientButton
-						clientUserId={row.clientUserId}
-						sourceLabel={row.title}
-						attachments={appointmentComposeAttachments(row)}
-					/>
-				</RequestActions>,
+				enterprise ? (
+					<ViewOnlyLabel key="actions" />
+				) : (
+					<RequestActions key="actions">
+						{row.status === "in_session" || row.status === "confirmed" ? (
+							<Link
+								href={`/secretary/appointments/${row.id}/signing` as Route}
+								className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+							>
+								Signers & plot
+							</Link>
+						) : null}
+						<SecretaryReviewFilesButton files={row.files} />
+						<SecretaryMessageClientButton
+							clientUserId={row.clientUserId}
+							sourceLabel={row.title}
+							attachments={appointmentComposeAttachments(row)}
+						/>
+					</RequestActions>
+				),
 			])}
 		/>
+	)
+}
+
+function ViewOnlyLabel() {
+	return <span className="text-muted-foreground text-xs">View only</span>
+}
+
+function SecretarySendQuoteButton({ request }: { request: SecretaryDocumentReview }) {
+	const [open, setOpen] = React.useState(false)
+	const detailQ = useDocumentReviewRequestQuery(open ? request.id : undefined)
+
+	return (
+		<>
+			<Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+				Send quote
+			</Button>
+			<SendReviewQuoteDialog
+				request={detailQ.data ?? null}
+				open={open}
+				onOpenChange={setOpen}
+				onSent={() => setOpen(false)}
+			/>
+		</>
 	)
 }
 
@@ -883,6 +922,7 @@ export function DocumentReviewsTable({
 	loading: boolean
 	empty: string
 }) {
+	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
@@ -895,15 +935,21 @@ export function DocumentReviewsTable({
 					{reviewStatusLabel(row.status as ReviewRequestStatus)}
 				</Badge>,
 				formatDateTime(row.createdAt),
-				<RequestActions key="actions">
-					<SecretaryReviewFilesButton files={row.files} />
-					<SecretaryMessageClientButton
-						clientUserId={row.clientUserId}
-						sourceLabel={row.title}
-						attachments={reviewComposeAttachments(row)}
-					/>
-					{row.status === "pending" ? <SecretarySendQuoteButton reviewId={row.id} /> : null}
-				</RequestActions>,
+				enterprise ? (
+					<ViewOnlyLabel key="actions" />
+				) : (
+					<RequestActions key="actions">
+						<SecretaryReviewFilesButton files={row.files} />
+						{row.status === "pending" || row.status === "quote_sent" ? (
+							<SecretarySendQuoteButton request={row} />
+						) : null}
+						<SecretaryMessageClientButton
+							clientUserId={row.clientUserId}
+							sourceLabel={row.title}
+							attachments={reviewComposeAttachments(row)}
+						/>
+					</RequestActions>
+				),
 			])}
 		/>
 	)
@@ -1031,35 +1077,6 @@ function SecretaryReviewFilesButton({
 	)
 }
 
-function SecretarySendQuoteButton({ reviewId }: { reviewId: string }) {
-	const [open, setOpen] = React.useState(false)
-	const reviewQ = useDocumentReviewRequestQuery(open ? reviewId : undefined)
-
-	React.useEffect(() => {
-		if (!open || !reviewQ.error) return
-		toast.error(getOrpcMutationErrorMessage(reviewQ.error, "Could not load this review"))
-		setOpen(false)
-	}, [open, reviewQ.error])
-
-	return (
-		<>
-			<Button
-				type="button"
-				size="sm"
-				onClick={() => setOpen(true)}
-				disabled={open && reviewQ.isFetching}
-			>
-				{open && reviewQ.isFetching ? "Loading…" : "Send quote"}
-			</Button>
-			<SendReviewQuoteDialog
-				request={reviewQ.data ?? null}
-				open={open && Boolean(reviewQ.data)}
-				onOpenChange={next => setOpen(next)}
-			/>
-		</>
-	)
-}
-
 function RequestCardList({
 	headers,
 	rows,
@@ -1107,7 +1124,7 @@ function RequestCardList({
 							</div>
 							<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 								<div className="min-w-0 space-y-2">
-									<div className="text-sm font-medium wrap-break-word">{primary}</div>
+									<div className="wrap-break-word text-sm font-medium">{primary}</div>
 									{details.length > 0 ? (
 										<dl className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 											{details.map((cell, detailIndex) => (
@@ -1115,7 +1132,7 @@ function RequestCardList({
 													key={detailIndex}
 													className="flex min-w-0 items-center gap-1.5 text-sm"
 												>
-													<dt className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+													<dt className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
 														{headers[detailIndex + 1]}
 													</dt>
 													<dd className="text-foreground/90 min-w-0">{cell}</dd>

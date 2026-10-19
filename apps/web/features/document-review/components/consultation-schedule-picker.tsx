@@ -1,0 +1,157 @@
+"use client"
+
+import * as React from "react"
+import { Calendar03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { ErrorState, LoadingState } from "@/core/components/shared-states"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
+import { cn } from "@/core/lib/utils"
+import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
+
+import {
+	CONSULTATION_TIME_STEP_MINUTES,
+	formatConsultationSchedule,
+	isFutureSlot,
+	isSameSlot,
+	manilaTodayDateKey,
+	splitManilaIso,
+	toManilaIso,
+} from "../lib/consultation-schedule"
+
+interface ConsultationSchedulePickerProps {
+	value: string | null
+	onChange: (iso: string | null) => void
+	durationMinutes: number
+	/** When a specific lawyer is known, offer their open slots (falls back to free date/time). */
+	enpId?: string | null
+	id?: string
+}
+
+/** Free date + time (30-minute steps, Manila). Emits a future ISO or null. */
+export function ConsultationDateTimeFields({
+	value,
+	onChange,
+	id,
+}: Pick<ConsultationSchedulePickerProps, "value" | "onChange"> & { id: string }) {
+	const [draft, setDraft] = React.useState(() => splitManilaIso(value))
+	const today = manilaTodayDateKey()
+
+	React.useEffect(() => {
+		if (!value) return
+		setDraft(prev =>
+			isSameSlot(toManilaIso(prev.date, prev.time), value) ? prev : splitManilaIso(value)
+		)
+	}, [value])
+
+	function update(next: { date: string; time: string }) {
+		setDraft(next)
+		const iso = toManilaIso(next.date, next.time)
+		onChange(iso && isFutureSlot(iso) ? iso : null)
+	}
+
+	const pastSelection = Boolean(draft.date && draft.time) && !value
+
+	return (
+		<div className="space-y-2">
+			<DateTimePicker
+				id={id}
+				date={draft.date}
+				time={draft.time}
+				onChange={update}
+				minDate={today}
+				minTime={splitManilaIso(new Date().toISOString()).time}
+				timeStep={CONSULTATION_TIME_STEP_MINUTES * 60}
+				timeLabel="Time (PHT)"
+			/>
+			{pastSelection ? (
+				<p className="text-destructive text-xs">Choose a time in the future.</p>
+			) : null}
+		</div>
+	)
+}
+
+function EnpOpenSlotOptions({
+	enpId,
+	value,
+	onChange,
+	id,
+}: Pick<ConsultationSchedulePickerProps, "value" | "onChange"> & { enpId: string; id: string }) {
+	const slotsQ = useEnpOpenSlotsQuery(enpId, { purpose: "consultation" })
+	const slots = (slotsQ.data?.slots ?? []).filter(iso => isFutureSlot(iso))
+
+	if (slotsQ.isPending) return <LoadingState message="Loading available times…" />
+	if (slotsQ.isError) {
+		return (
+			<ErrorState message="Could not load available times." onRetry={() => void slotsQ.refetch()} />
+		)
+	}
+	if (slots.length === 0) {
+		return (
+			<div className="space-y-2">
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					This lawyer has no open slots in the next two weeks. Suggest a date and time instead.
+				</p>
+				<ConsultationDateTimeFields value={value} onChange={onChange} id={id} />
+			</div>
+		)
+	}
+
+	return (
+		<div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+			{slots.slice(0, 48).map(iso => {
+				const selected = isSameSlot(value, iso)
+				return (
+					<button
+						key={iso}
+						type="button"
+						aria-pressed={selected}
+						onClick={() => onChange(iso)}
+						className={cn(
+							"rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+							"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+							selected ? "border-primary bg-primary/5 ring-primary/25 ring-1" : "hover:bg-muted/50"
+						)}
+					>
+						{formatConsultationSchedule(iso)}
+					</button>
+				)
+			})}
+		</div>
+	)
+}
+
+export function ConsultationSchedulePicker({
+	value,
+	onChange,
+	durationMinutes,
+	enpId = null,
+	id = "consultation-schedule",
+}: ConsultationSchedulePickerProps) {
+	return (
+		<section className="space-y-3">
+			<div className="flex items-start gap-3">
+				<div className="border-primary/20 bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border">
+					<HugeiconsIcon icon={Calendar03Icon} strokeWidth={1.75} className="size-4" />
+				</div>
+				<div className="min-w-0">
+					<h3 className="text-sm font-semibold tracking-tight">When should we meet?</h3>
+					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+						Pick your preferred date and time (Philippine time). Booking holds 1 hour, so the time it
+						ends cannot be booked. The lawyer confirms it with their quote.
+					</p>
+				</div>
+			</div>
+			{enpId ? (
+				<EnpOpenSlotOptions enpId={enpId} value={value} onChange={onChange} id={id} />
+			) : (
+				<ConsultationDateTimeFields value={value} onChange={onChange} id={id} />
+			)}
+			{value ? (
+				<p className="border-primary/25 bg-primary/5 rounded-lg border px-3 py-2 text-sm font-medium">
+					{formatConsultationSchedule(value, durationMinutes)}
+				</p>
+			) : null}
+		</section>
+	)
+}

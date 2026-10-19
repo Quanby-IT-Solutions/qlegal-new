@@ -17,6 +17,9 @@ export default async function MessagesPage() {
 	if (profile?.role === "sales") {
 		redirect("/sales/messages")
 	}
+	if (profile?.role === "accounting") {
+		redirect("/accounting/messages")
+	}
 
 	return <MessagesView />
 }

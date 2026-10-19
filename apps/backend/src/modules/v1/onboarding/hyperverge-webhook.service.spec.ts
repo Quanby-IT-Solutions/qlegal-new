@@ -196,10 +196,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			autoVerified: false,
 		})
 
-		await service.handleVerifiedJsonPayload({
-			transactionId: "hv-1",
-			applicationStatus: "manually_approved",
-		})
+		await service.handleVerifiedJsonPayload(
+			{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+			{ adminSync: true }
+		)
 		expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
 			expect.anything(),
 			expect.objectContaining({ mode: "reviewer_approved", txnId: "txn-1" })
@@ -282,7 +282,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 
 			await service.handleVerifiedJsonPayload(
 				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
-				{ deferSideEffects: true }
+				{ deferSideEffects: true, adminSync: true }
 			)
 
 			expect(profileSets[0]).toMatchObject({
@@ -315,10 +315,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				matchedUid: null,
 			})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_approved",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
 			expect(profileSets).toHaveLength(0)
 			expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
 				expect.anything(),
@@ -331,10 +331,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				dedupeReview: { status: "pending", matchedUids: ["other-account"] },
 			})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_declined",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
 
 			expect(profileSets[0]).toMatchObject({
 				identityStatus: "failed",
@@ -351,15 +351,61 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		it("keeps a plain decline on the normal failed path", async () => {
 			mockTxnAwaitingDecision({})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_declined",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
 
 			expect(profileSets[0]).toMatchObject({ identityStatus: "failed", identityReviewReason: null })
 		})
 
-		it("holds a needs_review webhook instead of blocking", async () => {
+		it("clears the stored Results snapshot so the new decision is read once", async () => {
+			mockTxnAwaitingDecision({})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
+
+			expect(txnSets[0]).toMatchObject({ hvResultsJson: null, hvResultsFetchedAt: null })
+		})
+
+		it("keeps the Results snapshot the admin sync just stored", async () => {
+			mockTxnAwaitingDecision({ hvManualDecision: { status: "manually_declined", at: "x" } })
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true, keepResultsSnapshot: true }
+			)
+
+			expect(txnSets[0]).not.toHaveProperty("hvResultsJson")
+			expect(txnSets[0]?.rawResponseJson).not.toHaveProperty("hvManualDecision")
+		})
+
+		it.each(["manually_approved", "manually_declined"])(
+			"only records a %s webhook as ready for superadmin sync",
+			async applicationStatus => {
+				mockTxnAwaitingDecision({})
+
+				await service.handleVerifiedJsonPayload(
+					{ transactionId: "hv-1", applicationStatus },
+					{ deferSideEffects: true }
+				)
+				await flush()
+
+				expect(txnSets).toHaveLength(1)
+				expect(txnSets[0]).not.toHaveProperty("status")
+				expect(txnSets[0]?.rawResponseJson).toMatchObject({
+					workflowKind: "onboarding",
+					hvManualDecision: { status: applicationStatus },
+				})
+				expect(profileSets).toHaveLength(0)
+				expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
+				expect(events.emitToUser).not.toHaveBeenCalled()
+			}
+		)
+
+		it("records a needs_review webhook without reading Logs", async () => {
 			mockTxnAwaitingDecision({})
 			mockDbFull.select.mockReturnValue({
 				from: () => ({
@@ -379,21 +425,15 @@ describe("HypervergeWebhookService KYC side effects", () => {
 					}),
 				}),
 			})
-			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
-				kind: "held",
-				matchedUid: "other-account",
-			})
-
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "needs_review",
-			})
-
-			expect(profileSets[0]).toMatchObject({ identityStatus: "pending" })
-			expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
-				expect.anything(),
-				expect.objectContaining({ mode: "hold" })
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "needs_review" },
+				{ deferSideEffects: true }
 			)
+			await flush()
+
+			expect(txnSets[0]).toMatchObject({ status: "needs_review" })
+			expect(profileSets[0]).toMatchObject({ identityStatus: "pending" })
+			expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
 			expect(events.emitToUser).toHaveBeenCalledTimes(1)
 		})
 	})

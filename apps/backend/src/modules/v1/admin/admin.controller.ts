@@ -13,6 +13,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { ExternalApiService } from "../external-api/external-api.service"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
+import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
@@ -26,7 +27,8 @@ export class AdminController {
 	constructor(
 		private readonly service: AdminService,
 		private readonly firmClients: FirmClientInviteService,
-		private readonly externalApi: ExternalApiService
+		private readonly externalApi: ExternalApiService,
+		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -255,6 +257,70 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.setUserEmailMfa)
+	async setUserEmailMfa(@Session() session: UserSession) {
+		return implement(v1.admin.setUserEmailMfa).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserEmailMfa(input.userId, input.enabled, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.setUserKycBypass)
+	async setUserKycBypass(@Session() session: UserSession) {
+		return implement(v1.admin.setUserKycBypass).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserKycBypass(input.userId, input.enabled, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setUserAccountTier)
+	async setUserAccountTier(@Session() session: UserSession) {
+		return implement(v1.admin.setUserAccountTier).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserAccountTier(input.userId, input.accountTier, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.promoteUserToEnp)
+	async promoteUserToEnp(@Session() session: UserSession) {
+		return implement(v1.admin.promoteUserToEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.promoteUserToEnp(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.listEnpCommissionCertificates)
+	listEnpCommissionCertificates() {
+		return implement(v1.admin.listEnpCommissionCertificates).handler(async ({ input }) =>
+			this.service.listEnpCommissionCertificates(input.status)
+		)
+	}
+
+	@Implement(v1.admin.approveEnpCommissionCertificate)
+	approveEnpCommissionCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.approveEnpCommissionCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveEnpCommissionCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.rejectEnpCommissionCertificate)
+	rejectEnpCommissionCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.rejectEnpCommissionCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {
@@ -262,6 +328,16 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity Audits")
 			return this.service.listIdentityAudits()
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.syncIdentityAudit)
+	async syncIdentityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.syncIdentityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId)
 		})
 	}
 

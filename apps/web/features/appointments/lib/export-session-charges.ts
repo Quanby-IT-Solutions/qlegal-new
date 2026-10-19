@@ -1,10 +1,14 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
+import { env } from "@/env"
+
 import type {
 	AppointmentAttachment,
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 } from "@repo/contracts"
+
+import { brand } from "@/core/brand/brand"
 
 export interface SessionChargesLineItem {
 	name: string
@@ -21,14 +25,28 @@ export interface SessionChargesExportInput {
 	settlementStatus?: "pending" | "settled" | "cancelled" | "not_applicable" | null
 	settlementDueAt?: string | null
 	settledAt?: string | null
+	/** Client's payment reference for quotes paid directly to the notary. */
+	externalReferenceNo?: string | null
+	/** Fee already paid outside QLegal when the platform total is ₱0. */
+	billingArrangementFeePhp?: number | null
+	/** Set when the client's proof of a direct payment should be appended to the PDF. */
+	proofSource?: { appointmentId: string } | null
 }
 
-/** Receipt downloads are allowed after successful online payment or cash settlement on ended sessions. */
+export interface QuotePaymentProofFile {
+	bytes: Uint8Array
+	mimeType: string
+}
+
+/** Receipt downloads are allowed after successful online payment, cash settlement, or a completed ₱0 session. */
 export function canDownloadSessionChargesReceipt(
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { allowZeroTotal?: boolean }
 ): boolean {
 	if (!paymentStatus?.paid) return false
-	if ((paymentStatus.totalFeePhp ?? 0) <= 0) return false
+	const totalFeePhp = paymentStatus.totalFeePhp ?? 0
+	if (totalFeePhp < 0) return false
+	if (totalFeePhp === 0 && !options?.allowZeroTotal) return false
 	if (paymentStatus.required && paymentStatus.status !== "succeeded") return false
 	return true
 }
@@ -40,25 +58,38 @@ function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][]
 		["Processing fee", breakdown.processingFeePhp],
 		["VAT (12%)", breakdown.vatPhp],
 	]
-	return rows.filter(([, amount]) => amount > 0)
+	const visible = rows.filter(([, amount]) => amount > 0)
+	if (visible.length > 0) return visible
+	return [["ENP notarial act fee (billing arrangement)", breakdown.notarialFeePhp]]
 }
 
 export function buildSessionChargesExportInput(
 	appointmentId: string,
 	appointmentTitle: string | undefined,
 	attachments: AppointmentAttachment[],
-	paymentStatus: MeetingPaymentStatus | null | undefined
+	paymentStatus: MeetingPaymentStatus | null | undefined,
+	options?: { allowZeroTotal?: boolean; billingArrangementFeePhp?: number | null }
 ): SessionChargesExportInput | null {
-	if (!canDownloadSessionChargesReceipt(paymentStatus)) return null
+	if (!canDownloadSessionChargesReceipt(paymentStatus, options)) return null
+	const billingArrangementFeePhp =
+		typeof options?.billingArrangementFeePhp === "number" && options.billingArrangementFeePhp > 0
+			? Math.floor(options.billingArrangementFeePhp)
+			: null
 	return {
 		appointmentId,
 		appointmentTitle,
 		lineItems: lineItemsFromAttachments(attachments),
 		breakdown: paymentStatus?.breakdown,
-		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
+		paymentOption:
+			(paymentStatus?.totalFeePhp ?? 0) === 0
+				? "Billing arrangement"
+				: (paymentStatus?.selectedPaymentBrand ?? null),
 		settlementStatus: paymentStatus?.settlementStatus ?? null,
 		settlementDueAt: paymentStatus?.settlementDueAt ?? null,
 		settledAt: paymentStatus?.settledAt ?? null,
+		externalReferenceNo: paymentStatus?.externalPayment?.referenceNo ?? null,
+		billingArrangementFeePhp,
+		proofSource: paymentStatus?.externalPayment?.hasProof ? { appointmentId } : null,
 	}
 }
 
@@ -138,7 +169,7 @@ function createReceiptLayout(pageWidth: number, margin: number, regular: PDFFont
 	const amountRight = pageWidth - margin
 	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", RECEIPT_AMOUNT_SIZE) + 4
 	const labelMaxWidth = contentWidth - amountColWidth - 8
-	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option"]
+	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option", "Reference no."]
 	const metaLabelCol =
 		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, RECEIPT_FONT_SM))) + 14
 
@@ -316,8 +347,9 @@ function drawReceiptAmountRow(
 	drawReceiptAmountValue(page, font, amount, y, layout.amountRight, opts?.amountPlaceholder)
 }
 
-async function buildSessionChargesReceiptPdf(
-	input: SessionChargesExportInput
+export async function buildSessionChargesReceiptPdf(
+	input: SessionChargesExportInput,
+	proof?: QuotePaymentProofFile | null
 ): Promise<Uint8Array> {
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
@@ -332,12 +364,17 @@ async function buildSessionChargesReceiptPdf(
 		58 +
 		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
 		(paymentOptionLabel ? RECEIPT_LINE : 0) +
+		(input.externalReferenceNo?.trim() ? RECEIPT_LINE : 0) +
 		(settlementStatusLabel ? RECEIPT_LINE : 0) +
 		(settlementDueLabel ? RECEIPT_LINE : 0) +
 		(settledOnLabel ? RECEIPT_LINE : 0)
 	const tableHeader = 36
 	const itemsBlock = Math.max(lineCount, 1) * RECEIPT_LINE
-	const breakdownBlock = hasBreakdown ? 108 : 0
+	const arrangementFeePhp =
+		typeof input.billingArrangementFeePhp === "number" && input.billingArrangementFeePhp > 0
+			? input.billingArrangementFeePhp
+			: null
+	const breakdownBlock = hasBreakdown ? 108 + (arrangementFeePhp !== null ? RECEIPT_LINE : 0) : 0
 	const footerBlock = 56
 	const pageHeight = Math.min(
 		792,
@@ -383,6 +420,10 @@ async function buildSessionChargesReceiptPdf(
 	y -= RECEIPT_LINE
 	if (paymentOptionLabel) {
 		drawReceiptMetaRow(page, regular, "Payment option", paymentOptionLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (input.externalReferenceNo?.trim()) {
+		drawReceiptMetaRow(page, regular, "Reference no.", input.externalReferenceNo.trim(), y, layout)
 		y -= RECEIPT_LINE
 	}
 	if (settlementStatusLabel) {
@@ -431,11 +472,11 @@ async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE
 	} else {
 		for (const item of input.lineItems) {
-			const fee =
-				item.notarialFeePhp !== null && item.notarialFeePhp > 0 ? item.notarialFeePhp : null
-			drawReceiptAmountRow(page, regular, bold, item.name, fee, y, layout, {
-				amountPlaceholder: "Pending",
-			})
+		const fee =
+			item.notarialFeePhp !== null && item.notarialFeePhp >= 0 ? item.notarialFeePhp : null
+		drawReceiptAmountRow(page, regular, bold, item.name, fee, y, layout, {
+			amountPlaceholder: "Pending",
+		})
 			y -= RECEIPT_LINE
 		}
 	}
@@ -461,6 +502,10 @@ async function buildSessionChargesReceiptPdf(
 			drawReceiptAmountRow(page, regular, bold, label, amount, y, layout, {
 				mutedLabel: true,
 			})
+			y -= RECEIPT_LINE
+		}
+		if (arrangementFeePhp !== null) {
+			drawReceiptAmountRow(page, regular, bold, "Billing arrangement", arrangementFeePhp, y, layout)
 			y -= RECEIPT_LINE
 		}
 
@@ -502,7 +547,7 @@ async function buildSessionChargesReceiptPdf(
 	y -= 16
 
 	const footerLines = [
-		"Thank you for using Quanby Legal.",
+		`Thank you for using ${brand.shortName}.`,
 		"This receipt summarizes session charges for your",
 		"notarization appointment. Keep for your records.",
 	]
@@ -520,7 +565,95 @@ async function buildSessionChargesReceiptPdf(
 		borderWidth: 1,
 	})
 
+	if (proof) {
+		await appendProofOfPayment(pdf, proof, input.externalReferenceNo, { regular, bold })
+	}
+
 	return pdf.save()
+}
+
+const PROOF_PAGE_WIDTH = 595
+const PROOF_PAGE_HEIGHT = 842
+const PROOF_MARGIN = 36
+
+async function appendProofOfPayment(
+	pdf: PDFDocument,
+	proof: QuotePaymentProofFile,
+	referenceNo: string | null | undefined,
+	fonts: { regular: PDFFont; bold: PDFFont }
+) {
+	const mime = proof.mimeType.toLowerCase()
+	if (mime.includes("pdf")) {
+		const source = await PDFDocument.load(proof.bytes, { ignoreEncryption: true })
+		const pages = await pdf.copyPages(source, source.getPageIndices())
+		for (const page of pages) pdf.addPage(page)
+		return
+	}
+
+	const image = mime.includes("png")
+		? await pdf.embedPng(proof.bytes)
+		: mime.includes("jpeg") || mime.includes("jpg")
+			? await pdf.embedJpg(proof.bytes)
+			: await pdf.embedPng(await convertImageToPng(proof.bytes, mime))
+
+	const page = pdf.addPage([PROOF_PAGE_WIDTH, PROOF_PAGE_HEIGHT])
+	let y = PROOF_PAGE_HEIGHT - PROOF_MARGIN - RECEIPT_FONT_XL
+	page.drawText("Proof of payment", {
+		x: PROOF_MARGIN,
+		y,
+		size: RECEIPT_FONT_XL,
+		font: fonts.bold,
+		color: RECEIPT_INK,
+	})
+	if (referenceNo?.trim()) {
+		y -= RECEIPT_LINE + 2
+		page.drawText(`Reference no. ${referenceNo.trim()}`, {
+			x: PROOF_MARGIN,
+			y,
+			size: RECEIPT_FONT_MD,
+			font: fonts.regular,
+			color: RECEIPT_MUTED,
+		})
+	}
+	const maxWidth = PROOF_PAGE_WIDTH - PROOF_MARGIN * 2
+	const maxHeight = y - PROOF_MARGIN - 12
+	const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1)
+	const width = image.width * scale
+	const height = image.height * scale
+	page.drawImage(image, {
+		x: (PROOF_PAGE_WIDTH - width) / 2,
+		y: y - 12 - height,
+		width,
+		height,
+	})
+}
+
+/** pdf-lib only embeds PNG/JPEG; re-encode other images (e.g. WEBP) through a canvas. */
+async function convertImageToPng(bytes: Uint8Array, mimeType: string): Promise<Uint8Array> {
+	const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mimeType }))
+	const canvas = document.createElement("canvas")
+	canvas.width = bitmap.width
+	canvas.height = bitmap.height
+	const ctx = canvas.getContext("2d")
+	if (!ctx) throw new Error("Canvas is not available")
+	ctx.drawImage(bitmap, 0, 0)
+	bitmap.close()
+	const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"))
+	if (!blob) throw new Error("Could not convert the proof image")
+	return new Uint8Array(await blob.arrayBuffer())
+}
+
+export async function fetchQuotePaymentProof(appointmentId: string): Promise<QuotePaymentProofFile> {
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const res = await fetch(
+		`${base}/v1/files/quote-payment-proof/${encodeURIComponent(appointmentId)}/content`,
+		{ credentials: "include" }
+	)
+	if (!res.ok) throw new Error(`Could not load proof of payment (${res.status})`)
+	return {
+		bytes: new Uint8Array(await res.arrayBuffer()),
+		mimeType: res.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream",
+	}
 }
 
 export function buildSessionChargesCsv(input: SessionChargesExportInput): string {
@@ -536,6 +669,15 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	if (paymentOptionLabel) {
 		rows.push(`Payment option,${escapeCsvField(paymentOptionLabel)}`)
+	}
+	if (input.externalReferenceNo?.trim()) {
+		rows.push(`Reference no.,${escapeCsvField(input.externalReferenceNo.trim())}`)
+	}
+	if (
+		typeof input.billingArrangementFeePhp === "number" &&
+		input.billingArrangementFeePhp > 0
+	) {
+		rows.push(`Billing arrangement,${formatPhpPlain(input.billingArrangementFeePhp)}`)
 	}
 	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
 	if (settlementStatusLabel) {
@@ -555,7 +697,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 
 	for (const item of input.lineItems) {
 		const fee =
-			item.notarialFeePhp !== null && item.notarialFeePhp > 0
+			item.notarialFeePhp !== null && item.notarialFeePhp >= 0
 				? formatPhpPlain(item.notarialFeePhp)
 				: ""
 		rows.push(`${escapeCsvField(item.name)},${fee}`)
@@ -590,9 +732,10 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 
 export function downloadSessionChargesCsv(
 	input: SessionChargesExportInput,
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { allowZeroTotal?: boolean }
 ) {
-	if (!canDownloadSessionChargesReceipt(paymentStatus)) {
+	if (!canDownloadSessionChargesReceipt(paymentStatus, options)) {
 		throw new Error("Receipt download requires a successful payment.")
 	}
 	const csv = buildSessionChargesCsv(input)
@@ -600,18 +743,31 @@ export function downloadSessionChargesCsv(
 	triggerBrowserDownload(blob, `${buildFilenameStem(input.appointmentId)}.csv`)
 }
 
+/** Downloads the receipt PDF; `proofAttachFailed` is true when the proof couldn't be appended. */
 export async function downloadSessionChargesPdf(
 	input: SessionChargesExportInput,
-	paymentStatus?: MeetingPaymentStatus | null
-) {
-	if (!canDownloadSessionChargesReceipt(paymentStatus)) {
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { allowZeroTotal?: boolean }
+): Promise<{ proofAttachFailed: boolean }> {
+	if (!canDownloadSessionChargesReceipt(paymentStatus, options)) {
 		throw new Error("Receipt download requires a successful payment.")
 	}
-	const bytes = await buildSessionChargesReceiptPdf(input)
+	let bytes: Uint8Array | null = null
+	let proofAttachFailed = false
+	if (input.proofSource) {
+		try {
+			const proof = await fetchQuotePaymentProof(input.proofSource.appointmentId)
+			bytes = await buildSessionChargesReceiptPdf(input, proof)
+		} catch {
+			proofAttachFailed = true
+		}
+	}
+	bytes ??= await buildSessionChargesReceiptPdf(input)
 	triggerBrowserDownload(
 		new Blob([bytes as BlobPart], { type: "application/pdf" }),
 		`${buildReceiptFilenameStem(input.appointmentId)}.pdf`
 	)
+	return { proofAttachFailed }
 }
 
 export function meetingDocumentDisplayName(att: AppointmentAttachment, index: number): string {
@@ -629,6 +785,6 @@ export function lineItemsFromAttachments(
 	return items.map((att, idx) => ({
 		name: documentName(att, idx),
 		notarialFeePhp:
-			typeof att.feePhp === "number" && att.feePhp > 0 ? Math.floor(att.feePhp) : null,
+			typeof att.feePhp === "number" && att.feePhp >= 0 ? Math.floor(att.feePhp) : null,
 	}))
 }

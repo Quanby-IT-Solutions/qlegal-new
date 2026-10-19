@@ -41,6 +41,12 @@ const user = await db.query.users.findFirst({ where: eq(users.id, "123") })
 | `pnpm db:migrate`  | Run migrations          |
 | `pnpm db:seed`     | Push schema, then seed users and mock data |
 
+From the repository root, use `pnpm db:push --remote` to explicitly push to a
+remote database. This enables `ALLOW_REMOTE_PUSH=1` for that invocation only.
+Plain `pnpm db:push` continues to require an explicit opt-in for remote targets.
+Review proposed destructive changes before accepting a push to the shared database.
+An exported `DATABASE_URL` takes precedence over the database package's `.env`.
+
 ## Adding Tables
 
 1. Create schema in `src/schema/`:

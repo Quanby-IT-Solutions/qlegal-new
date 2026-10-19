@@ -24,6 +24,7 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { db } from "@/common/database/database.client"
 
+import { logsHaveSettledApplicationStatus } from "./hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkippedByHvId } from "./hyperverge-txn-not-found"
 
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")
@@ -69,7 +70,7 @@ async function resolveGovernmentIdFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
+			const logs = await kycLogs.getKycLogs(hvTransactionId)
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
@@ -94,11 +95,13 @@ async function resolveGovernmentIdFromLogs(
 				}
 			}
 
+			// OCR is in, so this ID just has no expiry (e.g. PhilID). A settled status is served from the
+			// stored snapshot, so re-reading cannot add OCR either.
 			if (lastHadOcr) {
-				log.warn(
-					`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
-				)
+				log.log(`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId}`)
+				break
 			}
+			if (logsHaveSettledApplicationStatus(logs)) break
 		} catch (error) {
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				log.warn(

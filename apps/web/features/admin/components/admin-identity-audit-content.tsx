@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
-import type { AdminIdentityAudit } from "@repo/contracts"
+import type { AdminIdentityAudit, AdminSyncIdentityAuditResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -31,7 +32,11 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { useAdminIdentityAuditsQuery } from "@/features/admin/api/admin.hooks"
+import {
+	useAdminIdentityAuditsQuery,
+	useSyncIdentityAuditMutation,
+} from "@/features/admin/api/admin.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const PAGE_SIZE = 10
 
@@ -61,7 +66,18 @@ const STATUS_FILTERS = [
 ] as const
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]
-type QueueFilter = "waiting" | "all"
+type QueueFilter = "waiting" | "missing_images" | "all"
+
+const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusFilter[]> = {
+	waiting: ["all", "needs_review", "in_progress", "pending"],
+	missing_images: ["all", "approved", "manually_approved"],
+}
+
+function inQueue(entry: AdminIdentityAudit, queue: QueueFilter): boolean {
+	if (queue === "waiting") return waitingOnKycReview(entry.status) || entry.hvDecisionReady
+	if (queue === "missing_images") return entry.kycArtifactsMissing
+	return true
+}
 
 function formatStatus(status: string): string {
 	return status.replaceAll("_", " ")
@@ -76,6 +92,26 @@ function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 	return status === "needs_review" || status === "pending" || status === "in_progress"
 }
 
+function canSyncFromHyperverge(entry: AdminIdentityAudit): boolean {
+	return entry.status === "needs_review" || entry.hvDecisionReady || entry.kycArtifactsMissing
+}
+
+function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentityAuditResult) {
+	if (outcome.result === "artifacts_synced") {
+		toast.success(`${entry.userName}: ID images and details saved from HyperVerge`)
+	} else if (outcome.result === "artifacts_unavailable") {
+		toast.info("HyperVerge has no ID images for this KYC.")
+	} else if (outcome.result === "applied") {
+		toast.success(
+			`${entry.userName}: ${formatStatus(outcome.status ?? "decision")} applied from HyperVerge`
+		)
+	} else if (outcome.result === "still_review") {
+		toast.info("Still under review in HyperVerge. Approve or decline it there, then sync again.")
+	} else {
+		toast.error("HyperVerge has no record of this KYC ID.")
+	}
+}
+
 function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
 	if (!query) return true
 	return [entry.userName, entry.userEmail, entry.hvTransactionId ?? "", entry.documentType]
@@ -87,7 +123,11 @@ function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
 export function AdminIdentityAuditContent() {
 	const auditsQ = useAdminIdentityAuditsQuery()
 	const audits = (auditsQ.data ?? []) as AdminIdentityAudit[]
-	const [queue, setQueue] = React.useState<QueueFilter>("all")
+	const profileQ = useAuthProfileMeQuery()
+	const isSuperAdmin = profileQ.data?.role === "super_admin"
+	const syncAudit = useSyncIdentityAuditMutation()
+	const syncingId = syncAudit.isPending ? syncAudit.variables?.id : undefined
+	const [queue, setQueue] = React.useState<QueueFilter>("waiting")
 	const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
@@ -97,7 +137,7 @@ export function AdminIdentityAuditContent() {
 
 	const filtered = React.useMemo(() => {
 		return audits.filter(entry => {
-			if (queue === "waiting" && !waitingOnKycReview(entry.status)) return false
+			if (!inQueue(entry, queue)) return false
 			if (statusFilter !== "all" && entry.status !== statusFilter) return false
 			return matchesSearch(entry, searchQuery)
 		})
@@ -114,20 +154,33 @@ export function AdminIdentityAuditContent() {
 		setPage(0)
 	}, [queue, statusFilter, searchQuery])
 
+	const statusOptions = queue === "all" ? STATUS_FILTERS : QUEUE_STATUS_OPTIONS[queue]
+
 	React.useEffect(() => {
-		if (queue !== "waiting") return
-		if (statusFilter === "all" || waitingOnKycReview(statusFilter)) return
-		setStatusFilter("all")
-	}, [queue, statusFilter])
+		if (!statusOptions.includes(statusFilter)) setStatusFilter("all")
+	}, [statusOptions, statusFilter])
+
+	const missingImagesCount = React.useMemo(
+		() => audits.filter(entry => entry.kycArtifactsMissing).length,
+		[audits]
+	)
 
 	React.useEffect(() => {
 		if (page !== safePage) setPage(safePage)
 	}, [page, safePage])
 
-	const statusOptions =
-		queue === "waiting"
-			? (["all", "needs_review", "in_progress", "pending"] as const)
-			: STATUS_FILTERS
+	const handleSync = (entry: AdminIdentityAudit) => {
+		syncAudit.mutate(
+			{ id: entry.id },
+			{
+				onSuccess: outcome => announceSyncResult(entry, outcome),
+				onError: err =>
+					toast.error(err instanceof Error ? err.message : "Could not sync from HyperVerge"),
+			}
+		)
+	}
+
+	const columnCount = isSuperAdmin ? 8 : 7
 
 	return (
 		<Card>
@@ -142,6 +195,9 @@ export function AdminIdentityAuditContent() {
 					<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>
 						<TabsList>
 							<TabsTrigger value="waiting">Awaiting review</TabsTrigger>
+							<TabsTrigger value="missing_images">
+								Missing ID images{missingImagesCount > 0 ? ` (${missingImagesCount})` : ""}
+							</TabsTrigger>
 							<TabsTrigger value="all">All</TabsTrigger>
 						</TabsList>
 					</Tabs>
@@ -194,15 +250,20 @@ export function AdminIdentityAuditContent() {
 										<TableHead>Status</TableHead>
 										<TableHead>Submitted</TableHead>
 										<TableHead>Reviewed</TableHead>
+										{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
 									</TableRow>
 								</TableHeader>
 								<TableBody>
 									{visible.length === 0 ? (
 										<TableRow>
-											<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
-												{queue === "waiting" && !searchQuery && statusFilter === "all"
-													? "No KYC cases awaiting review."
-													: "No KYC records match the current filters."}
+											<TableCell colSpan={columnCount} className="text-muted-foreground py-8 text-center">
+												{searchQuery || statusFilter !== "all"
+													? "No KYC records match the current filters."
+													: queue === "waiting"
+														? "No KYC cases awaiting review."
+														: queue === "missing_images"
+															? "Every approved KYC has its ID images saved."
+															: "No KYC records match the current filters."}
 											</TableCell>
 										</TableRow>
 									) : (
@@ -217,9 +278,17 @@ export function AdminIdentityAuditContent() {
 												</TableCell>
 												<TableCell className="text-sm">{entry.documentType}</TableCell>
 												<TableCell>
-													<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
-														{formatStatus(entry.status)}
-													</Badge>
+													<div className="flex flex-wrap items-center gap-1.5">
+														<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
+															{formatStatus(entry.status)}
+														</Badge>
+														{entry.hvDecisionReady ? (
+															<Badge variant="outline">Decision ready</Badge>
+														) : null}
+														{entry.kycArtifactsMissing ? (
+															<Badge variant="outline">No ID images</Badge>
+														) : null}
+													</div>
 												</TableCell>
 												<TableCell className="text-muted-foreground text-sm">
 													{formatDate(entry.submittedAt)}
@@ -227,6 +296,25 @@ export function AdminIdentityAuditContent() {
 												<TableCell className="text-muted-foreground text-sm">
 													{formatDate(entry.reviewedAt)}
 												</TableCell>
+												{isSuperAdmin ? (
+													<TableCell className="text-right">
+														{canSyncFromHyperverge(entry) ? (
+															<Button
+																type="button"
+																size="sm"
+																variant={entry.hvDecisionReady ? "default" : "outline"}
+																disabled={syncAudit.isPending}
+																onClick={() => handleSync(entry)}
+															>
+																{syncingId === entry.id
+																	? "Syncing…"
+																	: entry.kycArtifactsMissing
+																		? "Fetch ID images"
+																		: "Sync from HyperVerge"}
+															</Button>
+														) : null}
+													</TableCell>
+												) : null}
 											</TableRow>
 										))
 									)}

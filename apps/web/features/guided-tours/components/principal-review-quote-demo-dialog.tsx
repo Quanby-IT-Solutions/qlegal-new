@@ -133,7 +133,7 @@ export function PrincipalPayQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowPrincipalPaymentDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
-	const [paymentMethod, setPaymentMethod] = React.useState<"wallet" | "cash">("wallet")
+	const [paymentMethod, setPaymentMethod] = React.useState<"online" | "cash">("online")
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -142,7 +142,7 @@ export function PrincipalPayQuoteDemoDialog() {
 	if (!isPrincipalDemoActive() || !mounted || !open) return null
 
 	const breakdown = ienLiveDemo.quote.paymentBreakdown
-	const showWalletFlow = paymentMethod === "wallet"
+	const showOnlineFlow = paymentMethod === "online"
 	const duePhp = breakdown.totalPhp
 
 	return createPortal(
@@ -161,8 +161,8 @@ export function PrincipalPayQuoteDemoDialog() {
 							Pay session fees
 						</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							{showWalletFlow
-								? "Pay from your QLegal Wallet to confirm your appointment."
+							{showOnlineFlow
+								? "Pay the e-invoice emailed to you to confirm your appointment."
 								: "Choose how you will pay, then confirm your appointment."}
 						</p>
 					</div>
@@ -172,13 +172,13 @@ export function PrincipalPayQuoteDemoDialog() {
 							<Label className="text-xs">Payment method</Label>
 							<RadioGroup
 								value={paymentMethod}
-								onValueChange={value => setPaymentMethod(value as "wallet" | "cash")}
+								onValueChange={value => setPaymentMethod(value as "online" | "cash")}
 								className="grid gap-2"
 							>
 								<div className="flex items-center gap-2 rounded-lg border p-3">
-									<RadioGroupItem value="wallet" id="ien-demo-quote-pay-wallet" />
-									<Label htmlFor="ien-demo-quote-pay-wallet" className="cursor-pointer font-normal">
-										Pay with wallet
+									<RadioGroupItem value="online" id="ien-demo-quote-pay-online" />
+									<Label htmlFor="ien-demo-quote-pay-online" className="cursor-pointer font-normal">
+										Pay online through the e-invoice
 									</Label>
 								</div>
 								<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -190,7 +190,7 @@ export function PrincipalPayQuoteDemoDialog() {
 							</RadioGroup>
 						</div>
 
-						{showWalletFlow ? (
+						{showOnlineFlow ? (
 							<div className="space-y-4">
 								<div className="bg-muted/30 space-y-3 rounded-lg border p-4">
 									<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
@@ -201,17 +201,15 @@ export function PrincipalPayQuoteDemoDialog() {
 										Total due: ₱{duePhp.toLocaleString("en-PH")}
 									</p>
 									<p className="text-muted-foreground mt-0.5 text-xs">
-										Wallet available ₱{(duePhp + 500).toLocaleString("en-PH")}
+										E-invoice sent to your email. Credits from cancellations are applied
+										automatically.
 									</p>
 								</div>
-								<Button type="button" className="w-full" tabIndex={-1}>
-									Pay with wallet · ₱{duePhp.toLocaleString("en-PH")}
-								</Button>
 							</div>
 						) : (
 							<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 								<p className="text-muted-foreground text-xs">
-									You will pay your notary in cash at the in-person session. No wallet payment is
+									You will pay your notary in cash at the in-person session. No online payment is
 									required now.
 								</p>
 								<p className="font-semibold">
@@ -229,13 +227,11 @@ export function PrincipalPayQuoteDemoDialog() {
 					<Button type="button" variant="outline" tabIndex={-1}>
 						Back
 					</Button>
-					{showWalletFlow ? (
-						<p className="text-muted-foreground text-xs sm:mr-auto">
-							Pay from your wallet above to confirm
-						</p>
+					{showOnlineFlow ? (
+						<p className="text-muted-foreground text-xs sm:mr-auto">Pay the e-invoice to confirm</p>
 					) : null}
 					<Button type="button" tabIndex={-1}>
-						{showWalletFlow ? "Complete demo payment" : "Confirm (pay cash)"}
+						{showOnlineFlow ? "Complete demo payment" : "Confirm (pay cash)"}
 					</Button>
 				</div>
 			</div>

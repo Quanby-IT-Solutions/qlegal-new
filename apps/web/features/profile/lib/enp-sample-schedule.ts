@@ -18,7 +18,7 @@ export interface EnpAvailabilityDayColumn {
 
 export type EnpWeekSchedule = Record<string, EnpAvailabilityTimeSlot[]>
 
-/** Match backend open-slot window: Mon–Fri 09:00–16:30 starts (ends 17:00). */
+/** Default hours for ENPs who never saved a schedule: Mon–Fri 09:00–16:30 starts (ends 17:00). */
 export const BUSINESS_HOUR_START_MINUTES = 9 * 60
 export const BUSINESS_HOUR_END_MINUTES = 17 * 60
 export const SLOT_STEP_MINUTES = 30
@@ -99,18 +99,24 @@ export function defaultBusinessHourTimes(): string[] {
 
 const BUSINESS_HOUR_TIMES = defaultBusinessHourTimes()
 
+/** Every bookable start in a day: 00:00 … 23:30. */
+export const ALL_DAY_TIMES: readonly string[] = Array.from(
+	{ length: (24 * 60) / SLOT_STEP_MINUTES },
+	(_, index) => minutesToTimeLabel(index * SLOT_STEP_MINUTES)
+)
+
 /** Default open times for a weekday (0=Sun). Weekends closed; weekdays 9–5. */
 export function defaultAvailableTimesForWeekday(weekday: number): string[] {
 	if (weekday === 0 || weekday === 6) return []
 	return BUSINESS_HOUR_TIMES
 }
 
-/** Business-hour grid (09:00–16:30); `availableTimes` marks which slots are open. */
+/** Full-day grid (00:00–23:30); `availableTimes` marks which slots are open. */
 export function buildDaySlotTemplate(
 	availableTimes: Iterable<string> = []
 ): EnpAvailabilityTimeSlot[] {
 	const available = new Set(availableTimes)
-	return BUSINESS_HOUR_TIMES.map(time => ({
+	return ALL_DAY_TIMES.map(time => ({
 		time,
 		available: available.has(time),
 	}))
@@ -124,7 +130,7 @@ function mergeDaySlots(
 		return buildDaySlotTemplate(defaultAvailableTimesForWeekday(weekday))
 	}
 	const byTime = new Map(existing.map(slot => [slot.time, slot]))
-	return BUSINESS_HOUR_TIMES.map(time => byTime.get(time) ?? { time, available: false })
+	return ALL_DAY_TIMES.map(time => byTime.get(time) ?? { time, available: false })
 }
 
 function startOfLocalDay(date: Date): Date {
@@ -228,7 +234,7 @@ export function setSampleDayFullyUnavailable(
 ): EnpWeekSchedule {
 	return {
 		...schedule,
-		[dateKey]: BUSINESS_HOUR_TIMES.map(time => ({ time, available: false })),
+		[dateKey]: ALL_DAY_TIMES.map(time => ({ time, available: false })),
 	}
 }
 

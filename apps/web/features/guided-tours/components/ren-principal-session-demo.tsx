@@ -32,7 +32,6 @@ const REN = {
 	fileName: ienLiveDemo.upload.fileName,
 	fileSizeLabel: ienLiveDemo.upload.fileSizeLabel,
 	scheduledLabel: "Jul 13, 2026 · 10:00 AM",
-	location: "1452 Taft Ave, Manila, 1000 Metro Manila, Philippines",
 	feePhp: 100,
 	principalEmail: ienLiveDemo.session.principalEmail,
 	enpEmail: "mavismontesor@gmail.com",
@@ -232,8 +231,7 @@ function LobbyScreen() {
 								✓
 							</span>
 							<div className="min-w-0">
-								<p className="text-xs font-medium">Verified: {REN.location}</p>
-								<p className="text-muted-foreground text-[11px]">{REN.location}</p>
+								<p className="text-xs font-medium">Location Verified</p>
 							</div>
 						</div>
 					</CardContent>
@@ -532,7 +530,7 @@ function DemoSignConfirmDialog() {
 					Confirm document signing
 				</h2>
 				<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-					Did you finish signing <strong>{REN.fileName}</strong> in DocOnChain?
+					Did you finish signing <strong>{REN.fileName}</strong> in Blockchain?
 					<br />
 					<br />
 					Choose <strong>Yes</strong> only if you completed your signature on the document.

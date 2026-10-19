@@ -38,31 +38,13 @@ export function parseRequiredQuoteAvailabilitySlots(values: string[]): string[] 
 	return filled.map(isoFromDatetimeLocal)
 }
 
-const TIME_SLOTS = [
-	"09:00",
-	"09:30",
-	"10:00",
-	"10:30",
-	"11:00",
-	"11:30",
-	"12:00",
-	"12:30",
-	"13:00",
-	"13:30",
-	"14:00",
-	"14:30",
-	"15:00",
-	"15:30",
-	"16:00",
-	"16:30",
-	"17:00",
-	"17:30",
-	"18:00",
-	"18:30",
-	"19:00",
-	"19:30",
-	"20:00",
-]
+/** Every 30-minute start across the day — the platform operates 24 hours. */
+const TIME_SLOTS = Array.from({ length: 48 }, (_, index) => {
+	const hours = String(Math.floor(index / 2)).padStart(2, "0")
+	return `${hours}:${index % 2 === 0 ? "00" : "30"}`
+})
+
+const DEFAULT_SCROLL_TIME = "08:00"
 
 function toDatetimeLocalValue(date: Date, time: string): string {
 	return `${format(date, "yyyy-MM-dd")}T${time}`
@@ -102,6 +84,25 @@ export function QuoteAvailabilitySlotsFields({
 	)
 	const selectedSlots = slotValues.filter(Boolean)
 	const activeSlotValue = activeSlotIndex === null ? "" : (slotValues[activeSlotIndex] ?? "")
+	const timeListRef = React.useRef<HTMLDivElement>(null)
+
+	React.useEffect(() => {
+		if (activeSlotIndex === null) return
+		const frame = requestAnimationFrame(() => {
+			const list = timeListRef.current
+			if (!list) return
+			const selected = list.querySelector<HTMLElement>("[data-selected='true']")
+			const firstOpen = list.querySelector<HTMLElement>("button[data-time]:not(:disabled)")
+			const firstOpenTime = firstOpen?.dataset.time ?? DEFAULT_SCROLL_TIME
+			const scrollTime = firstOpenTime > DEFAULT_SCROLL_TIME ? firstOpenTime : DEFAULT_SCROLL_TIME
+			const target = selected ?? list.querySelector<HTMLElement>(`[data-time='${scrollTime}']`)
+			const viewport = list.closest<HTMLElement>("[data-slot='scroll-area-viewport']")
+			if (!target || !viewport) return
+			viewport.scrollTop +=
+				target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 8
+		})
+		return () => cancelAnimationFrame(frame)
+	}, [activeSlotIndex, date])
 
 	React.useEffect(() => {
 		if (activeSlotIndex === null) return
@@ -190,7 +191,7 @@ export function QuoteAvailabilitySlotsFields({
 										<div className="flex h-5 shrink-0 items-center px-5">
 											<p className="text-sm font-medium">{format(date, "EEEE, d")}</p>
 										</div>
-										<div className="grid gap-1.5 px-5 max-sm:grid-cols-2">
+										<div ref={timeListRef} className="grid gap-1.5 px-5 max-sm:grid-cols-2">
 											{TIME_SLOTS.map(time => {
 												const value = toDatetimeLocalValue(date, time)
 												const selected = activeSlotValue === value
@@ -202,6 +203,8 @@ export function QuoteAvailabilitySlotsFields({
 													<Button
 														key={time}
 														type="button"
+														data-time={time}
+														data-selected={selected}
 														className="w-full"
 														disabled={disabled || pastTime || takenByOtherSlot}
 														onClick={() => selectSlotTime(time)}

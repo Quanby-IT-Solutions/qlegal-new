@@ -24,6 +24,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -35,6 +36,7 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -613,7 +615,7 @@ export function StepCreateMeeting({
 										{isIenSession && !isPreSigned
 											? "You sealed this document as ENP. Notarization is finished — download the sealed PDF below."
 											: isIenSession
-												? "All signatures complete. Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
+												? "All signatures complete. Pre-sign acknowledgments and Blockchain signatures are recorded on the notarial book automatically."
 												: registrySynced
 													? "All signatures complete. Added to your notarial registry."
 													: "All signatures complete. Registry entry pending finalization."}
@@ -815,7 +817,7 @@ export function StepCreateMeeting({
 						{reviewQueue ? "Exit review queue" : "Start another QuickSign"}
 					</Button>
 
-					{!isIenSession && meeting.date && meeting.time ? (
+					{!HIDE_SCHEDULE_TIMES && !isIenSession && meeting.date && meeting.time ? (
 						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
 							Scheduled: {meeting.date} at {meeting.time}
 						</Badge>
@@ -871,30 +873,17 @@ export function StepCreateMeeting({
 					)}
 				>
 					<div className="space-y-3">
-						<div className="grid grid-cols-2 gap-3">
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-date" className="text-xs">
-									Date (optional)
-								</Label>
-								<Input
-									id="qs-meeting-date"
-									type="date"
-									value={meeting.date}
-									onChange={e => onUpdate({ date: e.target.value })}
-								/>
-							</div>
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-time" className="text-xs">
-									Time (optional)
-								</Label>
-								<Input
-									id="qs-meeting-time"
-									type="time"
-									value={meeting.time}
-									onChange={e => onUpdate({ time: e.target.value })}
-								/>
-							</div>
-						</div>
+						{HIDE_SCHEDULE_TIMES ? null : (
+							<DateTimePicker
+								id="qs-meeting"
+								date={meeting.date}
+								time={meeting.time}
+								onChange={next => onUpdate(next)}
+								dateLabel="Date (optional)"
+								timeLabel="Time (optional)"
+								size="sm"
+							/>
+						)}
 
 						{!ienFromReview ? (
 							<div className="space-y-1">

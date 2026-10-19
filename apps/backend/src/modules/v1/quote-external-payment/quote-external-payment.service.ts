@@ -1,0 +1,177 @@
+import { Injectable } from "@nestjs/common"
+import { and, desc, eq, inArray } from "drizzle-orm"
+
+import type { ExternalPaymentDetails } from "@repo/contracts"
+import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
+
+import {
+	applyProofRejection,
+	applyProofSubmission,
+	externalIntentMetadata,
+	sameExternalDetails,
+	type ExternalIntentMetadata,
+} from "./external-quote-payment-state"
+
+type PaymentIntentRow = typeof paymentIntents.$inferSelect
+
+const OPEN_STATUSES = ["pending", "processing"] as const
+
+/**
+ * Quotes the client pays directly to the ENP (GCash, Maya, bank transfer). Owns the
+ * `provider = "external"` intent; the client submits proof and the ENP confirms it.
+ * Payment side effects (confirm appointment, finalize review) live in AppointmentsService.
+ */
+@Injectable()
+export class QuoteExternalPaymentService {
+	constructor(private readonly quoteEinvoice: QuoteEinvoiceService) {}
+
+	/** Remember the ENP's account so the next quote dialog is prefilled. */
+	async saveEnpDetails(enpUserId: string, details: ExternalPaymentDetails): Promise<void> {
+		await db
+			.update(enpProfiles)
+			.set({ externalPaymentDetails: details, updatedAt: new Date() })
+			.where(eq(enpProfiles.userId, enpUserId))
+	}
+
+	/**
+	 * Create (or keep) the external intent for a `quote_sent` appointment whose channel is
+	 * `external`. Cancels any open e-Snapped invoice and releases wallet credit held by it.
+	 */
+	async issueForAppointment(appointmentId: string): Promise<PaymentIntentRow | null> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.status !== "quote_sent" || apt.quotePaymentChannel !== "external") return null
+		if (apt.bookingPaymentMethod === "cash") return null
+
+		await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Switched to direct payment")
+
+		const [enp] = await db
+			.select({ details: enpProfiles.externalPaymentDetails })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, apt.enpUserId))
+			.limit(1)
+		const details = enp?.details ?? null
+		const pricing = await this.quoteEinvoice.appointmentPricing(apt)
+		if (!details || pricing.totalPhp <= 0) {
+			await this.supersedeOpen(appointmentId, "Quote no longer needs direct payment")
+			return null
+		}
+
+		const open = await this.latestOpenIntent(appointmentId)
+		const openMeta = open ? externalIntentMetadata(open) : null
+		if (
+			open &&
+			openMeta &&
+			Math.floor(open.amount) === Math.floor(pricing.totalPhp) &&
+			sameExternalDetails(openMeta.details, details)
+		) {
+			return open
+		}
+		await this.supersedeOpen(appointmentId, "Quote was revised")
+
+		const now = new Date()
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: apt.clientUserId,
+				appointmentId,
+				amount: pricing.totalPhp,
+				currency: "PHP",
+				status: "pending",
+				description: `Notarial quote direct payment · ${apt.title}`.slice(0, 500),
+				purpose: "meeting_session",
+				provider: "external",
+				metadata: { details } satisfies ExternalIntentMetadata,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		return intent ?? null
+	}
+
+	/** Cancel open external intents (quote revised, switched back to AltPayNet, ₱0). */
+	async supersedeOpen(appointmentId: string, reason: string): Promise<number> {
+		const open = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "external"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+		const now = new Date()
+		for (const row of open) {
+			const meta = externalIntentMetadata(row)
+			await db
+				.update(paymentIntents)
+				.set({
+					status: "cancelled",
+					updatedAt: now,
+					metadata: meta
+						? ({
+								...meta,
+								supersededAt: now.toISOString(),
+								supersededReason: reason,
+							} satisfies ExternalIntentMetadata)
+						: row.metadata,
+				})
+				.where(eq(paymentIntents.id, row.id))
+		}
+		return open.length
+	}
+
+	async latestOpenIntent(appointmentId: string): Promise<PaymentIntentRow | null> {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "external"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	/** Client submitted proof; caller has already checked the client owns the appointment. */
+	async submitProof(
+		appointmentId: string,
+		input: { proofFileObjectId: string; referenceNo: string }
+	): Promise<PaymentIntentRow> {
+		const current = await this.latestOpenIntent(appointmentId)
+		const next = applyProofSubmission(current, input, new Date())
+		return this.patch(current!.id, next)
+	}
+
+	/** ENP rejected the proof; caller has already checked the ENP owns the appointment. */
+	async rejectProof(appointmentId: string, reason: string): Promise<PaymentIntentRow> {
+		const current = await this.latestOpenIntent(appointmentId)
+		const next = applyProofRejection(current, reason, new Date())
+		return this.patch(current!.id, next)
+	}
+
+	private async patch(
+		intentId: string,
+		next: { status: PaymentIntentRow["status"]; metadata: ExternalIntentMetadata }
+	): Promise<PaymentIntentRow> {
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({ status: next.status, metadata: next.metadata, updatedAt: new Date() })
+			.where(eq(paymentIntents.id, intentId))
+			.returning()
+		return updated!
+	}
+}

@@ -5,7 +5,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useReducedMotion } from "motion/react"
 
 import {
 	Accordion,
@@ -13,184 +12,278 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
-import { faqSections } from "@/features/home/lib/faq-accordion-content"
+import { Input } from "@/core/components/ui/input"
+import { cn } from "@/core/lib/utils"
+import {
+	faqBlocksToPlainText,
+	faqCategories,
+	faqs,
+	type FaqBlock,
+	type FaqCategory,
+	type FaqEntry,
+} from "@/features/home/lib/faq-content"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
-const emphasizedFaqText = "“Apply as an ENP”"
-const onboardingRequirements =
-	"QLegal’s ENP onboarding, KYC, certification, and facility requirements"
-const commissionedInstructionsPrefix = "Once commissioned, complete "
-const commissionedInstructionsMiddle =
-	" to activate your ENP account and start providing electronic notarization services through QLegal. Click "
-const commissionedInstructionsSuffix = " for complete instruction."
+const faqsWithPlainText: Array<FaqEntry & { answer: string }> = faqs.map(faq => ({
+	...faq,
+	answer: faqBlocksToPlainText(faq.blocks),
+}))
 
-function FaqAnswer({ answer }: { answer: string }) {
-	return answer.split("\n\n").map(paragraph => {
-		if (paragraph.startsWith(commissionedInstructionsPrefix)) {
-			return (
-				<p key={paragraph}>
-					{commissionedInstructionsPrefix}
-					<strong className="text-foreground font-bold">{onboardingRequirements}</strong>
-					{commissionedInstructionsMiddle}
-					<Link
-						href={"/enp-commission-application" as Route}
-						className="text-primary font-medium underline underline-offset-2"
-					>
-						Apply as an ENP
-					</Link>
-					{commissionedInstructionsSuffix}
-				</p>
-			)
-		}
+const faqJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "FAQPage",
+	"mainEntity": faqsWithPlainText.map(faq => ({
+		"@type": "Question",
+		"name": faq.question,
+		"acceptedAnswer": {
+			"@type": "Answer",
+			"text": faq.answer,
+		},
+	})),
+}
 
-		const [beforeEmphasis, afterEmphasis] = paragraph.split(emphasizedFaqText)
-
-		return (
-			<p key={paragraph}>
-				{beforeEmphasis}
-				{afterEmphasis === undefined ? null : (
-					<>
-						<strong className="text-foreground font-bold">{emphasizedFaqText}</strong>
-						{afterEmphasis}
-					</>
-				)}
-			</p>
-		)
-	})
+function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
+	return (
+		<div className="space-y-3">
+			{blocks.map((block, index) => {
+				const key = `${block.type}-${index}`
+				switch (block.type) {
+					case "h":
+						return (
+							<p
+								key={key}
+								className="text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0"
+							>
+								{block.text}
+							</p>
+						)
+					case "p":
+						return (
+							<p key={key} className="leading-relaxed">
+								{block.text}
+							</p>
+						)
+					case "note":
+						return (
+							<p
+								key={key}
+								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-sm leading-relaxed"
+							>
+								{block.text}
+							</p>
+						)
+					case "ul":
+						return (
+							<ul key={key} className="list-disc space-y-1.5 pl-5 leading-relaxed">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						)
+					case "ol":
+						return (
+							<ol key={key} className="list-decimal space-y-1.5 pl-5 leading-relaxed">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ol>
+						)
+					case "table":
+						return (
+							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
+								<table className="w-full min-w-[20rem] text-left text-sm">
+									<thead className="bg-muted/50">
+										<tr>
+											{block.headers.map(header => (
+												<th
+													key={header}
+													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
+												>
+													{header}
+												</th>
+											))}
+										</tr>
+									</thead>
+									<tbody>
+										{block.rows.map(row => (
+											<tr key={row.join("|")} className="border-border/50 border-b last:border-0">
+												{row.map((cell, cellIndex) => (
+													<td
+														key={`${row[0]}-${cellIndex}`}
+														className="text-muted-foreground px-3 py-2 align-top"
+													>
+														{cell}
+													</td>
+												))}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						)
+				}
+			})}
+		</div>
+	)
 }
 
 export function FAQ() {
-	const reduceMotion = useReducedMotion()
-	const [query, setQuery] = React.useState("")
-	const [openSection, setOpenSection] = React.useState<string | null>(null)
-	const normalizedQuery = query.trim().toLowerCase()
-	const isSearching = normalizedQuery.length > 0
+	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General Information")
+	const [searchQuery, setSearchQuery] = React.useState("")
+	const deferredQuery = React.useDeferredValue(searchQuery)
+	const normalizedQuery = deferredQuery.trim().toLowerCase()
 
-	const visibleSections = React.useMemo(() => {
-		if (!isSearching) return faqSections
-
-		return faqSections
-			.map(section => ({
-				...section,
-				items: section.items.filter(
-					faq =>
-						faq.question.toLowerCase().includes(normalizedQuery) ||
-						faq.answer.toLowerCase().includes(normalizedQuery) ||
-						section.title.toLowerCase().includes(normalizedQuery)
-				),
-			}))
-			.filter(section => section.items.length > 0)
-	}, [isSearching, normalizedQuery])
-
-	const resultCount = visibleSections.reduce((count, section) => count + section.items.length, 0)
-	const openSections = isSearching
-		? visibleSections.map(section => section.title)
-		: openSection
-			? [openSection]
-			: []
+	const visibleFaqs = React.useMemo(() => {
+		if (normalizedQuery) {
+			return faqsWithPlainText.filter(
+				faq =>
+					faq.question.toLowerCase().includes(normalizedQuery) ||
+					faq.answer.toLowerCase().includes(normalizedQuery)
+			)
+		}
+		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
+	}, [activeCategory, normalizedQuery])
 
 	return (
-		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
+		<section
+			id="faqs"
+			aria-labelledby="faqs-heading"
+			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
+		>
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+			/>
 
-			<MotionEffect
-				inView
-				fade={!reduceMotion}
-				slide={reduceMotion ? false : { direction: "up", offset: 28 }}
-				transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeOut" }}
-				className="relative z-10 mx-auto max-w-6xl px-4 min-[1920px]:max-w-[80rem] sm:px-6 lg:px-8"
-			>
-				<div className="mx-auto mb-8 max-w-2xl text-center">
-					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 24 }}
+					transition={{ duration: 0.5, ease: "easeOut" }}
+					className="mx-auto max-w-2xl text-center"
+				>
+					<h2
+						id="faqs-heading"
+						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+					>
 						Frequently Asked Questions
 					</h2>
-				</div>
-
-				<div>
-					<label className="relative block">
+					<label className="relative mx-auto mt-4 block max-w-xl sm:mt-5">
 						<span className="sr-only">Search FAQs</span>
 						<HugeiconsIcon
 							icon={Search01Icon}
-							strokeWidth={1.75}
-							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+							strokeWidth={2}
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
 							aria-hidden
 						/>
-						<input
+						<Input
 							type="search"
-							value={query}
-							onChange={event => setQuery(event.target.value)}
+							value={searchQuery}
+							onChange={event => setSearchQuery(event.target.value)}
 							placeholder="Search questions…"
-							className="border-border/80 bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:ring-primary/20 h-11 w-full rounded-xl border pr-4 pl-10 text-sm outline-none focus-visible:ring-2"
+							autoComplete="off"
+							className="h-11 border-[var(--brand-navy)]/15 bg-white pl-10 shadow-none dark:bg-[var(--brand-midnight-elevated)]"
 						/>
 					</label>
-				</div>
+				</MotionEffect>
 
-				{isSearching ? (
-					<p className="text-muted-foreground mt-8 text-center text-sm">
-						{resultCount === 0
-							? "No matching questions."
-							: `${resultCount} ${resultCount === 1 ? "result" : "results"}`}
-					</p>
-				) : null}
-
-				<div
-					id="faq-panel"
-					role="region"
-					aria-label={isSearching ? "Search results" : "FAQ questions"}
-					className="mt-8"
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 22 }}
+					delay={0.08}
+					transition={{ duration: 0.5, ease: "easeOut" }}
 				>
-					{visibleSections.length === 0 ? (
-						<p className="text-muted-foreground py-8 text-center text-sm">
-							No questions available.
-						</p>
-					) : (
-						<Accordion
-							value={openSections}
-							multiple={isSearching}
-							onValueChange={values => {
-								if (!isSearching) setOpenSection((values.at(-1) as string | undefined) ?? null)
-							}}
-							className="divide-border/60 divide-y"
-						>
-							{visibleSections.map(section => (
-								<AccordionItem key={section.title} value={section.title} className="w-full">
-									<AccordionTrigger className="text-primary py-5 text-xl font-bold tracking-tight hover:no-underline sm:text-2xl">
-										{section.title}
-									</AccordionTrigger>
-									<AccordionContent className="pb-4">
-										<Accordion className="divide-border/60 divide-y">
-											{section.items.map(faq => (
-												<AccordionItem key={faq.question} value={faq.question}>
-													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
-														{faq.question}
-													</AccordionTrigger>
-													<AccordionContent className="text-muted-foreground space-y-4 pb-5 text-justify leading-relaxed">
-														<FaqAnswer answer={faq.answer} />
-													</AccordionContent>
-												</AccordionItem>
-											))}
-										</Accordion>
-									</AccordionContent>
-								</AccordionItem>
-							))}
-						</Accordion>
-					)}
-				</div>
+					<div
+						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						role="tablist"
+						aria-label="FAQ categories"
+					>
+						{faqCategories.map(category => {
+							const isActive = activeCategory === category
+							return (
+								<button
+									key={category}
+									type="button"
+									role="tab"
+									aria-selected={isActive}
+									aria-controls="faq-panel"
+									onClick={() => setActiveCategory(category)}
+									className={cn(
+										"shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium tracking-tight transition-colors",
+										isActive
+											? "border-primary text-foreground"
+											: "text-muted-foreground hover:text-foreground border-transparent"
+									)}
+								>
+									{category === "For Electronic Notary Publics (ENPs)"
+										? "For ENPs"
+										: category === "Electronic Notarization"
+											? "ENotarization"
+											: category === "General Information"
+												? "General"
+												: category === "Legal Compliance"
+													? "Security"
+													: category}
+								</button>
+							)
+						})}
+					</div>
+				</MotionEffect>
 
-				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
-					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-						<div>
-							<p className="text-foreground text-sm font-semibold tracking-tight">
-								Still have questions?
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 22 }}
+					delay={0.12}
+					transition={{ duration: 0.5, ease: "easeOut" }}
+				>
+					<div
+						id="faq-panel"
+						role="tabpanel"
+						aria-label={normalizedQuery ? "Search results" : `${activeCategory} questions`}
+						className="mt-6"
+					>
+						{visibleFaqs.length > 0 ? (
+							<Accordion
+								key={normalizedQuery || activeCategory}
+								className="divide-border/60 divide-y"
+							>
+								{visibleFaqs.map(faq => (
+									<AccordionItem key={faq.question} value={faq.question} className="border-0">
+										<AccordionTrigger className="hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]">
+											{faq.question}
+										</AccordionTrigger>
+										<AccordionContent className="text-muted-foreground pb-4 text-sm leading-relaxed">
+											<FaqBlocks blocks={faq.blocks} />
+										</AccordionContent>
+									</AccordionItem>
+								))}
+							</Accordion>
+						) : (
+							<p className="text-muted-foreground py-8 text-sm">
+								No questions match “{deferredQuery.trim()}”. Try another search term.
 							</p>
-							<p className="text-muted-foreground mt-1 text-justify text-sm leading-relaxed">
-								Request the enrollment agreement, fee schedule, or talk with our team.
-							</p>
-						</div>
+						)}
+					</div>
+				</MotionEffect>
+
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 20 }}
+					delay={0.14}
+					transition={{ duration: 0.45, ease: "easeOut" }}
+				>
+					<div className="border-border/60 mt-10 flex flex-col items-start justify-between gap-4 border-t pt-8 sm:flex-row sm:items-center">
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							Still have questions? Our team can walk you through enrollment and fees.
+						</p>
 						<div className="flex flex-wrap items-center gap-4">
 							<a
 								href="mailto:inquiries@quanbyit.com"
-								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold hover:opacity-90"
+								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold transition-opacity hover:opacity-90"
 							>
 								inquiries@quanbyit.com
 								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
@@ -203,28 +296,8 @@ export function FAQ() {
 							</Link>
 						</div>
 					</div>
-					<p className="text-muted-foreground text-justify text-xs leading-relaxed">
-						Source:{" "}
-						<a
-							href="https://sc.judiciary.gov.ph/enotary-services/faqs/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-primary underline underline-offset-2"
-						>
-							Supreme Court PH: eNotary FAQs
-						</a>{" "}
-						·{" "}
-						<a
-							href="https://sc.judiciary.gov.ph/10869/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-primary underline underline-offset-2"
-						>
-							A.M. No. 24-10-14-SC
-						</a>
-					</p>
-				</div>
-			</MotionEffect>
+				</MotionEffect>
+			</div>
 		</section>
 	)
 }

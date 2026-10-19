@@ -6,6 +6,7 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -139,10 +140,10 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 								</h1>
 								{invite ? (
 									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
-										Enter the email of an existing Quanby Legal Electronic Notary account to join{" "}
-										<span className="text-foreground font-medium">{invite.name}</span>. New emails
-										and client accounts cannot use this invite — ask a firm notary to invite a
-										client.
+										Enter the email of an existing {brand.shortName} Electronic Notary account to
+										join <span className="text-foreground font-medium">{invite.name}</span>. New
+										emails and client accounts cannot use this invite — ask a firm notary to invite
+										a client.
 									</p>
 								) : null}
 							</div>

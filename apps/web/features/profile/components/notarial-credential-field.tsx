@@ -13,11 +13,13 @@ export function NotarialCredentialField({
 	error,
 	children,
 	className,
+	required = false,
 }: {
 	htmlFor: string
 	label: string
 	sample: string
 	error?: string
+	required?: boolean
 	children: ReactNode
 	className?: string
 }) {
@@ -29,7 +31,7 @@ export function NotarialCredentialField({
 
 	return (
 		<div className={cn("space-y-1.5", className)}>
-			<NotarialFieldLabel htmlFor={htmlFor} label={label} sample={sample} />
+			<NotarialFieldLabel htmlFor={htmlFor} label={label} sample={sample} required={required} />
 			<div
 				className={cn(
 					"[&_[data-slot=input]]:transition-colors [&_[data-slot=textarea]]:transition-colors",

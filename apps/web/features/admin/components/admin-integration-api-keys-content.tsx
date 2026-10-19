@@ -19,6 +19,7 @@ import type {
 	ListIntegrationEnpsResult,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -93,7 +94,7 @@ const SCOPE_OPTIONS: { value: IntegrationScope; label: string; description: stri
 	{
 		value: "notarization",
 		label: "notarization",
-		description: "Link QLegal users (/connect) and notarize on their behalf",
+		description: `Link ${brand.shortName} users (/connect) and notarize on their behalf`,
 	},
 ]
 
@@ -208,8 +209,8 @@ function PartnerSettingsFields({
 									className="font-mono text-xs"
 								/>
 								<p className="text-muted-foreground text-xs">
-									QLegal POSTs the notarized PDF here (multipart, field <code>file</code>) for
-									documents sent via <code>POST /partner/documents</code>.{" "}
+									{brand.shortName} POSTs the notarized PDF here (multipart, field <code>file</code>
+									) for documents sent via <code>POST /partner/documents</code>.{" "}
 									<code>{"{dmsDocumentId}"}</code> is replaced with the partner&apos;s document ID.
 								</p>
 							</div>

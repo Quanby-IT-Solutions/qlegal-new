@@ -104,10 +104,20 @@ export function SessionQreditEstimateCard({
 				)}
 				<p className="text-muted-foreground text-xs">
 					Your balance: {formatQreditsLabel(preview.availableTokens)}
+					{preview.pendingApprovalTokens
+						? ` · ${formatQreditsLabel(preview.pendingApprovalTokens)} pending approval`
+						: null}
 					{preview.tokenDebt > 0 ? ` · ${formatQreditsLabel(preview.tokenDebt)} debt` : null}
 				</p>
-				{shortfall > 0 ? (
+				{shortfall > 0 && preview.postpaidActive ? (
+					<p className="text-muted-foreground text-xs font-medium">
+						{formatQreditsLabel(shortfall)} billed on your next statement.
+					</p>
+				) : shortfall > 0 ? (
 					<p className="text-destructive text-xs font-medium">
+						{preview.postpaidSuspended
+							? "Postpaid billing is paused until your overdue statement is paid. "
+							: null}
 						{preview.isEstimate
 							? `You need ${formatQreditsLabel(shortfall)} more before you can approve or send a quote.`
 							: `You may need ${formatQreditsLabel(shortfall)} more before this session ends.`}

@@ -5,6 +5,7 @@ import { VolumeHighIcon, VolumeMute01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import MuxPlayer from "@mux/mux-player-react"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 import {
 	MUX_ACCENT,
@@ -69,7 +70,7 @@ export function HomeDemoMuxPlayer({
 				<iframe
 					className="absolute inset-0 size-full"
 					src={youtubeSrc}
-					title="Quanby Legal product demo"
+					title={`${brand.name} product demo`}
 					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 					allowFullScreen
 					loading="eager"
@@ -86,7 +87,7 @@ export function HomeDemoMuxPlayer({
 				playbackId={muxPlaybackId}
 				streamType="on-demand"
 				poster={muxPosterSrc}
-				metadata={{ video_title: "Quanby Legal product demo" }}
+				metadata={{ video_title: `${brand.name} product demo` }}
 				accentColor={MUX_ACCENT}
 				preload="auto"
 				minResolution="720p"

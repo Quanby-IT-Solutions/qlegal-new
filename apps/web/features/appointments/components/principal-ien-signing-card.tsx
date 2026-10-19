@@ -8,6 +8,7 @@ import type { PendingPrincipalIenQuicksign } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
@@ -88,9 +89,11 @@ export function PrincipalIenSigningCard({
 			<p className="text-muted-foreground text-sm">
 				{item.enpName} · {roleLabel(item.signerRole)}
 			</p>
-			<p className="text-muted-foreground text-sm">
-				{format(parseISO(item.scheduledAt), "MMM d, yyyy · h:mm a")}
-			</p>
+			{HIDE_SCHEDULE_TIMES ? null : (
+				<p className="text-muted-foreground text-sm">
+					{format(parseISO(item.scheduledAt), "MMM d, yyyy · h:mm a")}
+				</p>
+			)}
 			<p
 				className={cn(
 					"text-muted-foreground pt-1 text-sm leading-relaxed",

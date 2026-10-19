@@ -18,8 +18,10 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { getPasswordPolicyError } from "@repo/auth/password-policy"
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -40,6 +42,7 @@ import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
@@ -398,8 +401,9 @@ export function SettingsPageContent() {
 			toast.error("Enter your current and new password")
 			return
 		}
-		if (newPassword.length < 8) {
-			toast.error("New password must be at least 8 characters")
+		const passwordPolicyError = getPasswordPolicyError(newPassword)
+		if (passwordPolicyError) {
+			toast.error(passwordPolicyError)
 			return
 		}
 		if (newPassword !== confirmPassword) {
@@ -457,7 +461,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Account</CardTitle>
 							<CardDescription>
-								Update how your name and contact details appear across Quanby Legal.
+								Update how your name and contact details appear across {brand.shortName}.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -731,6 +735,7 @@ export function SettingsPageContent() {
 													value={newPassword}
 													onChange={e => setNewPassword(e.target.value)}
 													autoComplete="new-password"
+													aria-describedby="new-password-requirements"
 												/>
 											</div>
 											<div className="space-y-2">
@@ -743,6 +748,7 @@ export function SettingsPageContent() {
 												/>
 											</div>
 										</div>
+										<PasswordRequirements id="new-password-requirements" password={newPassword} />
 										<div className="flex justify-end">
 											<Button onClick={handleChangePassword} disabled={changePassword.isPending}>
 												{changePassword.isPending ? "Updating…" : "Update password"}
@@ -831,7 +837,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how Quanby Legal looks on this device. Your preference is saved locally.
+								Choose how {brand.shortName} looks on this device. Your preference is saved locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">

@@ -20,6 +20,7 @@ import { useMutation } from "@tanstack/react-query"
 
 import type { IdentityStatus, UserRole } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -58,7 +59,7 @@ const TABS = [
 		title: "Republic Act No. 10173",
 		subtitle: "Data Privacy Act of 2012",
 		href: "https://www.privacy.gov.ph/data-privacy-act/",
-		color: "from-[#0346b4] to-[#021a4a]",
+		color: "from-[var(--brand-royal,#2F6BFF)] to-[var(--brand-navy,#0B2A68)]",
 		sections: [
 			{
 				heading: "What data we collect",
@@ -111,7 +112,7 @@ const TABS = [
 			},
 			{
 				heading: "Permanent retention at the NENR",
-				body: "Notarial records at the NENR are permanent official judicial records. QLegal retains its own copies for at least five (5) years from the date of each act.",
+				body: `Notarial records at the NENR are permanent official judicial records. ${brand.shortName} retains its own copies for at least five (5) years from the date of each act.`,
 			},
 		],
 	},
@@ -119,9 +120,9 @@ const TABS = [
 		id: "platform",
 		label: "Platform Terms",
 		shortLabel: "Terms",
-		badge: "QLegal",
+		badge: brand.shortName,
 		icon: ShieldUserIcon,
-		title: "QLegal Platform Terms of Use",
+		title: `${brand.shortName} Platform Terms of Use`,
 		subtitle: "Quanby Solutions, Inc.",
 		href: null,
 		color: "from-emerald-500 to-teal-600",

@@ -25,7 +25,8 @@ describe("resolveEffectiveClientIp", () => {
 			"203.0.114.50"
 		)
 		expect(result.ipPathMismatch).toBe(true)
-		expect(result.ip).toBe("203.0.114.50")
+		expect(result.ip).toBe("8.8.8.8")
+		expect(result.browserIp).toBe("203.0.114.50")
 	})
 
 	it("prefers header public IP when it matches browser egress", () => {

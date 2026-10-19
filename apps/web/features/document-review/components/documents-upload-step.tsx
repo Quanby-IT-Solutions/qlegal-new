@@ -26,7 +26,6 @@ import {
 } from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes } from "../lib/constants"
-import { UploadLimitUpgradeDialog } from "./upload-limit-upgrade-dialog"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -59,12 +58,11 @@ interface DocumentsUploadStepProps {
 	skipTotalUploadLimit?: boolean
 	/** Override default notary/open-pool upload (e.g. secretary on-behalf). */
 	uploadFile?: (file: File) => Promise<{ fileObjectId: string }>
-	/** Current aggregate limit for this request (15 / 25 / 50). */
+	/** Aggregate limit for this request (25 MB included, 50 MB adds 1 Qredit to the ENP's quote). */
 	uploadLimitMb?: DocumentUploadLimitMb
-	/** Notify parent when a paid upgrade succeeds (authenticated flow). */
-	onUploadLimitChange?: (next: { limitMb: DocumentUploadLimitMb; paymentIntentId: string }) => void
-	/** Allow authenticated users to open the TLPE upgrade dialog. */
-	allowUploadLimitUpgrade?: boolean
+	onUploadLimitChange?: (limitMb: DocumentUploadLimitMb) => void
+	/** Show the 25 MB / 50 MB choice (authenticated flow). */
+	allowUploadLimitChoice?: boolean
 }
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.85
@@ -183,16 +181,16 @@ export function DocumentsUploadStep({
 	uploadFile,
 	uploadLimitMb = DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	onUploadLimitChange,
-	allowUploadLimitUpgrade = false,
+	allowUploadLimitChoice = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
-	const [upgradeOpen, setUpgradeOpen] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
 	const maxBytes = bytesForUploadLimitMb(uploadLimitMb)
-	const canUpgrade =
-		allowUploadLimitUpgrade && !guestMode && uploadLimitMb < DOCUMENT_UPLOAD_LIMIT_MAX_MB
+	const showLimitChoice =
+		allowUploadLimitChoice && !guestMode && !skipTotalUploadLimit && Boolean(onUploadLimitChange)
+	const canUpgrade = showLimitChoice && uploadLimitMb < DOCUMENT_UPLOAD_LIMIT_MAX_MB
 
 	const activeUploaded = guestMode ? localUploaded : uploaded
 	const totalBytes = activeUploaded.reduce((sum, doc) => sum + doc.sizeBytes, 0)
@@ -210,24 +208,32 @@ export function DocumentsUploadStep({
 
 	function promptLimitReached(message: string) {
 		if (canUpgrade) {
-			toast.error(message)
-			setUpgradeOpen(true)
+			toast.error(`${message} Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`)
 			return
 		}
 		if (guestMode) {
-			toast.error(`${message} Sign up to pay for a higher limit on this request.`)
+			toast.error(`${message} Sign up to choose a higher limit on this request.`)
 			return
 		}
 		toast.error(message)
+	}
+
+	function selectUploadLimit(next: DocumentUploadLimitMb) {
+		if (next === uploadLimitMb) return
+		if (totalBytes > bytesForUploadLimitMb(next)) {
+			toast.error(
+				`Your files total ${formatBytes(totalBytes)}. Remove some before switching to ${next} MB.`
+			)
+			return
+		}
+		onUploadLimitChange?.(next)
 	}
 
 	async function uploadFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
 
 		if (!skipTotalUploadLimit && uploadRoomBytes <= 0) {
-			promptLimitReached(
-				`Total upload size cannot exceed ${formatBytes(maxBytes)}. Remove a file or upgrade.`
-			)
+			promptLimitReached(`Total upload size cannot exceed ${formatBytes(maxBytes)}.`)
 			return
 		}
 		const files = Array.from(fileList)
@@ -235,9 +241,7 @@ export function DocumentsUploadStep({
 
 		for (const file of files) {
 			if (!skipTotalUploadLimit && runningTotalBytes >= maxBytes) {
-				promptLimitReached(
-					`Total upload size cannot exceed ${formatBytes(maxBytes)}. Remove a file or upgrade.`
-				)
+				promptLimitReached(`Total upload size cannot exceed ${formatBytes(maxBytes)}.`)
 				break
 			}
 			const sourceName = file.name
@@ -360,22 +364,11 @@ export function DocumentsUploadStep({
 						type="button"
 						variant="outline"
 						size="sm"
-						disabled={Boolean(busy) || (atUploadLimit && !canUpgrade)}
-						onClick={() => {
-							if (atUploadLimit && canUpgrade) {
-								setUpgradeOpen(true)
-								return
-							}
-							fileInputRef.current?.click()
-						}}
+						disabled={Boolean(busy) || atUploadLimit}
+						onClick={() => fileInputRef.current?.click()}
 					>
-						{atUploadLimit && canUpgrade ? "Upgrade limit" : "Choose files"}
+						Choose files
 					</Button>
-					{canUpgrade && !atUploadLimit ? (
-						<Button type="button" variant="ghost" size="sm" onClick={() => setUpgradeOpen(true)}>
-							Increase limit
-						</Button>
-					) : null}
 				</div>
 				<input
 					ref={fileInputRef}
@@ -407,6 +400,40 @@ export function DocumentsUploadStep({
 									onRemove={() => removeFile(doc.fileObjectId)}
 								/>
 							))}
+				</div>
+			) : null}
+
+			{showLimitChoice ? (
+				<div className="space-y-2">
+					<p className="text-xs font-medium">Upload limit for this request</p>
+					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
+						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {
+							const selected = uploadLimitMb === mb
+							return (
+								<button
+									key={mb}
+									type="button"
+									role="radio"
+									aria-checked={selected}
+									disabled={Boolean(busy)}
+									onClick={() => selectUploadLimit(mb)}
+									className={cn(
+										"rounded-lg border px-3 py-2.5 text-left transition-colors",
+										selected
+											? "border-primary bg-primary/5 ring-primary/30 ring-1"
+											: "border-border hover:bg-muted/30"
+									)}
+								>
+									<span className="block text-sm font-medium">{mb} MB</span>
+									<span className="text-muted-foreground block text-xs">
+										{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB
+											? "Upgrade to 50 MB to add more files."
+											: "Included"}
+									</span>
+								</button>
+							)
+						})}
+					</div>
 				</div>
 			) : null}
 
@@ -458,14 +485,14 @@ export function DocumentsUploadStep({
 						>
 							{atUploadLimit
 								? canUpgrade
-									? `Upload limit reached (${uploadLimitMb}MB). Upgrade to add more files.`
+									? `Upload limit reached (${uploadLimitMb}MB). Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`
 									: guestMode
 										? `Upload limit reached (${uploadLimitMb}MB). `
 										: `Upload limit reached (${uploadLimitMb}MB). Remove a file before adding another.`
 								: `You're close to the ${uploadLimitMb}MB upload limit.`}
 							{atUploadLimit && guestMode ? (
 								<Link href="/register" className="underline underline-offset-2">
-									Sign up to upgrade
+									Sign up to choose a higher limit
 								</Link>
 							) : null}
 						</p>
@@ -490,15 +517,6 @@ export function DocumentsUploadStep({
 					</div>
 					<Progress value={busy.progress} />
 				</div>
-			) : null}
-
-			{canUpgrade ? (
-				<UploadLimitUpgradeDialog
-					open={upgradeOpen}
-					onOpenChange={setUpgradeOpen}
-					currentLimitMb={uploadLimitMb}
-					onUpgraded={next => onUploadLimitChange?.(next)}
-				/>
 			) : null}
 		</div>
 	)

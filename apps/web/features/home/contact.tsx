@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { canUseGoogleMapsUi } from "@/core/lib/browser-capabilities"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -37,7 +38,7 @@ const socialChannels = [
 		id: "facebook-quanby-legal",
 		icon: BubbleChatIcon,
 		label: "Facebook",
-		title: "Quanby Legal",
+		title: brand.operator,
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 	},
 	{
@@ -175,6 +176,27 @@ function OfficeLocationPanel({ office }: { office: Office }) {
 	)
 }
 
+const organizationJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	"name": "Quanby Solutions Inc.",
+	"alternateName": brand.operator,
+	"email": email.title,
+	"sameAs": socialChannels.map(item => item.href),
+	"contactPoint": offices.map(office => ({
+		"@type": "ContactPoint",
+		"contactType": office.label,
+		"telephone": office.phone,
+		"areaServed": office.label === "Las Vegas" ? "US" : "PH",
+	})),
+	"location": offices.map(office => ({
+		"@type": "Place",
+		"name": office.label,
+		"address": { "@type": "PostalAddress", "streetAddress": office.address },
+		"telephone": office.phone,
+	})),
+}
+
 export function Contact() {
 	const [selectedOfficeId, setSelectedOfficeId] = useState<(typeof offices)[number]["id"]>(
 		offices[0].id
@@ -183,8 +205,12 @@ export function Contact() {
 
 	return (
 		<section id="contact" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+			/>
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(2,26,74)]/6 to-[rgb(3,70,180)]/6" />
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -196,7 +222,7 @@ export function Contact() {
 					<p className="text-muted-foreground mt-4 text-lg">
 						Wether youre an individual looking to notarize a document, a business seeking a smarter
 						way to manage notarization or an organization interested in enterprise solutions
-						integrations, Quanby Legal is here to help.
+						integrations, {brand.name} is here to help.
 					</p>
 					<a
 						href={email.href}

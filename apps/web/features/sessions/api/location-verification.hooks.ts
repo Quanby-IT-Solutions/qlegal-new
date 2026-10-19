@@ -12,6 +12,7 @@ import type {
 
 import { orpcClient } from "@/services/orpc/client"
 import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
+import { env } from "@/env"
 
 interface LocationVerificationClient {
 	session: {
@@ -48,6 +49,19 @@ export function useQuickVpnCheck() {
 	const [isChecking, setIsChecking] = useState(false)
 
 	const performVpnCheck = useCallback(async () => {
+		if (env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED !== "true") {
+			const disabledResult: CheckVpnResult = {
+				checked: false,
+				isVpn: false,
+				message: "VPN detection is disabled",
+				ipInfo: null,
+			}
+			setBrowserPublicIp(null)
+			setVpnCheckResult(disabledResult)
+			setIsChecking(false)
+			return disabledResult
+		}
+
 		setIsChecking(true)
 		try {
 			const discoveredIp = await discoverBrowserPublicIpv4()

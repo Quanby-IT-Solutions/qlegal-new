@@ -259,14 +259,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
-			return "A recipient declined this document in DocOnChain. It is not signed. Recreate the signing project to continue."
+			return "A recipient declined this document in Blockchain. It is not signed. Recreate the signing project to continue."
 		}
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
 				return "Waiting for signature fields to be plotted."
 			}
-			return "Waiting for the ENP to sign the notarial seal in DocOnChain."
+			return "Waiting for the ENP to sign the notarial seal in Blockchain."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
 			return "Plot notary signature fields on this pre-signed document."

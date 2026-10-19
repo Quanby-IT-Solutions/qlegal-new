@@ -6,6 +6,7 @@ import Link from "next/link"
 
 import type { AdminPartnerOrder } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -49,7 +50,7 @@ function statusBadgeVariant(
 }
 
 function domainManagementLabel(value: string | null): string {
-	if (value === "quanby") return "Quanby Legal registers and manages domain"
+	if (value === "quanby") return `${brand.shortName} registers and manages domain`
 	if (value === "partner") return "Domain managed by partner"
 	return "—"
 }

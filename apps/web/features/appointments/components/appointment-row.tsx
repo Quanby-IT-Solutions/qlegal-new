@@ -7,6 +7,7 @@ import type { Appointment } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
@@ -81,7 +82,8 @@ export function AppointmentRow({
 		: a.mode === "remote"
 			? "Join REN"
 			: "Join meeting"
-	const canReschedule = Boolean(onReschedule) && canEnpRescheduleRenAppointment(a)
+	const canReschedule =
+		!HIDE_SCHEDULE_TIMES && Boolean(onReschedule) && canEnpRescheduleRenAppointment(a)
 	const showStartOrJoin =
 		canAccessMeetingLobby(a as Appointment) && (a.status !== "confirmed" || a.canStart === true)
 	const timeLabel = displayTime(a)
@@ -118,10 +120,14 @@ export function AppointmentRow({
 							<>
 								<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
 								<p className="text-muted-foreground text-sm">
-									{timeLabel}
-									<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-										·
-									</span>
+									{HIDE_SCHEDULE_TIMES ? null : (
+										<>
+											{timeLabel}
+											<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+												·
+											</span>
+										</>
+									)}
 									{MODE_LABELS_ROW[a.mode]}
 									{!isConsultation ? (
 										<>
@@ -138,7 +144,8 @@ export function AppointmentRow({
 							<>
 								<p className="text-muted-foreground text-xs">
 									{a.title} · {isConsultation ? "Consultation · " : null}
-									{MODE_LABELS_ROW[a.mode]} · {a.scheduledDate} at {a.scheduledTime}
+									{MODE_LABELS_ROW[a.mode]}
+									{HIDE_SCHEDULE_TIMES ? null : ` · ${a.scheduledDate} at ${a.scheduledTime}`}
 								</p>
 								{note ? <p className="text-muted-foreground line-clamp-1 text-xs">{note}</p> : null}
 							</>
@@ -233,6 +240,7 @@ export function AppointmentRow({
 					appointmentId={a.id}
 					appointmentTitle={a.title}
 					status={a.status}
+					billingArrangementFeePhp={a.quoteExternalPaidFeePhp}
 				/>
 			</CardContent>
 		</Card>

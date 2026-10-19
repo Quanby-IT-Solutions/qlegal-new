@@ -1,4 +1,8 @@
 import {
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
+	normalizeDocumentUploadLimitMb,
+} from "../document-review-requests/document-upload-limit.js"
+import {
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
 	type SessionSignerRole,
@@ -6,6 +10,9 @@ import {
 
 /** Flat notarization rate: 1 Qredit per session participant (includes ENP). */
 export const SESSION_QREDITS_PER_SIGNER = 1 as const
+
+/** Flat +1 Qredit when the client chose the 50 MB upload limit. */
+export const SESSION_UPLOAD_LIMIT_QREDITS = 1 as const
 
 /** Flat +1 Qredit when the client opts into session recording (video/REN only). */
 export const SESSION_RECORDING_QREDITS_CLIENT = 1 as const
@@ -66,6 +73,8 @@ export type SessionTokenChargeEstimateInput = {
 	 * for video/REN sessions.
 	 */
 	enpRecordingRequested?: boolean
+	/** Client upload cap; 50 MB adds {@link SESSION_UPLOAD_LIMIT_QREDITS}. */
+	uploadLimitMb?: number | null
 	/** Required for backend parity; estimates skip debits when empty. */
 	enpUserId: string
 }
@@ -170,6 +179,23 @@ export function recordingOptInQreditTotal(input: {
 	enpRecordingRequested?: boolean | null
 }): number {
 	return buildRecordingOptInQreditBreakdown(input).reduce((sum, row) => sum + row.tokens, 0)
+}
+
+/** Upload-limit upgrade line (50 MB only; legacy and base caps add nothing). */
+export function buildUploadLimitQreditBreakdown(
+	uploadLimitMb: number | null | undefined
+): { label: string; tokens: number }[] {
+	if (normalizeDocumentUploadLimitMb(uploadLimitMb) !== DOCUMENT_UPLOAD_LIMIT_MAX_MB) return []
+	return [
+		{
+			label: `Upload limit upgrade (${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB) × 1 Qredit`,
+			tokens: SESSION_UPLOAD_LIMIT_QREDITS,
+		},
+	]
+}
+
+export function uploadLimitQreditTotal(uploadLimitMb: number | null | undefined): number {
+	return buildUploadLimitQreditBreakdown(uploadLimitMb).reduce((sum, row) => sum + row.tokens, 0)
 }
 
 /** @deprecated Prefer {@link buildSignerQreditBreakdown} + {@link buildRecordingOptInQreditBreakdown}. */
@@ -278,7 +304,9 @@ function estimateConsultationSessionTokenCharge(
 
 	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
-	const totalTokens = timeTokens + recordingOptInQreditTotal(input)
+	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
+	const totalTokens =
+		timeTokens + recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -292,6 +320,7 @@ function estimateConsultationSessionTokenCharge(
 		breakdown: [
 			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
 			...recordingBreakdown,
+			...uploadBreakdown,
 		],
 		meetingTimeNote: null,
 	}
@@ -332,8 +361,11 @@ export function estimateSessionTokenCharge(
 		? sessionParticipantRolesFromSignerRoles(signerRoles)
 		: sessionParticipantRoles(participantCount)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
 	const totalTokens =
-		participantCount * SESSION_QREDITS_PER_SIGNER + recordingOptInQreditTotal(input)
+		participantCount * SESSION_QREDITS_PER_SIGNER +
+		recordingOptInQreditTotal(input) +
+		uploadLimitQreditTotal(input.uploadLimitMb)
 
 	return {
 		expectedSessionSignerCount,
@@ -344,7 +376,7 @@ export function estimateSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown],
+		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown, ...uploadBreakdown],
 		meetingTimeNote: null,
 	}
 }

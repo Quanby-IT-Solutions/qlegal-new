@@ -65,6 +65,9 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	storage_upgrade: "Storage upgrade",
 	ren_reschedule: "REN reschedule",
 	voucher_redeem: "Voucher redeemed",
+	billeroo_sync: "Billeroo sync",
+	postpaid_settlement: "Postpaid statement settled",
+	signup_bonus_forfeit: "Signup bonus removed (postpaid)",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -92,6 +95,9 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "storage_upgrade") return "Storage upgrade"
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
+	if (row.entryType === "billeroo_sync") return "Billeroo sync"
+	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"
+	if (row.entryType === "signup_bonus_forfeit") return "Signup bonus removed (postpaid)"
 	return row.entryType
 }
 

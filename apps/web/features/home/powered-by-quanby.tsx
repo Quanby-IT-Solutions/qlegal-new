@@ -1,5 +1,6 @@
 import Image from "next/image"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 const QUANBY_SITE = "https://quanbylegal.com"
@@ -35,7 +36,7 @@ export function PoweredByQuanby({
 				className="size-8 shrink-0 object-contain sm:size-9"
 			/>
 			<span className="text-sm leading-snug font-medium tracking-wide sm:text-base">
-				Powered by QLegal — Supreme Court–accredited ENF (A.M. No. 24-10-14-SC)
+				Powered by {brand.operator}, Supreme Court–accredited ENF (A.M. No. 24-10-14-SC)
 			</span>
 		</a>
 	)

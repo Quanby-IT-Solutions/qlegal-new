@@ -71,6 +71,7 @@ describe("canSubmitDocumentUpload", () => {
 				appointmentPurpose: "consultation",
 				documents: [],
 				note: "Need legal advice",
+				disclaimerAccepted: true,
 			})
 		).toBe(true)
 	})
@@ -81,6 +82,35 @@ describe("canSubmitDocumentUpload", () => {
 				appointmentPurpose: "consultation",
 				documents: [],
 				note: "   ",
+				disclaimerAccepted: true,
+			})
+		).toBe(true)
+	})
+
+	/**
+	 * The Online Consultation Disclaimer is the one thing a consultation cannot be sent
+	 * without — a client must not be able to book legal advice while still believing they
+	 * have retained the platform. Documents stay optional; the tick does not.
+	 */
+	it("holds a consultation until the disclaimer is ticked", () => {
+		const request = {
+			appointmentPurpose: "consultation",
+			documents: [],
+			note: "Need legal advice",
+		} as const
+
+		expect(canSubmitDocumentUpload({ ...request, disclaimerAccepted: false })).toBe(false)
+		// Unticked and unmentioned are the same answer: a caller that has not been taught
+		// about the disclaimer must not slip past it.
+		expect(canSubmitDocumentUpload(request)).toBe(false)
+		expect(canSubmitDocumentUpload({ ...request, disclaimerAccepted: true })).toBe(true)
+	})
+
+	it("asks nothing of a notarization, which has no such disclaimer", () => {
+		expect(
+			canSubmitDocumentUpload({
+				appointmentPurpose: "notarization",
+				documents: [{ fileObjectId: "f1", displayName: "a.pdf" }],
 			})
 		).toBe(true)
 	})

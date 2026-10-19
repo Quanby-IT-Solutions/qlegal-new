@@ -1,113 +1,74 @@
 import { ImageResponse } from "next/og"
 
+import { brand } from "@/core/brand/brand"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
-export const alt = `${LANDING_BRAND.name} — 24/7 electronic notarization in the Philippines`
+export const runtime = "edge"
+export const alt = `${brand.name}: Electronic notarization in the Philippines`
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
-const { navy, royal, red } = LANDING_BRAND.colors
-
-export default async function OpengraphImage() {
+export default function OpenGraphImage() {
 	return new ImageResponse(
 		<div
 			style={{
-				width: "100%",
 				height: "100%",
+				width: "100%",
 				display: "flex",
 				flexDirection: "column",
 				justifyContent: "space-between",
-				background: "#ffffff",
-				padding: "72px 80px",
-				fontFamily: "sans-serif",
+				padding: "64px 72px",
+				background: `linear-gradient(145deg, #eef4ff 0%, #ffffff 48%, #f7f9fc 100%)`,
+				fontFamily: "system-ui, sans-serif",
 			}}
 		>
 			<div
 				style={{
-					position: "absolute",
-					top: 0,
-					left: 0,
-					right: 0,
-					height: 12,
-					background: `linear-gradient(90deg, ${navy} 0%, ${royal} 100%)`,
+					display: "flex",
+					alignItems: "center",
+					fontSize: 42,
+					fontWeight: 700,
+					letterSpacing: "-0.03em",
+					color: LANDING_BRAND.colors.navy,
 				}}
-			/>
-
-			<div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+			>
+				<span>{brand.lockup.head}</span>
+				<span style={{ color: LANDING_BRAND.colors.red }}>{brand.lockup.tail}</span>
+			</div>
+			<div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 920 }}>
 				<div
 					style={{
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						width: 56,
-						height: 56,
-						borderRadius: 14,
-						background: `linear-gradient(135deg, ${navy} 0%, ${royal} 100%)`,
-						color: "#ffffff",
-						fontSize: 30,
+						fontSize: 58,
 						fontWeight: 700,
+						lineHeight: 1.1,
+						letterSpacing: "-0.03em",
+						color: LANDING_BRAND.colors.navy,
 					}}
 				>
-					Q
+					Get Your Document Notarized Online
 				</div>
-				<div style={{ display: "flex", fontSize: 32, fontWeight: 600, color: navy }}>
-					Quanby
-					<span style={{ color: red, marginLeft: 8 }}>Legal</span>
+				<div
+					style={{
+						fontSize: 28,
+						lineHeight: 1.35,
+						color: "#3A3F4B",
+						maxWidth: 860,
+					}}
+				>
+					Supreme Court–aligned electronic notarization anywhere in the Philippines.
 				</div>
 			</div>
-
-			<div style={{ display: "flex", flexDirection: "column" }}>
-				<div
-					style={{
-						display: "flex",
-						fontSize: 78,
-						fontWeight: 700,
-						lineHeight: 1.05,
-						letterSpacing: "-0.02em",
-						color: navy,
-					}}
-				>
-					24/7 electronic notarization
-				</div>
-				<div
-					style={{
-						display: "flex",
-						marginTop: 12,
-						fontSize: 78,
-						fontWeight: 700,
-						lineHeight: 1.05,
-						letterSpacing: "-0.02em",
-						background: `linear-gradient(90deg, ${navy} 0%, ${royal} 100%)`,
-						backgroundClip: "text",
-						color: "transparent",
-					}}
-				>
-					Anytime, Anywhere within the Philippines
-				</div>
-				<div style={{ display: "flex", marginTop: 28, fontSize: 30, color: "#52525b" }}>
-					Supreme Court–accredited ENF · Secure · Trusted
-				</div>
-			</div>
-
-			<div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-				<div
-					style={{
-						display: "flex",
-						padding: "10px 22px",
-						borderRadius: 999,
-						background: `linear-gradient(135deg, ${navy} 0%, ${royal} 100%)`,
-						color: "#ffffff",
-						fontSize: 26,
-						fontWeight: 600,
-					}}
-				>
-					Get started free
-				</div>
-				<div style={{ display: "flex", fontSize: 24, color: "#71717a" }}>
-					No credit card required
-				</div>
+			<div
+				style={{
+					display: "flex",
+					fontSize: 22,
+					fontWeight: 600,
+					color: LANDING_BRAND.colors.royal,
+				}}
+			>
+				Trusted. Secure. Accessible.
 			</div>
 		</div>,
-		size
+		{ ...size }
 	)
 }

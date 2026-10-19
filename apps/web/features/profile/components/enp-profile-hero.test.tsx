@@ -13,6 +13,14 @@ vi.mock("@/features/tokens/components/tokens-content", () => ({
 	TokensContent: (props: { role: "enp"; variant?: string }) => tokensContentMock(props),
 }))
 
+vi.mock("./profile-avatar-uploader", () => ({
+	ProfileAvatarUploader: () => <div data-testid="avatar-uploader" />,
+}))
+
+vi.mock("./enp-notarial-seal-card", () => ({
+	EnpNotarialSealBesideName: () => <div data-testid="notarial-seal" />,
+}))
+
 describe("EnpProfileHero", () => {
 	it("shows the ENP account badge and compact token summary", () => {
 		const profile = {
@@ -33,5 +41,6 @@ describe("EnpProfileHero", () => {
 			"ENP"
 		)
 		expect(screen.getByTestId("tokens-summary")).toHaveTextContent("Tokens variant: summary")
+		expect(screen.getByTestId("notarial-seal")).toBeInTheDocument()
 	})
 })

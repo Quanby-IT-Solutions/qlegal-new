@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { IenAttestationRole } from "@repo/contracts"
+import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
+	IenAttestationRole,
+	SigningMode,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import type {
@@ -68,6 +73,9 @@ export function useRecordAppointmentIenAttestationMutation() {
 			documentFileId: string
 			role: IenAttestationRole
 			acknowledged: true
+			acknowledgmentText?: string
+			signerCount?: AttestationSignerCount
+			principalCapacity?: AttestationPrincipalCapacity
 		}) => (orpcClient as any).appointment.recordIenAttestation(input),
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({
@@ -76,6 +84,26 @@ export function useRecordAppointmentIenAttestationMutation() {
 				}),
 			})
 		},
+	})
+}
+
+export function usePreviewAppointmentIenAttestationQuery(
+	appointmentId: string | null,
+	documentFileId: string | null,
+	role: IenAttestationRole,
+	options?: { enabled?: boolean; signingMode?: SigningMode }
+) {
+	return useQuery({
+		...api.appointment.previewIenAttestation.queryOptions({
+			input: {
+				id: appointmentId ?? "__skip__",
+				documentFileId: documentFileId ?? "__skip__",
+				role,
+				signingMode: options?.signingMode ?? "live",
+			},
+		}),
+		enabled: Boolean(appointmentId && documentFileId) && (options?.enabled ?? true),
+		staleTime: 15 * 1000,
 	})
 }
 

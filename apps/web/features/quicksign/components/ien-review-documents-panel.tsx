@@ -19,6 +19,10 @@ import { useDocumentReviewRequestQuery } from "@/features/document-review/api/do
 import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
+import {
+	aggregateIenSessionHeadlinePhase,
+	type IenSessionHeadlinePhase,
+} from "../lib/ien-document-party-signing-status"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
 
 interface ReviewDocumentRow {
@@ -38,6 +42,8 @@ interface IenReviewDocumentsPanelProps {
 	meeting: MeetingPayload
 	isPreSignedReview?: boolean
 	onAllLinksSentChange?: (allSent: boolean) => void
+	onAppointmentIdsChange?: (appointmentIds: string[]) => void
+	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
 }
 
 function resolveDocumentTitle(
@@ -90,9 +96,14 @@ export function IenReviewDocumentsPanel({
 	meeting,
 	isPreSignedReview = false,
 	onAllLinksSentChange,
+	onAppointmentIdsChange,
+	onHeadlinePhaseChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
+	const [phaseByProject, setPhaseByProject] = React.useState<
+		Record<string, IenSessionHeadlinePhase>
+	>({})
 	const [enbStatusByAppointment, setEnbStatusByAppointment] = React.useState<
 		Record<string, MeetingEnbSigningStatus["status"] | undefined>
 	>({})
@@ -185,9 +196,33 @@ export function IenReviewDocumentsPanel({
 		? allDocumentsSealed && allEnbComplete
 		: allDocumentsSealed
 
+	const headlinePhase = React.useMemo(() => {
+		const phases = rows.map(row => phaseByProject[row.projectId] ?? "plotting")
+		return aggregateIenSessionHeadlinePhase(phases, notarizationComplete)
+	}, [notarizationComplete, phaseByProject, rows])
+
+	const handleSessionPhaseChange = React.useCallback(
+		(projectId: string, phase: IenSessionHeadlinePhase) => {
+			setPhaseByProject(current => {
+				if (current[projectId] === phase) return current
+				return { ...current, [projectId]: phase }
+			})
+		},
+		[]
+	)
+
+	React.useEffect(() => {
+		onHeadlinePhaseChange?.(headlinePhase)
+	}, [headlinePhase, onHeadlinePhaseChange])
+
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
+
+	const appointmentIdsKey = appointmentIds.join(",")
+	React.useEffect(() => {
+		onAppointmentIdsChange?.(appointmentIdsKey ? appointmentIdsKey.split(",") : [])
+	}, [appointmentIdsKey, onAppointmentIdsChange])
 
 	function handleStatusChange() {
 		void reviewQ.refetch()
@@ -213,11 +248,11 @@ export function IenReviewDocumentsPanel({
 		[]
 	)
 
-	if (reviewQ.isLoading) {
+	if (reviewQ.isLoading || (rows.length > 0 && projectsQ.isLoading)) {
 		return (
 			<div className="text-muted-foreground flex items-center gap-2 text-xs">
 				<Spinner className="size-4" />
-				Loading review documents…
+				Loading IEN document status…
 			</div>
 		)
 	}
@@ -311,6 +346,7 @@ export function IenReviewDocumentsPanel({
 							meeting={meeting}
 							onStatusChange={handleStatusChange}
 							onDocumentCompleteChange={handleDocumentCompleteChange}
+							onSessionPhaseChange={handleSessionPhaseChange}
 						/>
 					))}
 				</div>

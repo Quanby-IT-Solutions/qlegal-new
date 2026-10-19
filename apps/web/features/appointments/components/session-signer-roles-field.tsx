@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import {
 	areSignerSchedulesShared,
 	clampPreSignedSessionSignerCount,
@@ -7,6 +9,7 @@ import {
 	defaultSessionSignerRoles,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	HYBRID_MIN_SESSION_SIGNERS,
 	migrateSessionSignerSlotsToSigningMode,
 	nonEnpSessionSignerSlots,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
@@ -22,7 +25,7 @@ import {
 	type SessionSigningMode,
 } from "@repo/contracts"
 
-import { Input } from "@/core/components/ui/input"
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -31,6 +34,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 
 const LIVE_SIGNER_COUNT_OPTIONS = Array.from(
 	{ length: EXPECTED_SESSION_SIGNER_COUNT_MAX - EXPECTED_SESSION_SIGNER_COUNT_MIN + 1 },
@@ -184,8 +188,15 @@ export function SessionSignerRolesField({
 		value.length >= minCount
 			? value.filter(slot => !isPreSigned || slot.role !== "principal")
 			: defaultSessionSignerSlots(signingMode, fallbackScheduledAt)
-	const validationMessage = validateSessionSignerSlots(slots, signingMode)
-	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
+	const validationMessage = validateSessionSignerSlots(
+		HIDE_SCHEDULE_TIMES ? scheduleSlotsNow(slots) : slots,
+		signingMode
+	)
+	const isHybrid = sessionMode === "hybrid"
+	const allCountOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
+	const countOptions = isHybrid
+		? allCountOptions.filter(count => count >= HYBRID_MIN_SESSION_SIGNERS)
+		: allCountOptions
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
 	const isRenMeeting = sessionMode !== undefined && sessionUsesVideoMeeting(sessionMode)
@@ -204,6 +215,15 @@ export function SessionSignerRolesField({
 				: next
 		)
 	}
+
+	// Hybrid quotes need at least three signers; lift an existing 2-signer draft to the minimum.
+	React.useEffect(() => {
+		if (!isHybrid || disabled || slots.length >= HYBRID_MIN_SESSION_SIGNERS) return
+		emitSlots(
+			resizeSlotsForMode(slots, HYBRID_MIN_SESSION_SIGNERS, signingMode, fallbackScheduledAt)
+		)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- only react to the slot count
+	}, [isHybrid, disabled, slots.length])
 
 	return (
 		<div className="space-y-3">
@@ -237,24 +257,30 @@ export function SessionSignerRolesField({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isPreSigned
 						? "The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
-						: "Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one client are required."}
+						: isHybrid
+							? `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers: you, the client, and at least one more. Assign each signer as ENP, client (principal), or witness.`
+							: "Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one client are required."}
 				</p>
 			</div>
 
 			<div className="space-y-2">
-				<p className="text-sm font-medium">Signer roles & schedules</p>
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{hideEnpSchedule
-						? isRenMeeting
-							? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
-							: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-						: "Same time = one session. Different times = separate signing windows (IEN) or separate REN meetings (ENP + each signer)."}
-					{schedulesShared ? null : " Different schedules detected."}
+				<p className="text-sm font-medium">
+					{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Signer roles & schedules"}
 				</p>
+				{HIDE_SCHEDULE_TIMES ? null : (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{hideEnpSchedule
+							? isRenMeeting
+								? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
+								: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
+							: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
+						{schedulesShared ? null : " Different schedules detected."}
+					</p>
+				)}
 				<ul className="space-y-2">
 					{slots.map((slot, index) => {
 						const isEnpRow = index === 0 || slot.role === "enp"
-						const showSchedule = !(hideEnpSchedule && isEnpRow)
+						const showSchedule = !HIDE_SCHEDULE_TIMES && !(hideEnpSchedule && isEnpRow)
 						return (
 							<li
 								key={`${id}-signer-${index}`}
@@ -299,7 +325,7 @@ export function SessionSignerRolesField({
 											))}
 										</SelectContent>
 									</Select>
-									{hideEnpSchedule && isEnpRow ? (
+									{!HIDE_SCHEDULE_TIMES && hideEnpSchedule && isEnpRow ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											Signs last — schedule follows the other signers.
 										</p>
@@ -313,14 +339,15 @@ export function SessionSignerRolesField({
 										>
 											Schedule
 										</Label>
-										<Input
+										<DateTimeLocalPicker
 											id={`${id}-schedule-${index}`}
-											type="datetime-local"
+											dateLabel={null}
+											timeLabel={null}
+											ariaLabel="Schedule"
 											disabled={disabled}
 											min={scheduleMin}
 											value={toDatetimeLocalValue(slot.scheduledAt)}
-											onChange={event => {
-												const nextValue = event.target.value
+											onChange={nextValue => {
 												emitSlots(
 													slots.map((current, roleIndex) =>
 														roleIndex === index

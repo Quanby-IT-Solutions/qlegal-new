@@ -51,7 +51,7 @@ export function NotarialAttestationDialog({
 	const actLabel = NOTARIAL_ACT_ATTESTATION_LABELS[notarizationType]
 	const dialogDescription =
 		description ??
-		`Before signing ${label} in DocOnChain, read and confirm the ${actLabel.toLowerCase()} statement below.`
+		`Before signing ${label} in Blockchain, read and confirm the ${actLabel.toLowerCase()} statement below.`
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>

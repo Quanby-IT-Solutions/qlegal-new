@@ -37,6 +37,7 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -55,6 +56,7 @@ import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-cer
 import {
 	EnpAccountStatusBento,
 	EnpActivityBento,
+	EnpWorkspaceBento,
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
@@ -516,8 +518,26 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
-			{/* Activity statistics + account status */}
+			{/* My workspace, then activities + account status */}
 			<div className="space-y-8">
+				<EnpWorkspaceBento
+					appointmentsLoading={apptQ.isPending}
+					pendingRequests={pendingCount}
+					verificationRequired={profile.identityStatus !== "verified"}
+					verificationLabel={identityStatusLabel(profile.identityStatus)}
+					organizationName={profile.subOrgName}
+					profileHref={profilePath(profile.role)}
+					icons={{
+						workspace: Calendar03FreeIcons,
+						actionRequired: Message01FreeIcons,
+						quickActions: CheckmarkCircleFreeIcons,
+						appointments: CalendarUserFreeIcons,
+						notarialBook: StampFreeIcons,
+						messages: Message01FreeIcons,
+						profile: UserCircleFreeIcons,
+					}}
+				/>
+
 				{profile.role === "enp" ? (
 					<EnpActivityBento
 						appointmentsLoading={apptQ.isPending}
@@ -593,7 +613,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<div className="grid gap-4 xl:grid-cols-3">
 					<VizBentoTile
 						fillHeight
-						label={lmsEnabled ? "Your QLegal ENP Certificate" : "Your Certificate"}
+						label={lmsEnabled ? `Your ${brand.shortName} ENP Certificate` : "Your Certificate"}
 						icon={LicenseFreeIcons}
 						className="min-h-[360px]"
 					>
@@ -615,7 +635,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									Issued by QLearn after you pass the Final Quiz on{" "}
-									<strong>Mastering Quanby Legal</strong>.
+									<strong>Mastering {brand.shortName}</strong>.
 								</p>
 							) : certified && !canViewCertificate ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
@@ -676,7 +696,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 												rel="noopener noreferrer"
 												className={buttonVariants({ variant: "outline", size: "sm" })}
 											>
-												QLegal ENP Course
+												{brand.shortName} ENP Course
 											</Link>
 										) : null}
 										{lmsEnabled ? (
@@ -748,7 +768,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
+										? `Your identity is verified. You can perform electronic notarization and manage your ENP practice on ${brand.shortName}.`
 										: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
 								</p>
 							)}
@@ -762,11 +782,11 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 										<span
 											className={
 												step.done
-													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
+													? "shrink-0 font-semibold text-green-600 dark:text-green-400"
 													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
 											}
 										>
-											{step.done ? "Complete" : "Pending"}
+											{step.done ? "VERIFIED" : "Pending"}
 										</span>
 									</li>
 								))}

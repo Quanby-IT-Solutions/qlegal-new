@@ -9,9 +9,12 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components
 import { cn } from "@/core/lib/utils"
 import { StartClientDashboardTourButton } from "@/features/guided-tours/components/start-client-dashboard-tour-button"
 import { StartEnpApplyTourButton } from "@/features/guided-tours/components/start-enp-apply-tour-button"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 
 export function ClientDashboardGuidesMenu() {
 	const [open, setOpen] = useState(false)
+
+	if (!GUIDED_TOURS_ENABLED) return null
 
 	return (
 		<HoverCard open={open} onOpenChange={setOpen}>

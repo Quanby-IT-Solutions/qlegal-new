@@ -48,6 +48,7 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		city: entry.city,
 		province: entry.province,
 		specializations: entry.specializations,
+		legalSpecializations: entry.legalSpecializations ?? [],
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
 		baseFee: entry.baseFee,

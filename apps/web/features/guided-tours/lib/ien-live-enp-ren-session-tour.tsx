@@ -58,7 +58,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			icon: tourIcon.flash,
 			title: "Initiate Signing Process",
 			content:
-				"In the Docs panel, set the notarization fee then create the DocOnChain signing project for the document.",
+				"In the Docs panel, set the notarization fee then create the Blockchain signing project for the document.",
 			selector: `#${tourAnchors.renInitiateSigning}`,
 			side: "bottom",
 		},
@@ -102,7 +102,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			icon: tourIcon.signature,
 			title: "Plot signatures",
 			content:
-				"Open the plotter to place signature and date fields for each signer on the document in DocOnChain.",
+				"Open the plotter to place signature and date fields for each signer on the document in Blockchain.",
 			selector: `#${tourAnchors.renPlotFields}`,
 			side: "bottom",
 		},

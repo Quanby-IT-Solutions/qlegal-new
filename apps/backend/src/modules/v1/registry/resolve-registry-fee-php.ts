@@ -52,3 +52,14 @@ export function resolveRegistryFeePhp(args: {
 				: (args.appointmentDocumentEdstCount ?? args.reviewDocumentEdstCount ?? 0)
 	return notarialBookFeePhp(base, edstCount)
 }
+
+/** Appointment-document remarks win. A blank appointment note falls through to the review quote. */
+export function resolveRegistryFeeRemarks(args: {
+	appointmentDocumentFeeRemarks?: string | null
+	reviewDocumentFeeRemarks?: string | null
+}): string | null {
+	const appointment = args.appointmentDocumentFeeRemarks?.trim() ?? ""
+	if (appointment) return appointment
+	const review = args.reviewDocumentFeeRemarks?.trim() ?? ""
+	return review || null
+}

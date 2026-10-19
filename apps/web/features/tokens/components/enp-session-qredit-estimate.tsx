@@ -1,21 +1,27 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import {
+	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	estimateSessionTokenCharge,
-	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
 } from "@/features/tokens/api/session-token-estimate.hooks"
+import { useTokenBalanceQuery } from "@/features/tokens/api/tokens.hooks"
 import { SessionQreditEstimateCard } from "@/features/tokens/components/session-qredit-estimate-card"
 import {
+	formatQreditsLabel,
 	hasInsufficientSessionQredits,
 	sessionQreditShortfall,
 } from "@/features/tokens/lib/token-display"
@@ -48,6 +54,16 @@ export type DocumentReviewQreditLiveDraft = {
 	clientRecordingRequested?: boolean
 	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
 	enpRecordingRequested?: boolean
+	/** Client upload cap (+1 Qredit for 50 MB). */
+	uploadLimitMb?: number | null
+}
+
+const UPLOAD_LIMIT_UPGRADE_LABEL = buildUploadLimitQreditBreakdown(DOCUMENT_UPLOAD_LIMIT_MAX_MB)[0]
+	?.label
+
+/** Server previews resolve the linked review's upload cap; keep it when recomputing locally. */
+function previewHasUploadLimitUpgrade(preview: SessionTokenChargePreview): boolean {
+	return preview.breakdown.some(row => row.label === UPLOAD_LIMIT_UPGRADE_LABEL)
 }
 
 function mergeLiveDraftPreview(
@@ -63,6 +79,7 @@ function mergeLiveDraftPreview(
 		durationMinutes: liveDraft.durationMinutes,
 		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
 		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
+		uploadLimitMb: liveDraft.uploadLimitMb,
 		enpUserId: "preview",
 	})
 
@@ -88,76 +105,52 @@ export function useDocumentReviewQreditPreview(
 	opts?: { enabled?: boolean }
 ) {
 	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, opts)
+	// No review exists yet (ENP uploading for a client): estimate from the draft and the wallet.
+	const draftOnly = !reviewRequestId && Boolean(liveDraft)
+	const balanceQ = useTokenBalanceQuery(draftOnly && opts?.enabled !== false)
 
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
+		if (draftOnly) {
+			if (!liveDraft || !balanceQ.data) return undefined
+			const balance = balanceQ.data
+			return mergeLiveDraftPreview(
+				{
+					expectedSessionSignerCount: liveDraft.expectedSessionSignerCount,
+					livenessTokens: 0,
+					documentTokens: 0,
+					livekitTokens: 0,
+					kycTokens: 0,
+					totalTokens: 0,
+					participantCount: 0,
+					documentCount: 0,
+					alreadyCharged: false,
+					isEstimate: true,
+					breakdown: [],
+					availableTokens: balance.availableTokens,
+					tokenDebt: balance.tokenDebt,
+					bonusTokens: balance.bonusTokens,
+					pendingApprovalTokens: balance.pendingApprovalTokens,
+					billerooAvailableVouchers: balance.billerooAvailableVouchers,
+					postpaidActive: balance.postpaid?.active,
+					postpaidSuspended: balance.postpaid?.suspended,
+				},
+				liveDraft
+			)
+		}
 		if (!estimateQ.data) return undefined
 		if (!liveDraft || !estimateQ.data.isEstimate) return estimateQ.data
 		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
-	}, [estimateQ.data, liveDraft])
+	}, [draftOnly, balanceQ.data, estimateQ.data, liveDraft])
 
 	return {
 		...estimateQ,
+		...(draftOnly
+			? { isLoading: balanceQ.isLoading, isError: balanceQ.isError }
+			: {}),
 		preview,
 		shortfall: sessionQreditShortfall(preview),
 		insufficientQredits: hasInsufficientSessionQredits(preview),
 	}
-}
-
-export function DocumentReviewQreditEstimate({
-	reviewRequestId,
-	expectedSessionSignerCount,
-	signerCountLabel,
-	liveDraft,
-	enabled = true,
-	className,
-	appointmentPurpose = "notarization",
-	sessionMode = "remote",
-}: {
-	reviewRequestId: string
-	expectedSessionSignerCount: number
-	signerCountLabel?: string
-	/** Recompute breakdown client-side while composing a quote (before send). */
-	liveDraft?: DocumentReviewQreditLiveDraft | null
-	enabled?: boolean
-	className?: string
-	appointmentPurpose?: "notarization" | "consultation"
-	sessionMode?: "remote" | "in_person" | "hybrid"
-}) {
-	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, { enabled })
-
-	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
-		if (!estimateQ.data) return undefined
-		if (!liveDraft || !estimateQ.data.isEstimate) return estimateQ.data
-		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
-	}, [estimateQ.data, liveDraft])
-
-	const isConsultation = appointmentPurpose === "consultation"
-	if (isConsultation && !sessionUsesVideoMeeting(sessionMode)) {
-		return null
-	}
-
-	const count =
-		liveDraft?.expectedSessionSignerCount ??
-		preview?.expectedSessionSignerCount ??
-		expectedSessionSignerCount
-	const isEstimate = preview?.isEstimate ?? true
-	const durationMinutes = liveDraft?.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
-	const resolvedSignerCountLabel =
-		signerCountLabel ??
-		(isConsultation
-			? consultationQreditCountLabel(isEstimate, durationMinutes)
-			: sessionSignerCountLabel(count, isEstimate))
-
-	return (
-		<SessionQreditEstimateCard
-			className={className}
-			preview={preview}
-			isLoading={estimateQ.isLoading}
-			isError={estimateQ.isError}
-			signerCountLabel={resolvedSignerCountLabel}
-			isConsultation={isConsultation}
-		/>
-	)
 }
 
 export function useAppointmentQreditPreview(
@@ -195,6 +188,9 @@ export function useAppointmentQreditPreview(
 			appointmentPurpose,
 			clientRecordingRequested: Boolean(clientRecordingRequested),
 			enpRecordingRequested: Boolean(enpRecordingRequested),
+			uploadLimitMb: previewHasUploadLimitUpgrade(previewQ.data)
+				? DOCUMENT_UPLOAD_LIMIT_MAX_MB
+				: null,
 		})
 	}, [
 		previewQ.data,
@@ -255,14 +251,78 @@ export function AppointmentQreditEstimate({
 		? consultationQreditCountLabel(isEstimate, resolvedDuration)
 		: sessionSignerCountLabel(count, isEstimate)
 
+	const qreditsShort =
+		preview &&
+		!preview.alreadyCharged &&
+		!preview.postpaidActive &&
+		preview.availableTokens < preview.totalTokens
+	const pendingApproval = preview?.pendingApprovalTokens ?? 0
+	const balanceQ = useTokenBalanceQuery(Boolean(preview?.postpaidActive))
+	const postpaidRemaining = balanceQ.data?.postpaid?.remainingTokens
+	const postpaidLimitShort =
+		preview &&
+		!preview.alreadyCharged &&
+		preview.postpaidActive &&
+		postpaidRemaining !== undefined &&
+		preview.availableTokens + postpaidRemaining < preview.totalTokens
+
 	return (
-		<SessionQreditEstimateCard
-			className={className}
-			preview={preview}
-			isLoading={previewQ.isLoading}
-			isError={previewQ.isError}
-			signerCountLabel={signerCountLabel}
-			isConsultation={isConsultation}
-		/>
+		<>
+			<SessionQreditEstimateCard
+				className={className}
+				preview={preview}
+				isLoading={previewQ.isLoading}
+				isError={previewQ.isError}
+				signerCountLabel={signerCountLabel}
+				isConsultation={isConsultation}
+			/>
+			{qreditsShort ? (
+				<Alert variant="destructive" className={className}>
+					<AlertTitle>Not enough Qredits</AlertTitle>
+					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+						<p>
+							This session needs {formatQreditsLabel(preview.totalTokens)} but you have{" "}
+							{formatQreditsLabel(preview.availableTokens)} available. You won&apos;t be able to end
+							the session until you have enough.
+						</p>
+						{pendingApproval > 0 ? (
+							<p>
+								{formatQreditsLabel(pendingApproval)} from your purchases{" "}
+								{pendingApproval === 1 ? "is" : "are"} still pending approval and can&apos;t be used
+								yet.
+							</p>
+						) : null}
+						{preview.postpaidSuspended ? (
+							<p>
+								Postpaid billing is paused until your overdue statement is paid. Paying it lets
+								you spend past your balance again.
+							</p>
+						) : null}
+						<Link
+							href={profilePath("enp", { focus: "tokens" })}
+							className="font-medium underline underline-offset-2"
+						>
+							Increase Qredits
+						</Link>
+					</AlertDescription>
+				</Alert>
+			) : postpaidLimitShort ? (
+				<Alert variant="destructive" className={className}>
+					<AlertTitle>Postpaid limit reached</AlertTitle>
+					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+						<p>
+							This session needs {formatQreditsLabel(preview.totalTokens)}, which would pass your
+							postpaid limit. Request a reload so Quanby can raise it.
+						</p>
+						<Link
+							href={profilePath("enp", { focus: "tokens" })}
+							className="font-medium underline underline-offset-2"
+						>
+							Request a reload
+						</Link>
+					</AlertDescription>
+				</Alert>
+			) : null}
+		</>
 	)
 }

@@ -10,7 +10,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AdminCreateSecretaryResult, AdminSecretary } from "@repo/contracts"
+import type { AdminCreateSecretaryResult, AdminSecretary, SecretaryKind } from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -63,7 +63,28 @@ function formatDate(value: string): string {
 	return d.toLocaleDateString()
 }
 
+const SECRETARY_KIND_COPY: Record<SecretaryKind, { label: string; description: string }> = {
+	enp: {
+		label: "ENP Secretary",
+		description:
+			"Legal secretary for the sub-org's ENPs. Can add signers, plot fields, and create projects, but cannot send quotes.",
+	},
+	enterprise: {
+		label: "Enterprise Secretary",
+		description: "View-only access to the sub-org's appointments and document reviews.",
+	},
+}
+
+function SecretaryKindBadge({ kind }: { kind: SecretaryKind }) {
+	return (
+		<Badge variant={kind === "enp" ? "secondary" : "outline"}>
+			{SECRETARY_KIND_COPY[kind].label}
+		</Badge>
+	)
+}
+
 function SecretaryStatusBadge({ secretary }: { secretary: AdminSecretary }) {
+	if (secretary.invitePending) return <Badge variant="outline">Invite pending</Badge>
 	return (
 		<Badge variant={secretary.isActive ? "default" : "destructive"}>
 			{secretary.isActive ? "Active" : "Deactivated"}
@@ -71,19 +92,25 @@ function SecretaryStatusBadge({ secretary }: { secretary: AdminSecretary }) {
 	)
 }
 
-function TemporaryPasswordPanel({
+function secretarySignupUrl(email: string): string {
+	return `${window.location.origin}/register?email=${encodeURIComponent(email)}`
+}
+
+function InviteSentPanel({
 	result,
 	onDismiss,
 }: {
 	result: AdminCreateSecretaryResult
 	onDismiss: () => void
 }) {
-	async function copyPassword() {
+	const signupUrl = secretarySignupUrl(result.email)
+
+	async function copyLink() {
 		try {
-			await navigator.clipboard.writeText(result.temporaryPassword)
-			toast.success("Temporary password copied")
+			await navigator.clipboard.writeText(signupUrl)
+			toast.success("Sign-up link copied")
 		} catch {
-			toast.error("Could not copy temporary password")
+			toast.error("Could not copy sign-up link")
 		}
 	}
 
@@ -91,9 +118,10 @@ function TemporaryPasswordPanel({
 		<Card className="border-primary/40 bg-primary/5">
 			<CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
 				<div className="space-y-1">
-					<CardTitle className="text-base">Temporary password</CardTitle>
+					<CardTitle className="text-base">Invite sent to {result.email}</CardTitle>
 					<p className="text-muted-foreground text-sm">
-						Shown once for {result.name}. Share it through a secure channel.
+						{result.name} becomes a {SECRETARY_KIND_COPY[result.kind].label} after signing up with
+						this email, either with a password or with Google. The invite expires in 7 days.
 					</p>
 				</div>
 				<Button variant="ghost" size="sm" onClick={onDismiss}>
@@ -103,11 +131,11 @@ function TemporaryPasswordPanel({
 			<CardContent>
 				<div className="flex flex-wrap items-center gap-2">
 					<code className="bg-background flex-1 rounded-md border px-3 py-2 font-mono text-sm break-all">
-						{result.temporaryPassword}
+						{signupUrl}
 					</code>
-					<Button type="button" variant="outline" onClick={() => void copyPassword()}>
+					<Button type="button" variant="outline" onClick={() => void copyLink()}>
 						<HugeiconsIcon icon={Copy01Icon} className="size-4" strokeWidth={2} />
-						Copy
+						Copy link
 					</Button>
 				</div>
 			</CardContent>
@@ -121,25 +149,32 @@ export function AdminSecretariesContent() {
 	const deactivateSecretary = useDeactivateAdminSecretaryMutation()
 	const secretaries = secretariesQ.data ?? []
 
-	const [createOpen, setCreateOpen] = React.useState(false)
+	const [createKind, setCreateKind] = React.useState<SecretaryKind | null>(null)
+	const createOpen = createKind !== null
+	const setCreateOpen = (open: boolean) => {
+		if (!open) setCreateKind(null)
+	}
 	const [name, setName] = React.useState("")
 	const [email, setEmail] = React.useState("")
 	const [lastCreated, setLastCreated] = React.useState<AdminCreateSecretaryResult | null>(null)
 	const [deactivateTarget, setDeactivateTarget] = React.useState<AdminSecretary | null>(null)
 
-	const activeCount = secretaries.filter(secretary => secretary.isActive).length
+	const activeCount = secretaries.filter(
+		secretary => secretary.isActive && !secretary.invitePending
+	).length
 
 	async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
+		if (!createKind) return
 		try {
-			const result = await createSecretary.mutateAsync({ name, email })
+			const result = await createSecretary.mutateAsync({ name, email, kind: createKind })
 			setLastCreated(result)
 			setName("")
 			setEmail("")
 			setCreateOpen(false)
-			toast.success("Secretary account created")
+			toast.success(`${SECRETARY_KIND_COPY[createKind].label} invite sent to ${result.email}`)
 		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not create secretary"))
+			toast.error(getOrpcMutationErrorMessage(error, "Could not invite secretary"))
 		}
 	}
 
@@ -147,7 +182,7 @@ export function AdminSecretariesContent() {
 		if (!deactivateTarget) return
 		try {
 			await deactivateSecretary.mutateAsync(deactivateTarget.id)
-			toast.success("Secretary deactivated")
+			toast.success(deactivateTarget.invitePending ? "Invite revoked" : "Secretary deactivated")
 			setDeactivateTarget(null)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not deactivate secretary"))
@@ -157,7 +192,7 @@ export function AdminSecretariesContent() {
 	return (
 		<div className="space-y-6">
 			{lastCreated ? (
-				<TemporaryPasswordPanel result={lastCreated} onDismiss={() => setLastCreated(null)} />
+				<InviteSentPanel result={lastCreated} onDismiss={() => setLastCreated(null)} />
 			) : null}
 
 			<div className="grid gap-4 sm:grid-cols-3">
@@ -169,10 +204,16 @@ export function AdminSecretariesContent() {
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<CardTitle>Secretary accounts</CardTitle>
-					<Button type="button" onClick={() => setCreateOpen(true)}>
-						<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
-						New secretary
-					</Button>
+					<div className="flex flex-wrap gap-2">
+						<Button type="button" onClick={() => setCreateKind("enp")}>
+							<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
+							Create ENP Secretary
+						</Button>
+						<Button type="button" variant="outline" onClick={() => setCreateKind("enterprise")}>
+							<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
+							Create Enterprise Secretary
+						</Button>
+					</div>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{secretariesQ.isError ? (
@@ -193,6 +234,7 @@ export function AdminSecretariesContent() {
 							<TableHeader>
 								<TableRow className="hover:bg-transparent">
 									<TableHead className="min-w-[14rem]">Secretary</TableHead>
+									<TableHead>Type</TableHead>
 									<TableHead>Status</TableHead>
 									<TableHead>Sub-organization</TableHead>
 									<TableHead>Covered ENPs</TableHead>
@@ -210,6 +252,9 @@ export function AdminSecretariesContent() {
 													<p className="font-medium">{secretary.name}</p>
 													<p className="text-muted-foreground text-xs">{secretary.email}</p>
 												</div>
+											</TableCell>
+											<TableCell>
+												<SecretaryKindBadge kind={secretary.kind} />
 											</TableCell>
 											<TableCell>
 												<SecretaryStatusBadge secretary={secretary} />
@@ -233,11 +278,25 @@ export function AdminSecretariesContent() {
 														/>
 													</DropdownMenuTrigger>
 													<DropdownMenuContent align="end">
+														{secretary.invitePending ? (
+															<DropdownMenuItem
+																onClick={() => {
+																	void navigator.clipboard
+																		.writeText(secretarySignupUrl(secretary.email))
+																		.then(
+																			() => toast.success("Sign-up link copied"),
+																			() => toast.error("Could not copy sign-up link")
+																		)
+																}}
+															>
+																Copy sign-up link
+															</DropdownMenuItem>
+														) : null}
 														<DropdownMenuItem
 															disabled={!secretary.isActive}
 															onClick={() => setDeactivateTarget(secretary)}
 														>
-															Deactivate
+															{secretary.invitePending ? "Revoke invite" : "Deactivate"}
 														</DropdownMenuItem>
 													</DropdownMenuContent>
 												</DropdownMenu>
@@ -246,7 +305,7 @@ export function AdminSecretariesContent() {
 									))}
 								{!secretariesQ.isPending && !secretariesQ.isError && secretaries.length === 0 ? (
 									<TableRow>
-										<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
+										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
 											No secretary accounts have been created.
 										</TableCell>
 									</TableRow>
@@ -261,9 +320,13 @@ export function AdminSecretariesContent() {
 				<DialogContent>
 					<form onSubmit={event => void handleCreate(event)} className="space-y-4">
 						<DialogHeader>
-							<DialogTitle>Create secretary</DialogTitle>
+							<DialogTitle>
+								Create {createKind ? SECRETARY_KIND_COPY[createKind].label : "secretary"}
+							</DialogTitle>
 							<DialogDescription>
-								The account receives a one-time temporary password after creation.
+								{createKind ? `${SECRETARY_KIND_COPY[createKind].description} ` : null}
+								We email a sign-up link. The account is created when they sign up with this email,
+								either with a password or with Google.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="grid gap-4">
@@ -295,7 +358,7 @@ export function AdminSecretariesContent() {
 								{createSecretary.isPending ? (
 									<HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" />
 								) : null}
-								{createSecretary.isPending ? "Creating..." : "Create"}
+								{createSecretary.isPending ? "Sending invite..." : "Send invite"}
 							</Button>
 						</DialogFooter>
 					</form>
@@ -310,10 +373,13 @@ export function AdminSecretariesContent() {
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Deactivate secretary?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{deactivateTarget?.invitePending ? "Revoke invite?" : "Deactivate secretary?"}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
-							This deactivates the secretary account and removes its access to the sub-organization
-							secretary console and data.
+							{deactivateTarget?.invitePending
+								? "Signing up with this email will no longer make them a secretary of this sub-organization."
+								: "This deactivates the secretary account and removes its access to the sub-organization secretary console and data."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -325,7 +391,11 @@ export function AdminSecretariesContent() {
 								void handleDeactivate()
 							}}
 						>
-							{deactivateSecretary.isPending ? "Deactivating..." : "Deactivate"}
+							{deactivateSecretary.isPending
+								? "Saving..."
+								: deactivateTarget?.invitePending
+									? "Revoke invite"
+									: "Deactivate"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
@@ -353,6 +423,9 @@ function SecretaryRowsSkeleton() {
 					<Skeleton className="h-4 w-40" />
 					<Skeleton className="h-3 w-52" />
 				</div>
+			</TableCell>
+			<TableCell>
+				<Skeleton className="h-5 w-24 rounded-full" />
 			</TableCell>
 			<TableCell>
 				<Skeleton className="h-5 w-16 rounded-full" />

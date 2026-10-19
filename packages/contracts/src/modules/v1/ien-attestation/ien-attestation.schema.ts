@@ -10,6 +10,8 @@ export const NotarialAttestationActTypeEnum = z.enum([
 	"signature_witnessing",
 ])
 export const NotarialAttestationSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
+export const AttestationSignerCountEnum = z.enum(["individual", "multiple"])
+export const AttestationPrincipalCapacityEnum = z.enum(["individual", "representative"])
 
 export const RecordQuicksignIenAttestationSchema = z.object({
 	id: z.coerce.string(),
@@ -23,6 +25,22 @@ export const RecordAppointmentIenAttestationSchema = z.object({
 	documentFileId: z.string().min(1),
 	role: z.enum(["principal", "witness", "enp"]),
 	acknowledged: z.literal(true),
+	acknowledgmentText: z.string().trim().min(1).max(10_000).optional(),
+	signerCount: AttestationSignerCountEnum.default("individual"),
+	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+})
+
+export const PreviewAppointmentIenAttestationSchema = z.object({
+	id: z.coerce.string(),
+	documentFileId: z.string().min(1),
+	role: IenAttestationRoleEnum,
+	signingMode: SigningModeEnum.default("live"),
+	signerCount: AttestationSignerCountEnum.default("individual"),
+	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+})
+
+export const PreviewAppointmentIenAttestationResponseSchema = z.object({
+	content: z.string(),
 })
 
 export const ListQuicksignIenAttestationsSchema = z.object({
@@ -77,6 +95,8 @@ export const AttestationTemplateKeySchema = z.object({
 	sessionMode: NotarialAttestationSessionModeEnum,
 	signingMode: SigningModeEnum,
 	role: IenAttestationRoleEnum,
+	signerCount: AttestationSignerCountEnum.default("individual"),
+	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
 })
 
 export const ListAttestationTemplatesSchema = z.object({}).optional()
@@ -124,7 +144,15 @@ export type ListIenAttestationsResponse = z.infer<typeof ListIenAttestationsResp
 export type ResolveIenSignUrlResponse = z.infer<typeof ResolveIenSignUrlResponseSchema>
 export type SigningMode = z.infer<typeof SigningModeEnum>
 export type AttestationTemplateKey = z.infer<typeof AttestationTemplateKeySchema>
+export type AttestationSignerCount = z.infer<typeof AttestationSignerCountEnum>
+export type AttestationPrincipalCapacity = z.infer<typeof AttestationPrincipalCapacityEnum>
 export type AttestationTemplate = z.infer<typeof AttestationTemplateSchema>
+export type PreviewAppointmentIenAttestation = z.infer<
+	typeof PreviewAppointmentIenAttestationSchema
+>
+export type PreviewAppointmentIenAttestationResponse = z.infer<
+	typeof PreviewAppointmentIenAttestationResponseSchema
+>
 export type ListAttestationTemplatesResponse = z.infer<
 	typeof ListAttestationTemplatesResponseSchema
 >

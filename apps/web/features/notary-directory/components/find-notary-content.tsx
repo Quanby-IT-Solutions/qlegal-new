@@ -85,7 +85,9 @@ export function FindNotaryContent() {
 	} | null>(null)
 	const [ratingTick, setRatingTick] = React.useState(0)
 
-	const directoryQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
+	// Same list as the public consultation directory: commissioned ENPs and lawyers.
+	// `listing: "lawyers"` hides anyone who can already notarize, which is why this page was empty.
+	const directoryQuery = useNotaryDirectoryQuery({ purpose: "consultation" })
 	const endedAppointmentsQuery = useAppointmentsQuery({ status: "ended", page: 1, limit: 100 })
 
 	React.useEffect(() => {

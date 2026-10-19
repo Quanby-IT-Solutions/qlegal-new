@@ -19,6 +19,7 @@ import {
 	SalesLeadStatusSchema,
 } from "../sales-leads/sales-leads.schema.js"
 import {
+	AccountTierEnum,
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
@@ -55,6 +56,12 @@ export const AdminUserSchema = z.object({
 	phone: z.string().nullable(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
+	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
+	emailMfaEnabled: z.boolean().optional(),
+	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
+	kycBypass: z.boolean().optional(),
+	/** `enterprise` lawyers/ENPs appear under "Book a consultation" and can take consultations. */
+	accountTier: AccountTierEnum,
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
@@ -89,6 +96,7 @@ export const AdminListUsersInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
 	search: z.string().trim().max(200).optional(),
 	role: UserRoleEnum.optional(),
+	accountTier: AccountTierEnum.optional(),
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
@@ -121,12 +129,18 @@ export const AdminListUsersResultSchema = z.object({
 	summary: AdminUserSummarySchema,
 })
 
+/** `enp` = ENP Secretary (signing prep); `enterprise` = Enterprise Secretary (view-only). */
+export const SecretaryKindEnum = z.enum(["enp", "enterprise"])
+
 export const AdminSecretarySchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
 	role: z.literal("secretary"),
+	kind: SecretaryKindEnum,
 	isActive: z.boolean(),
+	/** True while the email is only reserved — the secretary has not signed up yet (`id` is the invite id). */
+	invitePending: z.boolean().default(false),
 	subOrgId: z.string(),
 	subOrgName: z.string(),
 	coveredEnpCount: z.number().int().nonnegative(),
@@ -136,11 +150,11 @@ export const AdminSecretarySchema = z.object({
 export const AdminCreateSecretaryInputSchema = z.object({
 	name: z.string().trim().min(1).max(255),
 	email: z.string().trim().email().max(255),
+	kind: SecretaryKindEnum.default("enp"),
 })
 
-export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
-	temporaryPassword: z.string().min(16),
-})
+/** The secretary account is created when the invited email signs up (email/password or Google). */
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
@@ -176,6 +190,25 @@ export const AdminIdentityAuditSchema = z.object({
 	submittedAt: z.string(),
 	reviewedAt: z.string().nullable(),
 	reviewerNotes: z.string().nullable(),
+	/** HyperVerge reported a reviewer decision that has not been synced to the user yet. */
+	hvDecisionReady: z.boolean(),
+	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
+	kycArtifactsMissing: z.boolean(),
+})
+
+export const AdminSyncIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminSyncIdentityAuditResultSchema = z.object({
+	result: z.enum([
+		"applied",
+		"still_review",
+		"not_found",
+		"artifacts_synced",
+		"artifacts_unavailable",
+	]),
+	status: z.string().optional(),
 })
 
 export const AdminScSyncStatusSchema = z.object({
@@ -195,6 +228,16 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
+})
+
+export const AdminSetUserEmailMfaSchema = z.object({
+	userId: z.string().min(1),
+	enabled: z.boolean(),
+})
+
+export const AdminSetUserAccountTierSchema = z.object({
+	userId: z.string().min(1),
+	accountTier: AccountTierEnum,
 })
 
 export const AdminGrantExamRetakeSchema = z.object({
@@ -1126,6 +1169,9 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"storage_upgrade",
 	"ren_reschedule",
 	"voucher_redeem",
+	"billeroo_sync",
+	"postpaid_settlement",
+	"signup_bonus_forfeit",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1149,6 +1195,9 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"storage_upgrade",
 	"ren_reschedule",
 	"voucher_redeem",
+	"billeroo_sync",
+	"postpaid_settlement",
+	"signup_bonus_forfeit",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -1193,11 +1242,13 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminListUsersInput = z.infer<typeof AdminListUsersInputSchema>
 export type AdminListUsersResult = z.infer<typeof AdminListUsersResultSchema>
 export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>
+export type SecretaryKind = z.infer<typeof SecretaryKindEnum>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
-export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
+export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema

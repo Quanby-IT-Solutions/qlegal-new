@@ -14,12 +14,10 @@ import {
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
-import { FilesService } from "@/modules/v1/files/files.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
-import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
 /** Keep batches small — each row can hit /v1/output (+ link-kyc on first lookup). */
 const BATCH_SIZE = 10
@@ -101,38 +99,27 @@ export type HypervergeKycReconcileResult = {
 	abortedForRateLimit?: boolean
 }
 
-export type HypervergeKycArtifactReconcileResult = {
-	scanned: number
-	synced: number
-	failed: number
-	abortedForRateLimit?: boolean
-}
-
 @Injectable()
 export class HypervergeKycReconcileService {
 	private readonly log = new Logger(HypervergeKycReconcileService.name)
 
 	constructor(
 		private readonly kycLogs: HypervergeKycLogsService,
-		private readonly webhook: HypervergeWebhookService,
-		private readonly files: FilesService
+		private readonly webhook: HypervergeWebhookService
 	) {}
 
 	async reconcileStuckTransactions(now = new Date()): Promise<HypervergeKycReconcileResult> {
 		const startedCutoff = new Date(now.getTime() - STARTED_MIN_AGE_MS)
 
-		const needsReview = await this.selectNeedsReview(now, BATCH_SIZE)
-		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(
-			now,
-			BATCH_SIZE - Math.min(needsReview.length, BATCH_SIZE)
-		)
-		const remaining = BATCH_SIZE - needsReview.length - unverifiedSuccess.length
+		// needs_review rows are never polled: a superadmin syncs them after HyperVerge's reviewer decides.
+		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(now, BATCH_SIZE)
+		const remaining = BATCH_SIZE - unverifiedSuccess.length
 		const started =
 			remaining > 0 ? await this.selectStuckStarted(now, startedCutoff, remaining) : []
 
 		const seen = new Set<string>()
 		const rows: HypervergeTxn[] = []
-		for (const txn of [...needsReview, ...unverifiedSuccess, ...started]) {
+		for (const txn of [...unverifiedSuccess, ...started]) {
 			if (seen.has(txn.id)) continue
 			seen.add(txn.id)
 			rows.push(txn)
@@ -187,11 +174,14 @@ export class HypervergeKycReconcileService {
 				}
 				const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 				if (dbStatus === "needs_review") {
-					result.skipped += 1
-					await this.touchAttempt(txn, now, {
-						lastReconcileSkip: "still_pending",
-						pendingReconcilePolls: pendingReconcilePolls(txn.rawResponseJson) + 1,
+					// Record it once so the row leaves the polled set and shows in the superadmin queue.
+					await this.webhook.handleVerifiedJsonPayload({
+						transactionId,
+						applicationStatus: hyperStatus,
+						status: hyperStatus,
 					})
+					result.skipped += 1
+					await this.touchAttempt(txn, now, { lastReconcileSkip: "awaiting_admin_review" })
 					continue
 				}
 				if (!txn.webhookReceivedAt || txn.status !== dbStatus) {
@@ -254,67 +244,6 @@ export class HypervergeKycReconcileService {
 			this.log.log(JSON.stringify({ event: "hyperverge_kyc_reconcile", ...result }))
 		}
 
-		if (rateLimited) {
-			return result
-		}
-
-		const artifactResult = await this.reconcileMissingKycArtifacts(now)
-		if (
-			artifactResult.synced > 0 ||
-			artifactResult.failed > 0 ||
-			artifactResult.abortedForRateLimit
-		) {
-			this.log.log(
-				JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult })
-			)
-		}
-		if (artifactResult.abortedForRateLimit) {
-			result.abortedForRateLimit = true
-		}
-
-		return result
-	}
-
-	async reconcileMissingKycArtifacts(
-		_now = new Date()
-	): Promise<HypervergeKycArtifactReconcileResult> {
-		const rows = await this.selectSuccessMissingArtifacts(BATCH_SIZE)
-		const result: HypervergeKycArtifactReconcileResult = {
-			scanned: rows.length,
-			synced: 0,
-			failed: 0,
-		}
-
-		let pacedCalls = 0
-		for (const txn of rows) {
-			const transactionId = txn.hvTransactionId?.trim()
-			if (!transactionId) continue
-			if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
-
-			try {
-				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
-				pacedCalls += 1
-				const out = await syncKycArtifactsFromHyperverge(
-					{ kycLogs: this.kycLogs, files: this.files },
-					{ txnId: txn.id, userId: txn.userId, hvTransactionId: transactionId }
-				)
-				if (out.synced) result.synced += 1
-			} catch (error) {
-				if (error instanceof HypervergeRateLimitError) {
-					result.failed += 1
-					result.abortedForRateLimit = true
-					this.log.warn(
-						`KYC artifact reconcile aborted after HyperVerge rate limit on ${transactionId}`
-					)
-					break
-				}
-				result.failed += 1
-				this.log.warn(
-					`KYC artifact reconcile failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
-				)
-			}
-		}
-
 		return result
 	}
 
@@ -326,26 +255,8 @@ export class HypervergeKycReconcileService {
 		if (stored && mapHypervergeStatusToDbStatus(stored) !== "needs_review") {
 			return stored
 		}
-		const logs = await this.kycLogs.getKycLogs(transactionId)
+		const logs = await this.kycLogs.getKycLogs(transactionId, { fresh: true, recheckReview: true })
 		return extractHypervergeApplicationStatus(logs)
-	}
-
-	private selectNeedsReview(now: Date, limit: number): Promise<HypervergeTxn[]> {
-		if (limit <= 0) return Promise.resolve([])
-		return db
-			.select()
-			.from(hypervergeTransactions)
-			.where(
-				and(
-					isNull(hypervergeTransactions.deletedAt),
-					isNotNull(hypervergeTransactions.hvTransactionId),
-					eq(hypervergeTransactions.status, "needs_review"),
-					EXCLUDE_NOT_FOUND,
-					pendingPollDue(now)
-				)
-			)
-			.orderBy(asc(hypervergeTransactions.updatedAt))
-			.limit(limit)
 	}
 
 	private selectStuckStarted(now: Date, cutoff: Date, limit: number): Promise<HypervergeTxn[]> {
@@ -385,6 +296,8 @@ export class HypervergeKycReconcileService {
 				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
 				ocrJson: hypervergeTransactions.ocrJson,
 				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
+				hvResultsJson: hypervergeTransactions.hvResultsJson,
+				hvResultsFetchedAt: hypervergeTransactions.hvResultsFetchedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,
@@ -424,25 +337,6 @@ export class HypervergeKycReconcileService {
 				)
 			)
 			.orderBy(desc(hypervergeTransactions.updatedAt))
-			.limit(limit)
-	}
-
-	private selectSuccessMissingArtifacts(limit: number): Promise<HypervergeTxn[]> {
-		if (limit <= 0) return Promise.resolve([])
-		return db
-			.select()
-			.from(hypervergeTransactions)
-			.where(
-				and(
-					isNull(hypervergeTransactions.deletedAt),
-					isNotNull(hypervergeTransactions.hvTransactionId),
-					eq(hypervergeTransactions.status, "success"),
-					or(isNull(hypervergeTransactions.idImageFileId), isNull(hypervergeTransactions.ocrJson)),
-					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') = ''`,
-					EXCLUDE_NOT_FOUND
-				)
-			)
-			.orderBy(asc(hypervergeTransactions.updatedAt))
 			.limit(limit)
 	}
 

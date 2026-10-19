@@ -36,14 +36,13 @@ import {
 } from "@/features/sessions/api/location-verification.hooks"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
-import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import {
-	buildProgressiveGeolocationOptions,
+	buildLobbyGeolocationOptions,
 	locationStatusFromGeoErrorCode,
-	shouldSilentRetryGeolocationError,
 } from "@/features/sessions/lib/progressive-geolocation"
 import {
 	isQuickVpnCheckPassed,
+	shouldBlockOnWebrtcMismatch,
 	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
 } from "@/features/sessions/lib/vpn-block-ui"
@@ -170,8 +169,6 @@ export function LobbyLocationBlocker({
 	const [hasAttemptedVerification, setHasAttemptedVerification] = React.useState(false)
 	const [isRetryingLocation, setIsRetryingLocation] = React.useState(false)
 	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
-	/** Progressive stage: 0 = high-accuracy fresh, 1 = network/cached fallback. */
-	const [geoAttempt, setGeoAttempt] = React.useState(0)
 	/** Bumped on manual retry so the geolocation effect remounts even when stage resets to 0. */
 	const [geoCycle, setGeoCycle] = React.useState(0)
 	const quickVpnCheckedForAppointmentId = React.useRef<string | null>(null)
@@ -182,19 +179,27 @@ export function LobbyLocationBlocker({
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
+	const vpnDetectionEnabled = env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED === "true"
 	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
-	const geolocationOptions = React.useMemo<PositionOptions>(
-		() => buildProgressiveGeolocationOptions(geoAttempt, geolocationTimeoutMs),
-		[geoAttempt, geoCycle, geolocationTimeoutMs]
+	const geolocationOptions = React.useMemo(
+		() =>
+			buildLobbyGeolocationOptions({
+				targetAccuracyMeters: maxGpsAccuracyMeters,
+				timeoutMs: geolocationTimeoutMs,
+				cycle: geoCycle,
+			}),
+		[geoCycle, geolocationTimeoutMs, maxGpsAccuracyMeters]
 	)
 
 	const quickVpnPassed = isQuickVpnCheckPassed(vpnCheckResult)
 
 	const {
 		position,
+		bestPosition,
 		error: geoError,
 		isLoading: isGeoLoading,
+		isTimedOut,
 	} = useGeolocation(geolocationOptions, quickVpnPassed && pipelineActive)
 
 	React.useEffect(() => {
@@ -229,7 +234,7 @@ export function LobbyLocationBlocker({
 		setExpectedIp(reset.expectedIp)
 		setIsClientValidationPending(reset.isClientValidationPending)
 		setHasAttemptedVerification(reset.hasAttemptedVerification)
-		setGeoAttempt(0)
+		setGeoCycle(0)
 		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
 	}, [livenessVerified])
@@ -273,14 +278,11 @@ export function LobbyLocationBlocker({
 			console.log("[Location Verification Debug] Geolocation error", {
 				code: geoError.code,
 				message: geoError.message,
-				geoAttempt,
+				geoCycle,
 			})
 		}
 
-		if (shouldSilentRetryGeolocationError(geoError.code, geoAttempt)) {
-			setGeoAttempt(attempt => attempt + 1)
-			return
-		}
+		if (bestPosition && !isTimedOut) return
 
 		const status = locationStatusFromGeoErrorCode(geoError.code)
 		setLocationStatus(status)
@@ -300,33 +302,53 @@ export function LobbyLocationBlocker({
 			})
 		}
 		setHasAttemptedVerification(true)
-	}, [geoError, geoAttempt, hasAttemptedVerification, isDebug, pipelineActive])
+	}, [bestPosition, geoError, hasAttemptedVerification, isDebug, isTimedOut, pipelineActive])
+
+	React.useEffect(() => {
+		if (!pipelineActive) return
+		if (!isTimedOut || hasAttemptedVerification) return
+		if (locationStatus !== "checking_location") return
+
+		setLocationStatus("error")
+		setVerificationResult({
+			allowed: false,
+			reason: "gps_accuracy_low",
+			debugInfo: {
+				errorCode: "GPS_ACCURACY_LOW",
+				errorMessage: bestPosition
+					? `Best GPS accuracy is ${bestPosition.coords.accuracy.toFixed(1)}m, above the ${maxGpsAccuracyMeters}m threshold`
+					: "No GPS fix arrived before the acquisition timeout",
+				userMessage: "Your GPS signal is too weak to verify location accurately.",
+				suggestedAction: "Move outdoors, wait for stronger signal, then retry.",
+				timestamp: new Date().toISOString(),
+				...(bestPosition ? { accuracyMeters: bestPosition.coords.accuracy } : {}),
+			},
+		})
+		setHasAttemptedVerification(true)
+	}, [
+		bestPosition,
+		hasAttemptedVerification,
+		isTimedOut,
+		locationStatus,
+		maxGpsAccuracyMeters,
+		pipelineActive,
+	])
 
 	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (locationStatus === "vpn_detected") return
+		if (locationStatus !== "checking_location") return
 		if (!position || hasAttemptedVerification) return
-		setHasAttemptedVerification(true)
-		setLocationStatus("verifying")
 
 		const accuracy = position.coords.accuracy
 		if (accuracy > maxGpsAccuracyMeters) {
-			setLocationStatus("error")
-			setVerificationResult({
-				allowed: false,
-				reason: "gps_accuracy_low",
-				debugInfo: {
-					errorCode: "GPS_ACCURACY_LOW",
-					errorMessage: `GPS accuracy is ${accuracy.toFixed(1)}m, above the ${maxGpsAccuracyMeters}m threshold`,
-					userMessage: "Your GPS signal is too weak to verify location accurately.",
-					suggestedAction: "Move outdoors, wait for stronger signal, then retry.",
-					timestamp: new Date().toISOString(),
-					accuracyMeters: accuracy,
-				},
-			})
+			if (!isTimedOut) setLocationStatus("checking_location")
 			return
 		}
+
+		setHasAttemptedVerification(true)
+		setLocationStatus("verifying")
 
 		if (isDebug) {
 			// eslint-disable-next-line no-console
@@ -389,6 +411,7 @@ export function LobbyLocationBlocker({
 		hasAttemptedVerification,
 		appointmentId,
 		isDebug,
+		isTimedOut,
 		maxGpsAccuracyMeters,
 		verifyLocation,
 		pipelineActive,
@@ -396,26 +419,42 @@ export function LobbyLocationBlocker({
 		browserPublicIp,
 	])
 
-	// Step 4: WebRTC vs server IP — block when HTTP and STUN public IPs diverge (typical VPN leak).
+	// Step 4: WebRTC vs server IP — warn on mismatch unless backend also found VPN evidence.
 	React.useEffect(() => {
 		if (!pipelineActive || !isClientValidationPending || webrtcLeak.isLoading) return
+
+		if (!vpnDetectionEnabled) {
+			setLocationStatus("verified")
+			setIsClientValidationPending(false)
+			return
+		}
 
 		const serverIpTrusted = isTrustedServerIpForWebrtc(expectedIp)
 
 		if (serverIpTrusted && webrtcLeak.isLeaking) {
+			const shouldBlock = shouldBlockOnWebrtcMismatch(verificationResult)
 			if (isDebug) {
 				// eslint-disable-next-line no-console
 				console.warn("[Location Verification Debug] WebRTC IP mismatch", {
 					expectedIp,
 					leakedIps: webrtcLeak.leakedIps,
+					action: shouldBlock ? "blocked" : "allowed_warning",
+					backendReason: verificationResult?.reason,
+					backendCountry: verificationResult?.details?.countryCode,
+					networkCountry: verificationResult?.ipApiDetails?.countryCode,
+					ipApiProxy: verificationResult?.ipApiDetails?.isProxy,
 				})
 			}
-			setLocationStatus("vpn_detected")
-			setVpnInfo({
-				org: "WebRTC mismatch",
-				isp: webrtcLeak.leakedIps[0],
-				country: verificationResult?.details?.countryCode,
-			})
+			if (shouldBlock) {
+				setLocationStatus("vpn_detected")
+				setVpnInfo({
+					org: "WebRTC mismatch",
+					isp: webrtcLeak.leakedIps[0],
+					country: verificationResult?.details?.countryCode,
+				})
+			} else {
+				setLocationStatus("verified")
+			}
 		} else {
 			setLocationStatus("verified")
 		}
@@ -425,11 +464,13 @@ export function LobbyLocationBlocker({
 		pipelineActive,
 		isClientValidationPending,
 		expectedIp,
+		verificationResult,
 		verificationResult?.details?.countryCode,
 		webrtcLeak.isLeaking,
 		webrtcLeak.isLoading,
 		webrtcLeak.leakedIps,
 		isDebug,
+		vpnDetectionEnabled,
 	])
 
 	const retryVpnCheck = React.useCallback(async () => {
@@ -467,7 +508,6 @@ export function LobbyLocationBlocker({
 		setExpectedIp(null)
 		setIsClientValidationPending(false)
 		handledGeoErrorRef.current = null
-		setGeoAttempt(0)
 		setGeoCycle(cycle => cycle + 1)
 		setIsRetryingLocation(false)
 	}, [isRetryingLocation])
@@ -490,6 +530,16 @@ export function LobbyLocationBlocker({
 				: locationStatus === "timeout"
 					? "timeout"
 					: (verificationResult?.reason ?? "location_unknown")
+	const bestAccuracyMeters = bestPosition?.coords.accuracy
+	const isWaitingForBetterAccuracy =
+		locationStatus === "checking_location" &&
+		bestAccuracyMeters !== undefined &&
+		bestAccuracyMeters > maxGpsAccuracyMeters &&
+		!isTimedOut
+	const improvingAccuracyLabel =
+		isWaitingForBetterAccuracy && bestAccuracyMeters !== undefined
+			? `Accuracy improving: ${bestAccuracyMeters.toFixed(0)}m. Need ${maxGpsAccuracyMeters.toFixed(0)}m or better.`
+			: null
 
 	let statusLabel = "Waiting for liveness verification…"
 	if (livenessVerified) {
@@ -498,20 +548,15 @@ export function LobbyLocationBlocker({
 		} else if (locationStatus === "checking_location") {
 			statusLabel = isGeoLoading
 				? "Waiting for GPS fix…"
-				: isClientValidationPending
-					? "Cross-checking your network…"
-					: "Verifying your location…"
+				: isWaitingForBetterAccuracy
+					? (improvingAccuracyLabel ?? "Verifying your location…")
+					: isClientValidationPending
+						? "Cross-checking your network…"
+						: "Verifying your location…"
 		} else if (locationStatus === "verifying") {
 			statusLabel = "Verifying your location…"
 		} else if (locationStatus === "verified") {
-			const detail = verificationResult?.details
-			if (detail?.nearbyEmbassy && detail.distanceToEmbassyKm !== undefined) {
-				statusLabel = `Verified near ${detail.nearbyEmbassy.name} (${formatDistance(detail.distanceToEmbassyKm)})`
-			} else if (detail?.formattedAddress) {
-				statusLabel = `Verified: ${detail.formattedAddress}`
-			} else {
-				statusLabel = "Location verified."
-			}
+			statusLabel = "Location Verified"
 		} else if (locationStatus === "vpn_detected") {
 			statusLabel = "VPN or proxy detected — turn it off to continue"
 		}
@@ -566,13 +611,6 @@ export function LobbyLocationBlocker({
 								<p className={cn("font-medium", compact ? "text-xs sm:text-sm" : "text-sm")}>
 									{statusLabel}
 								</p>
-								{locationStatus === "verified" &&
-									verificationResult?.details?.formattedAddress &&
-									verificationResult.details.formattedAddress !== statusLabel && (
-										<p className="text-muted-foreground text-xs">
-											{verificationResult.details.formattedAddress}
-										</p>
-									)}
 								{!livenessVerified ? (
 									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
 								) : locationStatus === "vpn_detected" ? (
@@ -591,6 +629,7 @@ export function LobbyLocationBlocker({
 
 			<VpnDetectedDialog
 				open={showVpnDialog}
+				verificationResult={verificationResult}
 				ipInfo={vpnInfo}
 				onRetry={() => void retryVpnCheck()}
 				isRetrying={isRetryingVpn || isVpnChecking}

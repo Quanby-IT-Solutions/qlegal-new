@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Home01Icon, Logout01FreeIcons } from "@hugeicons/core-free-icons"
+import { BubbleChatIcon, Home01Icon, Logout01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
@@ -45,6 +45,7 @@ import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/warehouse": Home01Icon,
+	"/warehouse/messages": BubbleChatIcon,
 }
 
 interface WarehouseSidebarShellProps {
@@ -109,7 +110,7 @@ function WarehouseSidebarNav() {
 						<WarehouseNavLink
 							key={item.href}
 							item={item}
-							isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
+							isActive={isNavItemActive(pathname, item.href)}
 							onNavigate={closeMobile}
 						/>
 					))}
@@ -144,12 +145,7 @@ function WarehouseAccountMenu({ user }: { user: WarehouseSidebarShellProps["user
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
 				</div>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					variant="destructive"
-					className="gap-2"
-					onClick={() => signOut.mutate()}
-					disabled={signOut.isPending}
-				>
+				<DropdownMenuItem onSelect={() => signOut.mutate()} disabled={signOut.isPending}>
 					<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
 					{signOut.isPending ? "Signing out..." : "Sign out"}
 				</DropdownMenuItem>

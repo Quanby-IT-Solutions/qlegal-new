@@ -1,11 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
@@ -20,13 +18,9 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
-import {
-	useApplyWalletToQuoteMutation,
-	useWalletQuery,
-} from "@/features/appointments/api/wallet.hooks"
+import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
+import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -44,46 +38,50 @@ interface BookingQuotePaymentPanelProps {
 	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
 	 */
 	hideFeeBreakdown?: boolean
+	/** Amount shown on the Pay now placeholder before payment status loads. */
+	expectedAmountDuePhp?: number
 }
 
-/** Wallet-only quote settlement. Top up from Profile when short — no inline checkout. */
+/**
+ * Quote settlement through the e-Snapped e-invoice, or directly to the ENP (GCash, Maya,
+ * bank transfer) with a client-uploaded proof the ENP confirms. Wallet credit (from cancellations) is
+ * applied automatically by the server and shown here read-only.
+ */
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
 	onPaid,
 	hideFeeBreakdown = false,
+	expectedAmountDuePhp = 0,
 }: BookingQuotePaymentPanelProps) {
-	const router = useRouter()
 	const queryClient = useQueryClient()
-	const profileQ = useAuthProfileMeQuery()
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, { enabled })
-	const walletQ = useWalletQuery(enabled)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
-	const applyWallet = useApplyWalletToQuoteMutation()
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
+	const externalPayment = status?.externalPayment ?? null
+	const einvoiceMode = !externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
-	const walletBalancePhp = Math.max(
-		0,
-		Math.floor(walletQ.data?.availableBalancePhp ?? status?.reusableTokenCreditPhp ?? 0)
-	)
-	const balanceReady = walletQ.isSuccess || statusQ.isSuccess
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
-	const canPayWithWallet = balanceReady && amountDuePhp > 0 && walletBalancePhp >= amountDuePhp
-	const shortfallPhp = Math.max(0, amountDuePhp - walletBalancePhp)
+	const walletCreditPhp = Math.max(0, Math.floor(status?.tokenCreditAppliedPhp ?? 0))
+	const outstandingCancellationFeePhp = Math.max(
+		0,
+		Math.floor(status?.outstandingCancellationFeePhp ?? 0)
+	)
+	const outstandingCancellationFeeCount = status?.outstandingCancellationFeeCount ?? 0
 
 	const refetchStatus = React.useCallback(async () => {
 		await statusQ.refetch()
-		void walletQ.refetch()
+		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-	}, [appointmentId, queryClient, statusQ, walletQ])
+	}, [appointmentId, queryClient, statusQ])
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -95,16 +93,11 @@ export function BookingQuotePaymentPanel({
 			if (event.appointmentId !== appointmentId) return
 			void refetchStatus()
 		})
-		const offWallet = subscribeQlegalEvent("wallet:topup-updated", () => {
-			void walletQ.refetch()
-			void statusQ.refetch()
-		})
 		return () => {
 			offPayment()
 			offUpdated()
-			offWallet()
 		}
-	}, [appointmentId, enabled, paid, refetchStatus, statusQ, walletQ])
+	}, [appointmentId, enabled, paid, refetchStatus])
 
 	const paidNotifiedRef = React.useRef(false)
 
@@ -135,11 +128,11 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
-		void walletQ.refetch()
-	}, [appointmentId, onPaid, paid, queryClient, status, walletQ])
+		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
+	}, [appointmentId, onPaid, paid, queryClient, status])
 
-	if (statusQ.isLoading && !status) {
-		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
+	if (!status && !statusQ.isError) {
+		return <EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
 	}
 	if (statusQ.isError) {
 		return (
@@ -149,9 +142,32 @@ export function BookingQuotePaymentPanel({
 		)
 	}
 
+	const quoteExtras = (
+		<>
+			{outstandingCancellationFeePhp > 0 ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					+ {formatPhp(outstandingCancellationFeePhp)} prior cancellation
+					{outstandingCancellationFeeCount > 1
+						? ` fees (${outstandingCancellationFeeCount})`
+						: " fee"}{" "}
+					— added to this quote.
+				</p>
+			) : null}
+			{walletCreditPhp > 0 ? (
+				<div className="flex items-center justify-between text-sm">
+					<span className="text-muted-foreground">Wallet credit applied</span>
+					<span className="font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
+						-{formatPhp(walletCreditPhp)}
+					</span>
+				</div>
+			) : null}
+		</>
+	)
+
 	if (paid) {
-		const savedCreditPhp = status?.paidWithTokenCreditPhp ?? 0
-		const paidWithSavedCredit = savedCreditPhp > 0
+		const paidWithSavedCredit = walletCreditPhp > 0 && walletCreditPhp >= totalFeePhp
+		const paidInvoiceRef = status?.einvoice?.referenceNo
+		const paidExternalRef = externalPayment?.referenceNo
 
 		return (
 			<div className="space-y-3">
@@ -162,16 +178,27 @@ export function BookingQuotePaymentPanel({
 						className="text-emerald-600 dark:text-emerald-400"
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-						{paidWithSavedCredit ? (
-							<>Wallet applied · {formatPhp(savedCreditPhp)}</>
-						) : (
-							<>Payment complete</>
-						)}
+						{paidWithSavedCredit ? <>Paid with wallet credit</> : <>Payment complete</>}
 					</AlertTitle>
 					<AlertDescription>
 						{paidWithSavedCredit ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Your QLegal Wallet balance covered this quote.
+								Your cancellation credit of {formatPhp(walletCreditPhp)} covered this quote.
+							</p>
+						) : walletCreditPhp > 0 ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Wallet credit of {formatPhp(walletCreditPhp)} was applied to this quote.
+							</p>
+						) : null}
+						{paidInvoiceRef ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Paid through e-invoice {paidInvoiceRef}.
+							</p>
+						) : null}
+						{externalPayment ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Your notary confirmed your direct payment
+								{paidExternalRef ? ` (reference ${paidExternalRef})` : ""}.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -200,99 +227,39 @@ export function BookingQuotePaymentPanel({
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
-					{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
-							{(status.outstandingCancellationFeeCount ?? 0) > 1
-								? ` fees (${status.outstandingCancellationFeeCount})`
-								: " fee"}{" "}
-							— added to this quote.
-						</p>
-					) : null}
-					{totalFeePhp > 0 ? (
-						<p className="text-foreground text-sm font-medium">
-							Total due: {formatPhp(amountDuePhp)}
-						</p>
-					) : null}
 				</div>
 			) : null}
 
-			{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					+ {formatPhp(Number(status?.outstandingCancellationFeePhp))} prior cancellation
-					{(status?.outstandingCancellationFeeCount ?? 0) > 1
-						? ` fees (${status?.outstandingCancellationFeeCount})`
-						: " fee"}{" "}
-					— added to this quote.
-				</p>
+			{quoteExtras}
+
+			{totalFeePhp > 0 && (!hideFeeBreakdown || walletCreditPhp > 0) ? (
+				<p className="text-foreground text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
 			) : null}
 
-			{hideFeeBreakdown && amountDuePhp > 0 ? (
-				<div className="border-primary/30 bg-primary/10 rounded-xl border px-3 py-2.5">
-					<p className="text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
-					<p className="text-muted-foreground mt-0.5 text-xs">
-						Wallet available {formatPhp(walletBalancePhp)}
-					</p>
-				</div>
+			{externalPayment ? (
+				<ExternalPaymentPanel
+					appointmentId={appointmentId}
+					summary={externalPayment}
+					amountDuePhp={amountDuePhp}
+				/>
+			) : einvoiceMode ? (
+				<EinvoicePaymentStatus
+					einvoice={status?.einvoice}
+					amountDuePhp={amountDuePhp}
+					checking={statusQ.isFetching}
+					onCheckStatus={() => void refetchStatus()}
+				/>
 			) : (
-				<p className="text-muted-foreground text-xs">
-					Wallet available {formatPhp(walletBalancePhp)}
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					Your notary&apos;s e-invoice will be emailed to you. Pay it to confirm this booking.
 				</p>
 			)}
-
-			{!balanceReady ? (
-				<p className="text-muted-foreground text-xs">Loading wallet balance…</p>
-			) : null}
-
-			{canPayWithWallet ? (
-				<Button
-					type="button"
-					className="w-full"
-					disabled={applyWallet.isPending}
-					onClick={() => {
-						void applyWallet.mutateAsync(appointmentId).then(
-							result => {
-								void walletQ.refetch()
-								void statusQ.refetch()
-								if (result?.fullyCovered) onPaid?.()
-							},
-							e => toast.error(getOrpcMutationErrorMessage(e, "Could not pay with wallet."))
-						)
-					}}
-				>
-					{applyWallet.isPending ? "Paying…" : `Pay with wallet · ${formatPhp(amountDuePhp)}`}
-				</Button>
-			) : null}
-
-			{!canPayWithWallet && amountDuePhp > 0 && balanceReady ? (
-				<div className="space-y-2">
-					<p className="text-muted-foreground text-sm">
-						{walletBalancePhp <= 0
-							? `You need ${formatPhp(amountDuePhp)} in your wallet to confirm this quote.`
-							: `Short by ${formatPhp(shortfallPhp)}. Top up your wallet on Profile, then return to pay.`}
-					</p>
-					<Button
-						type="button"
-						className="w-full"
-						onClick={() => {
-							router.push(profilePath(profileQ.data?.role ?? "client", { focus: "wallet" }))
-						}}
-					>
-						Go to profile to top up
-					</Button>
-				</div>
-			) : null}
-
-			{applyWallet.isError ? (
-				<p className="text-destructive text-xs" role="alert">
-					{getOrpcMutationErrorMessage(applyWallet.error, "Could not pay with wallet.")}
-				</p>
-			) : null}
 
 			{devSimulateEnabled ? (
 				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
 					<p className="text-muted-foreground text-xs">
-						Dev mode (REN only): skip wallet and confirm this booking quote for local testing.
+						Dev mode (REN only): skip the e-invoice and confirm this booking quote for local
+						testing.
 					</p>
 					<Button
 						type="button"

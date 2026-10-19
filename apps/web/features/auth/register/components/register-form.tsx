@@ -18,6 +18,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
 
@@ -217,11 +218,16 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 												onBlur={field.handleBlur}
 												onChange={e => field.handleChange(e.target.value)}
 												aria-invalid={isInvalid}
+												aria-describedby="register-password-requirements"
 												required
 												autoComplete="new-password"
 												disabled={isPending}
 											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+											<PasswordRequirements
+												id="register-password-requirements"
+												password={field.state.value}
+												invalid={isInvalid}
+											/>
 										</Field>
 									)
 								}}

@@ -6,11 +6,14 @@ import { useNextStep } from "nextstepjs"
 
 import { Button } from "@/core/components/ui/button"
 import { dismissEnpCommissionNotice } from "@/features/dashboard/lib/enp-commission-notice-bridge"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import { resetTourCompletion } from "@/features/guided-tours/lib/tour-completion"
 import { ENP_DASHBOARD_TOUR } from "@/features/guided-tours/lib/tour-ids"
 
 export function StartEnpDashboardTourButton() {
 	const { startNextStep } = useNextStep()
+
+	if (!GUIDED_TOURS_ENABLED) return null
 
 	return (
 		<Button

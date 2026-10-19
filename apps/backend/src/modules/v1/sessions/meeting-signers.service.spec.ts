@@ -2,16 +2,19 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 describe("MeetingSignersService listMeetingDocumentSigners", () => {
-	it("does not fire-and-forget DocOnChain sync on GET", () => {
+	it("does not call DocOnChain while listing signers", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async listMeetingDocumentSigners(")
-		const end = source.indexOf("private async resolveNotarizedDocumentUrlForMeeting(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const listMethod = source.slice(start, end)
 
+		// Signer status comes from the webhook. This GET is a database read, including when
+		// the client still sends awaitDoconchainSync.
 		expect(listMethod).not.toMatch(/void runSync\(\)/)
-		expect(listMethod).toMatch(/opts\?\.awaitDoconchainSync/)
+		expect(listMethod).not.toMatch(/opts\?\.awaitDoconchainSync/)
+		expect(listMethod).not.toMatch(/syncMeetingSignaturesFromDoconchain\(/)
 		expect(listMethod).not.toMatch(/ensureReviewFileQuicksignLink/)
 		expect(listMethod).not.toMatch(/probeQuicksignNotarizedPdfReady/)
 	})
@@ -48,5 +51,46 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(source).toMatch(
 			/Only the ENP or an assigned secretary may manage signing for this meeting/
 		)
+	})
+
+	it("starts the notarized PDF archive when DocOnChain reports the project completed", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async handleDoconchainProjectWebhook(")
+		const end = source.indexOf("private scheduleRegistryActSync(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(
+			/if \(opts\.completed\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true/
+		)
+	})
+})
+
+describe("DocOnChain notarized PDF fetching", () => {
+	const read = (path: string) => readFileSync(join(__dirname, path), "utf8")
+
+	it("routes completed webhooks to the meeting signers follow-up", () => {
+		const source = read("../doconchain-webhooks/doconchain-webhook.service.ts")
+		expect(source).toMatch(/"project\.completed"/)
+		expect(source).toMatch(/handleDoconchainProjectWebhook\(project\.id, \{ completed \}\)/)
+	})
+
+	it("only fetches from the DocOnChain vault inside the archive job for completed projects", () => {
+		const source = read("../../../services/notarized-pdf/notarized-pdf-archive.service.ts")
+		expect(source.match(/fetchNotarizedPdfBytes\(/g)).toHaveLength(1)
+		const start = source.indexOf("async archiveQuicksignProjectPdf(")
+		const fetchAt = source.indexOf("this.fetchFromDoconchainVault(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(fetchAt).toBeGreaterThan(start)
+		expect(source.slice(start, fetchAt)).toMatch(
+			/if \(row\.status !== "completed"\) \{[\s\S]*?return null\s*\}/
+		)
+	})
+
+	it("serves the delivery email from the stored copy only", () => {
+		const source = read("../../../services/email/notarized-pdf-delivery.service.ts")
+		expect(source).toMatch(/readStoredNotarizedPdf\(projectId\)/)
+		expect(source).not.toMatch(/fetchNotarizedPdf|resolveVaultNotarizedPdf|tryVault/)
 	})
 })

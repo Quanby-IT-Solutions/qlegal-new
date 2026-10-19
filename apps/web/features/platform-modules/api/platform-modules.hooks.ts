@@ -2,7 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
-import type { PlatformModuleStatus, SetPlatformModuleInput } from "@repo/contracts"
+import type {
+	PlatformModuleStatus,
+	PostpaidDefaultCreditLimit,
+	SetPlatformModuleInput,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -23,6 +27,14 @@ type PlatformModulesClient = {
 		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getPostpaidBilling: () => Promise<PlatformModuleStatus>
+		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+	}
+	tokens: {
+		adminSetPostpaidDefaultCreditLimit: (
+			input: PostpaidDefaultCreditLimit
+		) => Promise<PostpaidDefaultCreditLimit>
 	}
 }
 
@@ -122,6 +134,44 @@ export function useSetPaymentsModuleMutation() {
 	})
 }
 
+export function usePostpaidBillingModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getPostpaidBilling.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetPostpaidBillingModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setPostpaidBilling(input),
+		onSuccess: async () => {
+			await Promise.all([
+				invalidateModule(queryClient, () => api.platformModules.getPostpaidBilling.key()),
+				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
+			])
+		},
+	})
+}
+
+export function usePostpaidDefaultCreditLimitQuery(enabled = true) {
+	return useQuery<PostpaidDefaultCreditLimit>({
+		...api.tokens.adminGetPostpaidDefaultCreditLimit.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSetPostpaidDefaultCreditLimitMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (creditLimitTokens: number) =>
+			modulesClient.tokens.adminSetPostpaidDefaultCreditLimit({ creditLimitTokens }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.tokens.key() })
+		},
+	})
+}
+
 export function useEnpApproveLimitStatusQuery() {
 	return useQuery<PlatformModuleStatus>({
 		...api.platformModules.getEnpApproveLimit.queryOptions({ staleTime: 30 * 1000 }),
@@ -137,6 +187,28 @@ export function useSetEnpApproveLimitMutation() {
 			await Promise.all([
 				invalidateModule(queryClient, () => api.platformModules.getEnpApproveLimit.key()),
 				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
+}
+
+export function useEmailMfaDefaultStatusQuery(enabled = true) {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getEmailMfaDefault.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSetEmailMfaDefaultMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setEmailMfaDefault(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.platformModules.getEmailMfaDefault.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({ queryKey: api.emailMfa.key() }),
 			])
 		},
 	})

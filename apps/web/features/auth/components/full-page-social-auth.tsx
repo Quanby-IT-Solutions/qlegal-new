@@ -2,11 +2,11 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
@@ -14,17 +14,8 @@ import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
-import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
-
-const AuthDevAccessCollapsible = dynamic(
-	() =>
-		import("@/features/auth/components/auth-dev-access-collapsible").then(
-			mod => mod.AuthDevAccessCollapsible
-		),
-	{ ssr: false }
-)
 
 interface SSOErrorDetails {
 	message: string
@@ -164,25 +155,23 @@ export function FullPageSocialAuth({
 	const dialogTitle = isLogin ? "Nice to see you again." : "Create your account"
 	const dialogSubtitle = isLogin ? (
 		<>
-			Sign in to your{" "}
 			<Link
 				href={AUTH_HOME_HREF}
-				aria-label="Go to QLegal home"
+				aria-label={`Go to ${brand.shortName} home`}
 				className="text-primary font-medium hover:underline"
 			>
-				QLegal
+				{brand.name}
 			</Link>{" "}
 			account.
 		</>
 	) : (
-		"Create a free Quanby Legal account to get started with digital notarization."
+		`Create a free ${brand.name} account to get started with digital notarization.`
 	)
 
 	return (
 		<AuthBrandShell
 			formWidth={isLogin ? "narrow" : "wide"}
 			contentVariant="card"
-			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
 		>
 			<AuthColumnHeading
 				headingKey={isLogin ? "login" : "register"}

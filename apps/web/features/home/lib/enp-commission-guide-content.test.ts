@@ -1,16 +1,26 @@
+import { brand } from "@/core/brand/brand"
 import { ENP_COMMISSION_GUIDE } from "@/features/home/lib/enp-commission-guide-content"
+import { env } from "@/env"
+
+const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
 
 describe("ENP commission guide content", () => {
-	it("uses the approved applicant instructions and external links", () => {
+	it("uses the approved applicant instructions and app-origin links", () => {
 		expect(ENP_COMMISSION_GUIDE.steps).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({
 					id: "register",
-					paragraphs: [[{ text: "Create your QLegal FREE account" }]],
+					paragraphs: [
+						[
+							{
+								text: `Create your ${brand.name} account and complete the ENP Application Form with your personal, professional, and notarial information.`,
+							},
+						],
+					],
 					links: [
 						{
-							label: "Create QLegal account",
-							href: "http://localhost:3001/register",
+							label: `Create ${brand.name} account`,
+							href: `${appBase}/register`,
 						},
 					],
 				}),
@@ -19,7 +29,7 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Verify your identity by Liveness and KYC. Click Apply as ENP in your dashboard. Fill up and save your professional information.",
+								text: "Submit the required information and supporting documents for identity, professional, and eligibility verification.",
 							},
 						],
 					],
@@ -29,9 +39,9 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Click open course on QLearn. Complete the QLegal course covering electronic notarization, QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will automatically receive your ",
+								text: `Complete the ${brand.name} course covering electronic notarization, ${brand.name} workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your `,
 							},
-							{ text: "QLegal ENP Certificate", bold: true },
+							{ text: `${brand.name} ENP Certificate`, bold: true },
 							{ text: "." },
 						],
 					],
@@ -40,7 +50,7 @@ describe("ENP commission guide content", () => {
 					id: "apply-sc",
 					paragraphs: [
 						[
-							{ text: "Download and save your certificate. Start your application through the " },
+							{ text: "Prepare and submit your application through the " },
 							{
 								text: "Supreme Court Electronic Notarization Portal",
 								href: "https://portal.judiciary.gov.ph/",
@@ -50,7 +60,7 @@ describe("ENP commission guide content", () => {
 					],
 					bullets: expect.arrayContaining([
 						{
-							text: "Electronic Notarization Facility (ENF) Provider Certification (QLegal ENP Certificate)",
+							text: "Electronic Notarization Facility (ENF) Provider Certification",
 						},
 					]),
 				}),
@@ -59,15 +69,15 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Upload your Supreme Court ENP Commission Certificate to your QLegal dashboard and message QLegal Tech Support for ENP account activation.",
+								text: `Upload your Supreme Court ENP Commission Certificate to your ${brand.name} dashboard and message ${brand.name} Tech Support for verification.`,
 							},
 						],
 					],
 					links: [
-						{ label: "Go to dashboard", href: "http://localhost:3001/login" },
+						{ label: "Go to dashboard", href: `${appBase}/login` },
 						{
 							label: "Contact support",
-							href: "http://localhost:3001/talk-to-sales",
+							href: `${appBase}/talk-to-sales`,
 						},
 					],
 				}),
@@ -75,16 +85,38 @@ describe("ENP commission guide content", () => {
 					id: "activate",
 					paragraphs: [
 						[
-							{ text: "Once certified, your Applicant-ENP account is upgraded to a " },
+							{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
 							{ text: "Certified ENP Account", bold: true },
 							{
-								text: ", giving you access to the applicable QLegal electronic notarization tools and enabling you to serve clients through the platform.",
+								text: `, giving you access to the applicable ${brand.name} electronic notarization tools and enabling you to serve clients through the platform.`,
 							},
 						],
-						[{ text: "Once certified, you are now part of QLegal ENP Partner Network." }],
+						[
+							{
+								text: `Once certified, you may now join the ${brand.name} ENP Partner Network.`,
+							},
+						],
 					],
 				}),
 			])
 		)
+	})
+
+	it("builds CTA and journey app links from NEXT_PUBLIC_APP_URL", () => {
+		expect(ENP_COMMISSION_GUIDE.cta.actions.map(action => action.href)).toEqual([
+			`${appBase}/register`,
+			"https://portal.judiciary.gov.ph/",
+			`${appBase}/enp-partner-network`,
+		])
+		expect(ENP_COMMISSION_GUIDE.journey.steps.map(step => step.href)).toEqual([
+			`${appBase}/register`,
+			"#verify",
+			"#certify",
+			"https://portal.judiciary.gov.ph/",
+			"#hearing",
+			"#submit-commission",
+			"#activate",
+			`${appBase}/enp-partner-network`,
+		])
 	})
 })

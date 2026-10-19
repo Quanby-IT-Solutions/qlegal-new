@@ -19,12 +19,15 @@ export function PlotConfirmDialog({
 	documentName,
 	isConfirming,
 	onConfirm,
+	onDecline,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	documentName: string | null
 	isConfirming: boolean
 	onConfirm: () => void
+	/** Defaults to closing the dialog without recording plotting. */
+	onDecline?: () => void
 }) {
 	const label = documentName?.trim() || "this document"
 
@@ -41,22 +44,22 @@ export function PlotConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish plotting signatures for <strong>{label}</strong>?
+						Did you finish plotting signatures for <strong>{label}</strong> and click{" "}
+						<strong>Send</strong> in Blockchain?
 						<br />
 						<br />
-						DocOnChain plot links are single-use after the plotter closes. To keep this session
-						moving, either answer records plotting as complete.
+						Choose <strong>No</strong> if you closed the plotter early — signers will not be able to
+						sign until you open Plot Signature Fields again and send the document.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
-					{" "}
 					<Button
 						type="button"
 						variant="outline"
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={onConfirm}
+						onClick={() => (onDecline ? onDecline() : onOpenChange(false))}
 					>
 						No
 					</Button>

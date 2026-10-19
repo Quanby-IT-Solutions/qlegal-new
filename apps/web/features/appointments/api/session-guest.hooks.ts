@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
-	ChooseMyHybridAppearanceInput,
 	HybridSignerSetup,
 	InviteSessionGuestInput,
 	LobbyCheckResult,
-	MyHybridSignerChoice,
 	SaveHybridSignerSetupInput,
 } from "@repo/contracts"
 
@@ -92,39 +90,6 @@ export function useSaveHybridSignerSetupMutation() {
 	})
 }
 
-export function useMyHybridSignerChoiceQuery(appointmentId: string, enabled = true) {
-	return useQuery<MyHybridSignerChoice>({
-		...api.session.getMyHybridSignerChoice.queryOptions({ input: { appointmentId } }),
-		enabled: Boolean(appointmentId) && enabled,
-		retry: false,
-	})
-}
-
-export function useChooseMyHybridAppearanceMutation() {
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: async (payload: ChooseMyHybridAppearanceInput) =>
-			(
-				orpcClient as {
-					session: {
-						chooseMyHybridAppearance: (
-							p: ChooseMyHybridAppearanceInput
-						) => Promise<MyHybridSignerChoice>
-					}
-				}
-			).session.chooseMyHybridAppearance(payload),
-		onSuccess: (data, variables) => {
-			queryClient.setQueryData(
-				api.session.getMyHybridSignerChoice.queryKey({
-					input: { appointmentId: variables.appointmentId },
-				}),
-				data
-			)
-		},
-	})
-}
-
 export function useIssueGuestJoinTokenMutation() {
 	return useMutation({
 		mutationFn: async (input: { appointmentId: string; guestInviteToken: string }) =>
@@ -152,6 +117,8 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "You do not have access to this session."
 		case "wrong_status":
 			return "This session is not active yet. Open this link again when the notary starts the meeting at the scheduled time."
+		case "signer_slot_not_open":
+			return "It is not your signing time yet. Open this link again at your scheduled time."
 		case "session_ended":
 			return "This session has ended."
 		case "identity_required":

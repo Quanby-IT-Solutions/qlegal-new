@@ -101,14 +101,6 @@ export class SignedController {
 		})
 	}
 
-	@Implement(v1.signed.payCtcFromWallet)
-	async payCtcFromWallet(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.signed.payCtcFromWallet).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.payCtcFromWallet(ctx, input.requestId)
-		})
-	}
-
 	@Implement(v1.signed.simulateCtcPayment)
 	async simulateCtcPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.signed.simulateCtcPayment).handler(async ({ input, context }) => {

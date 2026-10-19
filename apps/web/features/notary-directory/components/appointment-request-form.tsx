@@ -7,6 +7,7 @@ import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT, type UserProfile } from "@repo/c
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -17,6 +18,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { dateToDateKey } from "@/core/lib/date-time-parts"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
 import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import {
@@ -255,26 +257,15 @@ export function AppointmentRequestForm({
 						/>
 					) : null}
 
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-1.5">
-							<Label htmlFor="req-date">Preferred Date</Label>
-							<Input
-								id="req-date"
-								type="date"
-								value={form.date}
-								onChange={e => patch({ date: e.target.value })}
-							/>
-						</div>
-						<div className="space-y-1.5">
-							<Label htmlFor="req-time">Preferred Time</Label>
-							<Input
-								id="req-time"
-								type="time"
-								value={form.time}
-								onChange={e => patch({ time: e.target.value })}
-							/>
-						</div>
-					</div>
+					<DateTimePicker
+						id="req"
+						date={form.date}
+						time={form.time}
+						onChange={next => patch(next)}
+						minDate={dateToDateKey(new Date())}
+						dateLabel="Preferred Date"
+						timeLabel="Preferred Time"
+					/>
 
 					<div className="space-y-1.5">
 						<Label htmlFor="req-purpose">Purpose / Notes</Label>

@@ -109,6 +109,11 @@ export const UserRoleEnum = z.enum([
 
 export type UserRole = z.infer<typeof UserRoleEnum>
 
+/** Admin-assigned tier; only `enterprise` lawyers/ENPs offer consultations. */
+export const AccountTierEnum = z.enum(["normal", "enterprise"])
+
+export type AccountTier = z.infer<typeof AccountTierEnum>
+
 /**
  * Public account badge (Client / Lawyer / ENP). Separate from API `role`.
  *

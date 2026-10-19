@@ -1,3 +1,5 @@
+import { buildUploadLimitQreditBreakdown, uploadLimitQreditTotal } from "@repo/contracts"
+
 export const TOKEN_PHP_PER_TOKEN = 50 as const
 export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
 /** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
@@ -157,15 +159,16 @@ export function buildSessionTokenDebits(input: {
 	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
+	uploadLimitMb?: number | null
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
-	const recordingTokens = recordingOptInQreditTotal(input)
+	const addOnTokens = recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		// Defensive: consultation is remote-only.
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, recordingTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
 	}
 
 	const payers = new Set<string>()
@@ -179,7 +182,7 @@ export function buildSessionTokenDebits(input: {
 		}
 	}
 
-	return buildSignerSessionDebit(enpId, payers.size, recordingTokens)
+	return buildSignerSessionDebit(enpId, payers.size, addOnTokens)
 }
 
 /**
@@ -195,17 +198,18 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
+	uploadLimitMb?: number | null
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
-	const recordingTokens = recordingOptInQreditTotal(input)
+	const addOnTokens = recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, recordingTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
 	}
 
-	return buildSignerSessionDebit(enpId, input.participantCount, recordingTokens)
+	return buildSignerSessionDebit(enpId, input.participantCount, addOnTokens)
 }
 
 /** @deprecated REN time billing removed — kept for import compatibility. */
@@ -292,6 +296,7 @@ export type SessionTokenChargeEstimateInput = {
 	durationMinutes?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
+	uploadLimitMb?: number | null
 	enpUserId: string
 }
 
@@ -377,7 +382,9 @@ function estimateConsultationSessionTokenCharge(
 
 	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
-	const totalTokens = timeTokens + recordingOptInQreditTotal(input)
+	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
+	const totalTokens =
+		timeTokens + recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -391,6 +398,7 @@ function estimateConsultationSessionTokenCharge(
 		breakdown: [
 			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
 			...recordingBreakdown,
+			...uploadBreakdown,
 		],
 		meetingTimeNote: null,
 	}
@@ -443,8 +451,11 @@ export function estimateSessionTokenCharge(
 				return { enpCount: 1, principalCount: 1, witnessCount: count - 2 }
 			})()
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
 	const totalTokens =
-		participantCount * SESSION_QREDITS_PER_SIGNER + recordingOptInQreditTotal(input)
+		participantCount * SESSION_QREDITS_PER_SIGNER +
+		recordingOptInQreditTotal(input) +
+		uploadLimitQreditTotal(input.uploadLimitMb)
 
 	return {
 		expectedSessionSignerCount,
@@ -455,7 +466,7 @@ export function estimateSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown],
+		breakdown: [...buildSignerQreditBreakdown(roles), ...recordingBreakdown, ...uploadBreakdown],
 		meetingTimeNote: null,
 	}
 }

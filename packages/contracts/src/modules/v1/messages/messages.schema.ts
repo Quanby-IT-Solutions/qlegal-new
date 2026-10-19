@@ -113,7 +113,7 @@ export const DmPeerProfileSchema = z.object({
 	name: z.string(),
 	email: z.string().email(),
 	image: z.string().nullable(),
-	role: z.enum(["ENP", "Client", "Admin", "Sales", "User", "System"]),
+	role: z.enum(["ENP", "Client", "Admin", "Sales", "Accounting", "Warehouse", "User", "System"]),
 	/** e.g. Tech issues, Legal / notarial, or Sales & enterprise */
 	supportTag: z.string().nullable().optional(),
 	isVerified: z.boolean(),

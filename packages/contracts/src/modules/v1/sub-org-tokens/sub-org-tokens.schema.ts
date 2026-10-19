@@ -190,6 +190,10 @@ export const CreateSubOrgRestockPurchaseResultSchema = z.object({
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	tlpeTestMode: z.boolean().optional(),
+	/** Billeroo invoice reference when restock uses email purchase-request. */
+	billerooInvoiceReference: z.string().nullable().optional(),
+	/** Email Billeroo sends the restock invoice to. */
+	billerooPaymentEmail: z.string().nullable().optional(),
 })
 
 export const GetSubOrgRestockPurchaseStatusInputSchema = z.object({
@@ -208,9 +212,14 @@ export const SubOrgRestockPurchaseStatusSchema = z.object({
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative().optional(),
+	billerooInvoiceReference: z.string().nullable().optional(),
+	billerooPaymentEmail: z.string().nullable().optional(),
 })
 
-export const SubOrgRestockPaymentBrandsSchema = MeetingPaymentBrandsSchema
+export const SubOrgRestockPaymentBrandsSchema = MeetingPaymentBrandsSchema.extend({
+	/** When `billeroo`, UI uses Confirm → email invoice (no TLPE brand picker). */
+	checkoutMode: z.enum(["billeroo", "tlpe"]).optional(),
+})
 
 export type SubOrgTokenPool = z.infer<typeof SubOrgTokenPoolSchema>
 export type QuanbyTokenBankTransferInstructions = z.infer<
@@ -232,3 +241,4 @@ export type CreateSubOrgRestockPurchaseResult = z.infer<
 	typeof CreateSubOrgRestockPurchaseResultSchema
 >
 export type SubOrgRestockPurchaseStatus = z.infer<typeof SubOrgRestockPurchaseStatusSchema>
+export type SubOrgRestockPaymentBrands = z.infer<typeof SubOrgRestockPaymentBrandsSchema>

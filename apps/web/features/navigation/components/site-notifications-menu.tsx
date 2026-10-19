@@ -1,74 +1,198 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { Notification03FreeIcons } from "@hugeicons/core-free-icons"
+import {
+	CloudUploadIcon,
+	Message01Icon,
+	MoneyReceive01Icon,
+	Notification03FreeIcons,
+	Tick02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { isToday } from "date-fns"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 import { useMarkConversationReadMutation } from "@/features/messages/api/messages.hooks"
 import {
+	useMarkAllNotificationsReadMutation,
+	useMarkNotificationReadMutation,
+	useNotificationReadStateQuery,
+} from "@/features/navigation/api/notification-read-state.hooks"
+import {
 	useSiteNotifications,
 	type SiteNotificationItem,
-	type SiteNotificationUrgency,
+	type SiteNotificationKind,
 } from "@/features/navigation/api/use-site-notifications"
+import {
+	EMPTY_READ_STATE,
+	isNotificationUnread,
+} from "@/features/navigation/lib/notification-read-state"
 
-function urgencyDotClass(urgency: SiteNotificationUrgency) {
-	switch (urgency) {
-		case "critical":
-			return "bg-destructive"
-		case "accent":
-			return "bg-accent"
-		default:
-			return "bg-cyan-500"
-	}
+type Filter = "all" | SiteNotificationKind
+
+const FILTERS: { key: Filter; label: string }[] = [
+	{ key: "all", label: "All" },
+	{ key: "payment", label: "Payments" },
+	{ key: "upload", label: "Uploads" },
+	{ key: "message", label: "Messages" },
+]
+
+const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
+	payment: {
+		icon: MoneyReceive01Icon,
+		tile: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
+	},
+	upload: {
+		icon: CloudUploadIcon,
+		tile: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
+	},
+	message: {
+		icon: Message01Icon,
+		tile: "bg-primary/10 text-primary",
+	},
 }
 
 function NotificationRow({
 	item,
-	markRead,
+	unread,
+	onOpen,
 }: {
 	item: SiteNotificationItem
-	markRead: ReturnType<typeof useMarkConversationReadMutation>
+	unread: boolean
+	onOpen: (item: SiteNotificationItem) => void
 }) {
-	function handleClick() {
-		if (!item.id.startsWith("message-")) return
-		const conversationId = item.id.replace(/^message-/, "")
-		if (conversationId) {
-			markRead.mutate(conversationId)
-		}
-	}
+	const style = KIND_STYLES[item.kind]
+	const needsAction = item.urgency === "critical"
 
 	return (
 		<Link
 			href={item.href as Route}
-			onClick={handleClick}
-			className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
+			onClick={() => onOpen(item)}
+			className={cn(
+				"hover:bg-muted focus-visible:bg-muted focus-visible:ring-ring/50 group relative flex items-start gap-3 rounded-xl p-3 transition-colors outline-none focus-visible:ring-[3px]",
+				unread && "bg-primary/[0.04]"
+			)}
 		>
-			<span className={cn("mt-1.5 size-2 shrink-0 rounded-full", urgencyDotClass(item.urgency))} />
-			<div className="min-w-0 flex-1 space-y-0.5">
-				<p className="text-sm leading-snug font-medium">{item.message}</p>
-				<span className="text-muted-foreground text-xs">{item.time}</span>
-			</div>
+			{unread ? (
+				<span
+					className="bg-primary absolute top-1/2 left-1 size-1.5 -translate-y-1/2 rounded-full"
+					aria-label="Unread"
+				/>
+			) : null}
+			<span
+				className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", style.tile)}
+				aria-hidden
+			>
+				<HugeiconsIcon icon={style.icon} className="size-[18px]" strokeWidth={1.8} />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="flex items-baseline justify-between gap-2">
+					<span className={cn("truncate text-sm", unread ? "font-semibold" : "font-medium")}>
+						{item.title}
+					</span>
+					<span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+						{item.time}
+					</span>
+				</span>
+				{item.body ? (
+					<span className="text-muted-foreground mt-0.5 line-clamp-2 text-xs leading-relaxed break-words">
+						{item.body}
+					</span>
+				) : null}
+				{needsAction ? (
+					<span className="text-destructive mt-1 inline-flex items-center gap-1 text-[11px] font-medium">
+						<span className="bg-destructive size-1.5 rounded-full" aria-hidden />
+						Needs your action
+					</span>
+				) : null}
+			</span>
 		</Link>
 	)
 }
 
+function NotificationGroup({
+	label,
+	items,
+	isUnread,
+	onOpen,
+}: {
+	label: string
+	items: SiteNotificationItem[]
+	isUnread: (item: SiteNotificationItem) => boolean
+	onOpen: (item: SiteNotificationItem) => void
+}) {
+	if (items.length === 0) return null
+	return (
+		<section aria-label={label} className="space-y-0.5">
+			<h3 className="text-muted-foreground px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+				{label}
+			</h3>
+			{items.map(item => (
+				<NotificationRow key={item.id} item={item} unread={isUnread(item)} onOpen={onOpen} />
+			))}
+		</section>
+	)
+}
+
+/**
+ * The bell: what happened, grouped by when, filterable by kind.
+ *
+ * Every row is a short headline and the who-and-what under it, with an icon for its kind,
+ * so a payment reads apart from an upload at a glance rather than as one more sentence.
+ */
 export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?: string }) {
-	const { notifications, isLoading } = useSiteNotifications()
+	const { notifications, userId, isLoading } = useSiteNotifications()
 	const markRead = useMarkConversationReadMutation()
 
-	const messageNotifications = notifications.filter(item => item.id.startsWith("message-"))
-	const canMarkMessagesRead = messageNotifications.length > 0
+	// What this person has seen, kept on the server so it follows them across devices. The
+	// items are live data (an upload stays "to claim" until claimed), so "read" is their mark.
+	const readStateQ = useNotificationReadStateQuery(Boolean(userId))
+	const readState = readStateQ.data ?? EMPTY_READ_STATE
+	const markOneRead = useMarkNotificationReadMutation()
+	const markAllRead = useMarkAllNotificationsReadMutation()
 
-	function handleMarkMessagesRead() {
-		for (const item of messageNotifications) {
-			const conversationId = item.id.replace(/^message-/, "")
-			if (conversationId) {
-				void markRead.mutateAsync(conversationId)
-			}
+	const isUnread = (item: SiteNotificationItem) => isNotificationUnread(item, readState)
+	const unreadCount = notifications.filter(isUnread).length
+	const [filter, setFilter] = React.useState<Filter>("all")
+	const listRef = React.useRef<HTMLDivElement>(null)
+
+	const counts = React.useMemo(() => {
+		const next: Record<Filter, number> = {
+			all: notifications.length,
+			payment: 0,
+			upload: 0,
+			message: 0,
+		}
+		for (const item of notifications) next[item.kind]++
+		return next
+	}, [notifications])
+
+	const visible = filter === "all" ? notifications : notifications.filter(n => n.kind === filter)
+	const today = visible.filter(n => n.sortAt > 0 && isToday(n.sortAt))
+	const earlier = visible.filter(n => !(n.sortAt > 0 && isToday(n.sortAt)))
+	const messageItems = notifications.filter(n => n.kind === "message")
+
+	function conversationIdOf(item: SiteNotificationItem) {
+		return item.id.replace(/^message-/, "")
+	}
+
+	function handleOpen(item: SiteNotificationItem) {
+		if (isUnread(item)) {
+			markOneRead.mutate({ id: item.id, currentIds: notifications.map(n => n.id) })
+		}
+		if (item.kind !== "message") return
+		const conversationId = conversationIdOf(item)
+		if (conversationId) markRead.mutate(conversationId)
+	}
+
+	function handleMarkAllRead() {
+		markAllRead.mutate()
+		for (const item of messageItems) {
+			const conversationId = conversationIdOf(item)
+			if (conversationId) void markRead.mutateAsync(conversationId)
 		}
 	}
 
@@ -80,40 +204,117 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 					"focus-visible:ring-2",
 					triggerClassName
 				)}
-				aria-label="Notifications"
+				aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
 			>
 				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
-				{notifications.length > 0 ? (
-					<Badge className="bg-primary text-primary-foreground absolute -top-1 -right-1 size-4 justify-center p-0 text-[9px]">
-						{notifications.length > 9 ? "9+" : notifications.length}
-					</Badge>
+				{unreadCount > 0 ? (
+					<span className="bg-primary text-primary-foreground ring-background absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold tabular-nums ring-2">
+						{unreadCount > 9 ? "9+" : unreadCount}
+					</span>
 				) : null}
 			</PopoverTrigger>
-			<PopoverContent side="bottom" align="end" className="w-80 p-0">
-				<div className="border-border flex items-center justify-between border-b px-4 py-3">
-					<span className="text-sm font-semibold">Notifications</span>
-					{canMarkMessagesRead ? (
+			<PopoverContent
+				side="bottom"
+				align="end"
+				initialFocus={listRef}
+				className="w-[min(24rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
+			>
+				<header className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2">
+					<div className="flex items-center gap-2">
+						<h2 className="text-sm font-semibold">Notifications</h2>
+						{unreadCount > 0 ? (
+							<span className="bg-primary/10 text-primary rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
+								{unreadCount} new
+							</span>
+						) : null}
+					</div>
+					{unreadCount > 0 ? (
 						<button
 							type="button"
-							className="text-accent text-xs font-medium hover:underline disabled:opacity-50"
+							className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium outline-none focus-visible:ring-[3px] disabled:opacity-50"
 							disabled={markRead.isPending}
-							onClick={handleMarkMessagesRead}
+							onClick={handleMarkAllRead}
 						>
-							{markRead.isPending ? "Saving…" : "Mark messages read"}
+							<HugeiconsIcon icon={Tick02Icon} className="size-3.5" aria-hidden />
+							Mark all as read
 						</button>
 					) : null}
-				</div>
-				<div className="max-h-72 space-y-1 overflow-y-auto p-2">
+				</header>
+
+				{notifications.length > 0 ? (
+					<div
+						role="tablist"
+						aria-label="Filter notifications"
+						className="flex gap-1 border-b px-3 pb-2"
+					>
+						{FILTERS.filter(f => f.key === "all" || counts[f.key] > 0).map(f => {
+							const selected = filter === f.key
+							return (
+								<button
+									key={f.key}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									onClick={() => setFilter(f.key)}
+									className={cn(
+										"focus-visible:ring-ring/50 inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px]",
+										selected
+											? "bg-primary text-primary-foreground"
+											: "text-muted-foreground hover:bg-muted hover:text-foreground"
+									)}
+								>
+									{f.label}
+									<span className={cn("tabular-nums", selected ? "opacity-80" : "opacity-60")}>
+										{counts[f.key]}
+									</span>
+								</button>
+							)
+						})}
+					</div>
+				) : null}
+
+				<div
+					ref={listRef}
+					tabIndex={-1}
+					className="max-h-[min(28rem,70vh)] overflow-x-hidden overflow-y-auto overscroll-contain p-1.5 outline-none [scrollbar-width:thin]"
+				>
 					{isLoading ? (
-						<p className="text-muted-foreground px-2 py-6 text-center text-sm">Loading…</p>
-					) : notifications.length === 0 ? (
-						<p className="text-muted-foreground px-2 py-6 text-center text-sm">
-							No new notifications.
-						</p>
+						<div className="space-y-2 p-2" aria-busy>
+							{[0, 1, 2].map(i => (
+								<div key={i} className="flex gap-3 p-1">
+									<div className="bg-muted size-9 animate-pulse rounded-lg" />
+									<div className="flex-1 space-y-2 py-1">
+										<div className="bg-muted h-3 w-2/3 animate-pulse rounded" />
+										<div className="bg-muted h-3 w-full animate-pulse rounded" />
+									</div>
+								</div>
+							))}
+						</div>
+					) : visible.length === 0 ? (
+						<div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+							<span className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-full">
+								<HugeiconsIcon icon={Notification03FreeIcons} className="size-5" />
+							</span>
+							<p className="text-sm font-medium">You&apos;re all caught up</p>
+							<p className="text-muted-foreground text-xs">
+								Payments, new uploads and messages will show up here.
+							</p>
+						</div>
 					) : (
-						notifications.map(item => (
-							<NotificationRow key={item.id} item={item} markRead={markRead} />
-						))
+						<>
+							<NotificationGroup
+								label="Today"
+								items={today}
+								isUnread={isUnread}
+								onOpen={handleOpen}
+							/>
+							<NotificationGroup
+								label="Earlier"
+								items={earlier}
+								isUnread={isUnread}
+								onOpen={handleOpen}
+							/>
+						</>
 					)}
 				</div>
 			</PopoverContent>

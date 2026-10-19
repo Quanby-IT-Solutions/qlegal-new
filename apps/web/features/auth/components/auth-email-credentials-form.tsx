@@ -10,6 +10,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
@@ -310,13 +311,22 @@ export function AuthEmailCredentialsForm({
 									onBlur={field.handleBlur}
 									onChange={e => field.handleChange(e.target.value)}
 									aria-invalid={isInvalid}
+									aria-describedby={isRegister ? "auth-password-requirements" : undefined}
 									autoComplete={isRegister ? "new-password" : "current-password"}
-									placeholder={isRegister ? "Min. 8 characters" : "••••••••"}
+									placeholder={isRegister ? "Create a strong password" : "••••••••"}
 									required
 									disabled={busy}
 									className={inputClassName}
 								/>
-								{isInvalid && <FieldError errors={field.state.meta.errors} />}
+								{isRegister ? (
+									<PasswordRequirements
+										id="auth-password-requirements"
+										password={field.state.value}
+										invalid={isInvalid}
+									/>
+								) : (
+									isInvalid && <FieldError errors={field.state.meta.errors} />
+								)}
 							</Field>
 						)
 					}}

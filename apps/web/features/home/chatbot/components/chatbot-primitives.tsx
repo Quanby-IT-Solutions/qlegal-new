@@ -5,6 +5,7 @@ import Image from "next/image"
 import { motion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 export function Conversation({
 	children,
@@ -150,7 +151,7 @@ export function AssistantAvatar() {
 			className="relative size-7 shrink-0 overflow-hidden rounded-full bg-white p-0.5 shadow-sm"
 			aria-hidden
 		>
-			<Image src="/LOGO.png" alt="" fill sizes="28px" className="object-contain" />
+			<Image src={brandAssets.icon} alt="" fill sizes="28px" className="object-contain" />
 		</div>
 	)
 }

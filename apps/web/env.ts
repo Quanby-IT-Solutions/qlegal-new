@@ -37,6 +37,16 @@ export const env = createEnv({
 	 * These are exposed to the browser. Prefix them with `NEXT_PUBLIC_`.
 	 */
 	client: {
+		/**
+		 * Which front door this build serves: `qlegal` or `notarioph` (`SET-3`).
+		 *
+		 * One codebase, two brands. Each is its own deployment with its own env, so the brand
+		 * is a build-time value and `brand` can be a module constant — which is what lets a
+		 * copy string stay a plain template literal instead of needing a context, a provider
+		 * and a hook to say its own name. Defaults to `qlegal`, so an unset env is the brand
+		 * the product shipped as rather than a crash.
+		 */
+		NEXT_PUBLIC_BRAND: z.enum(["qlegal", "notarioph"]).default("qlegal"),
 		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
@@ -52,6 +62,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
+		/** Set `"false"` with backend `SESSION_VPN_DETECTION_ENABLED=false` to bypass VPN/proxy checks. */
+		NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
 		/** When `"true"`, ENP onboarding uses QLearn course handoff instead of inline read-through only. */
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
 		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
@@ -61,12 +73,22 @@ export const env = createEnv({
 		 * Local testing only — ignored in production builds.
 		 */
 		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `"true"`, notarization/booking UI hides signer schedule dates and times (pickers and labels),
+		 * and new quotes schedule every signer at send time so sessions can start right away.
+		 * Used for pre-recorded demos.
+		 */
+		NEXT_PUBLIC_HIDE_SCHEDULE_TIMES: z.enum(["true", "false"]).optional(),
 		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: optionalUrl,
 		/** Mux Playback ID for the landing-page demo (adaptive HLS). Preferred over MP4 URL/stream. */
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: z.preprocess(
 			value => (value === "" ? undefined : value),
 			z.string().min(1).optional()
 		),
@@ -105,6 +127,7 @@ export const env = createEnv({
 		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
 
 		// Client-side variables
+		NEXT_PUBLIC_BRAND: process.env.NEXT_PUBLIC_BRAND,
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
@@ -114,12 +137,16 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
+		NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED:
+			process.env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED,
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
 		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: process.env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA,
+		NEXT_PUBLIC_HIDE_SCHEDULE_TIMES: process.env.NEXT_PUBLIC_HIDE_SCHEDULE_TIMES,
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID,
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL:

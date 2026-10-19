@@ -1,0 +1,458 @@
+"use client"
+
+import * as React from "react"
+
+import {
+	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
+	CLIENT_BILLING_INELIGIBLE_REASON_LABELS,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
+	EXTERNAL_PAYMENT_METHOD_LABELS,
+	ExternalPaymentDetailsSchema,
+	type ClientBillingEligibility,
+	type ExternalPaymentDetails,
+	type ExternalPaymentMethod,
+	type QuotePaymentChannel,
+} from "@repo/contracts"
+
+import { brand } from "@/core/brand/brand"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
+
+const METHODS: ExternalPaymentMethod[] = ["gcash", "maya", "bank_transfer"]
+
+type ExternalPaymentDraft = {
+	method: ExternalPaymentMethod
+	accountName: string
+	accountNumber: string
+	bankName: string
+	instructions: string
+}
+
+type DraftErrors = Partial<Record<keyof ExternalPaymentDraft, string>>
+
+export type QuoteRetainerDraftInput = {
+	monthlyAmountPhp: string
+	coverage: string
+	startsOn: string
+}
+
+function manilaToday(): string {
+	return new Intl.DateTimeFormat("en-CA", {
+		timeZone: "Asia/Manila",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).format(new Date())
+}
+
+function emptyRetainerDraft(): QuoteRetainerDraftInput {
+	return { monthlyAmountPhp: "", coverage: "", startsOn: manilaToday() }
+}
+
+/** Parsed retainer for a quote that has no agreement yet, or the first field error. */
+export function quoteRetainerDraft(
+	input: QuoteRetainerDraftInput
+):
+	| { ok: true; monthlyAmountPhp: number; coverage: string; startsOn: string }
+	| { ok: false; message: string } {
+	const amount = Number.parseInt(input.monthlyAmountPhp, 10)
+	if (!Number.isInteger(amount) || amount < 1) {
+		return { ok: false, message: "Enter the monthly retainer amount." }
+	}
+	const coverage = input.coverage.trim()
+	if (coverage.length === 0) {
+		return { ok: false, message: "Describe what the retainer covers." }
+	}
+	if (coverage.length > 500) {
+		return { ok: false, message: "Coverage must be 500 characters or fewer." }
+	}
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startsOn)) {
+		return { ok: false, message: "Choose the date the retainer starts." }
+	}
+	return { ok: true, monthlyAmountPhp: amount, coverage, startsOn: input.startsOn }
+}
+
+function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): ExternalPaymentDraft {
+	return {
+		method: saved?.method ?? "gcash",
+		accountName: saved?.accountName ?? "",
+		accountNumber: saved?.accountNumber ?? "",
+		bankName: saved?.bankName ?? "",
+		instructions: saved?.instructions ?? "",
+	}
+}
+
+export type QuotePaymentSelection =
+	| { paymentChannel: "altpaynet" }
+	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
+	| { paymentChannel: "billing_arrangement" }
+	| { paymentChannel: "waived" }
+
+/**
+ * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
+ * external details each time the dialog opens; defaults to external when they exist.
+ */
+export function useQuotePaymentChannelDraft({
+	open,
+	saved,
+}: {
+	open: boolean
+	saved: ExternalPaymentDetails | null | undefined
+}) {
+	const savedKey = JSON.stringify(saved ?? null)
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>("altpaynet")
+	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
+	const [errors, setErrors] = React.useState<DraftErrors>({})
+	const [retainerDraft, setRetainerDraft] = React.useState<QuoteRetainerDraftInput>(emptyRetainerDraft)
+
+	React.useEffect(() => {
+		if (!open) return
+		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
+		setChannel(parsed ? "external" : "altpaynet")
+		setDraft(draftFromSaved(parsed))
+		setErrors({})
+		setRetainerDraft(emptyRetainerDraft())
+	}, [open, savedKey])
+
+	const patchRetainerDraft = React.useCallback((patch: Partial<QuoteRetainerDraftInput>) => {
+		setRetainerDraft(current => ({ ...current, ...patch }))
+	}, [])
+
+	const patchDraft = React.useCallback((patch: Partial<ExternalPaymentDraft>) => {
+		setDraft(current => ({ ...current, ...patch }))
+		setErrors(current => {
+			const next = { ...current }
+			for (const key of Object.keys(patch) as (keyof ExternalPaymentDraft)[]) delete next[key]
+			return next
+		})
+	}, [])
+
+	/** Validates the draft; returns null (and shows field errors) when invalid. */
+	const resolve = React.useCallback((): QuotePaymentSelection | null => {
+		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
+		if (channel === "billing_arrangement") return { paymentChannel: "billing_arrangement" }
+		if (channel === "waived") return { paymentChannel: "waived" }
+		const parsed = ExternalPaymentDetailsSchema.safeParse({
+			method: draft.method,
+			accountName: draft.accountName,
+			accountNumber: draft.accountNumber.replace(/\s+/g, ""),
+			bankName: draft.method === "bank_transfer" ? draft.bankName : undefined,
+			instructions: draft.instructions.trim() || undefined,
+		})
+		if (!parsed.success) {
+			const next: DraftErrors = {}
+			for (const issue of parsed.error.issues) {
+				const key = issue.path[0] as keyof ExternalPaymentDraft | undefined
+				if (key && !next[key]) next[key] = issue.message
+			}
+			setErrors(next)
+			return null
+		}
+		return { paymentChannel: "external", externalPayment: parsed.data }
+	}, [channel, draft])
+
+	return {
+		channel,
+		setChannel,
+		draft,
+		patchDraft,
+		errors,
+		resolve,
+		retainerDraft,
+		patchRetainerDraft,
+	}
+}
+
+export type QuotePaymentChannelDraft = ReturnType<typeof useQuotePaymentChannelDraft>
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+	return message ? (
+		<p id={id} className="text-destructive text-xs">
+			{message}
+		</p>
+	) : null
+}
+
+export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
+	"Set a monthly retainer on this client's billing account first."
+
+export function quoteSendPaymentSelection(args: {
+	totalPhp: number
+	selection: QuotePaymentSelection | null
+	billingEligible: boolean
+	hasActiveRetainer: boolean
+}):
+	| { ok: true; payment: QuotePaymentSelection; externalPaidFeePhp?: number }
+	| { ok: false; message: string } {
+	if (args.selection?.paymentChannel === "waived") {
+		if (args.totalPhp !== 0) {
+			return { ok: false, message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE }
+		}
+		return { ok: true, payment: { paymentChannel: "waived" } }
+	}
+	if (args.selection?.paymentChannel === "billing_arrangement") {
+		if (!args.billingEligible) {
+			return { ok: false, message: CLIENT_BILLING_INELIGIBLE_REASON_LABELS.no_account }
+		}
+		if (args.totalPhp !== 0) {
+			return { ok: false, message: BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE }
+		}
+		if (!args.hasActiveRetainer) {
+			return { ok: false, message: RETAINER_REQUIRED_FOR_BILLING_MESSAGE }
+		}
+		return { ok: true, payment: { paymentChannel: "billing_arrangement" } }
+	}
+	if (args.totalPhp === 0) {
+		return { ok: false, message: "Choose waive or a billing arrangement for a ₱0 quote." }
+	}
+	if (!args.selection) return { ok: false, message: "Check the payment details before sending" }
+	return { ok: true, payment: args.selection }
+}
+
+export function QuotePaymentChannelFields({
+	state,
+	disabled,
+	idPrefix = "quote-payment",
+	showOutright = true,
+	showWaiver = false,
+	eligibility,
+}: {
+	state: QuotePaymentChannelDraft
+	disabled?: boolean
+	idPrefix?: string
+	/** AltPayNet and external apply only when the client still owes a platform fee. */
+	showOutright?: boolean
+	/** Waive is available when the platform total is ₱0. */
+	showWaiver?: boolean
+	eligibility?: ClientBillingEligibility | null
+}) {
+	const { channel, setChannel, draft, patchDraft, errors, retainerDraft, patchRetainerDraft } =
+		state
+	const isBank = draft.method === "bank_transfer"
+	const retainer = eligibility?.account?.activeRetainer ?? null
+	const billingEligible = Boolean(eligibility?.eligible)
+	const showBilling = eligibility !== undefined && eligibility !== null
+	const showRetainerForm = channel === "billing_arrangement" && billingEligible && retainer === null
+
+	React.useEffect(() => {
+		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
+			setChannel("waived")
+		}
+		if (!showWaiver && channel === "waived") setChannel("altpaynet")
+		if (channel === "billing_arrangement" && eligibility && !billingEligible) {
+			setChannel(showOutright ? "altpaynet" : "waived")
+		}
+	}, [billingEligible, channel, eligibility, setChannel, showOutright, showWaiver])
+
+	const billingHint = retainer
+		? `Covered by the monthly retainer (₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}). Nothing else is added to the statement. The platform total stays ₱0.`
+		: billingEligible
+			? "This quote will be covered by the retainer you enter. Nothing else is added to the statement. The platform total stays ₱0."
+			: eligibility?.reason
+				? `${CLIENT_BILLING_INELIGIBLE_REASON_LABELS[eligibility.reason]}.`
+				: "Checking the client's billing account..."
+
+	return (
+		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
+			<legend className="px-1 text-sm font-medium">
+				{showOutright ? "How the client pays" : "How this ₱0 quote is recorded"}
+			</legend>
+			<RadioGroup
+				value={
+					showOutright
+						? channel
+						: channel === "billing_arrangement"
+							? "billing_arrangement"
+							: "waived"
+				}
+				onValueChange={value => setChannel(value as QuotePaymentChannel)}
+				className="gap-2"
+			>
+				{showOutright ? (
+					<>
+						<label className="flex items-start gap-2 text-sm">
+							<RadioGroupItem value="altpaynet" aria-label="AltPayNet e-invoice" className="mt-0.5" />
+							<span>
+								<span className="font-medium">AltPayNet e-invoice</span>
+								<span className="text-muted-foreground block text-xs">
+									The client gets an e-Snapped invoice and payment is confirmed automatically.
+								</span>
+							</span>
+						</label>
+						<label className="flex items-start gap-2 text-sm">
+							<RadioGroupItem
+								value="external"
+								aria-label="External (GCash, Maya, bank transfer)"
+								className="mt-0.5"
+							/>
+							<span>
+								<span className="font-medium">External (GCash, Maya, bank transfer)</span>
+								<span className="text-muted-foreground block text-xs">
+									The client pays you directly and uploads proof. You confirm the payment.
+								</span>
+							</span>
+						</label>
+					</>
+				) : showWaiver ? (
+					<label className="flex items-start gap-2 text-sm">
+						<RadioGroupItem value="waived" aria-label="Waive notarial fee" className="mt-0.5" />
+						<span>
+							<span className="font-medium">Waive notarial fee</span>
+							<span className="text-muted-foreground block text-xs">
+								Nothing is collected. The notarial book shows ₱0 and your remarks. No invoice and
+								no statement line.
+							</span>
+						</span>
+					</label>
+				) : null}
+				{showBilling ? (
+					<label
+						className={`flex items-start gap-2 text-sm ${billingEligible ? "" : "opacity-60"}`}
+					>
+						<RadioGroupItem
+							value="billing_arrangement"
+							aria-label={`Billing arrangement (paid outside ${brand.shortName})`}
+							className="mt-0.5"
+							disabled={!billingEligible}
+						/>
+						<span>
+							<span className="font-medium">Billing arrangement (paid outside {brand.shortName})</span>
+							<span className="text-muted-foreground block text-xs">{billingHint}</span>
+						</span>
+					</label>
+				) : null}
+			</RadioGroup>
+
+			{showRetainerForm ? (
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-amount`}>
+							Monthly amount (PHP)
+						</Label>
+						<Input
+							id={`${idPrefix}-retainer-amount`}
+							type="number"
+							min={1}
+							step={1}
+							inputMode="numeric"
+							placeholder="e.g. 20000"
+							value={retainerDraft.monthlyAmountPhp}
+							onChange={event => patchRetainerDraft({ monthlyAmountPhp: event.target.value })}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-start`}>
+							Starts
+						</Label>
+						<Input
+							id={`${idPrefix}-retainer-start`}
+							type="date"
+							value={retainerDraft.startsOn}
+							onChange={event => patchRetainerDraft({ startsOn: event.target.value })}
+						/>
+					</div>
+					<div className="space-y-1 sm:col-span-2">
+						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-coverage`}>
+							What it covers
+						</Label>
+						<Textarea
+							id={`${idPrefix}-retainer-coverage`}
+							rows={2}
+							maxLength={500}
+							placeholder="Secretary’s certificates, board resolutions, bank signature cards"
+							value={retainerDraft.coverage}
+							onChange={event => patchRetainerDraft({ coverage: event.target.value })}
+						/>
+					</div>
+				</div>
+			) : null}
+
+			{channel === "external" ? (
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-method`}>
+							Payment method
+						</Label>
+						<Select
+							value={draft.method}
+							onValueChange={value => patchDraft({ method: value as ExternalPaymentMethod })}
+						>
+							<SelectTrigger id={`${idPrefix}-method`} className="w-full min-w-0">
+								<span className="truncate text-left">
+									{EXTERNAL_PAYMENT_METHOD_LABELS[draft.method]}
+								</span>
+							</SelectTrigger>
+							<SelectContent>
+								{METHODS.map(method => (
+									<SelectItem key={method} value={method}>
+										{EXTERNAL_PAYMENT_METHOD_LABELS[method]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{isBank ? (
+						<div className="space-y-1">
+							<Label className="text-xs" htmlFor={`${idPrefix}-bank`}>
+								Bank name
+							</Label>
+							<Input
+								id={`${idPrefix}-bank`}
+								value={draft.bankName}
+								placeholder="e.g. BDO"
+								aria-invalid={Boolean(errors.bankName)}
+								onChange={e => patchDraft({ bankName: e.target.value })}
+							/>
+							<FieldError id={`${idPrefix}-bank-error`} message={errors.bankName} />
+						</div>
+					) : null}
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-account-name`}>
+							Account name
+						</Label>
+						<Input
+							id={`${idPrefix}-account-name`}
+							value={draft.accountName}
+							aria-invalid={Boolean(errors.accountName)}
+							onChange={e => patchDraft({ accountName: e.target.value })}
+						/>
+						<FieldError id={`${idPrefix}-account-name-error`} message={errors.accountName} />
+					</div>
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-account-number`}>
+							{isBank ? "Account number" : "Mobile number"}
+						</Label>
+						<Input
+							id={`${idPrefix}-account-number`}
+							inputMode="numeric"
+							value={draft.accountNumber}
+							placeholder={isBank ? "e.g. 0012-3456-7890" : "09XXXXXXXXX"}
+							aria-invalid={Boolean(errors.accountNumber)}
+							onChange={e => patchDraft({ accountNumber: e.target.value })}
+						/>
+						<FieldError id={`${idPrefix}-account-number-error`} message={errors.accountNumber} />
+					</div>
+					<div className="space-y-1 sm:col-span-2">
+						<Label className="text-xs" htmlFor={`${idPrefix}-instructions`}>
+							Instructions for the client (optional)
+						</Label>
+						<Textarea
+							id={`${idPrefix}-instructions`}
+							rows={2}
+							maxLength={500}
+							value={draft.instructions}
+							placeholder="e.g. Put your booking name in the reference"
+							onChange={e => patchDraft({ instructions: e.target.value })}
+						/>
+					</div>
+					<p className="text-muted-foreground text-xs sm:col-span-2">
+						These details are saved for your next quote.
+					</p>
+				</div>
+			) : null}
+		</fieldset>
+	)
+}

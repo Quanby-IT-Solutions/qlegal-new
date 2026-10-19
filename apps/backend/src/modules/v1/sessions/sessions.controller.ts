@@ -232,24 +232,6 @@ export class SessionsController {
 		})
 	}
 
-	@Implement(v1.session.getMyHybridSignerChoice)
-	async getMyHybridSignerChoice(@Session() session: UserSession) {
-		return implement(v1.session.getMyHybridSignerChoice).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.hybridSignerSetup.getMyChoice(qlegal, input.appointmentId)
-		})
-	}
-
-	@Implement(v1.session.chooseMyHybridAppearance)
-	async chooseMyHybridAppearance(@Session() session: UserSession) {
-		return implement(v1.session.chooseMyHybridAppearance).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.hybridSignerSetup.chooseMine(qlegal, input)
-		})
-	}
-
 	@Implement(v1.session.listSessionChat)
 	async listSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.listSessionChat).handler(async ({ input, context }) => {
@@ -379,8 +361,7 @@ export class SessionsController {
 			return this.meetingSigners.listMeetingDocumentSigners(
 				qlegal,
 				input.meetingId,
-				input.documentId,
-				{ awaitDoconchainSync: input.awaitDoconchainSync === true }
+				input.documentId
 			)
 		})
 	}
@@ -438,6 +419,21 @@ export class SessionsController {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session)
 				return this.meetingSigners.markMeetingDocumentPlotComplete(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
+	@Implement(v1.session.syncMeetingDocumentPlotStatus)
+	async syncMeetingDocumentPlotStatus(@Session() session: UserSession) {
+		return implement(v1.session.syncMeetingDocumentPlotStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.syncMeetingDocumentPlotStatus(
 					qlegal,
 					input.meetingId,
 					input.documentId

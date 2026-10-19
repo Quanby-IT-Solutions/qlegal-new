@@ -20,6 +20,7 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { db } from "@/common/database/database.client"
 
+import { logsHaveSettledApplicationStatus } from "./hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkippedByHvId } from "./hyperverge-txn-not-found"
 
 const log = new Logger("SyncPlatformNameFromKyc")
@@ -52,7 +53,7 @@ async function resolveLegalNameFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
+			const logs = await kycLogs.getKycLogs(hvTransactionId)
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
@@ -72,6 +73,7 @@ async function resolveLegalNameFromLogs(
 				)
 				return { legalName: null }
 			}
+			if (logsHaveSettledApplicationStatus(logs)) return { legalName: null }
 		} catch (error) {
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				log.warn(

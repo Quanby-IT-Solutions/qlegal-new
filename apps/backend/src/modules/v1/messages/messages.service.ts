@@ -12,6 +12,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { brandForUser, stampSignupBrand } from "@/common/brand/brand-account"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import {
@@ -34,6 +35,9 @@ import {
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
+
+/** One-shot identity for the welcome DM. Never derived from the words (`SET-3`). */
+const WELCOME_DEDUPE_KEY = "welcome"
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -193,8 +197,8 @@ export class MessagesService {
 	}
 
 	/**
-	 * One-time welcome notification DM (Quanby Legal system chat).
-	 * Called after MFA success or MFA-free login; content dedupe keeps it one-shot.
+	 * One-time welcome notification DM, in the brand the user came through (`SET-3`).
+	 * Called after MFA success or MFA-free login; the `welcome` key keeps it one-shot.
 	 * Returns true only when a new DM was inserted (caller may then send welcome email).
 	 */
 	async postWelcomeSystemMessage(recipientUserId: string): Promise<boolean> {
@@ -204,9 +208,14 @@ export class MessagesService {
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
 		if (userId === systemUserId) return false
 
-		// Fixed body so content-based dedupe keeps this one-shot across retries.
+		// The door this account arrived through, remembered for the work that happens later
+		// with no request attached to read it from.
+		const brand = await brandForUser(userId)
+		await stampSignupBrand(userId, brand)
+
+		// The words are free to change: `dedupeKey` is what makes this one-shot, not the text.
 		const content = [
-			"Welcome to Quanby Legal",
+			`Welcome to ${brand.name}`,
 			"",
 			"Thank you for signing up. Your account is ready — you can book notarization sessions, manage documents, and more from your dashboard.",
 		].join("\n")
@@ -215,6 +224,7 @@ export class MessagesService {
 			systemUserId,
 			recipientUserId: userId,
 			content,
+			dedupeKey: WELCOME_DEDUPE_KEY,
 		})
 	}
 
@@ -257,6 +267,17 @@ export class MessagesService {
 		systemUserId: string
 		recipientUserId: string
 		content: string
+		/**
+		 * What this message *is* — `welcome`, and whatever follows it (`SET-3`).
+		 *
+		 * **The identity of a one-shot message, which its words are not.** Dedupe used to
+		 * compare `content`, so any edit to the text re-delivered the message to every user
+		 * who already had it: a typo fix, a punctuation change, or naming the brand the user
+		 * signed up under would each have greeted everyone a second time. Omitted for
+		 * messages that are not one-shot, which keep comparing content — two identical
+		 * hearing invites really are the same invite.
+		 */
+		dedupeKey?: string
 	}): Promise<boolean> {
 		const conv = await this.ensureConversationForUsers(args.systemUserId, args.recipientUserId)
 
@@ -268,7 +289,9 @@ export class MessagesService {
 					eq(dmMessages.conversationId, conv.id),
 					eq(dmMessages.senderUserId, args.systemUserId),
 					eq(dmMessages.type, "notification"),
-					eq(dmMessages.content, args.content)
+					args.dedupeKey
+						? eq(dmMessages.dedupeKey, args.dedupeKey)
+						: eq(dmMessages.content, args.content)
 				)
 			)
 			.limit(1)
@@ -283,6 +306,7 @@ export class MessagesService {
 				type: "notification",
 				content: args.content,
 				fileUrl: null,
+				dedupeKey: args.dedupeKey ?? null,
 				createdAt: now,
 			})
 			.returning()
@@ -785,43 +809,43 @@ export class MessagesService {
 
 	async listSupportPeers(viewerUserId: string) {
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
-		// Clients: tech + sales. ENPs/operators: tech + ENA/admin + sales.
+		// Clients: tech + sales + accounting + warehouse. ENPs/operators also get ENA/admin.
+		// Ordered: tech support, legal/ENA, sales, accounting, warehouse.
 		const allowedRoles =
 			viewerKind === "client"
-				? (["super_admin", "sales"] as const)
-				: (["admin", "super_admin", "sales"] as const)
+				? (["super_admin", "sales", "accounting", "warehouse"] as const)
+				: (["super_admin", "admin", "sales", "accounting", "warehouse"] as const)
 
-		const peers = await db
-			.select({
-				id: users.id,
-				name: users.name,
-				email: users.email,
-				platformRole: users.platformRole,
-				clientIdentityStatus: clientProfiles.identityStatus,
-				enpIdentityStatus: enpProfiles.identityStatus,
-			})
-			.from(users)
-			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
-			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
-			.where(
-				and(
-					isNull(users.deletedAt),
-					ne(users.id, viewerUserId),
-					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
-					inArray(users.platformRole, [...allowedRoles])
-				)
+		// Capped per role so a long list of one role cannot hide the others.
+		const peersByRole = await Promise.all(
+			allowedRoles.map(role =>
+				db
+					.select({
+						id: users.id,
+						name: users.name,
+						email: users.email,
+						platformRole: users.platformRole,
+						clientIdentityStatus: clientProfiles.identityStatus,
+						enpIdentityStatus: enpProfiles.identityStatus,
+					})
+					.from(users)
+					.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+					.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+					.where(
+						and(
+							isNull(users.deletedAt),
+							ne(users.id, viewerUserId),
+							ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
+							eq(users.platformRole, role)
+						)
+					)
+					.orderBy(users.name)
+					.limit(10)
 			)
-			.orderBy(users.name)
-			.limit(20)
+		)
+		const ordered = peersByRole.flat()
 
-		if (peers.length === 0) return []
-
-		// Tech support first, then legal/ENA, then sales.
-		const ordered = peers.toSorted((a, b) => {
-			const rank = (role: string | null) =>
-				role === "super_admin" ? 0 : role === "admin" ? 1 : role === "sales" ? 2 : 3
-			return rank(a.platformRole) - rank(b.platformRole) || a.name.localeCompare(b.name)
-		})
+		if (ordered.length === 0) return []
 
 		const keys = ordered.map(peer => convKeyFor(viewerUserId, peer.id))
 		const existingConversations = await db
@@ -880,23 +904,29 @@ export class MessagesService {
 			return null
 		}
 
-		const role: "ENP" | "Client" | "Admin" | "Sales" | "User" =
+		const role: "ENP" | "Client" | "Admin" | "Sales" | "Accounting" | "Warehouse" | "User" =
 			peer.platformRole === "admin" ||
 			peer.platformRole === "super_admin" ||
 			peer.platformRole === "sub_org_admin"
 				? "Admin"
 				: peer.platformRole === "sales"
 					? "Sales"
-					: peer.hasEnpProfile
-						? "ENP"
-						: peer.hasClientProfile
-							? "Client"
-							: "User"
+					: peer.platformRole === "accounting"
+						? "Accounting"
+						: peer.platformRole === "warehouse"
+							? "Warehouse"
+							: peer.hasEnpProfile
+								? "ENP"
+								: peer.hasClientProfile
+									? "Client"
+									: "User"
 
 		const supportPresentation =
 			peer.platformRole === "admin" ||
 			peer.platformRole === "super_admin" ||
-			peer.platformRole === "sales"
+			peer.platformRole === "sales" ||
+			peer.platformRole === "accounting" ||
+			peer.platformRole === "warehouse"
 				? {
 						name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
 						supportTag: resolveSupportPeerTag(peer.platformRole),
@@ -920,7 +950,11 @@ export class MessagesService {
 						? "Chat here for notarial and legal matters with the Electronic Notarial Admin."
 						: peer.platformRole === "sales"
 							? "Chat here for enterprise plans, demos, and sales questions."
-							: null,
+							: peer.platformRole === "accounting"
+								? "Chat here for billing, payments, refunds, and token purchases."
+								: peer.platformRole === "warehouse"
+									? "Chat here for token supply, stock, and token request questions."
+									: null,
 			joinedAt: peer.createdAt.toISOString(),
 		}
 	}

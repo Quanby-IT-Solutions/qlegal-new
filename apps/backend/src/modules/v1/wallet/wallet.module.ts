@@ -1,11 +1,9 @@
 import { forwardRef, Module } from "@nestjs/common"
 
-import { TlpeModule } from "@/services/tlpe/tlpe.module"
-
 import { EventsModule } from "../events/events.module"
 import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { PaymentsModule } from "../payments/payments.module"
-import { WalletTopUpService } from "./wallet-topup.service"
+import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { WalletController } from "./wallet.controller"
 import { WalletService } from "./wallet.service"
 
@@ -13,7 +11,7 @@ import { WalletService } from "./wallet.service"
 	imports: [
 		EventsModule,
 		GoogleCalendarModule,
-		TlpeModule,
+		QuoteEinvoiceModule,
 		forwardRef(() => PaymentsModule),
 		forwardRef(
 			() =>
@@ -22,7 +20,7 @@ import { WalletService } from "./wallet.service"
 		),
 	],
 	controllers: [WalletController],
-	providers: [WalletService, WalletTopUpService],
-	exports: [WalletService, WalletTopUpService],
+	providers: [WalletService],
+	exports: [WalletService],
 })
 export class WalletModule {}

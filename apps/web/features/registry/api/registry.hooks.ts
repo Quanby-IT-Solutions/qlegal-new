@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	EnbAccessRequest,
+	EnpLedgerSignature,
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	RegistryExportContext,
 	SubmitMonthlyNotarialBook,
 } from "@repo/contracts"
 
@@ -24,7 +26,11 @@ export function useRegistryStatsQuery(enabled: boolean) {
 
 const SC_SYNC_POLL_MS = 20 * 1000
 const SC_SYNC_POLL_WINDOW_MS = 15 * 60 * 1000
-const SC_UNSYNCED_STATUSES = new Set<RegistryAct["scStatus"]>(["draft", "pending_upload", "uploaded"])
+const SC_UNSYNCED_STATUSES = new Set<RegistryAct["scStatus"]>([
+	"draft",
+	"pending_upload",
+	"uploaded",
+])
 
 /** New book entries sync to the Supreme Court in the background; poll until they settle. */
 function hasRecentUnsyncedAct(acts: RegistryAct[] | undefined): boolean {
@@ -45,6 +51,31 @@ export function useRegistryActsQuery(enabled: boolean) {
 		enabled,
 		refetchInterval: (query: { state: { data: unknown } }) =>
 			hasRecentUnsyncedAct(query.state.data as RegistryAct[] | undefined) ? SC_SYNC_POLL_MS : false,
+	})
+}
+
+export function useLedgerSignatureQuery(enabled = true) {
+	return useQuery<EnpLedgerSignature>({
+		...api.registry.getLedgerSignature.queryOptions({ staleTime: 5 * 60 * 1000 }),
+		enabled,
+	})
+}
+
+export function useRegistryExportContextQuery(enabled = true) {
+	return useQuery<RegistryExportContext>({
+		...api.registry.exportContext.queryOptions({ staleTime: 60 * 60 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSaveLedgerSignatureMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (imageData: string | null): Promise<EnpLedgerSignature> =>
+			(orpcClient as any).registry.saveLedgerSignature({ imageData }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.getLedgerSignature.key() })
+		},
 	})
 }
 

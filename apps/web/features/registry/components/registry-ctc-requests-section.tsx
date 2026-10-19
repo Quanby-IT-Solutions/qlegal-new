@@ -85,7 +85,7 @@ export function RegistryCtcRequestsSection({
 					<h2 className="text-sm font-semibold">Certified true copy requests</h2>
 					<p className="text-muted-foreground text-xs">
 						Documents clients requested as certified true copies. Send a fee quote, wait for the
-						client to pay from their QLegal Wallet, then grant with your electronic signature.
+						client to pay the e-invoice, then grant with your electronic signature.
 					</p>
 					{pendingCount > 0 ? (
 						<p className="text-primary mt-1 text-xs font-medium">
@@ -163,14 +163,14 @@ export function RegistryCtcRequestsSection({
 										<TableCell>
 											{paid ? (
 												<Badge className="bg-emerald-600/90 text-[9px] hover:bg-emerald-600/90">
-													Wallet paid
+													Paid
 												</Badge>
 											) : quoteReady ? (
 												<Badge
 													variant="outline"
 													className="border-amber-500/50 bg-amber-500/15 text-[9px]"
 												>
-													Awaiting wallet
+													Awaiting payment
 												</Badge>
 											) : (
 												<span className="text-muted-foreground text-xs">—</span>
@@ -204,7 +204,7 @@ export function RegistryCtcRequestsSection({
 															!quoteReady
 																? "Send a quote first"
 																: !paid
-																	? "Client must pay from their wallet before you can grant"
+																	? "Client must pay the e-invoice before you can grant"
 																	: undefined
 														}
 														onClick={() => setDecideTarget(row)}

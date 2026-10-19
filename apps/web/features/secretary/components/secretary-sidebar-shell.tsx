@@ -60,9 +60,14 @@ import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-pref
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { SecretaryRealtimeNotifier } from "@/features/secretary/components/secretary-realtime-notifier"
+import {
+	ENTERPRISE_SECRETARY_HREFS,
+	SecretaryKindProvider,
+} from "@/features/secretary/lib/secretary-kind-context"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary": Home01Icon,
+	"/secretary/availability": Time04Icon,
 	"/secretary/requests": FileEditIcon,
 	"/secretary/enb-access": Shield01FreeIcons,
 	"/secretary/registry": BookOpen01Icon,
@@ -71,7 +76,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 }
 
 const navGroups = [
-	{ label: "Workspace", hrefs: ["/secretary", "/secretary/requests", "/secretary/messages"] },
+	{ label: "Workspace", hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"] },
 	{
 		label: "Records",
 		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
@@ -79,6 +84,11 @@ const navGroups = [
 ] as const
 
 const secretaryPageHeaders = [
+	{
+		path: "/secretary/availability",
+		title: "ENP schedules",
+		description: "Set notarization and consultation hours for ENPs in your organization.",
+	},
 	{
 		path: "/secretary/requests/history",
 		title: "Request history",
@@ -88,7 +98,7 @@ const secretaryPageHeaders = [
 		path: "/secretary/appointments",
 		title: "Session signing",
 		description:
-			"Add DocOnChain signers and plot signature fields before or during the meeting (confirmed or in-session).",
+			"Add Blockchain signers and plot signature fields before or during the meeting (confirmed or in-session).",
 	},
 	{
 		path: "/secretary/requests",
@@ -188,7 +198,13 @@ function SecretaryNavLink({
 	)
 }
 
-function SecretarySidebarNav({ unreadCount }: { unreadCount: number }) {
+function SecretarySidebarNav({
+	unreadCount,
+	enterprise,
+}: {
+	unreadCount: number
+	enterprise: boolean
+}) {
 	const pathname = usePathname()
 	const { setOpenMobile } = useSidebar()
 	const closeMobile = React.useCallback(() => setOpenMobile(false), [setOpenMobile])
@@ -196,9 +212,12 @@ function SecretarySidebarNav({ unreadCount }: { unreadCount: number }) {
 	return (
 		<>
 			{navGroups.map((group, index) => {
-				const groupItems = secretaryNavItems.filter(item =>
-					(group.hrefs as readonly string[]).includes(item.href as string)
+				const groupItems = secretaryNavItems.filter(
+					item =>
+						(group.hrefs as readonly string[]).includes(item.href as string) &&
+						(!enterprise || ENTERPRISE_SECRETARY_HREFS.has(item.href as string))
 				)
+				if (groupItems.length === 0) return null
 				return (
 					<React.Fragment key={group.label}>
 						{index > 0 ? <SidebarSeparator className="my-2" /> : null}
@@ -230,7 +249,13 @@ function SecretarySidebarNav({ unreadCount }: { unreadCount: number }) {
 const accountMenuItemClass =
 	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
 
-function SecretaryAccountMenu({ user }: { user: SecretarySidebarShellProps["user"] }) {
+function SecretaryAccountMenu({
+	user,
+	roleLabel,
+}: {
+	user: SecretarySidebarShellProps["user"]
+	roleLabel: string
+}) {
 	const signOut = useSignOutMutation()
 
 	return (
@@ -262,7 +287,7 @@ function SecretaryAccountMenu({ user }: { user: SecretarySidebarShellProps["user
 					<p className="truncate text-sm font-medium">{user.name}</p>
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
 					<Badge variant="outline" className="text-primary mt-2 text-[10px]">
-						Secretary
+						{roleLabel}
 					</Badge>
 				</div>
 				<DropdownMenuSeparator />
@@ -320,89 +345,101 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 	const firmBranding = profile?.firmBranding ?? null
 	const brandName = firmBranding?.name ?? null
 	const logoUrl = firmBranding?.logoUrl ?? null
+	const secretaryKind = profile?.secretaryKind ?? "enp"
+	const enterprise = secretaryKind === "enterprise"
+	const roleLabel = enterprise ? "Enterprise Secretary" : "ENP Secretary"
+	const pageAllowed = !enterprise || ENTERPRISE_SECRETARY_HREFS.has(pathname)
 
 	return (
-		<TooltipProvider>
-			<SiteRealtimeClient />
-			<SecretaryRealtimeNotifier />
-			<SidebarProvider
-				className={cn((fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden")}
-			>
-				<Sidebar collapsible="icon">
-					<SidebarHeader className="gap-3">
-						<div className="flex items-center gap-2">
-							<SidebarBrandLink
-								href={"/secretary" as Route}
-								portalLabel="Secretary Console"
-								brandName={brandName}
-								logoUrl={logoUrl}
-							/>
-						</div>
-						<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">
-							Secretary
-						</Badge>
-					</SidebarHeader>
-					<SidebarContent>
-						<SecretarySidebarNav unreadCount={unreadCount} />
-					</SidebarContent>
-					<SidebarFooter />
-				</Sidebar>
-				<SidebarInset
-					className={cn(
-						(fullBleedContent || overviewContent) && "min-h-0 flex-1 overflow-hidden",
-						requestsContent && "bg-transparent"
-					)}
+		<SecretaryKindProvider kind={secretaryKind}>
+			<TooltipProvider>
+				<SiteRealtimeClient />
+				<SecretaryRealtimeNotifier />
+				<SidebarProvider
+					className={cn((fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden")}
 				>
-					<header
-						className={cn(
-							"flex shrink-0 items-center justify-between gap-3 px-4 sm:px-6",
-							requestsContent
-								? "h-12 border-b-0 bg-transparent md:h-14 md:px-8"
-								: "bg-background h-16 border-b"
-						)}
-					>
-						<SidebarTrigger aria-label="Toggle Sidebar" />
-						<div className="flex min-w-0 flex-1 items-center gap-3">
-							<div className="min-w-0">
-								<h1 className="truncate text-sm font-semibold">{pageHeader.title}</h1>
-								<p className="text-muted-foreground truncate text-xs">{pageHeader.description}</p>
+					<Sidebar collapsible="icon">
+						<SidebarHeader className="gap-3">
+							<div className="flex items-center gap-2">
+								<SidebarBrandLink
+									href={"/secretary" as Route}
+									portalLabel="Secretary Console"
+									brandName={brandName}
+									logoUrl={logoUrl}
+								/>
 							</div>
-						</div>
-						{pathname === "/secretary/requests" ? (
-							<Button
-								nativeButton={false}
-								render={
-									<Link
-										href={"/secretary/requests/history" as Route}
-										aria-label="Open request history"
-									/>
-								}
-								variant="outline"
-								size="sm"
-								className="shrink-0 gap-1.5"
-							>
-								<HugeiconsIcon icon={Time04Icon} className="size-4" aria-hidden="true" />
-								History
-							</Button>
-						) : null}
-						<ThemeSwitcher />
-						<SecretaryAccountMenu user={user} />
-					</header>
-					<div
+							<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">
+								{roleLabel}
+							</Badge>
+						</SidebarHeader>
+						<SidebarContent>
+							<SecretarySidebarNav unreadCount={unreadCount} enterprise={enterprise} />
+						</SidebarContent>
+						<SidebarFooter />
+					</Sidebar>
+					<SidebarInset
 						className={cn(
-							fullBleedContent
-								? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-								: overviewContent
-									? "min-h-0 min-w-0 flex-1 overflow-auto"
-									: requestsContent
-										? "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
-										: "min-h-0 flex-1 p-4 md:p-6"
+							(fullBleedContent || overviewContent) && "min-h-0 flex-1 overflow-hidden",
+							requestsContent && "bg-transparent"
 						)}
 					>
-						{children}
-					</div>
-				</SidebarInset>
-			</SidebarProvider>
-		</TooltipProvider>
+						<header
+							className={cn(
+								"flex shrink-0 items-center justify-between gap-3 px-4 sm:px-6",
+								requestsContent
+									? "h-12 border-b-0 bg-transparent md:h-14 md:px-8"
+									: "bg-background h-16 border-b"
+							)}
+						>
+							<SidebarTrigger aria-label="Toggle Sidebar" />
+							<div className="flex min-w-0 flex-1 items-center gap-3">
+								<div className="min-w-0">
+									<h1 className="truncate text-sm font-semibold">{pageHeader.title}</h1>
+									<p className="text-muted-foreground truncate text-xs">{pageHeader.description}</p>
+								</div>
+							</div>
+							{pathname === "/secretary/requests" && !enterprise ? (
+								<Button
+									nativeButton={false}
+									render={
+										<Link
+											href={"/secretary/requests/history" as Route}
+											aria-label="Open request history"
+										/>
+									}
+									variant="outline"
+									size="sm"
+									className="shrink-0 gap-1.5"
+								>
+									<HugeiconsIcon icon={Time04Icon} className="size-4" aria-hidden="true" />
+									History
+								</Button>
+							) : null}
+							<ThemeSwitcher />
+							<SecretaryAccountMenu user={user} roleLabel={roleLabel} />
+						</header>
+						<div
+							className={cn(
+								fullBleedContent
+									? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+									: overviewContent
+										? "min-h-0 min-w-0 flex-1 overflow-auto"
+										: requestsContent
+											? "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
+											: "min-h-0 flex-1 p-4 md:p-6"
+							)}
+						>
+							{pageAllowed ? (
+								children
+							) : (
+								<div className="text-muted-foreground mx-auto max-w-md p-8 text-center text-sm">
+									Enterprise Secretaries have view-only access to appointments and document reviews.
+								</div>
+							)}
+						</div>
+					</SidebarInset>
+				</SidebarProvider>
+			</TooltipProvider>
+		</SecretaryKindProvider>
 	)
 }

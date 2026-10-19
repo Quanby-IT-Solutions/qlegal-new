@@ -1,3 +1,5 @@
+import { manilaBookYearKey } from "@repo/contracts"
+
 import { displayDocNo, type RegistryAct } from "./fixtures"
 
 const MONTH_NAMES = [
@@ -23,7 +25,7 @@ export type BookYearKey = `${number}-${string}`
 export function bookYearKeyFromExecutedAt(executedAt: string): BookYearKey | null {
 	const executed = new Date(executedAt)
 	if (Number.isNaN(executed.getTime())) return null
-	return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
+	return manilaBookYearKey(executed) as BookYearKey
 }
 
 function isScMonthlyBookNo(value: string): boolean {
@@ -87,8 +89,7 @@ export function shiftBookYearKey(key: BookYearKey, deltaMonths: number): BookYea
 }
 
 export function currentBookYearKey(): BookYearKey {
-	const now = new Date()
-	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+	return manilaBookYearKey(new Date()) as BookYearKey
 }
 
 export function formatBookFilterLabel(bookNo: string, year: number): string {

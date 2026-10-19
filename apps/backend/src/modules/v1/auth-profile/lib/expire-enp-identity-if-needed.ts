@@ -5,6 +5,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
+import { isKycBypassed } from "./kyc-bypass"
 
 const UNVERIFIED_IDENTITY_SET = {
 	identityStatus: "unverified" as const,
@@ -40,6 +41,7 @@ async function markClientIdentityExpired(userId: string, now: Date): Promise<voi
  */
 export async function expireIdentityIfGovernmentIdExpired(userId: string): Promise<boolean> {
 	try {
+		if (await isKycBypassed(userId)) return false
 		let expired = false
 		const now = new Date()
 

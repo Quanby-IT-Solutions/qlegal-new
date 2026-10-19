@@ -1,0 +1,172 @@
+"use client"
+
+import { useState } from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
+import { Calendar03Icon, Clock01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
+import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+
+import {
+	consultationAuthHref,
+	consultationBookingHref,
+	type BookingPurpose,
+} from "../lib/consultation-booking"
+import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
+
+export interface ConsultationBookingSelection extends ConsultationSlotSelection {
+	enpId: string
+	enpDisplayName: string
+}
+
+interface ConsultationBookingDialogProps {
+	selection: ConsultationBookingSelection | null
+	isLoggedIn: boolean
+	purpose?: BookingPurpose
+	onOpenChange: (open: boolean) => void
+}
+
+export function ConsultationBookingDialog({ selection, ...props }: ConsultationBookingDialogProps) {
+	return (
+		<ConsultationBookingDialogContent
+			key={
+				selection
+					? `${selection.enpId}:${selection.scheduledAtIso}:${selection.durationMinutes}`
+					: "closed"
+			}
+			selection={selection}
+			{...props}
+		/>
+	)
+}
+
+function ConsultationBookingDialogContent({
+	selection,
+	isLoggedIn,
+	purpose = "consultation",
+	onOpenChange,
+}: ConsultationBookingDialogProps) {
+	const router = useRouter()
+	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
+	const isNotarization = purpose === "notarization"
+	const canContinue = disclaimerAccepted
+
+	function continueTo(kind: "booking" | "login" | "register") {
+		if (!selection || !canContinue) return
+		writeEnpClientInviteTarget({
+			enpId: selection.enpId,
+			enpDisplayName: selection.enpDisplayName,
+		})
+		const bookingHref = consultationBookingHref({
+			enpId: selection.enpId,
+			enpDisplayName: selection.enpDisplayName,
+			scheduledAtIso: selection.scheduledAtIso,
+			durationMinutes: selection.durationMinutes,
+			purpose,
+		})
+		const href = kind === "booking" ? bookingHref : consultationAuthHref(kind, bookingHref)
+		router.push(href as Route)
+	}
+
+	return (
+		<Dialog open={selection !== null} onOpenChange={onOpenChange}>
+			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+				{selection ? (
+					<>
+						<DialogHeader>
+							<DialogTitle>
+								{isNotarization ? "Book a notarization" : "Book a consultation"}
+							</DialogTitle>
+							<DialogDescription>
+								Remote {isNotarization ? "notarization" : "consultation"} with{" "}
+								<span className="text-foreground font-medium">{selection.enpDisplayName}</span>
+							</DialogDescription>
+						</DialogHeader>
+
+						<div className="bg-muted/40 space-y-2 rounded-lg border p-4 text-sm">
+							<p className="flex items-center gap-2">
+								<HugeiconsIcon
+									icon={Calendar03Icon}
+									strokeWidth={1.75}
+									className="text-primary size-4"
+									aria-hidden
+								/>
+								{selection.dateLabel}
+							</p>
+							<p className="flex items-center gap-2">
+								<HugeiconsIcon
+									icon={Clock01Icon}
+									strokeWidth={1.75}
+									className="text-primary size-4"
+									aria-hidden
+								/>
+								{selection.timeLabel} · {selection.durationMinutes} minutes · held until{" "}
+								{selection.holdUntilLabel}
+							</p>
+							<p className="text-muted-foreground text-xs">
+								{isNotarization
+									? "Upload your documents for this ENP on the next step."
+									: "You can attach documents for the lawyer on the next step."}
+							</p>
+						</div>
+
+						<ConsultationDisclaimer
+							accepted={disclaimerAccepted}
+							onAcceptedChange={setDisclaimerAccepted}
+						/>
+
+						{isLoggedIn ? (
+							<DialogFooter>
+								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+									Cancel
+								</Button>
+								<Button type="button" disabled={!canContinue} onClick={() => continueTo("booking")}>
+									{isNotarization ? "Upload notarization documents" : "Continue booking"}
+								</Button>
+							</DialogFooter>
+						) : (
+							<div className="space-y-3">
+								<p className="text-muted-foreground text-center text-xs">
+									Create a free account or log in to confirm this schedule. We&apos;ll bring you{" "}
+									{isNotarization
+										? "directly to upload your notarization documents for this ENP."
+										: "right back to finish booking with this lawyer."}
+								</p>
+								<div className="flex flex-col gap-2 sm:flex-row">
+									<Button
+										type="button"
+										className="flex-1"
+										onClick={() => continueTo("register")}
+										disabled={!canContinue}
+									>
+										Sign up to book
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										className="flex-1"
+										onClick={() => continueTo("login")}
+										disabled={!canContinue}
+									>
+										Log in
+									</Button>
+								</div>
+							</div>
+						)}
+					</>
+				) : null}
+			</DialogContent>
+		</Dialog>
+	)
+}

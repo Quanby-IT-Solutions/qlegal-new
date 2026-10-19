@@ -165,11 +165,22 @@ describe("SubOrgTokensService", () => {
 		listPaymentBrands: jest.fn(),
 		createEasyPaymentLink: jest.fn(),
 	}
-	const service = new SubOrgTokensService(events as never, email as never, tlpe as never)
+	const billeroo = {
+		isConfigured: jest.fn().mockReturnValue(false),
+		ensureCompanyForFirmRestock: jest.fn(),
+		createPurchaseRequestForTokenIntent: jest.fn(),
+	}
+	const service = new SubOrgTokensService(
+		events as never,
+		email as never,
+		tlpe as never,
+		billeroo as never
+	)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
 		email.sendTransactional.mockResolvedValue(undefined)
+		billeroo.isConfigured.mockReturnValue(false)
 	})
 
 	describe("approveAllocation", () => {
@@ -286,6 +297,105 @@ describe("SubOrgTokensService", () => {
 					transactionId: "pi-restock-1",
 				})
 			)
+			expect(billeroo.ensureCompanyForFirmRestock).not.toHaveBeenCalled()
+		})
+
+		it("uses Billeroo purchase-request when Billeroo is configured", async () => {
+			billeroo.isConfigured.mockReturnValue(true)
+			billeroo.ensureCompanyForFirmRestock.mockResolvedValue({
+				companyCode: "IYD",
+				companyName: "Acme Firm",
+				email: "admin@acme.test",
+				firstName: "Admin",
+				lastName: "User",
+				contact: "09171234567",
+				phoneE164: "+639171234567",
+			})
+			billeroo.createPurchaseRequestForTokenIntent.mockResolvedValue({
+				invoiceReference: "INV-000099",
+				companyCode: "IYD",
+				voucherCount: 10,
+				voucherFee: 50,
+				totalAmount: 500,
+				merchantReference: "QLPIRESTOCK1",
+			})
+
+			const updateBuilder: {
+				set: jest.Mock
+				where: jest.Mock
+				returning: jest.Mock
+				then: (
+					resolve: (value: unknown) => unknown,
+					reject?: (reason: unknown) => unknown
+				) => Promise<unknown>
+			} = {
+				set: jest.fn(),
+				where: jest.fn(),
+				returning: jest.fn().mockResolvedValue([
+					{
+						id: "pi-restock-b",
+						status: "processing",
+						amount: 500,
+						billerooInvoiceReference: "INV-000099",
+						metadata: {
+							tokensToCredit: 10,
+							subOrgId: "org-a",
+							billerooInvoiceReference: "INV-000099",
+							billerooPaymentEmail: "admin@acme.test",
+							paymentBrandLabel: "Billeroo email invoice",
+						},
+					},
+				]),
+				then: (resolve, reject) => Promise.resolve(undefined).then(resolve, reject),
+			}
+			updateBuilder.set.mockReturnValue(updateBuilder)
+			updateBuilder.where.mockReturnValue(updateBuilder)
+			dbMock.update.mockReturnValue(updateBuilder)
+
+			dbMock.insert.mockReturnValue(
+				thenableInsert([
+					{
+						id: "pi-restock-b",
+						userId: "admin-1",
+						amount: 500,
+						status: "pending",
+						purpose: "sub_org_token_allocation",
+						provider: "billeroo",
+					},
+				])
+			)
+
+			const result = await service.createRestockPurchase(adminCtx("org-a"), {
+				amountPhp: 500,
+			})
+
+			expect(result).toMatchObject({
+				paymentIntentId: "pi-restock-b",
+				checkoutUrl: null,
+				tokensToCredit: 10,
+				billerooInvoiceReference: "INV-000099",
+				billerooPaymentEmail: "admin@acme.test",
+				selectedPaymentBrand: "Billeroo email invoice",
+			})
+			expect(billeroo.ensureCompanyForFirmRestock).toHaveBeenCalledWith("admin-1", "org-a")
+			expect(billeroo.createPurchaseRequestForTokenIntent).toHaveBeenCalled()
+			expect(tlpe.createEasyPaymentLink).not.toHaveBeenCalled()
+			expect(updateBuilder.set).toHaveBeenCalledWith(
+				expect.objectContaining({ billerooInvoiceReference: null })
+			)
+		})
+	})
+
+	describe("listRestockPaymentBrands", () => {
+		it("returns billeroo checkoutMode when Billeroo is configured", async () => {
+			billeroo.isConfigured.mockReturnValue(true)
+			const result = await service.listRestockPaymentBrands(adminCtx("org-a"))
+			expect(result).toEqual({
+				integrationProcess: "easy_payment_link",
+				brands: [],
+				checkoutMode: "billeroo",
+			})
+			expect(tlpe.listPaymentBrands).not.toHaveBeenCalled()
 		})
 	})
 

@@ -7,6 +7,7 @@ import { Button } from "@/core/components/ui/button"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
+	currentBookYearKey,
 	labelForBookYearKey,
 	shiftBookYearKey,
 	type BookYearKey,
@@ -51,6 +52,7 @@ export function MonthlyBookNavigator({
 	}
 
 	const label = labelForBookYearKey(bookKey)
+	const monthEnded = bookKey < currentBookYearKey()
 	const previousKey = shiftBookYearKey(bookKey, -1)
 	const nextKey = shiftBookYearKey(bookKey, 1)
 
@@ -90,7 +92,7 @@ export function MonthlyBookNavigator({
 			</div>
 
 			{onSubmitBook ? (
-				<div className="flex justify-center border-t pt-3">
+				<div className="flex flex-col items-center gap-1.5 border-t pt-3">
 					<Button
 						id={tourAnchors.notarialBookSubmit}
 						type="button"
@@ -98,10 +100,15 @@ export function MonthlyBookNavigator({
 						variant="secondary"
 						className="text-xs"
 						onClick={onSubmitBook}
-						disabled={submitDisabled || entryCount === 0}
+						disabled={submitDisabled || !monthEnded}
 					>
 						Submit book to SCP / ENA
 					</Button>
+					{!monthEnded ? (
+						<p className="text-muted-foreground text-xs">
+							This book can be submitted once the month has ended.
+						</p>
+					) : null}
 				</div>
 			) : null}
 		</div>

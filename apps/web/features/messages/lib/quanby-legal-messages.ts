@@ -1,12 +1,18 @@
+import { brand } from "@/core/brand/brand"
 import { getPeerName, type Conversation } from "@/features/messages/api/messages.hooks"
 
 /** Historical + white-label system sender names used for detection. */
-const SYSTEM_SENDER_NAMES = new Set(["Quanby Legal", "NotarioPH", "qLegal", "QLegal"])
+const SYSTEM_SENDER_NAMES = new Set([
+	brand.operator,
+	brand.shortName,
+	brand.name,
+	"qLegal",
+])
 
 /** Stable system user id from the backend Quanby Legal messaging account. */
 const QUANBY_LEGAL_SYSTEM_USER_ID = "quanby-legal-system"
 
-export const QUANBY_LEGAL_SENDER_NAME = "Quanby Legal"
+export const QUANBY_LEGAL_SENDER_NAME = brand.shortName
 /** Avatar initials for the Quanby Legal system sender. */
 export const QUANBY_LEGAL_SENDER_INITIALS = "QL"
 

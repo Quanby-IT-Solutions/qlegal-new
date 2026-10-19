@@ -12,10 +12,6 @@ import { HypervergeResultsRateLimitedError } from "@/services/hyperverge/hyperve
 import { db } from "@/common/database/database.client"
 
 import { escalateRepeatedFaceAuthFailures } from "./escalate-face-auth-failures"
-import {
-	recordLivenessOutputFetchAttempt,
-	shouldAttemptLivenessOutputFetch,
-} from "./liveness-output-cooldown"
 
 const log = new Logger("ApplyLivenessFromHypervergeOutput")
 
@@ -31,22 +27,54 @@ export function isLivenessWebhookDeferredStatus(hyperStatus: string): boolean {
 	)
 }
 
+function storedOutputStatus(raw: unknown): string | null {
+	if (!raw || typeof raw !== "object") return null
+	const result = (raw as { result?: { status?: unknown } }).result
+	return typeof result?.status === "string" ? result.status : null
+}
+
+function outputStillInFlight(raw: unknown): boolean {
+	const status = storedOutputStatus(raw)
+	return !status || isLivenessWebhookDeferredStatus(status)
+}
+
 type ApplyDeps = {
 	liveness: HypervergeLivenessService
 }
 
+export type ApplyLivenessOptions = {
+	/**
+	 * A webhook reported a finished status: fetch again if the stored Output was taken while
+	 * HyperVerge was still deciding. Without it, Output is fetched at most once per transaction.
+	 */
+	afterWebhook?: boolean
+}
+
+const inFlight = new Map<string, Promise<{ applied: boolean; scope: "daily" | "session" | null }>>()
+
 /**
- * After a Results webhook for a liveness txn, fetch Output/Logs enrichment and persist
- * the decision onto daily or session liveness rows. Idempotent when a rich decision exists.
- * Skips remote fetch when per-txn cooldown or shared Results RPM budget says so.
+ * Fetch HyperVerge Output once per liveness transaction and persist the decision onto the daily or
+ * session liveness row. The stored `rawResultJson` marks the fetch, so later reads stay local.
  */
-export async function applyLivenessDecisionFromHypervergeOutput(
+export function applyLivenessDecisionFromHypervergeOutput(
 	deps: ApplyDeps,
-	transactionId: string
+	transactionId: string,
+	opts: ApplyLivenessOptions = {}
 ): Promise<{ applied: boolean; scope: "daily" | "session" | null }> {
 	const tid = transactionId.trim()
-	if (!tid) return { applied: false, scope: null }
+	if (!tid) return Promise.resolve({ applied: false, scope: null })
+	const pending = inFlight.get(tid)
+	if (pending) return pending
+	const request = applyOnce(deps, tid, opts).finally(() => inFlight.delete(tid))
+	inFlight.set(tid, request)
+	return request
+}
 
+async function applyOnce(
+	deps: ApplyDeps,
+	tid: string,
+	opts: ApplyLivenessOptions
+): Promise<{ applied: boolean; scope: "daily" | "session" | null }> {
 	const [daily] = await db
 		.select()
 		.from(dailyLivenessValidations)
@@ -74,10 +102,11 @@ export async function applyLivenessDecisionFromHypervergeOutput(
 		return { applied: false, scope }
 	}
 
-	if (!shouldAttemptLivenessOutputFetch(tid)) {
-		return { applied: false, scope }
+	if (row.rawResultJson != null) {
+		if (!opts.afterWebhook || !outputStillInFlight(row.rawResultJson)) {
+			return { applied: false, scope }
+		}
 	}
-	recordLivenessOutputFetchAttempt(tid)
 
 	let output: Awaited<ReturnType<HypervergeLivenessService["getWorkflowOutput"]>>
 	try {
@@ -88,18 +117,19 @@ export async function applyLivenessDecisionFromHypervergeOutput(
 		}
 		throw e
 	}
-	const decision = output.decision
-	if (!decision) return { applied: false, scope }
 
 	const now = new Date()
-	const status = decision.isApproved ? ("pass" as const) : ("fail" as const)
-	const patch = {
-		status,
-		errorMessage: decision.isApproved ? null : decision.message,
-		decisionJson: decision,
-		rawResultJson: output,
-		updatedAt: now,
-	}
+	const decision = output.decision
+	const settled = Boolean(decision) && !outputStillInFlight(output)
+	const patch = settled
+		? {
+				status: decision!.isApproved ? ("pass" as const) : ("fail" as const),
+				errorMessage: decision!.isApproved ? null : decision!.message,
+				decisionJson: decision,
+				rawResultJson: output,
+				updatedAt: now,
+			}
+		: { rawResultJson: output, updatedAt: now }
 
 	if (scope === "daily") {
 		await db
@@ -118,7 +148,9 @@ export async function applyLivenessDecisionFromHypervergeOutput(
 			.where(and(eq(livenessValidations.id, row.id), eq(livenessValidations.transactionId, tid)))
 	}
 
-	if (decision.faceAuthMatch === "no" && row.userId) {
+	if (!settled) return { applied: false, scope }
+
+	if (decision!.faceAuthMatch === "no" && row.userId) {
 		try {
 			await escalateRepeatedFaceAuthFailures(row.userId, now)
 		} catch (e) {

@@ -1076,6 +1076,51 @@ export class MeetingEnbSigningService {
 		})
 	}
 
+	/**
+	 * IEN QuickSign notarial-book gate. Live IEN publishes once every document is signed and
+	 * ENP-sealed; pre-signed IEN also waits until every principal/witness signed the ENB.
+	 */
+	async resolveIenNotarialBookReadiness(
+		appointmentId: string
+	): Promise<{ ready: boolean; reason: string | null }> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return { ready: false, reason: "Appointment not found." }
+
+		const docsSealed = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		if (!docsSealed) {
+			return {
+				ready: false,
+				reason: "Waiting for every document signature and the ENP seal to be recorded.",
+			}
+		}
+
+		if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
+			return { ready: true, reason: null }
+		}
+
+		const enbRows = await db
+			.select({ status: meetingEnbSignatureRequests.status })
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
+		const pending = enbRows.filter(r => r.status !== "signed").length
+		if (enbRows.length === 0 || pending > 0) {
+			return {
+				ready: false,
+				reason:
+					enbRows.length === 0
+						? "Waiting for principals and witnesses to sign the notarial book."
+						: `Waiting for ${pending} notarial book ${pending === 1 ? "signature" : "signatures"} from principals/witnesses.`,
+			}
+		}
+		return { ready: true, reason: null }
+	}
+
 	private async continueDoconchainEnbSignatureBackfill(appointmentId: string): Promise<void> {
 		for (const delay of ENB_AUTO_RECORD_RETRY_DELAYS_MS) {
 			if (delay > 0) await sleep(delay)

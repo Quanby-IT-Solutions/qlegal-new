@@ -127,4 +127,43 @@ export class PlatformModulesController {
 			return this.service.setEnpApproveLimit(input, actorId)
 		})
 	}
+
+	@Implement(v1.platformModules.getPostpaidBilling)
+	@AllowAnonymous()
+	async getPostpaidBilling() {
+		return implement(v1.platformModules.getPostpaidBilling).handler(async () => {
+			return this.service.getPostpaidBilling()
+		})
+	}
+
+	@Implement(v1.platformModules.setPostpaidBilling)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setPostpaidBilling(@Session() session: UserSession) {
+		return implement(v1.platformModules.setPostpaidBilling).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setPostpaidBilling(input, actorId)
+		})
+	}
+
+	@Implement(v1.platformModules.getEmailMfaDefault)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async getEmailMfaDefault() {
+		return implement(v1.platformModules.getEmailMfaDefault).handler(async () => {
+			return this.service.getEmailMfaDefault()
+		})
+	}
+
+	@Implement(v1.platformModules.setEmailMfaDefault)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setEmailMfaDefault(@Session() session: UserSession) {
+		return implement(v1.platformModules.setEmailMfaDefault).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setEmailMfaDefault(input, actorId)
+		})
+	}
 }

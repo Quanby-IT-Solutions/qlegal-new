@@ -43,6 +43,15 @@ export const SC_SYNC_LABELS: Record<SCSyncStatus, string> = {
 	not_started: "Not Started",
 }
 
+export type RegistryScEnvironment = "production" | "staging" | "legacy" | "stub"
+
+export const REGISTRY_SC_ENVIRONMENT_LABELS: Record<RegistryScEnvironment, string> = {
+	production: "SC Production",
+	staging: "SC Staging",
+	legacy: "SC Legacy test",
+	stub: "Stub (not sent)",
+}
+
 export interface RegistryPrincipal {
 	name: string
 	role: string
@@ -70,9 +79,13 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
+	/** ENP note. Null when the quote left remarks blank. */
+	feeRemarks: string | null
 	scSync: SCSyncStatus
 	nrid: string
 	nrn: string
+	/** SC API the act was synced to; null when never synced. */
+	scEnvironment?: RegistryScEnvironment | null
 	bookNo: string | null
 	pageNo: string | null
 	/** Linked appointment when the act originated from a booking session. */

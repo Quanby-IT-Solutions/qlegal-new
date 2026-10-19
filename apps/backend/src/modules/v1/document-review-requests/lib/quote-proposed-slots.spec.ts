@@ -1,9 +1,11 @@
 import {
 	normalizeQuoteProposedSlots,
+	parseConsultationScheduledAtForSend,
 	parseQuoteProposedSlotsForSend,
 	QUOTE_PROPOSED_SLOT_COUNT,
 	requireFirmNotarizationQuoteSlots,
 	resolveAcceptedQuoteSlot,
+	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./quote-proposed-slots"
 
@@ -124,5 +126,62 @@ describe("resolveAcceptedQuoteSlot", () => {
 				null
 			)
 		).toThrow("Select one of the notary's offered meeting times")
+	})
+})
+
+describe("parseConsultationScheduledAtForSend", () => {
+	it("returns null when omitted", () => {
+		expect(parseConsultationScheduledAtForSend()).toBeNull()
+		expect(parseConsultationScheduledAtForSend("  ")).toBeNull()
+	})
+
+	it("accepts a future time", () => {
+		const at = futureIso(3)
+		expect(parseConsultationScheduledAtForSend(at)?.toISOString()).toBe(at)
+	})
+
+	it("rejects past or invalid times", () => {
+		expect(() =>
+			parseConsultationScheduledAtForSend(new Date(Date.now() - 60_000).toISOString())
+		).toThrow("Consultation meeting time must be in the future")
+		expect(() => parseConsultationScheduledAtForSend("nope")).toThrow(
+			"Consultation meeting time must be a valid timestamp"
+		)
+	})
+})
+
+describe("resolveConsultationQuoteSchedule", () => {
+	it("prefers the ENP-chosen consultation time over the client's request", () => {
+		const enp = new Date(futureIso(5))
+		const client = futureIso(2)
+		expect(
+			resolveConsultationQuoteSchedule({
+				consultationScheduledAt: enp,
+				quoteProposedSlots: [],
+				clientProposedSlots: [client],
+			})
+		).toBe(enp.toISOString())
+	})
+
+	it("falls back to the client's requested time", () => {
+		const client = futureIso(2)
+		expect(
+			resolveConsultationQuoteSchedule({
+				consultationScheduledAt: null,
+				quoteProposedSlots: [],
+				clientProposedSlots: [client],
+			})
+		).toBe(client)
+	})
+
+	it("uses a legacy offered slot before the client's time", () => {
+		const offered = futureIso(4)
+		expect(
+			resolveConsultationQuoteSchedule({
+				consultationScheduledAt: null,
+				quoteProposedSlots: [offered],
+				clientProposedSlots: [futureIso(2)],
+			})
+		).toBe(offered)
 	})
 })

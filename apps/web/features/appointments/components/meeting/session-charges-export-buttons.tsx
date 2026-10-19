@@ -22,6 +22,7 @@ export function SessionChargesExportButtons({
 	size = "sm",
 	className,
 	onPointerDown,
+	allowZeroTotal = false,
 }: {
 	exportInput: SessionChargesExportInput
 	paymentStatus?: MeetingPaymentStatus | null
@@ -29,22 +30,33 @@ export function SessionChargesExportButtons({
 	className?: string
 	/** Stop collapsible trigger from toggling when clicking export. */
 	onPointerDown?: (e: React.PointerEvent) => void
+	/** Completed sessions with nothing due still get a receipt. */
+	allowZeroTotal?: boolean
 }) {
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
-	const canDownload = canDownloadSessionChargesReceipt(paymentStatus)
+	const receiptOptions = allowZeroTotal ? { allowZeroTotal: true } : undefined
+	const canDownload = canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)
 	const iconClassName = size === "xs" ? "size-3" : "size-3.5"
 
 	if (!canDownload) return null
 
 	async function handlePdf() {
-		if (!canDownloadSessionChargesReceipt(paymentStatus)) {
+		if (!canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)) {
 			toast.error("Receipt is available after payment is completed.")
 			return
 		}
 		setExporting("pdf")
 		try {
-			await downloadSessionChargesPdf(exportInput, paymentStatus)
-			toast.success("Payment receipt downloaded.")
+			const { proofAttachFailed } = await downloadSessionChargesPdf(
+				exportInput,
+				paymentStatus,
+				receiptOptions
+			)
+			if (proofAttachFailed) {
+				toast.warning("Payment receipt downloaded, but the proof of payment couldn't be attached.")
+			} else {
+				toast.success("Payment receipt downloaded.")
+			}
 		} catch {
 			toast.error("Could not generate PDF.")
 		} finally {
@@ -53,13 +65,13 @@ export function SessionChargesExportButtons({
 	}
 
 	function handleCsv() {
-		if (!canDownloadSessionChargesReceipt(paymentStatus)) {
+		if (!canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)) {
 			toast.error("Receipt is available after payment is completed.")
 			return
 		}
 		setExporting("csv")
 		try {
-			downloadSessionChargesCsv(exportInput, paymentStatus)
+			downloadSessionChargesCsv(exportInput, paymentStatus, receiptOptions)
 			toast.success("Session charges CSV downloaded.")
 		} catch {
 			toast.error("Could not generate CSV.")

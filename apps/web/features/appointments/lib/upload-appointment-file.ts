@@ -17,7 +17,7 @@ export function validateMeetingDocumentFile(
 	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
-		return "Only PDF files are allowed (required for DocOnChain signing)."
+		return "Only PDF files are allowed (required for Blockchain signing)."
 	}
 	if (file.size > limit) {
 		return `File must be ${limitMb}MB or smaller.`
@@ -228,6 +228,37 @@ export async function uploadDocumentReviewFileOnBehalf(args: {
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const url = `${base}/v1/files/for-notary-on-behalf`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
+}
+
+/** ENP uploads a prepared document owned by one of their clients (upload + quote in one step). */
+export async function uploadDocumentReviewFileForClient(args: {
+	file: File
+	clientUserId: string
+}): Promise<AppointmentUploadResult> {
+	const file = await prepareMeetingDocumentPdf(args.file)
+
+	const form = new FormData()
+	form.append("file", file)
+	form.append("client_user_id", args.clientUserId)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/files/for-client`
 	const res = await fetch(url, {
 		method: "POST",
 		body: form,

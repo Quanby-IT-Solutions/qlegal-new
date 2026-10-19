@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -181,7 +182,7 @@ export function InternalPortalSidebarShell({
 				<Sidebar collapsible="icon">
 					<SidebarHeader className="gap-3">
 						<div className="flex items-center justify-between gap-2">
-							<SidebarBrandLink href={homeHref} portalLabel="QLegal" />
+							<SidebarBrandLink href={homeHref} portalLabel={brand.shortName} />
 							<SidebarTrigger className="md:hidden" />
 						</div>
 						<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">

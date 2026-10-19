@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AccountTier,
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
 	AdminAuditEvent,
@@ -25,6 +26,7 @@ import type {
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
+	AdminSyncIdentityAuditResult,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -125,6 +127,23 @@ export function useAdminIdentityAuditsQuery() {
 		...api.admin.identityAudits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useSyncIdentityAuditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						syncIdentityAudit: (input: { id: string }) => Promise<AdminSyncIdentityAuditResult>
+					}
+				}
+			).admin.syncIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
 	})
 }
 
@@ -434,6 +453,80 @@ export function useSetComplianceAccessMutation() {
 					}
 				}
 			).admin.setComplianceAccess(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserKycBypassMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserKycBypass: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserKycBypass(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserAccountTierMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; accountTier: AccountTier }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserAccountTier: (input: {
+							userId: string
+							accountTier: AccountTier
+						}) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserAccountTier(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() }),
+			])
+		},
+	})
+}
+
+export function usePromoteUserToEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: {
+						promoteUserToEnp: (input: { userId: string }) => Promise<{ created: boolean }>
+					}
+				}
+			).admin.promoteUserToEnp({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserEmailMfaMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserEmailMfa: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserEmailMfa(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},

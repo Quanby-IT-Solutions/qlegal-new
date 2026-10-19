@@ -10,7 +10,7 @@ import type {
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	MeetingPaymentBrands,
+	SubOrgRestockPaymentBrands,
 	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
@@ -88,6 +88,9 @@ export function patchSubOrgRestockPurchaseStatusCache(
 		qrCode: "qrCode" in data ? data.qrCode : undefined,
 		selectedPaymentBrand: data.selectedPaymentBrand,
 		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
+		billerooInvoiceReference:
+			"billerooInvoiceReference" in data ? data.billerooInvoiceReference : undefined,
+		billerooPaymentEmail: "billerooPaymentEmail" in data ? data.billerooPaymentEmail : undefined,
 	}
 	queryClient.setQueryData(subOrgRestockPurchaseStatusQueryKey(paymentIntentId), status)
 }
@@ -219,7 +222,7 @@ export function useSubOrgRestockPaymentBrandsQuery(enabled = true) {
 	return useQuery({
 		queryKey: ["sub-org-tokens", "restock", "payment-brands"],
 		enabled,
-		queryFn: async () => api().listRestockPaymentBrands() as Promise<MeetingPaymentBrands>,
+		queryFn: async () => api().listRestockPaymentBrands() as Promise<SubOrgRestockPaymentBrands>,
 		staleTime: 60_000,
 	})
 }
@@ -322,7 +325,7 @@ export function useSubOrgRestockPurchaseReturnFromAltPayNet(handlers?: {
 	useTlpePaymentReturnRefetch(syncFromReturn, "/admin/tokens")
 }
 
-/** Amount is locked into the hook (same pattern as personal Buy Qredits). */
+/** Amount is locked into the hook (same pattern as personal Increase Qredits). */
 export function useCreateSubOrgRestockPurchaseMutation(amountPhp: number | null) {
 	const queryClient = useQueryClient()
 	return useMutation({

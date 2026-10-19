@@ -1,13 +1,24 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type {
+	AdminExternalTokenPurchase,
+	AdminExternalTokenPurchaseFilter,
+	AdminListExternalTokenPurchasesResult,
 	CreateTokenPurchaseResult,
+	ExternalTokenPurchaseProofUrl,
+	ListPostpaidStatementsResult,
+	ListPostpaidUsageResult,
 	MeetingPaymentBrands,
+	OpenExternalTokenPurchase,
+	PostpaidReloadRequest,
+	PostpaidSummary,
 	TokenBalance,
 	TokenListLedgerResult,
+	TokenPostpaidState,
 	TokenPurchaseStatus,
 } from "@repo/contracts"
 
@@ -20,6 +31,7 @@ import {
 	storeTlpeGatewayTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
@@ -101,7 +113,8 @@ export function clearStoredLastTokenPurchaseIntentId(): void {
 export function patchTokenBalanceCache(
 	queryClient: ReturnType<typeof useQueryClient>,
 	availableTokens: number,
-	tokenDebt?: number
+	tokenDebt?: number,
+	postpaid?: TokenPostpaidState
 ) {
 	queryClient.setQueryData(["tokens"], (prev: TokenBalance | undefined) =>
 		prev
@@ -110,6 +123,7 @@ export function patchTokenBalanceCache(
 					availableTokens,
 					...(typeof tokenDebt === "number" ? { tokenDebt } : {}),
 					...(typeof tokenDebt === "number" && tokenDebt === 0 ? { outstandingDebts: [] } : {}),
+					...(postpaid ? { postpaid } : {}),
 				}
 			: {
 					availableTokens,
@@ -117,6 +131,7 @@ export function patchTokenBalanceCache(
 					fromCancellationTokens: 0,
 					outstandingDebts: [],
 					recentLedger: [],
+					...(postpaid ? { postpaid } : {}),
 				}
 	)
 }
@@ -137,6 +152,10 @@ export function patchTokenPurchaseStatusCache(
 		selectedPaymentBrand: data.selectedPaymentBrand,
 		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
 		tokenDebt: "tokenDebt" in data ? data.tokenDebt : undefined,
+		billerooInvoiceReference:
+			"billerooInvoiceReference" in data ? data.billerooInvoiceReference : undefined,
+		billerooPaymentEmail: "billerooPaymentEmail" in data ? data.billerooPaymentEmail : undefined,
+		externalPayment: data.externalPayment,
 	}
 	queryClient.setQueryData(tokenPurchaseStatusQueryKey(paymentIntentId), status)
 }
@@ -221,6 +240,8 @@ export function useTokenPurchaseStatusQuery(
 			if (query.state.fetchStatus === "fetching") return false
 			const data = query.state.data as TokenPurchaseStatus | undefined
 			if (!data || isTerminalTokenPurchaseStatus(data)) return false
+			/** Bank transfers wait on a super admin; `tokens:balance-updated` refreshes them. */
+			if (data.externalPayment) return false
 			/** After AltPayNet return, poll a bit faster — remote sync is still throttled server-side. */
 			if (resolveTlpeTransactionIdForTokenPurchase(id)) return 4_000
 			return unpaidTlpePaymentPollMs(data)
@@ -341,6 +362,251 @@ export function useCreateTokenPurchaseMutation(
 					? [queryClient.invalidateQueries({ queryKey: ["tokens"] })]
 					: []),
 			])
+		},
+	})
+}
+
+export const POSTPAID_QUERY_KEY = ["tokens", "postpaid"] as const
+
+export function usePostpaidSummaryQuery(enabled = true) {
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "summary"],
+		enabled,
+		staleTime: 30_000,
+		queryFn: async () => tokensApi().getPostpaidSummary() as Promise<PostpaidSummary>,
+	})
+}
+
+export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 0) {
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "statements", limit, offset],
+		enabled,
+		staleTime: 30_000,
+		queryFn: async () =>
+			tokensApi().listPostpaidStatements({ limit, offset }) as Promise<ListPostpaidStatementsResult>,
+	})
+}
+
+/** Itemized postpaid usage; `statementId` null = the current unbilled period. */
+export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
+	return useInfiniteQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId ?? "current", limit],
+		initialPageParam: null as string | null,
+		queryFn: async ({ pageParam }) =>
+			tokensApi().listPostpaidUsage({
+				limit,
+				...(statementId ? { statementId } : {}),
+				...(pageParam ? { cursor: pageParam } : {}),
+			}) as Promise<ListPostpaidUsageResult>,
+		getNextPageParam: lastPage => lastPage.nextCursor,
+	})
+}
+
+export async function downloadPostpaidStatementCsv(statementId: string): Promise<void> {
+	const result = (await tokensApi().exportPostpaidStatement({ statementId })) as {
+		filename: string
+		csv: string
+	}
+	const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = url
+	link.download = result.filename
+	link.click()
+	URL.revokeObjectURL(url)
+}
+
+const POSTPAID_EVENTS = [
+	"postpaid:statement-issued",
+	"postpaid:statement-reminder",
+	"postpaid:suspended",
+	"postpaid:statement-settled",
+	"postpaid:limit-warning",
+	"postpaid:reload-decided",
+] as const
+
+/** Refresh balance + postpaid views when a statement changes server-side. */
+export function usePostpaidRealtimeSync(enabled = true) {
+	const queryClient = useQueryClient()
+	React.useEffect(() => {
+		if (!enabled) return
+		const unsubscribers = POSTPAID_EVENTS.map(event =>
+			subscribeQlegalEvent(event, () => {
+				void queryClient.invalidateQueries({ queryKey: ["tokens"] })
+			})
+		)
+		unsubscribers.push(
+			subscribeQlegalEvent("postpaid:limit-warning", payload => {
+				toast.warning("You're close to your postpaid Qredit limit", {
+					description: `${payload.remainingTokens} of ${payload.creditLimitTokens} Qredits left. Request a reload or pay your statement to avoid interruptions.`,
+				})
+			}),
+			subscribeQlegalEvent("postpaid:reload-decided", ({ request }) => {
+				if (request.status === "approved") {
+					toast.success("Postpaid reload approved", {
+						description: `${request.approvedTokens ?? request.requestedTokens} Qredits were added to your postpaid limit.`,
+					})
+				} else if (request.status === "rejected") {
+					toast.error("Postpaid reload not approved", {
+						description: request.rejectedReason ?? undefined,
+					})
+				}
+			})
+		)
+		return () => {
+			for (const unsubscribe of unsubscribers) unsubscribe()
+		}
+	}, [enabled, queryClient])
+}
+
+export function useCreatePostpaidReloadRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestedTokens: number) =>
+			tokensApi().createPostpaidReloadRequest({ requestedTokens }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCancelPostpaidReloadRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestId: string) =>
+			tokensApi().cancelPostpaidReloadRequest({ requestId }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export const OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY = ["tokens", "external-purchase", "open"]
+
+/** The ENP's unfinished bank-transfer purchase, so the Buy Qredits dialog can resume it. */
+export function useOpenExternalTokenPurchaseQuery(enabled = true) {
+	return useQuery({
+		queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY,
+		enabled,
+		staleTime: 0,
+		queryFn: async () =>
+			tokensApi().getOpenExternalPurchase() as Promise<OpenExternalTokenPurchase>,
+	})
+}
+
+function invalidateExternalPurchase(
+	queryClient: ReturnType<typeof useQueryClient>,
+	paymentIntentId: string
+) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY }),
+		queryClient.invalidateQueries({ queryKey: tokenPurchaseStatusQueryKey(paymentIntentId) }),
+	])
+}
+
+export function useCreateExternalTokenPurchaseMutation(opts?: { acknowledgedSupplement?: true }) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (amountPhp: number) =>
+			tokensApi().purchase({
+				amountPhp,
+				channel: "external",
+				...(opts?.acknowledgedSupplement ? { acknowledgedSupplement: true as const } : {}),
+			}) as Promise<CreateTokenPurchaseResult>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY }),
+				...(opts?.acknowledgedSupplement
+					? [
+							queryClient.invalidateQueries({
+								queryKey: authProfileApi().me.queryOptions().queryKey,
+							}),
+						]
+					: []),
+			])
+		},
+	})
+}
+
+export function useSubmitExternalTokenPurchaseProofMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			paymentIntentId: string
+			proofFileObjectId: string
+			referenceNo: string
+		}) => tokensApi().submitExternalPurchaseProof(input) as Promise<TokenPurchaseStatus>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await invalidateExternalPurchase(queryClient, result.paymentIntentId)
+		},
+	})
+}
+
+export function useCancelExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().cancelExternalPurchase({ paymentIntentId }) as Promise<TokenPurchaseStatus>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await invalidateExternalPurchase(queryClient, result.paymentIntentId)
+		},
+	})
+}
+
+export function useExternalTokenPurchaseProofUrlMutation() {
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().getExternalPurchaseProofUrl({
+				paymentIntentId,
+			}) as Promise<ExternalTokenPurchaseProofUrl>,
+	})
+}
+
+export function adminExternalTokenPurchasesQueryKey(
+	status: AdminExternalTokenPurchaseFilter,
+	page: number
+): unknown[] {
+	return ["tokens", "admin", "external-purchases", status, page]
+}
+
+export function useAdminExternalTokenPurchasesQuery(
+	status: AdminExternalTokenPurchaseFilter,
+	page: number
+) {
+	return useQuery({
+		queryKey: adminExternalTokenPurchasesQueryKey(status, page),
+		refetchInterval: 30_000,
+		queryFn: async () =>
+			tokensApi().adminListExternalPurchases({
+				status,
+				page,
+			}) as Promise<AdminListExternalTokenPurchasesResult>,
+	})
+}
+
+function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQueryClient>) {
+	return queryClient.invalidateQueries({ queryKey: ["tokens", "admin", "external-purchases"] })
+}
+
+export function useAdminConfirmExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().adminConfirmExternalPurchase({
+				paymentIntentId,
+			}) as Promise<AdminExternalTokenPurchase>,
+		onSuccess: async () => {
+			await invalidateAdminExternalPurchases(queryClient)
+		},
+	})
+}
+
+export function useAdminRejectExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { paymentIntentId: string; reason: string }) =>
+			tokensApi().adminRejectExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
+		onSuccess: async () => {
+			await invalidateAdminExternalPurchases(queryClient)
 		},
 	})
 }

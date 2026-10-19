@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm"
 
 import { createDBClient } from "@repo/db/client"
-import { users } from "@repo/db/schema"
+import { platformModuleFlags, users } from "@repo/db/schema"
 
 const CACHE_TTL_MS = 15_000
 
@@ -43,6 +43,24 @@ export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean
 export function invalidateEmailMfaPreferenceCache(userId?: string): void {
 	if (userId) cache.delete(userId)
 	else cache.clear()
+}
+
+/**
+ * Super-admin default for new accounts (`platform_module_flags.email_mfa_default_enabled`).
+ * Missing row or read failure falls back to on, matching the column default.
+ */
+export async function getEmailMfaDefaultEnabled(): Promise<boolean> {
+	try {
+		const db = createDBClient()
+		const [row] = await db
+			.select({ enabled: platformModuleFlags.emailMfaDefaultEnabled })
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, "singleton"))
+			.limit(1)
+		return row?.enabled ?? true
+	} catch {
+		return true
+	}
 }
 
 /** @deprecated Use {@link isEmailMfaRequiredForUser}. Always returns false (no global gate). */

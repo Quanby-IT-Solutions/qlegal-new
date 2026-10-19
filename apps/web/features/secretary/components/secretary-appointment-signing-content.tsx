@@ -102,8 +102,8 @@ function SecretarySigningDocumentCard({
 				{showCreateProject ? (
 					<div className="space-y-2">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Create the DocOnChain signing project before adding signers and plotting fields. This
-							uses the assigned ENP&apos;s DocOnChain credentials.
+							Create the Blockchain signing project before adding signers and plotting fields. This
+							uses the assigned ENP&apos;s Blockchain credentials.
 						</p>
 						<Button
 							type="button"
@@ -232,8 +232,8 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 						<h1 className="text-xl font-semibold tracking-tight">{apt.title}</h1>
 						<p className="text-muted-foreground text-sm">
 							{canPrepSigning && !inSession
-								? "Prepare DocOnChain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
-								: "Add DocOnChain signers and plot signature fields for this session. The ENP still signs the notarial seal."}
+								? "Prepare Blockchain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
+								: "Add Blockchain signers and plot signature fields for this session. The ENP still signs the notarial seal."}
 						</p>
 					</div>
 				</div>
@@ -301,6 +301,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+				onDecline={() => void documentPlotting.handleDeclinePlotDone()}
 			/>
 		</div>
 	)

@@ -6,9 +6,10 @@ import { db } from "@/common/database/database.client"
 
 import { enpInSecretaryOrg } from "./enp-in-secretary-org"
 
-export async function secretaryCanActForEnp(
+async function secretaryCoversEnp(
 	secretaryUserId: string,
-	enpUserId: string
+	enpUserId: string,
+	opts: { enpSecretaryOnly: boolean }
 ): Promise<boolean> {
 	const secretaryId = secretaryUserId.trim()
 	const enpId = enpUserId.trim()
@@ -23,10 +24,39 @@ export async function secretaryCanActForEnp(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryId),
 				eq(enpProfiles.userId, enpId),
-				isNull(users.deletedAt)
+				isNull(users.deletedAt),
+				opts.enpSecretaryOnly ? eq(secretarySubOrgMemberships.kind, "enp") : undefined
 			)
 		)
 		.limit(1)
 
 	return Boolean(row)
+}
+
+/** ENP Secretary acting for an ENP in their sub-org (signing prep, uploads, files, messaging). */
+export async function secretaryCanActForEnp(
+	secretaryUserId: string,
+	enpUserId: string
+): Promise<boolean> {
+	return secretaryCoversEnp(secretaryUserId, enpUserId, { enpSecretaryOnly: true })
+}
+
+/** Any secretary (ENP or Enterprise) viewing an ENP's appointments/reviews read-only. */
+export async function secretaryCanViewForEnp(
+	secretaryUserId: string,
+	enpUserId: string
+): Promise<boolean> {
+	return secretaryCoversEnp(secretaryUserId, enpUserId, { enpSecretaryOnly: false })
+}
+
+/** `enp` when the user holds any ENP Secretary membership, `enterprise` when only enterprise ones, else null. */
+export async function getSecretaryKind(
+	secretaryUserId: string
+): Promise<"enp" | "enterprise" | null> {
+	const rows = await db
+		.select({ kind: secretarySubOrgMemberships.kind })
+		.from(secretarySubOrgMemberships)
+		.where(eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId.trim()))
+	if (rows.length === 0) return null
+	return rows.some(row => row.kind === "enp") ? "enp" : "enterprise"
 }

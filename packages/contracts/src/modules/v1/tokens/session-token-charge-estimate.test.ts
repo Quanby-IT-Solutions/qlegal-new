@@ -33,6 +33,47 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
+	it("adds +1 Qredit when the client chose the 50 MB upload limit", () => {
+		const base = {
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote" as const,
+			enpUserId: "enp-1",
+		}
+		const upgraded = estimateSessionTokenCharge({ ...base, uploadLimitMb: 50 })
+		expect(upgraded.totalTokens).toBe(3)
+		expect(upgraded.breakdown).toEqual([
+			{ label: "1 Principal × 1 Qredit", tokens: 1 },
+			{ label: "ENP × 1 Qredit", tokens: 1 },
+			{ label: "Upload limit upgrade (50 MB) × 1 Qredit", tokens: 1 },
+		])
+
+		for (const uploadLimitMb of [25, 15, null, undefined]) {
+			const estimate = estimateSessionTokenCharge({ ...base, uploadLimitMb })
+			expect(estimate.totalTokens).toBe(2)
+			expect(estimate.breakdown.some(row => row.label.startsWith("Upload limit"))).toBe(false)
+		}
+
+		const inPerson = estimateSessionTokenCharge({
+			...base,
+			sessionMode: "in_person",
+			uploadLimitMb: 50,
+		})
+		expect(inPerson.totalTokens).toBe(3)
+
+		const consultation = estimateSessionTokenCharge({
+			...base,
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			uploadLimitMb: 50,
+		})
+		expect(consultation.totalTokens).toBe(2)
+		expect(consultation.breakdown.at(-1)).toEqual({
+			label: "Upload limit upgrade (50 MB) × 1 Qredit",
+			tokens: 1,
+		})
+	})
+
 	it("adds +1 Qredit for client recording and +1 for ENP recording", () => {
 		const both = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,

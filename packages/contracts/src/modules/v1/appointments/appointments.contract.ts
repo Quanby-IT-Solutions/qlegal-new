@@ -4,11 +4,19 @@ import { z } from "zod"
 import {
 	ListAppointmentIenAttestationsSchema,
 	ListIenAttestationsResponseSchema,
+	PreviewAppointmentIenAttestationResponseSchema,
+	PreviewAppointmentIenAttestationSchema,
 	RecordAppointmentIenAttestationSchema,
 	ResolveIenSignUrlResponseSchema,
 	ResolveIenSignUrlSchema,
 } from "../ien-attestation/ien-attestation.schema.js"
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
+import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "./edst.schema.js"
 import {
 	AcceptBookingQuoteSchema,
 	AcknowledgeSigningScreenShareSchema,
@@ -21,6 +29,7 @@ import {
 	CancelAppointmentSchema,
 	CompleteVisaSrcPaymentInputSchema,
 	CompleteVisaSrcPaymentResultSchema,
+	ConfirmExternalQuotePaymentSchema,
 	CreateAppointmentSchema,
 	CreateBookingQuotePaymentInputSchema,
 	CreateBookingQuotePaymentResultSchema,
@@ -33,8 +42,10 @@ import {
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
+	ExternalQuotePaymentProofUrlSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
+	GetExternalQuotePaymentProofUrlSchema,
 	GetMeetingPaymentStatusInputSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
@@ -50,6 +61,7 @@ import {
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RejectExternalQuotePaymentSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
@@ -57,6 +69,7 @@ import {
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
 	SigningScreenShareStatusSchema,
+	SubmitExternalQuotePaymentSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	UpdateMyEnpAvailabilityResultSchema,
@@ -375,6 +388,26 @@ export const appointmentsContract = {
 		.input(RescheduleRenSignerSlotsSchema)
 		.output(AppointmentSchema),
 
+	listEdstDocuments: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/edst-documents",
+			summary: "ENP lists instruments with eDST stamps and their BIR receipt details",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentEdstDocumentsSchema)
+		.output(AppointmentEdstDocumentsResponseSchema),
+
+	updateDocumentEdst: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/edst-documents/{fileObjectId}",
+			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			tags: ["Appointments"],
+		})
+		.input(UpdateAppointmentDocumentEdstSchema)
+		.output(AppointmentEdstDocumentSchema),
+
 	sendBookingQuote: oc
 		.route({
 			method: "POST",
@@ -424,6 +457,46 @@ export const appointmentsContract = {
 		})
 		.input(CreateBookingQuotePaymentInputSchema)
 		.output(CreateBookingQuotePaymentResultSchema),
+
+	submitExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Client submits proof of a direct (GCash, Maya, bank) quote payment",
+			tags: ["Appointments"],
+		})
+		.input(SubmitExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	confirmExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/confirm",
+			summary: "ENP confirms the client's direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	rejectExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/reject",
+			summary: "ENP rejects the client's proof of a direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(RejectExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	getExternalQuotePaymentProofUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Short-lived URL to view the client's proof of payment",
+			tags: ["Appointments"],
+		})
+		.input(GetExternalQuotePaymentProofUrlSchema)
+		.output(ExternalQuotePaymentProofUrlSchema),
 
 	visaSrcIdentityLookup: oc
 		.route({
@@ -515,6 +588,17 @@ export const appointmentsContract = {
 		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
 
+	publishIenToNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/publish-ien-notarial-book",
+			summary:
+				"ENP ends a finished IEN signing appointment so its acts appear in the notarial book (live: after ENP seal; pre-signed: after principal/witness ENB signatures)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.object({ ended: z.boolean(), reason: z.string().nullable() })),
+
 	applyClientNoShow: oc
 		.route({
 			method: "POST",
@@ -575,6 +659,16 @@ export const appointmentsContract = {
 		})
 		.input(RecordAppointmentIenAttestationSchema)
 		.output(ListIenAttestationsResponseSchema),
+
+	previewIenAttestation: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestation-preview",
+			summary: "IEN: preview the resolved notarial statement before acknowledgment",
+			tags: ["Appointments"],
+		})
+		.input(PreviewAppointmentIenAttestationSchema)
+		.output(PreviewAppointmentIenAttestationResponseSchema),
 
 	listIenAttestations: oc
 		.route({

@@ -26,12 +26,20 @@ import {
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
+	ACCOUNTING_SUPPORT_DISPLAY_NAME,
+	ACCOUNTING_SUPPORT_TAG,
 	ENA_SUPPORT_TAG,
+	isAccountingSupportTag,
 	isLegalSupportTag,
 	isSalesSupportTag,
 	isTechSupportTag,
+	isWarehouseSupportTag,
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	QUANBY_TECH_SUPPORT_TAG,
+	SALES_SUPPORT_DISPLAY_NAME,
 	SALES_SUPPORT_TAG,
+	WAREHOUSE_SUPPORT_DISPLAY_NAME,
+	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
 function PeerRow({
@@ -72,6 +80,14 @@ function PeerRow({
 				) : isSalesSupportTag(peer.supportTag) ? (
 					<p className="text-muted-foreground text-xs">
 						Enterprise plans, demos, and sales questions
+					</p>
+				) : isAccountingSupportTag(peer.supportTag) ? (
+					<p className="text-muted-foreground text-xs">
+						Billing, payments, refunds, and token purchases
+					</p>
+				) : isWarehouseSupportTag(peer.supportTag) ? (
+					<p className="text-muted-foreground text-xs">
+						Token supply, stock, and token request questions
 					</p>
 				) : (
 					<p className="text-muted-foreground truncate text-xs">{peer.email}</p>
@@ -131,6 +147,8 @@ export function MessagesNewChatDialog() {
 	const techPeers = supportList.filter(peer => peer.supportTag === QUANBY_TECH_SUPPORT_TAG)
 	const legalPeers = supportList.filter(peer => peer.supportTag === ENA_SUPPORT_TAG)
 	const salesPeers = supportList.filter(peer => peer.supportTag === SALES_SUPPORT_TAG)
+	const accountingPeers = supportList.filter(peer => peer.supportTag === ACCOUNTING_SUPPORT_TAG)
+	const warehousePeers = supportList.filter(peer => peer.supportTag === WAREHOUSE_SUPPORT_TAG)
 
 	React.useEffect(() => {
 		if (!open) setQuery("")
@@ -195,7 +213,7 @@ export function MessagesNewChatDialog() {
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description="Quanby Legal Tech Team — platform and account help"
+									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
@@ -209,8 +227,22 @@ export function MessagesNewChatDialog() {
 								/>
 								<SupportPeerSection
 									title="Sales & enterprise"
-									description="QLegal Sales — plans, demos, and enterprise questions"
+									description={`${SALES_SUPPORT_DISPLAY_NAME} — plans, demos, and enterprise questions`}
 									peers={salesPeers}
+									disabled={isOpeningConversation}
+									onPick={peer => void handlePick(peer)}
+								/>
+								<SupportPeerSection
+									title="Billing & payments"
+									description={`${ACCOUNTING_SUPPORT_DISPLAY_NAME} — payments, refunds, and token purchases`}
+									peers={accountingPeers}
+									disabled={isOpeningConversation}
+									onPick={peer => void handlePick(peer)}
+								/>
+								<SupportPeerSection
+									title="Token supply"
+									description={`${WAREHOUSE_SUPPORT_DISPLAY_NAME} — token stock and supply requests`}
+									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>

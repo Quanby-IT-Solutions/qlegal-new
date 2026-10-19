@@ -1,0 +1,59 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import type {
+	AdminEnpCommissionCertificate,
+	AdminListEnpCommissionCertificatesInput,
+	AdminRejectEnpCommissionCertificateInput,
+} from "@repo/contracts"
+
+import { orpc } from "@/services/orpc/client"
+import { uploadEnpCommissionCertificate } from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
+const api = orpc as any
+
+export function useUploadEnpCommissionCertificateMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (file: File) => uploadEnpCommissionCertificate(file),
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+		},
+	})
+}
+
+export function useAdminEnpCommissionCertificatesQuery(
+	status: AdminListEnpCommissionCertificatesInput["status"]
+) {
+	return useQuery<AdminEnpCommissionCertificate[]>(
+		api.admin.listEnpCommissionCertificates.queryOptions({ input: { status } })
+	)
+}
+
+function useInvalidateCertificates() {
+	const queryClient = useQueryClient()
+	return () =>
+		queryClient.invalidateQueries({ queryKey: api.admin.listEnpCommissionCertificates.key() })
+}
+
+export function useApproveEnpCommissionCertificateMutation() {
+	const invalidate = useInvalidateCertificates()
+	return useMutation<AdminEnpCommissionCertificate, Error, { userId: string }>(
+		api.admin.approveEnpCommissionCertificate.mutationOptions({
+			onSuccess: () => invalidate(),
+		})
+	)
+}
+
+export function useRejectEnpCommissionCertificateMutation() {
+	const invalidate = useInvalidateCertificates()
+	return useMutation<
+		AdminEnpCommissionCertificate,
+		Error,
+		AdminRejectEnpCommissionCertificateInput
+	>(
+		api.admin.rejectEnpCommissionCertificate.mutationOptions({
+			onSuccess: () => invalidate(),
+		})
+	)
+}

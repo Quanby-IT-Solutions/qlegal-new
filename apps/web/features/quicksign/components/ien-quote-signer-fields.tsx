@@ -8,8 +8,11 @@ import {
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	clampScheduleToNotPast,
 	fromDatetimeLocalValue,
@@ -156,6 +159,11 @@ function SignerScheduleField({
 	signed?: boolean
 	onChange?: (nextIso: string) => void
 }) {
+	if (HIDE_SCHEDULE_TIMES) {
+		return signed ? (
+			<p className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">Signed</p>
+		) : null
+	}
 	const scheduleMin = minDatetimeLocalValue()
 	const value = scheduledAt?.trim() ? toDatetimeLocalValue(scheduledAt) : ""
 	return (
@@ -170,22 +178,18 @@ function SignerScheduleField({
 					</span>
 				) : null}
 			</div>
-			<Input
+			<DateTimeLocalPicker
 				id={id}
-				type="datetime-local"
-				className="h-8 text-xs"
+				dateLabel={null}
+				timeLabel={null}
+				ariaLabel="Schedule"
+				size="sm"
 				disabled={disabled || !onChange}
 				min={scheduleMin}
 				value={value}
-				readOnly={!onChange || disabled}
-				onChange={
-					onChange
-						? event => {
-								const nextValue = event.target.value
-								onChange(nextValue ? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)) : "")
-							}
-						: undefined
-				}
+				onChange={nextValue => {
+					onChange?.(clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)))
+				}}
 			/>
 		</div>
 	)
@@ -220,7 +224,7 @@ function LockedSignerBlock({
 				{signer.email ? ` (${signer.email})` : null}
 			</p>
 			<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
-			{scheduleFollowsOthers ? (
+			{HIDE_SCHEDULE_TIMES && scheduleFollowsOthers ? null : scheduleFollowsOthers ? (
 				<p className="text-muted-foreground text-[10px] leading-snug">
 					Signs last — schedule follows the other signers.
 				</p>
@@ -414,10 +418,10 @@ export function IenQuoteSignerFields({
 				<p className="text-muted-foreground text-[11px] leading-snug">{roleSummary}</p>
 			)}
 			<p className="text-muted-foreground text-[11px] leading-snug">
-				Enter invite emails for each quote slot below. Signers can create a QLegal account (client
-				or ENP) with that address when they sign.
+				Enter invite emails for each quote slot below. Signers can create a {brand.shortName}{" "}
+				account (client or ENP) with that address when they sign.
 			</p>
-			{hideEnpSchedule ? (
+			{hideEnpSchedule && !HIDE_SCHEDULE_TIMES ? (
 				<p className="text-muted-foreground text-[11px] leading-snug">
 					You always sign last — set schedules for clients and witnesses only.
 				</p>

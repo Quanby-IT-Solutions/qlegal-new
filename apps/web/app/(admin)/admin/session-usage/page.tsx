@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminLivekitUsageContent } from "@/features/admin/components/admin-livekit-usage-content"
+import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
@@ -11,9 +11,8 @@ export const metadata: Metadata = {
 
 export default async function AdminSessionUsagePage() {
 	const profile = await loadSessionBootstrap()
-	if (profile?.role !== "super_admin") {
-		return <AdminForbidden />
-	}
+	const denied = denyUnlessBootstrapRole(profile, "super_admin")
+	if (denied) return denied
 
 	return (
 		<div className="space-y-6">

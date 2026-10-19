@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -27,6 +27,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -34,10 +35,17 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
-import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
+import {
+	buildIenSignHref,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -63,11 +71,19 @@ import {
 	resolveReviewSessionSignerSlots,
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { HybridSetupPanel } from "./hybrid-setup-panel"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
+import {
+	canUploadReviewFileVersion,
+	UploadReviewFileVersionButton,
+} from "./upload-review-file-version-button"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -102,7 +118,8 @@ function requestTotalPhp(request: DocumentReviewRequest): number | null {
 	return total > 0 ? total : null
 }
 
-type TimelineItemState = "complete" | "current" | "pending"
+/** `stopped`: the booking was cancelled at this step (e.g. a no-show), so nothing follows. */
+type TimelineItemState = "complete" | "current" | "pending" | "stopped"
 
 interface ReviewProgressStep {
 	key: "uploaded" | "quoted" | "paid" | "session"
@@ -110,6 +127,16 @@ interface ReviewProgressStep {
 	description: string
 	timestamp: string | Date | null
 	state: TimelineItemState
+}
+
+/**
+ * The meeting behind this upload was cancelled — by either party, or as a no-show.
+ *
+ * The upload itself stays approved (it was paid), so its own status cannot say so; the
+ * header and the timeline read the meeting instead.
+ */
+function isMeetingStopped(meeting: { status?: string | null } | undefined): boolean {
+	return meeting?.status === "cancelled" || meeting?.status === "declined"
 }
 
 function isPaymentReceived(request: DocumentReviewRequest): boolean {
@@ -129,8 +156,18 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 			: "Review the quote and continue to payment."
 	}
 	if (request.status === "approved") return "The quote has been accepted."
-	if (request.status === "pending") return "The ENP is reviewing this upload."
+	if (request.status === "pending") {
+		// A consultation is booked, not uploaded; the word "upload" describes the other service.
+		return isConsultationOnlyPurpose(request.appointmentPurpose)
+			? "The ENP is reviewing this booking."
+			: "The ENP is reviewing this upload."
+	}
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept this consultation to take it exclusively, then send a quote."
+				: "Waiting for a certified lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve this upload to review it exclusively, then send a quote."
 			: "Waiting for a certified notary to approve this upload."
@@ -150,13 +187,19 @@ function reviewNextAction({
 	approvedMeeting: Pick<Appointment, "status"> | undefined
 }): string {
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept the consultation, then send a quote."
+				: "Wait for a lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve the upload, then send a quote."
 			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
-		return isEnp && isAssignedEnp
-			? "Send the quote to the principal."
+		if (isEnp && isAssignedEnp) return "Send the quote to the principal."
+		return isConsultationOnlyPurpose(request.appointmentPurpose)
+			? "Wait for the ENP / Lawyer to send a quote."
 			: "Wait for the ENP to send a quote."
 	}
 	if (request.status === "quote_sent") {
@@ -173,7 +216,10 @@ function reviewNextAction({
 		return "Wait for the appointment to become available."
 	}
 	if (request.status === "approved" && request.approvedPath === "quicksign") {
-		return isEnp ? "Open the IEN session." : "Wait for the ENP to complete notarization."
+		if (isEnp) return "Open the IEN session."
+		return request.activeIenSigning
+			? "Your notary sent signing links. Click Start IEN to sign."
+			: "Wait for the ENP to complete notarization."
 	}
 	if (request.notarizationComplete) return "No further action is needed."
 	return "No further action is needed."
@@ -190,12 +236,21 @@ function reviewProgressSteps({
 				confirmedAt?: string | null
 				scheduledAt?: string | null
 				updatedAt?: string | Date | null
+				declineReason?: string | null
 		  }
 		| undefined
 }): ReviewProgressStep[] {
+	// A consultation has no notary, no room and no principal — it has a lawyer, a session
+	// and a client, and every line here said otherwise.
+	const isConsultation = isConsultationOnlyPurpose(request.appointmentPurpose)
 	const paymentReceived = isPaymentReceived(request)
 	const sessionStarted = isSessionStarted(approvedMeeting)
+	const ienLinksSent =
+		request.status === "approved" &&
+		request.approvedPath === "quicksign" &&
+		Boolean(request.activeIenSigning)
 	const paymentTimestamp = request.respondedAt ?? approvedMeeting?.confirmedAt ?? null
+	const meetingStopped = isMeetingStopped(approvedMeeting)
 	const sessionTimestamp = sessionStarted
 		? (approvedMeeting?.updatedAt ??
 			approvedMeeting?.scheduledAt ??
@@ -218,7 +273,9 @@ function reviewProgressSteps({
 			title: "Quotation sent",
 			description: request.quoteSentAt
 				? `${request.enpName ?? "The ENP"} issued a quote for this upload.`
-				: "Waiting for the ENP to issue a quote.",
+				: isConsultation
+					? "Waiting for the ENP / Lawyer to issue a quote."
+					: "Waiting for the ENP to issue a quote.",
 			timestamp: request.quoteSentAt,
 			state: request.quoteSentAt
 				? "complete"
@@ -231,25 +288,43 @@ function reviewProgressSteps({
 			title: "Payment received",
 			description: paymentReceived
 				? `Quote accepted${request.respondedAt ? "" : " and payment confirmed"}.`
-				: "Waiting for the principal to accept and pay the quote.",
+				: isConsultation
+					? "Waiting for the client to accept and pay the quote."
+					: "Waiting for the principal to accept and pay the quote.",
 			timestamp: paymentTimestamp,
 			state: paymentReceived ? "complete" : request.status === "quote_sent" ? "current" : "pending",
 		},
-		{
-			key: "session",
-			title: "Session started",
-			description: sessionStarted
-				? "Remote online notarization room opened."
-				: "Waiting for the ENP to open the room.",
-			timestamp: sessionTimestamp,
-			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
-		},
+		meetingStopped
+			? {
+					key: "session",
+					title: isConsultation ? "Consultation cancelled" : "Session cancelled",
+					description: approvedMeeting?.declineReason?.trim() || "The appointment was cancelled.",
+					timestamp: approvedMeeting?.updatedAt ?? null,
+					state: "stopped",
+				}
+			: {
+					key: "session",
+					title: "Session started",
+					description: sessionStarted
+						? isConsultation
+							? "Consultation session started."
+							: "Remote online notarization room opened."
+						: ienLinksSent
+							? "Your notary sent signing links. Click Start IEN to sign."
+							: isConsultation
+								? "Waiting for the ENP / Lawyer to start the session."
+								: "Waiting for the ENP to open the room.",
+					timestamp: sessionTimestamp,
+					state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
+				},
 	]
 }
 
 export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewRequestId: string }) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
+	// Opened from a transaction: the back link returns to Transactions, not the notary's queue.
+	const cameFromTransactions = searchParams.get("from") === "transactions"
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -259,6 +334,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const [chatOpen, setChatOpen] = React.useState(false)
+	const [viewTarget, setViewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
@@ -269,6 +346,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
+
+	React.useEffect(() => {
+		return subscribeQlegalEvent("quicksign:signing-link-sent", () => {
+			void refetchReviewRequest()
+		})
+	}, [refetchReviewRequest])
 
 	const request = requestQ.data
 	const approvedMeetingAppointmentId =
@@ -383,6 +466,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
+	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
+	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
+		? request.enpId === profile?.id
+			? "assigned-enp"
+			: "other"
+		: "client"
+	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -409,6 +501,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const isSecretary = profile?.role === "secretary"
+	const hybridPanelViewer = isEnp || isSecretary ? "enp" : "client"
+	const showHybridSetupPanel =
+		request.sessionMode === "hybrid" &&
+		!isConsultation &&
+		(isEnp ? isAssignedEnp : true) &&
+		((request.hybridParticipants?.length ?? 0) > 0 ||
+			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
+	const showEdstDetails =
+		isAssignedEnp &&
+		request.status === "approved" &&
+		(request.appointmentPurpose ?? "notarization") !== "consultation"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
@@ -452,6 +556,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
+	const isConsultationRequest = isConsultationOnlyPurpose(request.appointmentPurpose)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
 	const progressValue = (completedProgressSteps / progressSteps.length) * 100
@@ -461,6 +566,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		isAssignedEnp,
 		approvedMeeting,
 	})
+	const showClientStartIen =
+		!isEnp &&
+		request.status === "approved" &&
+		request.approvedPath === "quicksign" &&
+		!request.notarizationComplete
+	const activeIenSigning = request.activeIenSigning
+	const clientStartIenHref = activeIenSigning
+		? (`/appointments/${activeIenSigning.appointmentId}/ien-sign?${new URLSearchParams({
+				documentFileId: activeIenSigning.documentFileId,
+				role: "principal",
+			}).toString()}` as Route)
+		: null
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -522,7 +639,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!canOpenIen || quicksignBusy) return
 		setQuicksignBusy(true)
 		try {
-			await prepareReviewQuicksignSession(request)
+			await Promise.all([
+				prepareReviewQuicksignSession(request),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
@@ -533,11 +653,27 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	return (
 		<div className="space-y-5">
+			<IenSessionLaunchDialog open={quicksignBusy} />
 			<DocumentReviewQuoteDialog
 				request={request}
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
+			/>
+			<EnpReviewDocumentDialog
+				open={viewTarget !== null}
+				onOpenChange={open => !open && setViewTarget(null)}
+				reviewRequestId={request.id}
+				clientName={request.clientName}
+				target={viewTarget}
+				showClientKyc={false}
+			/>
+			<DmPeerChatSheet
+				open={chatOpen}
+				onOpenChange={setChatOpen}
+				peerUserId={chatPeerId}
+				peerName={chatPeerName}
+				contextLabel={request.title}
 			/>
 			<SendReviewQuoteDialog
 				request={request}
@@ -549,22 +685,38 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
 					<Link
-						href={"/upload-document" as Route}
+						href={
+							(cameFromTransactions
+								? "/book-appointments"
+								: isEnp
+									? "/appointments"
+									: "/upload-document") as Route
+						}
 						className={buttonVariants({ variant: "ghost", size: "sm" })}
 					>
 						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
-						Back to upload list
+						{cameFromTransactions
+							? "Back to transactions"
+							: isEnp
+								? "Back to appointments"
+								: "Back to upload list"}
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
-							<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
-								{reviewStatusLabel(
-									request.status,
-									request.approvedPath,
-									request.notarizationComplete
-								)}
-							</Badge>
+							{isMeetingStopped(approvedMeeting) ? (
+								<Badge variant="outline" className="border-destructive/40 text-destructive">
+									Cancelled
+								</Badge>
+							) : (
+								<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
+									{reviewStatusLabel(
+										request.status,
+										request.approvedPath,
+										request.notarizationComplete
+									)}
+								</Badge>
+							)}
 						</div>
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
@@ -577,6 +729,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
+					{showChatButton ? (
+						<Button type="button" variant="outline" onClick={() => setChatOpen(true)}>
+							QChat
+						</Button>
+					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
@@ -621,11 +778,32 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{showIenSigningLink && approvedMeetingHref ? (
 						<Link
-							href={`${approvedMeetingHref}/ien-sign?role=principal` as Route}
+							href={
+								buildIenSignHref({
+									appointmentId: approvedMeetingAppointmentId ?? "",
+									role: "principal",
+								}) as Route
+							}
 							className={buttonVariants()}
 						>
 							Open signing link
 						</Link>
+					) : null}
+					{showClientStartIen ? (
+						clientStartIenHref ? (
+							<Link href={clientStartIenHref} className={buttonVariants()}>
+								Start IEN
+							</Link>
+						) : (
+							<>
+								<Button type="button" disabled>
+									Start IEN
+								</Button>
+								<span className="text-muted-foreground text-xs">
+									Available once your notary sends signing links
+								</span>
+							</>
+						)
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
@@ -658,6 +836,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
+							viewerIsEnp={isAssignedEnp}
 						/>
 					) : null}
 					{showWaitingForSchedule ? (
@@ -684,13 +863,31 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</div>
 
+			{showHybridSetupPanel ? (
+				<HybridSetupPanel
+					viewer={hybridPanelViewer}
+					request={request}
+					// The client confirms inside the Review quote dialog; secretaries only view.
+					readOnly={isSecretary || (!isEnp && request.status === "quote_sent")}
+				/>
+			) : null}
+
+			{showEdstDetails ? (
+				request.approvedAppointmentId ? (
+					<EdstDetailsCard source="appointment" id={request.approvedAppointmentId} />
+				) : (
+					<EdstDetailsCard source="documentReviewRequest" id={request.id} />
+				)
+			) : null}
+
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
 					<Card>
 						<CardHeader>
 							<CardTitle>Upload details</CardTitle>
 							<CardDescription>
-								{formatTimestamp(request.createdAt)} · {sessionModeLabel(request.sessionMode)}
+								{HIDE_SCHEDULE_TIMES ? null : `${formatTimestamp(request.createdAt)} · `}
+								{sessionModeLabel(request.sessionMode, request.clientAppearanceMode)}
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="grid gap-4 sm:grid-cols-2">
@@ -711,7 +908,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Quote
 								</p>
 								<p className="text-sm font-medium">
-									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
+									{totalPhp
+										? formatPhp(totalPhp)
+										: typeof request.quoteExternalPaidFeePhp === "number" &&
+											  request.quoteExternalPaidFeePhp > 0
+											? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+											: request.quoteSentAt
+												? "No notarial fee"
+												: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -722,6 +926,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{request.quoteMeetingAddress ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Meeting address
+									</p>
+									<p className="text-sm font-medium whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
 							{consultationDurationLabel ? (
 								<div className="space-y-1">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -730,7 +944,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{consultationDurationLabel}</p>
 								</div>
 							) : null}
-							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES &&
+							isApprovedMeeting &&
+							meetingScheduleIso &&
+							!showSplitSignerSchedules ? (
 								<div className="space-y-1 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Schedule
@@ -738,7 +955,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
 								</div>
 							) : null}
-							{showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 								<div className="space-y-2 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Signer schedules
@@ -779,16 +996,41 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</CardContent>
 					</Card>
 
+					{typeof request.quoteExternalPaidFeePhp === "number" &&
+					request.quoteExternalPaidFeePhp > 0 ? (
+						<ExternalPaidQuoteStatement
+							lines={
+								request.files.length > 0
+									? request.files.map(file => ({
+											label: file.displayName ?? file.documentType ?? "Document",
+										}))
+									: [{ label: "Consultation" }]
+							}
+							externalPaidFeePhp={request.quoteExternalPaidFeePhp}
+							reference={request.id}
+							clientName={request.clientName}
+							enpName={request.enpName}
+							issuedAt={request.quoteSentAt}
+							canDownload={approvedMeeting?.status === "ended"}
+						/>
+					) : null}
+
 					<Card>
 						<CardHeader className="gap-2">
 							<div className="flex items-center justify-between gap-3">
 								<div>
 									<CardTitle>Timeline history</CardTitle>
-									<CardDescription>Every step of this notarization, in order.</CardDescription>
+									<CardDescription>
+										{isConsultationRequest
+											? "Every step of this consultation."
+											: "Every step of this notarization, in order."}
+									</CardDescription>
 								</div>
-								<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
-									Updated {formatTimestamp(request.updatedAt)}
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
+										Updated {formatTimestamp(request.updatedAt)}
+									</span>
+								)}
 							</div>
 						</CardHeader>
 						<CardContent>
@@ -809,12 +1051,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												className={cn(
 													"bg-background ring-border relative z-10 flex size-8 items-center justify-center rounded-full text-xs font-semibold ring-1",
 													step.state === "complete" && "bg-primary/10 text-primary ring-primary/40",
-													step.state === "current" && "bg-primary/5 text-primary ring-primary/70"
+													step.state === "current" && "bg-primary/5 text-primary ring-primary/70",
+													step.state === "stopped" &&
+														"bg-destructive/10 text-destructive ring-destructive/40"
 												)}
 												aria-hidden="true"
 											>
 												{step.state === "complete" ? (
 													<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-4" />
+												) : step.state === "stopped" ? (
+													<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
 												) : (
 													index + 1
 												)}
@@ -827,11 +1073,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													<Badge variant="secondary">In progress</Badge>
 												) : null}
 												{step.state === "pending" ? <Badge variant="outline">Pending</Badge> : null}
+												{step.state === "stopped" ? (
+													<Badge
+														variant="outline"
+														className="border-destructive/40 text-destructive"
+													>
+														Cancelled
+													</Badge>
+												) : null}
 											</div>
 											<p className="text-muted-foreground mt-1 text-sm">{step.description}</p>
-											<p className="text-muted-foreground mt-1 text-xs">
-												{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
-											</p>
+											{HIDE_SCHEDULE_TIMES && step.timestamp ? null : (
+												<p className="text-muted-foreground mt-1 text-xs">
+													{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
+												</p>
+											)}
 										</div>
 									</li>
 								))}
@@ -868,6 +1124,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<Progress value={progressValue} />
 								<p className="text-muted-foreground text-sm">Next: {nextAction}</p>
 							</div>
+							{!approvedMeeting ? (
+								<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+							) : null}
 							{showClientClaimShare ? (
 								<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
 							) : null}
@@ -875,29 +1134,94 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Card>
 
 					<Card>
-						<CardHeader>
-							<CardTitle>Documents</CardTitle>
-							<CardDescription>Files attached to this upload.</CardDescription>
+						<CardHeader className="flex flex-row items-start justify-between gap-3">
+							<div className="space-y-1.5">
+								<CardTitle>Documents</CardTitle>
+								<CardDescription>
+									{uploadViewer === "other"
+										? "Files attached to this upload."
+										: canUploadVersions
+											? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
+											: "The ENP and the client can upload new versions after the client has paid the quote."}
+								</CardDescription>
+							</div>
+							{uploadViewer !== "other" ? (
+								<UploadReviewFileVersionButton
+									request={request}
+									documents={request.files.map(file => ({
+										documentKey: file.documentKey ?? file.fileObjectId,
+										displayName: file.displayName,
+									}))}
+									viewer={uploadViewer}
+									disabledReason={
+										canUploadVersions ? undefined : "Available after the client has paid the quote"
+									}
+									className="shrink-0"
+								/>
+							) : null}
 						</CardHeader>
-						<CardContent>
+						<CardContent className="space-y-3">
 							<ul className="grid gap-2">
-								{request.files.map(file => (
-									<li
-										key={file.fileObjectId}
-										className="bg-muted/30 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
-									>
-										<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
-											PDF
-										</div>
-										<div className="min-w-0 flex-1">
-											<p className="truncate font-medium">{file.displayName ?? "Document"}</p>
-											<p className="text-muted-foreground text-xs">{formatBytes(file.sizeBytes)}</p>
-										</div>
-										{typeof file.feePhp === "number" && file.feePhp > 0 ? (
-											<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
-										) : null}
-									</li>
-								))}
+								{request.files.flatMap(file => {
+									// Newest first; documents never re-uploaded have no history rows.
+									const rows =
+										(file.versions?.length ?? 0) > 0
+											? (file.versions ?? []).map(v => ({
+													fileObjectId: v.fileObjectId,
+													displayName: v.displayName,
+													latest: v.fileObjectId === file.fileObjectId,
+												}))
+											: [
+													{
+														fileObjectId: file.fileObjectId,
+														displayName: file.displayName,
+														latest: true,
+													},
+												]
+									return rows.map(row => (
+										<li
+											key={row.fileObjectId}
+											className={cn(
+												"flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+												row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70"
+											)}
+										>
+											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+												PDF
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="flex flex-wrap items-center gap-2">
+													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
+													{row.latest ? <Badge>Used for signing</Badge> : null}
+												</div>
+												{row.latest ? (
+													<p className="text-muted-foreground text-xs">
+														{formatBytes(file.sizeBytes)} · Latest version
+													</p>
+												) : null}
+											</div>
+											{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
+												<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="outline"
+												className="h-7 shrink-0 px-2.5 text-xs"
+												onClick={() =>
+													setViewTarget({
+														fileObjectId: row.fileObjectId,
+														displayName: row.displayName,
+													})
+												}
+											>
+												View
+											</Button>
+										</li>
+									))
+								})}
 							</ul>
 						</CardContent>
 					</Card>

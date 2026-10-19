@@ -22,8 +22,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
+	useLedgerSignatureQuery,
 	useRegistryActsQuery,
 	useRegistryBulkScSyncMutation,
+	useRegistryExportContextQuery,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
@@ -78,6 +80,8 @@ export function RegistryContent({
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
+	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
@@ -238,13 +242,18 @@ export function RegistryContent({
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
 				assetOrigin: window.location.origin,
+				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
 			})
 			openNotarialRegisterPrintWindow(html)
+			if (!ledgerSignatureQ.data?.imageData) {
+				toast.info("No ENP signature on file — add one with the “ENP signature” button.")
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile])
+	}, [filtered, profile, ledgerSignatureQ.data?.imageData, exportContextQ.data?.enfAccreditationNo])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
@@ -260,7 +269,7 @@ export function RegistryContent({
 
 	const tableEmptyMessage =
 		acts.length === 0
-			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
+			? "No registry entries yet. Acts are added when you end a meeting, after Blockchain marks each document as completed."
 			: "No registry acts match your search or filters."
 
 	return (
@@ -425,6 +434,7 @@ function RegistryContentSkeleton() {
 		"Document",
 		"Notarial act",
 		"Fee",
+		"Remarks",
 		"SC Sync",
 		"NRID",
 		"Project UUID",

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { WALLET_REFUND_MIN_PHP } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -24,9 +25,7 @@ import {
 	useRequestWalletRefundMutation,
 	useWalletLedgerQuery,
 	useWalletQuery,
-	useWalletTopUpReturnFromAltPayNet,
 } from "@/features/appointments/api/wallet.hooks"
-import { WalletTopUpDialog } from "@/features/appointments/components/wallet-top-up-dialog"
 import {
 	formatWalletLedgerDate,
 	walletLedgerEntryLabel,
@@ -108,7 +107,6 @@ export function ClientWalletBanner({
 	const [refundOpen, setRefundOpen] = React.useState(false)
 	const [amountInput, setAmountInput] = React.useState("")
 	const [historyOpen, setHistoryOpen] = React.useState(false)
-	const [topUpOpen, setTopUpOpen] = React.useState(false)
 
 	const walletLedgerQ = useWalletLedgerQuery(historyOpen, 50)
 
@@ -130,17 +128,6 @@ export function ClientWalletBanner({
 		])
 		void walletQ.refetch()
 	}
-
-	useWalletTopUpReturnFromAltPayNet({
-		onPaid: status => {
-			void refreshWalletQueries()
-			if (typeof status.availableBalancePhp === "number") {
-				toast.success(
-					`Wallet topped up. Balance is now ₱${status.availableBalancePhp.toLocaleString("en-PH")}.`
-				)
-			}
-		},
-	})
 
 	function openRefundDialog() {
 		setAmountInput(String(balancePhp))
@@ -171,6 +158,10 @@ export function ClientWalletBanner({
 			},
 		})
 	}
+
+	const hasWalletActivity =
+		balancePhp > 0 || pendingRefundPhp > 0 || (walletQ.data?.recentLedger.length ?? 0) > 0
+	if (!walletQ.isSuccess || !hasWalletActivity) return null
 
 	return (
 		<section className="space-y-4">
@@ -204,7 +195,7 @@ export function ClientWalletBanner({
 						<div className="flex items-start justify-between gap-3">
 							<div>
 								<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
-									Quanby Legal
+									{brand.shortName}
 								</p>
 								<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
 							</div>
@@ -225,7 +216,7 @@ export function ClientWalletBanner({
 
 						<div className="flex items-end justify-between gap-2">
 							<p className="font-montserrat max-w-[11rem] text-[0.65rem] leading-snug text-white/70">
-								Prepaid peso balance
+								Cancellation credits
 							</p>
 							{pendingRefundPhp > 0 ? (
 								<p className="font-montserrat text-right text-[0.65rem] text-amber-100/90">
@@ -239,17 +230,13 @@ export function ClientWalletBanner({
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
 					<div>
 						<h2 className="font-poppins text-lg font-semibold tracking-tight">
-							Your QLegal Wallet
+							Your {brand.shortName} Wallet
 						</h2>
 						<p className="text-muted-foreground font-montserrat mt-1 text-sm leading-relaxed">
-							Use prepaid peso for notarization quotes and document upload upgrades. Top up anytime
-							via Online Payment.
+							Credits from cancellations are applied automatically to your next notarization quote.
 						</p>
 					</div>
 					<div className="flex flex-wrap gap-2">
-						<Button type="button" onClick={() => setTopUpOpen(true)}>
-							Top up
-						</Button>
 						<Button
 							type="button"
 							variant="outline"
@@ -276,7 +263,7 @@ export function ClientWalletBanner({
 						<DialogHeader className="relative text-left">
 							<DialogTitle className="font-poppins">Wallet history</DialogTitle>
 							<DialogDescription className="font-montserrat">
-								Recent peso wallet ledger entries.
+								Recent wallet credit activity.
 							</DialogDescription>
 						</DialogHeader>
 					</div>
@@ -366,15 +353,6 @@ export function ClientWalletBanner({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
-
-			<WalletTopUpDialog
-				open={topUpOpen}
-				onOpenChange={setTopUpOpen}
-				onPaid={() => {
-					toast.success("Wallet topped up")
-					void refreshWalletQueries()
-				}}
-			/>
 		</section>
 	)
 }

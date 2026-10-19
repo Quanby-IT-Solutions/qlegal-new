@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm"
 
 import {
 	appointments,
@@ -297,7 +297,14 @@ export class PaymentsService {
 		const updated = await db
 			.update(paymentIntents)
 			.set({ status: "cancelled", updatedAt: now })
-			.where(and(eq(paymentIntents.status, "pending"), lt(paymentIntents.createdAt, cutoff)))
+			.where(
+				and(
+					eq(paymentIntents.status, "pending"),
+					lt(paymentIntents.createdAt, cutoff),
+					/** e-Snapped quote invoices live until paid or superseded (retried by their own cron). */
+					ne(paymentIntents.provider, "esnapped")
+				)
+			)
 			.returning({ id: paymentIntents.id })
 
 		/**

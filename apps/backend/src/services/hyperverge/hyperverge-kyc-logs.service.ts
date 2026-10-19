@@ -4,6 +4,13 @@ import { ORPCError } from "@orpc/server"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { env } from "@/config/env.config"
 import {
+	logsHaveFinalApplicationStatus,
+	logsHaveSettledApplicationStatus,
+	saveHypervergeResultsSnapshot,
+	type HypervergeResultsSlot,
+	type HypervergeResultsSnapshotEntry,
+} from "@/modules/v1/onboarding/lib/hyperverge-results-snapshot"
+import {
 	loadHypervergeLogsLookupState,
 	markHypervergeTxnNotFound,
 	rememberHypervergeLinkKycModulesAbsent,
@@ -13,6 +20,7 @@ import {
 } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
 import { hypervergeResultsApiBase, hypervergeResultsFallbackBase } from "./hyperverge-idv-base"
+import { extractIdImagesFromLogs } from "./hyperverge-kyc-artifacts"
 import { hypervergeLogsRequestTimeoutMs } from "./hyperverge-kyc-logs-retry"
 import {
 	acquireHypervergeResultsBudget,
@@ -66,45 +74,6 @@ export function isHypervergeRateLimitStatus(status: number): boolean {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
-
-const looksLikeUrl = (v: unknown): v is string =>
-	typeof v === "string" && /^https?:\/\/\S+$/i.test(v)
-
-export function pickBestFaceImageUrlFromLogs(logs: HyperVergeLogsApiResponse): string | null {
-	const root = logs.result ?? {}
-	const scoreKey = (k: string): number => {
-		const key = k.toLowerCase()
-		// ID card crops also match "cropped"; the KYC selfie is the real face reference.
-		if (key.includes("selfie")) return 130
-		if (key.includes("cropped")) return 120
-		if (key.includes("face")) return 100
-		if (key.includes("startkyc") || key.includes("link")) return -50
-		return 10
-	}
-
-	const candidates: Array<{ url: string; score: number }> = []
-	let visited = 0
-
-	const walk = (node: unknown, depth: number, parentKey: string | null) => {
-		if (visited++ > 700 || depth > 7) return
-		if (looksLikeUrl(node) && parentKey) {
-			const score = scoreKey(parentKey)
-			if (score > 0) candidates.push({ url: node, score })
-			return
-		}
-		if (Array.isArray(node)) {
-			for (const item of node) walk(item, depth + 1, parentKey)
-			return
-		}
-		if (isRecord(node)) {
-			for (const [k, v] of Object.entries(node)) walk(v, depth + 1, k)
-		}
-	}
-
-	walk(root, 0, null)
-	candidates.sort((a, b) => b.score - a.score)
-	return candidates[0]?.url ?? null
-}
 
 async function postIdvJson(params: {
 	primaryUrl: string
@@ -185,6 +154,8 @@ const LOGS_CACHE_MAX_ENTRIES = 500
 /** A brand-new transaction can briefly return an empty body while HyperVerge finishes processing. */
 const EMPTY_RESPONSE_PERMANENT_AFTER_MS = 15 * 60_000
 const NOT_FOUND_BODY = '{"error":"Transaction id not found"}'
+/** Signed image URLs in a stored Results payload stop working some time after the fetch. */
+const SNAPSHOT_IMAGE_URL_MAX_AGE_MS = 10 * 60_000
 
 // Module-level: the service is provided separately in several Nest modules.
 const logsInFlight = new Map<string, Promise<HyperVergeLogsApiResponse>>()
@@ -196,13 +167,28 @@ export function resetHypervergeKycLogsCacheForTests(): void {
 }
 
 export type GetKycLogsOptions = {
-	/** Skip the short-lived cache (retry loops waiting for HyperVerge to finish processing). */
+	/**
+	 * Skip the short-lived in-memory cache. A stored snapshot is still served: HyperVerge's Results
+	 * payload only changes on a workflow relaunch or a reviewer decision, and the webhook clears it.
+	 */
 	fresh?: boolean
+	/** The caller downloads image URLs from the payload, so a stored snapshot must be recent. */
+	needsImageUrls?: boolean
+	/**
+	 * Ask HyperVerge again when the stored snapshot is still under review. Only the reconcile cron
+	 * sets this, on its slow backoff, to catch a reviewer decision whose webhook never arrived.
+	 */
+	recheckReview?: boolean
 	/**
 	 * Prefer Link KYC per-module results (dedupe matches live only there), even when `/v1/output`
 	 * is the remembered source; falls back to the normal lookup when Link KYC has none.
 	 */
 	requireModules?: boolean
+	/**
+	 * With `requireModules`: also store a detailed Link KYC payload as the default snapshot, so
+	 * OCR / expiry / artifact reads that follow are served from it without another HyperVerge call.
+	 */
+	storeAsDefault?: boolean
 }
 
 function hypervergeAuth(): { appId: string; appKey: string } {
@@ -222,6 +208,28 @@ function cacheLogs(transactionId: string, logs: HyperVergeLogsApiResponse): void
 		if (oldest === undefined) break
 		logsCache.delete(oldest)
 	}
+}
+
+function hasIdImageUrls(logs: HyperVergeLogsApiResponse): boolean {
+	const images = extractIdImagesFromLogs(logs)
+	return Boolean(images.front || images.back)
+}
+
+function usableSnapshot(
+	entry: HypervergeResultsSnapshotEntry | undefined,
+	opts: GetKycLogsOptions
+): HyperVergeLogsApiResponse | null {
+	if (!entry || !logsHaveSettledApplicationStatus(entry.logs)) return null
+	if (opts.recheckReview && !logsHaveFinalApplicationStatus(entry.logs)) return null
+	// A settled payload without image URLs will not gain them, so only expiring URLs justify a refetch.
+	if (
+		opts.needsImageUrls &&
+		!(Date.now() - Date.parse(entry.at) < SNAPSHOT_IMAGE_URL_MAX_AGE_MS) &&
+		hasIdImageUrls(entry.logs)
+	) {
+		return null
+	}
+	return entry.logs
 }
 
 @Injectable()
@@ -258,7 +266,9 @@ export class HypervergeKycLogsService {
 		if (pending) return pending
 
 		const request = (
-			opts.requireModules ? this.fetchModuleLogs(transactionId) : this.fetchKycLogs(transactionId)
+			opts.requireModules
+				? this.fetchModuleLogs(transactionId, opts)
+				: this.fetchKycLogs(transactionId, opts)
 		)
 			.then(logs => {
 				cacheLogs(key, logs)
@@ -271,35 +281,53 @@ export class HypervergeKycLogsService {
 		return request
 	}
 
-	private async fetchModuleLogs(transactionId: string): Promise<HyperVergeLogsApiResponse> {
+	private async fetchModuleLogs(
+		transactionId: string,
+		opts: GetKycLogsOptions
+	): Promise<HyperVergeLogsApiResponse> {
 		const state = await loadHypervergeLogsLookupState(transactionId)
 		if (state.skipped) {
 			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
 		}
-		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, state)
+		const stored = usableSnapshot(state.snapshot?.modules, opts)
+		if (stored) {
+			if (opts.storeAsDefault && logsHaveDetailedKycPayload(stored)) cacheLogs(transactionId, stored)
+			return stored
+		}
+		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, opts, state)
 
 		const res = await this.postLogsEndpoint("link_kyc", transactionId, hypervergeAuth())
 		const logs = parseLogsResponse(res)
-		if (logsHaveModuleResults(logs)) return logs!
+		if (logsHaveModuleResults(logs)) {
+			await this.saveSnapshot(transactionId, "modules", logs!, "link_kyc")
+			if (opts.storeAsDefault && logsHaveDetailedKycPayload(logs)) {
+				await this.saveSnapshot(transactionId, "default", logs!, "link_kyc")
+				cacheLogs(transactionId, logs!)
+			}
+			return logs!
+		}
 		if (!isHypervergeTransactionNotFound(res.status, res.text)) {
-			return this.fetchKycLogs(transactionId, state)
+			return this.fetchKycLogs(transactionId, opts, state)
 		}
 		await rememberHypervergeLinkKycModulesAbsent(transactionId).catch((error: unknown) => {
 			this.logger.warn(
 				`Failed to remember Link KYC modules absent transactionId=${transactionId}: ${String(error)}`
 			)
 		})
-		return this.fetchKycLogs(transactionId, { ...state, source: "output" })
+		return this.fetchKycLogs(transactionId, opts, { ...state, source: "output" })
 	}
 
 	private async fetchKycLogs(
 		transactionId: string,
+		opts: GetKycLogsOptions,
 		preloaded?: HypervergeLogsLookupState
 	): Promise<HyperVergeLogsApiResponse> {
 		const state = preloaded ?? (await loadHypervergeLogsLookupState(transactionId))
 		if (state.skipped) {
 			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
 		}
+		const stored = usableSnapshot(state.snapshot?.default, opts)
+		if (stored) return stored
 		const auth = hypervergeAuth()
 
 		// Output carries OCR and summary fields, so it goes first unless Link KYC is already known
@@ -322,6 +350,7 @@ export class HypervergeKycLogsService {
 			const logs = parseLogsResponse(res)
 			if (logsHaveDetailedKycPayload(logs)) {
 				await this.rememberSource(transactionId, state.source, source)
+				await this.saveSnapshot(transactionId, "default", logs!, source)
 				return logs!
 			}
 			if (logsHaveKycPayload(logs) && !partial) partial = { logs: logs!, source }
@@ -332,11 +361,9 @@ export class HypervergeKycLogsService {
 		}
 
 		if (partial) {
-			await this.rememberSource(
-				transactionId,
-				state.source,
-				linkMissing ? "output" : partial.source
-			)
+			const partialSource = linkMissing ? "output" : partial.source
+			await this.rememberSource(transactionId, state.source, partialSource)
+			await this.saveSnapshot(transactionId, "default", partial.logs, partial.source)
 			return partial.logs
 		}
 		if (linkMissing) await this.rememberSource(transactionId, state.source, "output")
@@ -376,6 +403,7 @@ export class HypervergeKycLogsService {
 			}
 			throw error
 		}
+		this.logger.log(`HV_RESULTS_CALL endpoint=${source} via=kyc_logs transactionId=${transactionId}`)
 
 		const idvBase = hypervergeResultsApiBase()
 		const idvFallback = hypervergeResultsFallbackBase()
@@ -421,16 +449,20 @@ export class HypervergeKycLogsService {
 		})
 	}
 
-	async fetchImageUrlAsDataUrl(url: string): Promise<string | null> {
-		try {
-			const imgRes = await fetch(url)
-			if (!imgRes.ok) return null
-			const contentType = imgRes.headers.get("content-type") ?? "image/jpeg"
-			const arrayBuffer = await imgRes.arrayBuffer()
-			const base64 = Buffer.from(arrayBuffer).toString("base64")
-			return `data:${contentType};base64,${base64}`
-		} catch {
-			return null
-		}
+	/** Once HyperVerge has settled on a status, later lookups read it from the DB instead. */
+	private async saveSnapshot(
+		transactionId: string,
+		slot: HypervergeResultsSlot,
+		logs: HyperVergeLogsApiResponse,
+		source: HypervergeLogsSource
+	): Promise<void> {
+		if (!logsHaveSettledApplicationStatus(logs)) return
+		await saveHypervergeResultsSnapshot(transactionId, slot, { logs, source }).catch(
+			(error: unknown) => {
+				this.logger.warn(
+					`Failed to save HyperVerge results snapshot transactionId=${transactionId}: ${String(error)}`
+				)
+			}
+		)
 	}
 }

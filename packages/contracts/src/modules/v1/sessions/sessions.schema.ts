@@ -44,7 +44,20 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("unauthenticated") }),
 	z.object({ kind: z.literal("not_found") }),
 	z.object({ kind: z.literal("forbidden") }),
-	z.object({ kind: z.literal("wrong_status"), status: z.string() }),
+	z.object({
+		kind: z.literal("wrong_status"),
+		status: z.string(),
+		/** ISO time this meeting is scheduled for (confirmed, not started yet). */
+		scheduledAt: z.string().nullable().optional(),
+		/** ISO time the ENP / client may start the meeting (scheduledAt − lead minutes). */
+		opensAt: z.string().nullable().optional(),
+	}),
+	/** Meeting is live, but this signer's own scheduled slot has not opened yet. */
+	z.object({
+		kind: z.literal("signer_slot_not_open"),
+		scheduledAt: z.string(),
+		opensAt: z.string(),
+	}),
 	z.object({ kind: z.literal("session_ended") }),
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
@@ -95,9 +108,9 @@ export const HybridSignerSetupSlotSchema = z.object({
 	/** The booking client's own principal seat (no email invite needed). */
 	isBookingClient: z.boolean(),
 	email: z.string().nullable(),
-	/** Null while an invited guest has not chosen IEN or REN yet. */
+	/** Null until the ENP sets IEN or REN for this invited guest. */
 	appearanceMode: SignerAppearanceModeEnum.nullable(),
-	/** When the invite (choice request or link) was last emailed for this seat. */
+	/** When the signing or meeting link was last emailed for this seat. */
 	invitedAt: z.string().nullable(),
 })
 
@@ -105,12 +118,14 @@ export const HybridSignerSetupSchema = z.object({
 	appointmentId: z.string(),
 	/** Locked once the session starts. */
 	editable: z.boolean(),
+	/** True once the ENP confirmed plotting is done; modes can no longer change. */
+	locked: z.boolean().default(false),
 	viewerRole: z.enum(["client", "enp"]),
-	/** The ENP's own choice (null until they pick). */
-	enpAppearanceMode: SignerAppearanceModeEnum.nullable(),
-	/** What the ENP actually uses: video whenever any signer chose REN. */
-	effectiveEnpAppearanceMode: SignerAppearanceModeEnum,
-	enpForcedRemote: z.boolean(),
+	/**
+	 * True when the participants were set on the quote (hybrid review) and invited at payment.
+	 * Guests are then read-only; only the booking client's own mode can still change.
+	 */
+	reviewManaged: z.boolean().default(false),
 	slots: z.array(HybridSignerSetupSlotSchema),
 })
 
@@ -118,11 +133,9 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	/** Booking client's own choice (client) or override (ENP). */
 	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
-	/** ENP only. */
-	enpAppearanceMode: SignerAppearanceModeEnum.optional(),
 	/**
 	 * Additional principals/witnesses; omitted seats stay unassigned and can be filled later.
-	 * Guests choose IEN/REN themselves; only the ENP may set `appearanceMode` as an override.
+	 * Only the ENP sets each guest's `appearanceMode`; the ENP always joins by video (REN).
 	 */
 	guests: z
 		.array(
@@ -133,23 +146,6 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 			})
 		)
 		.max(10),
-})
-
-export const MyHybridSignerChoiceSchema = z.object({
-	appointmentId: z.string(),
-	appointmentTitle: z.string(),
-	enpName: z.string(),
-	scheduledAt: z.string(),
-	role: SessionGuestIntendedRoleSchema,
-	appearanceMode: SignerAppearanceModeEnum.nullable(),
-	editable: z.boolean(),
-	/** Link for the current choice (signing page for IEN, meeting for REN). */
-	link: z.string().nullable(),
-})
-
-export const ChooseMyHybridAppearanceInputSchema = z.object({
-	appointmentId: z.string().uuid(),
-	appearanceMode: SignerAppearanceModeEnum,
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -457,6 +453,10 @@ export const MarkMeetingDocumentPlotCompleteResultSchema = z.object({
 	plotCompletedAt: z.string(),
 })
 
+export const SyncMeetingDocumentPlotStatusResultSchema = z.object({
+	plotCompletedAt: z.string().nullable(),
+})
+
 export const MarkSignedForCurrentUserResultSchema = z.object({
 	ok: z.boolean(),
 })
@@ -603,6 +603,9 @@ export type MeetingDocumentPlotLinkResult = z.infer<typeof MeetingDocumentPlotLi
 export type MarkMeetingDocumentPlotCompleteResult = z.infer<
 	typeof MarkMeetingDocumentPlotCompleteResultSchema
 >
+export type SyncMeetingDocumentPlotStatusResult = z.infer<
+	typeof SyncMeetingDocumentPlotStatusResultSchema
+>
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
@@ -610,8 +613,6 @@ export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSche
 export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
 export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
 export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>
-export type MyHybridSignerChoice = z.infer<typeof MyHybridSignerChoiceSchema>
-export type ChooseMyHybridAppearanceInput = z.infer<typeof ChooseMyHybridAppearanceInputSchema>
 
 // --- Meeting ENB principal e-signing (Rule §4) ---
 

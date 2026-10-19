@@ -21,6 +21,10 @@ vi.mock("nextstepjs", () => ({
 	}),
 }))
 
+vi.mock("@/features/guided-tours/lib/guided-tours-enabled", () => ({
+	GUIDED_TOURS_ENABLED: true,
+}))
+
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useBootstrapRoleMutation: () => ({
 		isPending: false,

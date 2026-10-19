@@ -5,12 +5,15 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 
 import { Button } from "@/core/components/ui/button"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import { setRenPrincipalSessionDemoActive } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { resetTourCompletion } from "@/features/guided-tours/lib/tour-completion"
 import { REN_LIVE_PRINCIPAL_SESSION_TOUR } from "@/features/guided-tours/lib/tour-ids"
 
 export function StartRenPrincipalSessionTourButton({ onStart }: { onStart?: () => void }) {
 	const { startNextStep } = useNextStep()
+
+	if (!GUIDED_TOURS_ENABLED) return null
 
 	return (
 		<Button

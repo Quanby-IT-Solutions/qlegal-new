@@ -22,6 +22,10 @@ export type QlegalFilePurpose =
 	| "legal_template_upload"
 	| "org_logo"
 	| "void_request_attachment"
+	| "enp_commission_certificate"
+	| "profile_photo"
+	| "quote_payment_proof"
+	| "qredit_purchase_proof"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -39,6 +43,10 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"legal_template_upload",
 		"org_logo",
 		"void_request_attachment",
+		"enp_commission_certificate",
+		"profile_photo",
+		"quote_payment_proof",
+		"qredit_purchase_proof",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -73,7 +81,13 @@ export function assertMeetingDocumentRequestTotalBytes(
 
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
+export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
 export const VOID_REQUEST_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+export const ENP_COMMISSION_CERTIFICATE_MAX_BYTES = 10 * 1024 * 1024
+
+export const QUOTE_PAYMENT_PROOF_MAX_BYTES = 10 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
 export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -152,9 +166,26 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		}
 		throw new BadRequestException(`MIME type "${mime}" is not allowed for firm logos`)
 	}
+	if (purpose === "profile_photo") {
+		// No SVG: profile photos are served publicly and SVG can carry script.
+		if (m === "image/png" || m === "image/jpeg" || m === "image/webp") return
+		throw new BadRequestException("Profile photos must be a PNG, JPG, or WEBP image")
+	}
 	if (purpose === "void_request_attachment") {
 		if (m === "application/pdf") return
 		throw new BadRequestException("Void request attachments must be PDF files")
+	}
+	if (purpose === "enp_commission_certificate") {
+		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
+			return
+		}
+		throw new BadRequestException("Commission certificates must be a PDF, PNG, JPG, or WEBP file")
+	}
+	if (purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") {
+		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
+			return
+		}
+		throw new BadRequestException("Proof of payment must be a PDF, PNG, JPG, or WEBP file")
 	}
 }
 
@@ -171,7 +202,22 @@ export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: 
 	if (purpose === "org_logo" && sizeBytes > ORG_LOGO_MAX_BYTES) {
 		throw new PayloadTooLargeException(`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`)
 	}
+	if (purpose === "profile_photo" && sizeBytes > PROFILE_PHOTO_MAX_BYTES) {
+		throw new PayloadTooLargeException("Profile photo exceeds the 5MB limit")
+	}
 	if (purpose === "void_request_attachment" && sizeBytes > VOID_REQUEST_ATTACHMENT_MAX_BYTES) {
 		throw new PayloadTooLargeException("Void request attachment exceeds the 10MB limit")
+	}
+	if (
+		purpose === "enp_commission_certificate" &&
+		sizeBytes > ENP_COMMISSION_CERTIFICATE_MAX_BYTES
+	) {
+		throw new PayloadTooLargeException("Commission certificate exceeds the 10MB limit")
+	}
+	if (
+		(purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") &&
+		sizeBytes > QUOTE_PAYMENT_PROOF_MAX_BYTES
+	) {
+		throw new PayloadTooLargeException("Proof of payment exceeds the 10MB limit")
 	}
 }

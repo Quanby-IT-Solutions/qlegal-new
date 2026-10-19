@@ -11,6 +11,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { useTokenBalanceQuery } from "../api/tokens.hooks"
+import { formatPhpAmount, postpaidUsageHref } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
@@ -32,6 +33,10 @@ export function ClientTokenBalanceBanner({
 	const tokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
 	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
+	const postpaid = balanceQ.data?.postpaid
+	const postpaidEnabled = postpaid?.enabled === true
+	const postpaidSuspended = postpaidEnabled && postpaid?.suspended === true
+	const showDebtWarning = tokenDebt > 0 && !postpaidEnabled
 
 	if (!enabled || !canUseTokens || balanceQ.isLoading) return null
 
@@ -39,9 +44,11 @@ export function ClientTokenBalanceBanner({
 		<section
 			className={cn(
 				"flex flex-col gap-4 rounded-xl border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5",
-				tokenDebt > 0
-					? "border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/30"
-					: "bg-card"
+				postpaidSuspended
+					? "border-destructive/40 bg-destructive/5"
+					: showDebtWarning
+						? "border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/30"
+						: "bg-card"
 			)}
 		>
 			<div className="flex min-w-0 items-center gap-4 sm:gap-5">
@@ -53,7 +60,23 @@ export function ClientTokenBalanceBanner({
 					<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
 						{tokens.toLocaleString("en-PH")}
 					</p>
-					{tokenDebt > 0 ? (
+					{postpaidSuspended ? (
+						<p className="text-destructive mt-1 text-xs">
+							Postpaid billing is paused: a statement is overdue. Pay the Billeroo invoice to spend
+							past your balance again.{" "}
+							<Link href={postpaidUsageHref() as Route} className="font-medium underline">
+								View statements
+							</Link>
+						</p>
+					) : postpaidEnabled && postpaid ? (
+						<p className="text-muted-foreground mt-1 text-xs">
+							Postpaid · {formatQreditsLabel(postpaid.unbilledTokens)} unbilled this month (
+							{formatPhpAmount(postpaid.unbilledPhp)}){" "}
+							<Link href={postpaidUsageHref() as Route} className="font-medium underline">
+								View usage
+							</Link>
+						</p>
+					) : showDebtWarning ? (
 						<p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
 							Outstanding debt: {formatQreditsLabel(tokenDebt)} — clear before starting a session.
 						</p>
@@ -87,14 +110,7 @@ export function ClientTokenBalanceBanner({
 				>
 					Available soon
 				</span>
-			) : (
-				<Link
-					href={profilePath(role, { focus: "tokens" }) as Route}
-					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
-				>
-					Purchase Qredits
-				</Link>
-			)}
+			) : null}
 		</section>
 	)
 }

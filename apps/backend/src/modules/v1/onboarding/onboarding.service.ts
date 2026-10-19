@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
@@ -11,10 +11,10 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
-	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
@@ -48,6 +48,7 @@ type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
 type SdkCallbackDto = V1Outputs["onboarding"]["syncHypervergeSdkCallback"]
+type HypervergeSdkConfigDto = V1Outputs["onboarding"]["hypervergeSdkConfig"]
 
 const FLOW_ENP = [
 	"professional_profile",
@@ -76,9 +77,12 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
+	private readonly log = new Logger(OnboardingService.name)
+
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
-		private readonly integration: IntegrationService
+		private readonly integration: IntegrationService,
+		private readonly kycLogs: HypervergeKycLogsService
 	) {}
 
 	/**
@@ -260,7 +264,7 @@ export class OnboardingService {
 
 	async startHypervergeAttempt(
 		userId: string,
-		workflow: HypervergeWorkflowKind = "onboarding"
+		workflow: "onboarding" = "onboarding"
 	): Promise<StartAttemptDto> {
 		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
@@ -294,6 +298,10 @@ export class OnboardingService {
 			workflowId: attempt.workflowId,
 			sdkVersion: attempt.sdkVersion,
 		}
+	}
+
+	getHypervergeSdkConfig(workflow: "onboarding" = "onboarding"): HypervergeSdkConfigDto {
+		return this.hypervergeClient.workflowMetadata(workflow)
 	}
 
 	async syncHypervergeSdkCallback(
@@ -458,7 +466,21 @@ export class OnboardingService {
 			})
 		})
 
+		if (!isLivenessWorkflowKind(workflowKind)) this.storeResultsAfterSdkClose(tid)
+
 		return { ok: true as const }
+	}
+
+	/**
+	 * HyperVerge asks for one Output call once the SDK closes; the stored snapshot then serves every
+	 * later read until a webhook reports a new decision.
+	 */
+	private storeResultsAfterSdkClose(transactionId: string): void {
+		void this.kycLogs.getKycLogs(transactionId).catch((error: unknown) => {
+			this.log.warn(
+				`HV_SDK_CLOSE_FETCH_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		})
 	}
 
 	async skipEnpKyc(userId: string) {

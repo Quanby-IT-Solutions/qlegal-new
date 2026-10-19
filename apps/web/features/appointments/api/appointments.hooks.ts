@@ -6,20 +6,26 @@ import type {
 	Appointment,
 	AppointmentListResponse,
 	BookingQuotePaymentStatus,
+	ConfirmExternalQuotePayment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
+	ExternalQuotePaymentProofUrl,
+	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
+	RejectExternalQuotePayment,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	SubmitExternalQuotePayment,
+	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
@@ -109,12 +115,15 @@ export function useEnpOpenSlotsQuery(
 		enabled?: boolean
 		/** When true (e.g. booking dialog open), poll so ENP schedule edits appear without a full page refresh. */
 		live?: boolean
+		/** Consultation bookings read the consultation week; notarization is the default. */
+		purpose?: "notarization" | "consultation"
 	}
 ) {
 	const id = enpId?.trim() || ""
 	const live = opts?.live ?? false
+	const purpose = opts?.purpose ?? "notarization"
 	return useQuery<ListEnpOpenSlotsResult>({
-		queryKey: ["appointments", "enp-open-slots", id],
+		queryKey: ["appointments", "enp-open-slots", id, purpose],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: live ? 0 : 15 * 1000,
 		gcTime: 60 * 1000,
@@ -125,7 +134,7 @@ export function useEnpOpenSlotsQuery(
 		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
-			const input: ListEnpOpenSlotsInput = { enpId: id }
+			const input: ListEnpOpenSlotsInput = { enpId: id, purpose }
 			return (orpcClient as any).appointment.listEnpOpenSlots(
 				input
 			) as Promise<ListEnpOpenSlotsResult>
@@ -146,20 +155,17 @@ export function useMyEnpAvailabilityQuery(input: {
 			(orpcClient as any).appointment.getMyEnpAvailability({
 				fromDate: input.fromDate,
 				toDate: input.toDate,
-			}) as Promise<{
-				configured: boolean
-				timeZone: string
-				slotDurationMinutes: number
-				days: Record<string, string[]>
-			}>,
+			}) as Promise<GetMyEnpAvailabilityResult>,
 	})
 }
 
 export function useUpdateMyEnpAvailabilityMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { days: Record<string, string[]> }) =>
-			(orpcClient as any).appointment.updateMyEnpAvailability(input),
+		mutationFn: async (input: UpdateMyEnpAvailability) =>
+			(orpcClient as any).appointment.updateMyEnpAvailability(
+				input
+			) as Promise<GetMyEnpAvailabilityResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: ["appointments", "my-enp-availability"],
@@ -258,8 +264,11 @@ export function useBookingQuotePaymentStatusQuery(
 	options?: {
 		enabled?: boolean
 		paymentOptionCode?: string
+		/** Set false when realtime events are enough (e.g. ENP-side cards in long lists). */
+		pollWhileUnpaid?: boolean
 	}
 ) {
+	const pollWhileUnpaid = options?.pollWhileUnpaid !== false
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
 	React.useEffect(() => {
@@ -306,7 +315,7 @@ export function useBookingQuotePaymentStatusQuery(
 		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
 		cancelRefetch: false,
 		refetchInterval: query => {
-			if (query.state.fetchStatus === "fetching") return false
+			if (!pollWhileUnpaid || query.state.fetchStatus === "fetching") return false
 			return unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined)
 		},
 	})
@@ -418,6 +427,52 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 	})
 }
 
+function useExternalQuotePaymentMutation<TInput extends { id: string }>(
+	call: (input: TInput) => Promise<BookingQuotePaymentStatus>
+) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: call,
+		onSuccess: async (data, variables) => {
+			patchBookingQuotePaymentStatusCache(queryClient, variables.id, data)
+			await Promise.all([
+				queryClient.invalidateQueries({
+					predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
+}
+
+export function useSubmitExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: SubmitExternalQuotePayment) =>
+		(orpcClient as any).appointment.submitExternalQuotePayment(input)
+	)
+}
+
+export function useConfirmExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: ConfirmExternalQuotePayment) =>
+		(orpcClient as any).appointment.confirmExternalQuotePayment(input)
+	)
+}
+
+export function useRejectExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: RejectExternalQuotePayment) =>
+		(orpcClient as any).appointment.rejectExternalQuotePayment(input)
+	)
+}
+
+export function useExternalQuotePaymentProofUrlMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			(orpcClient as any).appointment.getExternalQuotePaymentProofUrl({
+				id: appointmentId,
+			}) as Promise<ExternalQuotePaymentProofUrl>,
+	})
+}
+
 export function useCancelAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -482,6 +537,21 @@ export function useApplyClientNoShowMutation() {
 			(orpcClient as any).appointment.applyClientNoShow(input) as Promise<Appointment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function usePublishIenToNotarialBookMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(orpcClient as any).appointment.publishIenToNotarialBook(input) as Promise<{
+				ended: boolean
+				reason: string | null
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.key() })
 		},
 	})
 }

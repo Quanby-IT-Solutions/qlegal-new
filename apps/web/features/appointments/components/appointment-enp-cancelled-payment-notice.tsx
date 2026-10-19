@@ -108,8 +108,8 @@ export function AppointmentEnpCancelledPaymentNotice({
 							<span className="text-foreground/80">({appointment.declineReason})</span>
 						</>
 					) : null}
-					. The payment credit from this cancellation is available in your wallet. Apply it when you
-					pay your next online quote.
+					. The payment credit from this cancellation is available in your wallet. It is applied
+					automatically to your next notarization quote.
 				</p>
 			</AlertDescription>
 		</Alert>

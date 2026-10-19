@@ -2,15 +2,17 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	type SubOrgRestockPurchaseStatus,
 } from "@repo/contracts"
 
@@ -25,7 +27,10 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import {
+	useAutoSinglePaymentLink,
+	useAutoTlpePaymentLink,
+} from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -61,11 +66,6 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Same packs as Basic ENP Buy Qredits. */
-const RESTOCK_PRESETS_PHP: number[] = [50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000]
-
-const DEFAULT_RESTOCK_PHP = 500
-
 function parseCustomRestockPhp(raw: string): number | null {
 	const cleaned = raw.replace(/[^\d]/g, "").trim()
 	if (!cleaned) return null
@@ -74,7 +74,7 @@ function parseCustomRestockPhp(raw: string): number | null {
 	return n
 }
 
-/** AltPayNet firm restock — Buy Qredits UX (brand icons + auto checkout) with Others amount. */
+/** Firm inventory restock — Billeroo email invoice when configured, else AltPayNet brands + Others amount. */
 export function SubOrgRestockApnCard() {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
@@ -86,9 +86,12 @@ export function SubOrgRestockApnCard() {
 
 	const [restockOpen, setRestockOpen] = React.useState(false)
 	const [amountMode, setAmountMode] = React.useState<"preset" | "other">("preset")
-	const [amountPhp, setAmountPhp] = React.useState(DEFAULT_RESTOCK_PHP)
+	const [amountPhp, setAmountPhp] = React.useState<number>(TOKEN_PURCHASE_DEFAULT_PHP)
 	const [customAmountText, setCustomAmountText] = React.useState("")
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	/** Billeroo: user must confirm before purchase-request. */
+	const [purchaseConfirmed, setPurchaseConfirmed] = React.useState(false)
+	const [confirmNonce, setConfirmNonce] = React.useState(0)
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
 		typeof window !== "undefined" ? readStoredLastSubOrgRestockIntentId() : null
 	)
@@ -123,7 +126,7 @@ export function SubOrgRestockApnCard() {
 	const createRestock = useCreateSubOrgRestockPurchaseMutation(
 		amountValid ? effectiveAmountPhp : null
 	)
-	const presetOptions = RESTOCK_PRESETS_PHP.filter(
+	const presetOptions = TOKEN_PURCHASE_PRESETS_PHP.filter(
 		n => n >= TOKEN_PURCHASE_MIN_PHP && n <= TOKEN_PURCHASE_MAX_PHP && n % TOKEN_PHP_PER_TOKEN === 0
 	)
 
@@ -177,23 +180,26 @@ export function SubOrgRestockApnCard() {
 		createRestock.reset()
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setPurchaseConfirmed(false)
 		paidHandledRef.current = false
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: amount-change reset only
 	}, [restockOpen, lockedAmountKey, confirmingReturn])
 
-	const brandsQ = useSubOrgRestockPaymentBrandsQuery(restockOpen && amountValid)
+	const brandsQ = useSubOrgRestockPaymentBrandsQuery(true)
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
+	const checkoutMode = brandsQ.data?.checkoutMode === "billeroo" ? "billeroo" : "tlpe"
+	const isBillerooMode = checkoutMode === "billeroo"
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
 
 	React.useEffect(() => {
-		if (!brands.length) return
+		if (isBillerooMode || !brands.length) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
-	}, [brands])
+	}, [brands, isBillerooMode])
 
 	const activeIntentId = pendingIntentId || returnPaymentIntentId || null
 	const statusQ = useSubOrgRestockPurchaseStatusQuery(activeIntentId, {
@@ -215,7 +221,7 @@ export function SubOrgRestockApnCard() {
 			return
 		}
 		amountHydratedFromStatusRef.current = true
-		if (RESTOCK_PRESETS_PHP.includes(n)) {
+		if (TOKEN_PURCHASE_PRESETS_PHP.includes(n)) {
 			setAmountMode("preset")
 			setAmountPhp(n)
 			setCustomAmountText("")
@@ -232,20 +238,19 @@ export function SubOrgRestockApnCard() {
 	}, [activeIntentId, lockedAmountKey])
 
 	React.useEffect(() => {
-		if (paid || syncedCheckoutBrandRef.current || createRestock.isPending) return
+		if (isBillerooMode || paid || syncedCheckoutBrandRef.current || createRestock.isPending) return
 		if (!activeCheckoutBrand || !hasActiveCheckout) return
 		syncedCheckoutBrandRef.current = true
 		setSelectedBrandLabel(prev => (prev === activeCheckoutBrand ? prev : activeCheckoutBrand))
-	}, [activeCheckoutBrand, createRestock.isPending, hasActiveCheckout, paid])
+	}, [activeCheckoutBrand, createRestock.isPending, hasActiveCheckout, isBillerooMode, paid])
 
 	React.useEffect(() => {
 		if (!createRestock.data?.paymentIntentId) return
 		trackIntentId(createRestock.data.paymentIntentId)
 	}, [createRestock.data?.paymentIntentId, trackIntentId])
 
-	const paymentStatusForLink: SubOrgRestockPurchaseStatus | undefined =
-		status ??
-		(createRestock.data
+	const paymentStatusForLink: SubOrgRestockPurchaseStatus | undefined = React.useMemo(() => {
+		const fromCreate = createRestock.data
 			? {
 					paymentIntentId: createRestock.data.paymentIntentId,
 					status: createRestock.data.status,
@@ -255,8 +260,40 @@ export function SubOrgRestockApnCard() {
 					checkoutUrl: createRestock.data.checkoutUrl,
 					qrCode: createRestock.data.qrCode,
 					selectedPaymentBrand: createRestock.data.selectedPaymentBrand,
+					billerooInvoiceReference: createRestock.data.billerooInvoiceReference,
+					billerooPaymentEmail: createRestock.data.billerooPaymentEmail,
 				}
-			: undefined)
+			: undefined
+		if (!status && !fromCreate) return undefined
+		return {
+			paymentIntentId: status?.paymentIntentId ?? fromCreate!.paymentIntentId,
+			status: status?.status ?? fromCreate!.status,
+			paid: status?.paid ?? fromCreate!.paid,
+			amountPhp: status?.amountPhp ?? fromCreate!.amountPhp,
+			tokensToCredit: status?.tokensToCredit ?? fromCreate!.tokensToCredit,
+			checkoutUrl: status?.checkoutUrl ?? fromCreate?.checkoutUrl,
+			qrCode: status?.qrCode ?? fromCreate?.qrCode,
+			selectedPaymentBrand: status?.selectedPaymentBrand ?? fromCreate?.selectedPaymentBrand,
+			availableTokens: status?.availableTokens,
+			billerooInvoiceReference:
+				status?.billerooInvoiceReference?.trim() ||
+				fromCreate?.billerooInvoiceReference?.trim() ||
+				null,
+			billerooPaymentEmail:
+				status?.billerooPaymentEmail?.trim() || fromCreate?.billerooPaymentEmail?.trim() || null,
+		}
+	}, [createRestock.data, status])
+
+	const billerooInvoiceReference =
+		paymentStatusForLink?.billerooInvoiceReference?.trim() ||
+		createRestock.data?.billerooInvoiceReference?.trim() ||
+		""
+	const billerooPaymentEmail =
+		paymentStatusForLink?.billerooPaymentEmail?.trim() ||
+		createRestock.data?.billerooPaymentEmail?.trim() ||
+		""
+	const awaitingBillerooEmail =
+		Boolean(billerooInvoiceReference) && !paid && !paymentStatusForLink?.checkoutUrl?.trim()
 
 	const selectedBrand = React.useMemo(
 		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
@@ -264,7 +301,17 @@ export function SubOrgRestockApnCard() {
 	)
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
-	const autoCheckoutEnabled =
+	const billerooAutoEnabled =
+		isBillerooMode &&
+		restockOpen &&
+		amountValid &&
+		!paid &&
+		!confirmingReturn &&
+		purchaseConfirmed &&
+		!billerooInvoiceReference
+
+	const tlpeAutoEnabled =
+		!isBillerooMode &&
 		restockOpen &&
 		amountValid &&
 		!paid &&
@@ -272,12 +319,23 @@ export function SubOrgRestockApnCard() {
 		Boolean(brands.length) &&
 		!visaClickToPaySelected
 
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: autoCheckoutEnabled,
+	const billerooLink = useAutoSinglePaymentLink({
+		enabled: billerooAutoEnabled,
+		paymentStatus: paymentStatusForLink,
+		createPayment: createRestock,
+		resetKey: `${lockedAmountKey}:${confirmNonce}`,
+	})
+	const tlpeLink = useAutoTlpePaymentLink({
+		enabled: tlpeAutoEnabled,
 		selectedBrandLabel,
 		paymentStatus: paymentStatusForLink,
 		createPayment: createRestock,
 	})
+
+	const paymentUrl = isBillerooMode ? billerooLink.paymentUrl : tlpeLink.paymentUrl
+	const linkReady = isBillerooMode ? billerooLink.linkReady : tlpeLink.linkReady
+	const preparing = isBillerooMode ? billerooLink.preparing : tlpeLink.preparing
+	const checkoutError = isBillerooMode ? billerooLink.checkoutError : tlpeLink.checkoutError
 
 	const storageKey = activeIntentId || `restock-amount-${lockedAmountKey}`
 	React.useEffect(() => {
@@ -334,10 +392,11 @@ export function SubOrgRestockApnCard() {
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setPurchaseConfirmed(false)
 		setAmountMode("preset")
-		setAmountPhp(DEFAULT_RESTOCK_PHP)
+		setAmountPhp(TOKEN_PURCHASE_DEFAULT_PHP)
 		setCustomAmountText("")
-		prevLockedAmountRef.current = `preset:${DEFAULT_RESTOCK_PHP}`
+		prevLockedAmountRef.current = `preset:${TOKEN_PURCHASE_DEFAULT_PHP}`
 	}
 
 	function openRestockDialog() {
@@ -351,6 +410,7 @@ export function SubOrgRestockApnCard() {
 			createRestock.reset()
 			setPendingIntentId(null)
 			setSelectedBrandLabel("")
+			setPurchaseConfirmed(false)
 		}
 	}
 
@@ -359,10 +419,13 @@ export function SubOrgRestockApnCard() {
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
 			<div>
-				<p className="text-sm font-semibold">Restock with AltPayNet</p>
+				<p className="text-sm font-semibold">
+					{isBillerooMode ? "Restock Qredits" : "Restock with AltPayNet"}
+				</p>
 				<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-					Pay online to credit firm {QREDITS_PLURAL} immediately ({formatPhp(TOKEN_PHP_PER_TOKEN)} =
-					1 Qredit). You can also restock via bank transfer below.
+					{isBillerooMode
+						? `Pay via the invoice Billeroo sends to your email (${formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit). You can also restock via bank transfer below.`
+						: `Pay online to credit firm ${QREDITS_PLURAL} immediately (${formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit). You can also restock via bank transfer below.`}
 				</p>
 			</div>
 
@@ -401,7 +464,9 @@ export function SubOrgRestockApnCard() {
 					<DialogHeader>
 						<DialogTitle>Restock {QREDITS_PLURAL}</DialogTitle>
 						<DialogDescription>
-							Choose a pack — {formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit.
+							{isBillerooMode
+								? `Choose a pack — ${formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit. You'll pay via the invoice Billeroo sends to your email.`
+								: `Choose a pack — ${formatPhp(TOKEN_PHP_PER_TOKEN)} = 1 Qredit.`}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -539,7 +604,7 @@ export function SubOrgRestockApnCard() {
 						) : confirmingReturn ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-center text-sm">
-									Confirming your AltPayNet payment…
+									Confirming your payment…
 								</p>
 								<p className="text-muted-foreground text-center text-xs">
 									Firm inventory will update as soon as payment is verified.
@@ -547,45 +612,114 @@ export function SubOrgRestockApnCard() {
 							</div>
 						) : amountValid ? (
 							<div className="space-y-3">
-								{brandsQ.isLoading ? (
-									<p className="text-muted-foreground text-xs">Loading payment options…</p>
-								) : brandsQ.isError ? (
-									<p className="text-destructive text-xs" role="alert">
-										{brandsErrorMessage}
-									</p>
-								) : brands.length > 0 ? (
-									<MeetingPaymentBrandPicker
-										key={lockedAmountKey}
-										brands={brands}
-										selectedLabel={selectedBrandLabel}
-										onSelect={setSelectedBrandLabel}
-										disabled={preparing}
-									/>
-								) : null}
+								{isBillerooMode ? (
+									<>
+										{!purchaseConfirmed && !awaitingBillerooEmail && !linkReady ? (
+											<div className="space-y-2">
+												<p className="text-muted-foreground text-xs leading-relaxed">
+													Confirming creates a Billeroo invoice and emails it to you. Open that
+													email to pay — firm Qredits credit after Billeroo confirms payment.
+												</p>
+												<Button
+													type="button"
+													className="w-full"
+													disabled={preparing || createRestock.isPending}
+													onClick={() => {
+														setConfirmNonce(n => n + 1)
+														setPurchaseConfirmed(true)
+													}}
+												>
+													Confirm restock · {formatPhp(effectiveAmountPhp)} ·{" "}
+													{formatQreditsLabel(tokensFromPhp(effectiveAmountPhp))}
+												</Button>
+											</div>
+										) : null}
 
-								{visaClickToPaySelected ? (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Visa Click to Pay is only available for booking quotes. Choose another payment
-										method to restock {QREDITS_PLURAL}.
-									</p>
-								) : null}
+										{preparing ? (
+											<p className="text-muted-foreground text-center text-xs">
+												Creating your Billeroo invoice — it will be sent to your email…
+											</p>
+										) : null}
 
-								{preparing ? (
-									<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
-								) : null}
+										{checkoutError ? (
+											<p className="text-destructive text-center text-xs" role="alert">
+												{checkoutError}
+											</p>
+										) : null}
 
-								{checkoutError ? (
-									<p className="text-destructive text-center text-xs" role="alert">
-										{checkoutError}
-									</p>
-								) : null}
+										{awaitingBillerooEmail ? (
+											<Alert>
+												<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+												<AlertTitle>Pay via email</AlertTitle>
+												<AlertDescription>
+													<p className="text-muted-foreground text-left text-xs leading-relaxed">
+														We sent a Billeroo purchase request
+														{billerooInvoiceReference ? ` (${billerooInvoiceReference})` : ""}.
+														Check
+														{billerooPaymentEmail ? (
+															<>
+																{" "}
+																<span className="text-foreground font-medium">
+																	{billerooPaymentEmail}
+																</span>
+															</>
+														) : (
+															" your email"
+														)}{" "}
+														to complete payment. Firm Qredits will appear here once Billeroo
+														confirms generation.
+													</p>
+												</AlertDescription>
+											</Alert>
+										) : null}
+									</>
+								) : (
+									<>
+										{brandsQ.isLoading ? (
+											<p className="text-muted-foreground text-xs">Loading payment options…</p>
+										) : brandsQ.isError ? (
+											<p className="text-destructive text-xs" role="alert">
+												{brandsErrorMessage}
+											</p>
+										) : brands.length > 0 ? (
+											<MeetingPaymentBrandPicker
+												key={lockedAmountKey}
+												brands={brands}
+												selectedLabel={selectedBrandLabel}
+												onSelect={setSelectedBrandLabel}
+												disabled={preparing}
+											/>
+										) : null}
 
-								{!visaClickToPaySelected && linkReady && paymentUrl ? (
-									<MeetingPaymentLinkDisplay
-										paymentUrl={paymentUrl}
-										brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel}
-									/>
-								) : null}
+										{visaClickToPaySelected ? (
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												Visa Click to Pay is only available for booking quotes. Choose another
+												payment method to restock {QREDITS_PLURAL}.
+											</p>
+										) : null}
+
+										{preparing ? (
+											<p className="text-muted-foreground text-center text-xs">
+												Preparing checkout…
+											</p>
+										) : null}
+
+										{checkoutError ? (
+											<p className="text-destructive text-center text-xs" role="alert">
+												{checkoutError}
+											</p>
+										) : null}
+
+										{!visaClickToPaySelected && linkReady && paymentUrl ? (
+											<MeetingPaymentLinkDisplay
+												paymentUrl={paymentUrl}
+												brandLabel={
+													paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel
+												}
+											/>
+										) : null}
+									</>
+								)}
 							</div>
 						) : null}
 					</div>

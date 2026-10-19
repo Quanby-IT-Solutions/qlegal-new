@@ -1,8 +1,10 @@
+import { isExternalPaymentIntent } from "../../quote-external-payment/external-quote-payment-state"
 import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
 import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
 } from "./meeting-payment-breakdown"
 
 jest.mock("@/config/env.config", () => ({
@@ -56,6 +58,21 @@ describe("resolveAltPayNetMdr", () => {
 	})
 })
 
+describe("estimateAppointmentQreditsConsumed", () => {
+	it("counts the 50 MB upload limit as 1 Qredit billed in the Platform fee with VAT", () => {
+		const base = { expectedSessionSignerCount: 2, sessionMode: "remote" as const }
+		expect(estimateAppointmentQreditsConsumed(base)).toBe(2)
+		expect(estimateAppointmentQreditsConsumed({ ...base, uploadLimitMb: 25 })).toBe(2)
+
+		const qreditsConsumed = estimateAppointmentQreditsConsumed({ ...base, uploadLimitMb: 50 })
+		expect(qreditsConsumed).toBe(3)
+		const breakdown = computeTokensMeetingPaymentBreakdown(500, qreditsConsumed)
+		expect(breakdown.qreditsFeePhp).toBe(150)
+		expect(breakdown.vatPhp).toBe(78)
+		expect(breakdown.totalPhp).toBe(728)
+	})
+})
+
 describe("computeMeetingPaymentBreakdown", () => {
 	it("applies card processing fee and VAT with no convenience fee", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000)
@@ -98,6 +115,28 @@ describe("computeMeetingPaymentBreakdown", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "GCash" })
 		expect(breakdown.processingFeePhp).toBe(23)
 		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
+	})
+
+	it("omits VAT for a Non-VAT ENP quote but keeps the processing fee", () => {
+		const breakdown = computeMeetingPaymentBreakdown(300, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+		})
+		// base 400 → card 3% = 12 → no VAT → total 412
+		expect(breakdown.processingFeePhp).toBe(12)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(412)
+	})
+
+	it("adds no MDR when no payment method is chosen yet (e-invoice)", () => {
+		const breakdown = computeMeetingPaymentBreakdown(330, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+			includeProcessingFee: false,
+		})
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.processingFeeLabel).toBeUndefined()
+		expect(breakdown.totalPhp).toBe(430)
 	})
 })
 
@@ -146,5 +185,44 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(48)
 		expect(breakdown.totalPhp).toBe(448)
+	})
+
+	it("omits VAT for a Non-VAT ENP quote (300 + 100 = 400)", () => {
+		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2, false)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(400)
+	})
+})
+
+describe("₱0 notarial quote", () => {
+	it.each([
+		["card", () => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2 })],
+		[
+			"QR Ph flat MDR",
+			() => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2, paymentBrandLabel: "QR Ph" }),
+		],
+		["tokens", () => computeTokensMeetingPaymentBreakdown(0, 2)],
+		["cash", () => computeCashMeetingPaymentBreakdown(0, 2)],
+	])("bills the client ₱0 but keeps the Qredit count (%s)", (_label, compute) => {
+		const breakdown = compute()
+		expect(breakdown.notarialFeePhp).toBe(0)
+		expect(breakdown.qreditsConsumed).toBe(2)
+		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(0)
+	})
+})
+
+describe("direct-to-ENP (external) receipt breakdown", () => {
+	it("matches the quote amount with no AltPayNet processing fee", () => {
+		const external = { provider: "external" } as const
+		const receipt = computeMeetingPaymentBreakdown(1_000, {
+			includeProcessingFee: !isExternalPaymentIntent(external),
+		})
+		const card = computeMeetingPaymentBreakdown(1_000)
+		expect(receipt.processingFeePhp).toBe(0)
+		expect(card.processingFeePhp).toBeGreaterThan(0)
+		expect(receipt.totalPhp).toBeLessThan(card.totalPhp)
 	})
 })

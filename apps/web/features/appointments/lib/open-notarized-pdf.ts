@@ -3,6 +3,24 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
+export class NotarizedPdfHttpError extends Error {
+	constructor(
+		readonly status: number,
+		message: string
+	) {
+		super(message)
+		this.name = "NotarizedPdfHttpError"
+	}
+}
+
+/** True for "sealed PDF not published yet" / transient failures; false for auth, not-found and server errors. */
+export function isNotarizedPdfNotReadyError(e: unknown): boolean {
+	if (e instanceof NotarizedPdfHttpError) {
+		return RETRYABLE_NOTARIZED_PDF_STATUS.has(e.status)
+	}
+	return true
+}
+
 /** User-initiated View/Download — patient while DocOnChain publishes the seal. */
 const DEFAULT_MAX_ATTEMPTS = 24
 const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
@@ -13,7 +31,7 @@ const DEFAULT_RETRY_BACKOFF = 1.25
  * Notarial book / registry — backend already waits; nested client retries made View look stuck
  * on "Loading PDF…" for many minutes.
  */
-const REGISTRY_MAX_ATTEMPTS = 2
+const REGISTRY_MAX_ATTEMPTS = 1
 const REGISTRY_FETCH_TIMEOUT_MS = 90_000
 
 /** Background prefetch — fewer retries to avoid hammering the API. */
@@ -149,6 +167,8 @@ type FetchNotarizedPdfOptions = {
 	bypassCache?: boolean
 	/** Abort the fetch if it exceeds this many ms (registry uses this so Loading cannot stick forever). */
 	timeoutMs?: number
+	/** Caller runs its own retry loop; don't put the URL on the background-prefetch failure cooldown. */
+	skipFailureCooldown?: boolean
 }
 
 async function fetchNotarizedPdfBlobFromNetwork(
@@ -176,7 +196,7 @@ async function fetchNotarizedPdfBlobFromNetwork(
 					continue
 				}
 				throw new Error(
-					"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+					"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 				)
 			}
 			return blob
@@ -188,11 +208,11 @@ async function fetchNotarizedPdfBlobFromNetwork(
 			continue
 		}
 
-		throw new Error(await notarizedPdfErrorMessage(res))
+		throw new NotarizedPdfHttpError(res.status, await notarizedPdfErrorMessage(res))
 	}
 
 	throw new Error(
-		"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+		"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 	)
 }
 
@@ -236,7 +256,11 @@ export async function fetchNotarizedPdfBlob(
 		return blob
 	} catch (e) {
 		cancel()
-		if (opts?.maxAttempts !== undefined && opts.maxAttempts <= PREFETCH_MAX_ATTEMPTS) {
+		if (
+			!opts?.skipFailureCooldown &&
+			opts?.maxAttempts !== undefined &&
+			opts.maxAttempts <= PREFETCH_MAX_ATTEMPTS
+		) {
 			prefetchFailureUntil.set(url, Date.now() + PREFETCH_FAILURE_COOLDOWN_MS)
 		}
 		if (e instanceof DOMException && e.name === "AbortError" && opts?.timeoutMs) {
@@ -276,7 +300,7 @@ const PENDING_PDF_TAB_HTML = `<!DOCTYPE html>
       width: 1.5rem;
       height: 1.5rem;
       border: 2px solid #e5e5e5;
-      border-top-color: #8b30ec;
+      border-top-color: #2f6bff;
       border-radius: 50%;
       animation: spin 0.7s linear infinite;
     }
@@ -442,7 +466,7 @@ export function prefetchNotarizedPdfBlob(
 	if (isPrefetchOnFailureCooldown(url)) {
 		onError?.(
 			new Error(
-				"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+				"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 			)
 		)
 		return () => undefined

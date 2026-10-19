@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
@@ -10,8 +10,19 @@ import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
+import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
-import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	GoogleSignUpTracker,
+	isGoogleSignUpRequest,
+	type AuthGoogleSignUpPayload,
+} from "./google-signup.js"
+import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getPasswordPolicyError,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+} from "./password-policy.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -121,6 +132,22 @@ export type AuthLifecycleHandlers = {
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired when a new session needs an MFA code before it can be used.
+	 *
+	 * **The code has to be sent by whoever creates the challenge.** Marking the session
+	 * `mfaRequiredAt` is not a delivery: the OAuth callback asks for a code itself, and the
+	 * password sign-in had nobody to ask for it — reported from a sign-in where no email
+	 * arrived until "Resend code" was pressed, a minute into a cooldown that had nothing to
+	 * count down from. Sent from here so every entry point behaves the same, including
+	 * native clients, which have no callback screen to put the request in.
+	 *
+	 * Idempotent on the server: an implicit request reuses a live code rather than sending
+	 * a second one.
+	 */
+	onMfaChallengeRequired?: (payload: { userId: string; sessionId: string }) => void | Promise<void>
+	/** Google authentication, using the current OAuth request's ID token. Backend skips completed provisioning. */
+	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -159,6 +186,23 @@ async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPaylo
 		id: row.id,
 		email: row.email,
 		name: row.name?.trim() || "",
+	}
+}
+
+/**
+ * Notify that a session is waiting on an MFA code, so one can be sent.
+ *
+ * Never awaited by the hook and never allowed to throw: a code that fails to send leaves
+ * the user on a screen with a working "Resend", while a sign-in that fails because of it
+ * leaves them with nothing.
+ */
+export async function notifyMfaChallengeRequired(userId: string, sessionId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onMfaChallengeRequired
+	if (!handler) return
+	try {
+		await handler({ userId, sessionId })
+	} catch {
+		// Handlers must never break auth.
 	}
 }
 
@@ -568,6 +612,35 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+const PASSWORD_POLICY_FIELD_BY_PATH: Record<string, "password" | "newPassword"> = {
+	"/sign-up/email": "password",
+	"/reset-password": "newPassword",
+	"/change-password": "newPassword",
+}
+
+function passwordPolicyPlugin() {
+	return {
+		id: "password-policy",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return Boolean(context.path && context.path in PASSWORD_POLICY_FIELD_BY_PATH)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const field = PASSWORD_POLICY_FIELD_BY_PATH[ctx.path]
+						if (!field) return
+						const password = (ctx.body as Record<string, unknown> | undefined)?.[field]
+						if (typeof password !== "string") return
+						const message = getPasswordPolicyError(password)
+						if (message) throw new APIError("BAD_REQUEST", { message })
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -629,6 +702,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	const googleSignUps = new GoogleSignUpTracker()
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
@@ -661,28 +735,35 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						data: {
 							...user,
 							emailVerified: true,
-							// MFA on by default; users can turn it off in Settings → Security.
-							emailMfaEnabled: true,
+							// Super-admin controlled default; users can still change it in Settings → Security.
+							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 						},
 					}),
 					after: async user => {
-						// Enforce MFA on at create time even if a database's column default is still false.
+						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
-								emailMfaEnabled: true,
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))
 
-						// Placeholder firm-admin emails become real `sub_org_admin` accounts on sign-up.
+						// Placeholder firm-admin / secretary emails become real accounts on sign-up.
 						try {
-							await claimPendingSubOrgAdminInvite(db, {
+							const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 								userId: user.id,
 								email: user.email,
 								name: user.name,
 							})
+							if (!claimedAdmin) {
+								await claimPendingSecretaryInvite(db, {
+									userId: user.id,
+									email: user.email,
+									name: user.name,
+								})
+							}
 						} catch {
 							// Never break account creation if claim fails.
 						}
@@ -702,6 +783,26 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				update: {
+					before: async (account, context) => {
+						if (
+							context &&
+							isGoogleSignUpRequest(context.path, context.params?.id) &&
+							account.idToken
+						) {
+							googleSignUps.markFreshToken(context.context, account.idToken)
+						}
+						return { data: account }
+					},
+				},
+				create: {
+					after: async (account, context) => {
+						if (context && isGoogleSignUpRequest(context.path, context.params?.id))
+							googleSignUps.markAccount(context.context, account)
+					},
+				},
+			},
 			session: {
 				create: {
 					after: async (session, context) => {
@@ -717,11 +818,18 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.where(eq(users.id, session.userId))
 								.limit(1)
 							if (row?.email) {
-								await claimPendingSubOrgAdminInvite(db, {
+								const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 									userId: session.userId,
 									email: row.email,
 									name: row.name,
 								})
+								if (!claimedAdmin) {
+									await claimPendingSecretaryInvite(db, {
+										userId: session.userId,
+										email: row.email,
+										name: row.name,
+									})
+								}
 							}
 						} catch {
 							// Never break sign-in if claim fails.
@@ -733,6 +841,9 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.update(sessions)
 								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
 								.where(eq(sessions.id, session.id))
+							// The code itself, for whichever door this sign-in came through. Marking
+							// the session is not delivery, and only the OAuth callback asked.
+							void notifyMfaChallengeRequired(session.userId, session.id)
 							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
 							return
 						}
@@ -746,6 +857,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			minPasswordLength: PASSWORD_MIN_LENGTH,
+			maxPasswordLength: PASSWORD_MAX_LENGTH,
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
@@ -814,7 +927,32 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			passwordPolicyPlugin(),
 			emailSignUpHandoffPlugin(),
+			{
+				id: "google-sign-up-provisioning",
+				hooks: {
+					after: [
+						{
+							matcher: (ctx: { path?: string; params?: { id?: string } }) =>
+								isGoogleSignUpRequest(ctx.path, ctx.params?.id),
+							handler: createAuthMiddleware(async ctx => {
+								const payload = googleSignUps.take(
+									ctx.context,
+									ctx.context.newSession?.user.id,
+									ctx.context.newSession?.user
+								)
+								const handler = authLifecycleHandlers.onGoogleSignUp
+								if (payload && handler) {
+									void Promise.resolve()
+										.then(() => handler(payload))
+										.catch(() => undefined)
+								}
+							}),
+						},
+					],
+				},
+			},
 			openAPI({
 				path: "/reference",
 			}),

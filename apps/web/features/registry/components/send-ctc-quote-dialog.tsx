@@ -17,6 +17,10 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import { useSendCtcQuoteMutation } from "@/features/registry/api/registry.hooks"
 
 interface SendCtcQuoteDialogProps {
@@ -39,6 +43,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 		)
 		setError(null)
 	}, [open, request])
+	const esnappedBlocked = useEsnappedQuoteBlocked()
 
 	if (!request) return null
 	const activeRequest = request
@@ -69,7 +74,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
 					<DialogDescription>
-						Set the certified true copy fee. The client pays this amount from their QLegal Wallet
+						Set the certified true copy fee. The client pays this fee through the emailed e-invoice
 						before you can grant the request.
 					</DialogDescription>
 				</DialogHeader>
@@ -103,6 +108,8 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 					) : null}
 				</div>
 
+				<QuoteEinvoiceRequirementNotice error={quoteMutation.error} blocked={esnappedBlocked} />
+
 				<DialogFooter>
 					<Button
 						type="button"
@@ -116,7 +123,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 					<Button
 						type="button"
 						size="sm"
-						disabled={quoteMutation.isPending}
+						disabled={quoteMutation.isPending || esnappedBlocked}
 						onClick={() => void submit()}
 					>
 						{quoteMutation.isPending ? "Sending…" : "Send quote"}

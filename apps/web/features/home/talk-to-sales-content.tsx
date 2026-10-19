@@ -29,13 +29,17 @@ import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
+import "@/features/home/landing-brand.css"
+
+import { brand } from "@/core/brand/brand"
+
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
 const TERMS_HREF = "/terms-of-use" as Route
 const PRIVACY_HREF = "/privacy-policy" as Route
 
 const fieldClass =
-	"h-10 w-full bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+	"h-10 w-full bg-background border-input dark:bg-[var(--brand-midnight-elevated)] dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:placeholder:text-muted-foreground"
 
 const fadeUp = {
 	hidden: { opacity: 0, y: 16 },
@@ -105,19 +109,6 @@ function resolveErrorMessage(error: unknown): string {
 	}
 
 	return "Something went wrong. Please try again."
-}
-
-export function TalkToSalesAsideMessage() {
-	return (
-		<p className="max-w-sm text-sm leading-relaxed text-white/90">
-			Talk with <strong className="font-bold">QLegal</strong> about enterprise notarization, ENP
-			workflows, and secure integrations for your organization.
-		</p>
-	)
-}
-
-export function TalkToSalesHeaderLogo() {
-	return <Logo href={"/" as Route} text="QLegal" size="sm" className="truncate dark:text-white" />
 }
 
 export function TalkToSalesContent() {
@@ -193,9 +184,9 @@ export function TalkToSalesContent() {
 	}, [router])
 
 	return (
-		<div className="bg-background flex min-h-dvh w-full flex-col dark:bg-[#121018]">
+		<div className="landing-brand bg-background flex min-h-dvh w-full flex-col">
 			<motion.header
-				className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8 dark:border-white/8"
+				className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8"
 				variants={shouldReduceMotion ? undefined : fadeIn}
 				{...motionProps}
 			>
@@ -205,14 +196,14 @@ export function TalkToSalesContent() {
 						onClick={handleBack}
 						className={cn(
 							buttonVariants({ variant: "ghost", size: "sm" }),
-							"text-muted-foreground hover:text-foreground -ml-2 gap-1.5 dark:text-white/60 dark:hover:text-white"
+							"text-muted-foreground hover:text-foreground -ml-2 gap-1.5"
 						)}
 					>
 						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
 						<span className="hidden sm:inline">Back</span>
 					</button>
-					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
-					<TalkToSalesHeaderLogo />
+					<div className="bg-border hidden h-4 w-px sm:block" />
+					<Logo href={"/" as Route} text={brand.name} size="sm" className="truncate" />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -222,9 +213,9 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get QLegal
+						Get {brand.name}
 					</Link>
-					<div className="rounded-full border border-transparent p-0.5 dark:border-white/10 dark:bg-white/5">
+					<div className="border-border/70 bg-muted/50 rounded-full border p-0.5">
 						<ThemeSwitcher />
 					</div>
 				</div>
@@ -239,29 +230,27 @@ export function TalkToSalesContent() {
 							{...motionProps}
 						>
 							<motion.h1
-								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white"
+								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
-								Talk to Sales
+								Contact Sales
 							</motion.h1>
 							<motion.p
-								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed dark:text-white/55"
+								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore QLegal demos, enterprise plans,
-								integrations and customized solutions.
+								requirements and our team will help you explore {brand.name} demos, enterprise
+								plans, integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
 								<motion.div
-									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6 dark:border-white/10 dark:bg-white/[0.04]"
+									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6"
 									variants={shouldReduceMotion ? undefined : fadeUp}
 								>
-									<p className="text-foreground text-base font-semibold dark:text-white">
-										Request received
-									</p>
-									<p className="text-muted-foreground mt-2 text-sm leading-relaxed dark:text-white/55">
+									<p className="text-foreground text-base font-semibold">Request received</p>
+									<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
 										Thanks for reaching out. Our sales team will review your details and follow up
 										soon.
 									</p>
@@ -509,7 +498,7 @@ export function TalkToSalesContent() {
 																	disabled={isSubmitting}
 																	placeholder="Describe your needs, timeline, or any questions…"
 																	rows={4}
-																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																	className="bg-background border-input dark:placeholder:text-muted-foreground min-h-24 w-full dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:bg-[var(--brand-midnight-elevated)]"
 																/>
 																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 															</Field>
@@ -540,7 +529,7 @@ export function TalkToSalesContent() {
 															/>
 															<label
 																htmlFor={field.name}
-																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none dark:text-white/45"
+																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none"
 															>
 																By submitting this form you agree to our{" "}
 																<Link
@@ -578,7 +567,7 @@ export function TalkToSalesContent() {
 												<Button
 													type="submit"
 													disabled={isSubmitting || !acceptedTerms}
-													className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
+													className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}
 												</Button>
@@ -609,7 +598,10 @@ export function TalkToSalesContent() {
 						className="absolute inset-0 bg-linear-to-t from-[rgb(18_6_32_/0.45)] via-transparent to-[rgb(18_6_32_/0.15)]"
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
-						<TalkToSalesAsideMessage />
+						<p className="max-w-sm text-sm leading-relaxed text-white/90">
+							Talk with {brand.name} about enterprise notarization, ENP workflows, and secure
+							integrations for your organization.
+						</p>
 					</div>
 				</motion.aside>
 			</div>

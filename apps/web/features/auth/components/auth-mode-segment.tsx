@@ -16,7 +16,8 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 	return (
 		<div
 			className={cn(
-				"bg-muted/70 border-border/70 relative grid grid-cols-2 gap-1 rounded-xl border p-1 shadow-inner dark:border-white/10 dark:bg-[#221a30]",
+				"bg-muted/70 border-border/70 relative grid grid-cols-2 gap-1 rounded-xl border p-1 shadow-inner",
+				"dark:border-white/12 dark:bg-[#061530]/90",
 				className
 			)}
 			role="tablist"
@@ -41,7 +42,10 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 						{active ? (
 							<motion.span
 								layoutId="auth-mode-indicator"
-								className="bg-background ring-border/60 absolute inset-0 rounded-lg shadow-sm ring-1 dark:bg-[#3d2f55] dark:shadow-md dark:ring-white/12"
+								className={cn(
+									"bg-background ring-border/60 absolute inset-0 rounded-lg shadow-sm ring-1",
+									"dark:bg-[#12244f] dark:shadow-md dark:ring-white/12"
+								)}
 								transition={
 									shouldReduceMotion
 										? { duration: 0 }

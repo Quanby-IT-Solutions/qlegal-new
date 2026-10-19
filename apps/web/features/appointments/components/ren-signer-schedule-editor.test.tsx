@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
-import { toDatetimeLocalValue } from "./session-signer-roles-field"
 
 const mutateAsync = vi.fn()
 
@@ -86,16 +85,16 @@ describe("RenSignerScheduleEditor", () => {
 	})
 
 	it("shows editable schedules for ENP and saves via mutation", async () => {
-		const later = new Date(Date.now() + 72 * 60 * 60_000).toISOString()
 		render(<RenSignerScheduleEditor appointment={splitAppointment()} canEdit />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Update schedules" })).toBeDisabled()
 
-		const inputs = screen.getAllByLabelText("Schedule")
-		expect(inputs).toHaveLength(2)
-		fireEvent.change(inputs[1]!, {
-			target: { value: toDatetimeLocalValue(later) },
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		const timeInputs = screen.getAllByLabelText("Schedule time")
+		expect(timeInputs).toHaveLength(2)
+		fireEvent.change(timeInputs[1]!, {
+			target: { value: "10:30" },
 		})
 
 		const save = screen.getByRole("button", { name: "Update schedules" })

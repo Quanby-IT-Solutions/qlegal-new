@@ -38,6 +38,7 @@ import {
 	displayDocNo,
 	displayEntryNumber,
 	notarizedPdfDownloadFilename,
+	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
@@ -467,6 +468,7 @@ export function RegistryExpandPanel({
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+				<DetailRow label="Remarks" value={act.feeRemarks?.trim() || "—"} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
 						className="sm:col-span-2 lg:col-span-3"
@@ -673,6 +675,12 @@ export function RegistryExpandPanel({
 				<div className="grid min-w-0 gap-3">
 					<IdRow label="NRID" value={act.nrid} />
 					<IdRow label="Registry entry (NRN)" value={act.nrn} />
+					{act.scEnvironment ? (
+						<IdRow
+							label="SC environment"
+							value={REGISTRY_SC_ENVIRONMENT_LABELS[act.scEnvironment]}
+						/>
+					) : null}
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
 					{act.documentPassword ? (
 						<IdRow label="Document password" value={act.documentPassword} />

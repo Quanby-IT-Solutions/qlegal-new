@@ -144,7 +144,7 @@ export function SecretaryUploadForClientDialog() {
 			},
 			{
 				onSuccess: () => {
-					toast.success("Upload created. It appears under Needs quote — send a quote next.")
+					toast.success("Upload created. It appears under Needs quote until the ENP sends a quote.")
 					handleOpenChange(false)
 				},
 				onError: error => {
@@ -169,7 +169,7 @@ export function SecretaryUploadForClientDialog() {
 					<DialogTitle>Upload for client</DialogTitle>
 					<DialogDescription>
 						Attach documents on behalf of a firm client under an assigned ENP. The request lands in
-						Needs quote so you can send a quote to that client.
+						Needs quote until the ENP sends a quote to that client.
 					</DialogDescription>
 				</DialogHeader>
 
