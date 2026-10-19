@@ -17,7 +17,7 @@ export function BookEnpQr({ className }: { className?: string }) {
 				Scan To Schedule With An ENP
 			</h3>
 			<Image
-				src="/home/book-enp-qr.jpg"
+				src="/home/book-enp-qr.png"
 				alt="QR code to schedule with an ENP"
 				width={240}
 				height={240}
