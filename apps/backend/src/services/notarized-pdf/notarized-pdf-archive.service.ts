@@ -87,10 +87,8 @@ export class NotarizedPdfArchiveService {
 			onArchived?: () => void | Promise<void>
 		}
 	): void {
-		if (opts?.onArchived) {
-			const listeners = this.archivedListeners.get(projectId) ?? []
-			listeners.push(opts.onArchived)
-			this.archivedListeners.set(projectId, listeners)
+		if (opts?.onArchived && !this.archivedListeners.has(projectId)) {
+			this.archivedListeners.set(projectId, [opts.onArchived])
 		}
 		if (this.activeJobs.has(projectId)) return
 		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
