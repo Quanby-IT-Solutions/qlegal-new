@@ -257,6 +257,7 @@ export function SendBookingQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
+		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
 		const missingRemarks = lines.find(
@@ -313,13 +314,13 @@ export function SendBookingQuoteDialog({
 
 			sendQuote.mutate(
 				{
-					id: appointment.id,
+					id: booking.id,
 					...payment.payment,
 					...(payment.externalPaidFeePhp !== undefined
 						? { externalPaidFeePhp: payment.externalPaidFeePhp }
 						: {}),
 					notes: notes.trim() || undefined,
-					enpRecordingRequested: sessionUsesVideoMeeting(appointment.sessionMode)
+					enpRecordingRequested: sessionUsesVideoMeeting(booking.sessionMode)
 						? enpRecordingRequested
 						: false,
 					lineItems,

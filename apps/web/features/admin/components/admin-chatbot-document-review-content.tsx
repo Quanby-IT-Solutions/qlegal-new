@@ -135,25 +135,32 @@ export function AdminChatbotDocumentReviewContent() {
 	const [error, setError] = React.useState<string>()
 
 	async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
-		const file = event.target.files?.[0]
+		const files = Array.from(event.target.files ?? [])
 		event.target.value = ""
-		if (!file) return
+		if (files.length === 0) return
 		setError(undefined)
-		if (file.size > MAX_FILE_BYTES) {
-			setError("File is too large (max 6,000,000 bytes). Please upload a smaller document.")
-			return
+
+		const failures: string[] = []
+		for (const file of files) {
+			if (file.size > MAX_FILE_BYTES) {
+				failures.push(`${file.name}: file is too large (max 6,000,000 bytes).`)
+				continue
+			}
+			const mimeType = resolveMimeTypeFromFileName(file.name)
+			if (!mimeType) {
+				failures.push(`${file.name}: only .docx, .md, or .txt files are supported.`)
+				continue
+			}
+			try {
+				const fileBase64 = await fileToBase64(file)
+				await extractMutation.mutateAsync({ fileBase64, mimeType, fileName: file.name })
+			} catch (caught) {
+				failures.push(
+					`${file.name}: ${caught instanceof Error ? caught.message : "could not extract text from this file."}`
+				)
+			}
 		}
-		const mimeType = resolveMimeTypeFromFileName(file.name)
-		if (!mimeType) {
-			setError("Only .docx, .md, or .txt files are supported.")
-			return
-		}
-		try {
-			const fileBase64 = await fileToBase64(file)
-			await extractMutation.mutateAsync({ fileBase64, mimeType, fileName: file.name })
-		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : "Could not extract text from this file.")
-		}
+		if (failures.length > 0) setError(failures.join("\n"))
 	}
 
 	const uploads = pendingQuery.data ?? []
@@ -164,20 +171,21 @@ export function AdminChatbotDocumentReviewContent() {
 				<div>
 					<CardTitle>Document knowledge intake</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Upload a Word document, Markdown file, or plain text file — extracted text is queued
+						Upload one or more Word, Markdown, or plain text files — extracted text is queued
 						here for review before it becomes a knowledge base item.
 					</p>
 				</div>
 				<Input
 					type="file"
 					accept=".docx,.md,.txt"
+					multiple
 					onChange={handleFileSelect}
 					disabled={extractMutation.isPending}
 				/>
 				{extractMutation.isPending ? (
 					<p className="text-muted-foreground text-sm">Extracting text...</p>
 				) : null}
-				{error ? <p className="text-destructive text-sm">{error}</p> : null}
+				{error ? <p className="text-destructive text-sm whitespace-pre-line">{error}</p> : null}
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{pendingQuery.isPending ? (
