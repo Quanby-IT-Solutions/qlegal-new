@@ -130,8 +130,7 @@ export function NotarizeOptions({
 					</h2>
 					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
 						Both options use Supreme Court–aligned electronic notarization workflows on{" "}
-						{brand.shortName} by
-						{brand.shortName}.
+						{brand.name}.
 					</p>
 				</MotionEffect>
 
