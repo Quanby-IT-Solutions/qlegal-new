@@ -33,10 +33,16 @@ function BreakdownRow({
 export function MeetingFeeBreakdownView({
 	breakdown,
 	compact = false,
+	indicateBillingArrangement = false,
+	billingArrangementFeePhp = null,
 	className,
 }: {
 	breakdown: MeetingFeeBreakdown
 	compact?: boolean
+	/** Label a ₱0 notarial total as a billing arrangement. */
+	indicateBillingArrangement?: boolean
+	/** Fee already paid outside QLegal. */
+	billingArrangementFeePhp?: number | null
 	className?: string
 }) {
 	const feeRows: { label: string; amountPhp: number; hint?: string }[] = [
@@ -62,9 +68,16 @@ export function MeetingFeeBreakdownView({
 			className={cn("space-y-2 text-xs", compact ? "text-[11px]" : "text-xs", className)}
 			aria-label="Session fee breakdown"
 		>
-			{feeRows
-				.filter(row => row.amountPhp > 0)
-				.map(row => (
+			{(feeRows.some(row => row.amountPhp > 0)
+				? feeRows.filter(row => row.amountPhp > 0)
+				: [
+						{
+							label: "ENP notarial act fee",
+							amountPhp: breakdown.notarialFeePhp,
+							hint: indicateBillingArrangement ? "Billing arrangement" : undefined,
+						},
+					]
+			).map(row => (
 					<BreakdownRow
 						key={row.label}
 						label={row.label}
@@ -72,6 +85,9 @@ export function MeetingFeeBreakdownView({
 						hint={row.hint}
 					/>
 				))}
+			{typeof billingArrangementFeePhp === "number" && billingArrangementFeePhp > 0 ? (
+				<BreakdownRow label="Billing arrangement" amountPhp={billingArrangementFeePhp} />
+			) : null}
 			<div
 				className={cn(
 					"border-foreground/15 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t pt-2",

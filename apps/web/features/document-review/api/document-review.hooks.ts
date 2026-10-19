@@ -12,8 +12,10 @@ import {
 	type EnpClient,
 	type RejectDocumentReviewRequest,
 	type ReplaceDocumentReviewFile,
+	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
+	type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -164,6 +166,20 @@ export function useReplaceDocumentReviewFileMutation() {
 	})
 }
 
+export function useUploadDocumentReviewFileVersionMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: UploadDocumentReviewFileVersion) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.uploadFileVersion(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useSendDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -209,6 +225,20 @@ export function useAcceptDocumentReviewQuoteMutation() {
 	})
 }
 
+/** Hybrid: save the participant list (ENP or client); the client may confirm in the same save. */
+export function useSaveHybridParticipantsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SaveHybridParticipants) =>
+			(orpcClient as any).documentReviewRequest.saveHybridParticipants(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useSelectDocumentReviewOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -225,7 +255,12 @@ export function useSelectDocumentReviewOfferMutation() {
 export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; selectedSlot?: string }) =>
+		mutationFn: async (input: {
+			id: string
+			selectedSlot?: string
+			/** Hybrid: client confirms the signing setup while preparing payment. */
+			confirmHybridSetup?: boolean
+		}) =>
 			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(input) as Promise<{
 				appointmentId: string
 				reviewRequest: DocumentReviewRequest

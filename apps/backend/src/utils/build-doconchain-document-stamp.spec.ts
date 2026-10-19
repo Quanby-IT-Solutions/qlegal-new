@@ -2,6 +2,7 @@ import {
 	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
 	describeDoconchainStampQuanbyUrl,
+	toDoconchainCreateProjectStamp,
 	formatDcCommissionValidUntil,
 	formatDcDigitallySignedAt,
 	formatDcEdstPaidAt,
@@ -477,6 +478,15 @@ describe("DocOnChain seal date formatting", () => {
 				suffix: null,
 			})
 		).toBe("Jocelyn Isanan Racho")
+		expect(
+			formatEnpSealName({
+				prefix: "Atty.",
+				firstName: "Marrielle",
+				lastName: "Alindogan",
+				suffix: null,
+				sealDisplayName: "Marrielle Bia M. Alindogan",
+			})
+		).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
 		expect(stamp.seal.enp_role_number).toBe("94942")
 		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
@@ -545,5 +555,59 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("01/24/2025")
 		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 01/24/2025")
 		expect(stamp.notary_info.mode_of_notarization).toBe("REN")
+	})
+})
+
+describe("Create Project document_stamp", () => {
+	it("keeps only the keys from the DocOnChain notarial template sample", () => {
+		const sent = JSON.parse(
+			toDoconchainCreateProjectStamp(
+				JSON.stringify({
+					seal: {
+						type: "seal",
+						enp_name: "Maria Crisma Editha de Luna Maxwell",
+						enp_role_number: "00012165",
+						quanby_url: "https://quanbyit.com/verify/enp-commission?commission=1&roll=2",
+					},
+					notary_info: {
+						type: "notary",
+						atty_name: "Jocelyn Isanan Racho",
+						roll_no: "123456",
+						commission_no: "34864565256",
+						email: "attyjocelyn@gmail.com",
+						address: "Uranus St",
+						IBP_chapter: "Cebu",
+						entry_number: "12",
+						mode_of_notarization: "REN",
+					},
+					quanby_url: "https://quanbyit.com",
+					description: { main_text: "**BEFORE ME,**" },
+					additional_texts: ["They are known to me."],
+				})
+			)
+		) as {
+			seal: Record<string, string>
+			notary_info: Record<string, string>
+			quanby_url?: string
+			description: { main_text: string }
+			additional_texts: string[]
+		}
+
+		expect(sent.seal).toEqual({
+			type: "seal",
+			enp_name: "Maria Crisma Editha de Luna Maxwell",
+			enp_role_number: "00012165",
+		})
+		expect(sent.quanby_url).toBeUndefined()
+		expect(sent.notary_info.quanby_url).toBe(
+			"https://quanbyit.com/verify/enp-commission?commission=1&roll=2"
+		)
+		expect(sent.notary_info.email_address).toBe("attyjocelyn@gmail.com")
+		expect(sent.notary_info.business_address).toBe("Uranus St")
+		expect(sent.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
+		expect(sent.notary_info.IBP_chapter).toBeUndefined()
+		expect(sent.notary_info.entry_number).toBeUndefined()
+		expect(sent.description.main_text).toBe("**BEFORE ME,**")
+		expect(sent.additional_texts).toEqual(["They are known to me."])
 	})
 })

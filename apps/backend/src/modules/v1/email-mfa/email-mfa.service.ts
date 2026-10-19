@@ -15,6 +15,14 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 const OTP_TTL_MS = 5 * 60_000
+/**
+ * How long a user must wait before an explicit resend sends another email.
+ *
+ * Deliberately much shorter than {@link OTP_TTL_MS}: tying the two together meant the resend
+ * button stayed disabled for the code's whole lifetime, so a single undelivered email locked the
+ * user out of sign-in for five minutes with no way to ask for another.
+ */
+const OTP_RESEND_COOLDOWN_MS = 60_000
 
 function nowPlus(ms: number): Date {
 	return new Date(Date.now() + ms)
@@ -114,7 +122,13 @@ export class EmailMfaService {
 		}
 	}
 
-	async requestOtp(opts: { userId: string; sessionId: string; requestIp: string | null }) {
+	async requestOtp(opts: {
+		userId: string
+		sessionId: string
+		requestIp: string | null
+		/** Explicit user-initiated resend: issues a fresh code instead of reusing the active one. */
+		resend?: boolean
+	}) {
 		if (!(await isEmailMfaRequiredForUser(opts.userId))) {
 			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
 		}
@@ -141,12 +155,20 @@ export class EmailMfaService {
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
-		// If there is an active OTP still valid, don't send another email.
 		if (latest && now <= latest.expiresAt) {
-			return {
-				expiresAt: latest.expiresAt.toISOString(),
-				resendAvailableAt: latest.resendAvailableAt.toISOString(),
+			// An implicit request (login, register, OAuth callback) reuses the live code so repeated
+			// sign-in attempts do not send a burst of emails.
+			if (!opts.resend) {
+				return {
+					expiresAt: latest.expiresAt.toISOString(),
+					resendAvailableAt: latest.resendAvailableAt.toISOString(),
+				}
 			}
+			// An explicit resend must actually deliver a new code, subject to the cooldown.
+			if (now < latest.resendAvailableAt) {
+				throw new ORPCError("TOO_MANY_REQUESTS", { message: "OTP resend is not available yet." })
+			}
+			return this.resendOtp({ row: latest, user, now })
 		}
 
 		if (latest && now < latest.resendAvailableAt) {
@@ -155,7 +177,7 @@ export class EmailMfaService {
 
 		const otp = generateOtp()
 		const expiresAt = nowPlus(OTP_TTL_MS)
-		const resendAvailableAt = expiresAt
+		const resendAvailableAt = nowPlus(OTP_RESEND_COOLDOWN_MS)
 
 		const [inserted] = await db
 			.insert(emailVerificationOtps)
@@ -176,24 +198,13 @@ export class EmailMfaService {
 			})
 			.returning({ id: emailVerificationOtps.id })
 
-		if (env.NODE_ENV === "development") {
-			this.log.log(
-				`[dev-otp] purpose=login_mfa email=${user.email} userId=${opts.userId} sessionId=${opts.sessionId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
-			)
-		}
+		this.logDevOtp(opts, user.email, otp, expiresAt)
 
 		try {
-			await this.email.sendTransactional(user.email, "login_mfa_otp", {
-				otp,
-				expiresMinutes: "5",
-				name: user.name ?? "",
-			})
+			await this.sendOtpEmail(user, otp)
 		} catch (error) {
-			if (env.NODE_ENV === "development") {
-				const msg = error instanceof Error ? error.message : String(error)
-				this.log.warn(
-					`MFA email send failed in development; keeping OTP active — use [dev-otp] above. (${msg})`
-				)
+			const kept = this.keepOtpInDevelopment(error)
+			if (kept) {
 				return {
 					expiresAt: expiresAt.toISOString(),
 					resendAvailableAt: resendAvailableAt.toISOString(),
@@ -209,6 +220,104 @@ export class EmailMfaService {
 			expiresAt: expiresAt.toISOString(),
 			resendAvailableAt: resendAvailableAt.toISOString(),
 		}
+	}
+
+	/**
+	 * Issue a fresh code on an existing challenge row and email it.
+	 *
+	 * The previous code stops working immediately. If the send fails the row is rolled back to its
+	 * prior state, so the user is never left holding a code that was never delivered.
+	 */
+	private async resendOtp(args: {
+		row: typeof emailVerificationOtps.$inferSelect
+		user: { id: string; name: string | null; email: string }
+		now: Date
+	}) {
+		const { row, user, now } = args
+		const otp = generateOtp()
+		const expiresAt = nowPlus(OTP_TTL_MS)
+		const resendAvailableAt = nowPlus(OTP_RESEND_COOLDOWN_MS)
+
+		await db
+			.update(emailVerificationOtps)
+			.set({
+				codeHash: otpHash(row.userId, otp),
+				expiresAt,
+				lastSentAt: now,
+				resendAvailableAt,
+				sendCount: row.sendCount + 1,
+				updatedAt: now,
+			})
+			.where(eq(emailVerificationOtps.id, row.id))
+
+		this.logDevOtp(
+			{ userId: row.userId, sessionId: row.sessionId ?? "" },
+			user.email,
+			otp,
+			expiresAt
+		)
+
+		try {
+			await this.sendOtpEmail(user, otp)
+		} catch (error) {
+			const kept = this.keepOtpInDevelopment(error)
+			if (!kept) {
+				// Restore the previous challenge so the already-delivered code (if any) still works.
+				await db
+					.update(emailVerificationOtps)
+					.set({
+						codeHash: row.codeHash,
+						expiresAt: row.expiresAt,
+						lastSentAt: row.lastSentAt,
+						resendAvailableAt: row.resendAvailableAt,
+						sendCount: row.sendCount,
+						updatedAt: now,
+					})
+					.where(eq(emailVerificationOtps.id, row.id))
+				throw error
+			}
+		}
+
+		return {
+			expiresAt: expiresAt.toISOString(),
+			resendAvailableAt: resendAvailableAt.toISOString(),
+		}
+	}
+
+	private async sendOtpEmail(
+		user: { name: string | null; email: string },
+		otp: string
+	): Promise<void> {
+		await this.email.sendTransactional(user.email, "login_mfa_otp", {
+			otp,
+			expiresMinutes: String(Math.round(OTP_TTL_MS / 60_000)),
+			name: user.name ?? "",
+		})
+	}
+
+	private logDevOtp(
+		opts: { userId: string; sessionId: string },
+		email: string,
+		otp: string,
+		expiresAt: Date
+	): void {
+		if (env.NODE_ENV !== "development") return
+		this.log.log(
+			`[dev-otp] purpose=login_mfa email=${email} userId=${opts.userId} sessionId=${opts.sessionId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
+		)
+	}
+
+	/**
+	 * In development a send failure (no SMTP/Resend configured locally) must not discard the code —
+	 * the `[dev-otp]` log line is the intended way in. Returns true when the OTP was kept.
+	 */
+	private keepOtpInDevelopment(error: unknown): boolean {
+		if (env.NODE_ENV !== "development") return false
+		const msg = error instanceof Error ? error.message : String(error)
+		this.log.warn(
+			`MFA email send failed in development; keeping OTP active — use [dev-otp] above. (${msg})`
+		)
+		return true
 	}
 
 	async verifyOtp(opts: { userId: string; sessionId: string; otp: string }) {

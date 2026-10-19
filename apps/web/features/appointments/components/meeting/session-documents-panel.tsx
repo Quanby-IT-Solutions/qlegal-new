@@ -15,6 +15,7 @@ import {
 	type ListMeetingDocumentSignersResult,
 	type MeetingPaymentStatus,
 	type MeetingSignerParticipant,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	type UserProfile,
 } from "@repo/contracts"
 
@@ -58,6 +59,7 @@ import { orpc } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
+import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
 import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
@@ -132,12 +134,12 @@ function parseFeePhpInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
 	const n = Number.parseInt(trimmed, 10)
-	if (!Number.isFinite(n) || n <= 0) return null
+	if (!Number.isFinite(n) || n < 0) return null
 	return n
 }
 
 function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
-	if (feePhp === null || feePhp === undefined || feePhp <= 0) return ""
+	if (feePhp === null || feePhp === undefined || !Number.isFinite(feePhp) || feePhp < 0) return ""
 	return String(Math.floor(feePhp))
 }
 
@@ -150,11 +152,14 @@ function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): bo
 	return !hasProject
 }
 
+/** Explicit 0 is already paid. null means the fee was never set. */
 function resolveInitiationFeePhp(
 	att: AppointmentAttachment,
 	bookedTypes: AppointmentBookedDocumentType[]
 ): number | null {
-	if (typeof att.feePhp === "number" && att.feePhp > 0) return att.feePhp
+	if (typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0) {
+		return Math.floor(att.feePhp)
+	}
 	if (att.enpDocumentTypeId) {
 		const booked = bookedTypes.find(t => t.id === att.enpDocumentTypeId)
 		if (booked && booked.pricePhpSnapshot > 0) return booked.pricePhpSnapshot
@@ -168,7 +173,9 @@ function InitiateAllSigningDialog({
 	documents,
 	feeDrafts,
 	feeErrors,
+	feeRemarks,
 	onFeeChange,
+	onFeeRemarksChange,
 	isSubmitting,
 	progress,
 	onConfirm,
@@ -178,7 +185,9 @@ function InitiateAllSigningDialog({
 	documents: { fileObjectId: string; displayName: string }[]
 	feeDrafts: Record<string, string>
 	feeErrors: Record<string, string | undefined>
+	feeRemarks: Record<string, string>
 	onFeeChange: (fileObjectId: string, value: string) => void
+	onFeeRemarksChange: (fileObjectId: string, value: string) => void
 	isSubmitting: boolean
 	progress: { current: number; total: number; name: string } | null
 	onConfirm: () => void
@@ -212,7 +221,7 @@ function InitiateAllSigningDialog({
 								<Input
 									id={`initiate-all-fee-${doc.fileObjectId}`}
 									type="number"
-									min={1}
+									min={0}
 									step={1}
 									inputMode="numeric"
 									value={feeDrafts[doc.fileObjectId] ?? ""}
@@ -220,6 +229,15 @@ function InitiateAllSigningDialog({
 									placeholder="Fee (PHP)"
 									disabled={isSubmitting}
 								/>
+								{parseFeePhpInput(feeDrafts[doc.fileObjectId] ?? "") === 0 ? (
+									<FeeRemarksField
+										id={`initiate-all-remarks-${doc.fileObjectId}`}
+										value={feeRemarks[doc.fileObjectId] ?? ""}
+										onChange={value => onFeeRemarksChange(doc.fileObjectId, value)}
+										required
+										disabled={isSubmitting}
+									/>
+								) : null}
 								{feeErrors[doc.fileObjectId] ? (
 									<p className="text-destructive text-xs" role="alert">
 										{feeErrors[doc.fileObjectId]}
@@ -266,7 +284,7 @@ function summarizeDocumentFees(items: AppointmentAttachment[]): {
 	let totalFeePhp = 0
 	let pricedCount = 0
 	for (const item of items) {
-		if (typeof item.feePhp === "number" && item.feePhp > 0) {
+		if (typeof item.feePhp === "number" && Number.isFinite(item.feePhp) && item.feePhp >= 0) {
 			totalFeePhp += item.feePhp
 			pricedCount += 1
 		}
@@ -366,7 +384,10 @@ function MeetingDocumentsPosTotal({
 					>
 						{items.map((att, idx) => {
 							const name = meetingDocumentDisplayName(att, idx)
-							const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+							const fee =
+								typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0
+									? att.feePhp
+									: null
 							return (
 								<li
 									key={att.id}
@@ -407,7 +428,13 @@ function MeetingDocumentsPosTotal({
 					feeSummary.pricedCount === items.length &&
 					items.length > 0 ? (
 						<div className="border-foreground/15 mt-2 border-t pt-2.5">
-							<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
+							<MeetingFeeBreakdownView
+								breakdown={paymentStatus.breakdown}
+								compact
+								indicateBillingArrangement={
+									(paymentStatus.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0
+								}
+							/>
 						</div>
 					) : (
 						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
@@ -439,6 +466,12 @@ function MeetingDocumentsPosTotal({
 							{isClient
 								? "Pay this total in the Payment tab via QRPH."
 								: "The client pays this total in their Payment tab."}
+						</p>
+					) : feeSummary.pricedCount === items.length &&
+					  items.length > 0 &&
+					  (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0 ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							Billing arrangement. Nothing is due.
 						</p>
 					) : null}
 				</div>
@@ -540,8 +573,10 @@ function DocumentInstrumentCard({
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
 	const documentPassword = signersResult?.documentPassword?.trim() || null
-	const notarizedPdfFetchable =
+	const notarizedPdfExpected =
 		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
+	const sealedPdfStored = signersResult?.notarizedStoredInDb === true
+	const notarizedPdfFetchable = notarizedPdfExpected && (isPreSigned || sealedPdfStored)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -561,13 +596,15 @@ function DocumentInstrumentCard({
 
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing =
+		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
 	const [feeDraft, setFeeDraft] = React.useState(() => feeDraftFromFeePhp(attachment.feePhp))
+	const [feeRemarksDraft, setFeeRemarksDraft] = React.useState(attachment.feeRemarks ?? "")
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
@@ -659,16 +696,21 @@ function DocumentInstrumentCard({
 		deleteDocument.isPending && deleteDocument.variables?.fileObjectId === attachment.fileObjectId
 
 	const savedFeePhp =
-		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0
+		typeof attachment.feePhp === "number" &&
+		Number.isFinite(attachment.feePhp) &&
+		attachment.feePhp >= 0
 			? Math.floor(attachment.feePhp)
 			: null
 	const draftFeePhp = parseFeePhpInput(feeDraft)
-	const feeIsDirty = draftFeePhp !== null && draftFeePhp !== savedFeePhp
+	const remarksDirty = feeRemarksDraft.trim() !== (attachment.feeRemarks ?? "").trim()
+	const feeIsDirty =
+		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) || (draftFeePhp === 0 && remarksDirty)
 
 	React.useEffect(() => {
 		setFeeDraft(feeDraftFromFeePhp(attachment.feePhp))
+		setFeeRemarksDraft(attachment.feeRemarks ?? "")
 		setFeeDraftError(null)
-	}, [attachment.feePhp])
+	}, [attachment.feePhp, attachment.feeRemarks])
 
 	function openCreateProjectFlow() {
 		if (attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0) {
@@ -689,11 +731,12 @@ function DocumentInstrumentCard({
 		}
 	}
 
-	async function submitCreateProject(feePhp: number) {
+	async function submitCreateProject(feePhp: number, feeRemarks?: string) {
 		try {
 			await createProject.mutateAsync({
 				fileObjectId: attachment.fileObjectId,
 				feePhp,
+				...(feeRemarks ? { feeRemarks } : {}),
 			})
 			setFeeDialogOpen(false)
 			toast.success("Signing project created. You can now add signers.")
@@ -705,16 +748,24 @@ function DocumentInstrumentCard({
 	async function confirmFeeAndCreateProject() {
 		const feePhp = parseFeePhpInput(feeInput)
 		if (feePhp === null) {
-			setFeeInputError("Enter a fee greater than zero (PHP).")
+			setFeeInputError("Enter a fee of zero or greater (PHP).")
 			return
 		}
-		await submitCreateProject(feePhp)
+		if (feePhp === 0 && feeRemarksDraft.trim().length === 0) {
+			setFeeInputError(FEE_REMARKS_REQUIRED_MESSAGE)
+			return
+		}
+		await submitCreateProject(feePhp, feePhp === 0 ? feeRemarksDraft.trim() : undefined)
 	}
 
 	async function saveDocumentFee() {
 		const feePhp = parseFeePhpInput(feeDraft)
 		if (feePhp === null) {
-			setFeeDraftError("Enter a fee greater than zero (PHP).")
+			setFeeDraftError("Enter a fee of zero or greater (PHP).")
+			return
+		}
+		if (feePhp === 0 && feeRemarksDraft.trim().length === 0) {
+			setFeeDraftError(FEE_REMARKS_REQUIRED_MESSAGE)
 			return
 		}
 		setFeeDraftError(null)
@@ -722,6 +773,7 @@ function DocumentInstrumentCard({
 			await updateFee.mutateAsync({
 				fileObjectId: attachment.fileObjectId,
 				feePhp,
+				...(feePhp === 0 ? { feeRemarks: feeRemarksDraft.trim() } : {}),
 			})
 			toast.success("Notarization fee updated.")
 		} catch (e) {
@@ -746,7 +798,10 @@ function DocumentInstrumentCard({
 		}
 		setNotarizedPdfOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref)
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -758,7 +813,10 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -769,12 +827,7 @@ function DocumentInstrumentCard({
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
 	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
-	const showFeeReadOnly =
-		!showFeeEditor &&
-		!isConsultationViewOnly &&
-		savedFeePhp !== null &&
-		savedFeePhp !== undefined &&
-		savedFeePhp > 0
+	const showFeeReadOnly = !showFeeEditor && !isConsultationViewOnly && savedFeePhp !== null
 
 	return (
 		<>
@@ -856,7 +909,7 @@ function DocumentInstrumentCard({
 								<Input
 									id={`fee-edit-${attachment.fileObjectId}`}
 									type="number"
-									min={1}
+									min={0}
 									step={1}
 									inputMode="numeric"
 									className="h-8 max-w-[7.5rem] text-xs"
@@ -878,6 +931,18 @@ function DocumentInstrumentCard({
 									{isUpdatingFeeThis ? "Saving…" : "Save"}
 								</Button>
 							</div>
+							{draftFeePhp === 0 ? (
+								<FeeRemarksField
+									id={`fee-remarks-${attachment.fileObjectId}`}
+									value={feeRemarksDraft}
+									onChange={value => {
+										setFeeRemarksDraft(value)
+										setFeeDraftError(null)
+									}}
+									required
+									disabled={isUpdatingFeeThis}
+								/>
+							) : null}
 							{feeDraftError ? (
 								<p className="text-destructive text-xs" role="alert">
 									{feeDraftError}
@@ -885,12 +950,18 @@ function DocumentInstrumentCard({
 							) : savedFeePhp !== null ? (
 								<p className="text-muted-foreground text-[11px]">
 									Saved: {formatFeePhp(savedFeePhp)}
+									{savedFeePhp === 0 && attachment.feeRemarks
+										? ` · ${attachment.feeRemarks}`
+										: ""}
 								</p>
 							) : null}
 						</div>
 					) : showFeeReadOnly ? (
 						<p className="text-muted-foreground text-xs">
 							Fee: {savedFeePhp !== null ? formatFeePhp(savedFeePhp) : "—"}
+							{savedFeePhp === 0
+								? ` · Waived${attachment.feeRemarks ? `. ${attachment.feeRemarks}` : ""}`
+								: ""}
 						</p>
 					) : null}
 					{!isConsultationViewOnly && needsDcProjectInitiation ? (
@@ -1163,7 +1234,7 @@ function DocumentInstrumentCard({
 										<Input
 											id={`fee-php-${attachment.fileObjectId}`}
 											type="number"
-											min={1}
+											min={0}
 											step={1}
 											inputMode="numeric"
 											value={feeInput}
@@ -1173,6 +1244,17 @@ function DocumentInstrumentCard({
 											}}
 											placeholder="e.g. 500"
 										/>
+										{parseFeePhpInput(feeInput) === 0 ? (
+											<FeeRemarksField
+												id={`fee-remarks-dialog-${attachment.fileObjectId}`}
+												value={feeRemarksDraft}
+												onChange={value => {
+													setFeeRemarksDraft(value)
+													setFeeInputError(null)
+												}}
+												required
+											/>
+										) : null}
 										{feeInputError ? (
 											<p className="text-destructive text-xs" role="alert">
 												{feeInputError}
@@ -1325,6 +1407,7 @@ export function SessionDocumentsPanel({
 	)
 	const [initiateAllOpen, setInitiateAllOpen] = React.useState(false)
 	const [initiateAllFees, setInitiateAllFees] = React.useState<Record<string, string>>({})
+	const [initiateAllRemarks, setInitiateAllRemarks] = React.useState<Record<string, string>>({})
 	const [initiateAllFeeErrors, setInitiateAllFeeErrors] = React.useState<
 		Record<string, string | undefined>
 	>({})
@@ -1434,7 +1517,7 @@ export function SessionDocumentsPanel({
 	)
 
 	async function runInitiateAllSigning(
-		docs: { fileObjectId: string; feePhp: number }[]
+		docs: { fileObjectId: string; feePhp: number; feeRemarks?: string }[]
 	): Promise<void> {
 		if (docs.length === 0) return
 
@@ -1442,11 +1525,11 @@ export function SessionDocumentsPanel({
 		let succeeded = 0
 		try {
 			for (let i = 0; i < docs.length; i++) {
-				const { fileObjectId, feePhp } = docs[i]!
+				const { fileObjectId, feePhp, feeRemarks } = docs[i]!
 				const att = items.find(a => a.fileObjectId === fileObjectId)
 				const name = att ? meetingDocumentDisplayName(att, items.indexOf(att)) : `Document ${i + 1}`
 				setInitiateAllProgress({ current: i + 1, total: docs.length, name })
-				await createProject.mutateAsync({ fileObjectId, feePhp })
+				await createProject.mutateAsync({ fileObjectId, feePhp, feeRemarks })
 				succeeded++
 			}
 			toast.success(
@@ -1468,22 +1551,32 @@ export function SessionDocumentsPanel({
 
 	function openInitiateAllFlow() {
 		const fees: Record<string, string> = {}
+		const remarks: Record<string, string> = {}
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
 			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
+			if (att.feeRemarks) remarks[att.fileObjectId] = att.feeRemarks
 		}
 		setInitiateAllFees(fees)
+		setInitiateAllRemarks(remarks)
 		setInitiateAllFeeErrors({})
 
-		const allHaveFees = pendingInitiationDocs.every(
-			att => resolveInitiationFeePhp(att, bookedTypes) !== null
-		)
-		if (allHaveFees) {
+		const allReady = pendingInitiationDocs.every(att => {
+			const fee = resolveInitiationFeePhp(att, bookedTypes)
+			if (fee === null || fee < 0) return false
+			if (fee === 0) return Boolean(att.feeRemarks?.trim())
+			return true
+		})
+		if (allReady) {
 			void runInitiateAllSigning(
-				pendingInitiationDocs.map(att => ({
-					fileObjectId: att.fileObjectId,
-					feePhp: resolveInitiationFeePhp(att, bookedTypes)!,
-				}))
+				pendingInitiationDocs.map(att => {
+					const feePhp = resolveInitiationFeePhp(att, bookedTypes)!
+					return {
+						fileObjectId: att.fileObjectId,
+						feePhp,
+						...(feePhp === 0 && att.feeRemarks ? { feeRemarks: att.feeRemarks } : {}),
+					}
+				})
 			)
 			return
 		}
@@ -1493,12 +1586,22 @@ export function SessionDocumentsPanel({
 
 	function confirmInitiateAllFromDialog() {
 		const errors: Record<string, string | undefined> = {}
-		const docs: { fileObjectId: string; feePhp: number }[] = []
+		const docs: { fileObjectId: string; feePhp: number; feeRemarks?: string }[] = []
 
 		for (const att of pendingInitiationDocs) {
-			const feePhp = parseFeePhpInput(initiateAllFees[att.fileObjectId] ?? "")
+			const raw = (initiateAllFees[att.fileObjectId] ?? "").trim()
+			const feePhp = parseFeePhpInput(raw)
 			if (feePhp === null) {
-				errors[att.fileObjectId] = "Enter a fee greater than zero (PHP)."
+				errors[att.fileObjectId] = "Enter a fee of zero or greater (PHP)."
+				continue
+			}
+			if (feePhp === 0) {
+				const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
+				if (!feeRemarks) {
+					errors[att.fileObjectId] = FEE_REMARKS_REQUIRED_MESSAGE
+					continue
+				}
+				docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
 				continue
 			}
 			docs.push({ fileObjectId: att.fileObjectId, feePhp })
@@ -1525,6 +1628,7 @@ export function SessionDocumentsPanel({
 		documentType: string
 		enpDocumentTypeId?: string
 		feePhp?: number
+		feeRemarks?: string
 	}) {
 		if (uploadsLocked) {
 			toast.error("Session payment is complete. No further documents can be uploaded.")
@@ -1551,8 +1655,12 @@ export function SessionDocumentsPanel({
 						feePhp: 0,
 					})
 				} else {
-					if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
-						toast.error("Enter a notarization fee greater than zero (PHP).")
+					if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp < 0) {
+						toast.error("Enter a notarization fee of zero or greater (PHP).")
+						return
+					}
+					if (payload.feePhp === 0 && !payload.feeRemarks?.trim()) {
+						toast.error(FEE_REMARKS_REQUIRED_MESSAGE)
 						return
 					}
 					const { fileObjectId } = await uploadAppointmentAttachmentFile({
@@ -1565,6 +1673,7 @@ export function SessionDocumentsPanel({
 						documentType: payload.documentType,
 						enpDocumentTypeId: payload.enpDocumentTypeId,
 						feePhp: payload.feePhp,
+						...(payload.feeRemarks?.trim() ? { feeRemarks: payload.feeRemarks.trim() } : {}),
 					})
 				}
 			} else {
@@ -1849,8 +1958,13 @@ export function SessionDocumentsPanel({
 				documents={pendingInitiationDialogDocs}
 				feeDrafts={initiateAllFees}
 				feeErrors={initiateAllFeeErrors}
+				feeRemarks={initiateAllRemarks}
 				onFeeChange={(fileObjectId, value) => {
 					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
+					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
+				}}
+				onFeeRemarksChange={(fileObjectId, value) => {
+					setInitiateAllRemarks(prev => ({ ...prev, [fileObjectId]: value }))
 					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
 				}}
 				isSubmitting={isInitiatingAll}

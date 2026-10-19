@@ -11,6 +11,7 @@ import {
 	HelpCircleFreeIcons,
 	Home01Icon,
 	Logout01FreeIcons,
+	Invoice01Icon,
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
@@ -89,6 +90,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
+	"/billing-statements": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -100,7 +102,7 @@ const clientNavGroups = [
 		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-statements"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
@@ -384,7 +386,13 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
-							{user ? <SidebarAccountMenu user={user} profile={profile} role="client" /> : null}
+							{user ? (
+								<SidebarAccountMenu
+									user={user}
+									profile={profile}
+									role={profile?.role === "enp" ? "enp" : "client"}
+								/>
+							) : null}
 						</div>
 						<HeaderExpiryWarningStrip />
 					</header>

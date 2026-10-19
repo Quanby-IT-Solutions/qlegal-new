@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { WALLET_REFUND_MIN_PHP } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -194,7 +195,7 @@ export function ClientWalletBanner({
 						<div className="flex items-start justify-between gap-3">
 							<div>
 								<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
-									Quanby Legal
+									{brand.shortName}
 								</p>
 								<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
 							</div>
@@ -229,7 +230,7 @@ export function ClientWalletBanner({
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
 					<div>
 						<h2 className="font-poppins text-lg font-semibold tracking-tight">
-							Your QLegal Wallet
+							Your {brand.shortName} Wallet
 						</h2>
 						<p className="text-muted-foreground font-montserrat mt-1 text-sm leading-relaxed">
 							Credits from cancellations are applied automatically to your next notarization quote.

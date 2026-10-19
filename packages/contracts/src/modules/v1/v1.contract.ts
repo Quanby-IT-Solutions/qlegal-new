@@ -4,6 +4,7 @@ import { adminContract } from "./admin/admin.contract.js"
 import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
 import { certExamContract } from "./cert-exam/cert-exam.contract.js"
+import { clientBillingContract } from "./client-billing/client-billing.contract.js"
 import { chatbotContract } from "./chatbot/chatbot.contract.js"
 import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
@@ -19,6 +20,7 @@ import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.c
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { enpSavedAddressesContract } from "./enp-saved-addresses/enp-saved-addresses.contract.js"
+import { notificationReadStateContract } from "./notification-read-state/notification-read-state.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
@@ -84,6 +86,7 @@ export type V1Contract = {
 	emailVerification: typeof emailVerificationContract
 	onboarding: typeof onboardingContract
 	certExam: typeof certExamContract
+	clientBilling: typeof clientBillingContract
 	payment: typeof paymentsContract
 	subOrg: typeof subOrgsContract
 	appointment: typeof appointmentsContract
@@ -113,6 +116,7 @@ export type V1Contract = {
 	commissionHearing: typeof commissionHearingsContract
 	enpDocumentType: typeof enpDocumentTypesContract
 	enpSavedAddress: typeof enpSavedAddressesContract
+	notificationReadState: typeof notificationReadStateContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
 	partner: typeof partnerContract
@@ -147,6 +151,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		emailVerification: emailVerificationContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,
+		clientBilling: clientBillingContract,
 		payment: paymentsContract,
 		subOrg: subOrgsContract,
 		appointment: appointmentsContract,
@@ -176,6 +181,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		commissionHearing: commissionHearingsContract,
 		enpDocumentType: enpDocumentTypesContract,
 		enpSavedAddress: enpSavedAddressesContract,
+		notificationReadState: notificationReadStateContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
 		partner: partnerContract,

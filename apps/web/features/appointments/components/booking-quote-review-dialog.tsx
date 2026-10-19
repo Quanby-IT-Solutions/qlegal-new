@@ -30,6 +30,11 @@ import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-qu
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "./external-paid-quote-statement"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -84,12 +89,15 @@ export function BookingQuoteReviewDialog({
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
-		attachments?.filter(
-			(att: AppointmentAttachment) => typeof att.feePhp === "number" && att.feePhp > 0
-		) ?? []
+		attachments?.filter((att: AppointmentAttachment) => typeof att.feePhp === "number") ?? []
 
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const externalPaidFeePhp =
+		typeof liveAppointment?.quoteExternalPaidFeePhp === "number" &&
+		liveAppointment.quoteExternalPaidFeePhp > 0
+			? liveAppointment.quoteExternalPaidFeePhp
+			: null
 	const quotation = liveAppointment
 		? buildClientQuoteQuotation({
 				notarialFeePhp: quoteTotalPhp,
@@ -204,6 +212,33 @@ export function BookingQuoteReviewDialog({
 							<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
 							<p>{appointment.quoteNotes}</p>
 						</div>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel === "waived" ? (
+						<WaivedNotarialFeeNotice
+							remarks={quotedLines.map(line => line.feeRemarks ?? "").filter(Boolean)}
+						/>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel !== "waived" ? (
+						<QuoteStatementOnlyNotice />
+					) : null}
+
+					{!feeRequired && externalPaidFeePhp !== null ? (
+						<ExternalPaidQuoteStatement
+							lines={quotedLines.map(line => ({
+								label: line.documentName ?? line.documentType ?? "Document",
+							}))}
+							externalPaidFeePhp={externalPaidFeePhp}
+							reference={liveAppointment?.id ?? appointment?.id ?? "quote"}
+							clientName={liveAppointment?.clientName}
+							enpName={liveAppointment?.enpName}
+							issuedAt={liveAppointment?.quoteSentAt}
+						/>
 					) : null}
 
 					{quotation?.show && feeRequired ? (

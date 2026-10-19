@@ -5,6 +5,8 @@ import { Add01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { BASIC_DEFAULT_TEMPLATE_IDS, FIRM_DEFAULT_TEMPLATE_IDS } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -39,7 +41,13 @@ import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/typ
 const LEGAL_TEMPLATE_ACCEPT =
 	".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-const FIRST_LEGAL_TEMPLATE = LEGAL_TEMPLATES[0]!
+/** Only templates shown on the templates page can be replaced with an uploaded version. */
+const SHOWN_TEMPLATE_IDS = new Set<TemplateId>([
+	...BASIC_DEFAULT_TEMPLATE_IDS,
+	...FIRM_DEFAULT_TEMPLATE_IDS,
+])
+const MANAGEABLE_TEMPLATES = LEGAL_TEMPLATES.filter(template => SHOWN_TEMPLATE_IDS.has(template.id))
+const FIRST_LEGAL_TEMPLATE = MANAGEABLE_TEMPLATES[0] ?? LEGAL_TEMPLATES[0]!
 
 function inferContentType(file: File): string {
 	if (file.type) return file.type
@@ -110,7 +118,8 @@ export function EnpTemplateManager() {
 		mutateAsync: (input: { uploadId: string }) => Promise<UploadValidation>
 	}
 	const selectedTemplate =
-		LEGAL_TEMPLATES.find(template => template.id === selectedTemplateId) ?? FIRST_LEGAL_TEMPLATE
+		MANAGEABLE_TEMPLATES.find(template => template.id === selectedTemplateId) ??
+		FIRST_LEGAL_TEMPLATE
 	const builtInPending = builtInUploading || registerUpload.isPending
 	const customPending = customUploading || createCustomForm.isPending || validateUpload.isPending
 
@@ -174,7 +183,9 @@ export function EnpTemplateManager() {
 					)
 					return
 				}
-				toast.success(`Uploaded ${selectedTemplate.title}. Open it from Legal Templates to fill in.`)
+				toast.success(
+					`Uploaded ${selectedTemplate.title}. Open it from Legal Templates to fill in.`
+				)
 			} else {
 				toast.success(
 					`Uploaded ${selectedTemplate.title}. PDF templates are stored only and cannot be filled in.`
@@ -285,7 +296,7 @@ export function EnpTemplateManager() {
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									{LEGAL_TEMPLATES.map(template => (
+									{MANAGEABLE_TEMPLATES.map(template => (
 										<SelectItem key={template.id} value={template.id}>
 											{template.title}
 										</SelectItem>

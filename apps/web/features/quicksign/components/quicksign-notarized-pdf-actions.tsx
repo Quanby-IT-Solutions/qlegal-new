@@ -97,10 +97,13 @@ export function QuicksignNotarizedPdfActions({
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
-	const notarizedPdfFetchable = canAccessNotarized && !isPreSigned
+	const sealedPdfStored = signers?.notarizedStoredInDb === true
+	const notarizedPdfExpected = canAccessNotarized && !isPreSigned
+	const notarizedPdfFetchable = notarizedPdfExpected && sealedPdfStored
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing =
+		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 
@@ -108,10 +111,11 @@ export function QuicksignNotarizedPdfActions({
 		setOpening(true)
 
 		try {
-			await viewNotarizedPdfFromApiUrl(
-				notarizedViewHref,
-				isPreSigned ? { bypassCache: true } : undefined
-			)
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -124,11 +128,11 @@ export function QuicksignNotarizedPdfActions({
 		setOpening(true)
 
 		try {
-			await downloadNotarizedPdfFromApiUrl(
-				notarizedDownloadHref,
-				notarizedDownloadName,
-				isPreSigned ? { bypassCache: true } : undefined
-			)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -146,16 +150,23 @@ export function QuicksignNotarizedPdfActions({
 						: "Syncing signature status…"
 					: isPreSigned
 						? "Pre-signed document is ready — use View or Download."
-						: viewPreparing
-							? "Preparing notarial seal on the PDF…"
-							: notarizedPdfPrefetchError
-								? "Sealed notarized PDF could not be loaded — try View again."
-								: "Sealed notarized PDF is ready — use View or Download."}
+							: !sealedPdfStored
+								? "Waiting for the sealed PDF."
+								: viewPreparing
+									? "Preparing notarial seal on the PDF…"
+									: notarizedPdfPrefetchError
+										? "Sealed notarized PDF could not be loaded — try View again."
+										: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
+					{!isPreSigned && !sealedPdfStored ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							The sealed PDF is saved once from the completed webhook. View opens that copy.
+						</p>
+					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"

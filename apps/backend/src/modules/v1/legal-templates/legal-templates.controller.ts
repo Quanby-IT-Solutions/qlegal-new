@@ -8,8 +8,10 @@ import { LegalTemplateRenderRequestSchema } from "@repo/contracts"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
+import { assertEnpSessionAccess } from "@/modules/v1/auth-profile/lib/assert-enp-session-access"
 
 import { LegalTemplatesService } from "./legal-templates.service"
+import { PersonalTemplatesService } from "./personal-templates.service"
 
 function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
 	const qlegal = (context as { qlegal?: QlegalSessionContext | null } | undefined)?.qlegal ?? null
@@ -35,9 +37,30 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 	}
 }
 
+/**
+ * Saved documents are an ENP feature; clients fill in and export templates without saving.
+ *
+ * Checks the ENP profile row, not just `role`: oRPC handlers sometimes hydrate `role: "none"`,
+ * which rejected certified ENPs (see {@link assertEnpSessionAccess}).
+ */
+async function requireEnpUserId(context: unknown, session: UserSession): Promise<string> {
+	const qlegal = resolveQlegalContext(context, session)
+	try {
+		return (await assertEnpSessionAccess(qlegal)).userId
+	} catch (error) {
+		if (error instanceof ORPCError && error.code === "FORBIDDEN") {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can save documents" })
+		}
+		throw error
+	}
+}
+
 @Controller()
 export class LegalTemplatesController {
-	constructor(private readonly service: LegalTemplatesService) {}
+	constructor(
+		private readonly service: LegalTemplatesService,
+		private readonly personalTemplates: PersonalTemplatesService
+	) {}
 
 	@Version("1")
 	@Post("legal-templates/forms/:formId/render")
@@ -168,6 +191,108 @@ export class LegalTemplatesController {
 				data: input.data,
 			})
 		})
+	}
+
+	@Implement(v1.legalTemplates.listSavedDocuments)
+	async listSavedDocuments(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.listSavedDocuments).handler(async ({ context }) => {
+			return this.service.listSavedDocuments({ userId: await requireEnpUserId(context, session) })
+		})
+	}
+
+	@Implement(v1.legalTemplates.createSavedDocument)
+	async createSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.createSavedDocument).handler(async ({ input, context }) => {
+			return this.service.createSavedDocument({
+				userId: await requireEnpUserId(context, session),
+				input,
+			})
+		})
+	}
+
+	@Implement(v1.legalTemplates.updateSavedDocument)
+	async updateSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.updateSavedDocument).handler(async ({ input, context }) => {
+			return this.service.updateSavedDocument({
+				userId: await requireEnpUserId(context, session),
+				input,
+			})
+		})
+	}
+
+	@Implement(v1.legalTemplates.deleteSavedDocument)
+	async deleteSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.deleteSavedDocument).handler(async ({ input, context }) => {
+			return this.service.deleteSavedDocument({
+				userId: await requireEnpUserId(context, session),
+				id: input.id,
+			})
+		})
+	}
+
+	@Implement(v1.legalTemplates.listPersonalTemplates)
+	async listPersonalTemplates(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.listPersonalTemplates).handler(async ({ context }) => {
+			return this.personalTemplates.list({ userId: await requireEnpUserId(context, session) })
+		})
+	}
+
+	@Implement(v1.legalTemplates.getPersonalTemplate)
+	async getPersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.getPersonalTemplate).handler(async ({ input, context }) => {
+			return this.personalTemplates.get({
+				userId: await requireEnpUserId(context, session),
+				id: input.id,
+			})
+		})
+	}
+
+	@Implement(v1.legalTemplates.createPersonalTemplate)
+	async createPersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.createPersonalTemplate).handler(
+			async ({ input, context }) => {
+				return this.personalTemplates.create({
+					userId: await requireEnpUserId(context, session),
+					input,
+				})
+			}
+		)
+	}
+
+	@Implement(v1.legalTemplates.createBlankPersonalTemplate)
+	async createBlankPersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.createBlankPersonalTemplate).handler(
+			async ({ input, context }) => {
+				return this.personalTemplates.createBlank({
+					userId: await requireEnpUserId(context, session),
+					input,
+				})
+			}
+		)
+	}
+
+	@Implement(v1.legalTemplates.updatePersonalTemplate)
+	async updatePersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.updatePersonalTemplate).handler(
+			async ({ input, context }) => {
+				return this.personalTemplates.update({
+					userId: await requireEnpUserId(context, session),
+					input,
+				})
+			}
+		)
+	}
+
+	@Implement(v1.legalTemplates.deletePersonalTemplate)
+	async deletePersonalTemplate(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.deletePersonalTemplate).handler(
+			async ({ input, context }) => {
+				return this.personalTemplates.delete({
+					userId: await requireEnpUserId(context, session),
+					id: input.id,
+				})
+			}
+		)
 	}
 
 	private createContext(session: UserSession): QlegalSessionContext {

@@ -110,7 +110,7 @@ function WarehouseSidebarNav() {
 						<WarehouseNavLink
 							key={item.href}
 							item={item}
-							isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
+							isActive={isNavItemActive(pathname, item.href)}
 							onNavigate={closeMobile}
 						/>
 					))}
@@ -145,12 +145,7 @@ function WarehouseAccountMenu({ user }: { user: WarehouseSidebarShellProps["user
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
 				</div>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					variant="destructive"
-					className="gap-2"
-					onClick={() => signOut.mutate()}
-					disabled={signOut.isPending}
-				>
+				<DropdownMenuItem onSelect={() => signOut.mutate()} disabled={signOut.isPending}>
 					<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
 					{signOut.isPending ? "Signing out..." : "Sign out"}
 				</DropdownMenuItem>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { brand } from "@/core/brand/brand"
 import { onboardingCurrentSupportingCopy } from "@/features/onboarding/lib/onboarding-step-labels"
 
 describe("onboardingCurrentSupportingCopy", () => {
@@ -8,7 +9,8 @@ describe("onboardingCurrentSupportingCopy", () => {
 			lmsIntegration: true,
 		})
 
-		expect(copy).toContain("Quanby Legal Enp Certification")
-		expect(copy).not.toContain("Mastering Quanby Legal")
+		// The course is named after the brand the ENP applied through, not the company (`SET-3`).
+		expect(copy).toContain(`${brand.shortName} Enp Certification`)
+		expect(copy).not.toContain(`Mastering ${brand.shortName}`)
 	})
 })

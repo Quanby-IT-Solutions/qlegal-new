@@ -108,7 +108,7 @@ export function LegalPolicyDocumentSheet({
 					{document.intro.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
-							className="text-muted-foreground text-justify text-sm leading-snug"
+							className="text-muted-foreground text-justify text-[11px] leading-snug"
 						>
 							{paragraph}
 						</p>

@@ -1,11 +1,80 @@
-import { eq } from "drizzle-orm"
+import { Logger } from "@nestjs/common"
+import { eq, inArray } from "drizzle-orm"
 
-import { appointments } from "@repo/db/schema"
+import { appointments, users } from "@repo/db/schema"
 
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 
 import { computeCanStart } from "./compute-can-start"
+
+const logger = new Logger("ConfirmBookingQuotePayment")
+
+/**
+ * Email the confirmation for an appointment confirmed by online payment.
+ *
+ * Lives here rather than at the call sites because this function is the real confirm path for
+ * every online payment — the TLPE webhook, wallet credit, the payment-status poll and the
+ * document-review quote all route through it, and none of them went through the service method
+ * that holds the other confirmation email. Built without DI, the same way bootstrap.ts sends.
+ *
+ * Runs inside a payment webhook, so a mail failure is logged and swallowed: it must never fail
+ * the webhook and make the payment provider retry an already-successful payment.
+ */
+async function notifyConfirmedByPayment(row: typeof appointments.$inferSelect): Promise<void> {
+	try {
+		const recipientIds = [row.clientUserId, row.enpUserId].filter(
+			(id, i, all) => all.indexOf(id) === i
+		)
+		const recipients = await db
+			.select({ id: users.id, name: users.name, email: users.email })
+			.from(users)
+			.where(inArray(users.id, recipientIds))
+
+		const enpName = recipients.find(r => r.id === row.enpUserId)?.name ?? ""
+		const email = createEmailAdapter()
+		const attachments = [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+
+		for (const recipient of recipients) {
+			if (!recipient.email) continue
+			await email.sendTransactional(
+				recipient.email,
+				"appointment_confirmed",
+				{
+					appointmentTitle: row.title,
+					scheduledAt: row.scheduledAt.toISOString(),
+					enpName,
+					location: row.location ?? "",
+					appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+					reason: "",
+					declineReason: "",
+				},
+				{ attachments }
+			)
+		}
+	} catch (error) {
+		logger.error(
+			`Failed appointment_confirmed email after online payment for ${row.id}: ${
+				error instanceof Error ? error.message : String(error)
+			}`
+		)
+	}
+}
 
 /**
  * When TLPE/wallet succeeds for a quote-stage meeting_session intent, confirm the appointment.
@@ -46,6 +115,7 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 		.where(eq(appointments.id, appointmentId))
 
 	emitUpdated(row.clientUserId, row.enpUserId)
+	await notifyConfirmedByPayment(row)
 	if (onConfirmed) await onConfirmed(appointmentId)
 	return true
 }

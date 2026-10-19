@@ -1,4 +1,7 @@
-/** Prefer principal-selected instrument titles over upload filenames or QuickSign project titles. */
+/**
+ * Prefer the instrument chosen on the quote (including Other) over the request title.
+ * The request title is only a fallback when no per-file document type was saved.
+ */
 export function resolveInstrumentDocumentType(args: {
 	documentType?: string | null
 	reviewRequestTitle?: string | null
@@ -6,9 +9,9 @@ export function resolveInstrumentDocumentType(args: {
 	fallbackTitle?: string | null
 }): string {
 	const candidates = [
+		args.documentType,
 		args.reviewRequestTitle,
 		args.appointmentTitle,
-		args.documentType,
 		args.fallbackTitle,
 	]
 

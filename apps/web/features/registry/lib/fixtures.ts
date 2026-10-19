@@ -79,6 +79,8 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
+	/** ENP note. Null when the quote left remarks blank. */
+	feeRemarks: string | null
 	scSync: SCSyncStatus
 	nrid: string
 	nrn: string

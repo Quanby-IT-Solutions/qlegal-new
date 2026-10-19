@@ -6,6 +6,18 @@
 // Export version contracts and types
 export * from "./contracts.js"
 
+// The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
+// the name on the page it links to cannot drift.
+export {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	NOTARIOPH,
+	QLEGAL,
+	brandById,
+	isBrandId,
+} from "./common/brand.js"
+export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
 export {
@@ -90,6 +102,7 @@ export type {
 } from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	LegalTemplateDraft,
+	LegalTemplateSavedDocument,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
@@ -101,9 +114,21 @@ export {
 	FIRM_DEFAULT_TEMPLATE_LIMIT,
 	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_TITLE_MAX,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	PERSONAL_TEMPLATE_CONTENT_MAX,
+	PERSONAL_TEMPLATE_DESCRIPTION_MAX,
+	PERSONAL_TEMPLATE_LIMIT,
+	PERSONAL_TEMPLATE_TITLE_MAX,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
+export type {
+	PersonalTemplate,
+	PersonalTemplateSummary,
+} from "./modules/v1/legal-templates/personal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -163,6 +188,10 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_MAX_LENGTH,
+	NOTARIAL_FEE_WAIVER_REASONS,
+	normalizeFeeRemarks,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
@@ -204,6 +233,19 @@ export type {
 	AppointmentSessionMode,
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
+export {
+	alignSlotsWithParticipants,
+	HYBRID_MODE_LABEL,
+	HybridParticipantSchema,
+	HybridParticipantsSchema,
+	MAX_HYBRID_PARTICIPANTS,
+	newHybridParticipant,
+	oppositeAppearance,
+	participantSeatRoles,
+	syncParticipantsToClientMode,
+	validateHybridParticipants,
+} from "./modules/v1/appointments/hybrid-participants.js"
+export type { HybridParticipant } from "./modules/v1/appointments/hybrid-participants.js"
 export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
@@ -390,6 +432,7 @@ export {
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
+	expectedSessionSignerCountForDocumentSigning,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,
@@ -431,6 +474,8 @@ export type {
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
+export * from "./modules/v1/shared/external-paid-fee.js"
+export * from "./modules/v1/client-billing/client-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -447,6 +492,26 @@ export {
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export {
+	ENP_SERVICES,
+	EnpServiceEnum,
+	EnpServicesSchema,
+	enpServiceLabel,
+	normalizeEnpServices,
+	type EnpService,
+} from "./modules/v1/auth-profile/enp-services.js"
+export {
+	hasCompleteNotarialCertificateFields,
+	listNotarialCertificateFields,
+	missingNotarialCertificateFields,
+	type NotarialCertificateField,
+	type NotarialCertificateValues,
+} from "./modules/v1/auth-profile/notarial-certificate-fields.js"
+export {
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+	type LegalExpertiseField,
+} from "./modules/v1/auth-profile/legal-expertise-fields.js"
 export {
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATION_PRESETS,
@@ -823,6 +888,7 @@ export type {
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
+	RequestEmailMfaOtpInput,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
@@ -834,6 +900,8 @@ export {
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationEntry,
 	IenAttestationRole,
 	IenPartyAttestationStatus,
@@ -850,6 +918,8 @@ export {
 	NotarialAttestationActTypeEnum,
 	NotarialAttestationSessionModeEnum,
 	SigningModeEnum,
+	AttestationPrincipalCapacityEnum,
+	AttestationSignerCountEnum,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
@@ -861,6 +931,7 @@ export {
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
+	normalizeNotarialAttestationText,
 	notarialAttestationTextFor,
 	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
@@ -891,11 +962,20 @@ export type {
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	UploadDocumentReviewFileVersion,
+	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DocumentSigningDetailsSchema,
+	DocumentSigningPartyDetailSchema,
+	SaveHybridParticipantsSchema,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -970,6 +1050,11 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export type {
+	MarkNotificationReadInput,
+	NotificationReadState,
+} from "./modules/v1/notification-read-state/notification-read-state.schema.js"
+export { NOTIFICATION_READ_IDS_MAX } from "./modules/v1/notification-read-state/notification-read-state.schema.js"
 export {
 	MEETING_ADDRESS_MAX_LENGTH,
 	MEETING_ADDRESS_MIN_LENGTH,
@@ -1026,8 +1111,10 @@ export {
 	SubmitExternalTokenPurchaseProofInputSchema,
 	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
 	TokenApplyToQuoteInputSchema,
 	TokenApplyToQuoteResultSchema,

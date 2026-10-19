@@ -6,6 +6,7 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -189,7 +190,7 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 										<p className="text-muted-foreground text-sm leading-relaxed">
 											{joinedAsSignedInUser
 												? "Open your dashboard to continue as a client of this organization."
-												: "Next, create a Quanby Legal account (or sign in) with the same email to continue as a client of this organization."}
+												: `Next, create a ${brand.shortName} account (or sign in) with the same email to continue as a client of this organization.`}
 										</p>
 									</div>
 									<div className="flex flex-col gap-2.5">

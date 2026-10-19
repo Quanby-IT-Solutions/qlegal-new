@@ -2,11 +2,13 @@ import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
+import { ClientBillingModule } from "../client-billing/client-billing.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
+import { MessagesModule } from "../messages/messages.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
@@ -21,13 +23,16 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 @Module({
 	imports: [
 		EventsModule,
+		ClientBillingModule,
 		GoogleCalendarModule,
 		EnpDocumentTypesModule,
 		FilesModule,
 		forwardRef(() => IenAttestationModule),
+		MessagesModule,
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 		TokensModule,
 		WalletModule,
 	],

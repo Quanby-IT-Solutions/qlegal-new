@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AccountingForbidden } from "@/features/accounting/components/accounting-forbidden"
+import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -34,7 +35,10 @@ export default async function AccountingLayout({
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-	if (profile?.role !== "accounting") {
+	if (!profile) {
+		return <BootstrapUnavailable message="Restoring accounting session…" />
+	}
+	if (profile.role !== "accounting") {
 		return <AccountingForbidden />
 	}
 

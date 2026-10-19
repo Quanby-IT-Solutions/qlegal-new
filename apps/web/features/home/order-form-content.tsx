@@ -15,6 +15,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -426,7 +427,7 @@ export function OrderFormContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="NotarioPH"
+						text={brand.name}
 						size="sm"
 						className="truncate dark:text-white"
 					/>
@@ -455,7 +456,7 @@ export function OrderFormContent() {
 								Business partners
 							</p>
 							<h1 className="text-foreground mt-2 text-2xl font-semibold tracking-tight sm:text-3xl dark:text-white">
-								Quanby Legal Order Form
+								{brand.shortName} Order Form
 							</h1>
 							<p className="text-muted-foreground mx-auto mt-2 max-w-lg text-sm leading-relaxed dark:text-white/55">
 								Complete partner details, term, and customization for white-label portal and API
@@ -469,7 +470,7 @@ export function OrderFormContent() {
 									Order received
 								</p>
 								<p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm leading-relaxed dark:text-white/55">
-									Thanks for submitting your Quanby Legal order form. Our partnerships team will
+									Thanks for submitting your {brand.shortName} order form. Our partnerships team will
 									review your details and follow up soon.
 								</p>
 								<Button

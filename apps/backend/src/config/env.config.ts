@@ -276,7 +276,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/**
 		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
@@ -287,7 +287,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -752,14 +752,20 @@ export function tlpePaymentReturnBaseUrl(): string {
 	return "http://localhost:3001"
 }
 
-/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+/**
+ * Terms of Use URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/terms-of-use`.
+ */
 export function termsUrl(): string {
-	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms-of-use`
 }
 
-/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+/**
+ * Privacy Policy URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/privacy-policy`.
+ */
 export function privacyPolicyUrl(): string {
-	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy-policy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

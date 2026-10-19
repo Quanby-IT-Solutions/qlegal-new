@@ -1,83 +1,53 @@
 "use client"
 
+import { GridViewIcon, Menu01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
-
-function ListLayoutIcon({ className }: { className?: string }) {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2"
-			strokeLinecap="round"
-			className={cn("size-4", className)}
-			aria-hidden
-		>
-			<path d="M4 6h16M4 12h16M4 18h16" />
-		</svg>
-	)
-}
-
-function GridLayoutIcon({ className }: { className?: string }) {
-	return (
-		<svg
-			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2"
-			strokeLinecap="round"
-			className={cn("size-4", className)}
-			aria-hidden
-		>
-			<rect x="3" y="3" width="7" height="7" rx="1" />
-			<rect x="14" y="3" width="7" height="7" rx="1" />
-			<rect x="3" y="14" width="7" height="7" rx="1" />
-			<rect x="14" y="14" width="7" height="7" rx="1" />
-		</svg>
-	)
-}
 
 interface DocumentReviewLayoutToggleProps {
 	layout: DocumentReviewLayout
 	onChange: (layout: DocumentReviewLayout) => void
 }
 
+const LAYOUT_OPTIONS: { value: DocumentReviewLayout; label: string; icon: IconSvgElement }[] = [
+	{ value: "list", label: "List view", icon: Menu01Icon },
+	{ value: "grid", label: "Grid view", icon: GridViewIcon },
+]
+
 export function DocumentReviewLayoutToggle({ layout, onChange }: DocumentReviewLayoutToggleProps) {
 	return (
 		<div
-			className="border-input bg-muted/30 flex shrink-0 items-center gap-0.5 rounded-lg border p-0.5"
+			className="flex shrink-0 items-center gap-1.5"
 			role="group"
 			aria-label="Review list layout"
 		>
-			<Button
-				type="button"
-				size="icon-sm"
-				variant={layout === "list" ? "secondary" : "ghost"}
-				className="size-8"
-				onClick={() => onChange("list")}
-				aria-label="List view"
-				aria-pressed={layout === "list"}
-				title="List view"
-			>
-				<ListLayoutIcon />
-			</Button>
-			<Button
-				type="button"
-				size="icon-sm"
-				variant={layout === "grid" ? "secondary" : "ghost"}
-				className="size-8"
-				onClick={() => onChange("grid")}
-				aria-label="Grid view"
-				aria-pressed={layout === "grid"}
-				title="Grid view"
-			>
-				<GridLayoutIcon />
-			</Button>
+			{LAYOUT_OPTIONS.map(option => {
+				const active = layout === option.value
+				return (
+					<Button
+						key={option.value}
+						type="button"
+						size="icon"
+						variant="outline"
+						className={cn(
+							"size-10 rounded-xl",
+							active
+								? "border-primary bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary"
+								: "text-muted-foreground"
+						)}
+						onClick={() => onChange(option.value)}
+						aria-label={option.label}
+						aria-pressed={active}
+						title={option.label}
+					>
+						<HugeiconsIcon icon={option.icon} className="size-5" strokeWidth={1.8} />
+					</Button>
+				)
+			})}
 		</div>
 	)
 }

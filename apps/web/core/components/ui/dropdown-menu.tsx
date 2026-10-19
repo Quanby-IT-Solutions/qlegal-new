@@ -7,8 +7,15 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-	return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+/**
+ * Non-modal by default.
+ *
+ * A modal menu locks page scroll, which hides the scrollbar and slides the whole page
+ * sideways by its width every time a menu opens. A dropdown still closes on an outside
+ * click or Escape without it; pass `modal` where a menu really must trap the page.
+ */
+function DropdownMenu({ modal = false, ...props }: MenuPrimitive.Root.Props) {
+	return <MenuPrimitive.Root data-slot="dropdown-menu" modal={modal} {...props} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {

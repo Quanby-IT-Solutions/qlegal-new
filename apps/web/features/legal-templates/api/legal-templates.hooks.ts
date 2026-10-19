@@ -283,3 +283,62 @@ export function useUpsertLegalTemplateDraftMutation() {
 		},
 	})
 }
+
+export type LegalTemplateSavedDocument = {
+	id: string
+	templateId: TemplateId
+	title: string
+	data: Record<string, unknown>
+	createdAt: string
+	updatedAt: string
+}
+
+type CreateSavedDocumentInput = Pick<LegalTemplateSavedDocument, "templateId" | "title" | "data">
+type UpdateSavedDocumentInput = { id: string; title?: string; data?: Record<string, unknown> }
+
+async function invalidateSavedDocuments(queryClient: ReturnType<typeof useQueryClient>) {
+	await queryClient.invalidateQueries({ queryKey: api.legalTemplates.listSavedDocuments.key() })
+}
+
+/**
+ * Filled-in templates the user saved under their own titles, most recently updated first.
+ * Saving is ENP-only, so pass `enabled: false` for anyone else rather than call a forbidden API.
+ */
+export function useLegalTemplateSavedDocumentsQuery({
+	enabled = true,
+}: { enabled?: boolean } = {}) {
+	return useQuery<LegalTemplateSavedDocument[]>({
+		...api.legalTemplates.listSavedDocuments.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useCreateLegalTemplateSavedDocumentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<LegalTemplateSavedDocument, Error, CreateSavedDocumentInput>({
+		mutationFn: async input =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			(orpcClient as any).legalTemplates.createSavedDocument(input),
+		onSuccess: () => invalidateSavedDocuments(queryClient),
+	})
+}
+
+export function useUpdateLegalTemplateSavedDocumentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<LegalTemplateSavedDocument, Error, UpdateSavedDocumentInput>({
+		mutationFn: async input =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			(orpcClient as any).legalTemplates.updateSavedDocument(input),
+		onSuccess: () => invalidateSavedDocuments(queryClient),
+	})
+}
+
+export function useDeleteLegalTemplateSavedDocumentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<{ id: string }, Error, { id: string }>({
+		mutationFn: async input =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			(orpcClient as any).legalTemplates.deleteSavedDocument(input),
+		onSuccess: () => invalidateSavedDocuments(queryClient),
+	})
+}

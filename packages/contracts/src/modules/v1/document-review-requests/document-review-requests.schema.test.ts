@@ -4,6 +4,7 @@ import {
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
+	DocumentSigningDetailsSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
@@ -16,6 +17,8 @@ function consultationInput(proposedSlots: string[]) {
 		sessionMode: "remote" as const,
 		durationMinutes: 60,
 		proposedSlots,
+		// A consultation is refused without it; these cases are about the schedule.
+		disclaimerAccepted: true,
 	}
 }
 
@@ -71,6 +74,84 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		if (result.success) expect(result.data.consultationScheduledAt).toBe(at)
 	})
 
+	it("requires document type and signing status confirmation for quoted files", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+					signingMode: "live",
+				},
+			],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.map(issue => issue.path.join("."))).toEqual([
+				"lineItems.0.documentTypeConfirmed",
+				"lineItems.0.signingStatusConfirmed",
+			])
+		}
+	})
+
+	it("requires a reviewer counterproposal when the client time is rejected", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			clientTimeDecision: "propose_another_time",
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["reviewerProposedSlot"],
+				})
+			)
+		}
+	})
+
+	it("accepts a client time without requiring a counterproposal", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			clientTimeDecision: "accept_client_time",
+		})
+
+		expect(result.success).toBe(true)
+	})
+})
+
+describe("DocumentSigningDetailsSchema", () => {
+	const base = {
+		mode: "pre_signed" as const,
+		partyStructure: "individual" as const,
+		principalCapacity: "representative" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Maria Santos",
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+		],
+	}
+
+	it("accepts representative capacity and pre-signed facts", () => {
+		expect(DocumentSigningDetailsSchema.safeParse(base).success).toBe(true)
+	})
+
+	it("rejects incomplete pre-signed facts", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			...base,
+			parties: [{ ...base.parties[0], signedAt: null }],
+		})
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("SendDocumentReviewQuoteSchema meeting address", () => {
 	it("trims a meeting address for an in-person quote", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",

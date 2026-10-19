@@ -1,7 +1,16 @@
 import { z } from "zod"
 
-/** How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice) or directly to the ENP. */
-export const QuotePaymentChannelEnum = z.enum(["altpaynet", "external"])
+/**
+ * How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice), directly to the ENP, a
+ * billing arrangement that is ₱0 on the platform and paid outside QLegal, or a waived notarial
+ * fee where nothing is collected.
+ */
+export const QuotePaymentChannelEnum = z.enum([
+	"altpaynet",
+	"external",
+	"billing_arrangement",
+	"waived",
+])
 
 export const ExternalPaymentMethodEnum = z.enum(["gcash", "maya", "bank_transfer"])
 

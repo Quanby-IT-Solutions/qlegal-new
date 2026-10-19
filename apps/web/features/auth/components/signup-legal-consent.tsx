@@ -81,7 +81,7 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 function LegalPolicyCompactBody({ document }: { document: LegalPolicyDocument }) {
 	return (
 		<div className="space-y-2.5">
-			<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
@@ -151,11 +151,11 @@ function DocumentTabPanel({
 function LegalPolicyBody({ document }: { document: LegalPolicyDocument }) {
 	return (
 		<div className="space-y-4 px-4 pb-6">
-			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-sm leading-relaxed">
+				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[11px] leading-snug">
 					{paragraph}
 				</p>
 			))}
@@ -191,7 +191,9 @@ function PolicyLink({
 			<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
 				<SheetHeader>
 					<SheetTitle>{document.title}</SheetTitle>
-					<SheetDescription>Effective {document.effectiveDate}</SheetDescription>
+					<SheetDescription className="text-[11px] leading-snug">
+						Effective {document.effectiveDate}
+					</SheetDescription>
 				</SheetHeader>
 				<LegalPolicyBody document={document} />
 			</SheetContent>

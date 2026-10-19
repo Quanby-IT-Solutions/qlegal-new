@@ -6,13 +6,19 @@ import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { ConsultationDurationMinutes } from "@repo/contracts"
+import {
+	syncParticipantsToClientMode,
+	type ConsultationDurationMinutes,
+	type HybridParticipant,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
+import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import type {
@@ -25,6 +31,7 @@ import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	LANDING_PENDING_UPLOAD_RESUME_PATH,
 	saveLandingPendingUploadDraft,
@@ -77,6 +84,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
+	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -87,6 +95,10 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [isSaving, setIsSaving] = React.useState(false)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
+	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
+	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
+	/** Required before a guest consultation can be sent; see `ConsultationDisclaimer`. */
+	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [consultationScheduledAtIso, setConsultationScheduledAtIso] = React.useState<string | null>(
 		null
 	)
@@ -105,6 +117,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			appointmentPurpose,
 			documents: uploadedDocsForTitle,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!isConsultation || isFutureSlot(consultationScheduledAtIso))
@@ -128,16 +141,30 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			return
 		}
 
+		let participantsToSave: HybridParticipant[] = []
+		if (sessionMode === "hybrid") {
+			const prepared = prepareHybridParticipantsForSubmit(hybridParticipants)
+			if (!prepared.ok) {
+				toast.error(prepared.message)
+				return
+			}
+			participantsToSave = prepared.participants
+		}
+
 		setIsSaving(true)
 		try {
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
 				clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : undefined,
+				hybridParticipants: sessionMode === "hybrid" ? participantsToSave : undefined,
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				durationMinutes:
 					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
+				legalSpecializations:
+					appointmentPurpose === "consultation" ? legalSpecializations : undefined,
+				disclaimerAccepted: appointmentPurpose === "consultation" ? disclaimerAccepted : undefined,
 				scheduledAtIso:
 					appointmentPurpose === "consultation"
 						? (consultationScheduledAtIso ?? undefined)
@@ -179,12 +206,22 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					onSessionModeChange={mode => {
 						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
+						if (mode !== "hybrid") {
+							setClientAppearanceMode("in_person")
+							setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
+						}
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
 					clientAppearanceMode={clientAppearanceMode}
-					onClientAppearanceModeChange={setClientAppearanceMode}
+					onClientAppearanceModeChange={mode => {
+						setClientAppearanceMode(mode)
+						setHybridParticipants(prev => syncParticipantsToClientMode(prev, mode))
+					}}
+					hybridParticipants={hybridParticipants}
+					onHybridParticipantsChange={setHybridParticipants}
+					hybridParticipantsDisabled={isSaving}
 					clientRecordingRequested={clientRecordingRequested}
 					onClientRecordingRequestedChange={checked => {
 						setClientRecordingRequested(checked)
@@ -206,6 +243,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						value={consultationScheduledAtIso}
 						onChange={setConsultationScheduledAtIso}
 						durationMinutes={consultationDurationMinutes}
+					/>
+				) : null}
+
+				{/* Same disclaimer a signed-in client sees, under the time for the same reason. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
 					/>
 				) : null}
 
@@ -235,6 +280,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						/>
 					</div>
 				</section>
+
+				{/* After the description: which fields of law the concern falls under. */}
+				{isConsultation ? (
+					<LegalExpertiseFieldsPicker
+						value={legalSpecializations}
+						onChange={setLegalSpecializations}
+					/>
+				) : null}
 
 				<section id={tourAnchors.documentUpload} className="space-y-3">
 					<SectionHeading

@@ -42,7 +42,19 @@ jest.mock("@repo/db/schema", () => ({
 		status: "appointments.status",
 		parentAppointmentId: "appointments.parentAppointmentId",
 	},
-	appointmentDocuments: { appointmentId: "appointmentDocuments.appointmentId" },
+	appointmentDocuments: {
+		appointmentId: "appointmentDocuments.appointmentId",
+		fileObjectId: "appointmentDocuments.fileObjectId",
+		createdAt: "appointmentDocuments.createdAt",
+	},
+	documentReviewRequestFiles: {
+		reviewRequestId: "documentReviewRequestFiles.reviewRequestId",
+		sortOrder: "documentReviewRequestFiles.sortOrder",
+		createdAt: "documentReviewRequestFiles.createdAt",
+		sessionSignerSlots: "documentReviewRequestFiles.sessionSignerSlots",
+		sessionSignerRoles: "documentReviewRequestFiles.sessionSignerRoles",
+		expectedSessionSignerCount: "documentReviewRequestFiles.expectedSessionSignerCount",
+	},
 	documentReviewRequests: {
 		id: "documentReviewRequests.id",
 		quoteAppointmentId: "documentReviewRequests.quoteAppointmentId",
@@ -64,6 +76,7 @@ jest.mock("@/config/env.config", () => ({
 jest.mock("drizzle-orm", () => ({
 	and: (...args: unknown[]) => ({ and: args }),
 	eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
+	asc: (a: unknown) => ({ asc: a }),
 }))
 
 function mockSelectLimit(rows: unknown[]) {
@@ -72,6 +85,14 @@ function mockSelectLimit(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	;(db.select as jest.Mock).mockReturnValueOnce({ from })
 	return { from, where, limit }
+}
+
+function mockSelectOrdered(rows: unknown[]) {
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const from = jest.fn().mockReturnValue({ where })
+	;(db.select as jest.Mock).mockReturnValueOnce({ from })
+	return { from, where, orderBy }
 }
 
 function mockUpdateWhere() {
@@ -108,6 +129,9 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		// Drop queued once-values a failing case left behind.
+		;(db.select as jest.Mock).mockReset()
+		;(db.update as jest.Mock).mockReset()
 	})
 
 	it("returns false when no quote_sent review is linked to the appointment", async () => {
@@ -270,12 +294,117 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		])
 		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
 		mockUpdateWhere()
+		mockSelectOrdered([])
+		mockSelectOrdered([])
 		mockUpdateWhere()
 
 		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
 			true
 		)
 		expect(emitUpdated).toHaveBeenCalled()
+	})
+
+	it("locks the hybrid signing setup when the quote is paid", async () => {
+		const scheduledAt = new Date("2030-03-15T14:00:00.000Z")
+		mockSelectLimit([
+			createReview({
+				sessionMode: "hybrid",
+				quoteScheduledAt: scheduledAt,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: scheduledAt.toISOString() },
+					{ role: "principal", scheduledAt: scheduledAt.toISOString() },
+				],
+			}),
+		])
+		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
+		mockUpdateWhere()
+		mockSelectOrdered([])
+		mockSelectOrdered([])
+		const reviewUpdate = mockUpdateWhere()
+
+		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)
+
+		expect(reviewUpdate.set).toHaveBeenCalledWith(
+			expect.objectContaining({ status: "approved", hybridSetupLockedAt: expect.any(Date) })
+		)
+	})
+
+	it("does not lock remote reviews", async () => {
+		const scheduledAt = new Date("2030-03-15T14:00:00.000Z")
+		mockSelectLimit([createReview({ quoteScheduledAt: scheduledAt })])
+		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
+		mockUpdateWhere()
+		const reviewUpdate = mockUpdateWhere()
+
+		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)
+
+		expect(reviewUpdate.set.mock.calls[0][0]).not.toHaveProperty("hybridSetupLockedAt")
+	})
+
+	it("re-seats the hybrid payment shell's documents from the review files", async () => {
+		const at = "2030-03-15T14:00:00.000Z"
+		const scheduledAt = new Date(at)
+		const threeSeats = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+			{ role: "witness", scheduledAt: at },
+		]
+		mockSelectLimit([
+			createReview({
+				sessionMode: "hybrid",
+				quoteScheduledAt: scheduledAt,
+				sessionSignerSlots: threeSeats,
+			}),
+		])
+		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
+		mockUpdateWhere()
+		mockSelectOrdered([
+			{ sessionSignerSlots: threeSeats, sessionSignerRoles: null, expectedSessionSignerCount: 3 },
+			{
+				sessionSignerSlots: [{ role: "enp", scheduledAt: at }],
+				sessionSignerRoles: ["enp"],
+				expectedSessionSignerCount: 1,
+			},
+		])
+		mockSelectOrdered([{ fileObjectId: "doc-a" }, { fileObjectId: "doc-b" }])
+		const docA = mockUpdateWhere()
+		const docB = mockUpdateWhere()
+		mockUpdateWhere()
+
+		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)
+
+		expect(docA.set).toHaveBeenCalledWith({
+			sessionSignerSlots: threeSeats,
+			sessionSignerRoles: ["enp", "principal", "witness"],
+			expectedSessionSignerCount: 3,
+		})
+		expect(docA.where).toHaveBeenCalledWith({
+			and: [
+				{ eq: ["appointmentDocuments.appointmentId", "apt-1"] },
+				{ eq: ["appointmentDocuments.fileObjectId", "doc-a"] },
+			],
+		})
+		expect(docB.set).toHaveBeenCalledWith(
+			expect.objectContaining({ sessionSignerRoles: ["enp"], expectedSessionSignerCount: 1 })
+		)
+	})
+
+	it("leaves shell documents alone when they cannot be paired with the review files", async () => {
+		const at = "2030-03-15T14:00:00.000Z"
+		const scheduledAt = new Date(at)
+		mockSelectLimit([createReview({ sessionMode: "hybrid", quoteScheduledAt: scheduledAt })])
+		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
+		mockUpdateWhere()
+		mockSelectOrdered([
+			{ sessionSignerSlots: [], sessionSignerRoles: null, expectedSessionSignerCount: 2 },
+		])
+		mockSelectOrdered([{ fileObjectId: "doc-a" }, { fileObjectId: "doc-b" }])
+		const reviewUpdate = mockUpdateWhere()
+
+		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)
+
+		expect(db.update).toHaveBeenCalledTimes(2)
+		expect(reviewUpdate.set).toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }))
 	})
 
 	it("returns false when the appointment row is missing", async () => {

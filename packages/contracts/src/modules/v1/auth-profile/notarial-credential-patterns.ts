@@ -131,6 +131,8 @@ export const NOTARIAL_CREDENTIAL_FIELDS = [
 	"officeAddress",
 	"commissionArea",
 	"ulasCompliance",
+	"ulasNote",
+	"ulasDate",
 ] as const
 
 export type NotarialCredentialField = (typeof NOTARIAL_CREDENTIAL_FIELDS)[number]
@@ -302,6 +304,9 @@ export function collectNotarialCredentialIssues(
 			message: "Enter your ULAS compliance, or N/A if you have none yet.",
 		})
 	}
+
+	// The note and the date are optional; a date that is typed must still be a date.
+	pushCalendarDateIssue(issues, "ulasDate", "ULAS date", trimOptional(input.ulasDate))
 
 	return issues
 }

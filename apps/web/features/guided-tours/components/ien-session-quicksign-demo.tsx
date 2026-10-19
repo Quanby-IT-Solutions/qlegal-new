@@ -312,29 +312,35 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 				</div>
 			</div>
 
-			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-				<Button
-					type="button"
-					id={isPrimary ? tourAnchors.ienPlotSignature : undefined}
-					size="sm"
-					variant={plotDone ? "outline" : "default"}
-					className="sm:flex-1"
-					tabIndex={-1}
-				>
-					{plotDone ? "Re-open plotter" : "Plot signature"}
-				</Button>
-				<Button
-					type="button"
-					id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
-					size="sm"
-					variant="default"
-					className="sm:flex-1"
-					disabled={isPrimary ? !plotDone || linksSent : true}
-					tabIndex={-1}
-				>
-					{linksSent ? "Links sent" : "Send sign links"}
-				</Button>
-			</div>
+			{!plotDone || !linksSent ? (
+				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+					{!plotDone ? (
+						<Button
+							type="button"
+							id={isPrimary ? tourAnchors.ienPlotSignature : undefined}
+							size="sm"
+							variant="default"
+							className="sm:flex-1"
+							tabIndex={-1}
+						>
+							Plot signature
+						</Button>
+					) : null}
+					{!linksSent ? (
+						<Button
+							type="button"
+							id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
+							size="sm"
+							variant="default"
+							className="sm:flex-1"
+							disabled={isPrimary ? !plotDone : true}
+							tabIndex={-1}
+						>
+							Send sign links
+						</Button>
+					) : null}
+				</div>
+			) : null}
 
 			{linksSent ? (
 				<div className="space-y-2.5 border-t pt-3">
@@ -418,6 +424,14 @@ export function IenSessionQuicksignDemo() {
 
 	const showInitiate = phase === "initiate"
 	const showDocumentsPanel = phaseAtLeast(phase, "plot_panel")
+	const sessionComplete = phaseAtLeast(phase, "notarized")
+	const sessionTitle = sessionComplete
+		? "Congratulations!"
+		: phaseAtLeast(phase, "enp_sign")
+			? "Sign as ENP"
+			: phaseAtLeast(phase, "send_links")
+				? "Client Signing"
+				: "Plot signature"
 	const showEnb = phaseAtLeast(phase, "enb")
 	const showPresence = phaseAtLeast(phase, "presence") && !showEnb
 	const hidePlotPanel = showEnb
@@ -460,14 +474,19 @@ export function IenSessionQuicksignDemo() {
 					className={cn("mx-auto w-full", showDocumentsPanel ? "max-w-2xl" : "max-w-lg")}
 				>
 					<CardHeader>
-						<CardTitle>Plot signatures</CardTitle>
+						<CardTitle>{sessionTitle}</CardTitle>
 						{showDocumentsPanel && session.documentCount > 1 ? (
 							<Badge variant="outline" className="mt-2 w-fit text-xs font-normal">
 								{session.documentCount} documents
 							</Badge>
 						) : null}
 						<CardDescription className="text-xs leading-relaxed">
-							{showDocumentsPanel ? (
+							{sessionComplete ? (
+								<>
+									Your document is notarized. An email copy is sent to{" "}
+									<strong>{session.principalEmail}</strong>.
+								</>
+							) : showDocumentsPanel ? (
 								<>
 									Signers match your quote — ENP and client are locked. Complete any witness slots,
 									then plot fields and send signing links. Principal:{" "}

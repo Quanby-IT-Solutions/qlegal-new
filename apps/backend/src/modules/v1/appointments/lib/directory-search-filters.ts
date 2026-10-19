@@ -70,6 +70,10 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 		conditions.push(eq(users.accountTier, "enterprise"))
 	}
 
+	if (input.purpose) {
+		conditions.push(buildDirectoryServiceClause(input.purpose))
+	}
+
 	if (input.city?.trim()) {
 		conditions.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
 	}
@@ -84,6 +88,21 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 	}
 
 	return conditions
+}
+
+/**
+ * An ENP is listed for a service unless they have said otherwise.
+ *
+ * `services_provided` is a question nobody was asked until recently, so an empty array
+ * means "has not answered" and keeps the ENP in every listing they are in today. Once they
+ * tick a box, the answer is theirs: a notary who did not tick Online Consultation stops
+ * appearing to clients looking for one.
+ */
+export function buildDirectoryServiceClause(purpose: "consultation" | "notarization"): SQL {
+	return sql`(
+		jsonb_array_length(${enpProfiles.servicesProvided}) = 0
+		or ${enpProfiles.servicesProvided} @> ${JSON.stringify([purpose])}::jsonb
+	)`
 }
 
 export function buildDirectorySearchWhereClause(input: DirectorySearchInput): SQL {

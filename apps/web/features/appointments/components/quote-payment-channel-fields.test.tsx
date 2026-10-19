@@ -7,6 +7,8 @@ import type { ExternalPaymentDetails } from "@repo/contracts"
 
 import {
 	QuotePaymentChannelFields,
+	quoteRetainerDraft,
+	quoteSendPaymentSelection,
 	useQuotePaymentChannelDraft,
 	type QuotePaymentSelection,
 } from "./quote-payment-channel-fields"
@@ -78,5 +80,121 @@ describe("QuotePaymentChannelFields", () => {
 
 		await user.click(screen.getByRole("button", { name: "Resolve" }))
 		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "external", externalPayment: SAVED })
+	})
+})
+
+describe("quoteSendPaymentSelection", () => {
+	it("accepts a retainer-backed billing arrangement without an outside amount", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 0,
+				selection: { paymentChannel: "billing_arrangement" },
+				billingEligible: true,
+				hasActiveRetainer: true,
+			})
+		).toEqual({
+			ok: true,
+			payment: { paymentChannel: "billing_arrangement" },
+		})
+	})
+
+	it("refuses a billing arrangement when the client still owes a platform fee", () => {
+		const result = quoteSendPaymentSelection({
+			totalPhp: 1500,
+			selection: { paymentChannel: "billing_arrangement" },
+			billingEligible: true,
+			hasActiveRetainer: true,
+		})
+		expect(result.ok).toBe(false)
+	})
+
+	it("accepts a waived quote without an outside amount", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 0,
+				selection: { paymentChannel: "waived" },
+				billingEligible: false,
+				hasActiveRetainer: false,
+			})
+		).toEqual({ ok: true, payment: { paymentChannel: "waived" } })
+	})
+
+	it("refuses a waiver when the client still owes a platform fee", () => {
+		const result = quoteSendPaymentSelection({
+			totalPhp: 1500,
+			selection: { paymentChannel: "waived" },
+			billingEligible: false,
+			hasActiveRetainer: false,
+		})
+		expect(result.ok).toBe(false)
+	})
+
+	it("refuses a quote statement at ₱0", () => {
+		const result = quoteSendPaymentSelection({
+			totalPhp: 0,
+			selection: { paymentChannel: "altpaynet" },
+			billingEligible: false,
+			hasActiveRetainer: false,
+		})
+		expect(result.ok).toBe(false)
+	})
+
+	it("refuses a billing arrangement when no retainer is active", () => {
+		const result = quoteSendPaymentSelection({
+			totalPhp: 0,
+			selection: { paymentChannel: "billing_arrangement" },
+			billingEligible: true,
+			hasActiveRetainer: false,
+		})
+		expect(result.ok).toBe(false)
+		if (!result.ok) {
+			expect(result.message).toBe(
+				"Set a monthly retainer on this client's billing account first."
+			)
+		}
+	})
+
+	it("still requires payment details for an external quote above ₱0", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 1500,
+				selection: { paymentChannel: "altpaynet" },
+				billingEligible: false,
+				hasActiveRetainer: false,
+			})
+		).toEqual({ ok: true, payment: { paymentChannel: "altpaynet" } })
+	})
+})
+
+describe("quoteRetainerDraft", () => {
+	it("parses a complete retainer", () => {
+		expect(
+			quoteRetainerDraft({
+				monthlyAmountPhp: "20000",
+				coverage: "  secretaries cert  ",
+				startsOn: "2026-10-01",
+			})
+		).toEqual({
+			ok: true,
+			monthlyAmountPhp: 20000,
+			coverage: "secretaries cert",
+			startsOn: "2026-10-01",
+		})
+	})
+
+	it("rejects a missing amount, coverage, or start date", () => {
+		expect(
+			quoteRetainerDraft({
+				monthlyAmountPhp: "",
+				coverage: "Certificates",
+				startsOn: "2026-10-01",
+			}).ok
+		).toBe(false)
+		expect(
+			quoteRetainerDraft({ monthlyAmountPhp: "20000", coverage: "  ", startsOn: "2026-10-01" }).ok
+		).toBe(false)
+		expect(
+			quoteRetainerDraft({ monthlyAmountPhp: "20000", coverage: "Certificates", startsOn: "" }).ok
+		).toBe(false)
 	})
 })

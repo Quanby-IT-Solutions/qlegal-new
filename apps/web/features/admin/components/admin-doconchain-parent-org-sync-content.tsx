@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import type { AdminDoconchainParentOrgSyncItem } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -139,8 +140,8 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<CardHeader>
 						<CardTitle>Sync one user</CardTitle>
 						<CardDescription>
-							Auto-join a QLegal account into the configured Document Vault parent org (prelive
-							backfill).
+							Auto-join a {brand.shortName} account into the configured Document Vault parent org
+							(prelive backfill).
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
@@ -194,8 +195,8 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<div>
 						<CardTitle>Sync all active users</CardTitle>
 						<CardDescription>
-							Processes up to 100 non-deleted QLegal users (newest first). Use after switching
-							staging to prelive.
+							Processes up to 100 non-deleted {brand.shortName} users (newest first). Use after
+							switching staging to prelive.
 						</CardDescription>
 					</div>
 					<Button
@@ -248,8 +249,9 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Sync all active users?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will attempt to auto-join up to 100 non-deleted QLegal users into Document Vault
-							org {configuredOrgId}. Failures may occur if prelive seats are exhausted.
+							This will attempt to auto-join up to 100 non-deleted {brand.shortName} users into
+							Document Vault org {configuredOrgId}. Failures may occur if prelive seats are
+							exhausted.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

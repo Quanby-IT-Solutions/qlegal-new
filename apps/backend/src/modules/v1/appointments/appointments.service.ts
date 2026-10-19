@@ -21,19 +21,23 @@ import {
 } from "drizzle-orm"
 
 import {
-	CONSULTATION_BOOKING_HOLD_MINUTES,
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
 	CLIENT_CANCEL_REASON_OPTIONS,
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	normalizeEdstCount,
+	normalizeFeeRemarks,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
+	resolveQuoteExternalPaidFeePhp,
 	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -57,6 +61,7 @@ import {
 	type DeclineBookingQuote,
 	type DirectorySearchInput,
 	type EnpDocumentTypeOverview,
+	type ExternalQuotePaymentProofUrl,
 	type FinalizeSecretaryCancellationInput,
 	type GetMyEnpAvailabilityInput,
 	type GetMyEnpAvailabilityResult,
@@ -69,15 +74,14 @@ import {
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
+	type RejectExternalQuotePayment,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
-	type ExternalQuotePaymentProofUrl,
-	type RejectExternalQuotePayment,
-	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type SubmitExternalQuotePayment,
 	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
@@ -114,6 +118,7 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -156,6 +161,10 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
+import {
+	assertQuoteAppointmentHybridSetupConfirmed,
+	quoteAppointmentAwaitingHybridConfirmation,
+} from "../document-review-requests/lib/hybrid-setup-payment-gate"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { isEnpOnline } from "../events/lib/enp-presence"
@@ -169,6 +178,7 @@ import {
 } from "../payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
 import { PaymentRefundService } from "../payments/payment-refund.service"
+import { ClientBillingService } from "../client-billing/client-billing.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -195,7 +205,10 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
-import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import {
+	CLIENT_NO_SHOW_CANCEL_REASON,
+	clientNoShowCancelBlockedReason,
+} from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -205,6 +218,7 @@ import {
 	listAppointmentEdstDocuments,
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
+import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -212,9 +226,9 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
-import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectorySearchWhereClause,
@@ -227,7 +241,6 @@ import {
 	resolveOpenSlotSchedule,
 	toDateKeyInTimeZone,
 } from "./lib/enp-availability"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	readEnpAvailabilityRecord,
 	writeEnpAvailabilityRecord,
@@ -397,7 +410,8 @@ export class AppointmentsService {
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
-		private readonly quoteExternalPayment: QuoteExternalPaymentService
+		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly clientBilling: ClientBillingService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -804,6 +818,7 @@ export class AppointmentsService {
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
 				legalSpecializations: enpProfiles.legalSpecializations,
+				bionote: enpProfiles.bionote,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
@@ -834,6 +849,7 @@ export class AppointmentsService {
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
 				legalSpecializations: r.legalSpecializations ?? [],
+				bionote: r.bionote?.trim() || null,
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 0,
@@ -1598,6 +1614,7 @@ export class AppointmentsService {
 					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
 					expectedSessionSignerCount: nextSlots.length,
 					scheduledAt: earliestAt,
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1870,6 +1887,7 @@ export class AppointmentsService {
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
 					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
+					rescheduledAt: now,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -1911,6 +1929,7 @@ export class AppointmentsService {
 						...(childNextStatus !== child.status ? { status: childNextStatus } : {}),
 						canStart,
 						...(child.status === "in_session" ? { canRejoin: false } : {}),
+						rescheduledAt: now,
 						updatedAt: now,
 					})
 					.where(eq(appointments.id, child.id))
@@ -2534,6 +2553,7 @@ export class AppointmentsService {
 					notarizationType: appointmentDocuments.notarizationType,
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
+					feeRemarks: appointmentDocuments.feeRemarks,
 					edstCount: appointmentDocuments.edstCount,
 					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				})
@@ -2627,6 +2647,11 @@ export class AppointmentsService {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
 				if (typeof r.feePhp === "number" && r.feePhp >= 0) out.feePhp = r.feePhp
+				const feeRemarks =
+					typeof r.feeRemarks === "string" && r.feeRemarks.trim().length > 0
+						? r.feeRemarks.trim()
+						: null
+				if (feeRemarks) out.feeRemarks = feeRemarks
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
@@ -2964,6 +2989,7 @@ export class AppointmentsService {
 			documentType: string
 			enpDocumentTypeId?: string
 			feePhp: number
+			feeRemarks?: string | null
 		}
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -3028,12 +3054,16 @@ export class AppointmentsService {
 
 		const feePhp = Math.floor(input.feePhp)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
-		if (!Number.isFinite(feePhp) || feePhp < 0 || (!isConsultation && feePhp <= 0)) {
+		const feeRemarks = normalizeFeeRemarks(input.feeRemarks)
+		if (!Number.isFinite(feePhp) || feePhp < 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: isConsultation
 					? "Enter a valid fee in PHP (0 or greater)."
-					: "Enter a notarization fee greater than zero (PHP).",
+					: "Enter a notarization fee of zero or greater (PHP).",
 			})
+		}
+		if (!isConsultation && feePhp === 0 && !feeRemarks) {
+			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 		}
 
 		const now = new Date()
@@ -3054,6 +3084,7 @@ export class AppointmentsService {
 			documentType,
 			notarizationType,
 			feePhp,
+			...(feeRemarks ? { feeRemarks } : {}),
 			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
 		}
 
@@ -3296,7 +3327,7 @@ export class AppointmentsService {
 	async createMeetingDocumentProject(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; feePhp?: number; documentPassword?: string }
+		input: { fileObjectId: string; feePhp?: number; feeRemarks?: string | null; documentPassword?: string }
 	): Promise<AppointmentAttachment> {
 		const fileObjectId = input.fileObjectId
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -3344,6 +3375,7 @@ export class AppointmentsService {
 				documentType: appointmentDocuments.documentType,
 				notarizationType: appointmentDocuments.notarizationType,
 				feePhp: appointmentDocuments.feePhp,
+				feeRemarks: appointmentDocuments.feeRemarks,
 				s3Key: fileObjects.s3Key,
 			})
 			.from(appointmentDocuments)
@@ -3379,15 +3411,23 @@ export class AppointmentsService {
 		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
-			if (!Number.isFinite(nextFee) || nextFee <= 0) {
+			if (!Number.isFinite(nextFee) || nextFee < 0) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Enter a notarization fee greater than zero (PHP).",
+					message: "Enter a notarization fee of zero or greater (PHP).",
 				})
+			}
+			const feeRemarks =
+				normalizeFeeRemarks(input.feeRemarks) ?? normalizeFeeRemarks(link.feeRemarks)
+			if (nextFee === 0 && !feeRemarks) {
+				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
 			feePhp = nextFee
 			await db
 				.update(appointmentDocuments)
-				.set({ feePhp: nextFee })
+				.set({
+					feePhp: nextFee,
+					...(input.feeRemarks !== undefined ? { feeRemarks } : {}),
+				})
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
@@ -3428,17 +3468,22 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		fileObjectId: string,
-		feePhpInput: number
+		feePhpInput: number,
+		feeRemarksInput?: string | null
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
 		await this.assertMeetingDocumentFeesEditable(row)
 		const feePhp = Math.floor(feePhpInput)
-		if (!Number.isFinite(feePhp) || feePhp <= 0) {
+		const feeRemarks = normalizeFeeRemarks(feeRemarksInput)
+		if (!Number.isFinite(feePhp) || feePhp < 0) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Enter a notarization fee greater than zero (PHP).",
+				message: "Enter a notarization fee of zero or greater (PHP).",
 			})
+		}
+		if (feePhp === 0 && !feeRemarks) {
+			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 		}
 
 		const [link] = await db
@@ -3461,7 +3506,7 @@ export class AppointmentsService {
 
 		await db
 			.update(appointmentDocuments)
-			.set({ feePhp })
+			.set({ feePhp, feeRemarks })
 			.where(
 				and(
 					eq(appointmentDocuments.appointmentId, appointmentId),
@@ -4016,7 +4061,32 @@ export class AppointmentsService {
 			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 			0
 		)
-		const needsOnlinePayment = quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash"
+		let quoteExternalPaidFeePhp: number | null
+		try {
+			quoteExternalPaidFeePhp = resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: quotedTotalPhp,
+				externalPaidFeePhp: input.externalPaidFeePhp,
+				paymentChannel: input.paymentChannel,
+			})
+		} catch (error) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					error instanceof Error
+						? error.message
+						: "Enter the fee the client already paid outside QLegal.",
+			})
+		}
+		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
+		const isWaived = input.paymentChannel === "waived"
+		if (isWaived && quotedTotalPhp > 0) {
+			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+		}
+		if (isBillingArrangement) {
+			this.clientBilling.assertPlatformFeeIsZero(quotedTotalPhp)
+			await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+		}
+		const needsOnlinePayment =
+			quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash" && !isBillingArrangement
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
@@ -4033,11 +4103,16 @@ export class AppointmentsService {
 				})
 			}
 			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			if (feePhp === 0 && !feeRemarks) {
+				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+			}
 			await db
 				.update(appointmentDocuments)
 				.set({
 					notarizationType: item.notarizationType,
 					feePhp,
+					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					edstCount,
 				})
@@ -4059,7 +4134,14 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
-				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+				quoteExternalPaidFeePhp,
+				quotePaymentChannel: isBillingArrangement
+					? "billing_arrangement"
+					: isWaived
+						? "waived"
+						: useExternalPayment
+							? "external"
+							: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -4108,8 +4190,33 @@ export class AppointmentsService {
 				message: "Only appointments with a sent quote can be accepted",
 			})
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (row.quotePaymentChannel === "waived") {
+			if (notarialFeePhp > 0) {
+				throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+			}
+			return this.finalizeBookingQuoteAcceptance(row, null)
+		}
+
+		if (row.quotePaymentChannel === "billing_arrangement") {
+			const outsideFee = row.quoteExternalPaidFeePhp
+			if (typeof outsideFee === "number" && outsideFee >= 1) {
+				await this.clientBilling.recordOutsideArrangement({
+					enpUserId: row.enpUserId,
+					clientUserId: row.clientUserId,
+					appointmentId: row.id,
+					amountPhp: outsideFee,
+					description: row.title?.trim() || "Billing arrangement",
+					actorUserId: ctx.userId,
+				})
+			} else {
+				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+			}
+			return this.finalizeBookingQuoteAcceptance(row, "billed")
+		}
+
 		if (notarialFeePhp <= 0) {
 			return this.finalizeBookingQuoteAcceptance(row, null)
 		}
@@ -4192,6 +4299,23 @@ export class AppointmentsService {
 		}
 	}
 
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+	}
+
 	private async notifyAppointmentLifecycle(
 		row: typeof appointments.$inferSelect,
 		template:
@@ -4219,9 +4343,20 @@ export class AppointmentsService {
 				reason: opts.reason ?? "",
 				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
 			}
+			// Only a confirmed appointment is worth adding to a calendar.
+			const attachments =
+				template === "appointment_confirmed"
+					? this.confirmedAppointmentIcs(row, opts.enpName)
+					: undefined
+
 			for (const recipient of recipients) {
 				if (!recipient.email) continue
-				await this.email.sendTransactional(recipient.email, template, vars)
+				await this.email.sendTransactional(
+					recipient.email,
+					template,
+					vars,
+					attachments ? { attachments } : undefined
+				)
 			}
 		} catch (error) {
 			this.log.error(
@@ -4234,7 +4369,7 @@ export class AppointmentsService {
 
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | null
+		bookingPaymentMethod: "cash" | "online" | "billed" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
 			return (await this.shapeMany([row]))[0]!
@@ -4629,6 +4764,7 @@ export class AppointmentsService {
 					quoteSentAt: source.quoteSentAt,
 					quoteVatApplied: source.quoteVatApplied,
 					quoteNotes: source.quoteNotes,
+					quoteExternalPaidFeePhp: source.quoteExternalPaidFeePhp,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
 							? (source.bookingPaymentMethod ?? "online")
@@ -5104,6 +5240,49 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
+	 * Consultations and in-person sessions have no end time and are never listed.
+	 */
+	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
+		const rows = await db
+			.select({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					isNull(sessionRooms.endedAt),
+					lte(sessionRooms.meetingEndsAt, now)
+				)
+			)
+		return rows.map(r => r.appointmentId)
+	}
+
+	/** End a meeting whose booked time is up, as the assigned ENP, on the system's behalf. */
+	async endMeetingAtTimeLimit(appointmentId: string): Promise<void> {
+		const [row] = await db
+			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || row.status !== "in_session") return
+		const systemCtx: QlegalSessionContext = {
+			userId: row.enpUserId,
+			sessionId: "system:meeting-time-limit",
+			role: "enp",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+		await this.updateStatus(systemCtx, appointmentId, "ended", undefined, undefined, {
+			endedBySystem: "time_limit",
+		})
+		this.log.log(JSON.stringify({ event: "meeting_ended_at_time_limit", appointmentId }))
+	}
+
+	/**
 	 * Appointments where ENP started the meeting long enough ago and the client never joined LiveKit.
 	 */
 	async listEligibleClientNoShowAppointmentIds(now = new Date()): Promise<string[]> {
@@ -5120,6 +5299,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(appointments.status, "in_session"),
+					/** Hybrid sessions are never client no-show candidates. */
+					ne(appointments.sessionMode, "hybrid"),
 					isNull(sessionRooms.endedAt),
 					lte(sessionRooms.startedAt, cutoff)
 				)
@@ -5167,6 +5348,11 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row || row.status !== "in_session") {
 			return { status: "skipped", reason: "Appointment is not in an active meeting." }
+		}
+		/** Hybrid: the client may appear in person, so a client no-show (and its fee) never applies. */
+		const hybridBlockedReason = clientNoShowCancelBlockedReason({ sessionMode: row.sessionMode })
+		if (hybridBlockedReason) {
+			return { status: "skipped", reason: hybridBlockedReason }
 		}
 
 		const [room] = await db
@@ -5463,7 +5649,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | null,
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -5651,7 +5837,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | null
+			bookingPaymentMethod?: "cash" | "online" | "billed" | null
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -5887,6 +6073,8 @@ export class AppointmentsService {
 	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
 	 */
 	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		// Hybrid review quotes get no payment link until the client confirms the signing setup.
+		if (await quoteAppointmentAwaitingHybridConfirmation(appointmentId)) return
 		const [channelRow] = await db
 			.select({
 				quotePaymentChannel: appointments.quotePaymentChannel,
@@ -5896,6 +6084,12 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		if (
+			channelRow?.quotePaymentChannel === "billing_arrangement" ||
+			channelRow?.quotePaymentChannel === "waived"
+		) {
+			return
+		}
 		if (channelRow?.quotePaymentChannel === "external") {
 			await this.quoteExternalPayment.issueForAppointment(appointmentId)
 			this.emitMeetingPaymentRefresh(appointmentId, channelRow.clientUserId, channelRow.enpUserId)
@@ -6412,6 +6606,7 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
 		}
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		const [proof] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
@@ -6535,6 +6730,8 @@ export class AppointmentsService {
 				message: "Payment is only available while a quote is open",
 			})
 		}
+		// Hybrid review quotes: the client must confirm the signing setup before paying.
+		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		return row
 	}
 
@@ -7541,7 +7738,13 @@ export class AppointmentsService {
 		id: string,
 		status: Appointment["status"],
 		declineReason?: string,
-		reasonCode?: string
+		reasonCode?: string,
+		/**
+		 * Internal only (never from the API): `time_limit` is the scheduled job ending a meeting
+		 * whose booked time is up. It ends even when signing is unfinished — signed documents are
+		 * kept, unsigned ones need a new booking — so the payment and signing guards are skipped.
+		 */
+		options?: { endedBySystem?: "time_limit" }
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -7657,6 +7860,16 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
+			if (
+				row.sessionMode === "hybrid" &&
+				(row.appointmentPurpose ?? "notarization") !== "consultation" &&
+				(await this.sessions.countHybridGuestsAwaitingMode(id)) > 0
+			) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Set IEN or REN for every invited signer before starting. Open Signer setup and choose a mode for each one.",
+				})
+			}
 			if (isLegacyCommissionHearingAppointment) {
 				if (!isAssignedClient) {
 					throw new ORPCError("FORBIDDEN", {
@@ -7769,7 +7982,7 @@ export class AppointmentsService {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			if (!isLegacyCommissionHearingAppointment) {
+			if (!isLegacyCommissionHearingAppointment && !options?.endedBySystem) {
 				await this.assertMeetingPaymentCompleteForEnd(id)
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 				if (!isConsultation) {
@@ -8232,6 +8445,7 @@ export class AppointmentsService {
 				displayName: documentReviewRequestFiles.displayName,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				feeRemarks: documentReviewRequestFiles.feeRemarks,
 				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
@@ -8287,6 +8501,7 @@ export class AppointmentsService {
 				documentType: review.title,
 				notarizationType: file.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
+				feeRemarks: file.feeRemarks ?? null,
 				edstCount: normalizeEdstCount(file.edstCount),
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,
@@ -8601,6 +8816,30 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
+		const reviewExternalFees =
+			ids.length === 0
+				? []
+				: await db
+						.select({
+							approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+							quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+							quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+						})
+						.from(documentReviewRequests)
+						.where(
+							or(
+								inArray(documentReviewRequests.approvedAppointmentId, ids),
+								inArray(documentReviewRequests.quoteAppointmentId, ids)
+							)
+						)
+		const reviewFeeByAppointmentId = new Map<string, number>()
+		for (const review of reviewExternalFees) {
+			const fee = review.quoteExternalPaidFeePhp
+			if (typeof fee !== "number" || fee <= 0) continue
+			if (review.approvedAppointmentId) reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
+			if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+		}
+
 		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
 		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
 		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
@@ -8679,9 +8918,15 @@ export class AppointmentsService {
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
+				quoteExternalPaidFeePhp:
+					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+						? row.quoteExternalPaidFeePhp
+						: (reviewFeeByAppointmentId.get(row.id) ?? null),
+				quotePaymentChannel: row.quotePaymentChannel ?? null,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
+				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

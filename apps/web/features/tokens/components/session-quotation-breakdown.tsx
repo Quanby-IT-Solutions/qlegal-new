@@ -194,7 +194,11 @@ export function SessionQuotationBreakdown({
 			>
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
-					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
+					<PesoRow
+						// There is no notarial act in a consultation; the fee is for the session.
+						label={isConsultation ? "Consultation fee" : "ENP notarial act fee"}
+						amountPhp={peso.notarialFeePhp}
+					/>
 					<PesoRow
 						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}

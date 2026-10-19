@@ -24,8 +24,8 @@ import {
 	useEnbAccessRequestsQuery,
 	useLedgerSignatureQuery,
 	useRegistryActsQuery,
-	useRegistryExportContextQuery,
 	useRegistryBulkScSyncMutation,
+	useRegistryExportContextQuery,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
@@ -434,6 +434,7 @@ function RegistryContentSkeleton() {
 		"Document",
 		"Notarial act",
 		"Fee",
+		"Remarks",
 		"SC Sync",
 		"NRID",
 		"Project UUID",
@@ -493,7 +494,7 @@ function RegistryContentSkeleton() {
 			</div>
 
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative min-w-0 max-w-full overflow-x-auto">
+				<div className="relative max-w-full min-w-0 overflow-x-auto">
 					<table className="w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm">
 						<TableHeader>
 							<TableRow>

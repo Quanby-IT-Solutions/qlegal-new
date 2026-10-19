@@ -1,3 +1,5 @@
+import { HYBRID_MODE_LABEL } from "@repo/contracts"
+
 export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
@@ -99,7 +101,7 @@ export function sessionModeLabel(
 ): string {
 	const base = SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
 	if (value !== "hybrid" || !clientAppearanceMode) return base
-	return `${base} - ${clientAppearanceMode === "in_person" ? "IEN" : "REN"}`
+	return HYBRID_MODE_LABEL[clientAppearanceMode]
 }
 
 export function appointmentPurposeLabel(value: string | null | undefined): string {
@@ -130,11 +132,14 @@ export type ReviewApprovedPath = "meeting" | "quicksign" | null
 export function reviewStatusLabel(
 	status: ReviewRequestStatus,
 	approvedPath?: ReviewApprovedPath,
-	notarizationComplete?: boolean
+	notarizationComplete?: boolean,
+	/** Consultations wait on a lawyer; only a notarization waits on a notary. */
+	appointmentPurpose?: string | null
 ): string {
+	const isConsultation = (appointmentPurpose ?? "notarization") === "consultation"
 	switch (status) {
 		case "open":
-			return "Awaiting notary"
+			return isConsultation ? "Awaiting lawyer" : "Awaiting notary"
 		case "pending":
 			return "Awaiting review"
 		case "quote_sent":
@@ -142,21 +147,30 @@ export function reviewStatusLabel(
 		case "approved":
 			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
+		// One word for every way an upload stops. `rejected` (the notary turned it down) and
+		// `declined` (the client turned the quote down) have not been written since uploads
+		// started returning to the open pool; the rows that still carry them read as what
+		// they are to anyone looking now — cancelled. The reason is on the card.
 		case "rejected":
-			return "Rejected"
 		case "declined":
-			return "Quote declined"
+			return "Cancelled"
 		case "cancelled":
 			return "Cancelled"
 	}
 }
 
-/** Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting review" orange, "Approved" green. */
+/**
+ * Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting notary" soft blue,
+ * "Awaiting review" orange, "Approved" green.
+ */
 export function reviewStatusBadgeClass(
 	status: ReviewRequestStatus,
 	approvedPath?: ReviewApprovedPath,
 	notarizationComplete?: boolean
 ): string | undefined {
+	if (status === "open") {
+		return "border-transparent bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300"
+	}
 	if (status === "pending") return "border-transparent bg-orange-500 text-white"
 	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
 		return "border-transparent bg-green-600 text-white"
@@ -172,7 +186,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	pending: "outline",
 	quote_sent: "secondary",
 	approved: "default",
-	rejected: "destructive",
-	declined: "destructive",
+	rejected: "outline",
+	declined: "outline",
 	cancelled: "outline",
 }

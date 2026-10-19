@@ -106,6 +106,8 @@ describe("DoconchainAdapterService getProjectDetails miss cooldown", () => {
 			async () =>
 				({
 					ok: true,
+					status: 200,
+					headers: { get: () => null },
 					json: async () => okProjectJson(),
 				}) as Response
 		)

@@ -32,9 +32,13 @@ export class DoconchainWebhookService implements OnModuleInit {
 	onModuleInit(): void {
 		if (!env.DOCONCHAIN_WEBHOOK_SECRET?.trim()) {
 			this.log.warn(
-				"DOCONCHAIN_WEBHOOK_SECRET is unset; DocOnChain webhooks will be rejected. Register POST /api/v2/webhooks with url=…/api/v1/doconchain/webhook and set the signing secret."
+				"[DC-WEBHOOK] DOCONCHAIN_WEBHOOK_SECRET is unset; DocOnChain webhooks will be rejected. Register POST /api/v2/webhooks with url=…/api/v1/doconchain/webhook and set the signing secret."
 			)
+			return
 		}
+		this.log.log(
+			`[DC-WEBHOOK] receiver ready at POST /api/v1/doconchain/webhook mode=${env.DOCONCHAIN_WEBHOOK_SIGNING_MODE?.trim() || "auto"} header=${env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-doconchain-signature"}`
+		)
 	}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
@@ -76,6 +80,9 @@ export class DoconchainWebhookService implements OnModuleInit {
 		const deliveryId = readHeader(headers, "x-doconchain-delivery-id") ?? null
 		const headerEventId = readHeader(headers, "x-doconchain-event-id")
 		const eventId = headerEventId?.trim() || parsed.eventId
+		this.log.log(
+			`[DC-WEBHOOK] signature ok event=${eventId} type=${parsed.eventType} project_uuid=${parsed.projectUuid} status=${parsed.projectStatus ?? "-"} completed_at=${parsed.completedAt ?? "-"} delivery=${deliveryId ?? "-"}`
+		)
 
 		const [existing] = await db
 			.select({ eventId: doconchainWebhookEvents.eventId })
@@ -83,7 +90,7 @@ export class DoconchainWebhookService implements OnModuleInit {
 			.where(eq(doconchainWebhookEvents.eventId, eventId))
 			.limit(1)
 		if (existing) {
-			this.log.debug(`DocOnChain webhook idempotent skip event=${eventId}`)
+			this.log.log(`[DC-WEBHOOK] duplicate delivery skipped event=${eventId}`)
 			return
 		}
 
@@ -118,13 +125,13 @@ export class DoconchainWebhookService implements OnModuleInit {
 			.returning({ eventId: doconchainWebhookEvents.eventId })
 
 		if (inserted.length === 0) {
-			this.log.debug(`DocOnChain webhook conflict skip event=${eventId}`)
+			this.log.log(`[DC-WEBHOOK] duplicate delivery skipped (race) event=${eventId}`)
 			return
 		}
 
 		if (!project) {
 			this.log.warn(
-				`DocOnChain webhook ${parsed.eventType} for unknown project_uuid=${parsed.projectUuid} (stored event only)`
+				`[DC-WEBHOOK] no quicksign project for project_uuid=${parsed.projectUuid} type=${parsed.eventType} (stored event only)`
 			)
 			return
 		}
@@ -169,16 +176,19 @@ export class DoconchainWebhookService implements OnModuleInit {
 		await db.update(quicksignProjects).set(patch).where(eq(quicksignProjects.id, project.id))
 
 		this.log.log(
-			`DocOnChain webhook applied event=${eventId} type=${parsed.eventType} project=${parsed.projectUuid} remoteStatus=${remoteStatus} localStatus=${nextLocal ?? "unchanged"}`
+			`[DC-WEBHOOK] applied event=${eventId} type=${parsed.eventType} project_uuid=${parsed.projectUuid} quicksign=${project.id} remoteStatus=${remoteStatus} localStatus=${project.status}->${nextLocal ?? "unchanged"}`
 		)
 
 		const completed =
 			parsed.eventType.toLowerCase() === "project.completed" ||
 			remoteStatus.toLowerCase() === "completed"
+		this.log.log(
+			`[DC-WEBHOOK] follow-up quicksign=${project.id} completed=${completed}${completed ? " (starting notarized PDF archive)" : ""}`
+		)
 		void this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed }).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
-				`DocOnChain webhook follow-up failed event=${eventId} project=${project.id}: ${msg.slice(0, 200)}`
+				`[DC-WEBHOOK] follow-up failed event=${eventId} quicksign=${project.id}: ${msg.slice(0, 200)}`
 			)
 		})
 	}

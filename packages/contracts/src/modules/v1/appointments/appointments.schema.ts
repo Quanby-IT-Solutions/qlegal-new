@@ -13,6 +13,11 @@ import {
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
 import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
+import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
@@ -48,6 +53,9 @@ export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
+/** How a sent quote was settled. `billed` is a billing arrangement: nothing is due on the platform. */
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed"])
 
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
@@ -134,12 +142,21 @@ export const AppointmentSchema = z.object({
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
+	/**
+	 * Fee the client already paid outside QLegal when the platform quote is ₱0.
+	 * The client is not charged this amount on the platform.
+	 */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Set when the client accepts the booking quote (cash or online). */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the client accepts the booking quote (cash, online, or billing arrangement). */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
 	confirmedAt: z.string().nullable().optional(),
+	/** Last time the ENP moved the signer schedule of this booking; null if never. */
+	rescheduledAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -331,8 +348,10 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	/** Notarial fee in PHP when set by the ENP. 0 is a waiver or an outside arrangement. */
 	feePhp: z.number().int().nonnegative().optional(),
+	/** Notarial-book note. Required when this document's fee is ₱0. */
+	feeRemarks: z.string().nullable().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
@@ -361,8 +380,10 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		/** Notarization requires > 0; consultation may use 0. */
+		/** Notarization may be 0 when remarks explain the waiver. Consultation may use 0. */
 		feePhp: z.number().int().nonnegative(),
+		/** Required for a notarization whose fee is ₱0. Consultation uploads omit this. */
+		feeRemarks: z.string().trim().max(500).optional(),
 	})
 	.strict()
 
@@ -370,7 +391,10 @@ export const CreateMeetingDocumentProjectInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
-		feePhp: z.number().int().positive().optional(),
+		/** 0 = waived. Omit to use the fee stored on the document. */
+		feePhp: z.number().int().nonnegative().optional(),
+		/** Required when `feePhp` is 0 and the document has no saved remarks. */
+		feeRemarks: z.string().trim().max(500).optional(),
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword: z.string().min(1).max(128).optional(),
 	})
@@ -399,8 +423,20 @@ export const DeleteMeetingRecordingInputSchema = z
 	.strict()
 
 export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
-	feePhp: z.number().int().positive(),
-}).strict()
+	feePhp: z.number().int().nonnegative(),
+	/** Required when `feePhp` is 0. Shown on the notarial book. */
+	feeRemarks: z.string().trim().max(500).optional(),
+})
+	.strict()
+	.superRefine((data, ctx) => {
+		if (data.feePhp !== 0) return
+		if (normalizeFeeRemarks(data.feeRemarks)) return
+		ctx.addIssue({
+			code: "custom",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+			path: ["feeRemarks"],
+		})
+	})
 
 export const DeleteMeetingDocumentResultSchema = z.object({
 	ok: z.literal(true),
@@ -513,8 +549,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	outstandingCancellationFeePhp: z.number().int().nonnegative().optional(),
 	/** Number of pending cancellation-fee debts included in outstandingCancellationFeePhp. */
 	outstandingCancellationFeeCount: z.number().int().nonnegative().optional(),
-	/** Set when fees were committed as cash at quote acceptance. */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when fees were committed as cash, online, or a billing arrangement at quote acceptance. */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
@@ -597,11 +633,31 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	}
 })
 
+export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
+
+export const FEE_REMARKS_MAX_LENGTH = 500
+
+/** Preset notarial-book remarks when the ENP waives the fee. */
+export const NOTARIAL_FEE_WAIVER_REASONS = [
+	"Pro bono or legal aid",
+	"Included in a retainer with no separate notarial charge",
+	"Professional or family courtesy",
+	"Re-notarization after the notary’s own error",
+] as const
+
+/** Blank remarks are stored as null. */
+export function normalizeFeeRemarks(value: string | null | undefined): string | null {
+	const trimmed = value?.trim() ?? ""
+	return trimmed.length > 0 ? trimmed : null
+}
+
 export const BookingQuoteLineItemSchema = z
 	.object({
 		fileObjectId: z.string().min(1),
 		notarizationType: AppointmentNotarizationTypeEnum,
 		feePhp: z.number().int().nonnegative(),
+		/** Shown on every notarial book row. Required when this line's fee is ₱0. */
+		feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
 		enpDocumentTypeId: z.string().min(1).optional(),
 		/** ENP sets per document: live = unsigned, pre_signed = signed. */
 		signingMode: SigningModeEnum.optional(),
@@ -613,6 +669,10 @@ export const BookingQuoteLineItemSchema = z
 		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
 		/** Free-text instrument name when ENP classifies without a catalog entry. */
 		documentType: z.string().min(1).max(255).optional(),
+		/** ENP/secretary must explicitly confirm the selected document type before quoting. */
+		documentTypeConfirmed: z.boolean().optional(),
+		/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
+		signingStatusConfirmed: z.boolean().optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
 	})
@@ -677,6 +737,15 @@ export const BookingQuoteLineItemSchema = z
 			})
 		}
 	})
+	.superRefine((data, ctx) => {
+		if (data.feePhp !== 0) return
+		if (normalizeFeeRemarks(data.feeRemarks)) return
+		ctx.addIssue({
+			code: "custom",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+			path: ["feeRemarks"],
+		})
+	})
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
@@ -686,7 +755,16 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+	/**
+	 * Required when every line fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
+})
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -726,8 +804,6 @@ export const SigningScreenShareStatusSchema = z.object({
 	targetId: z.string(),
 	signerRole: SigningScreenShareSignerRoleSchema,
 })
-
-export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentMethod: BookingPaymentMethodEnum.optional(),
@@ -889,6 +965,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	specializations: z.array(AppointmentNotarizationTypeEnum),
 	/** Areas of law the ENP practices (e.g. Corporate Law). */
 	legalSpecializations: z.array(z.string()).optional(),
+	/** Short biography from the lawyer or ENP profile. */
+	bionote: z.string().nullable().optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),

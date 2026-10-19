@@ -14,7 +14,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { defaultSignerAppearance } from "@repo/contracts"
+import { defaultSignerAppearance, HYBRID_MODE_LABEL } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
@@ -501,6 +501,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 												<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 											</div>
+											{isHybrid && !isEnpParticipant ? (
+												<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
+													{
+														HYBRID_MODE_LABEL[
+															resolveAppearanceForParticipant(p, {
+																existing: appearances[p.userId],
+																sessionMode,
+																clientUserId,
+																clientAppearanceMode,
+															})
+														]
+													}
+												</span>
+											) : null}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
 											) : pending ? (

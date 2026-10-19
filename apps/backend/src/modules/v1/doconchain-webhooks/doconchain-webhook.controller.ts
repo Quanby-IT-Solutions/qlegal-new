@@ -32,13 +32,14 @@ export class DoconchainWebhookController {
 	constructor(private readonly webhook: DoconchainWebhookService) {}
 
 	/**
-	 * DocOnChain outbound webhooks (`project.completed` / `signed` / `validated`).
+	 * DocOnChain outbound webhooks (`project.completed` / `signed` / `validated`, plus Start and Finish).
 	 * Register via `POST {{host}}/api/v2/webhooks` with this public URL.
 	 */
 	@Post("webhook")
 	@HttpCode(204)
 	async receive(@Req() req: Request, @Res() res: Response): Promise<void> {
 		const raw = req.rawBody
+		this.log.log(`[DC-WEBHOOK] received bytes=${raw?.length ?? 0} ${describeRejectedDelivery(req)}`)
 		if (!raw) {
 			throw new BadRequestException("Missing raw body for signature verification")
 		}
@@ -56,7 +57,7 @@ export class DoconchainWebhookController {
 			await this.webhook.handleVerifiedJsonPayload(json, req.headers as Record<string, unknown>)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`DocOnChain webhook rejected (${msg}) ${describeRejectedDelivery(req)}`)
+			this.log.warn(`[DC-WEBHOOK] rejected (${msg}) ${describeRejectedDelivery(req)}`)
 			throw e
 		}
 		res.status(204).send()

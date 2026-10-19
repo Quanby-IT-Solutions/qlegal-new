@@ -98,7 +98,10 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async advanceQuicksign(")
 		)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		const cancelFn = source.slice(source.indexOf("async cancel("), source.indexOf("async replaceFile("))
+		const cancelFn = source.slice(
+			source.indexOf("async cancel("),
+			source.indexOf("async replaceFile(")
+		)
 		for (const fn of [declineFn, rejectFn, cancelFn]) {
 			expect(fn.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
 			expect(fn.indexOf("closeEnpInitiatedReview")).toBeLessThan(
@@ -120,6 +123,48 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(applyFn).toContain("before approving this upload")
 	})
 
+	/**
+	 * Both disclaimers are conditions of the action, not screens in front of it.
+	 *
+	 * A client is told the platform is not their lawyer; a lawyer undertakes not to record
+	 * the session. If either only holds in the browser, it holds until someone calls the API
+	 * directly — and the row keeps no record of what was agreed.
+	 */
+	it("refuses a consultation quote without the lawyer's acknowledgment, and records it", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+
+		expect(sendQuote).toContain("input.professionalAcknowledgmentAccepted !== true")
+		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
+	})
+
+	it("records when the client accepted the consultation disclaimer", () => {
+		const stamps = source.match(
+			/clientDisclaimerAcceptedAt: appointmentPurpose === "consultation"/g
+		)
+
+		// Both create paths: the client's own upload and the one raised on their behalf.
+		expect(stamps?.length ?? 0).toBe(2)
+	})
+
+	it("stores an externally paid fee on a ₱0 review quote and does not open checkout", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+		expect(sendQuote).toContain("quoteExternalPaidFeeOrThrow")
+		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
+		expect(sendQuote).toContain("if (quoteFeeTotal > 0)")
+		expect(sendQuote).toContain("Quote revised to ₱0")
+		const acceptQuote = source.slice(
+			source.indexOf("async acceptQuote("),
+			source.indexOf("async declineQuote(")
+		)
+		expect(acceptQuote).toContain("feeTotal")
+	})
+
 	/** The meeting place is part of an in-person quote, and the notary gets it back next time. */
 	it("requires and remembers the meeting address on an in-person notarization quote", () => {
 		const sendQuote = source.slice(
@@ -132,5 +177,36 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("quoteMeetingAddress: meetingAddress || null")
 		expect(sendQuote).toContain("rememberEnpMeetingAddress(")
 		expect(source).toContain("location: row.quoteMeetingAddress ?? null")
+	})
+
+	/**
+	 * A meeting or the QuickSign queue holds the notary's copy of a review file, not the file
+	 * itself, so a new version has to replace those copies or signers keep seeing the old one.
+	 */
+	it("points the notary's meeting and QuickSign copies at a newly uploaded version", () => {
+		const uploadVersion = source.slice(
+			source.indexOf("async uploadFileVersion("),
+			source.indexOf("private async findSigningCopiesOfReviewFile(")
+		)
+
+		expect(uploadVersion).toContain("prepareSigningCopiesForNewVersion(input, nextFileObjectId)")
+		expect(uploadVersion).toContain("findSigningCopiesOfReviewFile(tx,")
+		expect(uploadVersion).toContain("signingCopies.projects.some(project => project.atProvider)")
+		expect(uploadVersion).toContain("replacementFor(doc.fileObjectId)")
+		expect(uploadVersion).toContain("replacementFor(project.documentFileObjectId)")
+
+		const findCopies = source.slice(
+			source.indexOf("private async findSigningCopiesOfReviewFile("),
+			source.indexOf("private async prepareSigningCopiesForNewVersion(")
+		)
+		// Copies reuse the stored bytes, so they share the review file's hash.
+		expect(findCopies).toContain("eq(fileObjects.sha256, source.sha256)")
+
+		const prepare = source.slice(
+			source.indexOf("private async prepareSigningCopiesForNewVersion("),
+			source.indexOf("private async listLinkedAppointmentIds(")
+		)
+		expect(prepare).toContain("copyReviewAttachmentToMeetingDocument(")
+		expect(prepare).toContain("copyReviewAttachmentToQsOriginal(")
 	})
 })

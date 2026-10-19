@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	aggregateIenSessionHeadlinePhase,
+	ienSessionHeadlineTitle,
 	resolveEffectiveIenDocumentLinksSent,
 	resolveIenDocumentEnpSigned,
+	resolveIenDocumentHeadlinePhase,
 	resolveIenDocumentPartySigningStatus,
 	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"
@@ -111,6 +114,37 @@ describe("shouldShowIenLiveSigningPanel", () => {
 				enpSigned: false,
 			})
 		).toBe(false)
+	})
+})
+
+describe("ien session headline", () => {
+	it("moves from plotting to client signing, then ENP, then congratulations", () => {
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: false, clientDone: false, enpSigned: false })
+		).toBe("plotting")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: false, enpSigned: false })
+		).toBe("client_signing")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: true, enpSigned: false })
+		).toBe("enp_signing")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: true, enpSigned: true })
+		).toBe("complete")
+	})
+
+	it("keeps the earliest document stage until notarization is complete", () => {
+		expect(aggregateIenSessionHeadlinePhase(["client_signing", "plotting"], false)).toBe("plotting")
+		expect(aggregateIenSessionHeadlinePhase(["complete", "enp_signing"], false)).toBe("enp_signing")
+		expect(aggregateIenSessionHeadlinePhase(["complete"], false)).toBe("enp_signing")
+		expect(aggregateIenSessionHeadlinePhase(["complete"], true)).toBe("complete")
+	})
+
+	it("labels each stage for the session card", () => {
+		expect(ienSessionHeadlineTitle("plotting")).toBe("Plot signature")
+		expect(ienSessionHeadlineTitle("client_signing")).toBe("Client Signing")
+		expect(ienSessionHeadlineTitle("enp_signing")).toBe("Sign as ENP")
+		expect(ienSessionHeadlineTitle("complete")).toBe("Congratulations!")
 	})
 })
 

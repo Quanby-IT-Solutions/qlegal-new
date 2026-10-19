@@ -102,11 +102,15 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 		setIsConfirmingPlot(true)
 		try {
-			await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })
-			await queryClient.invalidateQueries({
-				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			const result = (await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })) as {
+				plotCompletedAt: string
+			}
+			queryClient.setQueryData(
+				api.quicksign.get.queryKey({ input: { id: projectId } }),
+				(prev: { plotCompletedAt?: string | null } | undefined) =>
+					prev ? { ...prev, plotCompletedAt: prev.plotCompletedAt ?? result.plotCompletedAt } : prev
+			)
+			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			setPlotConfirmOpen(false)
 			toast.success("Signature fields saved. You can now send signing links.")
 			return true

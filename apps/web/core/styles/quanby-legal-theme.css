@@ -1,13 +1,27 @@
 /**
- * Quanby Legal theme for the Token Warehouse operator console and /warehouse/signin.
- * Scoped to `html.warehouse-quanby` so NotarioPH (and firm themes) stay unchanged.
+ * Quanby Legal theme (`SET-3`).
+ *
+ * Two scopes, one kit:
+ *
+ * - `html.warehouse-quanby` — the Token Warehouse operator console and /warehouse/signin,
+ *   which wear Quanby Legal's colours on either deployment because they are the operator's
+ *   own tooling.
+ * - `html[data-brand="qlegal"]` — the whole QLegal front door, where these *are* the
+ *   product's colours. The NotarioPH tokens in `globals.css`, `notarioph-theme.css` and
+ *   `landing-brand.css` are the defaults; this file is loaded after all three and its
+ *   selectors are one step more specific, so the white label keeps them and QLegal does not.
  *
  * Brand: Deep purple #4A0173 · Violet #8B30EC · Magenta #D91F8C · Gold #D7AD4B
  */
 
 html.warehouse-quanby,
 html.warehouse-quanby.dark,
-.warehouse-quanby {
+.warehouse-quanby,
+html[data-brand="qlegal"],
+html[data-brand="qlegal"].dark,
+html[data-brand="qlegal"] .landing-brand,
+html[data-brand="qlegal"] .enp-notarioph,
+html[data-brand="qlegal"] .client-notarioph {
 	--brand-navy: #4a0173;
 	--brand-royal: #8b30ec;
 	--brand-royal-soft: #b57cff;
@@ -69,7 +83,11 @@ html.warehouse-quanby.dark,
 }
 
 html.warehouse-quanby.light,
-html.light .warehouse-quanby {
+html.light .warehouse-quanby,
+html[data-brand="qlegal"].light,
+html[data-brand="qlegal"].light .landing-brand,
+html[data-brand="qlegal"].light .enp-notarioph,
+html[data-brand="qlegal"].light .client-notarioph {
 	--background: var(--brand-white);
 	--foreground: var(--brand-ink, #13091f);
 	--primary: var(--brand-royal);

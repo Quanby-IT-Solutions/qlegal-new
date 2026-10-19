@@ -19,6 +19,7 @@ function act(
 		documentTitle: "Doc",
 		actType: "acknowledgment",
 		fee: 100,
+		feeRemarks: null,
 		scSync: "synced",
 		nrid: "",
 		nrn: "",

@@ -125,6 +125,24 @@ describe("directory search filters", () => {
 		const unspecified = render(buildDirectorySearchWhereClause({}))
 		expect(unspecified.inlined).not.toContain("account_tier")
 	})
+
+	/**
+	 * `services_provided` is a question nobody was asked until recently. An ENP who has not
+	 * answered must keep appearing exactly where they do today — otherwise shipping this
+	 * empties the directory — and an ENP who has answered is taken at their word.
+	 */
+	it("lists an ENP for a service unless they have said otherwise", () => {
+		const consultation = render(buildDirectorySearchWhereClause({ purpose: "consultation" }))
+		expect(consultation.inlined).toContain("jsonb_array_length")
+		expect(consultation.inlined).toContain('["consultation"]')
+
+		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(notarization.inlined).toContain('["notarization"]')
+
+		// No purpose asked, no service filter: the plain directory is unchanged.
+		const unspecified = render(buildDirectorySearchWhereClause({}))
+		expect(unspecified.inlined).not.toContain("services_provided")
+	})
 })
 
 describe("directory firm audience", () => {

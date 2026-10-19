@@ -9,13 +9,16 @@ import { toast } from "sonner"
 
 import {
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
 	type TokenPurchaseChannel,
 	type TokenPurchaseStatus,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -85,13 +88,6 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Fixed whole-PHP packs (₱50 = 1 token). No free-form / decimal amounts. */
-const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
-	50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000,
-]
-
-const DEFAULT_PURCHASE_PHP = 500
-
 const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
 	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
 	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
@@ -119,7 +115,7 @@ type TokenPurchaseProfile = NonNullable<ReturnType<typeof useAuthProfileMeQuery>
 	requiresTokenPurchaseSupplementAcknowledgement?: boolean
 }
 
-/** Profile Qredits: balance + Buy Qredits button; payment happens in a dialog. ENP-only. */
+/** Profile Qredits: balance + Increase Qredits button; payment happens in a dialog. ENP-only. */
 export function TokensContent({
 	className,
 	variant = "full",
@@ -150,7 +146,7 @@ export function TokensContent({
 	const [supplementOpen, setSupplementOpen] = React.useState(false)
 	const [buyOpen, setBuyOpen] = React.useState(false)
 	const [supplementAckChecked, setSupplementAckChecked] = React.useState(false)
-	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
+	const [amountPhp, setAmountPhp] = React.useState<number>(TOKEN_PURCHASE_DEFAULT_PHP)
 	/** User must confirm the pack before we call Billeroo purchase-request. */
 	const [purchaseConfirmed, setPurchaseConfirmed] = React.useState(false)
 	/** Bumps on each Confirm so a retry after error re-runs auto-checkout. */
@@ -489,8 +485,8 @@ export function TokensContent({
 		setPurchaseConfirmed(false)
 		setConfirmNonce(0)
 		setSupplementAckChecked(false)
-		setAmountPhp(DEFAULT_PURCHASE_PHP)
-		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+		setAmountPhp(TOKEN_PURCHASE_DEFAULT_PHP)
+		prevLockedAmountRef.current = String(TOKEN_PURCHASE_DEFAULT_PHP)
 		resetExternalPurchase()
 		setChannel("altpaynet")
 	}
@@ -691,7 +687,7 @@ export function TokensContent({
 												isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 											)}
 										>
-											Buy Qredits
+											Increase Qredits
 										</Button>
 									}
 								/>
@@ -716,7 +712,7 @@ export function TokensContent({
 								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 							)}
 						>
-							Buy Qredits
+							Increase Qredits
 						</Button>
 					)}
 				</div>
@@ -878,14 +874,33 @@ export function TokensContent({
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Buy Qredits</DialogTitle>
+						<DialogTitle>Increase Your Qredits</DialogTitle>
 						<DialogDescription>
-							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.{" "}
-							{channel === "external"
-								? "You'll pay by bank transfer to Quanby and upload your receipt."
-								: "You'll pay via the invoice Billeroo sends to your email."}
+							Choose a Qredit package to support your legal consultations and electronic
+							notarization needs.
 						</DialogDescription>
 					</DialogHeader>
+
+					{/* Postpaid terms. Separate from the description because `DialogDescription`
+					    renders a single paragraph, and a nested <p> is invalid markup. */}
+					<div className="text-muted-foreground space-y-2 text-sm">
+						<p className="font-medium">₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit</p>
+						{channel === "external" ? (
+							<p>
+								You&apos;ll pay by bank transfer to Quanby and upload your receipt. Your Qredits
+								are added once {brand.name} confirms the transfer.
+							</p>
+						) : (
+							<>
+								<p>
+									Your selected Qredits will be added to your account under your postpaid plan.
+									Billeroo will send your invoice to your registered email for monthly settlement.
+									Increase in Qredits Limit is subject to {brand.name} approval.
+								</p>
+								<p>Enjoy uninterrupted access. Pay later.</p>
+							</>
+						)}
+					</div>
 
 					<div className="space-y-4">
 						<div className="space-y-2">
@@ -924,7 +939,9 @@ export function TokensContent({
 							</div>
 							{amountValid ? (
 								<p className="text-sm font-medium">
-									Total due: {formatPhp(amountPhp)} · You get{" "}
+									{/* Not "Total due": under the postpaid plan nothing is payable here — this is
+									    what the request is worth, settled on Billeroo's monthly invoice. */}
+									Equivalent to {formatPhp(amountPhp)} · You get{" "}
 									{formatQreditsLabel(tokensFromPhp(amountPhp))}
 								</p>
 							) : null}
@@ -1007,8 +1024,8 @@ export function TokensContent({
 										{status?.billerooInvoiceReference ? (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
 												{formatQreditsLabel(status.tokensToCredit ?? tokensFromPhp(amountPhp))} are
-												pending approval. They&apos;ll be added to your balance once
-											    approves the vouchers.
+												pending approval. They&apos;ll be added to your balance once{" "}
+												{brand.shortName} approves the vouchers.
 											</p>
 										) : (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
@@ -1045,8 +1062,8 @@ export function TokensContent({
 								{!purchaseConfirmed && !awaitingBillerooEmail && !linkReady ? (
 									<div className="space-y-2">
 										<p className="text-muted-foreground text-xs leading-relaxed">
-											Confirming creates a Billeroo invoice and emails it to you. Open that email
-											to pay — Qredits credit after Billeroo confirms payment.
+											Confirming sends a verification email to you. Once verified, our Marketing and
+											Sales Team reviews the request — Qredits are added after approval.
 										</p>
 										<Button
 											type="button"
@@ -1057,8 +1074,7 @@ export function TokensContent({
 												setPurchaseConfirmed(true)
 											}}
 										>
-											Confirm purchase · {formatPhp(amountPhp)} ·{" "}
-											{formatQreditsLabel(tokensFromPhp(amountPhp))}
+											Confirm Qredit Increase Request · {formatPhp(amountPhp)}
 										</Button>
 									</div>
 								) : null}
@@ -1076,31 +1092,56 @@ export function TokensContent({
 								) : null}
 
 								{awaitingBillerooEmail ? (
-									<Alert>
-										<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
-										<AlertTitle>Pay via email</AlertTitle>
-										<AlertDescription>
-											<p className="text-muted-foreground text-left text-xs leading-relaxed">
-												We sent a Billeroo purchase request
-												{billerooInvoiceReference
-													? ` (${billerooInvoiceReference})`
-													: ""}
-												. Check
-												{billerooPaymentEmail ? (
-													<>
-														{" "}
-														<span className="font-medium text-foreground">
-															{billerooPaymentEmail}
-														</span>
-													</>
-												) : (
-													" your email"
-												)}{" "}
-												to complete payment. Your Qredits will appear here once Billeroo
-												confirms generation.
-											</p>
-										</AlertDescription>
-									</Alert>
+									<div className="space-y-3">
+										<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
+											<HugeiconsIcon
+												icon={CheckmarkCircle02Icon}
+												strokeWidth={2}
+												className="text-emerald-600 dark:text-emerald-400"
+											/>
+											<AlertTitle className="text-emerald-800 dark:text-emerald-200">
+												Request successful
+											</AlertTitle>
+										</Alert>
+
+										<Alert>
+											<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+											<AlertTitle>Transaction Verification Required</AlertTitle>
+											<AlertDescription>
+												<div className="text-muted-foreground space-y-2 text-left text-xs leading-relaxed">
+													<p>
+														We&apos;ve sent a verification email to{" "}
+														{billerooPaymentEmail ? (
+															<span className="text-foreground font-medium">
+																{billerooPaymentEmail}
+															</span>
+														) : (
+															"your registered email"
+														)}{" "}
+														to confirm that you authorized this transaction. Please check your inbox
+														and complete the verification process.
+													</p>
+													<p>
+														Once verified, our Marketing and Sales Team will review your request and
+														provide an update within 3 business days. Additional documents may be
+														requested to support the review and approval process.
+													</p>
+													<p>
+														Your additional Qredits will be reflected in your account once your
+														request has been approved by our Marketing and Sales Team and the
+														transaction has been cleared by our Accounting Team.
+													</p>
+													<p>Thank you for your patience.</p>
+													{/* Not part of the message, but the one thing support will ask for. */}
+													{billerooInvoiceReference ? (
+														<p className="text-muted-foreground/80">
+															Reference: {billerooInvoiceReference}
+														</p>
+													) : null}
+												</div>
+											</AlertDescription>
+										</Alert>
+									</div>
 								) : null}
 
 								{!awaitingBillerooEmail && linkReady && paymentUrl ? (

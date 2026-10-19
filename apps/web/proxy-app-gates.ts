@@ -79,6 +79,8 @@ const MAINTENANCE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 400 : 1500
 let maintenanceStatusCache: { enabled: boolean; at: number } | null = null
 
 const MFA_STATUS_TTL_MS = 15_000
+/** Nest stamps `sessions.mfaVerifiedAt` once, so a verified session cookie never reverts. */
+const MFA_VERIFIED_TTL_MS = 5 * 60_000
 const MFA_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 800 : 3000
 type MfaStatusCacheEntry = { enabled: boolean; mfaVerified: boolean; at: number }
 const mfaStatusCache = new Map<string, MfaStatusCacheEntry>()
@@ -113,7 +115,8 @@ function readCachedMfaStatus(cacheKey: string | null): MfaStatusCacheEntry | nul
 	if (!cacheKey) return null
 	const cached = mfaStatusCache.get(cacheKey)
 	if (!cached) return null
-	if (Date.now() - cached.at >= MFA_STATUS_TTL_MS) {
+	const ttl = shouldRedirectToMfa(cached) ? MFA_STATUS_TTL_MS : MFA_VERIFIED_TTL_MS
+	if (Date.now() - cached.at >= ttl) {
 		mfaStatusCache.delete(cacheKey)
 		return null
 	}
@@ -220,7 +223,7 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 		return redirectToMfa(req)
 	}
 
-	if (isPrefetchRequest(req) && cached) {
+	if (cached) {
 		return NextResponse.next()
 	}
 

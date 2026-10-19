@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
+
 export const metadata: Metadata = {
 	title: "Log in",
-	description: "Log in to your QLegal account.",
+	description: `Log in to your ${brand.shortName} account.`,
 	robots: { index: false, follow: false },
 }
 

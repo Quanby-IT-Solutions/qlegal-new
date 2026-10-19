@@ -20,9 +20,9 @@ export const ienLivePrincipalQuoteTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.compass,
-			title: "Upload",
+			title: "Transactions",
 			content:
-				"After your ENP sends a quote, return to Upload to review and pay for your IEN session.",
+				"After your ENP sends a quote, return to Transactions to review and pay for your IEN session.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
 			side: "bottom",
 		},

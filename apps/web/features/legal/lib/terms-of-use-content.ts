@@ -1,3 +1,5 @@
+import { brand } from "@/core/brand/brand"
+
 export interface LegalPolicySection {
 	title: string
 	paragraphs?: string[]
@@ -17,13 +19,13 @@ export interface LegalPolicyDocument {
 }
 
 export const TERMS_OF_USE: LegalPolicyDocument = {
-	title: "Quanby Legal Terms of Use",
+	title: `${brand.name} Terms of Use`,
 	effectiveDate: "August 6, 2026",
 	intro: [
-		"Welcome! Thank you for choosing Quanby Legal.",
-		'Please read these Terms of Use carefully. They govern your access to and use of the Quanby Legal electronic notarization platform of Quanby Solutions Inc., including the Quanby Legal website, dashboard, mobile applications, APIs, electronic notarization services, identity verification services, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").',
-		'These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc., doing business as Quanby Legal ("Quanby Legal," "Quanby," "we," "our," or "us") and every person or entity accessing or using the Quanby Legal electronic notarization platform (the "Platform").',
-		'These General Terms govern the use of the Platform, including electronic notarization services; electronic signature services; identity verification services; Know Your Customer (KYC) procedures; document preparation and management; video conferencing for remote notarization; electronic notarial books; audit trails; timestamping; Digital notarial certificates; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered by Quanby Legal (collectively, the "Services").',
+		`Welcome! Thank you for choosing ${brand.name}.`,
+		`Please read these Terms of Use carefully. They govern your access to and use of the ${brand.name} electronic notarization network which uses ${brand.operator} Electronic Notarization Facility of Quanby Solutions Inc operated by INNOVATECH SOLUTIONS CORPORATION, including the ${brand.name} website, dashboard, mobile applications, APIs, electronic notarization services, identity verification services, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").`,
+		`These General Terms of Use ("General Terms") constitute a legally binding agreement between INNOVATECH SOLUTIONS CORPORATION, doing business as ${brand.name} ("${brand.shortName}," "we," "our," or "us") and every person or entity accessing or using the ${brand.name} electronic notarization network platform (the "Platform").`,
+		`These General Terms govern the use of the Platform, including electronic notarization services; electronic signature services; identity verification services; Know Your Customer (KYC) procedures; document preparation and management; video conferencing for remote notarization; electronic notarial books; audit trails; timestamping; Digital notarial certificates; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered by ${brand.name} (collectively, the "Services").`,
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
 	sections: [
@@ -37,7 +39,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			],
 			bullets: [
 				'(a) A "Subscriber" is any individual or entity who purchases Services by signing an Order Form or by paying Fees on the Site or App for a periodic or per-Transaction subscription (both a "Subscription Plan").',
-				'(b) A "Principal" is any individual who uses the QLegal Platform to perform one of its core functions, such as signing a document, verifying their identity, receiving a notarization, or creating a Digital Identity.',
+				`(b) A "Principal" is any individual who uses the ${brand.operator} Platform to perform one of its core functions, such as signing a document, verifying their identity, receiving a notarization, or creating a Digital Identity.`,
 				'(c) A "Witness" is any individual who, at the request of a Subscriber, an End User, or other party to the Transaction, participates in the Transaction in any capacity other than as an End User or as a Notary, including as a witness to an End User\'s signature or identity, or as an attorney, title agent, realtor or other person interested in the Transaction.',
 				'(d) An "Electronic Notary Public (ENP)" is any individual who accesses or uses the Platform as an In-House Notary, On-Demand Notary, or Notary Business User.',
 				'(e) The "Verification Portal Users" are (a) the Subscriber, (b) the Principals, (c) Witness designated by the Subscriber to receive access to the Verification Portal, (d) Users with requisite Platform access credentials or permissions, and (e) Electronic Notary Administrator authorized by the Supreme Court of the Philippines or other users permitted by law to view Documents and other Transaction information.',
@@ -113,7 +115,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Account integrity",
 					paragraphs: [
-						"Quanby Legal may suspend or terminate any account containing false, misleading, incomplete, or fraudulent information.",
+						`${brand.name} may suspend or terminate any account containing false, misleading, incomplete, or fraudulent information.`,
 					],
 				},
 			],
@@ -121,7 +123,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART V — IDENTITY VERIFICATION",
 			paragraphs: [
-				"To comply with Philippine law and the Rules on Electronic Notarization, Quanby Legal performs identity verification prior to allowing participation in electronic notarization transactions.",
+				`To comply with Philippine law and the Rules on Electronic Notarization, ${brand.name} performs identity verification prior to allowing participation in electronic notarization transactions.`,
 				"Verification may include:",
 			],
 			bullets: [
@@ -142,7 +144,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Additional verification",
 					paragraphs: [
-						"Quanby Legal may require additional verification at any time.",
+						`${brand.name} may require additional verification at any time.`,
 						"Failure to complete identity verification may result in denial or suspension of Services.",
 					],
 				},
@@ -151,8 +153,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART VI — ELECTRONIC NOTARIZATION",
 			paragraphs: [
-				"Quanby Legal provides a technology platform that enables commissioned Electronic Notaries Public to perform electronic notarial acts.",
-				"Quanby Legal:",
+				`${brand.name} provides a technology platform that enables commissioned Electronic Notaries Public to perform electronic notarial acts.`,
+				`${brand.name}:`,
 			],
 			bullets: [
 				"is not the notary public;",
@@ -189,7 +191,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			title: "PART VIII — VIDEO RECORDINGS AND ELECTRONIC RECORDS",
 			paragraphs: [
 				"Electronic notarization sessions may be audio and video recorded as required by law.",
-				"Quanby Legal maintains:",
+				`${brand.name} maintains:`,
 			],
 			bullets: [
 				"electronic notarial books;",
@@ -255,14 +257,14 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 					title: "Taxes and refunds",
 					paragraphs: [
 						"Unless otherwise stated, fees are exclusive of applicable taxes.",
-						"Payments are generally non-refundable except where required by Philippine law or expressly provided by Quanby Legal.",
+						`Payments are generally non-refundable except where required by Philippine law or expressly provided by ${brand.operator}.`,
 					],
 				},
 			],
 		},
 		{
 			title: "PART XI — PRIVACY AND DATA PROTECTION",
-			paragraphs: ["Quanby Legal processes personal information in accordance with:"],
+			paragraphs: [`${brand.name} processes personal information in accordance with:`],
 			bullets: [
 				"Republic Act No. 10173 (Data Privacy Act of 2012);",
 				"National Privacy Commission issuances;",
@@ -287,7 +289,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				},
 				{
 					title: "Further details",
-					paragraphs: ["Further details are contained in the Quanby Legal Privacy Notice."],
+					paragraphs: [`Further details are contained in the ${brand.operator} Privacy Notice.`],
 				},
 			],
 		},
@@ -320,7 +322,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			title: "PART XIII — DISCLAIMERS",
 			paragraphs: [
 				'The Platform is provided on an "AS IS" and "AS AVAILABLE" basis, to the fullest extent permitted by Philippine law.',
-				"Quanby Legal does not warrant that:",
+				`${brand.name} does not warrant that:`,
 			],
 			bullets: [
 				"the Platform will always be uninterrupted;",
@@ -341,7 +343,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XIV — LIMITATION OF LIABILITY",
 			paragraphs: [
-				"To the fullest extent permitted by Philippine law, Quanby Legal shall not be liable for any:",
+				`To the fullest extent permitted by Philippine law, ${brand.operator} shall not be liable for any:`,
 			],
 			bullets: [
 				"indirect damages;",
@@ -357,7 +359,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				{
 					title: "Aggregate cap",
 					paragraphs: [
-						"Quanby Legal's total aggregate liability arising out of any claim relating to the Platform shall not exceed the total fees paid by the User for the specific transaction giving rise to the claim during the twelve (12) months preceding the event, except where liability cannot be limited under Philippine law.",
+						`${brand.name}'s total aggregate liability arising out of any claim relating to the Platform shall not exceed the total fees paid by the User for the specific transaction giving rise to the claim during the twelve (12) months preceding the event, except where liability cannot be limited under Philippine law.`,
 						"Nothing in these General Terms limits liability for fraud, willful misconduct, gross negligence, or liabilities that cannot be excluded by law.",
 					],
 				},
@@ -365,7 +367,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART XV — SUSPENSION AND TERMINATION",
-			paragraphs: ["Quanby Legal may suspend or terminate access to the Platform if a User:"],
+			paragraphs: [`${brand.name} may suspend or terminate access to the Platform if a User:`],
 			bullets: [
 				"violates these General Terms;",
 				"submits fraudulent information;",
@@ -389,13 +391,13 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				"These General Terms shall be governed by the laws of the Republic of the Philippines.",
 				"The parties agree to first attempt to resolve disputes through good-faith negotiations.",
 				"If the dispute cannot be resolved amicably within thirty (30) days, either party may submit the matter to mediation or arbitration where mutually agreed.",
-				"If litigation becomes necessary, the parties agree that the proper courts of Legazpi City, Albay, or, if designated by Quanby Legal in the applicable service agreement, the proper courts of City of Manila, shall have exclusive jurisdiction, subject to applicable Philippine procedural law.",
+				`If litigation becomes necessary, the parties agree that the proper courts of Taguig City, Metro Manila, or, if designated by ${brand.name} in the applicable service agreement, the proper courts of City of Taguig, shall have exclusive jurisdiction, subject to applicable Philippine procedural law.`,
 			],
 		},
 		{
 			title: "PART XVII — AMENDMENTS",
 			paragraphs: [
-				"Quanby Legal may amend these General Terms from time to time to reflect changes in law, technology, business operations, or the Services.",
+				`${brand.name} may amend these General Terms from time to time to reflect changes in law, technology, business operations, or the Services.`,
 				"Updated versions will be published on the Platform.",
 				"Continued use of the Platform after the effective date of any amendment constitutes acceptance of the revised General Terms.",
 			],
@@ -403,7 +405,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XVIII — FORCE MAJEURE",
 			paragraphs: [
-				"Quanby Legal shall not be liable for any delay or failure to perform its obligations resulting from causes beyond its reasonable control, including acts of God, natural disasters, pandemics, war, terrorism, cyberattacks, labor disputes, interruptions in telecommunications or internet services, government actions, or failures of third-party infrastructure providers.",
+				`${brand.name} shall not be liable for any delay or failure to perform its obligations resulting from causes beyond its reasonable control, including acts of God, natural disasters, pandemics, war, terrorism, cyberattacks, labor disputes, interruptions in telecommunications or internet services, government actions, or failures of third-party infrastructure providers.`,
 			],
 		},
 		{
@@ -421,11 +423,10 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XXI — CONTACT INFORMATION",
 			paragraphs: [
-				"Quanby Solutions, Inc.",
-				"Quanby Legal",
-				"Email: support@quanbyit.com",
-				"Data Protection Officer: dpo@quanbyit.com",
-				"Website: www.quanbylegal.com",
+				"NOTARIOPH BY QLEGAL (INNOVATECH SOLUTIONS CORPORATION)",
+				"Email: support@notario.ph",
+				"Data Protection Officer: dpo@notario.ph",
+				"Website: www.notario.ph",
 			],
 		},
 		{
@@ -436,7 +437,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 			bullets: [
 				"you have read and understood these General Terms;",
 				"you agree to be legally bound by them;",
-				"you consent to the electronic collection, processing, storage, and disclosure of your information in accordance with the Quanby Legal Privacy Notice;",
+				`you consent to the electronic collection, processing, storage, and disclosure of your information in accordance with the ${brand.name} Privacy Notice;`,
 				"you understand that electronic notarizations performed through the Platform are governed by the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), the Electronic Commerce Act (Republic Act No. 8792), the Data Privacy Act of 2012 (Republic Act No. 10173), and all other applicable laws of the Republic of the Philippines.",
 			],
 		},
