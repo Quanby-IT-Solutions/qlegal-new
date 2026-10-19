@@ -163,10 +163,11 @@ export function QuicksignNotarizedPdfActions({
 				<>
 					<DocumentPasswordCopy password={documentPassword} />
 					{!isPreSigned && !sealedPdfStored ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							The sealed PDF is saved once from the completed webhook. View opens that copy.
+						<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
+							<Spinner className="size-3.5 shrink-0" />
+							Saving the sealed PDF. View and Download appear when it is ready.
 						</p>
-					) : null}
+					) : (
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -214,6 +215,7 @@ export function QuicksignNotarizedPdfActions({
 							</Link>
 						) : null}
 					</div>
+					)}
 					{notarizedPdfPrefetchError ? (
 						<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 					) : null}

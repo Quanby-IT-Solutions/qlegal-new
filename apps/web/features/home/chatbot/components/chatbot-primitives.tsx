@@ -111,7 +111,35 @@ function parseTextBlocks(text: string): TextBlock[] {
 	return blocks
 }
 
-/** Renders assistant replies with real bullet/numbered lists instead of flat text. */
+const MARKDOWN_LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g
+
+/** Turns `[label](https://…)` into links that open in a new tab; everything else stays plain text. */
+function renderInline(text: string): React.ReactNode[] {
+	const nodes: React.ReactNode[] = []
+	let lastIndex = 0
+
+	for (const match of text.matchAll(MARKDOWN_LINK)) {
+		const start = match.index ?? 0
+		if (start > lastIndex) nodes.push(text.slice(lastIndex, start))
+		nodes.push(
+			<a
+				key={`link-${start}`}
+				href={match[2]}
+				target="_blank"
+				rel="noopener noreferrer"
+				className="text-primary font-medium underline underline-offset-2 hover:opacity-80"
+			>
+				{match[1]}
+			</a>
+		)
+		lastIndex = start + match[0].length
+	}
+
+	if (lastIndex < text.length) nodes.push(text.slice(lastIndex))
+	return nodes
+}
+
+/** Renders assistant replies with real bullet/numbered lists and clickable links instead of flat text. */
 export function ChatMessageContent({ text }: { text: string }) {
 	const blocks = parseTextBlocks(text)
 	return (
@@ -120,7 +148,7 @@ export function ChatMessageContent({ text }: { text: string }) {
 				if (block.type === "p") {
 					return (
 						<p key={index} className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-							{block.text}
+							{renderInline(block.text)}
 						</p>
 					)
 				}
@@ -135,7 +163,7 @@ export function ChatMessageContent({ text }: { text: string }) {
 					>
 						{block.items.map((item, itemIndex) => (
 							<li key={itemIndex} className="[overflow-wrap:anywhere]">
-								{item}
+								{renderInline(item)}
 							</li>
 						))}
 					</ListTag>

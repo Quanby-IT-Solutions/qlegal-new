@@ -34,6 +34,9 @@ import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.
 
 /** One vault download per run. DocOnChain stores a new PDF on every download GET. */
 const ARCHIVE_RETRY_DELAYS_MS = [0]
+/** After project.completed, call Get Specific until the sealed file is present, then stop. */
+const WEBHOOK_GET_SPECIFIC_ATTEMPTS = 15
+const WEBHOOK_GET_SPECIFIC_GAP_MS = 4_000
 /** After one vault download, ignore further archive requests for this project. */
 const ARCHIVE_DOWNLOAD_COOLDOWN_MS = 6 * 60 * 60_000
 /** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
@@ -82,7 +85,7 @@ export class NotarizedPdfArchiveService {
 		projectId: string,
 		opts?: {
 			force?: boolean
-			/** project.completed: download once even if an earlier attempt already used the vault gap. */
+			/** project.completed: keep calling Get Specific until the sealed file is stored. */
 			webhookFetch?: boolean
 			onArchived?: () => void | Promise<void>
 		}
@@ -152,12 +155,12 @@ export class NotarizedPdfArchiveService {
 
 	private async runArchiveJob(projectId: string, fromWebhook = false): Promise<void> {
 		try {
-			// The vault item can land a few seconds after project.completed. One follow-up, then stop.
-			const delays = fromWebhook ? ([0, 8_000] as const) : ARCHIVE_RETRY_DELAYS_MS
-			for (const [i, delay] of delays.entries()) {
-				if (delay > 0) await sleep(delay)
+			// project.completed keeps calling Get Specific until the sealed file is stored.
+			const attempts = fromWebhook ? WEBHOOK_GET_SPECIFIC_ATTEMPTS : ARCHIVE_RETRY_DELAYS_MS.length
+			for (let i = 0; i < attempts; i++) {
+				if (i > 0) await sleep(WEBHOOK_GET_SPECIFIC_GAP_MS)
 				this.log.log(
-					`[DC-WEBHOOK] archive attempt ${i + 1}/${delays.length} quicksign=${projectId}`
+					`[DC-WEBHOOK] archive attempt ${i + 1}/${attempts} quicksign=${projectId}`
 				)
 				const fileId = await this.archiveQuicksignProjectPdf(projectId, undefined, {
 					bypassDownloadGap: fromWebhook,
@@ -278,10 +281,6 @@ export class NotarizedPdfArchiveService {
 					return null
 				}
 				try {
-					this.archivePollCooldownUntil.set(
-						projectId,
-						Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS
-					)
 					bytes =
 						(await this.fetchFromDoconchainVault(
 							enp.email,
