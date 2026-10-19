@@ -185,7 +185,7 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(afterPolls).toEqual(afterStore)
 			expect(afterStore).toEqual({
 				v1VaultList: 0,
-				v2VaultList: 0,
+				v2VaultList: 1,
 				v1VaultItem: 0,
 				v2VaultItem: 1,
 				myProjects: 0,
@@ -216,17 +216,17 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(counts.v2Projects).toBe(0)
 			expect(counts.download).toBe(0)
 			expect(counts.v1VaultItem).toBe(0)
-			// Get Specific uses the project uuid and does not page the vault list.
-			// A PDF with no readable seal is not kept, so each poll repeats that call and the file GET.
-			expect(counts.v2VaultList).toBe(0)
-			expect(counts.v2VaultItem).toBe(POLLS)
+			// The vault row is found once. A PDF with no readable seal is not kept, so each
+			// extra call repeats Get Specific and the file GET.
+			expect(counts.v2VaultList).toBe(1)
+			expect(counts.v2VaultItem).toBe(1)
 			expect(counts.file).toBe(POLLS)
 		} finally {
 			await server.close()
 		}
 	})
 
-	it("does not page the vault list when Get Specific has no PDF, and does not call project routes", async () => {
+	it("caps a missing vault row at 3 list pages per fetch and does not call project routes", async () => {
 		const server = await startFakeDoconchain("missing")
 		mockEnv.DOCONCHAIN_API_URL = server.baseUrl
 		const dc = new DoconchainAdapterService()
@@ -239,9 +239,9 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(bytes).toBeNull()
 			expect(tally(server.paths)).toEqual({
 				v1VaultList: 0,
-				v2VaultList: 0,
+				v2VaultList: 3,
 				v1VaultItem: 0,
-				v2VaultItem: 1,
+				v2VaultItem: 0,
 				myProjects: 0,
 				v2Projects: 0,
 				download: 0,
@@ -260,8 +260,7 @@ describe("DocOnChain vault loop simulation", () => {
 			expect(retried.myProjects).toBe(0)
 			expect(retried.v2Projects).toBe(0)
 			expect(retried.download).toBe(0)
-			expect(retried.v2VaultList).toBe(0)
-			expect(retried.v2VaultItem).toBe(POLLS)
+			expect(retried.v2VaultList).toBe(3 * POLLS)
 		} finally {
 			await server.close()
 		}
