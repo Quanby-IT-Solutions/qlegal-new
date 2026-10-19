@@ -391,7 +391,7 @@ export class SessionsService {
 				return {
 					kind: "identity_required",
 					detail:
-						"Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting.",
+						"Complete government ID verification on this screen before entering the meeting.",
 				}
 			}
 		}

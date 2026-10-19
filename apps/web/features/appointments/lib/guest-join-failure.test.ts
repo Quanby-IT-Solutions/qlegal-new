@@ -4,7 +4,7 @@ import { guestJoinFailureOutcome, isGuestJoinRejected } from "./guest-join-failu
 
 const forbidden = Object.assign(
 	new Error(
-		"Guest lobby check failed: identity_required - Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting."
+		"Guest lobby check failed: identity_required - Complete government ID verification on this screen before entering the meeting."
 	),
 	{ code: "FORBIDDEN", status: 403 }
 )
