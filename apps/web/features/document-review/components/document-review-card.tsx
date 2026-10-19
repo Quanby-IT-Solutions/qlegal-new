@@ -675,7 +675,11 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+								{(typeof r.quoteExternalPaidFeePhp === "number" &&
+									r.quoteExternalPaidFeePhp > 0) ||
+								r.quotePaymentChannel === "waived" ||
+								r.quotePaymentChannel === "billing_arrangement" ||
+								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
 									? isEnp
 										? "Awaiting client acceptance"
 										: "Quote ready for your review"
@@ -686,13 +690,17 @@ export function DocumentReviewCard({
 							<p className="text-muted-foreground mt-0.5">
 								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
 									? "This quote is on a billing arrangement. Nothing is due on the platform."
-									: sessionUsesVideoMeeting(r.sessionMode)
-										? isEnp
-											? "The encrypted meeting is created as soon as the client pays."
-											: "Pay to start your encrypted meeting immediately — no scheduling step."
-										: isEnp
-											? "The visit is confirmed as soon as the client pays."
-											: "Pay to confirm your visit immediately — no scheduling step."}
+									: r.quotePaymentChannel === "waived"
+										? "The notarial fee is waived. Nothing is due on the platform."
+										: r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0
+											? "Nothing is due on the platform, and this quote is not added to a monthly statement."
+											: sessionUsesVideoMeeting(r.sessionMode)
+												? isEnp
+													? "The encrypted meeting is created as soon as the client pays."
+													: "Pay to start your encrypted meeting immediately — no scheduling step."
+												: isEnp
+													? "The visit is confirmed as soon as the client pays."
+													: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">
