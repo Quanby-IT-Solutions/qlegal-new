@@ -125,10 +125,16 @@ describe("AppointmentsController source contract", () => {
 		)
 		expect(sendQuote).toContain("resolveQuoteExternalPaidFeePhp")
 		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
+		expect(sendQuote).toContain('"waived"')
 		expect(sendQuote).toContain("await this.issueQuoteEinvoice(appointmentId)")
 		const acceptQuote = serviceSource.slice(
 			serviceSource.indexOf("async acceptBookingQuote("),
 			serviceSource.indexOf("private async quoteCoveredByWalletCredit(")
+		)
+		expect(acceptQuote).toContain('quotePaymentChannel === "waived"')
+		expect(acceptQuote).toContain('quotePaymentChannel === "billing_arrangement"')
+		expect(acceptQuote.indexOf('quotePaymentChannel === "waived"')).toBeLessThan(
+			acceptQuote.indexOf("recordOutsideArrangement")
 		)
 		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
 		expect(acceptQuote).toContain("return this.finalizeBookingQuoteAcceptance(row, null)")
