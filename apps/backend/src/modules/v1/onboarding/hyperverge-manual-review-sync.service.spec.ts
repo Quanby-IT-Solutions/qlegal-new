@@ -237,6 +237,55 @@ describe("HypervergeManualReviewSyncService", () => {
 		})
 	})
 
+	it("applies a manual approval on a local in-progress transaction", async () => {
+		mockTxn({ status: "started" })
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_approved" },
+		})
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "applied",
+			status: "manually_approved",
+		})
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
+			{
+				transactionId: "hv-1",
+				applicationStatus: "manually_approved",
+				status: "manually_approved",
+			},
+			{ adminSync: true, keepResultsSnapshot: true, logsReady: true }
+		)
+	})
+
+	it("stores needs_review when HyperVerge is still reviewing an in-progress transaction", async () => {
+		mockTxn({ status: "started" })
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "needs_review" },
+		})
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "still_review",
+			status: "needs_review",
+		})
+		expect(handleVerifiedJsonPayload).toHaveBeenCalled()
+	})
+
+	it("does not decline an in-progress transaction HyperVerge has not decided", async () => {
+		mockTxn({ status: "started" })
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "kyc_in_progress" },
+		})
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "still_review",
+			status: "kyc_in_progress",
+		})
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+	})
+
 	it("refuses liveness transactions", async () => {
 		mockTxn({ rawResponseJson: { workflowKind: "liveness" } })
 

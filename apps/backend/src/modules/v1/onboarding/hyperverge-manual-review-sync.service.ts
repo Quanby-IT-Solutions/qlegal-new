@@ -19,7 +19,10 @@ import { db } from "@/common/database/database.client"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	isUndecidedHypervergeStatus,
+	mapHypervergeStatusToDbStatus,
+} from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
@@ -98,7 +101,10 @@ export class HypervergeManualReviewSyncService {
 		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) {
 			throw new ORPCError("BAD_REQUEST", { message: "Liveness checks are not reviewed here" })
 		}
-		const awaitingReview = txn.status === "needs_review" || hvManualDecisionReady(txn.rawResponseJson)
+		const awaitingReview =
+			txn.status === "needs_review" ||
+			txn.status === "started" ||
+			hvManualDecisionReady(txn.rawResponseJson)
 		const repairArtifacts = !awaitingReview && kycArtifactsMissing(txn)
 		if (!awaitingReview && !repairArtifacts) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -129,7 +135,15 @@ export class HypervergeManualReviewSyncService {
 		}
 
 		const hyperStatus = extractHypervergeApplicationStatus(logs)
-		if (!hyperStatus || mapHypervergeStatusToDbStatus(hyperStatus) === "needs_review") {
+		const mapped = hyperStatus ? mapHypervergeStatusToDbStatus(hyperStatus) : null
+		// A local `started` row has not heard from HyperVerge yet. Persist needs_review so it
+		// leaves "in progress", but do not treat an unfinished session as a decline.
+		if (txn.status === "started") {
+			if (!hyperStatus || isUndecidedHypervergeStatus(hyperStatus)) {
+				this.log.log(`HV_ADMIN_SYNC_STILL_REVIEW transactionId=${transactionId}`)
+				return { result: "still_review", ...(hyperStatus ? { status: hyperStatus } : {}) }
+			}
+		} else if (!hyperStatus || mapped === "needs_review") {
 			this.log.log(`HV_ADMIN_SYNC_STILL_REVIEW transactionId=${transactionId}`)
 			return { result: "still_review", ...(hyperStatus ? { status: hyperStatus } : {}) }
 		}
@@ -144,7 +158,10 @@ export class HypervergeManualReviewSyncService {
 			applicationStatus: hyperStatus,
 		})
 		this.log.log(`HV_ADMIN_SYNC_APPLIED transactionId=${transactionId} status=${hyperStatus}`)
-		return { result: "applied", status: hyperStatus }
+		if (txn.status === "started" && mapped === "needs_review") {
+			return { result: "still_review", status: hyperStatus ?? "needs_review" }
+		}
+		return { result: "applied", status: hyperStatus ?? "unknown" }
 	}
 
 	/** One Link KYC read (it carries image URLs), stored so the follow-up reads are served locally. */

@@ -93,7 +93,14 @@ function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 }
 
 function canSyncFromHyperverge(entry: AdminIdentityAudit): boolean {
-	return entry.status === "needs_review" || entry.hvDecisionReady || entry.kycArtifactsMissing
+	const inProgressWithTransaction =
+		entry.status === "in_progress" && Boolean(entry.hvTransactionId?.trim())
+	return (
+		entry.status === "needs_review" ||
+		inProgressWithTransaction ||
+		entry.hvDecisionReady ||
+		entry.kycArtifactsMissing
+	)
 }
 
 function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentityAuditResult) {
