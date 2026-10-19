@@ -1,11 +1,11 @@
 /**
- * One-off: require every verified ENP and client who is not yet enrolled in HyperVerge face dedupe
- * to complete KYC again, so their next verification enrolls them in the new face-auth flow.
+ * One-off: require every verified ENP and client to complete KYC again on a new HyperVerge project.
  *
- * Targets `enp_profiles` / `client_profiles` rows with `identity_status = 'verified'` and no dedupe
- * enrolment. Each is set to `unverified` with `identity_last_expired_at = now` and
- * `identity_reverify_reason = 'flow_upgrade'`, which shows the "new verification flow" renewal copy.
- * No other account data is touched.
+ * Targets every `enp_profiles` / `client_profiles` row with `identity_status = 'verified'`, including
+ * rows already enrolled in face dedupe. Staging enrolment UIDs do not exist in the production
+ * HyperVerge project, and leaving them set hides the new-flow notice. Each row is set to
+ * `unverified` with `identity_last_expired_at = now`, `identity_reverify_reason = 'flow_upgrade'`,
+ * and the staging face-enrolment fields cleared. No other account data is touched.
  *
  * Dry run by default (counts + sample emails). Writing requires all of:
  *   --apply
@@ -26,7 +26,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 config({ path: resolve(scriptDir, "../../../apps/backend/.env") })
 config()
 
-import { and, eq, isNull, or } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 import { createDBClient, getDBPool } from "../src/client.js"
 import { auditEvents, clientProfiles, enpProfiles, users } from "../src/schema.js"
@@ -58,14 +58,8 @@ export function supabaseProjectRef(connectionString: string): string | null {
 	return /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(url.hostname)?.[1] ?? null
 }
 
-const enpTargets = and(
-	eq(enpProfiles.identityStatus, "verified"),
-	or(isNull(enpProfiles.hypervergeDedupeEnrolledAt), isNull(enpProfiles.hypervergeDedupeUid))
-)
-const clientTargets = and(
-	eq(clientProfiles.identityStatus, "verified"),
-	or(isNull(clientProfiles.hypervergeDedupeEnrolledAt), isNull(clientProfiles.hypervergeDedupeUid))
-)
+const enpTargets = eq(enpProfiles.identityStatus, "verified")
+const clientTargets = eq(clientProfiles.identityStatus, "verified")
 
 async function main(): Promise<void> {
 	const { apply, expectProject } = parseArgs(process.argv.slice(2))
@@ -145,6 +139,12 @@ async function main(): Promise<void> {
 		// The KYC reconcile job replays the latest successful transaction for unverified profiles;
 		// pointing at the old pre-dedupe KYC would silently restore `verified`.
 		latestHypervergeTxnId: null,
+		// Staging face records are not in the production HyperVerge project. Leaving them set
+		// also suppresses the new-flow renewal notice.
+		hypervergeDedupeEnrolledAt: null,
+		hypervergeDedupeUid: null,
+		identityReviewReason: null,
+		identityReviewMatchedUid: null,
 		updatedAt: now,
 	}
 
