@@ -490,9 +490,9 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
-	// DocOnChain status arrives on the webhook, which updates these rows and pushes
-	// session:meeting-signing-updated. Do not poll. awaitDoconchainSync was a GET /my/projects
-	// every 15 seconds.
+	// DocOnChain status arrives on the completed webhook, which fetches the sealed file and
+	// pushes session:meeting-signing-updated. The short refresh below only rereads our database
+	// while that file is still being saved. awaitDoconchainSync was a GET /my/projects every 15 seconds.
 	void options?.pollWhileSigning
 
 	const syncedQ = useQuery({
@@ -505,7 +505,24 @@ export function useListMeetingDocumentSignersQuery(
 		enabled: Boolean(meetingId && documentId),
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
-		refetchInterval: false,
+		refetchInterval: query => {
+			const data = query.state.data as
+				| {
+						completed?: boolean
+						doconchainProjectUuid?: string | null
+						notarizedStoredInDb?: boolean
+						notarizedPdfReady?: boolean
+						signingMode?: string
+				  }
+				| undefined
+			if (!data?.doconchainProjectUuid) return false
+			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
+			const pdfAvailable =
+				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
+			// Database read only, so the loader can become View/Download when the webhook stores the file.
+			if (data.completed && !pdfAvailable) return 4_000
+			return false
+		},
 	})
 
 	return syncedQ
