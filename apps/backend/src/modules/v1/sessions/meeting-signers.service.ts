@@ -1447,9 +1447,13 @@ export class MeetingSignersService {
 		}
 
 		const projectUuid = qs.doconchainProjectUuid!.trim()
+		const alreadySignedLocally =
+			rowsBeforeSync.length > 0 && rowsBeforeSync.every(r => r.status === "signed")
 
+		// Signer rows are written by the webhook. View must not call GET /my/projects when they are already signed.
 		const dcCompleted =
 			qs.status === "completed" ||
+			alreadySignedLocally ||
 			(await this.syncMeetingSignaturesFromDoconchain(
 				apt.id,
 				documentId,
@@ -1506,6 +1510,7 @@ export class MeetingSignersService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			quickResolve: true,
+			onStored: () => this.emitMeetingSigningUpdated(apt.id, documentId),
 		})
 	}
 
@@ -2821,6 +2826,11 @@ export class MeetingSignersService {
 		}
 
 		if (opts.completed) {
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, qs.id))
 			this.log.log(
 				`[DC-WEBHOOK] project completed quicksign=${qs.id} project_uuid=${projectUuid ?? "-"}: scheduling archive${qs.notarizedPdfEmailedAt ? "" : " + delivery email"}${appointmentId ? " + registry sync" : ""}`
 			)
