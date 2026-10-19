@@ -911,8 +911,8 @@ export class MeetingSignersService {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			// The sealed PDF is fetched once from the project.completed webhook
-			// (Get Specific Project In Vault, then the CDN file). This poll must not start that fetch.
+			// The sealed PDF is fetched once from the project.completed webhook.
+			// This list is a database read and must not call DocOnChain.
 		}
 
 		const notarizationStatus = qs?.status ?? null
@@ -2689,9 +2689,8 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * DocOnChain's signer status lags the "you have signed" screen by a few seconds.
-	 * Remote signing retries that read from the meeting tab. In-person signing leaves our
-	 * site, so the webhook is the only writer and has to retry the same read itself.
+	 * One signer-status read for a DocOnChain webhook. The sealed PDF is not fetched here;
+	 * project.completed schedules that once.
 	 */
 	private async syncWebhookSignersUntilSettled(args: {
 		appointmentId: string
@@ -2701,27 +2700,15 @@ export class MeetingSignersService {
 		enpUserId: string
 		quicksignProjectId: string
 	}): Promise<void> {
-		const attempts = 4
-		const retryMs = 1500
 		const unsignedBefore = await this.countUnsignedSigners(args.appointmentId, args.documentId)
-		let pendingParties = unsignedBefore.parties > 0
-		for (let attempt = 0; attempt < attempts; attempt++) {
-			if (attempt > 0) {
-				if (!pendingParties) break
-				await new Promise(resolve => setTimeout(resolve, retryMs))
-			}
-			// One GET /my/projects per pass. Seal, notarial book, and the sealed PDF stay outside.
-			await this.syncMeetingSignaturesFromDoconchain(
-				args.appointmentId,
-				args.documentId,
-				args.projectUuid,
-				args.enpEmail,
-				args.enpUserId,
-				{ freshSync: true, signerRowsOnly: true }
-			)
-			pendingParties =
-				(await this.countUnsignedSigners(args.appointmentId, args.documentId)).parties > 0
-		}
+		await this.syncMeetingSignaturesFromDoconchain(
+			args.appointmentId,
+			args.documentId,
+			args.projectUuid,
+			args.enpEmail,
+			args.enpUserId,
+			{ freshSync: true, signerRowsOnly: true }
+		)
 		const unsignedAfter = await this.countUnsignedSigners(args.appointmentId, args.documentId)
 		if (unsignedAfter.total < unsignedBefore.total) {
 			this.scheduleProgressiveEnbSync(args.appointmentId, args.documentId)
@@ -2737,7 +2724,7 @@ export class MeetingSignersService {
 		}
 		if (unsignedAfter.parties > 0) {
 			this.log.warn(
-				`[DC-WEBHOOK] principal or witness still unsigned after ${attempts} reads quicksign=${args.quicksignProjectId} project_uuid=${args.projectUuid}`
+				`[DC-WEBHOOK] principal or witness still unsigned after the webhook read quicksign=${args.quicksignProjectId} project_uuid=${args.projectUuid}`
 			)
 		}
 	}
