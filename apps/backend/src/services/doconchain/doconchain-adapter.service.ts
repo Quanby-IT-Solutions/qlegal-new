@@ -4268,52 +4268,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Get Specific Project In Vault. The path id is the project uuid from the completed webhook.
-	 * `GET /api/v2/vault/items/{project_uuid}?user_type=ENTERPRISE_API`
-	 */
-	private specificVaultProjectUrl(apiBaseUrl: string, projectUuid: string): string {
-		const base = `${this.doconchainVaultItemsUrl(apiBaseUrl)}/${encodeURIComponent(projectUuid)}`
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		return `${base}?${qs}`
-	}
-
-	/** One Get Specific call. Does not list the vault and does not call project routes. */
-	private async fetchSpecificVaultProjectRecord(
-		token: string,
-		apiBaseUrl: string,
-		projectUuid: string
-	): Promise<Record<string, unknown> | null> {
-		this.log.log(
-			`[DC-WEBHOOK] GET /api/v2/vault/items/${projectUuid}?user_type=ENTERPRISE_API`
-		)
-		const res = await fetchDoconchainNoProjectDownload(
-			this.specificVaultProjectUrl(apiBaseUrl, projectUuid),
-			{
-				headers: {
-					Authorization: `Bearer ${token}`,
-					Accept: "application/json",
-				},
-			}
-		)
-		if (!res.ok) {
-			this.log.log(
-				`[DC-WEBHOOK] Get Specific not ready project_uuid=${projectUuid} status=${res.status}`
-			)
-			return null
-		}
-		const record = this.parseVaultDetailData(await res.text())
-		if (!record || !this.vaultItemStrictlyCompleted(record)) {
-			this.log.log(
-				`[DC-WEBHOOK] Get Specific status not completed project_uuid=${projectUuid} status=${String(record?.status ?? "-")}`
-			)
-			return null
-		}
-		return record
-	}
-
-	/**
-	 * The DocOnChain document fetch after `project.completed`: Get Specific Project In Vault,
-	 * then one GET of `data.url` / `files[].url` from that JSON.
+	 * The DocOnChain document fetch: `GET /vault/items` matched on `project_uuid`, then
+	 * Get Specific Project In Vault and the file URL in that JSON. Only completed items.
 	 */
 	async fetchNotarizedPdfBytes(args: {
 		token: string
@@ -4336,17 +4292,44 @@ export class DoconchainAdapterService {
 			await deleteNotarizedPdfBytesCache(projectUuid)
 		}
 
-		const record = await this.fetchSpecificVaultProjectRecord(args.token, baseUrl, projectUuid)
-		if (!record) return null
-		const fileUrl = this.notarizedFileUrlFromVaultDetail(record)
-		if (!fileUrl) {
-			this.log.warn(`[DC-WEBHOOK] Get Specific had no usable PDF project_uuid=${projectUuid}`)
+		this.log.log(
+			`[DC-WEBHOOK] GET /api/v2/vault/items looking for project_uuid=${projectUuid} (up to ${MEETING_VAULT_LIST_MAX_PAGES} pages)`
+		)
+		const hit = await this.findVaultListRowForCreateProjectId(
+			args.token,
+			baseUrl,
+			projectUuid,
+			MEETING_VAULT_LIST_MAX_PAGES
+		)
+		if (!hit) {
+			this.log.log(`[DC-WEBHOOK] no vault item yet for project_uuid=${projectUuid}`)
 			return null
 		}
-		const buf = await this.fetchPdfBytesFromUrl(fileUrl, args.token)
-		if (!buf || !this.isVaultDownloadAcceptable(buf, args.trustPublished === true)) return null
+		if (!this.vaultItemStrictlyCompleted(hit.row)) {
+			this.log.log(
+				`[DC-WEBHOOK] vault item ${hit.listRowUuid} for project_uuid=${projectUuid} not completed yet (status=${String(hit.row.status ?? "-")})`
+			)
+			return null
+		}
+
 		this.log.log(
-			`[DC-WEBHOOK] vault file saved project_uuid=${projectUuid} bytes=${buf.length}`
+			`[DC-WEBHOOK] GET /vault/items/${hit.listRowUuid}?user_type=ENTERPRISE_API (project_uuid=${projectUuid})`
+		)
+		const buf = await this.tryFetchPdfBytesFromVaultItemDetail({
+			token: args.token,
+			baseUrl,
+			projectUuid,
+			listRow: hit.row,
+			trustPublished: args.trustPublished === true,
+		})
+		if (!buf) {
+			this.log.warn(
+				`[DC-WEBHOOK] vault item had no usable PDF vault_item=${hit.listRowUuid} project_uuid=${projectUuid}`
+			)
+			return null
+		}
+		this.log.log(
+			`[DC-WEBHOOK] vault file saved vault_item=${hit.listRowUuid} project_uuid=${projectUuid} bytes=${buf.length}`
 		)
 		await writeNotarizedPdfBytesCache(projectUuid, buf)
 		return buf
@@ -4358,7 +4341,17 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || args.token.startsWith("mock_dc_token_")) return null
 
-		const record = await this.fetchSpecificVaultProjectRecord(args.token, baseUrl, projectUuid)
+		const hit = await this.findVaultListRowForCreateProjectId(
+			args.token,
+			baseUrl,
+			projectUuid,
+			MEETING_VAULT_LIST_MAX_PAGES
+		)
+		if (!hit || !this.vaultItemStrictlyCompleted(hit.row)) return null
+
+		const res = await this.vaultDetailFetch(args.token, baseUrl, projectUuid, hit.row)
+		if (!res.ok) return null
+		const record = this.parseVaultDetailData(await res.text())
 		if (!record) return null
 		return this.notarizedFileUrlFromVaultDetail(record) ?? null
 	}
