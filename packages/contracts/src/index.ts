@@ -188,6 +188,10 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_MAX_LENGTH,
+	NOTARIAL_FEE_WAIVER_REASONS,
+	normalizeFeeRemarks,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
@@ -471,6 +475,7 @@ export type {
 } from "./modules/v1/shared/schemas.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
+export * from "./modules/v1/client-billing/client-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,

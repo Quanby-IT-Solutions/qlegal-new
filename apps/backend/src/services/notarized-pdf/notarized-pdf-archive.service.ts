@@ -87,10 +87,8 @@ export class NotarizedPdfArchiveService {
 			onArchived?: () => void | Promise<void>
 		}
 	): void {
-		if (opts?.onArchived) {
-			const listeners = this.archivedListeners.get(projectId) ?? []
-			listeners.push(opts.onArchived)
-			this.archivedListeners.set(projectId, listeners)
+		if (opts?.onArchived && !this.archivedListeners.has(projectId)) {
+			this.archivedListeners.set(projectId, [opts.onArchived])
 		}
 		if (this.activeJobs.has(projectId)) return
 		const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
@@ -154,10 +152,12 @@ export class NotarizedPdfArchiveService {
 
 	private async runArchiveJob(projectId: string, fromWebhook = false): Promise<void> {
 		try {
-			for (const [i, delay] of ARCHIVE_RETRY_DELAYS_MS.entries()) {
+			// The vault item can land a few seconds after project.completed. One follow-up, then stop.
+			const delays = fromWebhook ? ([0, 8_000] as const) : ARCHIVE_RETRY_DELAYS_MS
+			for (const [i, delay] of delays.entries()) {
 				if (delay > 0) await sleep(delay)
 				this.log.log(
-					`[DC-WEBHOOK] archive attempt ${i + 1}/${ARCHIVE_RETRY_DELAYS_MS.length} quicksign=${projectId}`
+					`[DC-WEBHOOK] archive attempt ${i + 1}/${delays.length} quicksign=${projectId}`
 				)
 				const fileId = await this.archiveQuicksignProjectPdf(projectId, undefined, {
 					bypassDownloadGap: fromWebhook,
@@ -628,10 +628,11 @@ export class NotarizedPdfArchiveService {
 			/** Shorter resolve loop for notarial-book View/Download. */
 			registryResolve?: boolean
 			/**
-			 * Client-polled View (meeting / QuickSign): serve only the stored copy and 425 otherwise.
-			 * DocOnChain is reached by the webhook and the single per-project archive job, not per poll.
+			 * Meeting / QuickSign / client notarized page. One vault save if the file is not stored yet,
+			 * then stream our copy. Not a poll.
 			 */
 			quickResolve?: boolean
+			onStored?: () => void | Promise<void>
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -681,14 +682,16 @@ export class NotarizedPdfArchiveService {
 			)
 		}
 
-		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(
-			quicksignProjectId,
-			opts?.quickResolve
-				? { retryDelaysMs: [0], storedOnly: true }
-				: { beforeAttempt: opts?.beforeResolveAttempt, retryDelaysMs }
-		)
+		const pdfBytes =
+			opts?.quickResolve || opts?.registryResolve
+				? await this.ensureStoredNotarizedPdfBytes(quicksignProjectId)
+				: await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
+						beforeAttempt: opts?.beforeResolveAttempt,
+						retryDelaysMs,
+					})
 
 		if (pdfBytes?.length) {
+			await opts?.onStored?.()
 			this.streamNotarizedPdfBytes(res, pdfBytes, row, streamOpts)
 			return
 		}
@@ -851,6 +854,52 @@ export class NotarizedPdfArchiveService {
 			)
 			return null
 		}
+	}
+
+	/**
+	 * One sealed-file save when View/Download has no stored copy yet.
+	 * Uses the archive job's vault read (list, Get Specific, CDN). Does not call
+	 * `/projects/{id}` or `/projects/{id}/download`. A second click waits on the job
+	 * already running instead of starting another one.
+	 */
+	async ensureStoredNotarizedPdfBytes(quicksignProjectId: string): Promise<Buffer | null> {
+		const stored = await this.readStoredNotarizedPdf(quicksignProjectId)
+		if (stored?.length) return stored
+
+		if (this.activeJobs.has(quicksignProjectId)) {
+			return this.waitForStoredNotarizedPdf(quicksignProjectId, 40_000)
+		}
+
+		this.activeJobs.add(quicksignProjectId)
+		try {
+			const fileId = await this.archiveQuicksignProjectPdf(quicksignProjectId)
+			if (!fileId) {
+				this.archivePollCooldownUntil.set(quicksignProjectId, Date.now() + 60_000)
+				return null
+			}
+			this.archivePollCooldownUntil.set(
+				quicksignProjectId,
+				Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS
+			)
+			this.notifyArchived(quicksignProjectId)
+			return this.readStoredNotarizedPdf(quicksignProjectId)
+		} finally {
+			this.activeJobs.delete(quicksignProjectId)
+		}
+	}
+
+	private async waitForStoredNotarizedPdf(
+		quicksignProjectId: string,
+		timeoutMs: number
+	): Promise<Buffer | null> {
+		const deadline = Date.now() + timeoutMs
+		while (Date.now() < deadline) {
+			const stored = await this.readStoredNotarizedPdf(quicksignProjectId)
+			if (stored?.length) return stored
+			if (!this.activeJobs.has(quicksignProjectId)) break
+			await sleep(500)
+		}
+		return this.readStoredNotarizedPdf(quicksignProjectId)
 	}
 
 	/** Stored sealed copy only (never calls DocOnChain); null when nothing usable is archived yet. */

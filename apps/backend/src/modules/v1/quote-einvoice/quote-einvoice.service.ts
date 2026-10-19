@@ -231,7 +231,13 @@ export class QuoteEinvoiceService {
 			.limit(1)
 		if (!apt || apt.status !== "quote_sent") return null
 		if (apt.bookingPaymentMethod === "cash") return null
-		if (apt.quotePaymentChannel === "external") return null
+		if (
+			apt.quotePaymentChannel === "external" ||
+			apt.quotePaymentChannel === "billing_arrangement" ||
+			apt.quotePaymentChannel === "waived"
+		) {
+			return null
+		}
 
 		const pricing = await this.appointmentPricing(apt)
 		if (pricing.totalPhp <= 0) {

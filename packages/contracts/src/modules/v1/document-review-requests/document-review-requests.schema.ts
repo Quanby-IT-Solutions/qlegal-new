@@ -8,6 +8,8 @@ import {
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	normalizeFeeRemarks,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
@@ -23,7 +25,11 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
-import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
+import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
@@ -184,6 +190,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	sortOrder: z.number().int().nonnegative(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	feePhp: z.number().int().nonnegative().nullable(),
+	/** ENP note copied onto the notarial book row. */
+	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
@@ -327,8 +335,12 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
+	/** Consultation-only remarks. Required when that fee is ₱0. */
+	quoteFeeRemarks: z.string().nullable().optional().default(null),
 	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
@@ -585,6 +597,8 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
+	/** Required when a consultation with no documents is quoted at ₱0. */
+	quoteFeeRemarks: z.string().trim().max(500).optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
 	/**
@@ -625,6 +639,17 @@ function refineSendDocumentReviewQuote(
 			})
 		}
 	})
+	if (
+		value.lineItems.length === 0 &&
+		value.consultationFeePhp === 0 &&
+		!normalizeFeeRemarks(value.quoteFeeRemarks)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["quoteFeeRemarks"],
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+	}
 	if (value.clientTimeDecision === "propose_another_time" && !value.reviewerProposedSlot) {
 		ctx.addIssue({
 			code: "custom",
@@ -639,6 +664,8 @@ export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.s
 )
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
 
 /** A client the ENP may upload documents for (past requests/appointments, or same firm). */
 export const EnpClientSchema = z.object({
@@ -683,6 +710,8 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 	.superRefine((val, ctx) => {
 		refineQuotePaymentChannel(val, ctx)
 		refineExternalPaidFeeForQuote(val, ctx)
+		refineBillingArrangementPlatformFee(val, ctx)
+		refineWaivedNotarialFee(val, ctx)
 		const docIds = new Set(val.documents.map(d => d.fileObjectId))
 		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
 		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {

@@ -12,6 +12,7 @@ jest.mock("@/config/env.config", () => ({
 
 import {
 	fetchDoconchainNoProjectDownload,
+	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectDownloadUrl,
 } from "./doconchain-adapter.service"
 
@@ -53,6 +54,46 @@ async function startRecordingServer(): Promise<{
 }
 
 describe("DocOnChain project download route", () => {
+	it("recognizes both missing project routes from the prelive logs", () => {
+		expect(
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/api/v2/projects/y1SMlRtt49Foiww/download"
+			)
+		).toBe(true)
+		expect(
+			isDoconchainAbsentProjectRoute("https://sb-api2.doconchain.com/projects/s8ZUom6jOXe0GnS")
+		).toBe(true)
+		expect(
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/my/projects/s8ZUom6jOXe0GnS?user_type=ENTERPRISE_API"
+			)
+		).toBe(false)
+		expect(
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/api/v2/projects/s8ZUom6jOXe0GnS/passport?user_type=ENTERPRISE_API"
+			)
+		).toBe(false)
+	})
+
+	it("does not follow a redirect onto host-root /projects/{id}", async () => {
+		const server = await startRecordingServer()
+		try {
+			const vaultUrl = `${server.baseUrl}/api/v2/vault/items/44444444-4444-4444-4444-444444444444/download`
+			const res = await fetchDoconchainNoProjectDownload(vaultUrl, {
+				headers: {
+					Authorization: "Bearer test",
+					"x-test-location": "/projects/s8ZUom6jOXe0GnS",
+				},
+			})
+			expect(res.status).toBe(404)
+			expect(server.paths).toEqual([
+				"/api/v2/vault/items/44444444-4444-4444-4444-444444444444/download",
+			])
+		} finally {
+			await server.close()
+		}
+	})
+
 	it("recognizes the missing /projects/{id}/download route", () => {
 		expect(
 			isDoconchainProjectDownloadUrl(

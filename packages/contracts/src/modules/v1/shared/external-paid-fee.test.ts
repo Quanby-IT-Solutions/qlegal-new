@@ -1,21 +1,48 @@
 import { describe, expect, it } from "vitest"
 
-import { SendBookingQuoteSchema } from "../appointments/appointments.schema.js"
+import {
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	SendBookingQuoteSchema,
+	UpdateMeetingDocumentFeeInputSchema,
+} from "../appointments/appointments.schema.js"
 import { SendDocumentReviewQuoteSchema } from "../document-review-requests/document-review-requests.schema.js"
 import {
+	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
 	EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE,
 	EXTERNAL_PAID_FEE_REQUIRED_MESSAGE,
 	resolveConsultationPlatformFeePhp,
 	resolveQuoteExternalPaidFeePhp,
+	WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 } from "./external-paid-fee.js"
 
 const PAID_LINE = { fileObjectId: "file-1", notarizationType: "acknowledgment" as const, feePhp: 1500 }
-const ZERO_LINE = { ...PAID_LINE, feePhp: 0 }
+const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
 
 function messages(result: { success: boolean; error?: { issues: { message: string }[] } }) {
 	return result.error?.issues.map(issue => issue.message) ?? []
 }
+
+describe("UpdateMeetingDocumentFeeInputSchema", () => {
+	it("rejects a ₱0 session fee without remarks", () => {
+		const missing = UpdateMeetingDocumentFeeInputSchema.safeParse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			feePhp: 0,
+		})
+		expect(missing.success).toBe(false)
+		expect(messages(missing)).toContain(FEE_REMARKS_REQUIRED_MESSAGE)
+
+		const present = UpdateMeetingDocumentFeeInputSchema.safeParse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			feePhp: 0,
+			feeRemarks: "Pro bono or legal aid",
+		})
+		expect(present.success).toBe(true)
+	})
+})
 
 describe("resolveQuoteExternalPaidFeePhp", () => {
 	it("requires a positive external fee when the platform total is ₱0", () => {
@@ -25,6 +52,46 @@ describe("resolveQuoteExternalPaidFeePhp", () => {
 		expect(
 			resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: 1500 })
 		).toBe(1500)
+	})
+
+	it("returns null for a retainer-backed billing arrangement without an outside amount", () => {
+		expect(
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 0,
+				paymentChannel: "billing_arrangement",
+			})
+		).toBeNull()
+	})
+
+	it("returns null for a quote statement without an outside amount", () => {
+		expect(
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 0,
+				paymentChannel: "altpaynet",
+			})
+		).toBeNull()
+	})
+
+	it("returns null for a waived quote and rejects a balance or an outside amount", () => {
+		expect(
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 0,
+				paymentChannel: "waived",
+			})
+		).toBeNull()
+		expect(() =>
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 500,
+				paymentChannel: "waived",
+			})
+		).toThrow(WAIVED_FEE_PLATFORM_BALANCE_MESSAGE)
+		expect(() =>
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 0,
+				paymentChannel: "waived",
+				externalPaidFeePhp: 1500,
+			})
+		).toThrow(WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE)
 	})
 
 	it("rejects an external fee when the client still owes a platform fee", () => {
@@ -62,13 +129,51 @@ describe("resolveConsultationPlatformFeePhp", () => {
 })
 
 describe("SendBookingQuoteSchema external paid fee", () => {
-	it("rejects a ₱0 quote without the fee already paid externally", () => {
+	it("treats a ₱0 quote with the default channel as a quote statement", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			lineItems: [ZERO_LINE],
 		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("accepts a quote statement at ₱0 without an outside fee", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [ZERO_LINE],
+			paymentChannel: "altpaynet",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("accepts a waived ₱0 quote without an outside fee", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [ZERO_LINE],
+			paymentChannel: "waived",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("waived")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("rejects a waiver when a line is still charged on the platform", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [PAID_LINE],
+			paymentChannel: "waived",
+		})
 		expect(result.success).toBe(false)
-		expect(messages(result)).toContain(EXTERNAL_PAID_FEE_REQUIRED_MESSAGE)
+		expect(messages(result)).toContain(WAIVED_FEE_PLATFORM_BALANCE_MESSAGE)
 	})
 
 	it("accepts a ₱0 quote with the fee already paid externally", () => {
@@ -92,30 +197,96 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 })
 
 describe("SendDocumentReviewQuoteSchema external paid fee", () => {
-	it("requires the external fee for a zero consultation", () => {
+	it("requires remarks for a zero consultation and allows it without an outside fee", () => {
 		const missing = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
 			lineItems: [],
 			consultationFeePhp: 0,
 		})
 		expect(missing.success).toBe(false)
-		expect(messages(missing)).toContain(EXTERNAL_PAID_FEE_REQUIRED_MESSAGE)
+		expect(messages(missing)).toContain(FEE_REMARKS_REQUIRED_MESSAGE)
 
 		const present = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
 			lineItems: [],
 			consultationFeePhp: 0,
-			externalPaidFeePhp: 800,
+			quoteFeeRemarks: "Consultation already settled",
 		})
 		expect(present.success).toBe(true)
+		if (present.success) {
+			expect(present.data.paymentChannel).toBe("altpaynet")
+			expect(present.data.externalPaidFeePhp).toBeUndefined()
+		}
 	})
 
-	it("requires the external fee when every document fee is ₱0", () => {
+	it("rejects a billing arrangement that still charges a platform fee", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [PAID_LINE],
+			paymentChannel: "billing_arrangement",
+		})
+		expect(result.success).toBe(false)
+		expect(messages(result)).toContain(BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE)
+	})
+
+	it("accepts a billing arrangement without an outside fee", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [ZERO_LINE],
+			paymentChannel: "billing_arrangement",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("billing_arrangement")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("accepts a billing arrangement when the platform fee is ₱0 and the outside fee is set", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [ZERO_LINE],
+			paymentChannel: "billing_arrangement",
+			externalPaidFeePhp: 1500,
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("billing_arrangement")
+			expect(result.data.externalPaidFeePhp).toBe(1500)
+		}
+	})
+
+	it("accepts a zero consultation quote statement without an outside fee", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "rev-1",
+			lineItems: [],
+			consultationFeePhp: 0,
+			paymentChannel: "altpaynet",
+			quoteFeeRemarks: "Consultation already settled",
+		})
+		expect(result.success).toBe(true)
+	})
+
+	it("accepts a waived zero consultation without an outside fee", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "rev-1",
+			lineItems: [],
+			consultationFeePhp: 0,
+			paymentChannel: "waived",
+			quoteFeeRemarks: "Pro bono or legal aid",
+		})
+		expect(result.success).toBe(true)
+	})
+
+	it("accepts a document quote at ₱0 without an outside fee", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
 			lineItems: [{ ...ZERO_LINE, ...REVIEW_FLAGS }],
 		})
-		expect(result.success).toBe(false)
-		expect(messages(result)).toContain(EXTERNAL_PAID_FEE_REQUIRED_MESSAGE)
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("altpaynet")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
 	})
 })

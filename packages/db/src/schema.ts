@@ -3647,12 +3647,16 @@ export const appointments = createTable(
 		 * Not charged again on the platform.
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
-		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		/**
+		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
+		 * ENP directly; `billing_arrangement` is ₱0 on the platform and paid outside QLegal;
+		 * `waived` collects nothing and records ₱0 on the notarial book.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external">(),
+			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -4311,6 +4315,8 @@ export const registryActs = createTable(
 		bookNo: t.text("book_no"),
 		pageNo: t.text("page_no"),
 		feePhp: t.integer("fee_php"),
+		/** ENP note shown in the notarial book. Required on the quote when the fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		description: t.text("description"),
 		scStatus: t
 			.text("sc_status")
@@ -4584,6 +4590,8 @@ export const appointmentDocuments = createTable(
 			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details the ENP enters after the client pays; printed on the certificate. */
@@ -4747,11 +4755,19 @@ export const documentReviewRequests = createTable(
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
 		quoteFeePhp: t.integer("quote_fee_php"),
+		/** Consultation-only note. Required when that consultation fee is ₱0. */
+		quoteFeeRemarks: t.text("quote_fee_remarks"),
 		/**
 		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
 		 * Not charged again on the platform.
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
+		/** `billing_arrangement` records the outside fee on the client's monthly statement. `waived` collects nothing. */
+		quotePaymentChannel: t
+			.text("quote_payment_channel")
+			.notNull()
+			.default("altpaynet")
+			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -4860,6 +4876,157 @@ export const documentReviewOffers = createTable(
 	]
 )
 
+export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
+export type ClientBillingChargeKind = "charge" | "adjustment"
+export type ClientBillingStatementStatus = "issued" | "void"
+export type ClientBillingRetainerStatus = "active" | "ended"
+
+/** ENP-granted account. Arrangement fees are paid outside QLegal; the platform amount due is ₱0. */
+export const clientBillingAccounts = createTable(
+	"client_billing_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
+		/** Days kept for the account record. Nothing is collected on the platform. */
+		termsDays: t.integer("terms_days").notNull().default(30),
+		notes: t.text("notes"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_accounts_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("client_billing_accounts_client_idx").on(t.clientUserId),
+	]
+)
+
+export const clientBillingStatements = createTable(
+	"client_billing_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		periodStart: t.timestamp("period_start").notNull(),
+		periodEnd: t.timestamp("period_end").notNull(),
+		/** Outside arrangement fees listed on this statement. Not charged on the platform. */
+		arrangementPhp: t.integer("arrangement_php").notNull().default(0),
+		/** Always ₱0. The client does not pay the statement on QLegal. */
+		platformDuePhp: t.integer("platform_due_php").notNull().default(0),
+		status: t.text("status").notNull().default("issued").$type<ClientBillingStatementStatus>(),
+		issuedAt: t.timestamp("issued_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_statements_account_period_uidx").on(t.accountId, t.periodStart),
+		index("client_billing_statements_status_idx").on(t.status),
+	]
+)
+
+/** Outside fee from an accepted billing-arrangement quote, waiting for or already on a statement. */
+export const clientBillingCharges = createTable(
+	"client_billing_charges",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentReviewRequestId: t
+			.text("document_review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		retainerId: t
+			.text("retainer_id")
+			.references(() => clientBillingRetainers.id, { onDelete: "set null" }),
+		/** Set on the monthly retainer line. One line per account per statement period. */
+		retainerPeriodStart: t.timestamp("retainer_period_start"),
+		kind: t.text("kind").notNull().default("charge").$type<ClientBillingChargeKind>(),
+		amountPhp: t.integer("amount_php").notNull(),
+		description: t.text("description").notNull(),
+		chargedAt: t.timestamp("charged_at").notNull().defaultNow(),
+		statementId: t
+			.text("statement_id")
+			.references(() => clientBillingStatements.id, { onDelete: "set null" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
+		uniqueIndex("client_billing_charges_appointment_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.kind} = 'charge' AND ${t.appointmentId} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_review_uidx")
+			.on(t.documentReviewRequestId)
+			.where(sql`${t.kind} = 'charge' AND ${t.documentReviewRequestId} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_retainer_period_uidx")
+			.on(t.retainerId, t.retainerPeriodStart)
+			.where(sql`${t.retainerId} IS NOT NULL AND ${t.retainerPeriodStart} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_account_retainer_period_uidx")
+			.on(t.accountId, t.retainerPeriodStart)
+			.where(sql`${t.retainerPeriodStart} IS NOT NULL`),
+	]
+)
+
+/** Monthly fee the client already pays the ENP. Covered notarial acts stay ₱0 on the platform. */
+export const clientBillingRetainers = createTable(
+	"client_billing_retainers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		monthlyAmountPhp: t.integer("monthly_amount_php").notNull(),
+		coverage: t.text("coverage").notNull(),
+		startsAt: t.timestamp("starts_at").notNull(),
+		endsAt: t.timestamp("ends_at"),
+		status: t.text("status").notNull().default("active").$type<ClientBillingRetainerStatus>(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_retainers_account_idx").on(t.accountId),
+		uniqueIndex("client_billing_retainers_one_active_uidx")
+			.on(t.accountId)
+			.where(sql`${t.status} = 'active'`),
+	]
+)
+
 /**
  * One-approval-per-ENP history for open-pool uploads.
  * After an ENP approves (claims) a request, they cannot approve it again if the
@@ -4924,6 +5091,8 @@ export const documentReviewRequestFiles = createTable(
 				| "signature_witnessing"
 			>(),
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
@@ -6144,6 +6313,10 @@ export const relations = defineRelations(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		clientBillingAccounts,
+		clientBillingStatements,
+		clientBillingCharges,
+		clientBillingRetainers,
 		documentReviewOffers,
 		documentReviewEnpApprovals,
 		documentReviewRequestFiles,
@@ -7525,6 +7698,10 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		clientBillingAccounts,
+		clientBillingStatements,
+		clientBillingCharges,
+		clientBillingRetainers,
 		documentReviewOffers,
 		documentReviewEnpApprovals,
 		documentReviewRequestFiles,

@@ -4,6 +4,7 @@ import { AdminModule } from "./admin/admin.module"
 import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { ClientBillingModule } from "./client-billing/client-billing.module"
 import { ChatbotModule } from "./chatbot/chatbot.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
@@ -87,6 +88,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EmailVerificationModule,
 		OnboardingModule,
 		CertExamModule,
+		ClientBillingModule,
 		PaymentsModule,
 		SubOrgsModule,
 		AppointmentsModule,

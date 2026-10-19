@@ -15,7 +15,10 @@ import {
   expectedSessionSignerCountForDocumentSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
+  FEE_REMARKS_REQUIRED_MESSAGE,
   normalizeEdstCount,
+  WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
+  normalizeFeeRemarks,
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
   resolveClientAppearanceModeForSession,
@@ -124,6 +127,7 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { ClientBillingService } from "../client-billing/client-billing.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import {
@@ -194,6 +198,7 @@ function resolveClientConsultationQuote(
 function quoteExternalPaidFeeOrThrow(input: {
   platformTotalPhp: number
   externalPaidFeePhp?: number | null
+  paymentChannel?: string | null
 }): number | null {
   try {
     return resolveQuoteExternalPaidFeePhp(input)
@@ -204,6 +209,27 @@ function quoteExternalPaidFeeOrThrow(input: {
           ? error.message
           : "Enter the fee the client already paid outside QLegal.",
     })
+  }
+}
+
+function assertQuoteFeeRemarks(input: {
+  lineItems: { feePhp: number; edstCount?: number; feeRemarks?: string | null }[]
+  consultationOnly: boolean
+  consultationFeePhp: number | null
+  quoteFeeRemarks?: string | null
+}) {
+  if (
+    input.consultationOnly &&
+    input.consultationFeePhp === 0 &&
+    !normalizeFeeRemarks(input.quoteFeeRemarks)
+  ) {
+    throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+  }
+  for (const item of input.lineItems) {
+    const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount ?? 0)
+    if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
+      throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+    }
   }
 }
 
@@ -331,6 +357,7 @@ export class DocumentReviewRequestsService {
     private readonly googleCalendar: GoogleCalendarService,
     private readonly quoteEinvoice: QuoteEinvoiceService,
     private readonly quoteExternalPayment: QuoteExternalPaymentService,
+    private readonly clientBilling: ClientBillingService,
     @Inject(forwardRef(() => HybridSignerSetupService))
     private readonly hybridSignerSetup: HybridSignerSetupService,
     private readonly messages: MessagesService
@@ -1325,6 +1352,7 @@ export class DocumentReviewRequestsService {
         lineItems: input.lineItems,
         paymentChannel: input.paymentChannel,
         externalPayment: input.externalPayment,
+        externalPaidFeePhp: input.externalPaidFeePhp,
       })
     } catch (err) {
       // A quote that never went out leaves nothing for the client; drop the draft.
@@ -1625,6 +1653,12 @@ export class DocumentReviewRequestsService {
     quoteExternalPaidFeeOrThrow({
       platformTotalPhp: totalPhp,
       externalPaidFeePhp: input.externalPaidFeePhp,
+    })
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
     })
 
     const quoteSignerCount = isConsultation
@@ -2114,8 +2148,25 @@ export class DocumentReviewRequestsService {
     const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
       platformTotalPhp: inputQuoteTotalPhp,
       externalPaidFeePhp: input.externalPaidFeePhp,
+      paymentChannel: input.paymentChannel,
     })
-    const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
+    assertQuoteFeeRemarks({
+      lineItems: input.lineItems,
+      consultationOnly: fileLinks.length === 0,
+      consultationFeePhp: consultationOnlyFee,
+      quoteFeeRemarks: input.quoteFeeRemarks,
+    })
+    const isBillingArrangement = input.paymentChannel === "billing_arrangement"
+    const isWaived = input.paymentChannel === "waived"
+    if (isWaived && inputQuoteTotalPhp > 0) {
+      throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+    }
+    if (isBillingArrangement) {
+      this.clientBilling.assertPlatformFeeIsZero(inputQuoteTotalPhp)
+      await this.clientBilling.assertActiveRetainer(requireAssignedEnpUserId(row), row.clientUserId)
+    }
+    const useExternalPayment =
+      inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
         requireAssignedEnpUserId(row),
@@ -2194,11 +2245,13 @@ export class DocumentReviewRequestsService {
         throw new ORPCError("BAD_REQUEST", { message: roleError })
       }
       const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+      const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
       await db
         .update(documentReviewRequestFiles)
         .set({
           notarizationType: item.notarizationType,
           feePhp,
+          feeRemarks,
           enpDocumentTypeId: enpDocTypeId ?? null,
           signingMode: lineSigningMode,
           expectedSessionSignerCount: lineSignerCount,
@@ -2282,7 +2335,16 @@ export class DocumentReviewRequestsService {
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
+        quoteFeeRemarks:
+          fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
         quoteExternalPaidFeePhp,
+        quotePaymentChannel: isBillingArrangement
+          ? "billing_arrangement"
+          : isWaived
+            ? "waived"
+            : useExternalPayment
+              ? "external"
+              : "altpaynet",
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
           : false,
@@ -2431,7 +2493,7 @@ export class DocumentReviewRequestsService {
   /** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
   private async issueQuotePayment(
     appointmentId: string,
-    channel?: "altpaynet" | "external"
+    channel?: "altpaynet" | "external" | "billing_arrangement" | "waived"
   ): Promise<void> {
     let resolvedChannel = channel
     if (!resolvedChannel) {
@@ -2440,8 +2502,14 @@ export class DocumentReviewRequestsService {
         .from(appointments)
         .where(eq(appointments.id, appointmentId))
         .limit(1)
-      resolvedChannel = apt?.quotePaymentChannel === "external" ? "external" : "altpaynet"
+      resolvedChannel =
+        apt?.quotePaymentChannel === "external" ||
+        apt?.quotePaymentChannel === "billing_arrangement" ||
+        apt?.quotePaymentChannel === "waived"
+          ? apt.quotePaymentChannel
+          : "altpaynet"
     }
+    if (resolvedChannel === "billing_arrangement" || resolvedChannel === "waived") return
     if (resolvedChannel === "external") {
       await this.quoteExternalPayment.issueForAppointment(appointmentId)
     } else {
@@ -2815,6 +2883,29 @@ export class DocumentReviewRequestsService {
         [scheduledAt.toISOString()],
         quoteDurationMinutes
       )
+    }
+
+    if (row.quotePaymentChannel === "waived" && feeTotal > 0) {
+      throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+    }
+
+    if (row.quotePaymentChannel === "billing_arrangement") {
+      if (feeTotal > 0) {
+        this.clientBilling.assertPlatformFeeIsZero(feeTotal)
+      }
+      const outsideFee = row.quoteExternalPaidFeePhp
+      if (typeof outsideFee === "number" && outsideFee >= 1) {
+        await this.clientBilling.recordOutsideArrangement({
+          enpUserId,
+          clientUserId: row.clientUserId,
+          documentReviewRequestId: row.id,
+          amountPhp: outsideFee,
+          description: row.title?.trim() || "Billing arrangement",
+          actorUserId: ctx.userId,
+        })
+      } else {
+        await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+      }
     }
 
     if (feeTotal > 0) {
@@ -3412,8 +3503,15 @@ export class DocumentReviewRequestsService {
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp
             : null,
+        quotePaymentChannel:
+          row.quotePaymentChannel === "billing_arrangement"
+            ? "billing_arrangement"
+            : row.quotePaymentChannel === "waived"
+              ? "waived"
+              : "altpaynet",
         bookingPaymentMethod:
-          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+          row.quotePaymentChannel === "billing_arrangement" ||
+          (typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0)
             ? "billed"
             : null,
         notes: input.notes ?? null,
@@ -3453,6 +3551,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? input.notarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -4382,6 +4481,7 @@ export class DocumentReviewRequestsService {
         sortOrder: documentReviewRequestFiles.sortOrder,
         notarizationType: documentReviewRequestFiles.notarizationType,
         feePhp: documentReviewRequestFiles.feePhp,
+        feeRemarks: documentReviewRequestFiles.feeRemarks,
         edstCount: documentReviewRequestFiles.edstCount,
         signingMode: documentReviewRequestFiles.signingMode,
         clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -5487,7 +5587,8 @@ export class DocumentReviewRequestsService {
      * Never match on client/enp/title — that cancelled sibling bookings (and even
      * unrelated direct quotes) that shared the same document title.
      */
-    let previousPaymentChannel: "altpaynet" | "external" = "altpaynet"
+    let previousPaymentChannel: "altpaynet" | "external" | "billing_arrangement" | "waived" =
+      "altpaynet"
     if (row.quoteAppointmentId) {
       const [previousShell] = await db
         .select({ quotePaymentChannel: appointments.quotePaymentChannel })
@@ -5599,6 +5700,7 @@ export class DocumentReviewRequestsService {
           documentType: this.resolveReviewFileDocumentType(f, row.title),
           notarizationType: f.notarizationType ?? primaryNotarizationType,
           feePhp: f.feePhp ?? null,
+          feeRemarks: f.feeRemarks ?? null,
           edstCount: normalizeEdstCount(f.edstCount),
           enpDocumentTypeId: f.enpDocumentTypeId ?? null,
           expectedSessionSignerCount:
@@ -5805,6 +5907,7 @@ export class DocumentReviewRequestsService {
         documentType: this.resolveReviewFileDocumentType(f, row.title),
         notarizationType: f.notarizationType ?? primaryNotarizationType,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: f.feeRemarks ?? null,
         edstCount: normalizeEdstCount(f.edstCount),
         enpDocumentTypeId: f.enpDocumentTypeId ?? null,
         expectedSessionSignerCount:
@@ -6147,6 +6250,7 @@ export class DocumentReviewRequestsService {
           sortOrder: documentReviewRequestFiles.sortOrder,
           notarizationType: documentReviewRequestFiles.notarizationType,
           feePhp: documentReviewRequestFiles.feePhp,
+          feeRemarks: documentReviewRequestFiles.feeRemarks,
           edstCount: documentReviewRequestFiles.edstCount,
           signingMode: documentReviewRequestFiles.signingMode,
           clientSigningMode: documentReviewRequestFiles.clientSigningMode,
@@ -6235,6 +6339,7 @@ export class DocumentReviewRequestsService {
         sortOrder: f.sortOrder ?? 0,
         notarizationType: f.notarizationType ?? null,
         feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+        feeRemarks: normalizeFeeRemarks(f.feeRemarks),
         edstCount: normalizeEdstCount(f.edstCount),
         signingMode: f.signingMode ?? "live",
         clientSigningMode: f.clientSigningMode ?? null,
@@ -6400,10 +6505,12 @@ export class DocumentReviewRequestsService {
         quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
+        quoteFeeRemarks: normalizeFeeRemarks(row.quoteFeeRemarks),
         quoteExternalPaidFeePhp:
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp
             : null,
+        quotePaymentChannel: row.quotePaymentChannel ?? null,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
         quoteAppointmentId: row.quoteAppointmentId,
         approvedAppointmentId,

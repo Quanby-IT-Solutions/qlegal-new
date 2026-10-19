@@ -434,6 +434,7 @@ function RegistryContentSkeleton() {
 		"Document",
 		"Notarial act",
 		"Fee",
+		"Remarks",
 		"SC Sync",
 		"NRID",
 		"Project UUID",

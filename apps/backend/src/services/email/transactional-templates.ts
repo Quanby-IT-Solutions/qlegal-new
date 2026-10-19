@@ -1062,6 +1062,42 @@ function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): Render
 	})
 }
 
+function renderClientBillingEmail(
+	template: "client_billing_account_opened" | "client_billing_statement_issued",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const url = vars.url?.trim() || `${publicAppUrl()}/billing-statements`
+	const brand = currentBrand().name
+	if (template === "client_billing_account_opened") {
+		const subject = subjectFallback ?? "Your notary opened a billing account"
+		const text = [
+			`Hello ${name},`,
+			"",
+			`${enpName} opened a billing account for you on ${brand}.`,
+			"Quotes on this account are billing arrangements. You pay ₱0 on the platform because the arrangement is paid outside.",
+			"",
+			`View statements: ${url}`,
+		].join("\n")
+		return { subject, text }
+	}
+	const period = vars.period?.trim() || "last month"
+	const arrangement = vars.arrangementPhp?.trim() || "0"
+	const subject = subjectFallback ?? "Your billing statement is ready"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} issued your billing statement for ${period}.`,
+		`Arrangement paid outside ${brand}: PHP ${arrangement}.`,
+		`Amount due on ${brand}: PHP 0.`,
+		"",
+		`View the statement: ${url}`,
+	].join("\n")
+	return { subject, text }
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -1136,6 +1172,10 @@ export function renderTransactionalEmail(
 
 	if (template === "document_voided") {
 		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "client_billing_account_opened" || template === "client_billing_statement_issued") {
+		return renderClientBillingEmail(template, vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).
