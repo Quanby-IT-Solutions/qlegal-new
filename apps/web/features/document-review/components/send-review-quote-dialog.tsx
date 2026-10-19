@@ -102,6 +102,7 @@ import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quota
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
+	useDocumentReviewRequestQuery,
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
@@ -277,10 +278,16 @@ export function SendReviewQuoteDialog({
 		valid: true,
 	})
 	const showHybridSetup = Boolean(request && !draft && request.sessionMode === "hybrid")
+	// Callers hand over a snapshot taken when the dialog opened, so after "Save setup" it would
+	// still hold the old participants and the setup would look unsaved forever. Follow the live row.
+	const liveRequestQ = useDocumentReviewRequestQuery(
+		open && showHybridSetup ? request?.id : undefined
+	)
+	const hybridRequest = liveRequestQ.data ?? request
 	const isNotarizationQuote = (request?.appointmentPurpose ?? "notarization") !== "consultation"
 	const hybridParticipantsKey =
 		request?.sessionMode === "hybrid" && isNotarizationQuote
-			? JSON.stringify(request.hybridParticipants ?? [])
+			? JSON.stringify(hybridRequest?.hybridParticipants ?? [])
 			: null
 	const hybridParticipants = React.useMemo(
 		() =>
@@ -1322,7 +1329,7 @@ export function SendReviewQuoteDialog({
 									<section className="space-y-3">
 										<HybridSetupPanel
 											viewer="enp"
-											request={request}
+											request={hybridRequest ?? request}
 											onDraftChange={setHybridDraft}
 										/>
 										<div className="flex items-start gap-2">
