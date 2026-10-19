@@ -25,7 +25,11 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
-import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
+import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
@@ -335,6 +339,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteFeeRemarks: z.string().nullable().optional().default(null),
 	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
@@ -658,6 +664,8 @@ export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.s
 )
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
 
 /** A client the ENP may upload documents for (past requests/appointments, or same firm). */
 export const EnpClientSchema = z.object({
@@ -702,6 +710,8 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 	.superRefine((val, ctx) => {
 		refineQuotePaymentChannel(val, ctx)
 		refineExternalPaidFeeForQuote(val, ctx)
+		refineBillingArrangementPlatformFee(val, ctx)
+		refineWaivedNotarialFee(val, ctx)
 		const docIds = new Set(val.documents.map(d => d.fileObjectId))
 		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
 		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {

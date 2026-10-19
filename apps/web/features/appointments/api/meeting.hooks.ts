@@ -258,6 +258,7 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 			documentType: string
 			enpDocumentTypeId?: string
 			feePhp: number
+			feeRemarks?: string
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.linkMeetingDocument({
@@ -276,12 +277,13 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 export function useUpdateMeetingDocumentFeeMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { fileObjectId: string; feePhp: number }) =>
+		mutationFn: async (input: { fileObjectId: string; feePhp: number; feeRemarks?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.updateMeetingDocumentFee({
 				id: appointmentId,
 				fileObjectId: input.fileObjectId,
 				feePhp: input.feePhp,
+				...(input.feeRemarks ? { feeRemarks: input.feeRemarks } : {}),
 			}) as Promise<AppointmentAttachment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
@@ -391,12 +393,13 @@ export function useDeleteMeetingDocumentMutation(appointmentId: string) {
 export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { fileObjectId: string; feePhp?: number }) =>
+		mutationFn: async (input: { fileObjectId: string; feePhp?: number; feeRemarks?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.createMeetingDocumentProject({
 				id: appointmentId,
 				fileObjectId: input.fileObjectId,
 				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
+				...(input.feeRemarks ? { feeRemarks: input.feeRemarks } : {}),
 			}) as Promise<AppointmentAttachment>,
 		onSuccess: (data, variables) => {
 			queryClient.setQueryData(
