@@ -596,7 +596,8 @@ function DocumentInstrumentCard({
 
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing =
+		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
@@ -797,7 +798,10 @@ function DocumentInstrumentCard({
 		}
 		setNotarizedPdfOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref)
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -809,7 +813,10 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -999,12 +1006,7 @@ function DocumentInstrumentCard({
 								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
 							) : null}
 							<div className="flex flex-wrap items-center gap-2">
-								{presignedEnpDoconchain && hasDoconchainProject && signingComplete && !sealedPdfStored ? (
-									<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
-										<Spinner className="size-3.5 shrink-0" />
-										Saving the sealed PDF. View and Download appear when it is ready.
-									</p>
-								) : presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											{isClientViewer
@@ -1098,11 +1100,6 @@ function DocumentInstrumentCard({
 									</>
 								) : signersStatusLoading ? (
 									<p className="text-muted-foreground text-xs">Loading…</p>
-								) : signingComplete && !sealedPdfStored ? (
-									<p className="text-muted-foreground flex items-center gap-2 text-xs leading-relaxed">
-										<Spinner className="size-3.5 shrink-0" />
-										Saving the sealed PDF. View and Download appear when it is ready.
-									</p>
 								) : signingComplete ? (
 									notarizedPdfLocked ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
