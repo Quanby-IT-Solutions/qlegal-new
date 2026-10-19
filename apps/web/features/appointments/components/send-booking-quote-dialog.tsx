@@ -18,6 +18,7 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type BookingQuoteLineItem,
 	type NotarialActRates,
 } from "@repo/contracts"
 
@@ -257,7 +258,7 @@ export function SendBookingQuoteDialog({
 		e.preventDefault()
 		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
 
-		const lineItems = []
+		const lineItems: BookingQuoteLineItem[] = []
 		const missingRemarks = lines.find(
 			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
 		)
