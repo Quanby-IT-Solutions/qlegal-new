@@ -17,6 +17,7 @@ import {
   normalizeDocumentUploadLimitMb,
   FEE_REMARKS_REQUIRED_MESSAGE,
   normalizeEdstCount,
+  WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
   normalizeFeeRemarks,
   normalizeLegalSpecializations,
   pickSessionSignerRolesForEstimate,
@@ -126,6 +127,7 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { ClientBillingService } from "../client-billing/client-billing.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import {
@@ -196,6 +198,7 @@ function resolveClientConsultationQuote(
 function quoteExternalPaidFeeOrThrow(input: {
   platformTotalPhp: number
   externalPaidFeePhp?: number | null
+  paymentChannel?: string | null
 }): number | null {
   try {
     return resolveQuoteExternalPaidFeePhp(input)
@@ -354,6 +357,7 @@ export class DocumentReviewRequestsService {
     private readonly googleCalendar: GoogleCalendarService,
     private readonly quoteEinvoice: QuoteEinvoiceService,
     private readonly quoteExternalPayment: QuoteExternalPaymentService,
+    private readonly clientBilling: ClientBillingService,
     @Inject(forwardRef(() => HybridSignerSetupService))
     private readonly hybridSignerSetup: HybridSignerSetupService,
     private readonly messages: MessagesService
@@ -1348,6 +1352,7 @@ export class DocumentReviewRequestsService {
         lineItems: input.lineItems,
         paymentChannel: input.paymentChannel,
         externalPayment: input.externalPayment,
+        externalPaidFeePhp: input.externalPaidFeePhp,
       })
     } catch (err) {
       // A quote that never went out leaves nothing for the client; drop the draft.
@@ -2143,6 +2148,7 @@ export class DocumentReviewRequestsService {
     const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
       platformTotalPhp: inputQuoteTotalPhp,
       externalPaidFeePhp: input.externalPaidFeePhp,
+      paymentChannel: input.paymentChannel,
     })
     assertQuoteFeeRemarks({
       lineItems: input.lineItems,
@@ -2150,7 +2156,17 @@ export class DocumentReviewRequestsService {
       consultationFeePhp: consultationOnlyFee,
       quoteFeeRemarks: input.quoteFeeRemarks,
     })
-    const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
+    const isBillingArrangement = input.paymentChannel === "billing_arrangement"
+    const isWaived = input.paymentChannel === "waived"
+    if (isWaived && inputQuoteTotalPhp > 0) {
+      throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+    }
+    if (isBillingArrangement) {
+      this.clientBilling.assertPlatformFeeIsZero(inputQuoteTotalPhp)
+      await this.clientBilling.assertActiveRetainer(requireAssignedEnpUserId(row), row.clientUserId)
+    }
+    const useExternalPayment =
+      inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
     if (useExternalPayment) {
       await this.quoteExternalPayment.saveEnpDetails(
         requireAssignedEnpUserId(row),
@@ -2322,6 +2338,13 @@ export class DocumentReviewRequestsService {
         quoteFeeRemarks:
           fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
         quoteExternalPaidFeePhp,
+        quotePaymentChannel: isBillingArrangement
+          ? "billing_arrangement"
+          : isWaived
+            ? "waived"
+            : useExternalPayment
+              ? "external"
+              : "altpaynet",
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
           : false,
@@ -2470,7 +2493,7 @@ export class DocumentReviewRequestsService {
   /** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
   private async issueQuotePayment(
     appointmentId: string,
-    channel?: "altpaynet" | "external"
+    channel?: "altpaynet" | "external" | "billing_arrangement" | "waived"
   ): Promise<void> {
     let resolvedChannel = channel
     if (!resolvedChannel) {
@@ -2479,8 +2502,14 @@ export class DocumentReviewRequestsService {
         .from(appointments)
         .where(eq(appointments.id, appointmentId))
         .limit(1)
-      resolvedChannel = apt?.quotePaymentChannel === "external" ? "external" : "altpaynet"
+      resolvedChannel =
+        apt?.quotePaymentChannel === "external" ||
+        apt?.quotePaymentChannel === "billing_arrangement" ||
+        apt?.quotePaymentChannel === "waived"
+          ? apt.quotePaymentChannel
+          : "altpaynet"
     }
+    if (resolvedChannel === "billing_arrangement" || resolvedChannel === "waived") return
     if (resolvedChannel === "external") {
       await this.quoteExternalPayment.issueForAppointment(appointmentId)
     } else {
@@ -2854,6 +2883,29 @@ export class DocumentReviewRequestsService {
         [scheduledAt.toISOString()],
         quoteDurationMinutes
       )
+    }
+
+    if (row.quotePaymentChannel === "waived" && feeTotal > 0) {
+      throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+    }
+
+    if (row.quotePaymentChannel === "billing_arrangement") {
+      if (feeTotal > 0) {
+        this.clientBilling.assertPlatformFeeIsZero(feeTotal)
+      }
+      const outsideFee = row.quoteExternalPaidFeePhp
+      if (typeof outsideFee === "number" && outsideFee >= 1) {
+        await this.clientBilling.recordOutsideArrangement({
+          enpUserId,
+          clientUserId: row.clientUserId,
+          documentReviewRequestId: row.id,
+          amountPhp: outsideFee,
+          description: row.title?.trim() || "Billing arrangement",
+          actorUserId: ctx.userId,
+        })
+      } else {
+        await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+      }
     }
 
     if (feeTotal > 0) {
@@ -3451,8 +3503,15 @@ export class DocumentReviewRequestsService {
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp
             : null,
+        quotePaymentChannel:
+          row.quotePaymentChannel === "billing_arrangement"
+            ? "billing_arrangement"
+            : row.quotePaymentChannel === "waived"
+              ? "waived"
+              : "altpaynet",
         bookingPaymentMethod:
-          typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
+          row.quotePaymentChannel === "billing_arrangement" ||
+          (typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0)
             ? "billed"
             : null,
         notes: input.notes ?? null,
@@ -5528,7 +5587,8 @@ export class DocumentReviewRequestsService {
      * Never match on client/enp/title — that cancelled sibling bookings (and even
      * unrelated direct quotes) that shared the same document title.
      */
-    let previousPaymentChannel: "altpaynet" | "external" = "altpaynet"
+    let previousPaymentChannel: "altpaynet" | "external" | "billing_arrangement" | "waived" =
+      "altpaynet"
     if (row.quoteAppointmentId) {
       const [previousShell] = await db
         .select({ quotePaymentChannel: appointments.quotePaymentChannel })
@@ -6450,6 +6510,7 @@ export class DocumentReviewRequestsService {
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp
             : null,
+        quotePaymentChannel: row.quotePaymentChannel ?? null,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
         quoteAppointmentId: row.quoteAppointmentId,
         approvedAppointmentId,

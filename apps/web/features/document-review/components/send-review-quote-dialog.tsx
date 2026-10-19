@@ -37,6 +37,7 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -63,8 +64,14 @@ import {
 } from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
 	QuotePaymentChannelFields,
+	quoteRetainerDraft,
+	quoteSendPaymentSelection,
 	useQuotePaymentChannelDraft,
 } from "@/features/appointments/components/quote-payment-channel-fields"
+import {
+	useClientBillingEligibilityQuery,
+	useSetBillingRetainerMutation,
+} from "@/features/client-billing/api/client-billing.hooks"
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
@@ -76,12 +83,9 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
-	BILLING_ARRANGEMENT_FEE_HELP,
-	ExternalPaidQuoteStatement,
 	FeeRemarksField,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import { parsePositiveWholePhp } from "@/features/appointments/lib/external-paid-quote-statement-pdf"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
@@ -221,7 +225,8 @@ export function SendReviewQuoteDialog({
 	draft,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
-	const sendPending = draft ? draft.pending : sendQuote.isPending
+	const setRetainer = useSetBillingRetainerMutation()
+	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
 	const profileQ = useAuthProfileMeQuery()
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
@@ -232,7 +237,6 @@ export function SendReviewQuoteDialog({
 	 * the quote is the moment the lawyer commits to conducting it.
 	 */
 	const [lawyerDisclaimerAccepted, setLawyerDisclaimerAccepted] = React.useState(false)
-	const [externalPaidFeePhp, setExternalPaidFeePhp] = React.useState("")
 	const [meetingAddress, setMeetingAddress] = React.useState("")
 	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
@@ -246,6 +250,11 @@ export function SendReviewQuoteDialog({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 	})
+	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
+	const needsNewRetainer =
+		paymentChannel.channel === "billing_arrangement" &&
+		Boolean(billingEligibilityQ.data?.eligible) &&
+		!billingEligibilityQ.data?.account?.activeRetainer
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
@@ -402,11 +411,6 @@ export function SendReviewQuoteDialog({
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
 		setNotes("")
-		setExternalPaidFeePhp(
-			typeof request.quoteExternalPaidFeePhp === "number"
-				? String(request.quoteExternalPaidFeePhp)
-				: ""
-		)
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
@@ -481,7 +485,8 @@ export function SendReviewQuoteDialog({
 		}
 	}
 
-	function sendReviewQuote(quoteDraft: {
+	function sendReviewQuote(
+		quoteDraft: {
 		id: string
 		quoteProposedSlots: string[]
 		clientTimeDecision: "accept_client_time" | "propose_another_time" | "no_client_time"
@@ -490,8 +495,10 @@ export function SendReviewQuoteDialog({
 		lineItems: Array<Record<string, unknown>>
 		consultationFeePhp?: number
 		durationMinutes?: number
-	}) {
-		if (!request || sendPending) return
+	},
+		options?: { retainerSaved?: boolean }
+	) {
+		if (!request || (sendPending && !options?.retainerSaved)) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (isConsultation && !isFutureSlot(consultationMeetingIso)) {
@@ -519,21 +526,53 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const payment =
-			totalPhp > 0 ? paymentChannel.resolve() : { paymentChannel: "altpaynet" as const }
-		if (!payment) {
-			toast.error("Check the payment details before sending")
+		if (needsNewRetainer && !options?.retainerSaved) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft)
+			if (!retainer.ok) {
+				toast.error(retainer.message)
+				return
+			}
+			const accountId = billingEligibilityQ.data?.account?.id
+			if (!accountId) {
+				toast.error("Set a monthly retainer on this client's billing account first.")
+				return
+			}
+			setRetainer.mutate(
+				{
+					accountId,
+					monthlyAmountPhp: retainer.monthlyAmountPhp,
+					coverage: retainer.coverage,
+					startsOn: retainer.startsOn,
+				},
+				{
+					onSuccess: () => sendReviewQuote(quoteDraft, { retainerSaved: true }),
+					onError: error =>
+						toast.error(getOrpcMutationErrorMessage(error, "Could not save the retainer.")),
+				}
+			)
 			return
 		}
-		if (totalPhp === 0 && externalPaidAmount === null) {
-			toast.error("Enter the billing arrangement fee.")
+
+		const payment = quoteSendPaymentSelection({
+			totalPhp,
+			selection:
+				totalPhp === 0 || totalPhp > 0 || billingEligibilityQ.data?.eligible
+					? paymentChannel.resolve()
+					: { paymentChannel: "altpaynet" },
+			billingEligible: Boolean(billingEligibilityQ.data?.eligible),
+			hasActiveRetainer:
+				Boolean(options?.retainerSaved) ||
+				Boolean(billingEligibilityQ.data?.account?.activeRetainer),
+		})
+		if (!payment.ok) {
+			toast.error(payment.message)
 			return
 		}
 
 		const quote: DraftQuotePayload = {
-			...payment,
-			...(totalPhp === 0 && externalPaidAmount !== null
-				? { externalPaidFeePhp: externalPaidAmount }
+			...payment.payment,
+			...(payment.externalPaidFeePhp !== undefined
+				? { externalPaidFeePhp: payment.externalPaidFeePhp }
 				: {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
 			clientTimeDecision: quoteDraft.clientTimeDecision,
@@ -734,7 +773,6 @@ export function SendReviewQuoteDialog({
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
-	const externalPaidAmount = parsePositiveWholePhp(externalPaidFeePhp)
 	const totalPhp = consultationOnlyQuote
 		? (() => {
 				const feePhp = Number.parseInt(consultationFeePhp, 10)
@@ -818,6 +856,8 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const showPaymentFields =
+		totalPhp > 0 || totalPhp === 0 || Boolean(billingEligibilityQ.data?.eligible)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		totalPhp > 0 && paymentChannel.channel === "altpaynet"
 	)
@@ -1396,47 +1436,14 @@ export function SendReviewQuoteDialog({
 										showVat={enpVatRegistered}
 									/>
 								) : null}
-								{totalPhp === 0 ? (
-									<div className="space-y-3">
-										<div className="space-y-1.5">
-											<Label htmlFor="review-quote-external-paid-fee">
-												Billing arrangement (PHP)
-											</Label>
-											<p className="text-muted-foreground text-xs leading-relaxed">
-												{BILLING_ARRANGEMENT_FEE_HELP}
-											</p>
-											<Input
-												id="review-quote-external-paid-fee"
-												type="number"
-												min={1}
-												step={1}
-												inputMode="numeric"
-												required
-												placeholder="e.g. 1500"
-												value={externalPaidFeePhp}
-												onChange={e => setExternalPaidFeePhp(e.target.value)}
-											/>
-										</div>
-										{externalPaidAmount !== null ? (
-											<ExternalPaidQuoteStatement
-												lines={
-													consultationOnlyQuote
-														? [{ label: "Consultation" }]
-														: lines.map(line => ({ label: line.label }))
-												}
-												externalPaidFeePhp={externalPaidAmount}
-												reference={request?.id ?? "quote"}
-												clientName={request?.clientName}
-												enpName={request?.enpName}
-											/>
-										) : null}
-									</div>
-								) : null}
-								{totalPhp > 0 ? (
+								{showPaymentFields ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}
 										disabled={sendPending}
 										idPrefix="review-quote-payment"
+										showOutright={totalPhp > 0}
+										showWaiver={totalPhp === 0}
+										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
@@ -1483,7 +1490,7 @@ export function SendReviewQuoteDialog({
 									sendPending ||
 									esnappedBlocked ||
 									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
-									(totalPhp === 0 && externalPaidAmount === null) ||
+									(needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) ||
 									(consultationOnlyQuote &&
 										parseQuotedFeePhp(consultationFeePhp) === 0 &&
 										consultationFeeRemarks.trim().length === 0) ||
