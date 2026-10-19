@@ -943,7 +943,7 @@ export class MeetingSignersService {
 		projectUuid: string,
 		enpEmail: string,
 		enpUserId: string,
-		opts?: { freshSync?: boolean }
+		opts?: { freshSync?: boolean; signerRowsOnly?: boolean }
 	): Promise<boolean> {
 		const qsRow = await this.loadQuicksignProjectForDocument(
 			enpUserId,
@@ -1058,10 +1058,13 @@ export class MeetingSignersService {
 
 				if (!dcSigner || !isDoconchainSignerFinished(dcSigner)) continue
 
-				await db
-					.update(meetingSignatureRequests)
-					.set({ status: "signed", signedAt: dcSigner.signedAt ?? now, updatedAt: now })
-					.where(eq(meetingSignatureRequests.id, row.id))
+				await this.markMeetingAndQuicksignSignerSigned({
+					meetingSignatureRequestId: row.id,
+					quicksignProjectId: qsRow?.id ?? null,
+					signerEmail: emailNorm,
+					signedAt: dcSigner.signedAt ?? now,
+					now,
+				})
 				anyNewlySigned = true
 			}
 
@@ -1074,14 +1077,14 @@ export class MeetingSignersService {
 				)
 			}
 
-			if (anyNewlySigned) {
+			if (anyNewlySigned && !opts?.signerRowsOnly) {
 				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
 				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
 			}
 
 			const projectComplete =
 				isDoconchainProjectCompleted(details) && (isPreSignedEnpDc || partiesComplete)
-			if (anyNewlySigned || projectComplete) {
+			if ((anyNewlySigned || projectComplete) && !opts?.signerRowsOnly) {
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(
@@ -2686,6 +2689,111 @@ export class MeetingSignersService {
 	}
 
 	/**
+	 * DocOnChain's signer status lags the "you have signed" screen by a few seconds.
+	 * Remote signing retries that read from the meeting tab. In-person signing leaves our
+	 * site, so the webhook is the only writer and has to retry the same read itself.
+	 */
+	private async syncWebhookSignersUntilSettled(args: {
+		appointmentId: string
+		documentId: string
+		projectUuid: string
+		enpEmail: string
+		enpUserId: string
+		quicksignProjectId: string
+	}): Promise<void> {
+		const attempts = 4
+		const retryMs = 1500
+		const unsignedBefore = await this.countUnsignedSigners(args.appointmentId, args.documentId)
+		let pendingParties = unsignedBefore.parties > 0
+		for (let attempt = 0; attempt < attempts; attempt++) {
+			if (attempt > 0) {
+				if (!pendingParties) break
+				await new Promise(resolve => setTimeout(resolve, retryMs))
+			}
+			// One GET /my/projects per pass. Seal, notarial book, and the sealed PDF stay outside.
+			await this.syncMeetingSignaturesFromDoconchain(
+				args.appointmentId,
+				args.documentId,
+				args.projectUuid,
+				args.enpEmail,
+				args.enpUserId,
+				{ freshSync: true, signerRowsOnly: true }
+			)
+			pendingParties =
+				(await this.countUnsignedSigners(args.appointmentId, args.documentId)).parties > 0
+		}
+		const unsignedAfter = await this.countUnsignedSigners(args.appointmentId, args.documentId)
+		if (unsignedAfter.total < unsignedBefore.total) {
+			this.scheduleProgressiveEnbSync(args.appointmentId, args.documentId)
+			void this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
+			void this.meetingEnbSigning
+				.finalizeDoconchainIenAfterEnpSeal(args.appointmentId)
+				.catch(e => {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`IEN finalize after DocOnChain webhook appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
+					)
+				})
+		}
+		if (unsignedAfter.parties > 0) {
+			this.log.warn(
+				`[DC-WEBHOOK] principal or witness still unsigned after ${attempts} reads quicksign=${args.quicksignProjectId} project_uuid=${args.projectUuid}`
+			)
+		}
+	}
+
+	private async countUnsignedSigners(
+		appointmentId: string,
+		documentId: string
+	): Promise<{ total: number; parties: number }> {
+		const rows = await db
+			.select({
+				status: meetingSignatureRequests.status,
+				signerRole: meetingSignatureRequests.signerRole,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+		let total = 0
+		let parties = 0
+		for (const row of rows) {
+			if (row.status === "signed") continue
+			total += 1
+			if (row.signerRole !== "notary") parties += 1
+		}
+		return { total, parties }
+	}
+
+	private async markMeetingAndQuicksignSignerSigned(args: {
+		meetingSignatureRequestId: string
+		quicksignProjectId: string | null
+		signerEmail: string
+		signedAt: Date
+		now: Date
+	}): Promise<void> {
+		await db
+			.update(meetingSignatureRequests)
+			.set({ status: "signed", signedAt: args.signedAt, updatedAt: args.now })
+			.where(eq(meetingSignatureRequests.id, args.meetingSignatureRequestId))
+
+		const emailNorm = args.signerEmail.trim().toLowerCase()
+		if (!args.quicksignProjectId || !emailNorm) return
+		await db
+			.update(quicksignSigners)
+			.set({ signedAt: args.signedAt, updatedAt: args.now })
+			.where(
+				and(
+					eq(quicksignSigners.projectId, args.quicksignProjectId),
+					sql`lower(${quicksignSigners.email}) = ${emailNorm}`
+				)
+			)
+	}
+
+	/**
 	 * DocOnChain webhook for a QuickSign project: pull signer status, and on completion start the
 	 * S3 archive. The meeting room is notified now and again once the sealed PDF is stored.
 	 */
@@ -2714,14 +2822,14 @@ export class MeetingSignersService {
 		if (appointmentId && documentId && projectUuid) {
 			const enp = await this.loadEnpRow(qs.enpUserId)
 			if (enp?.email) {
-				await this.syncMeetingSignaturesFromDoconchain(
+				await this.syncWebhookSignersUntilSettled({
 					appointmentId,
 					documentId,
 					projectUuid,
-					enp.email,
-					qs.enpUserId,
-					{ freshSync: true }
-				)
+					enpEmail: enp.email,
+					enpUserId: qs.enpUserId,
+					quicksignProjectId: qs.id,
+				})
 			}
 		}
 
