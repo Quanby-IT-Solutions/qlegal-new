@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
 
+import { brand } from "@/core/brand/brand"
+
 export type BillingStatementPdfInput = {
 	periodLabel: string
 	clientName: string
@@ -36,13 +38,13 @@ export async function buildBillingStatementPdf(input: BillingStatementPdfInput):
 	draw(`Notary: ${input.enpName}`)
 	draw(`Client: ${input.clientName}`)
 	y -= 8
-	draw("Paid outside QLegal", 12, "bold")
+	draw(`Paid outside ${brand.shortName}`, 12, "bold")
 	for (const charge of input.charges) {
 		draw(`${charge.description} — ${php(charge.amountPhp)}`)
 	}
 	y -= 4
 	draw(`Arrangement total: ${php(input.arrangementPhp)}`, 12, "bold")
-	draw("Amount due on QLegal: PHP 0", 12, "bold")
+	draw(`Amount due on ${brand.shortName}: PHP 0`, 12, "bold")
 	return pdf.save()
 }
 
@@ -54,7 +56,7 @@ export function billingStatementCsv(input: BillingStatementPdfInput): string {
 		["Description", "Amount paid outside (PHP)"],
 		...input.charges.map(charge => [charge.description, String(charge.amountPhp)]),
 		["Arrangement total", String(input.arrangementPhp)],
-		["Amount due on QLegal", "0"],
+		[`Amount due on ${brand.shortName}`, "0"],
 	]
 	return rows.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\n")
 }

@@ -14,6 +14,7 @@ import {
 	type QuotePaymentChannel,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
@@ -313,12 +314,12 @@ export function QuotePaymentChannelFields({
 					>
 						<RadioGroupItem
 							value="billing_arrangement"
-							aria-label="Billing arrangement (paid outside QLegal)"
+							aria-label={`Billing arrangement (paid outside ${brand.shortName})`}
 							className="mt-0.5"
 							disabled={!billingEligible}
 						/>
 						<span>
-							<span className="font-medium">Billing arrangement (paid outside QLegal)</span>
+							<span className="font-medium">Billing arrangement (paid outside {brand.shortName})</span>
 							<span className="text-muted-foreground block text-xs">{billingHint}</span>
 						</span>
 					</label>
