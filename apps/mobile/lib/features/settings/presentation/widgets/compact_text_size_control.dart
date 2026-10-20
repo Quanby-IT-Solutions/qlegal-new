@@ -45,9 +45,14 @@ class CompactTextSizeControl extends ConsumerWidget {
       ],
     );
 
+    // The description is a full sentence and brings its own full stop; adding
+    // another made a screen reader say "app.. Normal" (MQA-9).
+    final String sentence = description.endsWith('.')
+        ? description
+        : '$description.';
     return Semantics(
       label:
-          '$title. $description. '
+          '$title. $sentence '
           '${stepSemanticLabel(selected, selectedIndex + 1, steps.length)}',
       button: true,
       excludeSemantics: true,
