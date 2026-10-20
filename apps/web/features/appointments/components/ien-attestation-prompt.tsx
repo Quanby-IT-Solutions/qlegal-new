@@ -18,6 +18,97 @@ import {
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
 
+const PLACEHOLDER_PATTERN = /\{\{([A-Z0-9_]+)\}\}/g
+
+function placeholderLabel(key: string): string {
+	return key
+		.toLowerCase()
+		.replaceAll("_", " ")
+		.replace(/\b\w/g, character => character.toUpperCase())
+}
+
+function EditableAttestationText({
+	value,
+	onChange,
+	disabled,
+}: {
+	value: string
+	onChange: (value: string) => void
+	disabled: boolean
+}) {
+	const templateRef = React.useRef(value)
+	const lastSubmittedRef = React.useRef(value)
+	const [placeholderValues, setPlaceholderValues] = React.useState<Record<number, string>>({})
+
+	React.useEffect(() => {
+		if (value === lastSubmittedRef.current) return
+		templateRef.current = value
+		lastSubmittedRef.current = value
+		setPlaceholderValues({})
+	}, [value])
+
+	const matches = [...templateRef.current.matchAll(PLACEHOLDER_PATTERN)]
+	if (!matches.length) {
+		return (
+			<textarea
+				aria-label="Notarial acknowledgment text"
+				value={value}
+				onChange={event => {
+					lastSubmittedRef.current = event.target.value
+					onChange(event.target.value)
+				}}
+				disabled={disabled}
+				className="text-muted-foreground min-h-36 w-full resize-y border-0 bg-transparent p-0 text-xs leading-relaxed outline-none focus-visible:ring-0 disabled:cursor-default disabled:opacity-100"
+			/>
+		)
+	}
+
+	function resolvedText(nextValues: Record<number, string>): string {
+		const template = templateRef.current
+		let result = ""
+		let cursor = 0
+		matches.forEach((match, index) => {
+			const token = match[0]
+			const start = match.index ?? cursor
+			result += template.slice(cursor, start) + (nextValues[index]?.trim() || token)
+			cursor = start + token.length
+		})
+		return result + template.slice(cursor)
+	}
+
+	let cursor = 0
+	return (
+		<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+			{matches.map((match, index) => {
+				const token = match[0]
+				const start = match.index ?? cursor
+				const before = templateRef.current.slice(cursor, start)
+				cursor = start + token.length
+				const key = match[1] ?? token
+				return (
+					<React.Fragment key={`${token}-${start}`}>
+						{before}
+						<input
+							aria-label={placeholderLabel(key)}
+							value={placeholderValues[index] ?? ""}
+							placeholder={placeholderLabel(key)}
+							disabled={disabled}
+							className="border-foreground/60 focus:border-primary mx-0.5 inline-block min-w-24 border-0 border-b bg-transparent px-0.5 text-inherit outline-none placeholder:italic disabled:opacity-70"
+							onChange={event => {
+								const next = { ...placeholderValues, [index]: event.target.value }
+								setPlaceholderValues(next)
+								lastSubmittedRef.current = resolvedText(next)
+								onChange(lastSubmittedRef.current)
+							}}
+						/>
+					</React.Fragment>
+				)
+			})}
+			{templateRef.current.slice(cursor)}
+		</p>
+	)
+}
+
 export function IenAttestationPrompt({
 	role,
 	notarizationType = "acknowledgment",
@@ -140,12 +231,10 @@ export function IenAttestationPrompt({
 				)}
 			>
 				{editable ? (
-					<textarea
-						aria-label="Notarial acknowledgment text"
+					<EditableAttestationText
 						value={editableText ?? bodyText}
-						onChange={event => onEditableTextChange?.(event.target.value)}
+						onChange={value => onEditableTextChange?.(value)}
 						disabled={disabled || acknowledged}
-						className="text-muted-foreground min-h-36 w-full resize-y border-0 bg-transparent p-0 text-xs leading-relaxed outline-none focus-visible:ring-0 disabled:cursor-default disabled:opacity-100"
 					/>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">

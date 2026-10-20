@@ -75,4 +75,32 @@ describe("AppointmentGuestInviteActions", () => {
 		expect(screen.getByText("Ana Cruz")).toBeVisible()
 		participants.data = []
 	})
+
+	it("does not offer a witness invite when only the ENP and principal sign", () => {
+		const scheduledAt = "2026-10-20T03:15:00.000Z"
+
+		render(
+			<AppointmentGuestInviteActions
+				appointment={{
+					id: "apt_two",
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					status: "confirmed",
+					signingMode: "live",
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt },
+						{ role: "principal", scheduledAt },
+					],
+				}}
+			/>
+		)
+
+		expect(
+			screen.queryByRole("button", { name: "Invite Witness / Principal" })
+		).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Invite Witness" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/Email guests anytime/)).not.toBeInTheDocument()
+	})
 })

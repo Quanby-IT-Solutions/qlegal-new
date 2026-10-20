@@ -74,6 +74,14 @@ export class PostpaidController {
 		})
 	}
 
+	@Implement(v1.tokens.startPostpaidBankTransfer)
+	async startPostpaidBankTransfer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.startPostpaidBankTransfer).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.startBankTransfer(ctx, input.statementId))
+		})
+	}
+
 	@Implement(v1.tokens.exportPostpaidStatement)
 	async exportPostpaidStatement(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.tokens.exportPostpaidStatement).handler(async ({ input, context }) => {

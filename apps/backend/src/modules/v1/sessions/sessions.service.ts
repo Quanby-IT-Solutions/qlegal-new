@@ -27,6 +27,8 @@ import {
 	dailyLivenessValidations,
 	enpProfiles,
 	fileObjects,
+	hypervergeTransactions,
+	livekitParticipantSessions,
 	livenessValidations,
 	sessionMessages,
 	sessionRoomGuestInvites,
@@ -62,6 +64,7 @@ import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
+import { activeSessionConflictMessage } from "./lib/active-session-guard"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
@@ -1448,6 +1451,32 @@ export class SessionsService {
 
 		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
+		const [activeParticipantSession] = await db
+			.select({
+				appointmentId: livekitParticipantSessions.appointmentId,
+				sessionRoomId: livekitParticipantSessions.sessionRoomId,
+				meetingPausedAt: sessionRooms.meetingPausedAt,
+			})
+			.from(livekitParticipantSessions)
+			.innerJoin(sessionRooms, eq(sessionRooms.id, livekitParticipantSessions.sessionRoomId))
+			.where(
+				and(
+					eq(livekitParticipantSessions.participantUserId, userId),
+					eq(livekitParticipantSessions.open, true),
+					isNull(sessionRooms.endedAt),
+					isNull(sessionRooms.meetingPausedAt),
+					ne(livekitParticipantSessions.sessionRoomId, lobby.sessionRoomId)
+				)
+			)
+			.limit(1)
+		const activeSessionConflict = activeSessionConflictMessage(
+			activeParticipantSession,
+			lobby.sessionRoomId
+		)
+		if (activeSessionConflict) {
+			throw new ORPCError("CONFLICT", { message: activeSessionConflict })
+		}
+
 		await this.signerQueue.assertCanMintLiveKitToken({
 			appointmentId: roomMeta.appointmentId,
 			userId,
@@ -1626,7 +1655,7 @@ export class SessionsService {
 	): { kind: "signer_slot_not_open"; scheduledAt: string; opensAt: string } | null {
 		if ((apt.appointmentPurpose ?? "notarization") === "consultation") return null
 		if (signerSchedulesShareOneTime(apt.sessionSignerSlots)) return null
-		if (slotScheduledAt == null) return null
+		if (slotScheduledAt === null || slotScheduledAt === undefined) return null
 		const scheduledAt = new Date(slotScheduledAt)
 		if (Number.isNaN(scheduledAt.getTime())) return null
 		const opensAt = meetingStartWindowOpensAt(scheduledAt, env.APPOINTMENT_SESSION_LEAD_MINUTES)

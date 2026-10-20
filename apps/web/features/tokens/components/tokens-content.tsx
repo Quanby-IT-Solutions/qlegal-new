@@ -50,7 +50,6 @@ import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { MeetingPaymentLinkDisplay } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useAltPayNetModuleStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import {
 	useCreateEnpGrantRequestMutation,
 	useMyEnpGrantRequestsQuery,
@@ -183,7 +182,7 @@ export function TokensContent({
 	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
-	const altpaynetEnabled = useAltPayNetModuleStatusQuery().data?.enabled !== false
+	const altpaynetEnabled = profile?.paymentsModuleEnabled === true
 	const paymentChannelOptions = altpaynetEnabled
 		? PAYMENT_CHANNEL_OPTIONS
 		: PAYMENT_CHANNEL_OPTIONS.filter(option => option.value !== "altpaynet")

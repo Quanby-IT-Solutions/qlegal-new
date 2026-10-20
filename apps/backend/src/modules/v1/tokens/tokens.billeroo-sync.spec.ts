@@ -508,6 +508,7 @@ describe("Postpaid spends", () => {
 			settlePaidStatementsForWallet: jest.fn(async () => {
 				order.push("settle")
 			}),
+			settleExternalBankPayment: jest.fn(async () => {}),
 		})
 		internals.loadWalletBuckets.mockResolvedValue(WALLET)
 		internals.billerooVoucherCountCached.mockImplementation(async () => {

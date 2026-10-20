@@ -10,7 +10,7 @@ import type {
 	OpenExternalTokenPurchase,
 	TokenPurchaseStatus,
 } from "@repo/contracts"
-import { fileObjects, paymentIntents, users } from "@repo/db/schema"
+import { fileObjects, paymentIntents, postpaidStatements, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -40,6 +40,12 @@ function requireUser(ctx: QlegalSessionContext | null): QlegalSessionContext {
 const externalTokenPurchaseWhere = and(
 	eq(paymentIntents.purpose, "token_purchase"),
 	eq(paymentIntents.provider, "external")
+)
+
+/** Qredit purchases and postpaid statements paid to Quanby's bank. */
+const quanbyBankTransferWhere = and(
+	eq(paymentIntents.provider, "external"),
+	inArray(paymentIntents.purpose, ["token_purchase", "postpaid_statement"])
 )
 
 /** Proof filter for the admin list; rejected transfers are back in pending with a reason. */
@@ -77,6 +83,7 @@ export function toAdminExternalTokenPurchase(
 		enpName: enp.name,
 		enpEmail: enp.email,
 		amountPhp,
+		kind: row.purpose === "postpaid_statement" ? "postpaid_statement" : "qredit_purchase",
 		tokensToCredit: tokensToCreditFromPurchaseAmount(amountPhp),
 		status: row.status,
 		proofStatus: summary?.proofStatus ?? "awaiting_proof",
@@ -163,6 +170,12 @@ export class ExternalTokenPurchaseService {
 				.returning()
 			return row ?? current
 		})
+		if (updated.purpose === "postpaid_statement") {
+			await db
+				.update(postpaidStatements)
+				.set({ paymentIntentId: null, updatedAt: new Date() })
+				.where(eq(postpaidStatements.paymentIntentId, updated.id))
+		}
 		return this.tokens.purchaseStatusForRow(user, updated)
 	}
 
@@ -175,7 +188,7 @@ export class ExternalTokenPurchaseService {
 		const [row] = await db
 			.select()
 			.from(paymentIntents)
-			.where(and(eq(paymentIntents.id, paymentIntentId), externalTokenPurchaseWhere))
+			.where(and(eq(paymentIntents.id, paymentIntentId), quanbyBankTransferWhere))
 			.limit(1)
 		if (!row || (row.userId !== user.userId && user.role !== "super_admin")) {
 			throw new ORPCError("NOT_FOUND", { message: "Qredit purchase not found" })
@@ -201,7 +214,7 @@ export class ExternalTokenPurchaseService {
 	): Promise<AdminListExternalTokenPurchasesResult> {
 		const page = input.page ?? 1
 		const pageSize = input.pageSize ?? 20
-		const where = and(externalTokenPurchaseWhere, adminStatusWhere(input.status ?? "submitted"))
+		const where = and(quanbyBankTransferWhere, adminStatusWhere(input.status ?? "submitted"))
 		const [rows, [totalRow]] = await Promise.all([
 			db
 				.select({ intent: paymentIntents, name: users.name, email: users.email })
@@ -242,7 +255,11 @@ export class ExternalTokenPurchaseService {
 				.returning()
 			return row ?? current
 		})
-		await this.tokens.creditFromSucceededPurchase(confirmed)
+		if (confirmed.purpose === "postpaid_statement") {
+			await this.tokens.settlePostpaidExternalPayment(confirmed.id, actorUserId)
+		} else {
+			await this.tokens.creditFromSucceededPurchase(confirmed)
+		}
 		return this.toAdminRow(confirmed)
 	}
 
@@ -276,7 +293,7 @@ export class ExternalTokenPurchaseService {
 		const [row] = await tx
 			.select()
 			.from(paymentIntents)
-			.where(and(eq(paymentIntents.id, paymentIntentId), externalTokenPurchaseWhere))
+			.where(and(eq(paymentIntents.id, paymentIntentId), quanbyBankTransferWhere))
 			.for("update")
 			.limit(1)
 		return row ?? null

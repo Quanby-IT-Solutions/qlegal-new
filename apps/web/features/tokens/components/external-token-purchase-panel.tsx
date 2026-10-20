@@ -30,6 +30,8 @@ interface ExternalTokenPurchasePanelProps {
 	onCancelled: () => void
 	onBuyMore: () => void
 	onDone: () => void
+	/** Monthly postpaid statement, instead of a Qredit pack purchase. */
+	variant?: "purchase" | "statement"
 }
 
 /** ENP pays Quanby by bank transfer, uploads the receipt, and waits for a super admin to confirm. */
@@ -38,6 +40,7 @@ export function ExternalTokenPurchasePanel({
 	onCancelled,
 	onBuyMore,
 	onDone,
+	variant = "purchase",
 }: ExternalTokenPurchasePanelProps) {
 	const submit = useSubmitExternalTokenPurchaseProofMutation()
 	const cancel = useCancelExternalTokenPurchaseMutation()
@@ -51,6 +54,7 @@ export function ExternalTokenPurchasePanel({
 	const proofStatus = status.paid ? "confirmed" : (summary?.proofStatus ?? "awaiting_proof")
 	const busy = uploading || submit.isPending || cancel.isPending
 	const qredits = formatQreditsLabel(status.tokensToCredit)
+	const isStatement = variant === "statement"
 
 	function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
 		const next = e.target.files?.[0] ?? null
@@ -115,17 +119,23 @@ export function ExternalTokenPurchasePanel({
 						strokeWidth={2}
 						className="text-emerald-600 dark:text-emerald-400"
 					/>
-					<AlertTitle className="text-emerald-800 dark:text-emerald-200">Qredits added</AlertTitle>
+					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
+						{isStatement ? "Statement paid" : "Qredits added"}
+					</AlertTitle>
 					<AlertDescription>
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							Quanby confirmed your bank transfer and added {qredits} to your balance.
+							{isStatement
+								? "Quanby confirmed your bank transfer. This statement is paid."
+								: `Quanby confirmed your bank transfer and added ${qredits} to your balance.`}
 						</p>
 					</AlertDescription>
 				</Alert>
 				<div className="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" size="sm" onClick={onBuyMore}>
-						Buy more
-					</Button>
+					{isStatement ? null : (
+						<Button type="button" variant="outline" size="sm" onClick={onBuyMore}>
+							Buy more
+						</Button>
+					)}
 					<Button type="button" size="sm" onClick={onDone}>
 						Done
 					</Button>
@@ -141,8 +151,10 @@ export function ExternalTokenPurchasePanel({
 				<AlertTitle>Under review by Quanby</AlertTitle>
 				<AlertDescription>
 					<p className="text-muted-foreground text-left text-xs leading-relaxed">
-						Proof sent{summary?.referenceNo ? ` (reference ${summary.referenceNo})` : ""}. Your{" "}
-						{qredits} will be added once Quanby confirms the transfer.
+						Proof sent{summary?.referenceNo ? ` (reference ${summary.referenceNo})` : ""}.{" "}
+						{isStatement
+							? "This statement is marked paid once Quanby confirms the transfer."
+							: `Your ${qredits} will be added once Quanby confirms the transfer.`}
 					</p>
 				</AlertDescription>
 			</Alert>
@@ -152,8 +164,10 @@ export function ExternalTokenPurchasePanel({
 	return (
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Transfer the amount below to any of Quanby&apos;s bank accounts, then upload your receipt.
-				Your Qredits are added once Quanby confirms the transfer.
+				Transfer the amount below to any of Quanby&apos;s bank accounts, then upload your receipt.{" "}
+				{isStatement
+					? "The statement is marked paid once Quanby confirms the transfer."
+					: "Your Qredits are added once Quanby confirms the transfer."}
 			</p>
 			<QuanbyBankAccountsList amountDuePhp={status.amountPhp} />
 
@@ -207,7 +221,7 @@ export function ExternalTokenPurchasePanel({
 						disabled={busy}
 						onClick={() => void handleCancel()}
 					>
-						{cancel.isPending ? "Cancelling…" : "Cancel purchase"}
+						{cancel.isPending ? "Cancelling…" : isStatement ? "Cancel bank transfer" : "Cancel purchase"}
 					</Button>
 				</div>
 			</form>

@@ -101,6 +101,7 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
@@ -288,6 +289,7 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
+	const [tabTakeoverRequested, setTabTakeoverRequested] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
@@ -316,6 +318,23 @@ export function AppointmentMeetingContent({
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
+	const meetingTabRole = "participant"
+	const handleTabTakeover = React.useCallback(() => {
+		const roomId = payload?.sessionRoomId
+		if (isEnp && roomId) void pauseMeeting.mutateAsync(roomId).catch(() => undefined)
+		setTabTakeoverRequested(true)
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		preparedRef.current = false
+		guestPreparedRef.current = false
+	}, [appointmentId, isEnp, pauseMeeting, payload?.sessionRoomId])
+	const meetingTab = useRenMeetingTabCoordinator({
+		appointmentId,
+		role: meetingTabRole,
+		userId: currentUserId,
+		enabled: !sessionPending,
+		onTakeoverRequested: handleTabTakeover,
+	})
 
 	React.useEffect(() => {
 		if (isEnp && isQueuedAdmission) {
@@ -924,6 +943,7 @@ export function AppointmentMeetingContent({
 
 	async function prepareGuestJoin() {
 		if (!guestInviteToken) return
+		if (!meetingTab.claim()) return
 		setError(null)
 		const join = (await issueGuestJoin.mutateAsync({
 			appointmentId,
@@ -951,6 +971,7 @@ export function AppointmentMeetingContent({
 		preparedRef.current = false
 		void (async () => {
 			try {
+				if (!meetingTab.claim()) return
 				if (!apt || !canAccessMeetingLobby(apt)) {
 					setError("Open the session lobby first, then try entering the meeting again.")
 					return
@@ -977,6 +998,7 @@ export function AppointmentMeetingContent({
 
 		const cached = readJoinPayload(appointmentId)
 		if (cached) {
+			if (!meetingTab.claim()) return undefined
 			setPayload(cached)
 			return undefined
 		}
@@ -988,6 +1010,10 @@ export function AppointmentMeetingContent({
 			guestPreparedRef.current = true
 			;(async () => {
 				try {
+					if (!meetingTab.claim()) {
+						guestPreparedRef.current = false
+						return
+					}
 					await prepareGuestJoin()
 				} catch (e) {
 					const outcome = guestJoinFailureOutcome(e)
@@ -1016,6 +1042,10 @@ export function AppointmentMeetingContent({
 		;(async () => {
 			try {
 				setError(null)
+				if (!meetingTab.claim()) {
+					preparedRef.current = false
+					return
+				}
 				if (apt.status === "confirmed") {
 					await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
 				}
@@ -1048,6 +1078,7 @@ export function AppointmentMeetingContent({
 		apt?.status,
 		guestInviteToken,
 		guestPrejoinReady,
+		meetingTab.status,
 		isGuestInvite,
 		session?.user?.id,
 		sessionPending,
@@ -1084,7 +1115,7 @@ export function AppointmentMeetingContent({
 	}
 
 	function onDisconnected() {
-		if (sessionEndedRef.current) return
+		if (sessionEndedRef.current || tabTakeoverRequested) return
 		onLeave()
 	}
 
@@ -1400,6 +1431,55 @@ export function AppointmentMeetingContent({
 
 	if (isGuestInvite && !session?.user?.id) {
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+	}
+	if (tabTakeoverRequested) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10 text-center">
+				<div className="space-y-2">
+					<h2 className="text-lg font-semibold">Meeting moved to another tab</h2>
+					<p className="text-muted-foreground max-w-md text-sm">
+						This meeting is now active in the newer tab. You can safely close this tab.
+					</p>
+				</div>
+			</div>
+		)
+	}
+	if (meetingTab.status === "conflict" || meetingTab.status === "taking-over") {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10">
+				<Dialog open>
+					<DialogContent showCloseButton={false}>
+						<DialogHeader>
+							<DialogTitle>You are already in another session</DialogTitle>
+							<DialogDescription>
+								You are already in another active session. Switching here will leave that session.
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button
+								variant="outline"
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => router.push(appointmentsHomeHref)}
+							>
+								Cancel
+							</Button>
+							<Button
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => {
+									clearJoinPayload(appointmentId)
+									setPayload(null)
+									preparedRef.current = false
+									guestPreparedRef.current = false
+									meetingTab.takeOver()
+								}}
+							>
+								{meetingTab.status === "taking-over" ? "Switching…" : "Switch to this tab"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</div>
+		)
 	}
 
 	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
@@ -1890,6 +1970,7 @@ export function AppointmentMeetingContent({
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
+						connect={!tabTakeoverRequested}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => {
@@ -1919,7 +2000,7 @@ export function AppointmentMeetingContent({
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
