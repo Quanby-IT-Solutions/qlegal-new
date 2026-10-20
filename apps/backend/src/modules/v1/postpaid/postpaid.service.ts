@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
 
-import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS } from "@repo/contracts"
+import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, type TokenPurchaseStatus } from "@repo/contracts"
 
 import {
 	appointments,
@@ -27,7 +27,9 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import { externalTokenPurchaseSummary } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
@@ -61,6 +63,8 @@ export type PostpaidStatementView = {
 	amountPhp: number
 	status: PostpaidStatementStatus
 	billerooInvoiceReference: string | null
+	paymentIntentId?: string | null
+	externalPayment?: TokenPurchaseStatus["externalPayment"]
 	issuedAt: string | null
 	dueAt: string | null
 	paidAt: string | null
@@ -340,7 +344,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
 		const label = postpaidPeriodLabel(statement.periodStart)
 
-		if (!this.billeroo.isConfigured()) {
+		const paymentsOn = await isPaymentsModuleEnabled()
+		if (!paymentsOn || !this.billeroo.isConfigured()) {
 			const [row] = await db
 				.update(postpaidStatements)
 				.set({
@@ -348,7 +353,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					amountPhp,
 					issuedAt: now,
 					dueAt,
-					metadata: { ...(statement.metadata ?? {}), collection: "manual" },
+					metadata: {
+						...(statement.metadata ?? {}),
+						collection: paymentsOn ? "manual" : "bank_transfer",
+					},
 					updatedAt: now,
 				})
 				.where(and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "pending_issue")))
@@ -884,6 +892,126 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return toStatementView(await this.requireStatement(statementId))
 	}
 
+	/**
+	 * ENP pays an issued statement by bank transfer. Cancels an unpaid Billeroo invoice for
+	 * the same statement so the amount is collected once.
+	 */
+	async startBankTransfer(
+		ctx: QlegalSessionContext,
+		statementId: string
+	): Promise<TokenPurchaseStatus> {
+		if (!ctx.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const [statement] = await db
+			.select()
+			.from(postpaidStatements)
+			.where(
+				and(
+					eq(postpaidStatements.id, statementId),
+					eq(postpaidStatements.userId, ctx.userId),
+					eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
+			.limit(1)
+		if (!statement) throw new ORPCError("NOT_FOUND", { message: "Statement not found" })
+		if (statement.status !== "issued" && statement.status !== "overdue") {
+			throw new ORPCError("BAD_REQUEST", { message: "This statement is not waiting for payment" })
+		}
+
+		if (statement.paymentIntentId) {
+			const [intent] = await db
+				.select()
+				.from(paymentIntents)
+				.where(eq(paymentIntents.id, statement.paymentIntentId))
+				.limit(1)
+			if (
+				intent &&
+				intent.provider === "external" &&
+				(intent.status === "pending" || intent.status === "processing")
+			) {
+				return this.bankTransferStatus(intent, statement.usageTokens)
+			}
+			if (intent && (intent.status === "pending" || intent.status === "processing")) {
+				await db
+					.update(paymentIntents)
+					.set({ status: "cancelled", updatedAt: new Date() })
+					.where(eq(paymentIntents.id, intent.id))
+			}
+		}
+
+		const now = new Date()
+		const [created] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: statement.userId,
+				amount: statement.amountPhp,
+				currency: "PHP",
+				status: "pending",
+				description: `Postpaid Qredit statement · ${postpaidPeriodLabel(statement.periodStart)}`,
+				purpose: "postpaid_statement",
+				provider: "external",
+				metadata: {
+					postpaidStatementId: statement.id,
+					workspaceSubOrgId: statement.workspaceSubOrgId,
+					tokensToCredit: statement.usageTokens,
+					paymentBrandLabel: "Bank transfer to Quanby",
+				},
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!created) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not start the bank transfer" })
+
+		await db
+			.update(postpaidStatements)
+			.set({
+				paymentIntentId: created.id,
+				billerooInvoiceReference: null,
+				metadata: {
+					...(statement.metadata ?? {}),
+					collection: "bank_transfer",
+					replacedBillerooInvoice: statement.billerooInvoiceReference,
+				},
+				updatedAt: now,
+			})
+			.where(eq(postpaidStatements.id, statement.id))
+
+		return this.bankTransferStatus(created, statement.usageTokens)
+	}
+
+	/** Superadmin confirmed the bank-transfer proof. Marks the statement paid without Billeroo vouchers. */
+	async settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
+		const [statement] = await db
+			.select()
+			.from(postpaidStatements)
+			.where(eq(postpaidStatements.paymentIntentId, paymentIntentId))
+			.limit(1)
+		if (!statement) return
+		const paid = await this.markStatementPaid(statement, new Date())
+		if (!paid) return
+		await this.finalizeSettlement(paid, {
+			settlement: "external",
+			confirmedByUserId: actorUserId,
+		})
+	}
+
+	private bankTransferStatus(
+		intent: typeof paymentIntents.$inferSelect,
+		usageTokens: number
+	): TokenPurchaseStatus {
+		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
+		return {
+			paymentIntentId: intent.id,
+			status: intent.status,
+			paid: intent.status === "succeeded",
+			amountPhp,
+			tokensToCredit: usageTokens,
+			checkoutUrl: null,
+			selectedPaymentBrand: "Bank transfer to Quanby",
+			externalPayment: externalTokenPurchaseSummary(intent),
+		}
+	}
+
 	async adminLiftSuspension(userId: string, workspaceSubOrgId: string): Promise<{ lifted: boolean }> {
 		const lifted = await db
 			.update(clientTokenWallets)
@@ -1024,6 +1152,22 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	// ENP views
 	// ---------------------------------------------------------------------------
 
+	private async statementWithExternalPayment(row: StatementRow): Promise<PostpaidStatementView> {
+		const view = toStatementView(row)
+		if (!row.paymentIntentId) return view
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, row.paymentIntentId))
+			.limit(1)
+		if (!intent) return { ...view, paymentIntentId: row.paymentIntentId }
+		return {
+			...view,
+			paymentIntentId: row.paymentIntentId,
+			externalPayment: externalTokenPurchaseSummary(intent),
+		}
+	}
+
 	private async workspaceFromCtx(ctx: QlegalSessionContext): Promise<string> {
 		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId.trim()
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
@@ -1061,7 +1205,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
 			graceDays: env.POSTPAID_GRACE_DAYS,
-			openStatement: openStatement ? toStatementView(openStatement) : null,
+			openStatement: openStatement ? await this.statementWithExternalPayment(openStatement) : null,
 			creditLimitTokens: status.creditLimitTokens,
 			outstandingTokens: status.outstandingTokens,
 			remainingTokens: status.remainingTokens,

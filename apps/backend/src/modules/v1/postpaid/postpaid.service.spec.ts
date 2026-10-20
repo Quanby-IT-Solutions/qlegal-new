@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server"
 
+import * as paymentsModuleLib from "@/modules/v1/platform-modules/lib/payments-module"
 import * as postpaidModuleLib from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 
 import * as postpaidStatusLib from "./lib/postpaid-status"
@@ -11,6 +12,9 @@ jest.mock("@/config/env.config", () => ({
 }))
 jest.mock("@/services/billeroo/billeroo.service", () => ({ BillerooService: class {} }))
 jest.mock("@/modules/v1/events/events.service", () => ({ EventsService: class {} }))
+jest.mock("@/modules/v1/platform-modules/lib/payments-module", () => ({
+	isPaymentsModuleEnabled: jest.fn(async () => true),
+}))
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 	TokensService: class {},
 	billerooRedeemLedgerMetadata: (redeem: { transactionReference: string } | null) =>
@@ -303,6 +307,22 @@ describe("PostpaidService monthly statements", () => {
 		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
 			status: "issued",
 			dueAt: new Date("2026-10-16T00:05:00Z"),
+		})
+	})
+
+	it("issues a bank-transfer statement when Altpaynet is off", async () => {
+		const { svc, billeroo } = makeService()
+		jest.mocked(paymentsModuleLib.isPaymentsModuleEnabled).mockResolvedValueOnce(false)
+		billeroo.isConfigured.mockReturnValue(true)
+		results.push([statement({ status: "issued" })])
+
+		await expect(
+			svc.issueStatement(statement({ status: "pending_issue", usageTokens: 4 }), NOW)
+		).resolves.toBe(true)
+		expect(calls.filter(c => c.op === "insert")).toHaveLength(0)
+		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
+			status: "issued",
+			metadata: { collection: "bank_transfer" },
 		})
 	})
 

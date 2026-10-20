@@ -22,6 +22,16 @@ export type ExternalTokenPurchaseMetadata = {
 	confirmedAt?: string | null
 }
 
+/** Bank transfer to Quanby for a Qredit purchase or a monthly postpaid statement. */
+export function isQuanbyBankTransfer(
+	intent: Pick<PaymentIntentRow, "provider" | "purpose"> | null | undefined
+): boolean {
+	return (
+		intent?.provider === "external" &&
+		(intent.purpose === "token_purchase" || intent.purpose === "postpaid_statement")
+	)
+}
+
 export function isExternalTokenPurchase(
 	intent: Pick<PaymentIntentRow, "provider" | "purpose"> | null | undefined
 ): boolean {
@@ -38,7 +48,7 @@ export function externalTokenPurchaseMetadata(
 export function externalTokenPurchaseSummary(
 	intent: PaymentIntentRow | null
 ): ExternalTokenPurchaseSummary | null {
-	if (!intent || !isExternalTokenPurchase(intent)) return null
+	if (!intent || !isQuanbyBankTransfer(intent)) return null
 	const meta = externalTokenPurchaseMetadata(intent)
 	const hasProof = Boolean(meta.proofFileObjectId)
 	const proofStatus =
@@ -62,9 +72,9 @@ function requireExternalTokenPurchase(intent: PaymentIntentRow | null): {
 	intent: PaymentIntentRow
 	meta: ExternalTokenPurchaseMetadata
 } {
-	if (!intent || !isExternalTokenPurchase(intent)) {
+	if (!intent || !isQuanbyBankTransfer(intent)) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "This Qredit purchase is not a bank transfer to Quanby",
+			message: "This payment is not a bank transfer to Quanby",
 		})
 	}
 	return { intent, meta: externalTokenPurchaseMetadata(intent) }

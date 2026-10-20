@@ -611,8 +611,8 @@ function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars:
 				...(breakdown ? ["", "Breakdown:", breakdown] : []),
 				"",
 				vars.invoiceReference?.trim()
-					? `A Billeroo invoice (reference ${vars.invoiceReference.trim()}) has been sent to this email address.`
-					: "Our team will contact you about payment for this statement.",
+					? `A Billeroo invoice (reference ${vars.invoiceReference.trim()}) has been sent to this email address. You can also pay by bank transfer from your Profile.`
+					: "Pay this statement from your Profile by bank transfer to Quanby.",
 				dueDate ? `Please pay by ${dueDate} to keep postpaid billing active.` : null,
 			],
 		},
@@ -629,7 +629,7 @@ function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars:
 			lines: [
 				`Your ${period} statement of ${total} is past due.`,
 				"Postpaid billing is paused: new spends now need Qredits in your balance.",
-				"Paying the Billeroo invoice restores postpaid billing automatically.",
+				"Paying the statement from your Profile restores postpaid billing.",
 			],
 		},
 		postpaid_statement_settled: {

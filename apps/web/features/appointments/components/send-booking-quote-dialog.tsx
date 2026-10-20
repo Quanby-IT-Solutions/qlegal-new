@@ -69,7 +69,6 @@ import {
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useAltPayNetModuleStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import {
 	downloadReviewFile,
 	openReviewFile,
@@ -120,7 +119,7 @@ export function SendBookingQuoteDialog({
 	const sendQuote = useSendBookingQuoteMutation()
 	const setRetainer = useSetBillingRetainerMutation()
 	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = useAltPayNetModuleStatusQuery().data?.enabled !== false
+	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
