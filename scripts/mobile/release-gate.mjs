@@ -4,7 +4,13 @@
  * in source control; configuration injected at build time per environment).
  *
  * Usage:
- *   node scripts/mobile/release-gate.mjs [--artifact <path-to-.apk|.aab|.ipa>]
+ *   node scripts/mobile/release-gate.mjs [--environment <dev|staging|production>]
+ *                                        [--artifact <path-to-.apk|.aab|.ipa>]
+ *
+ * `--environment` (SHIP-3) names the config the build was made from. For `production` the config
+ * itself must be releasable (see checkProductionConfig), and with `--artifact` the compiled Dart
+ * code must carry that config's API host — proof the config was injected at all, since a build
+ * without `--dart-define-from-file` silently compiles in the `10.0.2.2` development default.
  *
  * TS-08 is the requirement most easily satisfied on paper and violated in practice, because the
  * usual failure is not a checked-in key — it is a config file that gets *bundled* into the app.
@@ -175,6 +181,86 @@ export function reportSigningReadiness(report, env) {
 	}
 }
 
+/** Hosts that only ever mean "not production". */
+const NON_PRODUCTION_HOST = /^(localhost|127\.\d+\.\d+\.\d+|10\.0\.2\.2|0\.0\.0\.0)$|(^|[.-])(stg|staging|dev|test)([.-]|$)/i
+
+/** The host of `API_BASE_URL`, or null when it is missing or not a URL. */
+export function apiHostOf(config) {
+	try {
+		return new URL(String(config?.API_BASE_URL ?? "")).hostname || null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * SHIP-3: a production build must be one the stores can take. Each of these was true of the
+ * committed `production.json` or reachable through the release lane on 2026-10-19: an empty Google
+ * client id (no Google sign-in in the store build), and a tag push that built against staging.
+ *
+ * [otherConfigs] are the remaining environment files; production must not share their API host.
+ */
+export function checkProductionConfig(report, config, otherConfigs = {}) {
+	report.assert(
+		config?.APP_ENV === "production",
+		`SHIP-3: config/production.json has APP_ENV "${config?.APP_ENV ?? ""}"`,
+		'A production build must say APP_ENV "production".'
+	)
+
+	const host = apiHostOf(config)
+	report.assert(
+		host !== null && String(config.API_BASE_URL).startsWith("https://"),
+		`SHIP-3: config/production.json API_BASE_URL "${config?.API_BASE_URL ?? ""}" is not an https URL`,
+		"The store build talks to the production server over TLS only."
+	)
+	if (host !== null) {
+		report.assert(
+			!NON_PRODUCTION_HOST.test(host),
+			`SHIP-3: config/production.json points at "${host}", which is a local or staging host`,
+			"Set API_BASE_URL to the production server."
+		)
+		for (const [name, other] of Object.entries(otherConfigs)) {
+			report.assert(
+				apiHostOf(other) !== host,
+				`SHIP-3: config/production.json shares its API host "${host}" with config/${name}`,
+				"Production and another environment pointing at one server is a staging build in disguise."
+			)
+		}
+	}
+
+	for (const key of ["GOOGLE_SERVER_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"]) {
+		report.assert(
+			String(config?.[key] ?? "").trim() !== "",
+			`SHIP-3: config/production.json has an empty ${key}`,
+			"Without it the Google sign-in button is not drawn, and accounts created with Google " +
+				"cannot sign in to the store build (SHIP-2)."
+		)
+	}
+}
+
+/**
+ * SHIP-3: the compiled Dart code carries the injected config's API host. [binaries] are the
+ * contents of each `libapp.so` / `App.framework/App` in the archive.
+ */
+export function checkArtifactCarriesConfig(report, binaries, host, artifactPath, environment) {
+	report.assert(
+		binaries.length > 0,
+		`SHIP-3: ${relative(REPO_ROOT, artifactPath)} has no compiled Dart code to check`,
+		"Expected lib/*/libapp.so (Android) or Frameworks/App.framework/App (iOS)."
+	)
+	for (const { entry, bytes } of binaries) {
+		report.assert(
+			host !== null && bytes.includes(Buffer.from(host)),
+			`SHIP-3: ${entry} does not carry the ${environment} API host "${host}"`,
+			`The build was not made with --dart-define-from-file=config/${environment}.json, so it ` +
+				"points at the development default instead."
+		)
+	}
+}
+
+/** Archive entries that hold the compiled Dart code. */
+const COMPILED_DART = /(^|\/)libapp\.so$|(^|\/)App\.framework\/App$/
+
 function listConfigs() {
 	const dir = join(MOBILE_DIR, "config")
 	if (!existsSync(dir)) return {}
@@ -202,11 +288,51 @@ function main() {
 			.filter(Boolean)
 	)
 
+	const environmentFlag = process.argv.indexOf("--environment")
+	const environment = environmentFlag === -1 ? null : process.argv[environmentFlag + 1]
+	let environmentConfig = null
+	if (environment !== null) {
+		const name = `${environment}.json`
+		report.assert(
+			Boolean(environment) && name in configs,
+			`SHIP-3: --environment "${environment ?? ""}" has no config/${name}`,
+			`Known environments: ${REQUIRED_ENVIRONMENTS.join(", ")}.`
+		)
+		try {
+			environmentConfig = name in configs ? JSON.parse(configs[name]) : null
+		} catch {
+			environmentConfig = null // already reported by checkConfigFilesCarryNoSecrets
+		}
+		if (environment === "production") {
+			const others = {}
+			for (const [other, contents] of Object.entries(configs)) {
+				if (other === name) continue
+				try {
+					others[other] = JSON.parse(contents)
+				} catch {
+					// reported above
+				}
+			}
+			checkProductionConfig(report, environmentConfig, others)
+		}
+	}
+
 	const artifactFlag = process.argv.indexOf("--artifact")
 	if (artifactFlag !== -1 && process.argv[artifactFlag + 1]) {
 		const artifactPath = process.argv[artifactFlag + 1]
-		const listing = execFileSync("unzip", ["-Z1", artifactPath], { encoding: "utf8" })
-		checkArtifact(report, listing.split("\n").filter(Boolean), artifactPath)
+		const entries = execFileSync("unzip", ["-Z1", artifactPath], { encoding: "utf8" })
+			.split("\n")
+			.filter(Boolean)
+		checkArtifact(report, entries, artifactPath)
+		if (environment !== null) {
+			const binaries = entries
+				.filter(entry => COMPILED_DART.test(entry))
+				.map(entry => ({
+					entry,
+					bytes: execFileSync("unzip", ["-p", artifactPath, entry], { maxBuffer: 512 * 1024 * 1024 }),
+				}))
+			checkArtifactCarriesConfig(report, binaries, apiHostOf(environmentConfig), artifactPath, environment)
+		}
 	}
 
 	reportSigningReadiness(report, process.env)

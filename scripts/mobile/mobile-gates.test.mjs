@@ -29,8 +29,11 @@ import { auditLock, buildSbom, parsePubspecLock } from "./sbom.mjs"
 import {
 	GateReport,
 	REQUIRED_ENVIRONMENTS,
+	apiHostOf,
 	checkArtifact,
+	checkArtifactCarriesConfig,
 	checkConfigFilesCarryNoSecrets,
+	checkProductionConfig,
 	checkEnvironmentsPresent,
 	checkNoBundledSecrets,
 	checkNoTrackedSecretMaterial,
@@ -898,5 +901,93 @@ describe("TC-REL-1-21 — Android release signing (TS-07, TS-08)", () => {
 			release,
 			/ORG_GRADLE_PROJECT_allowDebugSignedRelease: \$\{\{ needs\.preflight\.outputs\.android-signing != 'true' \}\}/
 		)
+	})
+})
+
+describe("SHIP-3 — a release build is a production build, and carries its config", () => {
+	const good = {
+		APP_ENV: "production",
+		API_BASE_URL: "https://qlegal.quanbyit.com/api",
+		GOOGLE_SERVER_CLIENT_ID: "1-server.apps.googleusercontent.com",
+		GOOGLE_IOS_CLIENT_ID: "1-ios.apps.googleusercontent.com",
+	}
+	const staging = { API_BASE_URL: "https://merged-notarioph.quanbyit.com/api" }
+
+	it("passes a releasable production config", () => {
+		const report = new GateReport()
+		checkProductionConfig(report, good, { "staging.json": staging })
+		assert.deepEqual(report.failures, [])
+	})
+
+	it("fails empty Google client ids, one failure each", () => {
+		const report = new GateReport()
+		checkProductionConfig(report, { ...good, GOOGLE_SERVER_CLIENT_ID: "", GOOGLE_IOS_CLIENT_ID: " " })
+		assert.equal(report.failures.length, 2)
+		assert.ok(report.failures.every(f => /GOOGLE_(SERVER|IOS)_CLIENT_ID/.test(f.message)))
+	})
+
+	for (const url of [
+		"http://10.0.2.2:3200/api",
+		"http://localhost:3000/api",
+		"https://stg-qlegal-docusign.quanbyit.com/api",
+		"https://staging.notario.ph/api",
+	]) {
+		it(`fails a local or staging API host: ${url}`, () => {
+			const report = new GateReport()
+			checkProductionConfig(report, { ...good, API_BASE_URL: url })
+			assert.ok(report.failures.length >= 1)
+		})
+	}
+
+	it("fails a production host shared with another environment", () => {
+		const report = new GateReport()
+		checkProductionConfig(report, { ...good, API_BASE_URL: staging.API_BASE_URL }, { "staging.json": staging })
+		assert.equal(report.failures.length, 1)
+		assert.match(report.failures[0].message, /shares its API host/)
+	})
+
+	it("fails an APP_ENV that is not production", () => {
+		const report = new GateReport()
+		checkProductionConfig(report, { ...good, APP_ENV: "" })
+		assert.equal(report.failures.length, 1)
+	})
+
+	it("the committed production.json is NOT releasable yet (empty Google ids, SHIP-2)", () => {
+		const report = new GateReport()
+		const config = JSON.parse(readFileSync(join(MOBILE_DIR, "config/production.json"), "utf8"))
+		checkProductionConfig(report, config)
+		assert.ok(report.failures.some(f => /GOOGLE_SERVER_CLIENT_ID/.test(f.message)))
+	})
+
+	it("passes a binary that carries the config's host", () => {
+		const report = new GateReport()
+		const bytes = Buffer.from("...https://qlegal.quanbyit.com/api...")
+		checkArtifactCarriesConfig(report, [{ entry: "lib/arm64-v8a/libapp.so", bytes }], "qlegal.quanbyit.com", "/tmp/a.apk", "production")
+		assert.deepEqual(report.failures, [])
+	})
+
+	it("fails a config-less binary, which carries only the development default", () => {
+		const report = new GateReport()
+		const bytes = Buffer.from("...http://10.0.2.2:3200/api...")
+		checkArtifactCarriesConfig(report, [{ entry: "lib/arm64-v8a/libapp.so", bytes }], "qlegal.quanbyit.com", "/tmp/a.apk", "production")
+		assert.equal(report.failures.length, 1)
+	})
+
+	it("fails an archive with no compiled Dart code to check", () => {
+		const report = new GateReport()
+		checkArtifactCarriesConfig(report, [], "qlegal.quanbyit.com", "/tmp/a.apk", "production")
+		assert.equal(report.failures.length, 1)
+	})
+
+	it("reads the host out of API_BASE_URL", () => {
+		assert.equal(apiHostOf(good), "qlegal.quanbyit.com")
+		assert.equal(apiHostOf({ API_BASE_URL: "" }), null)
+	})
+
+	it("a tag push builds production; a manual run builds what it was asked for", () => {
+		const release = readFileSync(join(REPO_ROOT, ".github/workflows/mobile-release.yml"), "utf8")
+		assert.match(release, /BUILD_ENVIRONMENT: \$\{\{ inputs\.environment \|\| 'production' \}\}/)
+		assert.match(release, /release-gate\.mjs --environment "\$BUILD_ENVIRONMENT"\n/)
+		assert.equal((release.match(/--environment "\$BUILD_ENVIRONMENT"/g) ?? []).length, 4)
 	})
 })
