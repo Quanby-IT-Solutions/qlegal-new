@@ -30,6 +30,10 @@ import { FilesService } from "@/modules/v1/files/files.service"
 
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
+	persistDisplayedKycIdentity,
+	resolveDisplayedKycTarget,
+} from "./lib/displayed-kyc-identity"
+import {
 	applyDedupeOutcomeFromKyc,
 	dedupeMatchedUidFromTxnRaw,
 	dedupeRejectedByBlocklist,
@@ -273,8 +277,9 @@ export class HypervergeWebhookService implements OnModuleInit {
 				return
 			}
 
-			const profileRow = enp ?? client
-			if (!profileRow) return
+			const target = await resolveDisplayedKycTarget(txn.userId, enp, client, tx)
+			if (!target) return
+			const profileRow = target.row
 
 			const profileUpdate = resolveHypervergeIdentityProfileUpdate(hyperStatus, profileRow, {
 				workflowKind,
@@ -295,43 +300,30 @@ export class HypervergeWebhookService implements OnModuleInit {
 						}
 					: {}
 
-			let auditSubOrgId: string | null = null
-			if (enp) {
-				if (profileUpdate.apply) {
-					await tx
-						.update(enpProfiles)
-						.set({
-							...identityProfileSetFromUpdate(profileUpdate, now),
-							...duplicateDeclineSet,
-							latestHypervergeTxnId: txn.id,
-							...(profileUpdate.bumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
-						})
-						.where(eq(enpProfiles.userId, txn.userId))
-				} else if (profileUpdate.bumpRetake) {
-					await tx
-						.update(enpProfiles)
-						.set({ retakeCount: enp.retakeCount + 1, updatedAt: now })
-						.where(eq(enpProfiles.userId, txn.userId))
-				}
-				auditSubOrgId = enp.subOrgId
-			} else if (client) {
-				if (profileUpdate.apply) {
-					await tx
-						.update(clientProfiles)
-						.set({
-							...identityProfileSetFromUpdate(profileUpdate, now),
-							...duplicateDeclineSet,
-							latestHypervergeTxnId: txn.id,
-							...(profileUpdate.bumpRetake ? { retakeCount: client.retakeCount + 1 } : {}),
-						})
-						.where(eq(clientProfiles.userId, txn.userId))
-				} else if (profileUpdate.bumpRetake) {
-					await tx
-						.update(clientProfiles)
-						.set({ retakeCount: client.retakeCount + 1, updatedAt: now })
-						.where(eq(clientProfiles.userId, txn.userId))
-				}
-				auditSubOrgId = client.subOrgId ?? null
+			const auditSubOrgId = profileRow.subOrgId ?? null
+			if (profileUpdate.apply) {
+				await persistDisplayedKycIdentity(
+					target,
+					txn.userId,
+					txn.id,
+					{
+						...identityProfileSetFromUpdate(profileUpdate, now),
+						...duplicateDeclineSet,
+						latestHypervergeTxnId: txn.id,
+						...(profileUpdate.bumpRetake ? { retakeCount: profileRow.retakeCount + 1 } : {}),
+					},
+					target.kind === "enp" ? client : enp,
+					tx
+				)
+			} else if (profileUpdate.bumpRetake) {
+				await persistDisplayedKycIdentity(
+					target,
+					txn.userId,
+					txn.id,
+					{ retakeCount: profileRow.retakeCount + 1, updatedAt: now },
+					undefined,
+					tx
+				)
 			}
 
 			await tx.insert(auditEvents).values({

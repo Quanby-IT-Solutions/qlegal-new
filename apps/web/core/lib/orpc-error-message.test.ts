@@ -62,4 +62,19 @@ describe("getOrpcMutationErrorMessage", () => {
 			"HyperVerge rate limit exceeded while starting liveness. Wait about a minute, then try again."
 		)
 	})
+
+	it("surfaces structured validation issues instead of generic invalid input", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Invalid input",
+				data: {
+					body: {
+						error: {
+							issues: [{ path: ["lineItems", 0, "feeRemarks"], message: "Enter remarks when the fee is ₱0." }],
+						},
+					},
+				},
+			})
+		).toBe("Enter remarks when the fee is ₱0.")
+	})
 })

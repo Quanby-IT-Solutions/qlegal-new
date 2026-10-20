@@ -53,6 +53,17 @@ export function identityReverificationBadgeLabel(profile: {
 export const PENDING_IDENTITY_DESCRIPTION =
 	"Your verification is being reviewed. This page updates automatically once it's complete."
 
+/**
+ * API conflict from `startHypervergeAttempt` when HyperVerge is still deciding.
+ * Must match `KYC_AWAITING_REVIEW_MESSAGE` in the onboarding service.
+ */
+export const KYC_AWAITING_REVIEW_MESSAGE =
+	"Your identity verification is being reviewed. You can start a new verification once the review is complete."
+
+export function isKycAwaitingReviewMessage(message: string): boolean {
+	return message === KYC_AWAITING_REVIEW_MESSAGE
+}
+
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
 export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.`
