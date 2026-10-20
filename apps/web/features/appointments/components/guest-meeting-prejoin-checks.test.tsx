@@ -1,12 +1,20 @@
 import * as React from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 
+const mocks = vi.hoisted(() => ({
+	lobby: {
+		kind: "identity_required" as "identity_required" | "ok",
+		detail: "Complete identity verification",
+		guestKycComplete: false,
+	},
+}))
+
 vi.mock("@/features/appointments/api/session-guest.hooks", () => ({
 	useLobbyCheckQuery: () => ({
-		data: { kind: "identity_required", detail: "Complete identity verification" },
+		data: mocks.lobby,
 		isLoading: false,
 		refetch: vi.fn(),
 	}),
@@ -70,7 +78,15 @@ vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 }))
 
 describe("GuestMeetingPrejoinChecks", () => {
-	it("does not report ready from a stale parent location flag after a failed join", () => {
+	beforeEach(() => {
+		mocks.lobby = {
+			kind: "identity_required",
+			detail: "Complete identity verification",
+			guestKycComplete: false,
+		}
+	})
+
+	it("does not report ready while the server still requires government ID verification", () => {
 		const onAllStepsReady = vi.fn()
 		const onGeoVerifiedChange = vi.fn()
 
@@ -86,11 +102,16 @@ describe("GuestMeetingPrejoinChecks", () => {
 		)
 
 		expect(onAllStepsReady).not.toHaveBeenCalledWith(true)
-		expect(onGeoVerifiedChange).toHaveBeenLastCalledWith(false)
+		expect(screen.queryByRole("button", { name: "Location passes" })).toBeNull()
 		expect(screen.getByText("Guest lobby check failed: identity_required")).toBeVisible()
 	})
 
-	it("reports ready once this visit's location check passes", () => {
+	it("reports ready once this visit's location check passes after the server confirms identity", () => {
+		mocks.lobby = {
+			kind: "ok",
+			detail: "Complete identity verification",
+			guestKycComplete: true,
+		}
 		const onAllStepsReady = vi.fn()
 
 		render(

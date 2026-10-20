@@ -334,10 +334,12 @@ export class SessionsService {
 				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			}
-			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-				mode: "daily",
-			})
-			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			if ((apt.appointmentPurpose ?? "notarization") !== "consultation") {
+				const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+					mode: "daily",
+				})
+				if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			}
 			if (isClient && !isEnp) {
 				const slotGate = this.signerSlotNotOpen(
 					apt,
@@ -391,7 +393,7 @@ export class SessionsService {
 				return {
 					kind: "identity_required",
 					detail:
-						"Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting.",
+						"Complete government ID verification on this screen before entering the meeting.",
 				}
 			}
 		}
@@ -1999,7 +2001,7 @@ export class SessionsService {
 			if (!passed) {
 				return {
 					ok: false,
-					detail: "Complete today's liveness check on your Profile before joining.",
+					detail: "Complete today's liveness check in the session lobby before joining.",
 				}
 			}
 			return { ok: true }

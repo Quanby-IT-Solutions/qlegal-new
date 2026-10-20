@@ -42,24 +42,16 @@ describe("ai-compression-agent", () => {
 	})
 
 	it("skips files below the size threshold", async () => {
-		const { writeFile, unlink } = await import("node:fs/promises")
-		const { join } = await import("node:path")
-		const { tmpdir } = await import("node:os")
-		const path = join(tmpdir(), `ai-compress-test-${Date.now()}.pdf`)
-		const tiny = await makeBloatedPdf()
-		await writeFile(path, tiny)
-		try {
-			const result = await runAiCompressionAgent({
-				filePath: path,
-				mime: "application/pdf",
-				originalName: "tiny.pdf",
-				originalSizeBytes: Math.min(tiny.byteLength, AI_COMPRESSION_MIN_INPUT_BYTES - 1),
-			})
-			expect(result.status).toBe("skipped")
-			expect(result.reason).toBe("below_min_size")
-			expect(result.agent).toBe(AI_COMPRESSION_AGENT_NAME)
-		} finally {
-			await unlink(path)
-		}
+		// Size is checked before the file is opened, so no PDF fixture is required.
+		const result = await runAiCompressionAgent({
+			filePath: "/tmp/ai-compress-below-threshold.pdf",
+			mime: "application/pdf",
+			originalName: "tiny.pdf",
+			originalSizeBytes: AI_COMPRESSION_MIN_INPUT_BYTES - 1,
+		})
+		expect(result.status).toBe("skipped")
+		expect(result.reason).toBe("below_min_size")
+		expect(result.agent).toBe(AI_COMPRESSION_AGENT_NAME)
+		expect(result.outputPath).toBeUndefined()
 	})
 })

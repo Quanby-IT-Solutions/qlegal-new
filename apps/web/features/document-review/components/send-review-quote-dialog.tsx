@@ -82,6 +82,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useAltPayNetModuleStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import {
 	FeeRemarksField,
 	ZERO_PLATFORM_FEE_HELPER,
@@ -229,6 +230,7 @@ export function SendReviewQuoteDialog({
 	const setRetainer = useSetBillingRetainerMutation()
 	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
 	const profileQ = useAuthProfileMeQuery()
+	const altpaynetEnabled = useAltPayNetModuleStatusQuery().data?.enabled !== false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	/**
@@ -250,6 +252,7 @@ export function SendReviewQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
 	const needsNewRetainer =
@@ -1450,6 +1453,7 @@ export function SendReviewQuoteDialog({
 										idPrefix="review-quote-payment"
 										showOutright={totalPhp > 0}
 										showWaiver={totalPhp === 0}
+										altpaynetEnabled={altpaynetEnabled}
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}
