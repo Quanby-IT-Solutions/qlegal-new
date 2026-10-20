@@ -97,6 +97,42 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
+  // MQA-9: Settings has no Scaffold of its own, and a snackbar raised there was drawn on
+  // the hidden screen underneath. Hosted the way Settings is, the refusal must still show.
+  testWidgets('a failed request is shown where Settings has no Scaffold', (
+    WidgetTester tester,
+  ) async {
+    final _FakeDeletion client = _FakeDeletion(fails: true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [accountDeletionClientProvider.overrideWithValue(client)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: ColoredBox(
+            color: Colors.white,
+            child: Consumer(
+              builder: (BuildContext context, WidgetRef ref, _) => Center(
+                child: TextButton(
+                  onPressed: () => confirmAndRequestDeletion(context, ref),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await openConfirmation(tester);
+    await tester.tap(find.text(l10n.setRightDelete).last);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('deletion-failed')), findsOneWidget);
+    expect(find.text(l10n.setDeleteFailed), findsOneWidget);
+  });
+
   test('a body with no reference is not a receipt', () {
     expect(
       DeletionReceipt.fromJson(<String, Object?>{'reference': ' '}),

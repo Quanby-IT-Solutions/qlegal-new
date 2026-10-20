@@ -37,10 +37,23 @@ Future<DeletionReceipt?> confirmAndRequestDeletion(
   try {
     receipt = await ref.read(accountDeletionClientProvider).requestDeletion();
   } on Object {
+    // A dialog, like the receipt, not a snackbar (MQA-9): Settings has no Scaffold of
+    // its own, so a snackbar raised here is drawn on the hidden screen underneath and a
+    // refused request looked like nothing happened.
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(l10n.setDeleteFailed)));
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext context) => AlertDialog(
+          key: const Key('deletion-failed'),
+          content: Text(l10n.setDeleteFailed),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
+        ),
+      );
     }
     return null;
   }
