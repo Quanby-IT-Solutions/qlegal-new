@@ -193,4 +193,78 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(invalidateMock).not.toHaveBeenCalled()
 		expect(mintSpy).toHaveBeenCalledTimes(1)
 	})
+
+	it("remints with parent credentials after a sub-org 401 inside the coalesce window", async () => {
+		loadPersistedMock.mockResolvedValue(null)
+		fetchSpy.mockResolvedValue({
+			ok: true,
+			status: 200,
+			text: async () => "{}",
+		} as Response)
+
+		const service = new DoconchainAdapterService()
+		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
+		mint.mockResolvedValueOnce({
+			ok: false,
+			status: 401,
+			raw: '{"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}',
+			json: { message: "E_UNAUTHORIZED_ACCESS: Unauthorized access" },
+		} as never)
+
+		await expect(
+			service.remintAccessTokenForSigningSession(email, { preferGenerated: true })
+		).rejects.toThrow(/Could not obtain DOCONCHAIN token/)
+
+		mint.mockResolvedValueOnce({
+			ok: true,
+			token: "parent-token",
+			userId: null,
+			json: {},
+		} as never)
+
+		const parent = await service.remintAccessTokenForSigningSession(email, {
+			preferGenerated: true,
+			forceParentCredentials: true,
+		})
+		expect(parent).toBe("parent-token")
+		expect(mint).toHaveBeenCalledTimes(2)
+	})
+
+	it("falls back to parent credentials when a sub-org generate/token returns 401", async () => {
+		loadPersistedMock.mockResolvedValue(null)
+		fetchSpy.mockResolvedValue({
+			ok: true,
+			status: 200,
+			text: async () => "{}",
+		} as Response)
+		resolveCredentialsMock.mockImplementation(async (_email: string, options?: { forceParent?: boolean }) => {
+			if (options?.forceParent) {
+				return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+			}
+			return { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret" }
+		})
+
+		const service = new DoconchainAdapterService()
+		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
+		mint
+			.mockResolvedValueOnce({
+				ok: false,
+				status: 401,
+				raw: '{"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}',
+				json: { message: "E_UNAUTHORIZED_ACCESS: Unauthorized access" },
+			} as never)
+			.mockResolvedValueOnce({
+				ok: true,
+				token: "parent-token",
+				userId: null,
+				json: {},
+			} as never)
+
+		const token = await service.getAccessToken(email, { preferGenerated: true, allowMock: false })
+		expect(token).toBe("parent-token")
+		expect(resolveCredentialsMock).toHaveBeenCalledWith(
+			email,
+			expect.objectContaining({ forceParent: true })
+		)
+	})
 })
