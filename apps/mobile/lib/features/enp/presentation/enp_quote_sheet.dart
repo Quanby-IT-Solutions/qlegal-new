@@ -197,13 +197,34 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   bool get _signingStatusesConfirmed =>
       !_asksSigningConfirmation || _lines.every((l) => l.signingConfirmed);
 
-  /// The server's own sentence for the first confirmation still missing, or null when
-  /// every line is confirmed (`refineSendDocumentReviewQuote`).
-  String? get _confirmationHint {
+  /// Where an in-person quote says the lawyer and client meet (SHIP-15, PAL-169). The
+  /// server refuses a notarisation review quote on an in-person session without it
+  /// ("Add the meeting address for this in-person session"); a consultation never asks,
+  /// and neither does a booking quote, which is a different endpoint that does not read
+  /// the field (`document-review-requests.service.ts` on staging).
+  final _meetingAddress = TextEditingController();
+
+  bool get _asksMeetingAddress =>
+      !widget.bookingQuote &&
+      !widget.record.isConsultation &&
+      widget.record.text('sessionMode') == 'in_person';
+
+  /// `MEETING_ADDRESS_MIN_LENGTH` and `MEETING_ADDRESS_MAX_LENGTH` in the contracts'
+  /// `enp-saved-addresses.schema.ts`; the server trims before it counts.
+  static const _meetingAddressMin = 5, _meetingAddressMax = 500;
+
+  bool get _meetingAddressReady =>
+      !_asksMeetingAddress ||
+      _meetingAddress.text.trim().length >= _meetingAddressMin;
+
+  /// Why Send is off, in the server's own words, or null when nothing is missing. The
+  /// first thing still open wins, in the order the form is read.
+  String? get _sendBlocker {
     if (!_documentTypesConfirmed) return context.l10n.enpQuoteConfirmTypeFirst;
     if (!_signingStatusesConfirmed) {
       return context.l10n.enpQuoteConfirmSigningFirst;
     }
+    if (!_meetingAddressReady) return context.l10n.enpQuoteMeetingAddressShort;
     return null;
   }
 
@@ -362,6 +383,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   @override
   void dispose() {
     _notes.dispose();
+    _meetingAddress.dispose();
     _fee.dispose();
     _payment.dispose();
     for (final l in _lines) {
@@ -440,7 +462,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     }
     if (_loadingTypes || _typesError != null) return;
     // The disabled button covers the tap; this covers every other way in.
-    if (_confirmationHint != null) return;
+    if (_sendBlocker != null) return;
     if (!widget.bookingQuote && !widget.record.isConsultation) {
       for (final line in _lines) {
         final slots = _signerSlots(line);
@@ -513,6 +535,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           if (_clientTimeDecision == 'propose_another_time')
             'reviewerProposedSlot': _consultationAt.toUtc().toIso8601String(),
         },
+        if (_asksMeetingAddress) 'meetingAddress': _meetingAddress.text.trim(),
         'enpRecordingRequested': _offersRecording && _recording,
         // Always sent, on both quote kinds: AltPayNet is the server's default, but saying
         // so keeps a ₱0 or cash quote from inheriting anything. The details ride along
@@ -998,6 +1021,31 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           ),
                         ),
                       ),
+                    if (_asksMeetingAddress) ...[
+                      _capped(
+                        TextFormField(
+                          key: const Key('enp-quote-meeting-address'),
+                          controller: _meetingAddress,
+                          onChanged: (_) => setState(() {}),
+                          enabled: !_sending,
+                          maxLength: _meetingAddressMax,
+                          minLines: 2,
+                          maxLines: 4,
+                          keyboardType: TextInputType.streetAddress,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: InputDecoration(
+                            labelText: context.l10n.enpQuoteMeetingAddressLabel,
+                            helperText: context.l10n.enpQuoteMeetingAddressHelp,
+                            helperMaxLines: 3,
+                          ),
+                          validator: (v) =>
+                              (v?.trim().length ?? 0) < _meetingAddressMin
+                              ? context.l10n.enpQuoteMeetingAddressShort
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     if (!widget.bookingQuote &&
                         !widget.record.isConsultation &&
                         widget.record.text('sessionMode') != 'in_person') ...[
@@ -1096,11 +1144,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    if (_confirmationHint != null)
+                    if (_sendBlocker != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                         child: Text(
-                          _confirmationHint!,
+                          _sendBlocker!,
                           key: const Key('enp-quote-confirm-hint'),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
@@ -1111,7 +1159,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           _sending ||
                               _loadingTypes ||
                               _typesError != null ||
-                              _confirmationHint != null ||
+                              _sendBlocker != null ||
                               (_needsAcknowledgment && !_acknowledged)
                           ? null
                           : _send,

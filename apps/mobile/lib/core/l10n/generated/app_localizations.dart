@@ -3594,6 +3594,12 @@ abstract class AppL10n {
   /// **'From your notary'**
   String get reqQuoteNotesTitle;
 
+  /// SHIP-15 — heading above the address the notary gave for an in-person session (quoteMeetingAddress). Same word as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting address'**
+  String get reqQuoteMeetingAddressTitle;
+
   /// REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.
   ///
   /// In en, this message translates to:
@@ -11987,6 +11993,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Confirm the signing status before sending the quote.'**
   String get enpQuoteConfirmSigningFirst;
+
+  /// Send quote form — label of the address field on an in-person quote (SHIP-15). Same word as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting address'**
+  String get enpQuoteMeetingAddressLabel;
+
+  /// Send quote form — helper under the meeting address field (SHIP-15). Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Where you and the client will meet for this in-person session.'**
+  String get enpQuoteMeetingAddressHelp;
+
+  /// Send quote form — error and send-blocker while the meeting address is under 5 characters. The contracts' own message (MeetingAddressSchema).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the full meeting address'**
+  String get enpQuoteMeetingAddressShort;
 
   /// ENP session documents panel — title of the plotting screen and label of the button that opens it.
   ///

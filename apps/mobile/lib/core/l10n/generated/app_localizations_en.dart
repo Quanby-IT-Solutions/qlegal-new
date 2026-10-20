@@ -2082,6 +2082,9 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteNotesTitle => 'From your notary';
 
   @override
+  String get reqQuoteMeetingAddressTitle => 'Meeting address';
+
+  @override
   String reqQuotePayAction(Object amount) {
     return 'Pay $amount and accept';
   }
@@ -7110,6 +7113,16 @@ class AppL10nEn extends AppL10n {
       'Confirm the signing status before sending the quote.';
 
   @override
+  String get enpQuoteMeetingAddressLabel => 'Meeting address';
+
+  @override
+  String get enpQuoteMeetingAddressHelp =>
+      'Where you and the client will meet for this in-person session.';
+
+  @override
+  String get enpQuoteMeetingAddressShort => 'Enter the full meeting address';
+
+  @override
   String get enpSessionDocsPlotFields => 'Plot signature fields';
 
   @override
@@ -11750,6 +11763,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteNotesTitle => '«Fřôm ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqQuoteMeetingAddressTitle => '«Mééţîñğ áððřéšš ng ang»';
 
   @override
   String reqQuotePayAction(Object amount) {
@@ -16927,6 +16943,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpQuoteConfirmSigningFirst =>
       '«Çôñfîřm ţĥé šîğñîñğ šţáţûš béfôřé šéñðîñğ ţĥé qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteMeetingAddressLabel => '«Mééţîñğ áððřéšš ng ang»';
+
+  @override
+  String get enpQuoteMeetingAddressHelp =>
+      '«Ŵĥéřé ÿôû áñð ţĥé çļîéñţ ŵîļļ mééţ fôř ţĥîš îñ-péřšôñ šéššîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpQuoteMeetingAddressShort =>
+      '«Éñţéř ţĥé fûļļ mééţîñğ áððřéšš ng ang mga sa»';
 
   @override
   String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';

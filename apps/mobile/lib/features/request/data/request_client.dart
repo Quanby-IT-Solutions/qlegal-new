@@ -295,6 +295,7 @@ class BookingQuote {
     required this.totalFeePhp,
     required this.isPaid,
     this.notes,
+    this.meetingAddress,
     this.offeredSlots = const <DateTime>[],
     this.sessionMode,
     this.documentLines = const <QuotedDocument>[],
@@ -365,6 +366,11 @@ class BookingQuote {
   /// beside a breakdown that does not explain it (FR-REQ-05).
   /// What the notary said alongside the price (`quoteNotes`).
   final String? notes;
+
+  /// Where an in-person session happens (`quoteMeetingAddress`, SHIP-15): the notary must
+  /// give it to send an in-person quote, so the client needs it to know where to go. Null
+  /// for a remote or consultation quote, and for one sent before the field existed.
+  final String? meetingAddress;
 
   /// Times the notary offered (`quoteProposedSlots`).
   ///
@@ -510,6 +516,7 @@ class BookingQuote {
     totalFeePhp: charge.totalFeePhp,
     isPaid: charge.isPaid,
     notes: notes,
+    meetingAddress: meetingAddress,
     offeredSlots: offeredSlots,
     sessionMode: sessionMode,
     documentLines: documentLines,
@@ -802,6 +809,10 @@ class HttpRequestClient implements RequestClient {
       isPaid: false,
       status: body['status'] as String?,
       notes: body['quoteNotes'] as String?,
+      meetingAddress: switch (body['quoteMeetingAddress']) {
+        final String address when address.trim().isNotEmpty => address.trim(),
+        _ => null,
+      },
       offeredSlots: <DateTime>[
         if (slots is List)
           for (final Object? slot in slots)

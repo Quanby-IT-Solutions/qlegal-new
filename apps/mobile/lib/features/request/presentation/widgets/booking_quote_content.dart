@@ -194,6 +194,15 @@ class BookingQuoteContent extends StatelessWidget {
             ),
           ),
         ],
+        if (value.meetingAddress case final String address) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            l10n.reqQuoteMeetingAddressTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          QCard(child: Text(address, style: theme.textTheme.bodyLarge)),
+        ],
         if (value.notes case final String note
             when note.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),

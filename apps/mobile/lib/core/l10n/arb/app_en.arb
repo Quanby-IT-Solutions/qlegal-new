@@ -2659,6 +2659,10 @@
   "@reqQuoteNotesTitle": {
     "description": "REQ-2 — the note the ENP sent with the quote (quoteNotes)."
   },
+  "reqQuoteMeetingAddressTitle": "Meeting address",
+  "@reqQuoteMeetingAddressTitle": {
+    "description": "SHIP-15 — heading above the address the notary gave for an in-person session (quoteMeetingAddress). Same word as the web."
+  },
   "reqQuotePayAction": "Pay {amount} and accept",
   "@reqQuotePayAction": {
     "description": "REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.",
@@ -9201,6 +9205,18 @@
   "enpQuoteConfirmSigningFirst": "Confirm the signing status before sending the quote.",
   "@enpQuoteConfirmSigningFirst": {
     "description": "Send quote form — hint above the disabled Send button while a document's signing status is not confirmed. The server's own sentence."
+  },
+  "enpQuoteMeetingAddressLabel": "Meeting address",
+  "@enpQuoteMeetingAddressLabel": {
+    "description": "Send quote form — label of the address field on an in-person quote (SHIP-15). Same word as the web."
+  },
+  "enpQuoteMeetingAddressHelp": "Where you and the client will meet for this in-person session.",
+  "@enpQuoteMeetingAddressHelp": {
+    "description": "Send quote form — helper under the meeting address field (SHIP-15). Same words as the web."
+  },
+  "enpQuoteMeetingAddressShort": "Enter the full meeting address",
+  "@enpQuoteMeetingAddressShort": {
+    "description": "Send quote form — error and send-blocker while the meeting address is under 5 characters. The contracts' own message (MeetingAddressSchema)."
   },
   "enpSessionDocsPlotFields": "Plot signature fields",
   "@enpSessionDocsPlotFields": {

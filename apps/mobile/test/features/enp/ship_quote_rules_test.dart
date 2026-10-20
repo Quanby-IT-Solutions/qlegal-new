@@ -231,4 +231,90 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+  group('SHIP-15: in-person meeting address', () {
+    Finder field() => find.byKey(const Key('enp-quote-meeting-address'));
+
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.ensureVisible(field());
+      await tester.pumpAndSettle();
+      await tester.enterText(field(), text);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an in-person quote cannot be sent under 5 characters', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester, extra: <String, dynamic>{'sessionMode': 'in_person'});
+      await tickQuoteConfirmations(tester);
+      expect(field(), findsOneWidget);
+      expect(canSend(tester), isFalse);
+      expect(find.text('Enter the full meeting address'), findsWidgets);
+
+      await type(tester, 'abcd');
+      expect(canSend(tester), isFalse);
+      // Spaces do not count: the server trims before it measures.
+      await type(tester, '  ab   ');
+      expect(canSend(tester), isFalse);
+
+      await type(tester, 'Unit 4, 12 Taft Ave');
+      expect(canSend(tester), isTrue);
+    });
+
+    testWidgets('the body carries the trimmed address', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(
+        tester,
+        extra: <String, dynamic>{'sessionMode': 'in_person'},
+      );
+      await tickQuoteConfirmations(tester);
+      await type(tester, '  123 Ayala Ave, Makati City  ');
+      await send(tester);
+      expect(sent.single['meetingAddress'], '123 Ayala Ave, Makati City');
+    });
+
+    testWidgets('a remote quote has no address field and sends none', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(tester);
+      await tickQuoteConfirmations(tester);
+      expect(field(), findsNothing);
+      await send(tester);
+      expect(sent.single.containsKey('meetingAddress'), isFalse);
+    });
+
+    testWidgets('a consultation and a booking quote never ask', (
+      WidgetTester tester,
+    ) async {
+      await mount(
+        tester,
+        extra: <String, dynamic>{
+          'sessionMode': 'in_person',
+          'appointmentPurpose': 'consultation',
+        },
+      );
+      expect(field(), findsNothing);
+      await mount(
+        tester,
+        booking: true,
+        extra: <String, dynamic>{'sessionMode': 'in_person'},
+      );
+      expect(field(), findsNothing);
+    });
+
+    testWidgets(
+      'at 200% text the address field and its helper do not overflow',
+      (WidgetTester tester) async {
+        await mount(
+          tester,
+          textScale: 2,
+          extra: <String, dynamic>{'sessionMode': 'in_person'},
+        );
+        await tickQuoteConfirmations(tester);
+        await type(tester, '123 Ayala Ave, Makati City');
+        expect(canSend(tester), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
