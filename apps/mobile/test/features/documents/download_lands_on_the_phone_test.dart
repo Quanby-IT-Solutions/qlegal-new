@@ -120,7 +120,8 @@ void main() {
     );
     final List<FileSystemEntity> saved = browsable.listSync();
     expect(saved, hasLength(1));
-    expect(saved.single.path, endsWith('.pdf'));
+    // Named for the document, not its id (SHIP-1): this is the name Files shows.
+    expect(saved.single.path, endsWith('/Deed of Sale (notarized).pdf'));
     expect(
       File(saved.single.path).lengthSync(),
       greaterThan(0),
@@ -135,7 +136,7 @@ void main() {
       reason:
           'on Android the app folder is private, so this is the only reachable copy',
     );
-    expect(downloads.published.single.fileName, 'Deed of Sale.pdf');
+    expect(downloads.published.single.fileName, 'Deed of Sale (notarized).pdf');
     expect(downloads.published.single.bytes, isNotEmpty);
   });
 }

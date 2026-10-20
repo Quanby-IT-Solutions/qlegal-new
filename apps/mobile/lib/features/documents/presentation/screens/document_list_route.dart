@@ -24,6 +24,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
+import 'package:mobile/features/documents/domain/document_file_name.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
@@ -393,6 +394,7 @@ class DocumentListRoute extends ConsumerWidget {
       ref,
       document,
       documentFileId: documentFileId,
+      title: title,
     );
     if (!context.mounted) return fetched.password;
     await Navigator.of(context).push(
@@ -429,6 +431,7 @@ class DocumentListRoute extends ConsumerWidget {
       ref,
       document,
       documentFileId: documentFileId,
+      title: title,
     );
     // **And again, where the phone itself will list it.** The copy above is the one the
     // reader opens offline, in the app's own folder — browsable on iOS, private on
@@ -438,7 +441,9 @@ class DocumentListRoute extends ConsumerWidget {
     await ref
         .read(deviceDownloadsProvider)
         .publish(
-          fileName: '${title ?? document.title}.pdf',
+          // The name the app's own copy already carries (SHIP-1), so the two places the
+          // user meets this file agree — and the extension is added exactly once.
+          fileName: fetched.file.path.split(Platform.pathSeparator).last,
           bytes: await fetched.file.readAsBytes(),
         );
     return fetched.password;
@@ -453,7 +458,25 @@ class DocumentListRoute extends ConsumerWidget {
     WidgetRef ref,
     DocumentSummary document, {
     String? documentFileId,
+    String? title,
   }) async {
+    // **Named for the user, not the database** (SHIP-1). The id is appended only when
+    // another row on the list shares the title, so two documents never share one file.
+    String nameFor({required bool sealed, required String id}) =>
+        documentFileName(
+          title ?? document.title,
+          sealed: sealed,
+          disambiguator:
+              documentTitleIsShared(
+                title ?? document.title,
+                (ref.read(documentListControllerProvider).value?.documents ??
+                        const <DocumentSummary>[])
+                    .map((DocumentSummary d) => d.title),
+              )
+              ? id
+              : null,
+        );
+
     // **A quicksign project is asked for directly.** Its row id *is* the project id, and
     // the notarized route resolves the sealed PDF from the vault itself — including the
     // `425` wait while DocOnChain is still publishing it. Routing it through the
@@ -463,7 +486,7 @@ class DocumentListRoute extends ConsumerWidget {
           .read(notarizedDocumentDownloaderProvider)
           .sealedBytes(document.id);
       final File file = await _writeDocumentFile(
-        '${document.id}-notarized',
+        nameFor(sealed: true, id: document.id),
         sealed,
       );
       // No password here: the roster that carries one is an appointment's, and a quicksign
@@ -506,8 +529,8 @@ class DocumentListRoute extends ConsumerWidget {
 
     final File file = await _writeDocumentFile(
       // Distinct names: a sealed copy arriving after an unsealed view must not be hidden
-      // behind a cached file of the same name.
-      '$fileId${sealed ? '-notarized' : ''}',
+      // behind a cached file of the same name. `(notarized)` keeps them apart.
+      nameFor(sealed: sealed, id: fileId),
       bytes,
     );
 
@@ -533,8 +556,8 @@ class DocumentListRoute extends ConsumerWidget {
   /// reported twice, "i downloaded it says saved to the phone but i dont see it".
   ///
   /// So it is the same folder, now browsable on iOS under Files → On My iPhone →
-  /// NotarioPH → Documents. Named for the user rather than for the code, because they are
-  /// the one who has to recognise it there.
+  /// NotarioPH → Notarized documents. Named for the user rather than for the code
+  /// ([documentFileName]), because they are the one who has to recognise it there.
   ///
   /// Android has no equivalent flag: its app storage stays private, and putting a file in
   /// the system Downloads folder needs `MediaStore`, which is a separate piece of work.
