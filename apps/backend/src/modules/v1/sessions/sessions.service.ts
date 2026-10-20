@@ -334,10 +334,12 @@ export class SessionsService {
 				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			}
-			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-				mode: "daily",
-			})
-			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			if ((apt.appointmentPurpose ?? "notarization") !== "consultation") {
+				const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+					mode: "daily",
+				})
+				if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			}
 			if (isClient && !isEnp) {
 				const slotGate = this.signerSlotNotOpen(
 					apt,
