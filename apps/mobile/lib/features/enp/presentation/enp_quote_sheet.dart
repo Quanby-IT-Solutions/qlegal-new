@@ -340,11 +340,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       }
       final saved = line.file['sessionSignerSlots'];
       for (var i = 0; i < line.roles.length; i++) {
+        final savedAt = saved is List && i < saved.length && saved[i] is Map
+            ? DateTime.tryParse('${saved[i]['scheduledAt']}')?.toLocal()
+            : null;
+        // A saved slot that has already passed would only be refused at Send
+        // ("Signer schedules cannot be in the past"), so start on the default instead
+        // (MQA-10 F4).
         line.schedules.add(
-          saved is List && i < saved.length && saved[i] is Map
-              ? DateTime.tryParse('${saved[i]['scheduledAt']}')?.toLocal() ??
-                    defaultAt
-              : defaultAt,
+          savedAt != null && savedAt.isAfter(now) ? savedAt : defaultAt,
         );
       }
     }
@@ -655,7 +658,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     key: key,
     contentPadding: EdgeInsets.zero,
     controlAffinity: ListTileControlAffinity.leading,
-    title: Text(label),
+    // The form's own body size (MQA-10 F2): the list-tile title style set these two
+    // ticks as headings, larger than every field around them.
+    title: Text(label, style: Theme.of(context).textTheme.bodyMedium),
     value: value,
     onChanged: _sending ? null : (v) => onChanged(v ?? false),
   );
@@ -760,7 +765,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 : () async {
                     final date = await _pickDate();
                     if (mounted && date != null) {
-                      setState(() => line.schedules[i] = date);
+                      setState(() {
+                        line.schedules[i] = date;
+                        // A new time answers the past-time refusal (MQA-10 F4).
+                        if (_error ==
+                            context.l10n.enpQuoteSignerSchedulesCannotBe) {
+                          _error = null;
+                        }
+                      });
                     }
                   },
           ),
