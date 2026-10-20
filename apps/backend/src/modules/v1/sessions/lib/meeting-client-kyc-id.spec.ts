@@ -1,8 +1,13 @@
+import { NotFoundException } from "@nestjs/common"
+
 import type { MeetingClientKycId } from "@repo/contracts"
 
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
-import { getMeetingClientKycIdForEnp } from "./meeting-client-kyc-id"
+import {
+	getMeetingClientKycIdForEnp,
+	openMeetingClientKycImageForEnp,
+} from "./meeting-client-kyc-id"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -177,5 +182,97 @@ describe("getMeetingClientKycIdForEnp", () => {
 		})
 		expect(result.back).toBeNull()
 		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file_front", 900)
+	})
+})
+
+describe("openMeetingClientKycImageForEnp", () => {
+	const files = {
+		getSignedDownloadUrlById: jest.fn().mockResolvedValue({
+			url: "https://signed.example/client-front.jpg",
+			expiresInSeconds: 900,
+		}),
+		openDownloadStreamById: jest.fn().mockResolvedValue({
+			stream: { pipe: jest.fn() },
+			contentType: "application/octet-stream",
+			contentLength: 4,
+		}),
+	}
+
+	beforeEach(() => {
+		selectMock.mockReset()
+		files.getSignedDownloadUrlById.mockClear()
+		files.openDownloadStreamById.mockClear()
+		files.openDownloadStreamById.mockResolvedValue({
+			stream: { pipe: jest.fn() },
+			contentType: "application/octet-stream",
+			contentLength: 4,
+		})
+		;(secretaryCanActForEnp as jest.Mock).mockResolvedValue(false)
+	})
+
+	function mockFrontImageRows() {
+		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockSelectLimit([{ governmentIdType: "Philippine Passport", latestHypervergeTxnId: "txn_1" }])
+		mockSelectLimit([
+			{
+				userId: "client_1",
+				idImageFileId: "file_front",
+				idImageBackFileId: null,
+			},
+		])
+		mockSelectLimit([
+			{
+				id: "file_front",
+				mime: "image/jpeg",
+				purpose: "kyc_id",
+				ownerUserId: "client_1",
+			},
+		])
+	}
+
+	it("does not open storage for a non-party", async () => {
+		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+
+		await expect(
+			openMeetingClientKycImageForEnp({
+				ctx: { userId: "guest_1" } as never,
+				meetingId: "apt_1",
+				files: files as never,
+				side: "front",
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		expect(files.openDownloadStreamById).not.toHaveBeenCalled()
+	})
+
+	it("streams the front image for the meeting ENP", async () => {
+		mockFrontImageRows()
+
+		const opened = await openMeetingClientKycImageForEnp({
+			ctx: { userId: "enp_1" } as never,
+			meetingId: "apt_1",
+			files: files as never,
+			side: "front",
+		})
+
+		expect(files.openDownloadStreamById).toHaveBeenCalledWith("file_front")
+		expect(opened.contentType).toBe("image/jpeg")
+	})
+
+	it("hides a missing storage object", async () => {
+		mockFrontImageRows()
+		files.openDownloadStreamById.mockRejectedValue(new NotFoundException())
+
+		await expect(
+			openMeetingClientKycImageForEnp({
+				ctx: { userId: "enp_1" } as never,
+				meetingId: "apt_1",
+				files: files as never,
+				side: "front",
+			})
+		).rejects.toMatchObject({
+			code: "NOT_FOUND",
+			message: "Could not load the government ID.",
+		})
 	})
 })

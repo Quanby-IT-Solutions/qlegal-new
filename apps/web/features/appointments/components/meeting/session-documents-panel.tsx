@@ -101,7 +101,10 @@ import {
 	isMeetingDocumentUploadLocked,
 	isMeetingNotarizedPdfLocked,
 } from "../../lib/meeting-access"
-import { DocumentPreviewWithKycDialog } from "./document-preview-with-kyc-dialog"
+import {
+	DocumentPreviewWithKycDialog,
+	meetingKycImageContentUrl,
+} from "./document-preview-with-kyc-dialog"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
@@ -638,13 +641,13 @@ function DocumentInstrumentCard({
 				governmentIdType: enpKycQ.data?.governmentIdType?.trim() || null,
 				front: enpKycQ.data?.front
 					? {
-							url: enpKycQ.data.front.url,
+							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "enp", "front"),
 							contentType: enpKycQ.data.front.contentType,
 						}
 					: null,
 				back: enpKycQ.data?.back
 					? {
-							url: enpKycQ.data.back.url,
+							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "enp", "back"),
 							contentType: enpKycQ.data.back.contentType,
 						}
 					: null,
@@ -660,13 +663,13 @@ function DocumentInstrumentCard({
 				governmentIdType: clientKycQ.data?.governmentIdType?.trim() || null,
 				front: clientKycQ.data?.front
 					? {
-							url: clientKycQ.data.front.url,
+							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "front"),
 							contentType: clientKycQ.data.front.contentType,
 						}
 					: null,
 				back: clientKycQ.data?.back
 					? {
-							url: clientKycQ.data.back.url,
+							url: meetingKycImageContentUrl(apiBaseWithoutSlash, meetingId, "client", "back"),
 							contentType: clientKycQ.data.back.contentType,
 						}
 					: null,
