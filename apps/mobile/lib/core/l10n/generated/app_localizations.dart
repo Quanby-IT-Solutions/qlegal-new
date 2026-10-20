@@ -3600,6 +3600,42 @@ abstract class AppL10n {
   /// **'Meeting address'**
   String get reqQuoteMeetingAddressTitle;
 
+  /// SHIP-17 — heading above who signs a hybrid session and how each person appears. Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing setup'**
+  String get reqQuoteHybridTitle;
+
+  /// SHIP-17 — help under the signing setup heading on a hybrid quote. Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Check who signs and how each person appears before you pay. Your notary set this up.'**
+  String get reqQuoteHybridHelp;
+
+  /// SHIP-17 — how a hybrid session's participant appears (appearanceMode in_person).
+  ///
+  /// In en, this message translates to:
+  /// **'Appears in person'**
+  String get reqQuoteHybridInPerson;
+
+  /// SHIP-17 — how a hybrid session's participant appears (appearanceMode remote).
+  ///
+  /// In en, this message translates to:
+  /// **'Appears on video'**
+  String get reqQuoteHybridRemote;
+
+  /// SHIP-17 — the client's tick that confirms a hybrid session's signing setup. Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm the signing setup'**
+  String get reqQuoteHybridConfirm;
+
+  /// SHIP-17 — why accept and pay are off on a hybrid quote until the setup is ticked. The server's own sentence (assertHybridSetupConfirmed).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your signing setup before accepting or paying the quote.'**
+  String get reqQuoteHybridConfirmFirst;
+
   /// REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.
   ///
   /// In en, this message translates to:
@@ -12053,6 +12089,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Re-notarization after the notary’s own error'**
   String get enpQuoteFeeReasonRenotarization;
+
+  /// Send quote form — send-blocker on a hybrid session quoted with fewer than 3 signers (SHIP-17). The server's own sentence (hybridQuoteSignerError).
+  ///
+  /// In en, this message translates to:
+  /// **'Hybrid sessions need at least 3 signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.'**
+  String get enpQuoteHybridNeedsThree;
 
   /// ENP session documents panel — title of the plotting screen and label of the button that opens it.
   ///

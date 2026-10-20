@@ -288,6 +288,37 @@ class QuotedDocument {
   final SigningPlan plan;
 }
 
+/// One person a hybrid session seats besides the notary and the client (SHIP-17), from
+/// the contracts' `HybridParticipantSchema`.
+class HybridParticipant {
+  const HybridParticipant({
+    required this.role,
+    required this.email,
+    required this.appearsInPerson,
+  });
+
+  /// `principal` or `witness`.
+  final String role;
+  final String email;
+
+  /// `appearanceMode` is `in_person`; otherwise they join `remote`.
+  final bool appearsInPerson;
+}
+
+List<HybridParticipant> _hybridParticipantsFrom(Object? raw) =>
+    <HybridParticipant>[
+      if (raw is List)
+        for (final Object? row in raw)
+          if (row is Map<String, Object?> &&
+              row['email'] is String &&
+              row['role'] is String)
+            HybridParticipant(
+              role: row['role']! as String,
+              email: row['email']! as String,
+              appearsInPerson: row['appearanceMode'] == 'in_person',
+            ),
+    ];
+
 class BookingQuote {
   const BookingQuote({
     required this.appointmentId,
@@ -296,6 +327,8 @@ class BookingQuote {
     required this.isPaid,
     this.notes,
     this.meetingAddress,
+    this.hybridParticipants = const <HybridParticipant>[],
+    this.hybridSetupNeedsConfirmation = false,
     this.offeredSlots = const <DateTime>[],
     this.sessionMode,
     this.documentLines = const <QuotedDocument>[],
@@ -371,6 +404,18 @@ class BookingQuote {
   /// give it to send an in-person quote, so the client needs it to know where to go. Null
   /// for a remote or consultation quote, and for one sent before the field existed.
   final String? meetingAddress;
+
+  /// The other people a hybrid session seats and how each appears (`hybridParticipants`,
+  /// SHIP-17). Set up by the notary; the client reads it here and confirms it.
+  final List<HybridParticipant> hybridParticipants;
+
+  /// Whether the client still has to confirm that setup before accepting or paying.
+  ///
+  /// Mirrors `assertHybridSetupConfirmed` and `hybridSetupAwaitingConfirmation`: a hybrid
+  /// request with saved participants, neither confirmed (`hybridSetupConfirmedAt`) nor
+  /// locked by payment (`hybridSetupLockedAt`). Without participants there is nothing to
+  /// confirm, which is every request the phone itself creates.
+  final bool hybridSetupNeedsConfirmation;
 
   /// Times the notary offered (`quoteProposedSlots`).
   ///
@@ -517,6 +562,8 @@ class BookingQuote {
     isPaid: charge.isPaid,
     notes: notes,
     meetingAddress: meetingAddress,
+    hybridParticipants: hybridParticipants,
+    hybridSetupNeedsConfirmation: hybridSetupNeedsConfirmation,
     offeredSlots: offeredSlots,
     sessionMode: sessionMode,
     documentLines: documentLines,
@@ -650,11 +697,16 @@ abstract interface class RequestClient {
   ///
   /// [selectedSlot] is required when the quote offered times — see
   /// [BookingQuote.requiresSlot].
+  ///
+  /// [confirmHybridSetup] is the client's own confirmation of a hybrid session's signing
+  /// setup (SHIP-17): the server refuses to accept or take payment for one with saved
+  /// participants until it is given. Pass it only after the client has ticked the box.
   Future<void> acceptReviewQuote(
     String requestId, {
     DateTime? selectedSlot,
     bool wasPaidOnline = false,
     bool payInCash = false,
+    bool confirmHybridSetup = false,
   });
 
   /// Declines it, with the reason the contract requires (1–2000 characters).
@@ -674,9 +726,11 @@ abstract interface class RequestClient {
   /// Two calls behind one method, because they are one step to the user and neither is
   /// useful alone: `quote-appointment` creates the staging appointment the payment routes
   /// are keyed on, and `booking-quote/payment` asks the provider for a checkout.
+  /// [confirmHybridSetup] as on [acceptReviewQuote]: `quote-appointment` takes it too.
   Future<QuotePayment> startQuotePayment(
     String requestId, {
     DateTime? selectedSlot,
+    bool confirmHybridSetup = false,
   });
 
   /// Stands in for the provider, where the server offers that (`WN-187`).
@@ -813,6 +867,12 @@ class HttpRequestClient implements RequestClient {
         final String address when address.trim().isNotEmpty => address.trim(),
         _ => null,
       },
+      hybridParticipants: _hybridParticipantsFrom(body['hybridParticipants']),
+      hybridSetupNeedsConfirmation:
+          mode == 'hybrid' &&
+          _hybridParticipantsFrom(body['hybridParticipants']).isNotEmpty &&
+          body['hybridSetupConfirmedAt'] == null &&
+          body['hybridSetupLockedAt'] == null,
       offeredSlots: <DateTime>[
         if (slots is List)
           for (final Object? slot in slots)
@@ -880,6 +940,7 @@ class HttpRequestClient implements RequestClient {
     DateTime? selectedSlot,
     bool wasPaidOnline = false,
     bool payInCash = false,
+    bool confirmHybridSetup = false,
   }) async {
     if (payInCash && wasPaidOnline) {
       // One quote is settled one way. Sending both would leave the server to pick, and a
@@ -909,6 +970,10 @@ class HttpRequestClient implements RequestClient {
         // helpful hint.
         if (selectedSlot != null)
           'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+        // The client's tick on a hybrid session's signing setup (SHIP-17). Sent only when
+        // given: the server ignores it for any other session, but "only when there is one"
+        // is this body's rule.
+        if (confirmHybridSetup) 'confirmHybridSetup': true,
       },
     );
   }
@@ -935,12 +1000,14 @@ class HttpRequestClient implements RequestClient {
   Future<QuotePayment> startQuotePayment(
     String requestId, {
     DateTime? selectedSlot,
+    bool confirmHybridSetup = false,
   }) async {
     final Response<Object?> staged = await _dio.post<Object?>(
       quoteAppointmentEndpoint(requestId),
       data: <String, Object?>{
         if (selectedSlot != null)
           'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+        if (confirmHybridSetup) 'confirmHybridSetup': true,
       },
     );
     final Object? stagedBody = staged.data;
@@ -1398,6 +1465,7 @@ class UnavailableRequestClient implements RequestClient {
     DateTime? selectedSlot,
     bool wasPaidOnline = false,
     bool payInCash = false,
+    bool confirmHybridSetup = false,
   }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -1410,6 +1478,7 @@ class UnavailableRequestClient implements RequestClient {
   Future<QuotePayment> startQuotePayment(
     String requestId, {
     DateTime? selectedSlot,
+    bool confirmHybridSetup = false,
   }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override

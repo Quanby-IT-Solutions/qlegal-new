@@ -15,6 +15,8 @@ class BookingQuoteContent extends StatelessWidget {
     required this.isAccepted,
     required this.isAwaitingPayment,
     required this.onSlotSelected,
+    this.hybridConfirmed = false,
+    this.onHybridConfirmed,
   });
 
   final BookingQuote? quote;
@@ -22,6 +24,11 @@ class BookingQuoteContent extends StatelessWidget {
   final bool isAccepted;
   final bool isAwaitingPayment;
   final ValueChanged<DateTime> onSlotSelected;
+
+  /// The client's tick on a hybrid session's signing setup (SHIP-17), and what to do when
+  /// it changes. Without a handler the setup is shown and no tick is offered.
+  final bool hybridConfirmed;
+  final ValueChanged<bool>? onHybridConfirmed;
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +200,48 @@ class BookingQuoteContent extends StatelessWidget {
               ],
             ),
           ),
+        ],
+        if (value.hybridParticipants.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          Text(l10n.reqQuoteHybridTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(l10n.reqQuoteHybridHelp, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: AppSpacing.sm),
+          QCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.sm,
+              children: <Widget>[
+                for (final HybridParticipant person in value.hybridParticipants)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${person.role == 'witness' ? l10n.enpQuoteRoleWitness : l10n.enpQuoteRolePrincipal} · ${person.email}',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      Text(
+                        person.appearsInPerson
+                            ? l10n.reqQuoteHybridInPerson
+                            : l10n.reqQuoteHybridRemote,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          if (value.hybridSetupNeedsConfirmation &&
+              !isAccepted &&
+              onHybridConfirmed != null)
+            CheckboxListTile(
+              key: const Key('booking-quote-hybrid-confirm'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l10n.reqQuoteHybridConfirm),
+              value: hybridConfirmed,
+              onChanged: (bool? v) => onHybridConfirmed!(v ?? false),
+            ),
         ],
         if (value.meetingAddress case final String address) ...<Widget>[
           const SizedBox(height: AppSpacing.md),

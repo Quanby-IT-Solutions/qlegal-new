@@ -257,6 +257,31 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           (l) => !_lineOwesRemarks(l) || l.remarks.text.trim().isNotEmpty,
         );
 
+  /// The fewest signers a hybrid notarisation quote may seat (SHIP-17, PAL-171):
+  /// `HYBRID_MIN_SESSION_SIGNERS` in the contracts, enforced by `hybridQuoteSignerError`
+  /// for any non-consultation quote on a hybrid session.
+  static const _hybridMinSigners = 3;
+
+  bool get _isHybrid =>
+      !widget.bookingQuote &&
+      !widget.record.isConsultation &&
+      widget.record.text('sessionMode') == 'hybrid';
+
+  /// How many seats the server will count for this quote.
+  ///
+  /// When the client's saved hybrid participants exist and any line is signed live, the
+  /// server replaces the line's seats with the notary, the client and one per participant
+  /// (`alignToHybridParticipants` in `sendQuote`); otherwise it takes the longest line.
+  int get _hybridSeats {
+    final participants = widget.record.objects('hybridParticipants').length;
+    if (participants > 0 && _lines.any((l) => l.signing != 'pre_signed')) {
+      return participants + 2;
+    }
+    return _lines.fold<int>(0, (most, l) => math.max(most, l.roles.length));
+  }
+
+  bool get _hybridSeatsReady => !_isHybrid || _hybridSeats >= _hybridMinSigners;
+
   /// Why Send is off, in the server's own words, or null when nothing is missing. The
   /// first thing still open wins, in the order the form is read.
   String? get _sendBlocker {
@@ -266,6 +291,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     }
     if (!_meetingAddressReady) return context.l10n.enpQuoteMeetingAddressShort;
     if (!_remarksReady) return context.l10n.enpQuoteFeeRemarksRequired;
+    if (!_hybridSeatsReady) return context.l10n.enpQuoteHybridNeedsThree;
     return null;
   }
 

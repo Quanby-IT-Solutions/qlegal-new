@@ -883,6 +883,16 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     );
   }
 
+  /// Whether this call carries the client's confirmation of a hybrid session's signing
+  /// setup (SHIP-17). The screen holds accept and pay until the box is ticked, so a quote
+  /// that still needs it can only get here ticked.
+  bool get _hybridSetupToConfirm =>
+      ref
+          .read(reviewQuoteProvider(widget.appointmentId))
+          .value
+          ?.hybridSetupNeedsConfirmation ??
+      false;
+
   Future<void> _accept(
     DateTime? selectedSlot, {
     bool wasPaidOnline = false,
@@ -900,6 +910,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             selectedSlot: selectedSlot,
             wasPaidOnline: wasPaidOnline,
             payInCash: payInCash,
+            confirmHybridSetup: _hybridSetupToConfirm,
           );
       if (!mounted) return;
       setState(() => _isAccepted = true);
@@ -965,7 +976,11 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     try {
       final QuotePayment payment = await ref
           .read(requestClientProvider)
-          .startQuotePayment(widget.appointmentId, selectedSlot: selectedSlot);
+          .startQuotePayment(
+            widget.appointmentId,
+            selectedSlot: selectedSlot,
+            confirmHybridSetup: _hybridSetupToConfirm,
+          );
       if (!mounted) return;
 
       // Already settled — the staging appointment can carry a payment made elsewhere, and

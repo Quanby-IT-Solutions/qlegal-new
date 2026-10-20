@@ -130,6 +130,10 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   /// The time accepting sends: the one picked, or the only one offered.
   DateTime? get _chosenSlot => _slot ?? widget.quote?.soleSlot;
 
+  /// The client's tick on a hybrid session's signing setup (SHIP-17). Never starts
+  /// ticked: the server asks the client to confirm it, so the phone cannot.
+  bool _hybridConfirmed = false;
+
   /// What a control says while it is working (SF-30).
   ///
   /// **The sentence names the act, not the screen.** All five used to share
@@ -266,6 +270,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     isAwaitingPayment: widget.isAwaitingPayment,
                     onSlotSelected: (DateTime slot) =>
                         setState(() => _slot = slot),
+                    hybridConfirmed: _hybridConfirmed,
+                    onHybridConfirmed: (bool value) =>
+                        setState(() => _hybridConfirmed = value),
                   ),
                   // **Before the price is accepted, not after.** Accepting settles the booking;
                   // this is the last screen on which someone can still decline because they have
@@ -395,6 +402,11 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final BookingQuote? value = widget.quote;
     final bool slotMissing =
         (value?.requiresSlot ?? false) && _chosenSlot == null;
+    // The server refuses to accept or take payment for a hybrid session until the client
+    // confirms its signing setup ("Confirm your signing setup before accepting or paying
+    // the quote."), so the phone says so instead of making the round trip.
+    final bool hybridUnconfirmed =
+        (value?.hybridSetupNeedsConfirmation ?? false) && !_hybridConfirmed;
     // **A paid quote is never offered Pay again** (PAL-81). Its one remaining act is to
     // accept, which the route sends as paid online.
     final bool paysOnline =
@@ -484,6 +496,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   // times is a BAD_REQUEST the user cannot act on (`WN-180`).
                   : slotMissing
                   ? l10n.reqQuoteSlotRequired
+                  : hybridUnconfirmed
+                  ? l10n.reqQuoteHybridConfirmFirst
                   : null);
 
     final Widget primary = blocked != null
@@ -513,6 +527,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
             ? l10n.reqQuoteReadingAmount
             : slotMissing
             ? l10n.reqQuoteSlotRequired
+            : hybridUnconfirmed
+            ? l10n.reqQuoteHybridConfirmFirst
             : null);
 
     final List<Widget> lower = <Widget>[];

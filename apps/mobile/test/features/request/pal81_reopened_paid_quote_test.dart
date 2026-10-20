@@ -222,6 +222,7 @@ class _AcceptRecorder extends UnavailableRequestClient {
     DateTime? selectedSlot,
     bool wasPaidOnline = false,
     bool payInCash = false,
+    bool confirmHybridSetup = false,
   }) async {
     paidOnline.add(wasPaidOnline);
   }

@@ -2085,6 +2085,26 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteMeetingAddressTitle => 'Meeting address';
 
   @override
+  String get reqQuoteHybridTitle => 'Signing setup';
+
+  @override
+  String get reqQuoteHybridHelp =>
+      'Check who signs and how each person appears before you pay. Your notary set this up.';
+
+  @override
+  String get reqQuoteHybridInPerson => 'Appears in person';
+
+  @override
+  String get reqQuoteHybridRemote => 'Appears on video';
+
+  @override
+  String get reqQuoteHybridConfirm => 'I confirm the signing setup';
+
+  @override
+  String get reqQuoteHybridConfirmFirst =>
+      'Confirm your signing setup before accepting or paying the quote.';
+
+  @override
   String reqQuotePayAction(Object amount) {
     return 'Pay $amount and accept';
   }
@@ -7147,6 +7167,10 @@ class AppL10nEn extends AppL10n {
       'Re-notarization after the notary’s own error';
 
   @override
+  String get enpQuoteHybridNeedsThree =>
+      'Hybrid sessions need at least 3 signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.';
+
+  @override
   String get enpSessionDocsPlotFields => 'Plot signature fields';
 
   @override
@@ -11786,6 +11810,27 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteMeetingAddressTitle => '«Mééţîñğ áððřéšš ng ang»';
+
+  @override
+  String get reqQuoteHybridTitle => '«Šîğñîñğ šéţûp ng ang»';
+
+  @override
+  String get reqQuoteHybridHelp =>
+      '«Çĥéçķ ŵĥô šîğñš áñð ĥôŵ éáçĥ péřšôñ áppéářš béfôřé ÿôû páÿ. Ÿôûř ñôţářÿ šéţ ţĥîš ûp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuoteHybridInPerson => '«Áppéářš îñ péřšôñ ng ang»';
+
+  @override
+  String get reqQuoteHybridRemote => '«Áppéářš ôñ vîðéô ng ang»';
+
+  @override
+  String get reqQuoteHybridConfirm =>
+      '«Î çôñfîřm ţĥé šîğñîñğ šéţûp ng ang mga»';
+
+  @override
+  String get reqQuoteHybridConfirmFirst =>
+      '«Çôñfîřm ÿôûř šîğñîñğ šéţûp béfôřé áççépţîñğ ôř páÿîñğ ţĥé qûôţé. ng ang mga sa ay at ito para»';
 
   @override
   String reqQuotePayAction(Object amount) {
@@ -17000,6 +17045,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpQuoteFeeReasonRenotarization =>
       '«Řé-ñôţářîžáţîôñ áfţéř ţĥé ñôţářÿ’š ôŵñ éřřôř ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteHybridNeedsThree =>
+      '«Ĥÿbřîð šéššîôñš ñééð áţ ļéášţ 3 šîğñéřš (ţĥé ñôţářÿ, ţĥé çļîéñţ, áñð áţ ļéášţ ôñé môřé). Áðð á ŵîţñéšš ôř áñôţĥéř přîñçîpáļ, ôř ûšé á řémôţé ôř îñ-péřšôñ šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';

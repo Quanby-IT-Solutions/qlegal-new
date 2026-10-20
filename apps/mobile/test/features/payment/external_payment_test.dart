@@ -804,6 +804,7 @@ class _FakeRequestClient extends UnavailableRequestClient {
   Future<QuotePayment> startQuotePayment(
     String requestId, {
     DateTime? selectedSlot,
+    bool confirmHybridSetup = false,
   }) async {
     started.add(requestId);
     return status;

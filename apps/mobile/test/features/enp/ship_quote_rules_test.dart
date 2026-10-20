@@ -448,4 +448,82 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+  group('SHIP-17: hybrid needs three signers', () {
+    Future<void> setSigners(WidgetTester tester, int count) async {
+      final Finder count0 = find.widgetWithText(
+        DropdownButtonFormField<int>,
+        'Number of signers',
+      );
+      await tester.ensureVisible(count0);
+      await tester.pumpAndSettle();
+      await tester.tap(count0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('$count signers').last);
+      await tester.pumpAndSettle();
+    }
+
+    const String sentence =
+        'Hybrid sessions need at least 3 signers (the notary, the client, and at least '
+        'one more). Add a witness or another principal, or use a remote or in-person '
+        'session.';
+
+    testWidgets('two signers cannot be sent, three can', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(
+        tester,
+        extra: <String, dynamic>{'sessionMode': 'hybrid'},
+      );
+      await tickQuoteConfirmations(tester);
+      await fillQuoteFeeRemarks(tester);
+      expect(canSend(tester), isFalse);
+      expect(find.text(sentence), findsOneWidget);
+
+      await setSigners(tester, 3);
+      expect(canSend(tester), isTrue);
+      await send(tester);
+      final line = (sent.single['lineItems'] as List).single as Map;
+      expect(line['expectedSessionSignerCount'], 3);
+    });
+
+    testWidgets('saved participants seat the session, as the server counts', (
+      WidgetTester tester,
+    ) async {
+      await mount(
+        tester,
+        extra: <String, dynamic>{
+          'sessionMode': 'hybrid',
+          'hybridParticipants': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'role': 'witness',
+              'email': 'wit@example.com',
+              'appearanceMode': 'remote',
+            },
+          ],
+        },
+      );
+      await tickQuoteConfirmations(tester);
+      expect(canSend(tester), isTrue);
+    });
+
+    testWidgets('a remote quote and a hybrid consultation are unchanged', (
+      WidgetTester tester,
+    ) async {
+      await mount(tester);
+      await tickQuoteConfirmations(tester);
+      expect(canSend(tester), isTrue);
+      await mount(
+        tester,
+        extra: <String, dynamic>{
+          'sessionMode': 'hybrid',
+          'appointmentPurpose': 'consultation',
+          'quoteFeePhp': 50,
+        },
+      );
+      await tickQuoteConfirmations(tester);
+      expect(find.text(sentence), findsNothing);
+      // The consultation's own acknowledgment still holds Send; nothing else does.
+      expect(find.byKey(const Key('enp-quote-confirm-hint')), findsNothing);
+    });
+  });
 }

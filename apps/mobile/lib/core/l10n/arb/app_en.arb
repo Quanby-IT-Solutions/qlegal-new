@@ -2663,6 +2663,30 @@
   "@reqQuoteMeetingAddressTitle": {
     "description": "SHIP-15 — heading above the address the notary gave for an in-person session (quoteMeetingAddress). Same word as the web."
   },
+  "reqQuoteHybridTitle": "Signing setup",
+  "@reqQuoteHybridTitle": {
+    "description": "SHIP-17 — heading above who signs a hybrid session and how each person appears. Same words as the web."
+  },
+  "reqQuoteHybridHelp": "Check who signs and how each person appears before you pay. Your notary set this up.",
+  "@reqQuoteHybridHelp": {
+    "description": "SHIP-17 — help under the signing setup heading on a hybrid quote. Same words as the web."
+  },
+  "reqQuoteHybridInPerson": "Appears in person",
+  "@reqQuoteHybridInPerson": {
+    "description": "SHIP-17 — how a hybrid session's participant appears (appearanceMode in_person)."
+  },
+  "reqQuoteHybridRemote": "Appears on video",
+  "@reqQuoteHybridRemote": {
+    "description": "SHIP-17 — how a hybrid session's participant appears (appearanceMode remote)."
+  },
+  "reqQuoteHybridConfirm": "I confirm the signing setup",
+  "@reqQuoteHybridConfirm": {
+    "description": "SHIP-17 — the client's tick that confirms a hybrid session's signing setup. Same words as the web."
+  },
+  "reqQuoteHybridConfirmFirst": "Confirm your signing setup before accepting or paying the quote.",
+  "@reqQuoteHybridConfirmFirst": {
+    "description": "SHIP-17 — why accept and pay are off on a hybrid quote until the setup is ticked. The server's own sentence (assertHybridSetupConfirmed)."
+  },
   "reqQuotePayAction": "Pay {amount} and accept",
   "@reqQuotePayAction": {
     "description": "REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.",
@@ -9245,6 +9269,10 @@
   "enpQuoteFeeReasonRenotarization": "Re-notarization after the notary’s own error",
   "@enpQuoteFeeReasonRenotarization": {
     "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
+  },
+  "enpQuoteHybridNeedsThree": "Hybrid sessions need at least 3 signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.",
+  "@enpQuoteHybridNeedsThree": {
+    "description": "Send quote form — send-blocker on a hybrid session quoted with fewer than 3 signers (SHIP-17). The server's own sentence (hybridQuoteSignerError)."
   },
   "enpSessionDocsPlotFields": "Plot signature fields",
   "@enpSessionDocsPlotFields": {
