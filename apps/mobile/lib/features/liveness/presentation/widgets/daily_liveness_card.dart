@@ -70,6 +70,16 @@ class DailyLivenessCard extends StatelessWidget {
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.primary;
 
+    // The status, as a word rather than a coloured dot: colour alone cannot carry it
+    // (AC-A — contrast and non-colour cues).
+    final Widget statusWord = Text(
+      badge,
+      style: theme.textTheme.labelLarge?.copyWith(color: accent),
+    );
+    // At large text the word beside the title squeezed it until it broke mid-word
+    // ("Today / 's live / ness" at 200%, MQA-9 F2), so from 150% it sits underneath.
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
     return QCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       semanticLabel: '${l10n.livenessDailyTitle}. $badge',
@@ -86,20 +96,23 @@ class DailyLivenessCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(
-                  l10n.livenessDailyTitle,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.livenessDailyTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (stacked) statusWord,
+                  ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              // The status, as a word rather than a coloured dot: colour alone cannot
-              // carry it (AC-A — contrast and non-colour cues).
-              Text(
-                badge,
-                style: theme.textTheme.labelLarge?.copyWith(color: accent),
-              ),
+              if (!stacked) ...<Widget>[
+                const SizedBox(width: AppSpacing.sm),
+                statusWord,
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
