@@ -1222,7 +1222,6 @@ export class AuthProfileService {
 		const userPatch: Partial<typeof users.$inferInsert> = { updatedAt: now }
 		const hasSeparatedNamePatch =
 			data.firstName !== undefined || data.middleName !== undefined || data.lastName !== undefined
-		const hasNamePatch = hasSeparatedNamePatch || data.name !== undefined
 		let normalizedNameParts:
 			| {
 					firstName: string
@@ -1231,40 +1230,7 @@ export class AuthProfileService {
 			  }
 			| undefined
 
-		const [enpBefore] = await db
-			.select({ identityStatus: enpProfiles.identityStatus })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		const [clientBefore] = await db
-			.select({ identityStatus: clientProfiles.identityStatus })
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
-		const identityVerified =
-			enpBefore?.identityStatus === "verified" || clientBefore?.identityStatus === "verified"
-
-		if (hasNamePatch && identityVerified) {
-			const existingParts = splitDisplayName(userRow.name)
-			const incoming = hasSeparatedNamePatch
-				? {
-						firstName: (data.firstName ?? existingParts.firstName).trim(),
-						middleName: (data.middleName ?? existingParts.middleName).trim(),
-						lastName: (data.lastName ?? existingParts.lastName).trim(),
-					}
-				: splitDisplayName(data.name ?? userRow.name)
-			const incomingDisplay = composeDisplayName(incoming)
-			const existingDisplay = composeDisplayName(existingParts)
-			if (
-				incomingDisplay.replace(/\s+/g, " ").toLowerCase() !==
-				existingDisplay.replace(/\s+/g, " ").toLowerCase()
-			) {
-				throw new BadRequestException(
-					"Your legal name is locked after identity verification. Complete a new KYC only if your ID name must change."
-				)
-			}
-			// Same name — ignore patch so phone/address saves still work.
-		} else if (hasSeparatedNamePatch) {
+		if (hasSeparatedNamePatch) {
 			const existingParts = splitDisplayName(userRow.name)
 			const firstName = (data.firstName ?? existingParts.firstName).trim()
 			const middleName = (data.middleName ?? existingParts.middleName).trim()
