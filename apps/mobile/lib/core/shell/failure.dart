@@ -125,6 +125,7 @@ class QFailure {
     this.fieldErrors = const <String, String>{},
     this.retryAfter,
     this.serverCode,
+    this.serverMessage,
   }) : assert(
          supportCode != '',
          'FR-GEN-05 allows a support-referenceable code beneath the message. A blank one '
@@ -172,6 +173,16 @@ class QFailure {
   /// (`WN-054`), and WIR-5's invalid-versus-expired link (`WN-070`). It is added once here
   /// rather than a fourth time in a feature.
   final String? serverCode;
+
+  /// The server's own sentence, kept **only** for a password-policy refusal (MQA-1 F3).
+  ///
+  /// Everywhere else the server's prose is deliberately dropped (see [serverCode]: it may
+  /// name a user or a document). A `PASSWORD_*` refusal is the exception because its
+  /// sentence is the policy itself ("Password must include: at least one symbol ..."), is
+  /// built from fixed labels and never from the caller's input, and is the only thing that
+  /// tells the user which rule they broke. [FailureMapper] sets it for that code prefix
+  /// alone, bounded in length; a screen that renders it owns showing it beside the field.
+  final String? serverMessage;
 
   /// Whether [value] is safe to carry as a [serverCode].
   ///

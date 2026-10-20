@@ -129,10 +129,10 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
       // The screen asks for the password twice (Annex A screen 5's confirmation), and a
       // submit that is meant to reach the registrar has to satisfy both.
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
@@ -148,8 +148,8 @@ void main() {
       await tester.pumpWidget(app(registrar: _FakeRegistrar.accepting()));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
@@ -166,8 +166,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
@@ -187,10 +187,10 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'Juan@Example.PH');
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
       // The screen asks for the password twice (Annex A screen 5's confirmation), and a
       // submit that is meant to reach the registrar has to satisfy both.
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 

@@ -124,18 +124,30 @@ class _AlreadyRegistered extends StatelessWidget {
 
 /// The live password rules card the reference draws under the fields.
 ///
-/// **Two rules, not the reference's five.** See [YourEmailScreen] for why: the other four
-/// are not enforced by the account system, and a card that marks a usable password as
-/// failing is worse than no card.
+/// **All five of the account system's rules plus the match** (MQA-1 F3). See
+/// [YourEmailScreen] and [PasswordPolicy]: each row is a rule the server enforces, so a
+/// card that ticks everything never precedes a refusal.
 ///
 /// **It reports, it does not scold.** Every line is a fact about what is in the boxes right
 /// now, so it updates as the user types — unlike the error text below a field, which waits
 /// for them to say they are finished.
 class _PasswordRules extends StatelessWidget {
-  const _PasswordRules({required this.isLongEnough, required this.matches});
+  const _PasswordRules({required this.unmet, required this.matches});
 
-  final bool isLongEnough;
+  /// The requirements the password does not meet yet; every other one shows as done.
+  final List<PasswordRequirement> unmet;
   final bool matches;
+
+  String _label(AppL10n l10n, PasswordRequirement requirement) =>
+      switch (requirement) {
+        PasswordRequirement.length => l10n.onbPasswordRuleLength(
+          PasswordPolicy.minLength,
+        ),
+        PasswordRequirement.number => l10n.onbPasswordRuleNumber,
+        PasswordRequirement.symbol => l10n.onbPasswordRuleSymbol,
+        PasswordRequirement.uppercase => l10n.onbPasswordRuleUppercase,
+        PasswordRequirement.lowercase => l10n.onbPasswordRuleLowercase,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -156,11 +168,14 @@ class _PasswordRules extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          _Rule(
-            met: isLongEnough,
-            text: l10n.onbPasswordRuleLength(PasswordValidator.minLength),
-          ),
-          const SizedBox(height: AppSpacing.xxs),
+          for (final PasswordRequirement requirement
+              in PasswordRequirement.values) ...<Widget>[
+            _Rule(
+              met: !unmet.contains(requirement),
+              text: _label(l10n, requirement),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+          ],
           _Rule(met: matches, text: l10n.onbPasswordRuleMatch),
         ],
       ),

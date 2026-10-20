@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
+import 'package:mobile/features/onboarding/domain/password_policy.dart';
 
 /// What creating an account requires — the same fields `apps/web` collects (`WN-100`).
 ///
 /// **Aligned deliberately, and checked against the web schema rather than guessed.**
 /// `RegisterSchema` in `apps/web/features/auth/register/api/register.schema.ts` asks for
 /// first name, an optional middle name, last name, an optional suffix, an email and a
-/// password of at least eight characters. Mobile collected three of those, so the two
+/// password that meets [PasswordPolicy]. Mobile collected three of those, so the two
 /// clients were creating different kinds of account for the same product.
 ///
 /// **The password is deliberately not here.** FR-AU-08 forbids storing a credential, and
@@ -55,24 +56,26 @@ enum PasswordProblem {
   /// Nothing typed.
   empty,
 
-  /// Shorter than the server will accept.
-  tooShort,
+  /// One or more of [PasswordPolicy]'s requirements is not met.
+  requirementsUnmet,
+
+  /// Longer than [PasswordPolicy.maxLength].
+  tooLong,
 }
 
-/// The password rule, which is the **server's** rule.
-///
-/// Eight characters, from `RegisterSchema`. Nothing stricter is invented here: a client that
+/// The password rule, which is the **server's** rule — see [PasswordPolicy] for the five
+/// requirements and where they come from. Nothing stricter is invented here: a client that
 /// refuses a password the server would have accepted is a client that locks people out of
 /// their own product for a reason nobody wrote down.
 class PasswordValidator {
   const PasswordValidator._();
 
-  /// Better Auth's minimum, and the web app's.
-  static const int minLength = 8;
-
   static PasswordProblem? validate(String value) {
     if (value.isEmpty) return PasswordProblem.empty;
-    if (value.length < minLength) return PasswordProblem.tooShort;
+    if (value.length > PasswordPolicy.maxLength) return PasswordProblem.tooLong;
+    if (PasswordPolicy.unmet(value).isNotEmpty) {
+      return PasswordProblem.requirementsUnmet;
+    }
     return null;
   }
 }

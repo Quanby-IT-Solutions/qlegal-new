@@ -85,7 +85,7 @@ void main() {
     );
 
     await tester.tap(passwordField);
-    tester.testTextInput.enterText('correcthorse');
+    tester.testTextInput.enterText('Correct-horse1');
     await tester.pump();
     expect(
       tester.getSemantics(passwordField).flagsCollection.isObscured,
@@ -121,7 +121,7 @@ void main() {
       tester.getSemantics(passwordField).flagsCollection.isObscured,
       isFalse,
     );
-    expect(tester.getSemantics(passwordField).value, 'correcthorse');
+    expect(tester.getSemantics(passwordField).value, 'Correct-horse1');
     semantics.dispose();
   });
 }

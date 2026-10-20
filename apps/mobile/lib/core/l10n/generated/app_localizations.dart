@@ -354,10 +354,10 @@ abstract class AppL10n {
   /// **'Create a password'**
   String get onbPasswordLabel;
 
-  /// ONB-5 — the server's rule, stated before it is enforced rather than after (SF-08).
+  /// ONB-5 — a short pointer to the rules card, stated before the rules are enforced rather than after (SF-08). The exact rules, with the length, are the card's rows.
   ///
   /// In en, this message translates to:
-  /// **'At least 8 characters'**
+  /// **'Letters, a number and a symbol'**
   String get onbPasswordHint;
 
   /// ONB-5 — plain, and asks rather than accuses (SF-19).
@@ -366,11 +366,17 @@ abstract class AppL10n {
   /// **'Please choose a password.'**
   String get onbPasswordRequired;
 
-  /// ONB-5 — says the number rather than making the user count.
+  /// ONB-5 / MQA-1 F3 — shown under the password field after Continue when one or more rules in the card are unmet. Points at the card rather than repeating it, because the card already says which, live.
   ///
   /// In en, this message translates to:
-  /// **'That password is a little short. It needs at least {count} characters.'**
-  String onbPasswordTooShort(int count);
+  /// **'That password does not meet every rule yet. The list below shows what is still needed.'**
+  String get onbPasswordRulesUnmet;
+
+  /// ONB-5 / MQA-1 F3 — the server's ceiling, said as a number.
+  ///
+  /// In en, this message translates to:
+  /// **'That password is too long. It can be at most {count} characters.'**
+  String onbPasswordTooLong(int count);
 
   /// ONB-5 / SF-30 — the reveal control, labelled for a screen reader.
   ///
@@ -1368,11 +1374,35 @@ abstract class AppL10n {
   /// **'Your password must have:'**
   String get onbPasswordRulesTitle;
 
-  /// Annex A screen 5 — the one rule the account system actually enforces. The reference lists four more (upper case, lower case, a number, a symbol); apps/web registers with z.string().min(8) and nothing else, so stating them here would either be false or would refuse passwords the web accepts for the same account.
+  /// Annex A screen 5 — the length rule. The count is PasswordPolicy.minLength, the account system's own minimum (packages/auth/src/password-policy.ts), not a phone-side choice (MQA-1 F3).
   ///
   /// In en, this message translates to:
   /// **'At least {count} characters'**
   String onbPasswordRuleLength(int count);
+
+  /// Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the number rule.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one number'**
+  String get onbPasswordRuleNumber;
+
+  /// Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the symbol rule.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one symbol (e.g. ! @ # \$)'**
+  String get onbPasswordRuleSymbol;
+
+  /// Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the capital-letter rule.
+  ///
+  /// In en, this message translates to:
+  /// **'One uppercase letter'**
+  String get onbPasswordRuleUppercase;
+
+  /// Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the small-letter rule.
+  ///
+  /// In en, this message translates to:
+  /// **'One lowercase letter'**
+  String get onbPasswordRuleLowercase;
 
   /// Annex A screen 5 — the second live rule: the confirmation matches.
   ///

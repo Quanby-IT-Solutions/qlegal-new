@@ -189,17 +189,21 @@
   "@onbPasswordLabel": {
     "description": "ONB-5 — the account needs a credential, because it is the same account apps/web creates and the web app can only sign in with a password or Google (WN-100)."
   },
-  "onbPasswordHint": "At least 8 characters",
+  "onbPasswordHint": "Letters, a number and a symbol",
   "@onbPasswordHint": {
-    "description": "ONB-5 — the server's rule, stated before it is enforced rather than after (SF-08)."
+    "description": "ONB-5 — a short pointer to the rules card, stated before the rules are enforced rather than after (SF-08). The exact rules, with the length, are the card's rows."
   },
   "onbPasswordRequired": "Please choose a password.",
   "@onbPasswordRequired": {
     "description": "ONB-5 — plain, and asks rather than accuses (SF-19)."
   },
-  "onbPasswordTooShort": "That password is a little short. It needs at least {count} characters.",
-  "@onbPasswordTooShort": {
-    "description": "ONB-5 — says the number rather than making the user count.",
+  "onbPasswordRulesUnmet": "That password does not meet every rule yet. The list below shows what is still needed.",
+  "@onbPasswordRulesUnmet": {
+    "description": "ONB-5 / MQA-1 F3 — shown under the password field after Continue when one or more rules in the card are unmet. Points at the card rather than repeating it, because the card already says which, live."
+  },
+  "onbPasswordTooLong": "That password is too long. It can be at most {count} characters.",
+  "@onbPasswordTooLong": {
+    "description": "ONB-5 / MQA-1 F3 — the server's ceiling, said as a number.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -957,7 +961,7 @@
     "placeholders": {
       "rule": {
         "type": "String",
-        "example": "At least 8 characters"
+        "example": "At least 6 characters"
       }
     }
   },
@@ -967,7 +971,7 @@
     "placeholders": {
       "rule": {
         "type": "String",
-        "example": "At least 8 characters"
+        "example": "At least 6 characters"
       }
     }
   },
@@ -977,13 +981,29 @@
   },
   "onbPasswordRuleLength": "At least {count} characters",
   "@onbPasswordRuleLength": {
-    "description": "Annex A screen 5 — the one rule the account system actually enforces. The reference lists four more (upper case, lower case, a number, a symbol); apps/web registers with z.string().min(8) and nothing else, so stating them here would either be false or would refuse passwords the web accepts for the same account.",
+    "description": "Annex A screen 5 — the length rule. The count is PasswordPolicy.minLength, the account system's own minimum (packages/auth/src/password-policy.ts), not a phone-side choice (MQA-1 F3).",
     "placeholders": {
       "count": {
         "type": "int",
-        "example": "8"
+        "example": "6"
       }
     }
+  },
+  "onbPasswordRuleNumber": "At least one number",
+  "@onbPasswordRuleNumber": {
+    "description": "Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the number rule."
+  },
+  "onbPasswordRuleSymbol": "At least one symbol (e.g. ! @ # $)",
+  "@onbPasswordRuleSymbol": {
+    "description": "Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the symbol rule."
+  },
+  "onbPasswordRuleUppercase": "One uppercase letter",
+  "@onbPasswordRuleUppercase": {
+    "description": "Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the capital-letter rule."
+  },
+  "onbPasswordRuleLowercase": "One lowercase letter",
+  "@onbPasswordRuleLowercase": {
+    "description": "Annex A screen 5 / MQA-1 F3 — mirrors the server's label for the small-letter rule."
   },
   "onbPasswordRuleMatch": "The same in both boxes",
   "@onbPasswordRuleMatch": {

@@ -146,14 +146,18 @@ class AppL10nEn extends AppL10n {
   String get onbPasswordLabel => 'Create a password';
 
   @override
-  String get onbPasswordHint => 'At least 8 characters';
+  String get onbPasswordHint => 'Letters, a number and a symbol';
 
   @override
   String get onbPasswordRequired => 'Please choose a password.';
 
   @override
-  String onbPasswordTooShort(int count) {
-    return 'That password is a little short. It needs at least $count characters.';
+  String get onbPasswordRulesUnmet =>
+      'That password does not meet every rule yet. The list below shows what is still needed.';
+
+  @override
+  String onbPasswordTooLong(int count) {
+    return 'That password is too long. It can be at most $count characters.';
   }
 
   @override
@@ -737,6 +741,18 @@ class AppL10nEn extends AppL10n {
   String onbPasswordRuleLength(int count) {
     return 'At least $count characters';
   }
+
+  @override
+  String get onbPasswordRuleNumber => 'At least one number';
+
+  @override
+  String get onbPasswordRuleSymbol => 'At least one symbol (e.g. ! @ # \$)';
+
+  @override
+  String get onbPasswordRuleUppercase => 'One uppercase letter';
+
+  @override
+  String get onbPasswordRuleLowercase => 'One lowercase letter';
 
   @override
   String get onbPasswordRuleMatch => 'The same in both boxes';
@@ -9808,14 +9824,19 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbPasswordLabel => '«Çřéáţé á páššŵôřð ng ang»';
 
   @override
-  String get onbPasswordHint => '«Áţ ļéášţ 8 çĥářáçţéřš ng ang mga»';
+  String get onbPasswordHint =>
+      '«Ļéţţéřš, á ñûmbéř áñð á šÿmbôļ ng ang mga sa»';
 
   @override
   String get onbPasswordRequired => '«Pļéášé çĥôôšé á páššŵôřð. ng ang mga»';
 
   @override
-  String onbPasswordTooShort(int count) {
-    return '«Ţĥáţ páššŵôřð îš á ļîţţļé šĥôřţ. Îţ ñééðš áţ ļéášţ $count çĥářáçţéřš. ng ang mga sa ay at ito para»';
+  String get onbPasswordRulesUnmet =>
+      '«Ţĥáţ páššŵôřð ðôéš ñôţ mééţ évéřÿ řûļé ÿéţ. Ţĥé ļîšţ béļôŵ šĥôŵš ŵĥáţ îš šţîļļ ñééðéð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String onbPasswordTooLong(int count) {
+    return '«Ţĥáţ páššŵôřð îš ţôô ļôñğ. Îţ çáñ bé áţ môšţ $count çĥářáçţéřš. ng ang mga sa ay at ito»';
   }
 
   @override
@@ -10428,6 +10449,19 @@ class AppL10nEnXa extends AppL10nEn {
   String onbPasswordRuleLength(int count) {
     return '«Áţ ļéášţ $count çĥářáçţéřš ng ang mga»';
   }
+
+  @override
+  String get onbPasswordRuleNumber => '«Áţ ļéášţ ôñé ñûmbéř ng ang mga»';
+
+  @override
+  String get onbPasswordRuleSymbol =>
+      '«Áţ ļéášţ ôñé šÿmbôļ (é.ğ. ! @ # \$) ng ang mga sa»';
+
+  @override
+  String get onbPasswordRuleUppercase => '«Ôñé ûppéřçášé ļéţţéř ng ang mga»';
+
+  @override
+  String get onbPasswordRuleLowercase => '«Ôñé ļôŵéřçášé ļéţţéř ng ang mga»';
 
   @override
   String get onbPasswordRuleMatch => '«Ţĥé šámé îñ bôţĥ bôxéš ng ang mga»';

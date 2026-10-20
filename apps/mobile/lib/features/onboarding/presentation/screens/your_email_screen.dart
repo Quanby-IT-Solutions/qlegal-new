@@ -9,6 +9,7 @@ import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
+import 'package:mobile/features/onboarding/domain/password_policy.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -16,16 +17,13 @@ part 'your_email_screen_support.dart';
 
 /// Annex A screen 5 — Enter email (FR-ON-05, SF-19).
 ///
-/// **One rule is drawn, where the reference draws five.** The board's card lists an upper
-/// case letter, a lower case letter, a number and a symbol alongside the length. None of
-/// them is enforced: `apps/web` registers the same account with
-/// `password: z.string().min(8)` and nothing more. Drawing the other four would either be
-/// a lie — a password the system accepts shown as failing — or, if this screen enforced
-/// them itself, would refuse passwords the web app accepts for the same account, which is
-/// the cross-client divergence `WN-100` and `WN-114` exist to stop. So the card shows the
-/// length rule and the confirmation match, both live. If the Client wants the stronger
-/// policy it belongs in `register.schema.ts` and Better Auth first, and this screen
-/// follows.
+/// **Every rule the account system enforces is drawn, live** (MQA-1 F3). The card lists
+/// the five requirements of [PasswordPolicy] — length, a number, a symbol, a capital and a
+/// small letter — beside the confirmation match, and Continue refuses until all are met.
+/// The card used to show length alone ("eight", from an older web schema), so a user could
+/// satisfy it and be refused by the server under a generic message. The policy is the
+/// server's (`packages/auth/src/password-policy.ts`), which `apps/web` registration uses
+/// too, so the two clients accept the same passwords for the same account.
 ///
 /// **The password is typed twice.** The reference adds a confirm field and it earns its
 /// place: this screen never shows the password back, so a typo is not a mistake the user
@@ -103,6 +101,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     _email.addListener(_rebuild);
     _email.addListener(_forgetDuplicate);
     _password.addListener(_rebuild);
+    _password.addListener(_forgetPolicyRefusal);
     _confirm.addListener(_rebuild);
   }
 
@@ -132,6 +131,12 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     _wasReady = ready;
   }
 
+  /// Drops the server's password-policy sentence once the password is edited, so a
+  /// refusal about the old password does not sit beside the new one.
+  void _forgetPolicyRefusal() {
+    if (_failure?.serverMessage != null) setState(() => _failure = null);
+  }
+
   /// Brings the form back once the address is no longer the registered one.
   ///
   /// The duplicate card hides the password fields and Continue (`NPH-OB-3` AC7), so a
@@ -153,8 +158,9 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     super.dispose();
   }
 
-  /// Whether the password is long enough for the account system to accept it.
-  bool get _isLongEnough => PasswordValidator.validate(_password.text) == null;
+  /// Whether the password meets every rule the account system enforces.
+  bool get _passwordAccepted =>
+      PasswordValidator.validate(_password.text) == null;
 
   /// Whether both boxes hold the same thing, once there is something to compare.
   bool get _confirmMatches =>
@@ -163,7 +169,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   /// Whether every field would be accepted as it stands.
   bool get _isReady =>
       EmailValidator.validate(_email.text) == null &&
-      _isLongEnough &&
+      _passwordAccepted &&
       _confirmMatches;
 
   String? get _message {
@@ -253,10 +259,13 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   String? _passwordMessage(AppL10n l10n) {
     if (!_submitted) return null;
     return switch (_passwordProblem) {
-      null => null,
+      // A refusal the server made about the password itself: its own sentence, beside
+      // the field it is about, in place of the generic card (MQA-1 F3).
+      null => _failure?.serverMessage,
       PasswordProblem.empty => l10n.onbPasswordRequired,
-      PasswordProblem.tooShort => l10n.onbPasswordTooShort(
-        PasswordValidator.minLength,
+      PasswordProblem.requirementsUnmet => l10n.onbPasswordRulesUnmet,
+      PasswordProblem.tooLong => l10n.onbPasswordTooLong(
+        PasswordPolicy.maxLength,
       ),
     };
   }
@@ -399,10 +408,11 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                             const SizedBox(height: AppSpacing.md),
 
                             _PasswordRules(
-                              isLongEnough: _isLongEnough,
+                              unmet: PasswordPolicy.unmet(_password.text),
                               matches: _confirmMatches,
                             ),
-                            if (_failure != null) ...<Widget>[
+                            if (_failure != null &&
+                                _failure!.serverMessage == null) ...<Widget>[
                               const SizedBox(height: AppSpacing.md),
                               QErrorView(
                                 key: _failureAnchor,

@@ -56,8 +56,8 @@ void main() {
 
     final Finder fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'maria@example.com');
-    await tester.enterText(fields.at(1), 'a-long-password-1');
-    await tester.enterText(fields.at(2), 'a-long-password-1');
+    await tester.enterText(fields.at(1), 'A-long-password-1');
+    await tester.enterText(fields.at(2), 'A-long-password-1');
     final Finder primary = find.byKey(const Key('your-email-primary'));
     await tester.ensureVisible(primary);
     await tester.pumpAndSettle();

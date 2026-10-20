@@ -197,6 +197,39 @@ class FailureMapper {
     );
   }
 
+  /// The code prefix Better Auth and the password policy answer a refused password with.
+  static const String passwordCodePrefix = 'PASSWORD_';
+
+  /// The longest server sentence kept (MQA-1 F3). The policy's own sentence is under 150.
+  static const int _maxPolicyMessageLength = 200;
+
+  /// The server's sentence for a refused password, or `null` for any other failure.
+  ///
+  /// **Only when the code starts with [passwordCodePrefix].** The mapper drops every other
+  /// server sentence so a provider message naming a user cannot travel (FR-GEN-05); the
+  /// password-policy sentence is built from fixed rule labels, never from input, and is the
+  /// one thing that says which rule failed. Read from the flat `message` Better Auth sends
+  /// and from the nested Nest envelope's `error.message`, trimmed and bounded.
+  static String? _passwordPolicyMessage(String? code, Object? rawBody) {
+    if (code == null || !code.toUpperCase().startsWith(passwordCodePrefix)) {
+      return null;
+    }
+    final Object? body = _decodedBody(rawBody);
+    if (body is! Map) return null;
+    final Object? nested = body['error'];
+    for (final Object? candidate in <Object?>[
+      body['message'],
+      if (nested is Map) nested['message'],
+    ]) {
+      if (candidate is! String) continue;
+      final String text = candidate.trim();
+      if (text.isNotEmpty && text.length <= _maxPolicyMessageLength) {
+        return text;
+      }
+    }
+    return null;
+  }
+
   /// The body as structure, when it is JSON that arrived in another container (`WN-232`).
   ///
   /// A request made with `ResponseType.bytes` — the notarised-PDF fetch — gets its *error*
@@ -290,6 +323,7 @@ class FailureMapper {
         // `WN-100`'s duplicate detection: a 422 is both "already registered" and "that
         // address is malformed", and only the code tells them apart.
         serverCode: code,
+        serverMessage: _passwordPolicyMessage(code, body),
       );
     }
     if (status == 429) {

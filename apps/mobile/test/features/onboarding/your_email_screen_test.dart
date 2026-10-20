@@ -221,8 +221,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'juan');
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -267,8 +267,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'juan@');
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -294,8 +294,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Juan@Example.PH');
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -333,8 +333,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -366,8 +366,8 @@ void main() {
       );
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -390,8 +390,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
       // The screen now also asks for a password (`WN-100`), so a submit that is
       // meant to reach the registrar has to satisfy it.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -422,8 +422,8 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
       // The screen now also asks for a password (`WN-100`) and a confirmation, so a
       // submit that is meant to reach the registrar has to satisfy both.
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       // **Submitted from the keyboard, not by tapping.** The point of this test is a
       // small screen, where the action is below the fold — and scrolling to it is exactly
       // what the user has not done when the failure arrives. The confirm field's "done"
@@ -468,7 +468,7 @@ void main() {
           lastName: 'Dela Cruz',
           email: 'juan@example.ph',
         ),
-        'correcthorse',
+        'Correct-horse1',
       );
       expect(result, isA<EmailSubmissionFailed>());
       // Registration goes through the same route `apps/web` uses (`WN-100`).

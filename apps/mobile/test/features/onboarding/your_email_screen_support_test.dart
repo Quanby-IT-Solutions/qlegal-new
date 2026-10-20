@@ -77,41 +77,95 @@ void main() {
     expect(find.byIcon(Icons.visibility), findsOneWidget);
   });
 
-  testWidgets('the rules card reports each rule as the user types', (
-    WidgetTester tester,
-  ) async {
-    final SemanticsHandle semantics = tester.ensureSemantics();
-    await pump(tester);
-    final String length = l10n.onbPasswordRuleLength(8);
+  testWidgets(
+    'the rules card lists all five server rules and flips each as the '
+    'user types (MQA-1 F3)',
+    (WidgetTester tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pump(tester);
+      final String length = l10n.onbPasswordRuleLength(6);
+      final List<String> labels = <String>[
+        'At least 6 characters',
+        'At least one number',
+        'At least one symbol (e.g. ! @ # \$)',
+        'One uppercase letter',
+        'One lowercase letter',
+      ];
 
-    expect(find.text(l10n.onbPasswordRulesTitle), findsOneWidget);
-    // The password field's own hint says the same words, so scope to the card.
-    expect(
-      find.descendant(of: find.byType(QCard), matching: find.text(length)),
-      findsOneWidget,
-    );
-    expect(find.text(l10n.onbPasswordRuleMatch), findsOneWidget);
-    expect(find.byIcon(Icons.circle_outlined), findsNWidgets(2));
-    expect(
-      find.bySemanticsLabel(l10n.onbPasswordRuleUnmetSpoken(length)),
-      findsOneWidget,
-    );
+      expect(length, labels.first);
+      expect(find.text(l10n.onbPasswordRulesTitle), findsOneWidget);
+      for (final String label in labels) {
+        expect(
+          find.descendant(of: find.byType(QCard), matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(find.text(l10n.onbPasswordRuleMatch), findsOneWidget);
+      expect(find.byIcon(Icons.circle_outlined), findsNWidgets(6));
+      expect(
+        find.bySemanticsLabel(l10n.onbPasswordRuleUnmetSpoken(length)),
+        findsOneWidget,
+      );
 
-    await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-    await tester.pump();
-    // Long enough, not yet the same in both boxes: the shape changes, not only the colour.
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
-    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
-    expect(
-      find.bySemanticsLabel(l10n.onbPasswordRuleMetSpoken(length)),
-      findsOneWidget,
-    );
+      Future<void> type(String value) async {
+        await tester.enterText(find.byType(TextField).at(1), value);
+        await tester.pump();
+      }
 
-    await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
-    await tester.pump();
-    expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
-    expect(find.byIcon(Icons.circle_outlined), findsNothing);
-    semantics.dispose();
+      // Each step adds exactly one row to the done column.
+      await type('abc');
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(1)); // lowercase
+      await type('abcA');
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(2)); // + uppercase
+      await type('abcA1');
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(3)); // + number
+      await type('abcA1!');
+      // + symbol and + six characters. Not yet the same in both boxes.
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(5));
+      expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(l10n.onbPasswordRuleMetSpoken(length)),
+        findsOneWidget,
+      );
+
+      // A space is not a symbol, as on the server.
+      await type('abcA1 ');
+      expect(
+        find.bySemanticsLabel(
+          l10n.onbPasswordRuleUnmetSpoken(l10n.onbPasswordRuleSymbol),
+        ),
+        findsOneWidget,
+      );
+
+      await type('abcA1!');
+      await tester.enterText(find.byType(TextField).at(2), 'abcA1!');
+      await tester.pump();
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(6));
+      expect(find.byIcon(Icons.circle_outlined), findsNothing);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('Continue holds while a rule is unmet and says so beside the '
+      'field', (WidgetTester tester) async {
+    bool submitted = false;
+    await pump(
+      tester,
+      onSubmit: (String _, String _) async {
+        submitted = true;
+        return const EmailSubmission.accepted();
+      },
+    );
+    await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+    // Eight characters, which the phone used to accept: no capital, number or symbol.
+    await tester.enterText(find.byType(TextField).at(1), 'abcdefgh');
+    await tester.enterText(find.byType(TextField).at(2), 'abcdefgh');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isFalse);
+    expect(find.text(l10n.onbPasswordRulesUnmet), findsOneWidget);
   });
 
   testWidgets('a registered address shows the card, and Sign in instead '
@@ -125,8 +179,8 @@ void main() {
     );
 
     await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
-    await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-    await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+    await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+    await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 

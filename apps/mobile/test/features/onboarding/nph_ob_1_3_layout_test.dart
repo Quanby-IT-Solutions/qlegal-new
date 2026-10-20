@@ -232,8 +232,8 @@ void main() {
         ),
       );
       await tester.enterText(find.byType(TextField).at(0), 'lola@example.ph');
-      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
-      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(1), 'Correct-horse1');
+      await tester.enterText(find.byType(TextField).at(2), 'Correct-horse1');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
     }

@@ -130,7 +130,7 @@ void main() {
       final EmailSubmission result = await registrar(
         a,
         calls: calls,
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       expect(result, isA<EmailAccepted>());
       expect(a.sent.single.path, endsWith('/auth/sign-up/email'));
@@ -141,7 +141,7 @@ void main() {
         containsPair('name', 'Juan Santos Dela Cruz Jr'),
       );
       expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
-      expect(a.sent.single.data, containsPair('password', 'correcthorse'));
+      expect(a.sent.single.data, containsPair('password', 'Correct-horse1'));
     });
 
     test('it then does what the web app does next, in order', () async {
@@ -154,7 +154,7 @@ void main() {
           },
         ),
         calls: calls,
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       // Session first: the two profile calls are authenticated.
       expect(calls, <String>['session', 'ensureClientProfile', 'updateNames']);
@@ -176,7 +176,7 @@ void main() {
         onSession: (Session _) async {},
         onAccountCreated: () async => throw StateError('profile refused'),
         onProfileNames: (RegistrationDetails _) async {},
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       expect(result, isA<EmailAccepted>());
     });
@@ -208,7 +208,7 @@ void main() {
               '"message":"User already exists. Use another email."}',
           status: 422,
         ),
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       expect(result, isA<EmailAlreadyRegistered>());
       expect((result as EmailAlreadyRegistered).email, 'juan@example.ph');
@@ -219,7 +219,7 @@ void main() {
       // reason the code is read rather than the status.
       final EmailSubmission result = await registrar(
         _Adapter(body: '{"code":"INVALID_EMAIL"}', status: 422),
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       expect(result, isA<EmailSubmissionFailed>());
     });
@@ -229,7 +229,7 @@ void main() {
       () async {
         final EmailSubmission result = await registrar(
           _Adapter(body: '{}', status: 500),
-        ).submit(details(), 'correcthorse');
+        ).submit(details(), 'Correct-horse1');
 
         expect(result, isA<EmailSubmissionFailed>());
       },
@@ -238,7 +238,7 @@ void main() {
     test('a 2xx with no token is not treated as an account', () async {
       final EmailSubmission result = await registrar(
         _Adapter(body: '{}'),
-      ).submit(details(), 'correcthorse');
+      ).submit(details(), 'Correct-horse1');
 
       expect(result, isA<EmailSubmissionFailed>());
     });
