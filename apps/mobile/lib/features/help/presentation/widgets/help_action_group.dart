@@ -167,16 +167,22 @@ class _HelpActionRow extends StatelessWidget {
             onTap: activate,
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.sm),
+              // Filling the row when stacked (MQA-8 F2): [QTapTarget] centres its child, so
+              // a column only as wide as a short question ("What is a jurat?") sat
+              // indented and took taps only over its text.
               child: stacked
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        icon,
-                        const SizedBox(height: AppSpacing.xs),
-                        text,
-                        const SizedBox(height: AppSpacing.xs),
-                        chevron,
-                      ],
+                  ? Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          icon,
+                          const SizedBox(height: AppSpacing.xs),
+                          text,
+                          const SizedBox(height: AppSpacing.xs),
+                          chevron,
+                        ],
+                      ),
                     )
                   : Row(
                       children: <Widget>[

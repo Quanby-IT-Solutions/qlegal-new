@@ -79,4 +79,61 @@ void main() {
       findsNothing,
     );
   });
+
+  // MQA-8 F2: at large text (seen at 200%) a stacked row with a short question sat
+  // indented, and only its text took taps. Pumped at 140%, just past the 130% where rows
+  // stack, on a 600-wide surface: the test font's glyphs are wide enough that on a phone
+  // width every question fills its row and the centring cannot show.
+  testWidgets(
+    'at large text a short question row is flush left and taps across',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final List<String> opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          builder: (BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.4)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: HelpScreen(
+              contact: none,
+              onChat: () {},
+              onCall: () {},
+              onOpenFaq: (FaqItem item) => opened.add(item.question),
+              onBrowseQuestions: () {},
+              onRefresher: () {},
+              onOpenTopic: (HelpEntry _) {},
+              onLeaveMessage: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final AppL10n l10n = AppL10n.of(tester.element(find.byType(HelpScreen)));
+
+      final Finder short = find.byKey(const ValueKey<String>('help-faq-0'));
+      final Finder long = find.byKey(const ValueKey<String>('help-faq-1'));
+      await tester.scrollUntilVisible(long, 200);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text(l10n.helpFaqJuratQuestion)).dx,
+        tester.getTopLeft(find.text(l10n.helpFaqCostQuestion)).dx,
+      );
+
+      await tester.scrollUntilVisible(short, -200);
+      await tester.pumpAndSettle();
+      final Rect row = tester.getRect(short);
+      await tester.tapAt(Offset(row.right - 24, row.center.dy));
+      await tester.pumpAndSettle();
+      expect(opened, <String>[l10n.helpFaqJuratQuestion]);
+    },
+  );
 }
