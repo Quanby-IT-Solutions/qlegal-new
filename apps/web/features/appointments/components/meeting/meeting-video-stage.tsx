@@ -132,16 +132,19 @@ export function MeetingVideoStage({
 								))}
 							</div>
 							{stripTracks.length > 0 ? (
-								<div className="grid h-24 shrink-0 auto-cols-[8rem] grid-flow-col gap-2 overflow-x-auto sm:h-28 sm:auto-cols-[10rem]">
-									{stripTracks.map(track => (
-										<StageTile
-											key={trackId(track)}
-											track={track}
-											pinned={pinnedTrackId === trackId(track)}
-											onPin={() => togglePin(track)}
-											compact
-										/>
-									))}
+								<div className="flex h-24 shrink-0 justify-center overflow-x-auto sm:h-28">
+									<div className="flex w-max min-w-full justify-center gap-2 px-1">
+										{stripTracks.map(track => (
+											<div key={trackId(track)} className="w-32 shrink-0 sm:w-40">
+												<StageTile
+													track={track}
+													pinned={pinnedTrackId === trackId(track)}
+													onPin={() => togglePin(track)}
+													compact
+												/>
+											</div>
+										))}
+									</div>
 								</div>
 							) : null}
 						</>
