@@ -3014,15 +3014,18 @@ export class DoconchainAdapterService {
 			return cached.details
 		}
 
-		const inflight = this.projectGetInflight.get(projectUuid)
+		// A webhook or mark-signed read must not join a status fetch that started
+		// before this signature existed. Those two calls use a separate in-flight slot.
+		const inflightKey = args.bypassCache ? `${projectUuid}:fresh` : projectUuid
+		const inflight = this.projectGetInflight.get(inflightKey)
 		if (inflight) return inflight
 
 		const run = this.loadProjectDetailsFromDoconchain(args.token, projectUuid, args.bypassCache === true)
-		this.projectGetInflight.set(projectUuid, run)
+		this.projectGetInflight.set(inflightKey, run)
 		try {
 			return await run
 		} finally {
-			this.projectGetInflight.delete(projectUuid)
+			this.projectGetInflight.delete(inflightKey)
 		}
 	}
 

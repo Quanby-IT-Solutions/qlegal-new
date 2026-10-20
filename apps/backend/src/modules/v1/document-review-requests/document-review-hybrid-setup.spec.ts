@@ -142,6 +142,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		{} as never,
 		hybridSignerSetup as never,
 		{} as never
 	)

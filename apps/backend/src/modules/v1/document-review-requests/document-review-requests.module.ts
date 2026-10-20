@@ -2,6 +2,7 @@ import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
+import { ClientBillingModule } from "../client-billing/client-billing.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
@@ -22,6 +23,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 @Module({
 	imports: [
 		EventsModule,
+		ClientBillingModule,
 		GoogleCalendarModule,
 		EnpDocumentTypesModule,
 		FilesModule,

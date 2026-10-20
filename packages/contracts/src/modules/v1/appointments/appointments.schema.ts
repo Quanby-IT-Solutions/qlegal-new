@@ -12,7 +12,11 @@ import {
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
-import { refineExternalPaidFeeForQuote } from "../shared/external-paid-fee.js"
+import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -143,6 +147,8 @@ export const AppointmentSchema = z.object({
 	 * The client is not charged this amount on the platform.
 	 */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when the client accepts the booking quote (cash, online, or billing arrangement). */
@@ -342,8 +348,10 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP (0 = already paid outside QLegal). */
+	/** Notarial fee in PHP when set by the ENP. 0 is a waiver or an outside arrangement. */
 	feePhp: z.number().int().nonnegative().optional(),
+	/** Notarial-book note. Required when this document's fee is ₱0. */
+	feeRemarks: z.string().nullable().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
@@ -372,8 +380,10 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		/** Notarization requires > 0; consultation may use 0. */
+		/** Notarization may be 0 when remarks explain the waiver. Consultation may use 0. */
 		feePhp: z.number().int().nonnegative(),
+		/** Required for a notarization whose fee is ₱0. Consultation uploads omit this. */
+		feeRemarks: z.string().trim().max(500).optional(),
 	})
 	.strict()
 
@@ -381,8 +391,10 @@ export const CreateMeetingDocumentProjectInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
-		/** 0 = already paid. Omit to use the fee stored on the document. */
+		/** 0 = waived. Omit to use the fee stored on the document. */
 		feePhp: z.number().int().nonnegative().optional(),
+		/** Required when `feePhp` is 0 and the document has no saved remarks. */
+		feeRemarks: z.string().trim().max(500).optional(),
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword: z.string().min(1).max(128).optional(),
 	})
@@ -411,8 +423,20 @@ export const DeleteMeetingRecordingInputSchema = z
 	.strict()
 
 export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
-	feePhp: z.number().int().positive(),
-}).strict()
+	feePhp: z.number().int().nonnegative(),
+	/** Required when `feePhp` is 0. Shown on the notarial book. */
+	feeRemarks: z.string().trim().max(500).optional(),
+})
+	.strict()
+	.superRefine((data, ctx) => {
+		if (data.feePhp !== 0) return
+		if (normalizeFeeRemarks(data.feeRemarks)) return
+		ctx.addIssue({
+			code: "custom",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+			path: ["feeRemarks"],
+		})
+	})
 
 export const DeleteMeetingDocumentResultSchema = z.object({
 	ok: z.literal(true),
@@ -613,6 +637,14 @@ export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0.
 
 export const FEE_REMARKS_MAX_LENGTH = 500
 
+/** Preset notarial-book remarks when the ENP waives the fee. */
+export const NOTARIAL_FEE_WAIVER_REASONS = [
+	"Pro bono or legal aid",
+	"Included in a retainer with no separate notarial charge",
+	"Professional or family courtesy",
+	"Re-notarization after the notary’s own error",
+] as const
+
 /** Blank remarks are stored as null. */
 export function normalizeFeeRemarks(value: string | null | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
@@ -731,6 +763,8 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 })
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),

@@ -98,6 +98,7 @@ import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/sess
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import {
@@ -989,9 +990,12 @@ export function AppointmentMeetingContent({
 				try {
 					await prepareGuestJoin()
 				} catch (e) {
-					guestPreparedRef.current = false
+					const outcome = guestJoinFailureOutcome(e)
+					// A refused join stays refused: keep the guard so only a manual retry asks again.
+					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
-					setGuestPrejoinReady(false)
+					setGuestGeoOk(outcome.geoOk)
+					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
@@ -1915,7 +1919,7 @@ export function AppointmentMeetingContent({
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>

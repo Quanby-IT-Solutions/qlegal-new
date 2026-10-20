@@ -199,6 +199,7 @@ export class AppointmentsController {
 				documentType: input.documentType,
 				enpDocumentTypeId: input.enpDocumentTypeId,
 				feePhp: input.feePhp,
+				feeRemarks: input.feeRemarks,
 			})
 		})
 	}
@@ -212,6 +213,7 @@ export class AppointmentsController {
 				return this.service.createMeetingDocumentProject(qlegal, input.id, {
 					fileObjectId: input.fileObjectId,
 					feePhp: input.feePhp,
+					feeRemarks: input.feeRemarks,
 					documentPassword: input.documentPassword,
 				})
 			}
@@ -228,7 +230,8 @@ export class AppointmentsController {
 					qlegal,
 					input.id,
 					input.fileObjectId,
-					input.feePhp
+					input.feePhp,
+					input.feeRemarks
 				)
 			}
 		)

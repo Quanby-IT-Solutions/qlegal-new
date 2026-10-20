@@ -171,6 +171,38 @@ export class PlatformModulesService {
 		return { enabled: row?.paymentsEnabled ?? input.enabled }
 	}
 
+	async getAltPayNet(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.altpaynetEnabled ?? true }
+	}
+
+	async setAltPayNet(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				altpaynetEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					altpaynetEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		this.log.log(`AltPayNet set to ${input.enabled ? "enabled" : "disabled"} by ${actorUserId}`)
+		return { enabled: row?.altpaynetEnabled ?? input.enabled }
+	}
+
 	async getEnpApproveLimit(): Promise<StatusDto> {
 		const [row] = await db
 			.select()

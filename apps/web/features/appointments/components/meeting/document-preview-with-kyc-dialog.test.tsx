@@ -141,7 +141,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		await waitFor(() => {
 			expect(fetchNotarizedPdfBlob).toHaveBeenCalledWith(
 				"https://api.test/v1/sessions/meetings/m1/documents/f1/notarized-pdf",
-				{ bypassCache: true }
+				{ bypassCache: true, maxAttempts: 1, timeoutMs: 45_000 }
 			)
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
 				"src",
