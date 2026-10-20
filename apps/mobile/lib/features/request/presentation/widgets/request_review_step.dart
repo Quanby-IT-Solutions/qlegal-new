@@ -4,8 +4,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/widgets/consultation_acknowledgment.dart';
+import 'package:mobile/features/request/presentation/widgets/request_choice_steps.dart';
 import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -174,7 +176,8 @@ class RequestReviewStep extends StatelessWidget {
                 step: isConsultation ? null : RequestStep.mode,
                 onEdit: onEdit,
                 value: draft.mode?.labelOf(l10n),
-                icon: QIcons.videoSession,
+                // The mode step's own icon, so "In person" is not drawn as a video call.
+                icon: RequestModeStep.iconFor(draft.mode ?? SessionMode.remote),
               ),
               _ReviewRow(
                 label: isConsultation
