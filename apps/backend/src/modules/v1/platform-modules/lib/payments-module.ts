@@ -8,7 +8,7 @@ import { env } from "@/config/env.config"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "./commission-applications-module"
 
 export const PAYMENTS_MODULE_DISABLED_MESSAGE =
-	"Online payments will be available soon. Thanks for your patience — we'll open checkout shortly."
+	"AltPayNet checkout is turned off. Use another payment method."
 
 function isMissingRelationError(error: unknown): boolean {
 	const msg = error instanceof Error ? error.message : String(error)

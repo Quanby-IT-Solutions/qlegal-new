@@ -368,6 +368,18 @@ export function useCreateTokenPurchaseMutation(
 
 export const POSTPAID_QUERY_KEY = ["tokens", "postpaid"] as const
 
+export function useStartPostpaidBankTransferMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (statementId: string) =>
+			tokensApi().startPostpaidBankTransfer({ statementId }) as Promise<TokenPurchaseStatus>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await queryClient.invalidateQueries({ queryKey: ["tokens"] })
+		},
+	})
+}
+
 export function usePostpaidSummaryQuery(enabled = true) {
 	return useQuery({
 		queryKey: [...POSTPAID_QUERY_KEY, "summary"],
