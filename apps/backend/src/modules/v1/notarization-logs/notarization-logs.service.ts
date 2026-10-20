@@ -126,9 +126,11 @@ export class NotarizationLogsService {
 		>
 	): SQL[] {
 		const endExclusive = addIsoDays(query.to, 1)
+		// executed_at is timestamp without time zone and stores the UTC clock time.
+		// Convert Manila midnight to that same UTC clock time so the session TimeZone cannot shift the day.
 		const conditions: SQL[] = [
-			sql`${registryActs.executedAt} >= (${query.from}::date AT TIME ZONE 'Asia/Manila')`,
-			sql`${registryActs.executedAt} < (${endExclusive}::date AT TIME ZONE 'Asia/Manila')`,
+			sql`${registryActs.executedAt} >= ((${query.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			sql`${registryActs.executedAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
 		]
 		if (query.enpUserId) conditions.push(eq(registryActs.enpUserId, query.enpUserId))
 		if (query.actType) conditions.push(eq(registryActs.actType, query.actType))
@@ -189,7 +191,7 @@ export class NotarizationLogsService {
 	}
 
 	private async countByHour(query: ResolvedQuery): Promise<{ hour: number; count: number }[]> {
-		const hour = sql<number>`extract(hour from ${registryActs.executedAt} at time zone 'Asia/Manila')::int`
+		const hour = sql<number>`extract(hour from (${registryActs.executedAt} at time zone 'UTC') at time zone 'Asia/Manila')::int`
 		const rows = await db
 			.select({ hour, count: count() })
 			.from(registryActs)
