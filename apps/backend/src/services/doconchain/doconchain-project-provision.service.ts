@@ -281,18 +281,32 @@ export class DoconchainProjectProvisionService {
 
 		const ensureMembership = async (force = false) => {
 			if (membershipEnsured && !force) return
-			await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
-				enpUserId: args.enpUserId,
-				email: enp.email.trim(),
-				firstName: enp.firstName?.trim() ?? "",
-				lastName: enp.lastName?.trim() ?? "",
-				force,
-				activeContext: args.activeContext,
-			})
-			membershipEnsured = true
+			try {
+				await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
+					enpUserId: args.enpUserId,
+					email: enp.email.trim(),
+					firstName: enp.firstName?.trim() ?? "",
+					lastName: enp.lastName?.trim() ?? "",
+					force,
+					activeContext: args.activeContext,
+				})
+				membershipEnsured = true
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err)
+				// Org-admin mint (qlegal@) is not the create-project bearer. A failure there
+				// must not surface as "Could not create DocOnChain project".
+				if (/could not obtain doconchain token/i.test(message)) {
+					this.log.warn(
+						`DC org token unavailable before create ${args.logContext} enp=${enp.email}; continuing with ENP token: ${message.slice(0, 180)}`
+					)
+					membershipEnsured = true
+					return
+				}
+				throw err
+			}
 		}
 
-		await ensureMembership()
+		// Create-project uses the ENP JWT only. Do not mint the parent org email first.
 
 		// Firm sub-org keys are stored per onboarding. A key created on stg-api2 returns 401
 		// when this process is pointed at sb-api2 (and the reverse). After that 401, mint with

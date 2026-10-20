@@ -585,7 +585,7 @@ export class DoconchainAdapterService {
 
 		if (!res.ok) {
 			// Do not double-fetch on 5xx/504 — Cloudflare gateway timeouts already take ~15–30s each.
-			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
+			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status, raw)) {
 				return { ok: false, status: res.status, raw, json }
 			}
 			res = await fetch(endpoint, {
@@ -883,9 +883,15 @@ export class DoconchainAdapterService {
 				}
 			}
 
-			if (result.status === 401 || /E_UNAUTHORIZED_ACCESS/i.test(result.raw)) {
+			if (
+				result.status === 401 ||
+				/E_UNAUTHORIZED_ACCESS/i.test(result.raw) ||
+				/api client not found/i.test(result.raw)
+			) {
 				this.tokenUnauthorizedUntil.set(cacheKey, Date.now() + 60_000)
-				this.log.warn(`DC token 401 for ${email}; stopping for 60s (no remint loop)`)
+				this.log.warn(
+					`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`
+				)
 			}
 
 			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
@@ -982,10 +988,6 @@ export class DoconchainAdapterService {
 		}
 
 		const emailPrimary = enpEmail.trim()
-
-		if (options?.forceParentCredentials) {
-			this.tokenUnauthorizedUntil.delete(this.tokenCacheKey(emailPrimary, clientKey))
-		}
 
 		let lastTokenFailure: string | undefined
 
@@ -5538,6 +5540,9 @@ export class DoconchainAdapterService {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
+			// generate/token already failed. Retrying mints again and feeds DocOnChain's
+			// 10-request limit. Retry only when a later API call rejected a bearer we held.
+			if (/could not obtain doconchain token/i.test(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())

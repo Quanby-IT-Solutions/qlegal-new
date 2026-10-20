@@ -194,7 +194,7 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(mintSpy).toHaveBeenCalledTimes(1)
 	})
 
-	it("remints with parent credentials after a sub-org 401 inside the coalesce window", async () => {
+	it("does not call /generate/token again after a parent 401, even with forceParentCredentials", async () => {
 		loadPersistedMock.mockResolvedValue(null)
 		fetchSpy.mockResolvedValue({
 			ok: true,
@@ -204,7 +204,7 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 
 		const service = new DoconchainAdapterService()
 		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
-		mint.mockResolvedValueOnce({
+		mint.mockResolvedValue({
 			ok: false,
 			status: 401,
 			raw: '{"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}',
@@ -215,19 +215,13 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 			service.remintAccessTokenForSigningSession(email, { preferGenerated: true })
 		).rejects.toThrow(/Could not obtain DOCONCHAIN token/)
 
-		mint.mockResolvedValueOnce({
-			ok: true,
-			token: "parent-token",
-			userId: null,
-			json: {},
-		} as never)
-
-		const parent = await service.remintAccessTokenForSigningSession(email, {
-			preferGenerated: true,
-			forceParentCredentials: true,
-		})
-		expect(parent).toBe("parent-token")
-		expect(mint).toHaveBeenCalledTimes(2)
+		await expect(
+			service.remintAccessTokenForSigningSession(email, {
+				preferGenerated: true,
+				forceParentCredentials: true,
+			})
+		).rejects.toThrow(/retry in ~60s/)
+		expect(mint).toHaveBeenCalledTimes(1)
 	})
 
 	it("falls back to parent credentials when a sub-org generate/token returns 401", async () => {
