@@ -98,12 +98,19 @@ export type QuotePaymentSelection =
 export function useQuotePaymentChannelDraft({
 	open,
 	saved,
+	altpaynetEnabled = true,
 }: {
 	open: boolean
 	saved: ExternalPaymentDetails | null | undefined
+	/** When false, a selected AltPayNet channel moves to external. */
+	altpaynetEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>("altpaynet")
+	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
+	altpaynetEnabledRef.current = altpaynetEnabled
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
+		altpaynetEnabled ? "altpaynet" : "external"
+	)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [retainerDraft, setRetainerDraft] = React.useState<QuoteRetainerDraftInput>(emptyRetainerDraft)
@@ -111,11 +118,16 @@ export function useQuotePaymentChannelDraft({
 	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel(parsed ? "external" : "altpaynet")
+		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setRetainerDraft(emptyRetainerDraft())
 	}, [open, savedKey])
+
+	React.useEffect(() => {
+		if (altpaynetEnabled) return
+		setChannel(current => (current === "altpaynet" ? "external" : current))
+	}, [altpaynetEnabled])
 
 	const patchRetainerDraft = React.useCallback((patch: Partial<QuoteRetainerDraftInput>) => {
 		setRetainerDraft(current => ({ ...current, ...patch }))
@@ -218,6 +230,7 @@ export function QuotePaymentChannelFields({
 	idPrefix = "quote-payment",
 	showOutright = true,
 	showWaiver = false,
+	altpaynetEnabled = true,
 	eligibility,
 }: {
 	state: QuotePaymentChannelDraft
@@ -227,6 +240,7 @@ export function QuotePaymentChannelFields({
 	showOutright?: boolean
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
+	altpaynetEnabled?: boolean
 	eligibility?: ClientBillingEligibility | null
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, retainerDraft, patchRetainerDraft } =
@@ -241,11 +255,14 @@ export function QuotePaymentChannelFields({
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
 			setChannel("waived")
 		}
-		if (!showWaiver && channel === "waived") setChannel("altpaynet")
-		if (channel === "billing_arrangement" && eligibility && !billingEligible) {
-			setChannel(showOutright ? "altpaynet" : "waived")
+		if (!showWaiver && channel === "waived") {
+			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
-	}, [billingEligible, channel, eligibility, setChannel, showOutright, showWaiver])
+		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
+		if (channel === "billing_arrangement" && eligibility && !billingEligible) {
+			setChannel(showOutright ? (altpaynetEnabled ? "altpaynet" : "external") : "waived")
+		}
+	}, [altpaynetEnabled, billingEligible, channel, eligibility, setChannel, showOutright, showWaiver])
 
 	const billingHint = retainer
 		? `Covered by the monthly retainer (₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}). Nothing else is added to the statement. The platform total stays ₱0.`
@@ -273,15 +290,21 @@ export function QuotePaymentChannelFields({
 			>
 				{showOutright ? (
 					<>
-						<label className="flex items-start gap-2 text-sm">
-							<RadioGroupItem value="altpaynet" aria-label="AltPayNet e-invoice" className="mt-0.5" />
-							<span>
-								<span className="font-medium">AltPayNet e-invoice</span>
-								<span className="text-muted-foreground block text-xs">
-									The client gets an e-Snapped invoice and payment is confirmed automatically.
+						{altpaynetEnabled ? (
+							<label className="flex items-start gap-2 text-sm">
+								<RadioGroupItem
+									value="altpaynet"
+									aria-label="AltPayNet e-invoice"
+									className="mt-0.5"
+								/>
+								<span>
+									<span className="font-medium">AltPayNet e-invoice</span>
+									<span className="text-muted-foreground block text-xs">
+										The client gets an e-Snapped invoice and payment is confirmed automatically.
+									</span>
 								</span>
-							</span>
-						</label>
+							</label>
+						) : null}
 						<label className="flex items-start gap-2 text-sm">
 							<RadioGroupItem
 								value="external"
