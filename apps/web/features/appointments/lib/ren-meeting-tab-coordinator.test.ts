@@ -7,9 +7,9 @@ import {
 } from "./ren-meeting-tab-coordinator"
 
 describe("REN meeting tab coordinator", () => {
-	it("scopes ownership to the user, appointment, and role", () => {
+	it("scopes ownership to the user across all meetings", () => {
 		expect(getRenMeetingTabStorageKey("user/1", "apt/2", "enp")).toBe(
-			"qlegal:ren-meeting-tab:user%2F1:apt%2F2:enp"
+			"qlegal:ren-active-meeting:user%2F1"
 		)
 	})
 

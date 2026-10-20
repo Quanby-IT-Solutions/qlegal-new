@@ -319,12 +319,14 @@ export function AppointmentMeetingContent({
 	const currentUserId = session?.user?.id
 	const meetingTabRole = "participant"
 	const handleTabTakeover = React.useCallback(() => {
+		const roomId = payload?.sessionRoomId
+		if (isEnp && roomId) void pauseMeeting.mutateAsync(roomId).catch(() => undefined)
 		setTabTakeoverRequested(true)
 		clearJoinPayload(appointmentId)
 		setPayload(null)
 		preparedRef.current = false
 		guestPreparedRef.current = false
-	}, [appointmentId])
+	}, [appointmentId, isEnp, pauseMeeting, payload?.sessionRoomId])
 	const meetingTab = useRenMeetingTabCoordinator({
 		appointmentId,
 		role: meetingTabRole,
@@ -1444,10 +1446,9 @@ export function AppointmentMeetingContent({
 				<Dialog open>
 					<DialogContent showCloseButton={false}>
 						<DialogHeader>
-							<DialogTitle>You are already in this meeting</DialogTitle>
+							<DialogTitle>You are already in another session</DialogTitle>
 							<DialogDescription>
-								This meeting is open in another browser tab. Switching here will leave the other
-								tab.
+								You are already in another active session. Switching here will leave that session.
 							</DialogDescription>
 						</DialogHeader>
 						<DialogFooter>

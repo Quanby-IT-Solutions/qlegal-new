@@ -12,10 +12,10 @@ export type RenMeetingTabLease = {
 
 export function getRenMeetingTabStorageKey(
 	userId: string,
-	appointmentId: string,
-	role: string
+	_appointmentId: string,
+	_role: string
 ): string {
-	return `qlegal:ren-meeting-tab:${encodeURIComponent(userId)}:${encodeURIComponent(appointmentId)}:${encodeURIComponent(role)}`
+	return `qlegal:ren-active-meeting:${encodeURIComponent(userId)}`
 }
 
 export function isFreshRenMeetingTabLease(
