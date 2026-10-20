@@ -8,7 +8,7 @@ import { brand } from "@/core/brand/brand"
 
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 
-const proofMutate = vi.fn()
+const fetchQuotePaymentProof = vi.hoisted(() => vi.fn())
 let paymentStatus: MeetingPaymentStatus
 
 vi.mock("sonner", () => ({
@@ -20,13 +20,14 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useAppointmentAttachmentsQuery: () => ({ data: [], isLoading: false }),
 }))
 
-vi.mock("@/features/appointments/api/appointments.hooks", () => ({
-	useExternalQuotePaymentProofUrlMutation: () => ({
-		mutate: proofMutate,
-		isPending: false,
-		data: { url: "https://files.example.test/proof.png", mimeType: "image/png" },
-	}),
-}))
+vi.mock("@/features/appointments/lib/export-session-charges", async importOriginal => {
+	const actual =
+		await importOriginal<typeof import("@/features/appointments/lib/export-session-charges")>()
+	return {
+		...actual,
+		fetchQuotePaymentProof: (...args: unknown[]) => fetchQuotePaymentProof(...args),
+	}
+})
 
 vi.mock("@/features/appointments/components/meeting/session-charges-export-buttons", () => ({
 	SessionChargesExportButtons: () => null,
@@ -60,14 +61,22 @@ function externalStatus(hasProof: boolean): MeetingPaymentStatus {
 
 async function openReceipt() {
 	render(
-		<AppointmentPaymentReceiptDisclosure appointmentId="appt-1" appointmentTitle="Deed of sale" status="ended" />
+		<AppointmentPaymentReceiptDisclosure
+			appointmentId="appt-1"
+			appointmentTitle="Deed of sale"
+			status="ended"
+		/>
 	)
 	await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
 }
 
 describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 	beforeEach(() => {
-		proofMutate.mockReset()
+		fetchQuotePaymentProof.mockReset()
+		fetchQuotePaymentProof.mockResolvedValue({
+			bytes: Uint8Array.from([137, 80, 78, 71]),
+			mimeType: "image/png",
+		})
 	})
 
 	it("shows the method, reference number, and opens the proof inline", async () => {
@@ -79,10 +88,10 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "View proof of payment" }))
 
-		await waitFor(() => expect(proofMutate).toHaveBeenCalledWith("appt-1", expect.any(Object)))
+		await waitFor(() => expect(fetchQuotePaymentProof).toHaveBeenCalledWith("appt-1"))
 		expect(await screen.findByRole("img", { name: "Proof of payment" })).toHaveAttribute(
 			"src",
-			"https://files.example.test/proof.png"
+			expect.stringMatching(/^blob:/)
 		)
 	})
 
