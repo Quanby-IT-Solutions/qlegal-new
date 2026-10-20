@@ -73,9 +73,14 @@ class EnpRecord {
   };
   String get statusLabel => status == 'open'
       ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
-      : reviewStatuses[status] ??
-            sessionStatuses[status] ??
-            status.replaceAll('_', ' ');
+      : reviewStatuses[status] ?? sessionStatuses[status] ?? _humanised(status);
+
+  /// A status neither map knows (the in-person `draft`, MQA-10 F5) still reads as a
+  /// label, not as the raw server value.
+  static String _humanised(String status) {
+    final words = status.replaceAll('_', ' ').trim();
+    return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
+  }
 }
 
 /// Whether [profile]'s commission stops it acting on [record] (CON-13).
