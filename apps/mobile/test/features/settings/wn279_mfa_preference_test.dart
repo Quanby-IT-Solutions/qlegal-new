@@ -195,6 +195,39 @@ void main() {
       expect(find.text(l10n.setMfaChangeFailed), findsOneWidget);
     });
 
+    // MQA-9: Settings has no Scaffold of its own, so a snackbar raised there was drawn on
+    // the hidden screen underneath. Hosted that way, the refusal must still be said.
+    testWidgets(
+      'a refused write is said under the switch where there is no Scaffold',
+      (WidgetTester tester) async {
+        final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+        final Dio dio = Dio()
+          ..httpClientAdapter = _Routes(enabled: true, writeFails: true);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [dioProvider.overrideWithValue(dio)],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              home: const Material(child: MfaPreferenceTile()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('settings-row-mfa-failed')),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.setMfaChangeFailed), findsOneWidget);
+      },
+    );
+
     testWidgets('disabling lowers the pending challenge', (
       WidgetTester tester,
     ) async {

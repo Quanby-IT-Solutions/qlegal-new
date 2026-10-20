@@ -32,10 +32,18 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
   /// rather than a race.
   bool _writing = false;
 
+  /// Whether the last change was refused (MQA-9). Said under the switch rather than in a
+  /// snackbar: Settings has no Scaffold of its own, so a snackbar raised there is drawn on
+  /// the hidden screen underneath and the switch simply flipped back without a word.
+  bool _failed = false;
+
   Future<void> _set({required bool enabled}) async {
     if (_writing) return;
     final AppL10n l10n = context.l10n;
-    setState(() => _writing = true);
+    setState(() {
+      _writing = true;
+      _failed = false;
+    });
     try {
       await ref
           .read(mfaPreferenceControllerProvider.notifier)
@@ -45,7 +53,7 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
     } on Object {
       // The controller has already put the switch back where the server still holds it;
       // this only explains why it moved.
-      if (mounted) _say(l10n.setMfaChangeFailed);
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _writing = false);
     }
@@ -97,6 +105,21 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
         // Where this sign-in stands, which is a different fact from whether the setting is
         // on. Web draws it as a badge beside the switch; the same sentence reads better in
         // a settings list than a badge would.
+        if (_failed)
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.md,
+              right: AppSpacing.md,
+              bottom: AppSpacing.sm,
+            ),
+            child: Text(
+              key: const Key('settings-row-mfa-failed'),
+              l10n.setMfaChangeFailed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
         if (status.enabled)
           Padding(
             padding: const EdgeInsets.only(
