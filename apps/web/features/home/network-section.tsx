@@ -201,17 +201,22 @@ export function NetworkSection() {
 }
 
 export function EventsGrid() {
+	const visibleNetworkNodes = notarioEvents.length > 0 ? networkNodes : networkNodes.slice(0, -1)
+	const hasUpcomingEvents = notarioEvents.length > 0
+
 	return (
 		<ol className="grid gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-3 lg:gap-6">
-			{networkNodes.map((node, index) => (
+			{visibleNetworkNodes.map((node, index) => {
+				const isEventsNode = node.title === "Join us at these events"
+				return (
 				<li
 					key={node.title}
 					className={cn(
 						"relative min-w-0",
-						index === networkNodes.length - 1 && "sm:col-span-3 lg:col-span-3"
+						isEventsNode && "sm:col-span-3 lg:col-span-3"
 					)}
 				>
-					{index < networkNodes.length - 2 ? (
+					{index < (hasUpcomingEvents ? networkNodes.length - 2 : visibleNetworkNodes.length - 1) ? (
 						<span
 							className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
 							aria-hidden
@@ -247,7 +252,7 @@ export function EventsGrid() {
 								{node.title}
 							</h3>
 							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{node.subtitle}</p>
-							{index === networkNodes.length - 1 ? (
+							{isEventsNode ? (
 								<ul className="mt-4 grid w-full grid-flow-row-dense gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
 									{notarioEvents.map(event => {
 										const isLandscape = event.width > event.height
@@ -302,7 +307,7 @@ export function EventsGrid() {
 									})}
 								</ul>
 							) : null}
-							{index === networkNodes.length - 1 ? (
+							{isEventsNode ? (
 								<a
 									href="#notarioph-events"
 									className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--brand-royal)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -314,7 +319,8 @@ export function EventsGrid() {
 						</div>
 					</MotionEffect>
 				</li>
-			))}
+				)
+			})}
 		</ol>
 	)
 }

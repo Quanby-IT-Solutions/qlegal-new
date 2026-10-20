@@ -19,6 +19,7 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
 import {
@@ -33,6 +34,7 @@ import {
 import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 
 const ANY = "any"
+const DIRECTORY_PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
 
 type SortOption = "recommended" | "rating" | "name"
 type KindFilter = typeof ANY | ConsultationProfessionalKind
@@ -107,6 +109,8 @@ export function ConsultationDirectoryContent({
 	const [kind, setKind] = React.useState<KindFilter>(ANY)
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
+	const [page, setPage] = React.useState(1)
+	const [pageSize, setPageSize] = React.useState(5)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
@@ -150,6 +154,19 @@ export function ConsultationDirectoryContent({
 			})
 			.toSorted(compareLawyers(sort))
 	}, [lawyers, kindOf, search, kind, specialization, region, sort, isNotarization])
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+	const currentPage = Math.min(page, totalPages)
+	const paginatedLawyers = React.useMemo(() => {
+		const start = (currentPage - 1) * pageSize
+		return filtered.slice(start, start + pageSize)
+	}, [filtered, currentPage, pageSize])
+
+	React.useEffect(() => {
+		setPage(1)
+	}, [search, specialization, kind, region, sort])
+	React.useEffect(() => {
+		if (page > totalPages) setPage(totalPages)
+	}, [page, totalPages])
 
 	const hasFilters =
 		search.trim() !== "" ||
@@ -340,17 +357,31 @@ export function ConsultationDirectoryContent({
 							) : null}
 						</div>
 					) : (
-						<div className="space-y-4">
-							{filtered.map(lawyer => (
-								<ConsultationLawyerCard
-									key={lawyer.id}
-									lawyer={lawyer}
-									kind={kindOf(lawyer)}
-									purpose={purpose}
-									onSelectSlot={handleSelectSlot}
-								/>
-							))}
-						</div>
+						<>
+							<div className="space-y-4">
+								{paginatedLawyers.map(lawyer => (
+									<ConsultationLawyerCard
+										key={lawyer.id}
+										lawyer={lawyer}
+										kind={kindOf(lawyer)}
+										purpose={purpose}
+										onSelectSlot={handleSelectSlot}
+									/>
+								))}
+							</div>
+							<AppointmentsListPagination
+								page={currentPage}
+								limit={pageSize}
+								totalPages={totalPages}
+								total={filtered.length}
+								onPageChange={setPage}
+								pageSizeOptions={DIRECTORY_PAGE_SIZE_OPTIONS}
+								onLimitChange={limit => {
+									setPageSize(limit)
+									setPage(1)
+								}}
+							/>
+						</>
 					)}
 				</>
 			)}

@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import { resolveAppUrl } from "@/features/home/lib/landing-cta-urls"
+
 import { Hero } from "./hero"
 
 describe("Hero", () => {
@@ -12,7 +14,7 @@ describe("Hero", () => {
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
 			"href",
-			"/login"
+			resolveAppUrl("/login")
 		)
 		expect(screen.getByRole("link", { name: /find a notary/i })).toHaveAttribute(
 			"href",
