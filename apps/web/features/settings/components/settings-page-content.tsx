@@ -11,7 +11,6 @@ import {
 	Notification03FreeIcons,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
-	SidebarLeftIcon,
 	Sun01Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
@@ -44,7 +43,6 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
@@ -223,7 +221,6 @@ export function SettingsPageContent() {
 
 	const profile = profileQuery.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
-	const isClient = profile?.role === "client"
 
 	const sections = React.useMemo(() => {
 		if (!isEnp) return BASE_SECTIONS
@@ -857,26 +854,6 @@ export function SettingsPageContent() {
 									<ThemeSwitcher />
 								</div>
 							</div>
-
-							{isEnp || isClient ? (
-								<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-									<div className="flex items-center gap-3">
-										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
-											<HugeiconsIcon icon={SidebarLeftIcon} className="size-5" strokeWidth={2} />
-										</div>
-										<div>
-											<p className="text-sm font-medium">Navigation layout</p>
-											<p className="text-muted-foreground text-xs">
-												Sidebar on the left or a top navigation bar. Hidden during live meeting
-												sessions.
-											</p>
-										</div>
-									</div>
-									<div className="self-start sm:self-auto">
-										<NavigationLayoutSwitcher />
-									</div>
-								</div>
-							) : null}
 						</CardContent>
 					</Card>
 				)}

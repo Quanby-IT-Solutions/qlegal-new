@@ -1,43 +1,15 @@
-import { brand } from "@/core/brand/brand"
+export type NotarioEvent = {
+	id: string
+	title: string
+	category: string
+	date: string
+	dateLabel: string
+	time: string | null
+	location: string | null
+	src: string
+	alt: string
+	width: number
+	height: number
+}
 
-export const notarioEvents = [
-	{
-		id: "nrea-october-14",
-		title: `Meet ${brand.shortName} at NREA`,
-		category: "Meet the team",
-		date: "2026-10-14",
-		dateLabel: "October 14, 2026",
-		time: "1:00 PM – 5:00 PM",
-		location: "Bayview Park Hotel, Roxas Boulevard, Ermita, Manila",
-		src: "/events/notarioph-nrea-october-14.jpg",
-		alt: `Meet the ${brand.name} team at NREA on October 14, 2026, from 1:00 PM to 5:00 PM at Bayview Park Hotel, Roxas Boulevard, Ermita, Manila.`,
-		width: 1600,
-		height: 1600,
-	},
-	{
-		id: "online-notarization-launch",
-		title: "Online Notarization Launch",
-		category: "Platform launch",
-		date: "2026-10-19",
-		dateLabel: "October 19, 2026",
-		time: null,
-		location: null,
-		src: "/events/notarioph-october-19-launch.jpg",
-		alt: `${brand.name} announces online notarization beginning October 19: The countdown begins.`,
-		width: 1080,
-		height: 1080,
-	},
-	{
-		id: "electronic-notarization-goes-live",
-		title: "Electronic Notarization Goes Live",
-		category: "Live demonstration",
-		date: "2026-10-19",
-		dateLabel: "October 19, 2026",
-		time: "10:00 – 11:00 AM (Philippine Time)",
-		location: `Watch live on Facebook and YouTube: ${brand.shortName}`,
-		src: "/events/notarioph-october-19-goes-live.jpg",
-		alt: `${brand.name}: Electronic notarization goes live. The first ${brand.shortName} online notarizations, a nationwide live demonstration from Luzon, Visayas, and Mindanao on Monday, October 19, 2026, 10:00 to 11:00 AM Philippine time. Watch live on Facebook and YouTube.`,
-		width: 1024,
-		height: 409,
-	},
-] as const
+export const notarioEvents: NotarioEvent[] = []
