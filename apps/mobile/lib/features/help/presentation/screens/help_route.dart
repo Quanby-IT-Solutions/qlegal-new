@@ -124,6 +124,21 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   bool _chatSending = false;
   bool _chatFailed = false;
 
+  /// Arriving from another screen asks for Help itself (MQA-9 F1). Help is a tab and
+  /// keeps its state, so Settings' "Contact us" landed on whatever answer was left open
+  /// there. Only a change of origin resets it: a rebuild with the same one leaves an
+  /// answer the user is reading where it is.
+  @override
+  void didUpdateWidget(HelpRoute oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.fromPath != null && widget.fromPath != oldWidget.fromPath) {
+      _open = null;
+      _browsingFaqs = false;
+      _publishedFaq = null;
+      _refresher = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;

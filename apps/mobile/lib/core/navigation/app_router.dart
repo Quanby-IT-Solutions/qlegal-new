@@ -1005,7 +1005,14 @@ GoRouter appRouter(Ref ref) {
             // FND-4's channel, not a second one: SET-1's "Contact us" and the persistent
             // support affordance must reach the same place, or the hotline changes in one
             // and not the other.
-            onContact: () => context.go(AppRoutes.help),
+            // With its origin, so Help opens on its contact options rather than on an
+            // answer left open in the tab (MQA-9 F1).
+            onContact: () => context.go(
+              Uri(
+                path: AppRoutes.help,
+                queryParameters: <String, String>{'from': AppRoutes.settings},
+              ).toString(),
+            ),
             // **Pushed, so back returns here.** `go` replaces the stack, which left the
             // identity screen with nowhere to go back to — and its fallback walked the
             // user into onboarding. Settings is somewhere you come back from.
