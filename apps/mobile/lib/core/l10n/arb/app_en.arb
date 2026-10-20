@@ -85,7 +85,7 @@
   "@onbHowItWorksBody": {
     "description": "Annex A screen 2 — the paragraph under the headline."
   },
-  "onbHowStepUploadLine": "Choose a PDF, JPG or PNG.",
+  "onbHowStepUploadLine": "Choose a PDF, a Word document or a photo.",
   "@onbHowStepUploadLine": {
     "description": "Annex A screen 2 — step 1 detail."
   },

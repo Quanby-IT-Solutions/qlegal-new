@@ -66,7 +66,8 @@ class AppL10nEn extends AppL10n {
       'A simple 4-step process to complete your notarization securely, wherever you are in the Philippines.';
 
   @override
-  String get onbHowStepUploadLine => 'Choose a PDF, JPG or PNG.';
+  String get onbHowStepUploadLine =>
+      'Choose a PDF, a Word document or a photo.';
 
   @override
   String get onbHowStepVerifyLine => 'A quick ID and face check.';
@@ -9741,7 +9742,8 @@ class AppL10nEnXa extends AppL10nEn {
       '«Á šîmpļé 4-šţép přôçéšš ţô çômpļéţé ÿôûř ñôţářîžáţîôñ šéçûřéļÿ, ŵĥéřévéř ÿôû ářé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String get onbHowStepUploadLine => '«Çĥôôšé á PÐF, ĴPĞ ôř PÑĞ. ng ang mga»';
+  String get onbHowStepUploadLine =>
+      '«Çĥôôšé á PÐF, á Ŵôřð ðôçûméñţ ôř á pĥôţô. ng ang mga sa ay»';
 
   @override
   String get onbHowStepVerifyLine => '«Á qûîçķ ÎÐ áñð fáçé çĥéçķ. ng ang mga»';

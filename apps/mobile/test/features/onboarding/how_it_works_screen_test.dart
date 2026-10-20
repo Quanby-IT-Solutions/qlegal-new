@@ -69,7 +69,7 @@ void main() {
       );
 
       for (final (String title, String detail) in <(String, String)>[
-        ('Upload your document', 'Choose a PDF, JPG or PNG.'),
+        ('Upload your document', 'Choose a PDF, a Word document or a photo.'),
         ('Verify your identity', 'A quick ID and face check.'),
         ('Meet with your notary', 'Join at your scheduled time.'),
         ('Receive your document', 'Download it safely online.'),
@@ -176,7 +176,7 @@ void main() {
 
       try {
         for (final String spoken in <String>[
-          'Upload your document Choose a PDF, JPG or PNG.',
+          'Upload your document Choose a PDF, a Word document or a photo.',
           'Verify your identity A quick ID and face check.',
           'Meet with your notary Join at your scheduled time.',
           'Receive your document Download it safely online.',

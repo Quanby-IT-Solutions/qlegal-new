@@ -201,7 +201,7 @@ abstract class AppL10n {
   /// Annex A screen 2 — step 1 detail.
   ///
   /// In en, this message translates to:
-  /// **'Choose a PDF, JPG or PNG.'**
+  /// **'Choose a PDF, a Word document or a photo.'**
   String get onbHowStepUploadLine;
 
   /// Annex A screen 2 — step 2 detail.
