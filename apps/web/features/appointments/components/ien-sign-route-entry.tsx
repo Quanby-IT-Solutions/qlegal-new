@@ -36,6 +36,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
@@ -141,6 +142,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		documentFileId,
+		role,
+		{ enabled: Boolean(userId && documentFileId) }
+	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
@@ -152,11 +159,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	// with `documentFileId` is used).
 	const needsDefaultDocument = Boolean(
 		!documentFileId &&
-			userId &&
-			apt &&
-			apt.sessionMode === "hybrid" &&
-			role !== "enp" &&
-			appointmentSupportsIenSigning(apt)
+		userId &&
+		apt &&
+		apt.sessionMode === "hybrid" &&
+		role !== "enp" &&
+		appointmentSupportsIenSigning(apt)
 	)
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
@@ -216,7 +223,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		documentFileId || undefined,
 		{ pollWhileSigning: role !== "principal" }
 	)
-	const attestationText = React.useMemo(() => {
+	const fallbackAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const assignedAppearance = userId
@@ -252,6 +259,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			IEN_ATTESTATION_TEXTS[role]
 		)
 	}, [apt, attestationResponse?.signingMode, meetingSignersQ.data, role, userId])
+	const attestationText =
+		(attestationPreviewQ.data as { content?: string } | undefined)?.content?.trim() ||
+		fallbackAttestationText
+	const [attestationDraft, setAttestationDraft] = React.useState(attestationText)
+	React.useEffect(() => {
+		setAttestationDraft(attestationText)
+	}, [attestationText])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 
@@ -544,6 +558,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				documentFileId,
 				role,
 				acknowledged: true,
+				acknowledgmentText: role === "enp" ? attestationDraft.trim() || undefined : undefined,
 			})
 			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
@@ -560,6 +575,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpMustConfirmOnSignPage,
 		recordAttestation,
 		role,
+		attestationDraft,
 		userAttested,
 	])
 
@@ -1084,6 +1100,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
 							onAcknowledgedChange,
 							alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
+							editable: role === "enp",
+							editableText: role === "enp" ? attestationDraft : undefined,
+							onEditableTextChange: role === "enp" ? setAttestationDraft : undefined,
 							disabled: recordAttestation.isPending || resolveSignUrl.isPending,
 						}}
 						onBeforeGateOpen={ensureAttestationRecorded}
@@ -1158,6 +1177,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					role={role}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					attestationText={attestationText}
+					editable={role === "enp"}
+					editableText={role === "enp" ? attestationDraft : undefined}
+					onEditableTextChange={role === "enp" ? setAttestationDraft : undefined}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={busy}
