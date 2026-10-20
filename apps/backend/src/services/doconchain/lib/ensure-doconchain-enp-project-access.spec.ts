@@ -2,7 +2,6 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import type { DoconchainAdapterService } from "../doconchain-adapter.service"
-import { recordEnpDoconchainOrgScopeByUserId } from "./doconchain-org-scope"
 import {
 	ensureDoconchainEnpMembershipForProjectCreate,
 	isDoconchainGenerateTokenUnauthorizedError,
@@ -42,10 +41,6 @@ jest.mock("./resolve-doconchain-api-credentials", () => ({
 
 jest.mock("./resolve-doconchain-workspace-scope", () => ({
 	resolveDoconchainFirmQlegalSubOrgId: jest.fn(),
-}))
-
-jest.mock("./doconchain-org-scope", () => ({
-	recordEnpDoconchainOrgScopeByUserId: jest.fn().mockResolvedValue(undefined),
 }))
 
 function mockInviteQuery(rows: unknown[]) {
@@ -159,21 +154,14 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			clientSecret: "firm-secret",
 		})
 
-		await expect(
-			ensureDoconchainEnpMembershipForProjectCreate(dc, {
-				enpUserId: "enp-1",
-				email: "vega.clarence.09@gmail.com",
-				firstName: "Clarence",
-				lastName: "Vega",
-				activeContext: "firm",
-			})
-		).resolves.toBe("firm")
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			activeContext: "firm",
+		})
 
-		// The workspace is the intent; the stored scope must not pick the key here.
-		expect(resolveDoconchainApiCredentialsForEmail).toHaveBeenCalledWith(
-			"vega.clarence.09@gmail.com",
-			expect.objectContaining({ activeContext: "firm", ignoreOrgScope: true })
-		)
 		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalled()
 		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -183,7 +171,6 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			})
 		)
 		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
-		expect(recordEnpDoconchainOrgScopeByUserId).toHaveBeenCalledWith("enp-1", "firm")
 	})
 
 	it("skips firm sub-org join in personal workspace", async () => {
@@ -194,20 +181,17 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		})
 		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
 
-		await expect(
-			ensureDoconchainEnpMembershipForProjectCreate(dc, {
-				enpUserId: "enp-1",
-				email: "vega.clarence.09@gmail.com",
-				firstName: "Clarence",
-				lastName: "Vega",
-				activeContext: "personal",
-			})
-		).resolves.toBe("parent")
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "vega.clarence.09@gmail.com",
+			firstName: "Clarence",
+			lastName: "Vega",
+			activeContext: "personal",
+		})
 
 		expect(dc.joinMemberToDoconchainSubOrganization).not.toHaveBeenCalled()
 		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalled()
 		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
-		expect(recordEnpDoconchainOrgScopeByUserId).toHaveBeenCalledWith("enp-1", "parent")
 	})
 
 	it("moves onto parent org when personal auto-join hits already-in-another-org", async () => {
@@ -287,9 +271,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 				lastName: "Vega",
 				activeContext: "personal",
 			})
-		).resolves.toBeNull()
+		).resolves.toBeUndefined()
 		expect(dc.moveExistingOrganizationMemberToOrganization).toHaveBeenCalled()
-		// Nothing proved where the account lives, so the stored scope stays as it was.
-		expect(recordEnpDoconchainOrgScopeByUserId).not.toHaveBeenCalled()
 	})
 })

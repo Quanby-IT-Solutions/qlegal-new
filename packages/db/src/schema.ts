@@ -1652,14 +1652,6 @@ export const enpProfiles = createTable(
 			.references(() => subOrgs.id, { onDelete: "restrict" }),
 		/** Firm membership when ENP joined a firm; null for independent ENPs. */
 		firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
-		/**
-		 * Which DocOnChain organization holds this ENP's account right now: the Quanby parent org
-		 * or the firm's DocOnChain sub-org. A DocOnChain account lives in exactly one org, and
-		 * only that org's client key can mint the ENP's JWT, so this decides the key up front.
-		 * Null means not yet learned; the first successful mint records it.
-		 */
-		doconchainOrgScope: t.text("doconchain_org_scope").$type<"parent" | "firm">(),
-		doconchainOrgScopeUpdatedAt: t.timestamp("doconchain_org_scope_updated_at"),
 		prefix: t.text("prefix"),
 		firstName: t.text("first_name").notNull(),
 		middleName: t.text("middle_name").notNull().default(""),

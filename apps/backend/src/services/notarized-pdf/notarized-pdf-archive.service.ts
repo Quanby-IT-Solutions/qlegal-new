@@ -12,7 +12,6 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { runAsDoconchainBackground } from "@/services/doconchain/lib/doconchain-gateway"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
@@ -145,9 +144,7 @@ export class NotarizedPdfArchiveService {
 		this.log.log(
 			`[DC-WEBHOOK] archive job start quicksign=${projectId} project_uuid=${existing?.doconchainProjectUuid ?? "-"} force=${opts?.force === true}`
 		)
-		void runAsDoconchainBackground(() =>
-			this.runArchiveJob(projectId, opts?.webhookFetch === true)
-		).catch(e => {
+		void this.runArchiveJob(projectId, opts?.webhookFetch === true).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Notarized PDF S3 archive failed project=${projectId}: ${msg.slice(0, 280)}`)
 		})

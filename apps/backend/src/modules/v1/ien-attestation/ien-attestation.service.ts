@@ -53,7 +53,6 @@ import {
 	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
-import { doconchainUserMessage } from "@/services/doconchain/lib/doconchain-user-message"
 
 import {
 	formatAttestationDate,
@@ -752,8 +751,9 @@ export class IenAttestationService {
 			}
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open signing: ${doconchainUserMessage(e, "ien.openSigning")}`,
+				message: `Could not open signing: ${msg.slice(0, 240)}`,
 			})
 		}
 	}

@@ -4,7 +4,6 @@ import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
-import { doconchainUserMessage } from "@/services/doconchain/lib/doconchain-user-message"
 
 import { DoconchainInviteService } from "./doconchain-invite.service"
 
@@ -38,9 +37,8 @@ export class DoconchainInviteController {
 				if (e instanceof NotFoundException) {
 					throw new ORPCError("NOT_FOUND", { message: e.message })
 				}
-				throw new ORPCError("BAD_REQUEST", {
-					message: doconchainUserMessage(e, "invite.submit"),
-				})
+				const message = e instanceof Error ? e.message : "Failed to submit invite form"
+				throw new ORPCError("BAD_REQUEST", { message })
 			}
 		})
 	}

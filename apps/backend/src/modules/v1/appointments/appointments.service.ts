@@ -118,7 +118,6 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
-import { doconchainUserMessage } from "@/services/doconchain/lib/doconchain-user-message"
 import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
@@ -8696,7 +8695,7 @@ export class AppointmentsService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not start signing: ${doconchainUserMessage(e, "meeting.createProject")}`,
+				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}

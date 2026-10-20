@@ -19,8 +19,6 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { runAsDoconchainBackground } from "@/services/doconchain/lib/doconchain-gateway"
-import { syncEnpDoconchainOrgScopeForWorkspace } from "@/services/doconchain/lib/sync-doconchain-org-scope-for-workspace"
 import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import {
 	extractDecisionInputsFromLinkKycResults,
@@ -328,8 +326,7 @@ export class AuthProfileService {
 	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
-		// Runs on page loads — background priority so it never takes a slot a user action needs.
-		await runAsDoconchainBackground(() => this.syncDoconchainParentOrgMembershipForUser(user))
+		await this.syncDoconchainParentOrgMembershipForUser(user)
 	}
 
 	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
@@ -1191,9 +1188,6 @@ export class AuthProfileService {
 		input: SwitchWorkspaceInput
 	): Promise<UserProfileDto> {
 		await switchUserWorkspace(userId, sessionId, input.context)
-		// Move the DocOnChain account to the matching org now, so signing later mints with
-		// the right key on the first try instead of discovering the mismatch as a 401.
-		await syncEnpDoconchainOrgScopeForWorkspace(this.dc, { userId, context: input.context })
 		return this.getProfile(userId, "none", input.context)
 	}
 

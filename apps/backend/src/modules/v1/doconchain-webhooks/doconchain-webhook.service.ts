@@ -11,7 +11,6 @@ import { doconchainWebhookEvents, quicksignProjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import { runAsDoconchainBackground } from "@/services/doconchain/lib/doconchain-gateway"
 
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import {
@@ -186,9 +185,7 @@ export class DoconchainWebhookService implements OnModuleInit {
 		this.log.log(
 			`[DC-WEBHOOK] follow-up quicksign=${project.id} completed=${completed}${completed ? " (starting notarized PDF archive)" : ""}`
 		)
-		void runAsDoconchainBackground(() =>
-			this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed })
-		).catch(e => {
+		void this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed }).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
 				`[DC-WEBHOOK] follow-up failed event=${eventId} quicksign=${project.id}: ${msg.slice(0, 200)}`

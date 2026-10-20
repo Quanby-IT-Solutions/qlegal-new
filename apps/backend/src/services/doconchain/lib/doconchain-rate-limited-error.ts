@@ -6,7 +6,7 @@
 export class DoconchainRateLimitedError extends Error {
 	constructor(readonly retryAfterSec: number | null = null) {
 		super(
-			`The signing service is busy right now. Please wait ${
+			`DocOnChain is busy right now. Please wait ${
 				retryAfterSec ? `about ${retryAfterSec} seconds` : "a minute"
 			} and try again.`
 		)

@@ -44,7 +44,6 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectStillDraft } from "@/services/doconchain/doconchain-project-details"
-import { doconchainUserMessage } from "@/services/doconchain/lib/doconchain-user-message"
 import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
@@ -704,8 +703,9 @@ export class MeetingSignersService {
 						userMeta,
 					})
 				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
 					throw new ORPCError("BAD_REQUEST", {
-						message: `Could not register signers: ${doconchainUserMessage(e, "meeting.registerSigners")}`,
+						message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
 					})
 				}
 			}
@@ -734,8 +734,9 @@ export class MeetingSignersService {
 						qsId: quicksignProject.id,
 					})
 				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
 					throw new ORPCError("BAD_REQUEST", {
-						message: `Could not reset the signing project for re-plotting: ${doconchainUserMessage(e, "meeting.resetProject")}`,
+						message: `Could not reset DocOnChain project for re-plotting: ${msg.slice(0, 240)}`,
 					})
 				}
 			}
@@ -1834,8 +1835,9 @@ export class MeetingSignersService {
 			this.logMeetingSignLink({ projectUuid, signerEmail, link })
 			return { projectUuid, link, kind: "sign" }
 		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open signing: ${doconchainUserMessage(e, "meeting.openSigning")}`,
+				message: `Could not open signing: ${msg.slice(0, 240)}`,
 			})
 		}
 	}
@@ -1962,8 +1964,9 @@ export class MeetingSignersService {
 			this.logMeetingSignLink({ projectUuid, signerEmail: email, link: signLink })
 			return { signLink }
 		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not generate signing link: ${doconchainUserMessage(e, "meeting.signLink")}`,
+				message: `Could not generate signing link: ${msg.slice(0, 240)}`,
 			})
 		}
 	}
@@ -2267,7 +2270,7 @@ export class MeetingSignersService {
 				})
 			}
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open the plotter: ${doconchainUserMessage(e, "meeting.plotter")}`,
+				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
 			})
 		}
 	}
@@ -2382,8 +2385,9 @@ export class MeetingSignersService {
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
 			})
 		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not register signers: ${doconchainUserMessage(e, "meeting.registerSigners")}`,
+				message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
 			})
 		}
 
@@ -2399,7 +2403,8 @@ export class MeetingSignersService {
 				projectUuid,
 			})
 		} catch (e) {
-			throw new ORPCError("BAD_REQUEST", { message: doconchainUserMessage(e, "meeting.projectReady") })
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 280) })
 		}
 
 		const plotCompletedAt = await this.persistPlotCompleteAndNotify({

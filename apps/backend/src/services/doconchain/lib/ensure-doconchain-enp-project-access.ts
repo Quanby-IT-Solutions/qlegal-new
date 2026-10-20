@@ -8,10 +8,6 @@ import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import type { DoconchainAdapterService } from "../doconchain-adapter.service"
-import {
-	recordEnpDoconchainOrgScopeByUserId,
-	type DoconchainOrgScope,
-} from "./doconchain-org-scope"
 import { isDoconchainExistingOrganizationEmailError } from "./is-doconchain-existing-org-email-error"
 import { resolveDoconchainApiCredentialsForEmail } from "./resolve-doconchain-api-credentials"
 import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
@@ -85,11 +81,6 @@ export async function loadSubOrgJoinTargetForEnp(
 	return { doconchainOrganizationId, subOrganizationUuid }
 }
 
-/**
- * Make the ENP's DocOnChain membership match the workspace: firm workspace → the firm's
- * DocOnChain sub-org, personal → the parent org. Returns the scope DocOnChain now holds the
- * account in, or null when the join could not run (so nothing is recorded).
- */
 export async function ensureDoconchainEnpMembershipForProjectCreate(
 	dc: DoconchainAdapterService,
 	args: {
@@ -102,27 +93,22 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 		/** Prefer session active workspace for firm vs personal DocOnChain branding. */
 		activeContext?: ActiveWorkspace | null
 	}
-): Promise<DoconchainOrgScope | null> {
+): Promise<void> {
 	const email = args.email.trim().toLowerCase()
-	if (!email) return null
+	if (!email) return
 
 	if (args.force) {
 		dc.invalidateOrganizationMemberCaches(args.email.trim())
 	}
 
-	// The workspace is the intent here; the stored scope is what this join will update.
 	const credentials = await resolveDoconchainApiCredentialsForEmail(email, {
 		activeContext: args.activeContext,
-		ignoreOrgScope: true,
 	})
 	const subOrgTarget = await loadSubOrgJoinTargetForEnp(args.enpUserId, args.activeContext)
 
 	const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 	const orgEmail = doconchainOrgEmailFallback()?.trim()
 	const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
-
-	// True when the parent join could not prove where DocOnChain holds the account.
-	let parentMembershipUnsettled = false
 
 	const ensureParentOrgMembership = async (): Promise<string | null> => {
 		if (!organizationId || !orgEmail) {
@@ -151,7 +137,6 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 				log.warn(
 					`DC parent org token unavailable; continuing create for ${email}: ${message.slice(0, 180)}`
 				)
-				parentMembershipUnsettled = true
 				return null
 			}
 			if (!isDoconchainExistingOrganizationEmailError(err)) {
@@ -180,7 +165,6 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 			log.warn(
 				`DC could not resolve a movable member for ${email} on parent org ${organizationId}; continuing to token mint`
 			)
-			parentMembershipUnsettled = true
 			return null
 		}
 	}
@@ -206,16 +190,12 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 				log.warn(
 					`DC org token unavailable for sub-org join; continuing create for ${email}: ${message.slice(0, 180)}`
 				)
-				return null
+				return
 			}
 			throw err
 		}
-		await recordEnpDoconchainOrgScopeByUserId(args.enpUserId, "firm")
-		return "firm"
+		return
 	}
 
 	await ensureParentOrgMembership()
-	if (!organizationId || !orgEmail || parentMembershipUnsettled) return null
-	await recordEnpDoconchainOrgScopeByUserId(args.enpUserId, "parent")
-	return "parent"
 }

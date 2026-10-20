@@ -275,8 +275,7 @@ export class DoconchainProjectProvisionService {
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
 			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
-		// One retry after a 401 / "User not found": join the ENP to the org, then mint again.
-		const maxCreateAttempts = 2
+		const maxCreateAttempts = 1
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 
@@ -309,12 +308,18 @@ export class DoconchainProjectProvisionService {
 
 		// Create-project uses the ENP JWT only. Do not mint the parent org email first.
 
-		// A refused firm sub-org key falls back to this server's parent client inside getAccessToken.
+		// Firm sub-org keys are stored per onboarding. A key created on stg-api2 returns 401
+		// when this process is pointed at sb-api2 (and the reverse). After that 401, mint with
+		// this server's parent client instead.
+		let mintWithParentCredentials = false
 		const obtainEnpToken = async (): Promise<string> => {
+			const mintOptions = mintWithParentCredentials
+				? { ...tokenOpts, forceParentCredentials: true }
+				: tokenOpts
 			if (remintForSigningSession) {
-				return this.dc.remintAccessTokenForSigningSession(enp.email, tokenOpts)
+				return this.dc.remintAccessTokenForSigningSession(enp.email, mintOptions)
 			}
-			return this.dc.getAccessToken(enp.email, tokenOpts)
+			return this.dc.getAccessToken(enp.email, mintOptions)
 		}
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
@@ -331,8 +336,7 @@ export class DoconchainProjectProvisionService {
 					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
-					// The 401 started a 60s mint cooldown; the join just fixed its cause.
-					this.dc.clearTokenUnauthorizedCooldownForEmail(enp.email)
+					if (unauthorized) mintWithParentCredentials = true
 					continue
 				}
 				if (isDoconchainGenerateTokenUnauthorizedError(tokenMsg)) {
@@ -401,7 +405,7 @@ export class DoconchainProjectProvisionService {
 			return { uuid, documentPassword }
 		}
 
-		throw new Error("Could not create the signing project")
+		throw new Error("Could not create DocOnChain project")
 	}
 
 	private async createDocusignEnvelopeFromPdfFile(
