@@ -44,14 +44,32 @@ export function decryptStoredDoconchainClientSecret(
 }
 
 /**
- * ENPs in an **active firm workspace** mint JWTs with that firm's DocOnChain sub-org
- * `client_key` / `client_secret` (firm logo in DOC Sign). Personal workspace and everyone
- * else use `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` (parent branding).
+ * Client key/secret that mints this ENP's DocOnChain JWT.
+ *
+ * A DocOnChain account belongs to exactly one organization, and only that organization's
+ * client key can mint for it. The stored `enp_profiles.doconchain_org_scope` says which
+ * one holds the account, so it decides first:
+ * - `firm` → the firm's DocOnChain sub-org `client_key` / `client_secret` (firm logo in DOC Sign)
+ * - `parent` → `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` (parent branding)
+ * - unknown → the **active workspace** picks (firm workspace → sub-org key, otherwise parent),
+ *   and the first successful mint records the scope.
+ *
+ * Personal-only ENPs have no firm credentials and always resolve to the parent key.
  */
 export async function resolveDoconchainApiCredentialsForEmail(
 	email: string,
 	options?: {
 		forceParent?: boolean
+		/**
+		 * The firm sub-org key for this ENP's firm, ignoring scope and workspace. Null when the
+		 * ENP has no firm with stored DocOnChain credentials. Used to try the other key after a 401.
+		 */
+		forceSubOrg?: boolean
+		/**
+		 * Pick by active workspace instead of the stored scope — for org join/move flows whose
+		 * job is to make DocOnChain match the workspace.
+		 */
+		ignoreOrgScope?: boolean
 		/** Prefer session active workspace; otherwise resolved from the user record. */
 		activeContext?: "personal" | "firm" | null
 	}
@@ -62,14 +80,39 @@ export async function resolveDoconchainApiCredentialsForEmail(
 	const normalized = email.trim().toLowerCase()
 	if (!normalized) return parent
 
+	if (options?.forceSubOrg) {
+		return loadFirmSubOrgCredentialsForEmail(normalized, "firm")
+	}
+
+	if (!options?.ignoreOrgScope) {
+		const { loadEnpDoconchainOrgScopeByEmail } = await import("./doconchain-org-scope")
+		const scope = await loadEnpDoconchainOrgScopeByEmail(normalized)
+		if (scope === "parent") return parent
+		if (scope === "firm") {
+			return (await loadFirmSubOrgCredentialsForEmail(normalized, "firm")) ?? parent
+		}
+	}
+
+	return (await loadFirmSubOrgCredentialsForEmail(normalized, options?.activeContext)) ?? parent
+}
+
+/**
+ * Stored DocOnChain sub-org credentials for the ENP's firm, resolved through the workspace
+ * rules (`activeContext: "firm"` forces the firm when the ENP has one). Null when the ENP has
+ * no firm, or the firm has no DocOnChain credentials on file.
+ */
+async function loadFirmSubOrgCredentialsForEmail(
+	normalized: string,
+	activeContext: "personal" | "firm" | null | undefined
+): Promise<DoconchainApiCredentials | null> {
 	try {
 		const { resolveDoconchainFirmQlegalSubOrgIdForEmail } =
 			await import("./resolve-doconchain-workspace-scope")
 		const firmQlegalSubOrgId = await resolveDoconchainFirmQlegalSubOrgIdForEmail(
 			normalized,
-			options?.activeContext
+			activeContext
 		)
-		if (!firmQlegalSubOrgId) return parent
+		if (!firmQlegalSubOrgId) return null
 
 		const { db } = await import("@/common/database/database.client")
 		const [row] = await db
@@ -104,11 +147,12 @@ export async function resolveDoconchainApiCredentialsForEmail(
 			.orderBy(desc(doconchainSubOrgInvites.updatedAt))
 			.limit(1)
 
-		const clientKey = row?.clientKey?.trim()
-		if (!row) return parent
-		const clientSecret = row
-			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
-			: null
+		if (!row) return null
+		const clientKey = row.clientKey?.trim()
+		const clientSecret = decryptStoredDoconchainClientSecret(
+			row.clientSecretEncrypted,
+			env.DATA_ENCRYPTION_KEY
+		)
 		if (clientKey && clientSecret) {
 			return {
 				source: "sub-org",
@@ -125,7 +169,7 @@ export async function resolveDoconchainApiCredentialsForEmail(
 		)
 	}
 
-	return parent
+	return null
 }
 
 export async function resolveDoconchainApiCredentialsForSubOrganization(

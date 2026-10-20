@@ -119,6 +119,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { recordEnpDoconchainOrgScopeByEmail } from "@/services/doconchain/lib/doconchain-org-scope"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
@@ -3873,10 +3874,24 @@ export class AdminService {
 			)
 		}
 
-		const credential = await this.upsertDoconchainCredential(created)
+		// Every firm sub-org must have its client key and secret stored: DocOnChain only returns them
+		// on create. If they cannot be saved, undo the DocOnChain sub-org instead of carrying on.
+		let credential: StoredDoconchainSubOrgCredential | null = null
+		try {
+			credential = await this.upsertDoconchainCredential(created)
+		} catch (err) {
+			this.log.error(
+				`Saving DocOnChain credentials for ${created.name} failed: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 		if (!credential) {
-			this.log.warn(
-				`DocOnChain sub-org ${created.name} created without stored client credentials; firm signing uses parent credentials until they are saved`
+			throw new BadRequestException(
+				await this.dc.rollBackSubOrganizationWithoutCredentials(
+					created.uuid?.trim() || created.id?.trim(),
+					"The sub-organization's client key and client secret could not be saved"
+				)
 			)
 		}
 
@@ -4669,6 +4684,8 @@ export class AdminService {
 				doconchainOrganizationId: target.id,
 				subOrganizationUuid: target.uuid,
 			})
+			// The account now lives in the sub-org; only the firm key mints for it from here.
+			await recordEnpDoconchainOrgScopeByEmail(email, "firm")
 
 			const members = await this.dc.fetchSubOrganizationMembers(target.uuid).catch(() => [])
 			const moved = members.find(m => m.email.trim().toLowerCase() === email)

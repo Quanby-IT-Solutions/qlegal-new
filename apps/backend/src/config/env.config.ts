@@ -394,6 +394,17 @@ export const env = createEnv({
 		/** When `true`, logs verbose DocOnChain vault scan / retry diagnostics (default: quiet). */
 		DOCONCHAIN_VERBOSE_LOGS: z.enum(["true", "false"]).optional(),
 		/**
+		 * DocOnChain request gateway. `observe` (default) logs every DocOnChain API call and warns when
+		 * the per-minute budget would be exceeded, without changing behavior. `enforce` holds calls to
+		 * the shared budget and pauses all calls after a DocOnChain 429. `off` bypasses the gateway.
+		 */
+		DOCONCHAIN_GATEWAY_MODE: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.enum(["off", "observe", "enforce"]).optional()
+		),
+		/** DocOnChain API requests allowed per rolling minute across all replicas (production limit is 10). */
+		DOCONCHAIN_RATE_BUDGET_PER_MIN: z.coerce.number().int().min(1).max(600).optional(),
+		/**
 		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
 		 * `POST …/api/v2/generate/token` with the ENP's sub-org client key/secret when they belong to a
 		 * DocOnChain-linked firm, otherwise **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email

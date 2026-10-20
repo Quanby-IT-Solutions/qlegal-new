@@ -216,20 +216,36 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		expect(result.uuid).toBeTruthy()
 	})
 
-	it("B. ENP NOT a member (luketest02 case)", async () => {
+	it("B. ENP NOT a member (luketest02 / ricardohermoginojr case) joins and succeeds on the first click", async () => {
 		currentEnpEmail = "luketest02@yopmail.com"
 		const fake = createFakeDoconchain({ members: [] })
 		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
 		ensureMembershipMock.mockImplementation(async (_dc, a: { email: string }) => fake.join(a.email))
 
-		let error = ""
-		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
+		const result = await initiateSigning(makeProvision())
 		report(
 			"B. non-member ENP",
 			fake.calls,
-			`${error ? "ERROR" : "OK"} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x\n  toast (280 chars): Could not create DocOnChain project: ${error.slice(0, 280)}`
+			`created project ${result.uuid} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x`
 		)
+		expect(result.uuid).toBeTruthy()
+		expect(ensureMembershipMock).toHaveBeenCalledTimes(1)
+		expect(fake.calls.filter(c => c.startsWith("POST /api/v2/generate/token"))).toEqual([
+			"POST /api/v2/generate/token (parent-key, luketest02@yopmail.com) → 401",
+			"POST /api/v2/generate/token (parent-key, luketest02@yopmail.com) → 200",
+		])
+	})
+
+	it("B2. Join cannot fix the account: fails after one retry, no loop", async () => {
+		currentEnpEmail = "luketest02@yopmail.com"
+		const fake = createFakeDoconchain({ members: [] })
+		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
+
+		let error = ""
+		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
+		report("B2. join does not help", fake.calls, `ERROR: ${error.slice(0, 160)}`)
 		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
+		expect(fake.calls.filter(c => c.startsWith("POST /api/v2/generate/token"))).toHaveLength(2)
 	})
 
 	it("C. Firm-workspace ENP, sub-org key from another host, NOT a parent member", async () => {

@@ -56,6 +56,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { doconchainUserMessage } from "@/services/doconchain/lib/doconchain-user-message"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -1682,9 +1683,8 @@ export class QuicksignService {
 			return { projectId: inserted.id }
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
-			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not start signing: ${doconchainUserMessage(e, "quicksign.createProject")}`,
 			})
 		}
 	}
@@ -5341,7 +5341,7 @@ export class QuicksignService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(`QuickSign finalize failed: ${msg.slice(0, 400)}`)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: `Finalize failed: ${msg.slice(0, 240)}`,
+				message: `Finalize failed: ${doconchainUserMessage(e, "quicksign.finalize")}`,
 			})
 		}
 	}

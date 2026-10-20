@@ -49,6 +49,11 @@ import {
 	loadPersistedDoconchainApiToken,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
+import { doconchainFetch } from "./lib/doconchain-gateway.js"
+import {
+	doconchainOrgScopeForCredentialSource,
+	recordEnpDoconchainOrgScopeByEmail,
+} from "./lib/doconchain-org-scope.js"
 import {
 	isDoconchainCreateProjectUuidShape,
 	isDoconchainVaultItemUuidShape,
@@ -195,7 +200,11 @@ const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000
 /** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
 const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 /** DocOnChain can issue sub-org client credentials a few seconds after create returns. */
-const SUB_ORG_CREDENTIAL_RECOVERY_DELAYS_MS = [0, 1500, 3000, 5000]
+/**
+ * One follow-up lookup when the create response omits client credentials. Each lookup costs up
+ * to two DocOnChain requests, and production allows 10 per minute.
+ */
+const SUB_ORG_CREDENTIAL_RECOVERY_DELAYS_MS = [1_500]
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -273,7 +282,7 @@ export async function fetchDoconchainNoProjectDownload(
 	if (isDoconchainAbsentProjectRoute(url)) {
 		return new Response(null, { status: 404 })
 	}
-	const res = await fetch(url, { ...init, redirect: "manual" })
+	const res = await doconchainFetch(url, { ...init, redirect: "manual" })
 	if (res.status < 300 || res.status >= 400) return res
 	const loc = res.headers.get("location")?.trim()
 	if (!loc || isDoconchainAbsentProjectRoute(loc)) {
@@ -290,7 +299,7 @@ export async function fetchDoconchainNoProjectDownload(
 	if (!next.startsWith("http") || isDoconchainAbsentProjectRoute(next)) {
 		return new Response(null, { status: 404 })
 	}
-	return fetch(next, { ...init, redirect: "manual" })
+	return doconchainFetch(next, { ...init, redirect: "manual" })
 }
 /**
  * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
@@ -521,6 +530,18 @@ export class DoconchainAdapterService {
 		)
 	}
 
+	/**
+	 * Lift the 60s `/generate/token` 401 cooldown for this email. Only call right after
+	 * joining the user to the organization, which is what the 401 was waiting on.
+	 */
+	clearTokenUnauthorizedCooldownForEmail(email: string): void {
+		const prefix = email.toLowerCase().trim()
+		if (!prefix) return
+		for (const key of this.tokenUnauthorizedUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenUnauthorizedUntil.delete(key)
+		}
+	}
+
 	private sleepMs(ms: number): Promise<void> {
 		return new Promise(resolve => setTimeout(resolve, ms))
 	}
@@ -569,7 +590,7 @@ export class DoconchainAdapterService {
 			email,
 		})
 
-		let res = await fetch(endpoint, {
+		let res = await doconchainFetch(endpoint, {
 			method: "POST",
 			headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
 			body: multipartBody,
@@ -597,7 +618,7 @@ export class DoconchainAdapterService {
 			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status, raw)) {
 				return { ok: false, status: res.status, raw, json }
 			}
-			res = await fetch(endpoint, {
+			res = await doconchainFetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "Accept": "application/json" },
 				body: JSON.stringify({
@@ -698,7 +719,7 @@ export class DoconchainAdapterService {
 		}
 
 		try {
-			const res = await fetch(
+			const res = await doconchainFetch(
 				`${baseUrl.replace(/\/$/, "")}/api/v2/auth/verify?user_type=ENTERPRISE_API`,
 				{
 					method: "POST",
@@ -961,12 +982,16 @@ export class DoconchainAdapterService {
 			forceRemint?: boolean
 			/** Prefer session Personal vs Firm for DocOnChain branding (firm logo only in firm workspace). */
 			activeContext?: "personal" | "firm" | null
+			/** Internal: this call is already the other-key retry; do not try a third key. */
+			credentialFallbackDisabled?: boolean
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
 		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
+		const credentialFallbackAllowed =
+			!options?.forceParentCredentials && !options?.credentialFallbackDisabled
 
 		if (options?.forceRemint) {
 			await this.clearTokenCacheForEmail(enpEmail)
@@ -1012,29 +1037,64 @@ export class DoconchainAdapterService {
 					`DC token used sub-org credentials uuid=${credentials?.subOrganizationUuid?.slice(0, 8) ?? "unknown"}… email=${emailPrimary}`
 				)
 			}
+			// A working key proves which DocOnChain org holds the account. Remember it so the
+			// next mint does not depend on the active workspace.
+			if (credentialFallbackAllowed && credentials) {
+				await recordEnpDoconchainOrgScopeByEmail(
+					emailPrimary,
+					doconchainOrgScopeForCredentialSource(credentials.source)
+				)
+			}
 			return minted.token
 		}
 		lastTokenFailure = minted.failure
 		this.log.warn(
 			`DC token failed for ${emailPrimary}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`
 		)
+		const unauthorized = /401|E_UNAUTHORIZED_ACCESS/i.test(lastTokenFailure)
 
 		// A firm sub-org client key from another DocOnChain host (stg-api2 / sb-api2) is
 		// rejected by production api2 as 401 E_UNAUTHORIZED_ACCESS. The parent key for this
 		// process can still mint the same email.
-		if (
-			useSubOrgCredentials &&
-			!options?.forceParentCredentials &&
-			lastTokenFailure != null &&
-			/401|E_UNAUTHORIZED_ACCESS/i.test(lastTokenFailure)
-		) {
+		if (useSubOrgCredentials && credentialFallbackAllowed && unauthorized) {
 			this.log.warn(
 				`DC sub-org generate/token 401 for ${emailPrimary}; minting with parent credentials`
 			)
-			return this.getAccessToken(enpEmail, {
+			const parentToken = await this.getAccessToken(enpEmail, {
 				...options,
 				forceParentCredentials: true,
+				credentialFallbackDisabled: true,
 			})
+			await recordEnpDoconchainOrgScopeByEmail(emailPrimary, "parent")
+			return parentToken
+		}
+
+		// The reverse: the account was moved into the firm's DocOnChain sub-org (invite, admin
+		// transfer, firm-workspace signing), so the parent key is refused while the firm key
+		// still mints. One extra request instead of a 401 to the notary.
+		if (!useSubOrgCredentials && credentialFallbackAllowed && unauthorized) {
+			const firmCredentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
+				forceSubOrg: true,
+			})
+			if (firmCredentials?.source === "sub-org" && firmCredentials.clientKey !== clientKey) {
+				this.log.warn(
+					`DC parent generate/token 401 for ${emailPrimary}; minting with firm sub-org credentials uuid=${firmCredentials.subOrganizationUuid?.slice(0, 8) ?? "unknown"}…`
+				)
+				const firmMinted = await this.mintAndCacheTokenForEmail(
+					emailPrimary,
+					baseUrl,
+					firmCredentials.clientKey,
+					firmCredentials.clientSecret
+				)
+				if ("token" in firmMinted) {
+					await recordEnpDoconchainOrgScopeByEmail(emailPrimary, "firm")
+					return firmMinted.token
+				}
+				lastTokenFailure = `${lastTokenFailure}; firm key: ${firmMinted.failure.replace(/^[^:]+:\s*/, "")}`
+				this.log.warn(
+					`DC token failed for ${emailPrimary} with firm sub-org credentials too: ${firmMinted.failure.replace(/^[^:]+:\s*/, "")}`
+				)
+			}
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -1191,7 +1251,7 @@ export class DoconchainAdapterService {
 		})
 
 		const createUrl = `${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`
-		const res = await fetch(createUrl, {
+		const res = await doconchainFetch(createUrl, {
 			method: "POST",
 			headers: {
 				Authorization: `Bearer ${args.token}`,
@@ -1343,7 +1403,7 @@ export class DoconchainAdapterService {
 			"data[0][organization_id]": args.organizationId,
 		})
 
-		const res = await fetch(
+		const res = await doconchainFetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/organization/members/auto-join?user_type=ENTERPRISE_API`,
 			{
 				method: "POST",
@@ -1529,7 +1589,7 @@ export class DoconchainAdapterService {
 		const params = new URLSearchParams({ user_type: "ENTERPRISE_API", ...query })
 		if (page > 1) params.set("page", String(page))
 		const url = `${apiV2}/organization/members?${params.toString()}`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			headers: {
 				"Authorization": `Bearer ${token}`,
 				"user-token": token,
@@ -1633,7 +1693,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
 		const raw = await this.withParentOrgAuthRetry(async token => {
-			const res = await fetch(url, {
+			const res = await doconchainFetch(url, {
 				headers: {
 					"Authorization": `Bearer ${token}`,
 					"user-token": token,
@@ -1683,7 +1743,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members/${encodeURIComponent(memberId)}?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			method: "DELETE",
 			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 		})
@@ -1782,7 +1842,7 @@ export class DoconchainAdapterService {
 			role: args.role.trim() || "Member",
 		})
 		const url = `${apiV2}/organization/members/${memberId}/move?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			method: "PUT",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -1863,7 +1923,7 @@ export class DoconchainAdapterService {
 			"data[0][organization]": organization,
 		})
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -2679,7 +2739,7 @@ export class DoconchainAdapterService {
 			return trimmed
 		}
 
-		const res = await fetch(trimmed, {
+		const res = await doconchainFetch(trimmed, {
 			method: "GET",
 			redirect: "manual",
 			headers: {
@@ -3260,7 +3320,7 @@ export class DoconchainAdapterService {
 		const url = signatureUrl.trim()
 		if (!url.startsWith("http")) return null
 		try {
-			const res = await fetch(url, { headers: { Accept: "image/*,*/*" } })
+			const res = await doconchainFetch(url, { headers: { Accept: "image/*,*/*" } })
 			if (!res.ok) return null
 			const buf = Buffer.from(await res.arrayBuffer())
 			if (!buf.length) return null
@@ -3580,7 +3640,7 @@ export class DoconchainAdapterService {
 					"Accept": "application/pdf, application/json, */*",
 				}
 		try {
-			const pdfRes = await fetch(resolved, { headers, redirect: "manual" })
+			const pdfRes = await doconchainFetch(resolved, { headers, redirect: "manual" })
 			if (pdfRes.status >= 300 && pdfRes.status < 400) {
 				const loc = pdfRes.headers.get("location")?.trim()
 				if (!loc || isDoconchainAbsentProjectRoute(loc)) return null
@@ -4769,7 +4829,7 @@ export class DoconchainAdapterService {
 
 		let res: Response
 		try {
-			res = await fetch(url, {
+			res = await doconchainFetch(url, {
 				method: "POST",
 				headers: {
 					"Authorization": `Bearer ${args.token}`,
@@ -4947,7 +5007,7 @@ export class DoconchainAdapterService {
 
 		let res: Response
 		try {
-			res = await fetch(url, { headers: authHeaders })
+			res = await doconchainFetch(url, { headers: authHeaders })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`DC show verification network error: ${msg.slice(0, 160)}`)
@@ -5179,7 +5239,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/my/profile?user_type=ENTERPRISE_API`
 		try {
-			const res = await fetch(url, {
+			const res = await doconchainFetch(url, {
 				headers: {
 					Authorization: `Bearer ${token}`,
 					Accept: "application/json",
@@ -5401,7 +5461,7 @@ export class DoconchainAdapterService {
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/organizations?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			headers: {
 				Authorization: `Bearer ${token}`,
 				Accept: "application/json",
@@ -5444,7 +5504,7 @@ export class DoconchainAdapterService {
 		]
 		let lastError = "unknown"
 		for (const url of urls) {
-			const res = await fetch(url, {
+			const res = await doconchainFetch(url, {
 				headers: {
 					Authorization: `Bearer ${token}`,
 					Accept: "application/json",
@@ -5842,7 +5902,7 @@ export class DoconchainAdapterService {
 			`DC create sub-org name=${fields.name} type=${fields.sub_organization_type_name} parent=${organizationUuid.slice(0, 8)}… photo=${Boolean(files)}`
 		)
 		const { res, raw } = await this.withParentOrgAuthRetry(async token => {
-			const response = await fetch(url, {
+			const response = await doconchainFetch(url, {
 				method: "POST",
 				headers: {
 					"Authorization": `Bearer ${token}`,
@@ -5926,6 +5986,13 @@ export class DoconchainAdapterService {
 					subData
 				).join(",")}]`
 			)
+			// A sub-org without its client key and secret can never mint firm tokens, and they are
+			// only handed out at creation. Remove it so the super admin can create it again cleanly.
+			throw new Error(
+				await this.rollBackSubOrganizationWithoutCredentials(
+					mapped.uuid?.trim() || mapped.id?.trim()
+				)
+			)
 		}
 		this.invalidateAdminOrganizationCaches()
 		return {
@@ -5939,6 +6006,33 @@ export class DoconchainAdapterService {
 			clientId: credentials.clientKey ?? mapped.clientId,
 			clientKey: credentials.clientKey ?? mapped.clientKey,
 			clientSecret: credentials.clientSecret ?? mapped.clientSecret,
+		}
+	}
+
+	/**
+	 * Delete a sub-org that DocOnChain created without returning its client credentials.
+	 * Returns the message to show the super admin (mentions "client key" so callers map it to 400).
+	 */
+	async rollBackSubOrganizationWithoutCredentials(
+		subOrganizationId: string | undefined,
+		missing = "DocOnChain created the sub-organization but did not return its client key and client secret"
+	): Promise<string> {
+		if (!subOrganizationId) {
+			return `${missing}, and no sub-organization id came back to remove it. Check DocOnChain for a new sub-organization with this name and delete it before trying again.`
+		}
+		try {
+			await this.deleteSubOrganization(subOrganizationId)
+			this.log.warn(
+				`DC rolled back sub-org ${subOrganizationId.slice(0, 8)}… created without credentials`
+			)
+			return `${missing}, so it was removed. Nothing was saved — please try creating it again.`
+		} catch (err) {
+			this.log.error(
+				`DC rollback of credential-less sub-org ${subOrganizationId} failed: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return `${missing}, and removing it automatically failed. Delete sub-organization ${subOrganizationId} in DocOnChain before trying again.`
 		}
 	}
 
@@ -5958,7 +6052,7 @@ export class DoconchainAdapterService {
 			try {
 				const url = `${apiV2}/organizations/sub/${encodeURIComponent(remoteUuid)}?user_type=ENTERPRISE_API`
 				const raw = await this.withParentOrgAuthRetry(async token => {
-					const res = await fetch(url, {
+					const res = await doconchainFetch(url, {
 						headers: {
 							"Authorization": `Bearer ${token}`,
 							"user-token": token,
@@ -6078,7 +6172,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/organizations/sub/${encodeURIComponent(uuid)}?user_type=ENTERPRISE_API`
 		this.log.log(`DC delete sub-org uuid=${uuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			method: "DELETE",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -6155,7 +6249,7 @@ export class DoconchainAdapterService {
 		})
 		const url = `${apiV2}/organizations/transfer/credits?user_type=ENTERPRISE_API`
 		this.log.log(`DC transfer credits=${credits} → sub=${subOrgUuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
@@ -6307,7 +6401,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
+		const res = await doconchainFetch(url, {
 			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 		})
 		const raw = await res.text()
@@ -6350,7 +6444,7 @@ export class DoconchainAdapterService {
 			const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
 
 			const [listRes, types, creditsPayload] = await Promise.all([
-				fetch(`${apiV2}/organizations/sub?user_type=ENTERPRISE_API`, {
+				doconchainFetch(`${apiV2}/organizations/sub?user_type=ENTERPRISE_API`, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				}),
 				this.fetchSubOrganizationTypes().catch(() => []),

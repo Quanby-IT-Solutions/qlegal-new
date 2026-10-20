@@ -5,7 +5,7 @@
 export class DoconchainEmailInForeignOrganizationError extends Error {
 	constructor(readonly email: string) {
 		super(
-			`${email} is already registered in a DocOnChain organization outside Quanby Legal, so it can't be added to this sub-organization. Remove it from that organization in DocOnChain (or ask DocOnChain support to release it), or use a different email.`
+			`${email} is already registered with a signing-service organization outside Quanby Legal, so it can't be added to this sub-organization. Ask that organization to release the email, or use a different email.`
 		)
 		this.name = "DoconchainEmailInForeignOrganizationError"
 	}

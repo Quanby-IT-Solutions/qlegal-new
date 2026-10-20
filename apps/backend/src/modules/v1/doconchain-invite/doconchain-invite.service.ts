@@ -11,6 +11,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { recordEnpDoconchainOrgScopeByUserId } from "@/services/doconchain/lib/doconchain-org-scope"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { enpInFirm } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -289,6 +290,7 @@ export class DoconchainInviteService {
 				.update(users)
 				.set({ activeWorkspace: "firm", updatedAt: now })
 				.where(eq(users.id, userId))
+			await recordEnpDoconchainOrgScopeByUserId(userId, "firm")
 			return true
 		}
 
@@ -319,6 +321,8 @@ export class DoconchainInviteService {
 			.update(users)
 			.set({ activeWorkspace: "firm", updatedAt: now })
 			.where(eq(users.id, userId))
+		// The invite already joined this email to the firm's DocOnChain sub-org.
+		await recordEnpDoconchainOrgScopeByUserId(userId, "firm")
 		return true
 	}
 

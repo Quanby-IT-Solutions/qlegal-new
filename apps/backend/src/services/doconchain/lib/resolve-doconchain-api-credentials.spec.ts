@@ -2,6 +2,7 @@ import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString } from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
 
+import { loadEnpDoconchainOrgScopeByEmail } from "./doconchain-org-scope"
 import {
 	decryptStoredDoconchainClientSecret,
 	parentDoconchainApiCredentialsFromEnv,
@@ -22,6 +23,10 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("./resolve-doconchain-workspace-scope", () => ({
 	resolveDoconchainFirmQlegalSubOrgIdForEmail: jest.fn(),
+}))
+
+jest.mock("./doconchain-org-scope", () => ({
+	loadEnpDoconchainOrgScopeByEmail: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@repo/db/schema", () => ({
@@ -46,6 +51,24 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 const firmScopeMock = resolveDoconchainFirmQlegalSubOrgIdForEmail as jest.Mock
+const orgScopeMock = loadEnpDoconchainOrgScopeByEmail as jest.Mock
+
+const STORED_SUB_ORG_ROW = {
+	clientKey: "sub-org-key",
+	clientSecretEncrypted: encryptEnvelopeString("sub-org-secret", DATA_KEY),
+	subOrganizationUuid: "dc-sub-uuid",
+}
+const SUB_ORG_CREDENTIALS = {
+	source: "sub-org",
+	clientKey: "sub-org-key",
+	clientSecret: "sub-org-secret",
+	subOrganizationUuid: "dc-sub-uuid",
+}
+const PARENT_CREDENTIALS = {
+	source: "parent",
+	clientKey: "parent-key",
+	clientSecret: "parent-secret",
+}
 
 function mockCredentialQuery(rows: unknown[]) {
 	const query = {
@@ -70,6 +93,78 @@ describe("resolveDoconchainApiCredentialsForEmail", () => {
 		env.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
 		env.DATA_ENCRYPTION_KEY = DATA_KEY
 		firmScopeMock.mockResolvedValue(null)
+		orgScopeMock.mockResolvedValue(null)
+	})
+
+	describe("stored DocOnChain org scope", () => {
+		it("uses the parent key when the account is in the parent org, even in the firm workspace", async () => {
+			orgScopeMock.mockResolvedValue("parent")
+			firmScopeMock.mockResolvedValue("firm-1")
+			mockCredentialQuery([STORED_SUB_ORG_ROW])
+
+			await expect(
+				resolveDoconchainApiCredentialsForEmail("enp@firm.test", { activeContext: "firm" })
+			).resolves.toEqual(PARENT_CREDENTIALS)
+			expect(firmScopeMock).not.toHaveBeenCalled()
+			expect(db.select).not.toHaveBeenCalled()
+		})
+
+		it("uses the firm key when the account is in the sub-org, even in the personal workspace", async () => {
+			orgScopeMock.mockResolvedValue("firm")
+			firmScopeMock.mockResolvedValue("firm-1")
+			mockCredentialQuery([STORED_SUB_ORG_ROW])
+
+			await expect(
+				resolveDoconchainApiCredentialsForEmail("enp@firm.test", { activeContext: "personal" })
+			).resolves.toEqual(SUB_ORG_CREDENTIALS)
+			expect(firmScopeMock).toHaveBeenCalledWith("enp@firm.test", "firm")
+		})
+
+		it("falls back to the parent key when scope says firm but no firm credentials are stored", async () => {
+			orgScopeMock.mockResolvedValue("firm")
+			firmScopeMock.mockResolvedValue(null)
+
+			await expect(resolveDoconchainApiCredentialsForEmail("left@firm.test")).resolves.toEqual(
+				PARENT_CREDENTIALS
+			)
+		})
+
+		it("ignores the stored scope when asked to follow the workspace", async () => {
+			orgScopeMock.mockResolvedValue("firm")
+			firmScopeMock.mockResolvedValue(null)
+
+			await expect(
+				resolveDoconchainApiCredentialsForEmail("enp@firm.test", {
+					activeContext: "personal",
+					ignoreOrgScope: true,
+				})
+			).resolves.toEqual(PARENT_CREDENTIALS)
+			expect(orgScopeMock).not.toHaveBeenCalled()
+			expect(firmScopeMock).toHaveBeenCalledWith("enp@firm.test", "personal")
+		})
+	})
+
+	describe("forceSubOrg", () => {
+		it("returns the firm key regardless of scope and workspace", async () => {
+			orgScopeMock.mockResolvedValue("parent")
+			firmScopeMock.mockResolvedValue("firm-1")
+			mockCredentialQuery([STORED_SUB_ORG_ROW])
+
+			await expect(
+				resolveDoconchainApiCredentialsForEmail("enp@firm.test", { forceSubOrg: true })
+			).resolves.toEqual(SUB_ORG_CREDENTIALS)
+			expect(orgScopeMock).not.toHaveBeenCalled()
+			expect(firmScopeMock).toHaveBeenCalledWith("enp@firm.test", "firm")
+		})
+
+		it("returns null for a personal-only ENP instead of the parent key", async () => {
+			firmScopeMock.mockResolvedValue(null)
+
+			await expect(
+				resolveDoconchainApiCredentialsForEmail("solo@notary.test", { forceSubOrg: true })
+			).resolves.toBeNull()
+			expect(db.select).not.toHaveBeenCalled()
+		})
 	})
 
 	it("returns parent env credentials when forced", async () => {

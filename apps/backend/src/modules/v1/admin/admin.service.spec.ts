@@ -92,6 +92,11 @@ function createService(
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
 		deleteSubOrganization: jest.fn().mockResolvedValue({ message: "ok" }),
+		rollBackSubOrganizationWithoutCredentials: jest
+			.fn()
+			.mockResolvedValue(
+				"The sub-organization's client key and client secret could not be saved, so it was removed."
+			),
 		fetchSubOrganizationMembers: jest.fn(),
 		moveOrganizationMember: jest.fn(),
 		...dc,
@@ -129,6 +134,7 @@ type DoconchainAdapterMock = {
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
 	deleteSubOrganization: jest.Mock
+	rollBackSubOrganizationWithoutCredentials: jest.Mock
 	fetchSubOrganizationMembers: jest.Mock
 	moveOrganizationMember: jest.Mock
 }
@@ -549,30 +555,35 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		})
 	})
 
-	it("keeps the sub-org when DocOnChain does not return a client secret", async () => {
-		const deleteSubOrganization = jest.fn().mockResolvedValue({ message: "ok" })
+	it("rolls back the DocOnChain sub-org when its client secret cannot be stored", async () => {
+		const rollBackSubOrganizationWithoutCredentials = jest
+			.fn()
+			.mockResolvedValue(
+				"The sub-organization's client key and client secret could not be saved, so it was removed."
+			)
 		const service = createService({
 			createSubOrganization: jest.fn().mockResolvedValue(doconchainOrg({ clientSecret: null })),
-			deleteSubOrganization,
+			rollBackSubOrganizationWithoutCredentials,
 		})
 		mockSelectWhereLimitRows([])
 		mockProvisionTransaction()
 		mockAuditInsert()
 
-		const result = await service.createDoconchainSubOrg(
-			{
-				name: "DocOnChain Sub Org",
-				address: "Makati",
-				subOrganizationTypeName: "Firm",
-				adminName: "Maria Santos",
-				adminEmail: "maria@firm.ph",
-			},
-			"admin-user-1"
-		)
-
-		expect(deleteSubOrganization).not.toHaveBeenCalled()
-		expect(dbMock.transaction).toHaveBeenCalled()
-		expect(result).toMatchObject({ hasCredentials: false })
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(rollBackSubOrganizationWithoutCredentials).toHaveBeenCalledTimes(1)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
 	})
 
 	it("surfaces a DocOnChain credentials error as a bad request", async () => {

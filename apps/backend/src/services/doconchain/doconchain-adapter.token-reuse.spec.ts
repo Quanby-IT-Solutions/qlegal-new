@@ -4,6 +4,7 @@ import {
 	loadPersistedDoconchainApiToken,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store"
+import { recordEnpDoconchainOrgScopeByEmail } from "./lib/doconchain-org-scope"
 import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials"
 
 jest.mock("@/config/env.config", () => ({
@@ -25,6 +26,11 @@ jest.mock("./lib/resolve-doconchain-api-credentials", () => ({
 	resolveDoconchainApiCredentialsForSubOrganization: jest.fn(),
 }))
 
+jest.mock("./lib/doconchain-org-scope", () => ({
+	...jest.requireActual("./lib/doconchain-org-scope"),
+	recordEnpDoconchainOrgScopeByEmail: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("./lib/doconchain-api-token-store", () => ({
 	loadPersistedDoconchainApiToken: jest.fn(),
 	persistDoconchainApiToken: jest.fn().mockResolvedValue(undefined),
@@ -34,6 +40,7 @@ jest.mock("./lib/doconchain-api-token-store", () => ({
 }))
 
 const resolveCredentialsMock = resolveDoconchainApiCredentialsForEmail as jest.Mock
+const recordScopeMock = recordEnpDoconchainOrgScopeByEmail as jest.Mock
 const loadPersistedMock = loadPersistedDoconchainApiToken as jest.Mock
 const persistMock = persistDoconchainApiToken as jest.Mock
 const invalidateMock = invalidatePersistedDoconchainApiTokensForEmail as jest.Mock
@@ -231,12 +238,14 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 			status: 200,
 			text: async () => "{}",
 		} as Response)
-		resolveCredentialsMock.mockImplementation(async (_email: string, options?: { forceParent?: boolean }) => {
-			if (options?.forceParent) {
-				return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, options?: { forceParent?: boolean }) => {
+				if (options?.forceParent) {
+					return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+				}
+				return { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret" }
 			}
-			return { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret" }
-		})
+		)
 
 		const service = new DoconchainAdapterService()
 		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
@@ -260,5 +269,81 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 			email,
 			expect.objectContaining({ forceParent: true })
 		)
+		expect(recordScopeMock).toHaveBeenCalledWith(email, "parent")
+	})
+
+	it("falls back to the firm sub-org key when the parent generate/token returns 401", async () => {
+		loadPersistedMock.mockResolvedValue(null)
+		fetchSpy.mockResolvedValue({
+			ok: true,
+			status: 200,
+			text: async () => "{}",
+		} as Response)
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, options?: { forceSubOrg?: boolean }) => {
+				if (options?.forceSubOrg) {
+					return {
+						source: "sub-org",
+						clientKey: "sub-key",
+						clientSecret: "sub-secret",
+						subOrganizationUuid: "dc-sub-uuid",
+					}
+				}
+				return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+			}
+		)
+
+		const service = new DoconchainAdapterService()
+		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
+		mint
+			.mockResolvedValueOnce({
+				ok: false,
+				status: 401,
+				raw: '{"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}',
+				json: { message: "E_UNAUTHORIZED_ACCESS: Unauthorized access" },
+			} as never)
+			.mockResolvedValueOnce({
+				ok: true,
+				token: "firm-token",
+				userId: null,
+				json: {},
+			} as never)
+
+		const token = await service.getAccessToken(email, { preferGenerated: true, allowMock: false })
+		expect(token).toBe("firm-token")
+		expect(mint).toHaveBeenCalledTimes(2)
+		expect(mint).toHaveBeenLastCalledWith(
+			expect.stringContaining("/api/v2/generate/token"),
+			"sub-key",
+			"sub-secret",
+			email
+		)
+		expect(recordScopeMock).toHaveBeenCalledWith(email, "firm")
+	})
+
+	it("records the parent scope after a plain parent mint", async () => {
+		loadPersistedMock.mockResolvedValue(null)
+		const service = new DoconchainAdapterService()
+		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
+		mint.mockResolvedValue({ ok: true, token: "parent-token", userId: null, json: {} } as never)
+
+		await expect(
+			service.getAccessToken(email, { preferGenerated: true, allowMock: false })
+		).resolves.toBe("parent-token")
+		expect(recordScopeMock).toHaveBeenCalledWith(email, "parent")
+	})
+
+	it("does not record a scope for forced parent admin mints", async () => {
+		loadPersistedMock.mockResolvedValue(null)
+		const service = new DoconchainAdapterService()
+		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)
+		mint.mockResolvedValue({ ok: true, token: "org-token", userId: null, json: {} } as never)
+
+		await service.getAccessToken("qlegal@quanbyit.com", {
+			preferGenerated: true,
+			allowMock: false,
+			forceParentCredentials: true,
+		})
+		expect(recordScopeMock).not.toHaveBeenCalled()
 	})
 })
