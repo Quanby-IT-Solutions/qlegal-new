@@ -42,6 +42,9 @@ const faqJsonLd = {
 	})),
 }
 
+const HOW_IT_WORKS_QUESTION = "How does eNotarization work?"
+const HOW_IT_WORKS_ENTRY_ID = "how-it-works-faq-entry"
+
 function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 	return (
 		<div className="space-y-3">
@@ -130,8 +133,51 @@ function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 export function FAQ() {
 	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General Information")
 	const [searchQuery, setSearchQuery] = React.useState("")
+	const [expandedFaqs, setExpandedFaqs] = React.useState<string[]>([])
 	const deferredQuery = React.useDeferredValue(searchQuery)
 	const normalizedQuery = deferredQuery.trim().toLowerCase()
+
+	React.useEffect(() => {
+		const revealHowItWorksFaq = () => {
+			setSearchQuery("")
+			setActiveCategory("Electronic Notarization")
+			setExpandedFaqs([HOW_IT_WORKS_QUESTION])
+		}
+		const handleHashChange = () => {
+			if (window.location.hash === "#how-it-works-faq") revealHowItWorksFaq()
+		}
+		const handleLinkClick = (event: MouseEvent) => {
+			if (!(event.target instanceof Element)) return
+			const link = event.target.closest("a[href]")
+			if (
+				link instanceof HTMLAnchorElement &&
+				link.hash === "#how-it-works-faq" &&
+				link.pathname === window.location.pathname
+			) {
+				revealHowItWorksFaq()
+			}
+		}
+
+		handleHashChange()
+		window.addEventListener("hashchange", handleHashChange)
+		document.addEventListener("click", handleLinkClick)
+		return () => {
+			window.removeEventListener("hashchange", handleHashChange)
+			document.removeEventListener("click", handleLinkClick)
+		}
+	}, [])
+
+	React.useEffect(() => {
+		if (window.location.hash !== "#how-it-works-faq" || activeCategory !== "Electronic Notarization") {
+			return
+		}
+		const frame = window.requestAnimationFrame(() => {
+			document
+				.getElementById(HOW_IT_WORKS_ENTRY_ID)
+				?.scrollIntoView?.({ behavior: "smooth", block: "start" })
+		})
+		return () => window.cancelAnimationFrame(frame)
+	}, [activeCategory, expandedFaqs])
 
 	const visibleFaqs = React.useMemo(() => {
 		if (normalizedQuery) {
@@ -150,6 +196,7 @@ export function FAQ() {
 			aria-labelledby="faqs-heading"
 			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 		>
+			<span id="how-it-works-faq" className="absolute top-0 scroll-mt-24" aria-hidden />
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
@@ -248,10 +295,17 @@ export function FAQ() {
 						{visibleFaqs.length > 0 ? (
 							<Accordion
 								key={normalizedQuery || activeCategory}
+								value={expandedFaqs}
+								onValueChange={setExpandedFaqs}
 								className="divide-border/60 divide-y"
 							>
 								{visibleFaqs.map(faq => (
-									<AccordionItem key={faq.question} value={faq.question} className="border-0">
+									<AccordionItem
+										key={faq.question}
+									id={faq.question === HOW_IT_WORKS_QUESTION ? HOW_IT_WORKS_ENTRY_ID : undefined}
+										value={faq.question}
+										className="scroll-mt-24 border-0"
+									>
 										<AccordionTrigger className="hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]">
 											{faq.question}
 										</AccordionTrigger>

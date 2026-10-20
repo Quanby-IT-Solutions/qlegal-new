@@ -16,7 +16,7 @@ describe("Footer", () => {
 			["Book Consultation", "/consultation"],
 			["Upcoming Events", "/#upcoming-events"],
 			["Services", "/#services"],
-			["How It Works", "/#how-it-works"],
+			["How It Works", "/#how-it-works-faq"],
 			["Notarization Options", "/#notarize-options"],
 			["Frequently Asked Questions", "/#faqs"],
 		])
