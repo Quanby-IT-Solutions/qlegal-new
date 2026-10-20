@@ -16,6 +16,7 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'enp_appointments_test.dart' show review;
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 
 const enp = UserProfile(
   id: 'enp-1',
@@ -295,6 +296,7 @@ void main() {
         ),
       ),
     );
+    await tickQuoteConfirmations(tester);
     await tickConsultationAcknowledgment(tester);
     await tester.scrollUntilVisible(
       find.text('Send quote to client').hitTestable(),

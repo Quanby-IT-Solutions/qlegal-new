@@ -11964,6 +11964,30 @@ abstract class AppL10n {
   /// **'Total quote: ₱{amount}'**
   String enpQuoteTotal(int amount);
 
+  /// Send quote form — tick under each document's type picker; the notary confirms the type shown (SHIP-14). Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm this is the correct document type.'**
+  String get enpQuoteConfirmTypeLabel;
+
+  /// Send quote form — tick under each document's signing mode; the notary confirms the signing status shown (SHIP-14). Same words as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I confirm this signing status is correct.'**
+  String get enpQuoteConfirmSigningLabel;
+
+  /// Send quote form — hint above the disabled Send button while a document's type is not confirmed. The server's own sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the document type before sending the quote.'**
+  String get enpQuoteConfirmTypeFirst;
+
+  /// Send quote form — hint above the disabled Send button while a document's signing status is not confirmed. The server's own sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the signing status before sending the quote.'**
+  String get enpQuoteConfirmSigningFirst;
+
   /// ENP session documents panel — title of the plotting screen and label of the button that opens it.
   ///
   /// In en, this message translates to:

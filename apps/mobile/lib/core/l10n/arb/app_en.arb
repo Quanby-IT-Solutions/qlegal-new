@@ -9186,6 +9186,22 @@
       }
     }
   },
+  "enpQuoteConfirmTypeLabel": "I confirm this is the correct document type.",
+  "@enpQuoteConfirmTypeLabel": {
+    "description": "Send quote form — tick under each document's type picker; the notary confirms the type shown (SHIP-14). Same words as the web."
+  },
+  "enpQuoteConfirmSigningLabel": "I confirm this signing status is correct.",
+  "@enpQuoteConfirmSigningLabel": {
+    "description": "Send quote form — tick under each document's signing mode; the notary confirms the signing status shown (SHIP-14). Same words as the web."
+  },
+  "enpQuoteConfirmTypeFirst": "Confirm the document type before sending the quote.",
+  "@enpQuoteConfirmTypeFirst": {
+    "description": "Send quote form — hint above the disabled Send button while a document's type is not confirmed. The server's own sentence."
+  },
+  "enpQuoteConfirmSigningFirst": "Confirm the signing status before sending the quote.",
+  "@enpQuoteConfirmSigningFirst": {
+    "description": "Send quote form — hint above the disabled Send button while a document's signing status is not confirmed. The server's own sentence."
+  },
   "enpSessionDocsPlotFields": "Plot signature fields",
   "@enpSessionDocsPlotFields": {
     "description": "ENP session documents panel — title of the plotting screen and label of the button that opens it."

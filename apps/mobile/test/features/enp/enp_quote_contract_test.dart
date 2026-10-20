@@ -7,6 +7,7 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'enp_appointments_test.dart' show review;
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 
 void main() {
   Future<void> mount(
@@ -51,6 +52,7 @@ void main() {
   }
 
   Future<void> send(WidgetTester tester) async {
+    await tickQuoteConfirmations(tester);
     await tickConsultationAcknowledgment(tester);
     final button = find.widgetWithText(FilledButton, 'Send quote to client');
     await tester.scrollUntilVisible(

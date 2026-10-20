@@ -7,6 +7,7 @@ import 'package:mobile/features/enp/presentation/enp_quote_payment_channel.dart'
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 import 'enp_appointments_test.dart' show review;
 
 /// The lawyer's side of "direct payment": the channel choice on the quote sheet.
@@ -93,6 +94,7 @@ void main() {
     // A snackbar from the previous attempt sits over Send until it times out.
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
+    await tickQuoteConfirmations(tester);
     await tickConsultationAcknowledgment(tester);
     await tapKey(tester, 'enp-quote-send');
   }

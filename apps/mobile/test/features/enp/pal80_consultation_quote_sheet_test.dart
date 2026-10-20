@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 
 /// PAL-80 (CON-DEV-1): a consultation quote has no "Signer admission (REN)" choice and
 /// does not send one, and the fee field keeps its gap to the next control.
@@ -36,6 +37,7 @@ void main() {
   }
 
   Future<void> send(WidgetTester tester) async {
+    await tickQuoteConfirmations(tester);
     await tickConsultationAcknowledgment(tester);
     await tester.ensureVisible(find.text('Send quote to client'));
     await tester.pumpAndSettle();

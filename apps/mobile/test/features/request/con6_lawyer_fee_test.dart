@@ -10,6 +10,7 @@ import 'package:mobile/features/request/presentation/widgets/booking_quote_conte
 
 import '../../support/harness.dart';
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 
 /// CON-6 (PAL-57), decided 2026-10-07: a consultation costs the lawyer's fee, with or
 /// without documents. The PAL-72 device pass booked 90 minutes at ₱150 with one document
@@ -65,6 +66,7 @@ void main() {
             findsOneWidget,
           );
 
+          await tickQuoteConfirmations(tester);
           await tickConsultationAcknowledgment(tester);
           await tester.ensureVisible(find.text('Send quote to client'));
           await tester.pumpAndSettle();

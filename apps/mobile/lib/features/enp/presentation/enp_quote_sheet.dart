@@ -120,6 +120,11 @@ class _QuoteLine {
   String? catalogId;
   final List<DateTime> schedules = [];
   List<String> roles;
+
+  /// The ENP's two explicit confirmations for this document (SHIP-14, PAL-168): that the
+  /// document type shown is right, and that the signing status shown is right. The
+  /// server refuses a review quote line without both, so they start unticked every time.
+  bool typeConfirmed = false, signingConfirmed = false;
   void dispose() {
     fee.dispose();
     instrument.dispose();
@@ -156,6 +161,52 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       widget.record.text('sessionMode') != 'in_person' &&
       !widget.record.isConsultation;
 
+  /// The time the client suggested for a consultation, when they suggested one.
+  DateTime? get _clientProposedAt {
+    final proposed = widget.record.data['proposedSlots'];
+    return proposed is List && proposed.isNotEmpty
+        ? DateTime.tryParse('${proposed.first}')?.toLocal()
+        : null;
+  }
+
+  /// How the lawyer handled the client's suggested consultation time (SHIP-14): the
+  /// picker opens on that time, so leaving it is accepting it, and moving it is
+  /// proposing another. The server only records this, but it refuses
+  /// `propose_another_time` without the new time (`refineSendDocumentReviewQuote`).
+  String get _clientTimeDecision {
+    final proposedAt = _clientProposedAt;
+    if (proposedAt == null) return 'no_client_time';
+    return _consultationAt.isAtSameMomentAs(proposedAt)
+        ? 'accept_client_time'
+        : 'propose_another_time';
+  }
+
+  /// Whether the quote asks the ENP to confirm what each document is (SHIP-14). Only a
+  /// review quote does: the booking quote's lines carry the same two optional fields, but
+  /// nothing on the booking path reads them.
+  bool get _asksConfirmations => !widget.bookingQuote;
+
+  /// A consultation has no signing status to confirm (its documents are reference, not
+  /// signed), so only the document type is asked there.
+  bool get _asksSigningConfirmation =>
+      _asksConfirmations && !widget.record.isConsultation;
+
+  bool get _documentTypesConfirmed =>
+      !_asksConfirmations || _lines.every((l) => l.typeConfirmed);
+
+  bool get _signingStatusesConfirmed =>
+      !_asksSigningConfirmation || _lines.every((l) => l.signingConfirmed);
+
+  /// The server's own sentence for the first confirmation still missing, or null when
+  /// every line is confirmed (`refineSendDocumentReviewQuote`).
+  String? get _confirmationHint {
+    if (!_documentTypesConfirmed) return context.l10n.enpQuoteConfirmTypeFirst;
+    if (!_signingStatusesConfirmed) {
+      return context.l10n.enpQuoteConfirmSigningFirst;
+    }
+    return null;
+  }
+
   /// A consultation quote is refused by the server without the acknowledgment.
   bool get _needsAcknowledgment =>
       widget.record.isConsultation && !widget.bookingQuote;
@@ -180,10 +231,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     super.initState();
     _lines = widget.record.objects('files').map(_QuoteLine.new).toList();
     final now = DateTime.now();
-    final proposed = widget.record.data['proposedSlots'];
-    final proposedAt = proposed is List && proposed.isNotEmpty
-        ? DateTime.tryParse('${proposed.first}')?.toLocal()
-        : null;
+    final proposedAt = _clientProposedAt;
     final defaultAt =
         proposedAt ?? DateTime(now.year, now.month, now.day, now.hour + 1);
     for (final line in _lines) {
@@ -264,6 +312,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   }
 
   void _selectType(_QuoteLine line, String value) {
+    // A confirmation is of the type that was on screen when it was ticked.
+    line.typeConfirmed = false;
     if (_catalog.isNotEmpty) {
       line.catalogId = value;
       // A consultation's documents are unpriced reference (CON-6): the type names the
@@ -389,6 +439,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       return;
     }
     if (_loadingTypes || _typesError != null) return;
+    // The disabled button covers the tap; this covers every other way in.
+    if (_confirmationHint != null) return;
     if (!widget.bookingQuote && !widget.record.isConsultation) {
       for (final line in _lines) {
         final slots = _signerSlots(line);
@@ -416,6 +468,13 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 _catalog.isEmpty &&
                 l.instrument.text.trim().isNotEmpty)
               'documentType': l.instrument.text.trim(),
+            if (_asksConfirmations) ...{
+              'documentTypeConfirmed': l.typeConfirmed,
+              // A consultation has no signing status, and the server still wants the
+              // flag on every line, so it is sent true without a tick nobody could make.
+              'signingStatusConfirmed':
+                  widget.record.isConsultation || l.signingConfirmed,
+            },
             if (!widget.bookingQuote && !widget.record.isConsultation) ...{
               'signingMode': l.signing,
               'expectedSessionSignerCount': l.roles.length,
@@ -448,8 +507,12 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         // Both are sent with the same instant: the client's own "times your notary
         // offered" list is read from `quoteProposedSlots`, so dropping it here would take
         // the time off the screen the client accepts the quote on.
-        if (!widget.bookingQuote && widget.record.isConsultation)
+        if (!widget.bookingQuote && widget.record.isConsultation) ...{
           'consultationScheduledAt': _consultationAt.toUtc().toIso8601String(),
+          'clientTimeDecision': _clientTimeDecision,
+          if (_clientTimeDecision == 'propose_another_time')
+            'reviewerProposedSlot': _consultationAt.toUtc().toIso8601String(),
+        },
         'enpRecordingRequested': _offersRecording && _recording,
         // Always sent, on both quote kinds: AltPayNet is the server's default, but saying
         // so keeps a ₱0 or cash quote from inheriting anything. The details ride along
@@ -484,6 +547,22 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       if (mounted) setState(() => _sending = false);
     }
   }
+
+  /// One "I confirm" tick (SHIP-14). The label wraps, so it stays readable at the
+  /// largest text size, and the whole row is the tap target.
+  Widget _confirmation({
+    required Key key,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) => CheckboxListTile(
+    key: key,
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: Text(label),
+    value: value,
+    onChanged: _sending ? null : (v) => onChanged(v ?? false),
+  );
 
   Widget _signers(_QuoteLine line) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -805,6 +884,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                             .enpQuoteDescribeYourDocument
                                       : null,
                                 ),
+                              if (_asksConfirmations)
+                                _confirmation(
+                                  key: ValueKey(
+                                    'enp-quote-confirm-type-${l.file['fileObjectId']}',
+                                  ),
+                                  label: context.l10n.enpQuoteConfirmTypeLabel,
+                                  value: l.typeConfirmed,
+                                  onChanged: (v) =>
+                                      setState(() => l.typeConfirmed = v),
+                                ),
                               if (!widget.record.isConsultation)
                                 DropdownButtonFormField<String>(
                                   initialValue: notarialActKeys.contains(l.act)
@@ -879,6 +968,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       ? null
                                       : (v) => setState(() {
                                           l.signing = v!;
+                                          l.signingConfirmed = false;
                                           l.roles = v == 'pre_signed'
                                               ? ['enp']
                                               : ['enp', 'principal'];
@@ -889,6 +979,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                               List.filled(l.roles.length, at),
                                             );
                                         }),
+                                ),
+                                _confirmation(
+                                  key: ValueKey(
+                                    'enp-quote-confirm-signing-${l.file['fileObjectId']}',
+                                  ),
+                                  label:
+                                      context.l10n.enpQuoteConfirmSigningLabel,
+                                  value: l.signingConfirmed,
+                                  onChanged: (v) =>
+                                      setState(() => l.signingConfirmed = v),
                                 ),
                                 _signers(l),
                               ],
@@ -996,12 +1096,22 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    if (_confirmationHint != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: Text(
+                          _confirmationHint!,
+                          key: const Key('enp-quote-confirm-hint'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
                     FilledButton(
                       key: const Key('enp-quote-send'),
                       onPressed:
                           _sending ||
                               _loadingTypes ||
                               _typesError != null ||
+                              _confirmationHint != null ||
                               (_needsAcknowledgment && !_acknowledged)
                           ? null
                           : _send,

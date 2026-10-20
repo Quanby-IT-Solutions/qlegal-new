@@ -7094,6 +7094,22 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get enpQuoteConfirmTypeLabel =>
+      'I confirm this is the correct document type.';
+
+  @override
+  String get enpQuoteConfirmSigningLabel =>
+      'I confirm this signing status is correct.';
+
+  @override
+  String get enpQuoteConfirmTypeFirst =>
+      'Confirm the document type before sending the quote.';
+
+  @override
+  String get enpQuoteConfirmSigningFirst =>
+      'Confirm the signing status before sending the quote.';
+
+  @override
   String get enpSessionDocsPlotFields => 'Plot signature fields';
 
   @override
@@ -16895,6 +16911,22 @@ class AppL10nEnXa extends AppL10nEn {
   String enpQuoteTotal(int amount) {
     return '«Ţôţáļ qûôţé: ₱$amount ng ang»';
   }
+
+  @override
+  String get enpQuoteConfirmTypeLabel =>
+      '«Î çôñfîřm ţĥîš îš ţĥé çôřřéçţ ðôçûméñţ ţÿpé. ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteConfirmSigningLabel =>
+      '«Î çôñfîřm ţĥîš šîğñîñğ šţáţûš îš çôřřéçţ. ng ang mga sa ay»';
+
+  @override
+  String get enpQuoteConfirmTypeFirst =>
+      '«Çôñfîřm ţĥé ðôçûméñţ ţÿpé béfôřé šéñðîñğ ţĥé qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteConfirmSigningFirst =>
+      '«Çôñfîřm ţĥé šîğñîñğ šţáţûš béfôřé šéñðîñğ ţĥé qûôţé. ng ang mga sa ay at ito»';
 
   @override
   String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';

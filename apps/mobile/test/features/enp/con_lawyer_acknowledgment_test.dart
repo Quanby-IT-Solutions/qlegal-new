@@ -5,6 +5,7 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 
 import '../../support/consultation_acknowledgment.dart';
+import '../../support/enp_quote_confirmations.dart';
 
 /// The lawyer's Professional Acknowledgment on a consultation quote (Sean, 10/13).
 ///
@@ -59,6 +60,7 @@ void main() {
     expect(find.text(l10n.consultLawyerAckRequired), findsOneWidget);
     expect(send(tester).onPressed, isNull);
 
+    await tickQuoteConfirmations(tester);
     await tickConsultationAcknowledgment(tester);
     expect(find.text(l10n.consultLawyerAckRequired), findsNothing);
     expect(send(tester).onPressed, isNotNull);
