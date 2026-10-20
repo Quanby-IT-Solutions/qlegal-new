@@ -81,7 +81,7 @@ export function HelpPaths({
 						id="help-paths-title"
 						className="flex flex-col items-center gap-2 text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-3 sm:gap-y-2 sm:text-3xl md:text-4xl dark:text-white"
 					>
-						<span>How Can NotarioPH</span>
+						<span>How Can {brand.shortName}</span>
 						<QuanbyLegalAttribution className="h-10 w-auto sm:h-11 md:h-12" />
 						<span>Help You?</span>
 					</h2>
