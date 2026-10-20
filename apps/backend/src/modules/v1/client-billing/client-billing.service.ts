@@ -1,0 +1,885 @@
+import { Inject, Injectable, Logger } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
+
+import {
+	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
+	type ClientBillingAccount,
+	type ClientBillingAccountDetail,
+	type ClientBillingCharge,
+	type ClientBillingEligibility,
+	type ClientBillingEligibleClient,
+	type ClientBillingIneligibleReason,
+	type ClientBillingRetainer,
+	type ClientBillingStatement,
+	type ClientBillingStatementDetail,
+	type EndClientBillingRetainerInput,
+	type GetClientBillingEligibilityInput,
+	type GrantClientBillingAccountInput,
+	type ListClientBillingAccountsInput,
+	type ListClientBillingEligibleClientsInput,
+	type ListMyClientBillingStatementsInput,
+	type ListMyClientBillingStatementsResult,
+	type SetClientBillingRetainerInput,
+	type UpdateClientBillingAccountInput,
+} from "@repo/contracts"
+import {
+	appointments,
+	clientBillingAccounts,
+	clientBillingCharges,
+	clientBillingRetainers,
+	clientBillingStatements,
+	documentReviewRequests,
+	enpProfiles,
+	users,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { publicAppUrl } from "@/config/env.config"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+
+import { billingPeriodLabel, manilaDateStart, previousBillingPeriod } from "./lib/billing-period"
+import { retainerChargeToInsert } from "./lib/retainer-agreement"
+import { arrangementTotalPhp, PLATFORM_DUE_PHP } from "./lib/statement-math"
+
+type AccountRow = typeof clientBillingAccounts.$inferSelect
+type ChargeRow = typeof clientBillingCharges.$inferSelect
+type StatementRow = typeof clientBillingStatements.$inferSelect
+type RetainerRow = typeof clientBillingRetainers.$inferSelect
+
+function iso(d: Date): string {
+	return d.toISOString()
+}
+
+function isUniqueViolation(e: unknown): boolean {
+	const err = e as { code?: string; cause?: { code?: string } } | null
+	return err?.code === "23505" || err?.cause?.code === "23505"
+}
+
+function requireUserId(ctx: QlegalSessionContext | null): string {
+	if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	return ctx.userId
+}
+
+function toChargeView(row: ChargeRow): ClientBillingCharge {
+	return {
+		id: row.id,
+		accountId: row.accountId,
+		appointmentId: row.appointmentId,
+		documentReviewRequestId: row.documentReviewRequestId,
+		kind: row.kind,
+		amountPhp: row.amountPhp,
+		description: row.description,
+		chargedAt: iso(row.chargedAt),
+		statementId: row.statementId,
+	}
+}
+
+function toRetainerView(row: RetainerRow): ClientBillingRetainer {
+	return {
+		id: row.id,
+		accountId: row.accountId,
+		monthlyAmountPhp: row.monthlyAmountPhp,
+		coverage: row.coverage,
+		startsAt: iso(row.startsAt),
+		endsAt: row.endsAt ? iso(row.endsAt) : null,
+		status: row.status,
+	}
+}
+
+function toStatementView(row: StatementRow): ClientBillingStatement {
+	return {
+		id: row.id,
+		accountId: row.accountId,
+		periodStart: iso(row.periodStart),
+		periodEnd: iso(row.periodEnd),
+		periodLabel: billingPeriodLabel(row.periodStart),
+		arrangementPhp: row.arrangementPhp,
+		platformDuePhp: PLATFORM_DUE_PHP,
+		status: row.status,
+		issuedAt: iso(row.issuedAt),
+	}
+}
+
+@Injectable()
+export class ClientBillingService {
+	private readonly log = new Logger(ClientBillingService.name)
+
+	constructor(
+		private readonly events: EventsService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
+	) {}
+
+	private async canActForEnp(userId: string, enpUserId: string): Promise<boolean> {
+		if (userId === enpUserId) return true
+		return secretaryCanActForEnp(userId, enpUserId)
+	}
+
+	private async resolveEnpActor(
+		ctx: QlegalSessionContext | null,
+		enpUserId?: string
+	): Promise<string> {
+		const userId = requireUserId(ctx)
+		const target = enpUserId?.trim() || userId
+		if (!(await this.canActForEnp(userId, target))) {
+			throw new ORPCError("FORBIDDEN", { message: "You can't manage billing for this notary" })
+		}
+		return target
+	}
+
+	private async loadAccountForEnp(
+		ctx: QlegalSessionContext | null,
+		accountId: string
+	): Promise<AccountRow> {
+		const userId = requireUserId(ctx)
+		const [account] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(eq(clientBillingAccounts.id, accountId))
+			.limit(1)
+		if (!account || !(await this.canActForEnp(userId, account.enpUserId))) {
+			throw new ORPCError("NOT_FOUND", { message: "Billing account not found" })
+		}
+		return account
+	}
+
+	private async namesFor(userIds: string[]): Promise<Map<string, { name: string; email: string }>> {
+		if (userIds.length === 0) return new Map()
+		const rows = await db
+			.select({ id: users.id, name: users.name, email: users.email })
+			.from(users)
+			.where(inArray(users.id, userIds))
+		return new Map(rows.map(row => [row.id, { name: row.name, email: row.email }]))
+	}
+
+	private async unbilledByAccount(accountIds: string[]): Promise<Map<string, number>> {
+		const totals = new Map<string, number>()
+		if (accountIds.length === 0) return totals
+		const rows = await db
+			.select({
+				accountId: clientBillingCharges.accountId,
+				total: sql<number>`coalesce(sum(${clientBillingCharges.amountPhp}), 0)`,
+			})
+			.from(clientBillingCharges)
+			.where(
+				and(
+					inArray(clientBillingCharges.accountId, accountIds),
+					isNull(clientBillingCharges.statementId),
+					eq(clientBillingCharges.kind, "charge")
+				)
+			)
+			.groupBy(clientBillingCharges.accountId)
+		for (const row of rows) totals.set(row.accountId, Math.max(0, Number(row.total) || 0))
+		return totals
+	}
+
+	private async activeRetainersByAccount(accountIds: string[]): Promise<Map<string, RetainerRow>> {
+		const byAccount = new Map<string, RetainerRow>()
+		if (accountIds.length === 0) return byAccount
+		const rows = await db
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					inArray(clientBillingRetainers.accountId, accountIds),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+		for (const row of rows) byAccount.set(row.accountId, row)
+		return byAccount
+	}
+
+	private async accountView(
+		row: AccountRow,
+		names?: Map<string, { name: string; email: string }>,
+		unbilled?: Map<string, number>,
+		activeByAccount?: Map<string, RetainerRow>
+	): Promise<ClientBillingAccount> {
+		const people = names ?? (await this.namesFor([row.enpUserId, row.clientUserId]))
+		const unbilledPhp = unbilled ?? (await this.unbilledByAccount([row.id]))
+		const retainers = activeByAccount ?? (await this.activeRetainersByAccount([row.id]))
+		const client = people.get(row.clientUserId)
+		const active = retainers.get(row.id) ?? null
+		return {
+			id: row.id,
+			enpUserId: row.enpUserId,
+			enpName: people.get(row.enpUserId)?.name ?? "ENP",
+			clientUserId: row.clientUserId,
+			clientName: client?.name ?? "Client",
+			clientEmail: client?.email ?? null,
+			status: row.status,
+			termsDays: row.termsDays,
+			notes: row.notes,
+			arrangementUnbilledPhp: unbilledPhp.get(row.id) ?? 0,
+			platformDuePhp: PLATFORM_DUE_PHP,
+			activeRetainer: active ? toRetainerView(active) : null,
+			createdAt: iso(row.createdAt),
+		}
+	}
+
+	async listAccounts(
+		ctx: QlegalSessionContext | null,
+		input: ListClientBillingAccountsInput
+	): Promise<{ items: ClientBillingAccount[] }> {
+		const enpUserId = await this.resolveEnpActor(ctx)
+		const rows = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.enpUserId, enpUserId),
+					input.status ? eq(clientBillingAccounts.status, input.status) : undefined
+				)
+			)
+			.orderBy(desc(clientBillingAccounts.updatedAt))
+		const names = await this.namesFor([
+			...new Set(rows.flatMap(row => [row.enpUserId, row.clientUserId])),
+		])
+		const accountIds = rows.map(row => row.id)
+		const [unbilled, activeRetainers] = await Promise.all([
+			this.unbilledByAccount(accountIds),
+			this.activeRetainersByAccount(accountIds),
+		])
+		return {
+			items: await Promise.all(
+				rows.map(row => this.accountView(row, names, unbilled, activeRetainers))
+			),
+		}
+	}
+
+	async getAccount(
+		ctx: QlegalSessionContext | null,
+		accountId: string
+	): Promise<ClientBillingAccountDetail> {
+		const account = await this.loadAccountForEnp(ctx, accountId)
+		const [charges, statements, retainers] = await Promise.all([
+			db
+				.select()
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.accountId, account.id),
+						isNull(clientBillingCharges.statementId)
+					)
+				)
+				.orderBy(desc(clientBillingCharges.chargedAt)),
+			db
+				.select()
+				.from(clientBillingStatements)
+				.where(eq(clientBillingStatements.accountId, account.id))
+				.orderBy(desc(clientBillingStatements.periodStart)),
+			db
+				.select()
+				.from(clientBillingRetainers)
+				.where(eq(clientBillingRetainers.accountId, account.id))
+				.orderBy(desc(clientBillingRetainers.startsAt)),
+		])
+		const active = new Map<string, RetainerRow>()
+		const current = retainers.find(row => row.status === "active")
+		if (current) active.set(account.id, current)
+		return {
+			account: await this.accountView(account, undefined, undefined, active),
+			retainers: retainers.map(toRetainerView),
+			unbilledCharges: charges.map(toChargeView),
+			statements: statements.map(toStatementView),
+		}
+	}
+
+	async setRetainer(
+		ctx: QlegalSessionContext | null,
+		input: SetClientBillingRetainerInput
+	): Promise<ClientBillingRetainer> {
+		const actorUserId = requireUserId(ctx)
+		const account = await this.loadAccountForEnp(ctx, input.accountId)
+		if (account.status !== "active") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A retainer can only be set on an active billing account.",
+			})
+		}
+		const startsAt = manilaDateStart(input.startsOn)
+		if (!startsAt) {
+			throw new ORPCError("BAD_REQUEST", { message: "Enter a valid start date." })
+		}
+		const coverage = input.coverage.trim()
+		const created = await db.transaction(async tx => {
+			const [active] = await tx
+				.select()
+				.from(clientBillingRetainers)
+				.where(
+					and(
+						eq(clientBillingRetainers.accountId, account.id),
+						eq(clientBillingRetainers.status, "active")
+					)
+				)
+				.limit(1)
+			if (active && startsAt.getTime() <= active.startsAt.getTime()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "The new retainer must start after the current one.",
+				})
+			}
+			if (active) {
+				await tx
+					.update(clientBillingRetainers)
+					.set({ status: "ended", endsAt: startsAt, updatedAt: new Date() })
+					.where(eq(clientBillingRetainers.id, active.id))
+			}
+			const [row] = await tx
+				.insert(clientBillingRetainers)
+				.values({
+					accountId: account.id,
+					monthlyAmountPhp: input.monthlyAmountPhp,
+					coverage,
+					startsAt,
+					status: "active",
+					createdByUserId: actorUserId,
+				})
+				.returning()
+			if (!row) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not save the retainer." })
+			}
+			return row
+		})
+		return toRetainerView(created)
+	}
+
+	async endRetainer(
+		ctx: QlegalSessionContext | null,
+		input: EndClientBillingRetainerInput
+	): Promise<ClientBillingRetainer> {
+		const account = await this.loadAccountForEnp(ctx, input.accountId)
+		const [active] = await db
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		if (!active) {
+			throw new ORPCError("NOT_FOUND", { message: "This account has no active retainer." })
+		}
+		const now = new Date()
+		const endsAt = now.getTime() < active.startsAt.getTime() ? active.startsAt : now
+		const [ended] = await db
+			.update(clientBillingRetainers)
+			.set({ status: "ended", endsAt, updatedAt: now })
+			.where(eq(clientBillingRetainers.id, active.id))
+			.returning()
+		if (!ended) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not end the retainer." })
+		}
+		return toRetainerView(ended)
+	}
+
+	async grantAccount(
+		ctx: QlegalSessionContext | null,
+		input: GrantClientBillingAccountInput
+	): Promise<ClientBillingAccount> {
+		const actorUserId = requireUserId(ctx)
+		const enpUserId = await this.resolveEnpActor(ctx)
+		if (input.clientUserId === enpUserId) {
+			throw new ORPCError("BAD_REQUEST", { message: "You can't open a billing account for yourself" })
+		}
+		const [client] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.id, input.clientUserId))
+			.limit(1)
+		if (!client) throw new ORPCError("NOT_FOUND", { message: "Client not found" })
+
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!enp) throw new ORPCError("FORBIDDEN", { message: "Only notaries can open billing accounts" })
+
+		const now = new Date()
+		const values = {
+			status: "active" as const,
+			termsDays: input.termsDays,
+			notes: input.notes?.trim() || null,
+			updatedAt: now,
+		}
+		const [row] = await db
+			.insert(clientBillingAccounts)
+			.values({
+				enpUserId,
+				clientUserId: input.clientUserId,
+				workspaceSubOrgId: enp.subOrgId ?? null,
+				createdByUserId: actorUserId,
+				...values,
+			})
+			.onConflictDoUpdate({
+				target: [clientBillingAccounts.enpUserId, clientBillingAccounts.clientUserId],
+				set: values,
+			})
+			.returning()
+		const view = await this.accountView(row!)
+		await this.notifyUser(row!.clientUserId, "client_billing_account_opened", {
+			enpName: view.enpName,
+			url: `${publicAppUrl()}/billing-statements`,
+		})
+		this.events.emitToUser(row!.clientUserId, "client-billing:account-updated", { accountId: row!.id })
+		return view
+	}
+
+	async updateAccount(
+		ctx: QlegalSessionContext | null,
+		input: UpdateClientBillingAccountInput
+	): Promise<ClientBillingAccount> {
+		const account = await this.loadAccountForEnp(ctx, input.accountId)
+		const [row] = await db
+			.update(clientBillingAccounts)
+			.set({
+				...(input.status !== undefined ? { status: input.status } : {}),
+				...(input.termsDays !== undefined ? { termsDays: input.termsDays } : {}),
+				...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}),
+				updatedAt: new Date(),
+			})
+			.where(eq(clientBillingAccounts.id, account.id))
+			.returning()
+		this.events.emitToUser(row!.clientUserId, "client-billing:account-updated", { accountId: row!.id })
+		this.events.emitToUser(row!.enpUserId, "client-billing:account-updated", { accountId: row!.id })
+		return this.accountView(row!)
+	}
+
+	async listEligibleClients(
+		ctx: QlegalSessionContext | null,
+		input: ListClientBillingEligibleClientsInput
+	): Promise<{ items: ClientBillingEligibleClient[] }> {
+		const enpUserId = await this.resolveEnpActor(ctx)
+		const [fromAppointments, fromReviews, accounts] = await Promise.all([
+			db
+				.selectDistinct({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.enpUserId, enpUserId)),
+			db
+				.selectDistinct({ clientUserId: documentReviewRequests.clientUserId })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.enpUserId, enpUserId)),
+			db
+				.select({ clientUserId: clientBillingAccounts.clientUserId })
+				.from(clientBillingAccounts)
+				.where(eq(clientBillingAccounts.enpUserId, enpUserId)),
+		])
+		const ids = new Set<string>()
+		for (const row of [...fromAppointments, ...fromReviews]) {
+			if (row.clientUserId && row.clientUserId !== enpUserId) ids.add(row.clientUserId)
+		}
+		if (ids.size === 0) return { items: [] }
+
+		const search = input.search?.trim()
+		const people = await db
+			.select({ id: users.id, name: users.name, email: users.email })
+			.from(users)
+			.where(
+				and(
+					inArray(users.id, [...ids]),
+					search ? or(ilike(users.name, `%${search}%`), ilike(users.email, `%${search}%`)) : undefined
+				)
+			)
+			.orderBy(users.name)
+			.limit(50)
+		const withAccount = new Set(accounts.map(account => account.clientUserId))
+		return {
+			items: people.map(person => ({
+				clientUserId: person.id,
+				name: person.name,
+				email: person.email,
+				hasAccount: withAccount.has(person.id),
+			})),
+		}
+	}
+
+	async getClientEligibility(
+		ctx: QlegalSessionContext | null,
+		input: GetClientBillingEligibilityInput
+	): Promise<ClientBillingEligibility> {
+		const enpUserId = await this.resolveEnpActor(ctx, input.enpUserId)
+		return this.eligibilityFor(enpUserId, input.clientUserId)
+	}
+
+	private async eligibilityFor(
+		enpUserId: string,
+		clientUserId: string
+	): Promise<ClientBillingEligibility> {
+		const [row] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.enpUserId, enpUserId),
+					eq(clientBillingAccounts.clientUserId, clientUserId)
+				)
+			)
+			.limit(1)
+		if (!row) return { eligible: false, reason: "no_account", account: null }
+		const account = await this.accountView(row)
+		const reason: ClientBillingIneligibleReason | null =
+			row.status === "active" ? null : row.status
+		return { eligible: reason === null, reason, account }
+	}
+
+	/** Rejects the quote unless this client has an active billing account with the ENP. */
+	async assertActiveAccount(enpUserId: string, clientUserId: string): Promise<AccountRow> {
+		const eligibility = await this.eligibilityFor(enpUserId, clientUserId)
+		if (!eligibility.eligible) {
+			const reason = eligibility.reason ?? "no_account"
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					reason === "no_account"
+						? "This client does not have an active billing account with you."
+						: reason === "suspended"
+							? "This client's billing account is suspended."
+							: "This client's billing account is closed.",
+			})
+		}
+		const [row] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(eq(clientBillingAccounts.id, eligibility.account!.id))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This client does not have an active billing account with you.",
+			})
+		}
+		return row
+	}
+
+	/** A billing-arrangement quote is covered by the monthly retainer, not a new charge. */
+	async assertActiveRetainer(enpUserId: string, clientUserId: string): Promise<void> {
+		const account = await this.assertActiveAccount(enpUserId, clientUserId)
+		const [retainer] = await db
+			.select({ id: clientBillingRetainers.id })
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		if (!retainer) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Set a monthly retainer on this client's billing account first.",
+			})
+		}
+	}
+
+	assertPlatformFeeIsZero(platformTotalPhp: number): void {
+		if (platformTotalPhp > 0) {
+			throw new ORPCError("BAD_REQUEST", { message: BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE })
+		}
+	}
+
+	/**
+	 * Record the fee paid outside QLegal. Idempotent per appointment or document review.
+	 * Does not create a balance the client pays on the platform.
+	 */
+	async recordOutsideArrangement(args: {
+		enpUserId: string
+		clientUserId: string
+		amountPhp: number
+		description: string
+		appointmentId?: string | null
+		documentReviewRequestId?: string | null
+		actorUserId?: string | null
+	}): Promise<void> {
+		if (!Number.isInteger(args.amountPhp) || args.amountPhp < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter the fee the client already paid outside QLegal.",
+			})
+		}
+		const account = await this.assertActiveAccount(args.enpUserId, args.clientUserId)
+		const appointmentId = args.appointmentId?.trim() || null
+		const documentReviewRequestId = args.documentReviewRequestId?.trim() || null
+		if (appointmentId) {
+			const [existing] = await db
+				.select({ id: clientBillingCharges.id })
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.appointmentId, appointmentId),
+						eq(clientBillingCharges.kind, "charge")
+					)
+				)
+				.limit(1)
+			if (existing) return
+		}
+		if (documentReviewRequestId) {
+			const [existing] = await db
+				.select({ id: clientBillingCharges.id })
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.documentReviewRequestId, documentReviewRequestId),
+						eq(clientBillingCharges.kind, "charge")
+					)
+				)
+				.limit(1)
+			if (existing) return
+		}
+		try {
+			await db.insert(clientBillingCharges).values({
+				accountId: account.id,
+				appointmentId,
+				documentReviewRequestId,
+				kind: "charge",
+				amountPhp: args.amountPhp,
+				description: args.description.trim() || "Billing arrangement",
+				createdByUserId: args.actorUserId ?? null,
+			})
+		} catch (error) {
+			if (isUniqueViolation(error)) return
+			throw error
+		}
+	}
+
+	async listMyAccounts(
+		ctx: QlegalSessionContext | null
+	): Promise<{ items: ClientBillingAccount[] }> {
+		const userId = requireUserId(ctx)
+		const rows = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(eq(clientBillingAccounts.clientUserId, userId))
+			.orderBy(desc(clientBillingAccounts.updatedAt))
+		const names = await this.namesFor([
+			...new Set(rows.flatMap(row => [row.enpUserId, row.clientUserId])),
+		])
+		const accountIds = rows.map(row => row.id)
+		const [unbilled, activeRetainers] = await Promise.all([
+			this.unbilledByAccount(accountIds),
+			this.activeRetainersByAccount(accountIds),
+		])
+		return {
+			items: await Promise.all(
+				rows.map(row => this.accountView(row, names, unbilled, activeRetainers))
+			),
+		}
+	}
+
+	async listMyStatements(
+		ctx: QlegalSessionContext | null,
+		input: ListMyClientBillingStatementsInput
+	): Promise<ListMyClientBillingStatementsResult> {
+		const userId = requireUserId(ctx)
+		const accounts = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.clientUserId, userId),
+					input.accountId ? eq(clientBillingAccounts.id, input.accountId) : undefined
+				)
+			)
+		if (accounts.length === 0) return { items: [] }
+		const names = await this.namesFor(accounts.map(account => account.enpUserId))
+		const rows = await db
+			.select()
+			.from(clientBillingStatements)
+			.where(
+				inArray(
+					clientBillingStatements.accountId,
+					accounts.map(account => account.id)
+				)
+			)
+			.orderBy(desc(clientBillingStatements.issuedAt))
+		const enpByAccount = new Map(accounts.map(account => [account.id, account.enpUserId]))
+		return {
+			items: rows.map(row => ({
+				...toStatementView(row),
+				enpName: names.get(enpByAccount.get(row.accountId) ?? "")?.name ?? "ENP",
+			})),
+		}
+	}
+
+	async getStatement(
+		ctx: QlegalSessionContext | null,
+		statementId: string
+	): Promise<ClientBillingStatementDetail> {
+		const userId = requireUserId(ctx)
+		const [statement] = await db
+			.select()
+			.from(clientBillingStatements)
+			.where(eq(clientBillingStatements.id, statementId))
+			.limit(1)
+		if (!statement) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
+		const [account] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(eq(clientBillingAccounts.id, statement.accountId))
+			.limit(1)
+		if (!account) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
+		const canView =
+			account.clientUserId === userId || (await this.canActForEnp(userId, account.enpUserId))
+		if (!canView) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
+		const charges = await db
+			.select()
+			.from(clientBillingCharges)
+			.where(eq(clientBillingCharges.statementId, statement.id))
+			.orderBy(clientBillingCharges.chargedAt)
+		return {
+			account: await this.accountView(account),
+			statement: toStatementView(statement),
+			charges: charges.map(toChargeView),
+		}
+	}
+
+	async runStatementIssueCycle(now = new Date()): Promise<{ created: number; skipped: number }> {
+		const period = previousBillingPeriod(now)
+		const accounts = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(eq(clientBillingAccounts.status, "active"))
+		let created = 0
+		let skipped = 0
+		for (const account of accounts) {
+			const issued = await this.issueStatementForAccount(account, period)
+			if (issued) created += 1
+			else skipped += 1
+		}
+		return { created, skipped }
+	}
+
+	private async issueStatementForAccount(
+		account: AccountRow,
+		period: { periodStart: Date; periodEnd: Date }
+	): Promise<boolean> {
+		const [existing] = await db
+			.select({ id: clientBillingStatements.id })
+			.from(clientBillingStatements)
+			.where(
+				and(
+					eq(clientBillingStatements.accountId, account.id),
+					eq(clientBillingStatements.periodStart, period.periodStart)
+				)
+			)
+			.limit(1)
+		if (existing) return false
+
+		await this.ensureRetainerCharge(account.id, period)
+
+		const charges = await db
+			.select()
+			.from(clientBillingCharges)
+			.where(
+				and(
+					eq(clientBillingCharges.accountId, account.id),
+					isNull(clientBillingCharges.statementId),
+					eq(clientBillingCharges.kind, "charge"),
+					lt(clientBillingCharges.chargedAt, period.periodEnd)
+				)
+			)
+		if (charges.length === 0) return false
+
+		const arrangementPhp = arrangementTotalPhp(charges.map(charge => charge.amountPhp))
+		const issued = await db.transaction(async tx => {
+			const [statement] = await tx
+				.insert(clientBillingStatements)
+				.values({
+					accountId: account.id,
+					periodStart: period.periodStart,
+					periodEnd: period.periodEnd,
+					arrangementPhp,
+					platformDuePhp: PLATFORM_DUE_PHP,
+					status: "issued",
+				})
+				.returning()
+			if (!statement) return null
+			await tx
+				.update(clientBillingCharges)
+				.set({ statementId: statement.id })
+				.where(
+					inArray(
+						clientBillingCharges.id,
+						charges.map(charge => charge.id)
+					)
+				)
+			return statement
+		})
+		if (!issued) return false
+
+		const view = await this.accountView(account)
+		await this.notifyUser(account.clientUserId, "client_billing_statement_issued", {
+			enpName: view.enpName,
+			period: billingPeriodLabel(period.periodStart),
+			arrangementPhp: arrangementPhp.toLocaleString("en-PH"),
+			url: `${publicAppUrl()}/billing-statements/${issued.id}`,
+		})
+		this.events.emitToUser(account.clientUserId, "client-billing:statement-issued", {
+			statementId: issued.id,
+		})
+		return true
+	}
+
+	private async ensureRetainerCharge(
+		accountId: string,
+		period: { periodStart: Date; periodEnd: Date }
+	): Promise<void> {
+		const [agreements, existingCharges] = await Promise.all([
+			db
+				.select()
+				.from(clientBillingRetainers)
+				.where(eq(clientBillingRetainers.accountId, accountId)),
+			db
+				.select({ retainerPeriodStart: clientBillingCharges.retainerPeriodStart })
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.accountId, accountId),
+						eq(clientBillingCharges.retainerPeriodStart, period.periodStart)
+					)
+				),
+		])
+		const charge = retainerChargeToInsert({
+			agreements,
+			period,
+			chargedPeriodStarts: existingCharges.flatMap(row =>
+				row.retainerPeriodStart ? [row.retainerPeriodStart] : []
+			),
+		})
+		if (!charge) return
+		try {
+			await db.insert(clientBillingCharges).values({
+				accountId,
+				retainerId: charge.retainerId,
+				retainerPeriodStart: charge.periodStart,
+				kind: "charge",
+				amountPhp: charge.amountPhp,
+				description: charge.description,
+				chargedAt: charge.periodStart,
+			})
+		} catch (error) {
+			if (isUniqueViolation(error)) return
+			throw error
+		}
+	}
+
+	private async notifyUser(
+		userId: string,
+		template: "client_billing_account_opened" | "client_billing_statement_issued",
+		vars: Record<string, string>
+	): Promise<void> {
+		const [user] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!user?.email) return
+		try {
+			await this.email.sendTransactional(user.email, template, { name: user.name, ...vars })
+		} catch (error) {
+			this.log.error(
+				`Failed to send ${template} to ${userId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+}

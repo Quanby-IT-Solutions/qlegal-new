@@ -1,0 +1,114 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import type {
+	ClientBillingAccountDetail,
+	ClientBillingAccountStatus,
+	ClientBillingEligibility,
+	ClientBillingStatementDetail,
+	GrantClientBillingAccountInput,
+	ListClientBillingAccountsResult,
+	ListClientBillingEligibleClientsResult,
+	ListMyClientBillingStatementsResult,
+	SetClientBillingRetainerInput,
+	UpdateClientBillingAccountInput,
+} from "@repo/contracts"
+
+import { orpcClient } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const billingApi = () => (orpcClient as any).clientBilling
+
+export function useBillingAccountsQuery(status?: ClientBillingAccountStatus) {
+	return useQuery<ListClientBillingAccountsResult>({
+		queryKey: ["client-billing", "accounts", status ?? "all"],
+		queryFn: () => billingApi().listAccounts(status ? { status } : {}),
+	})
+}
+
+export function useBillingAccountQuery(accountId: string) {
+	return useQuery<ClientBillingAccountDetail>({
+		queryKey: ["client-billing", "account", accountId],
+		queryFn: () => billingApi().getAccount({ accountId }),
+		enabled: Boolean(accountId),
+	})
+}
+
+export function useBillingEligibleClientsQuery(search: string, enabled: boolean) {
+	return useQuery<ListClientBillingEligibleClientsResult>({
+		queryKey: ["client-billing", "eligible-clients", search],
+		queryFn: () => billingApi().listEligibleClients(search.trim() ? { search: search.trim() } : {}),
+		enabled,
+	})
+}
+
+export function useClientBillingEligibilityQuery(clientUserId: string | undefined, enabled: boolean) {
+	return useQuery<ClientBillingEligibility>({
+		queryKey: ["client-billing", "eligibility", clientUserId],
+		queryFn: () => billingApi().getClientEligibility({ clientUserId }),
+		enabled: enabled && Boolean(clientUserId),
+	})
+}
+
+export function useMyBillingAccountsQuery() {
+	return useQuery<ListClientBillingAccountsResult>({
+		queryKey: ["client-billing", "my-accounts"],
+		queryFn: () => billingApi().listMyAccounts(),
+	})
+}
+
+export function useMyBillingStatementsQuery() {
+	return useQuery<ListMyClientBillingStatementsResult>({
+		queryKey: ["client-billing", "my-statements"],
+		queryFn: () => billingApi().listMyStatements({}),
+	})
+}
+
+export function useBillingStatementQuery(statementId: string) {
+	return useQuery<ClientBillingStatementDetail>({
+		queryKey: ["client-billing", "statement", statementId],
+		queryFn: () => billingApi().getStatement({ statementId }),
+		enabled: Boolean(statementId),
+	})
+}
+
+export function useGrantBillingAccountMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: GrantClientBillingAccountInput) => billingApi().grantAccount(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useSetBillingRetainerMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: SetClientBillingRetainerInput) => billingApi().setRetainer(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useEndBillingRetainerMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (accountId: string) => billingApi().endRetainer({ accountId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useUpdateBillingAccountMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: UpdateClientBillingAccountInput) => billingApi().updateAccount(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}

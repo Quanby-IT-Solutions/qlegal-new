@@ -5,6 +5,7 @@ import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
 import { ChatbotModule } from "./chatbot/chatbot.module"
+import { ClientBillingModule } from "./client-billing/client-billing.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
 import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
@@ -38,6 +39,7 @@ import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
+import { NotarizationLogsModule } from "./notarization-logs/notarization-logs.module"
 import { NotificationReadStateModule } from "./notification-read-state/notification-read-state.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
@@ -87,6 +89,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EmailVerificationModule,
 		OnboardingModule,
 		CertExamModule,
+		ClientBillingModule,
 		PaymentsModule,
 		SubOrgsModule,
 		AppointmentsModule,
@@ -125,6 +128,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		NotificationReadStateModule,
 		LegalTemplatesModule,
 		LivekitUsageModule,
+		NotarizationLogsModule,
 		WalletModule,
 		TokensModule,
 		PostpaidModule,

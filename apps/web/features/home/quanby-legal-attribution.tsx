@@ -1,5 +1,6 @@
 import Image from "next/image"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 export function QuanbyLegalAttribution({ className }: { className?: string }) {
@@ -10,7 +11,7 @@ export function QuanbyLegalAttribution({ className }: { className?: string }) {
 				className
 			)}
 			role="img"
-			aria-label="Operated by Quanby Legal"
+			aria-label={`Operated by ${brand.operator}`}
 		>
 			<Image
 				src="/partners/quanby-legal-operated-wordmark.png"

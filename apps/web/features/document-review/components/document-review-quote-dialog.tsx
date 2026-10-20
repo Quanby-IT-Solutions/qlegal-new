@@ -25,7 +25,11 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
-import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "@/features/appointments/components/external-paid-quote-statement"
 import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
@@ -159,7 +163,11 @@ export function DocumentReviewQuoteDialog({
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const enpInitiated = request?.initiatedBy === "enp"
 	const alreadyPaidCopy =
-		"This quote is on a billing arrangement. Nothing is due on the platform."
+		externalPaidFeePhp !== null
+			? "This quote is on a billing arrangement. Nothing is due on the platform."
+			: request?.quotePaymentChannel === "waived"
+				? "The notarial fee is waived. Nothing is due on the platform."
+				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
 	const reviewDescription =
 		enpInitiated && !requiresSlot
 		? feeRequired
@@ -506,6 +514,23 @@ export function DocumentReviewQuoteDialog({
 									<p className="text-muted-foreground text-xs font-medium">Notary notes</p>
 									<p className="leading-relaxed">{request.quoteNotes}</p>
 								</div>
+							) : null}
+
+							{!feeRequired &&
+							externalPaidFeePhp === null &&
+							request?.quotePaymentChannel === "waived" ? (
+								<WaivedNotarialFeeNotice
+									remarks={[
+										request?.quoteFeeRemarks ?? "",
+										...quotedLines.map(line => line.feeRemarks ?? ""),
+									].filter(remark => remark.trim().length > 0)}
+								/>
+							) : null}
+
+							{!feeRequired &&
+							externalPaidFeePhp === null &&
+							request?.quotePaymentChannel !== "waived" ? (
+								<QuoteStatementOnlyNotice />
 							) : null}
 
 							{!feeRequired && externalPaidFeePhp !== null ? (

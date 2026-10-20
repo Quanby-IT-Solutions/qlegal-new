@@ -45,6 +45,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
@@ -475,6 +476,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "other"
 		: "client"
 	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
+	// Once the latest document is with the signing provider, or the session is over, it is final.
+	const uploadClosedReason = (() => {
+		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
+		if (approvedMeeting?.status === "ended" || request.notarizationComplete) {
+			return "The session has finished"
+		}
+		if (request.files.some(file => file.signingLocked)) {
+			return "The document was already sent for signing"
+		}
+		return null
+	})()
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -730,8 +742,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 				<div className="flex flex-wrap items-center gap-2">
 					{showChatButton ? (
-						<Button type="button" variant="outline" onClick={() => setChatOpen(true)}>
+						<Button
+							type="button"
+							variant="outline"
+							className="relative"
+							onClick={() => setChatOpen(true)}
+						>
 							QChat
+							<DmPeerUnreadBadge peerUserId={chatPeerId} />
 						</Button>
 					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
@@ -1154,7 +1172,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									}))}
 									viewer={uploadViewer}
 									disabledReason={
-										canUploadVersions ? undefined : "Available after the client has paid the quote"
+										canUploadVersions
+											? (uploadClosedReason ?? undefined)
+											: "Available after the client has paid the quote"
 									}
 									className="shrink-0"
 								/>

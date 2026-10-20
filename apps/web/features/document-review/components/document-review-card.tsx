@@ -26,6 +26,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -498,10 +499,17 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
-				<Button size="default" variant="outline" onClick={() => onMessageClient(r)}>
+				<Button
+					size="default"
+					variant="outline"
+					className="relative"
+					onClick={() => onMessageClient(r)}
+				>
 					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
 					<ActionIcon icon={BubbleChatIcon} />
 					QChat
+					{/* Same peer the sheet opens (document-reviews-content passes clientId). */}
+					<DmPeerUnreadBadge peerUserId={r.clientId} />
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (
@@ -675,7 +683,11 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+								{(typeof r.quoteExternalPaidFeePhp === "number" &&
+									r.quoteExternalPaidFeePhp > 0) ||
+								r.quotePaymentChannel === "waived" ||
+								r.quotePaymentChannel === "billing_arrangement" ||
+								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
 									? isEnp
 										? "Awaiting client acceptance"
 										: "Quote ready for your review"
@@ -686,13 +698,17 @@ export function DocumentReviewCard({
 							<p className="text-muted-foreground mt-0.5">
 								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
 									? "This quote is on a billing arrangement. Nothing is due on the platform."
-									: sessionUsesVideoMeeting(r.sessionMode)
-										? isEnp
-											? "The encrypted meeting is created as soon as the client pays."
-											: "Pay to start your encrypted meeting immediately — no scheduling step."
-										: isEnp
-											? "The visit is confirmed as soon as the client pays."
-											: "Pay to confirm your visit immediately — no scheduling step."}
+									: r.quotePaymentChannel === "waived"
+										? "The notarial fee is waived. Nothing is due on the platform."
+										: r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0
+											? "Nothing is due on the platform, and this quote is not added to a monthly statement."
+											: sessionUsesVideoMeeting(r.sessionMode)
+												? isEnp
+													? "The encrypted meeting is created as soon as the client pays."
+													: "Pay to start your encrypted meeting immediately — no scheduling step."
+												: isEnp
+													? "The visit is confirmed as soon as the client pays."
+													: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">

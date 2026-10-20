@@ -137,7 +137,11 @@ export function DocumentPreviewWithKycDialog({
 		setPdfError(null)
 
 		const load = notarizedUrl
-			? fetchNotarizedPdfBlob(notarizedUrl, { bypassCache: true })
+			? fetchNotarizedPdfBlob(notarizedUrl, {
+					bypassCache: true,
+					maxAttempts: 1,
+					timeoutMs: 45_000,
+				})
 			: fetchFileBlob(fileObjectId!)
 
 		void load

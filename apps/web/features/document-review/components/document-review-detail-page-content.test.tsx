@@ -151,6 +151,11 @@ vi.mock("./upload-review-file-version-button", () => ({
 	UploadReviewFileVersionButton: () => null,
 }))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
+vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
+	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
+		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
+	),
+}))
 
 vi.mock("./send-review-quote-dialog", () => ({
 	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
@@ -746,5 +751,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		} as never)
 
 		expect(refetchMock).toHaveBeenCalledTimes(1)
+	})
+
+	it("badges the client's QChat button with unread messages from the assigned ENP", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const button = screen.getByRole("button", { name: "QChat" })
+		const badge = screen.getByTestId("dm-peer-unread-badge")
+		expect(button).toContainElement(badge)
+		expect(badge).toHaveAttribute("data-peer", "enp_123")
+	})
+
+	it("badges the ENP's QChat button with unread messages from the client", () => {
+		profileData = { id: "enp_123", role: "enp" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const button = screen.getByRole("button", { name: "QChat" })
+		expect(button).toContainElement(screen.getByTestId("dm-peer-unread-badge"))
+		expect(screen.getByTestId("dm-peer-unread-badge")).toHaveAttribute("data-peer", "client_123")
 	})
 })

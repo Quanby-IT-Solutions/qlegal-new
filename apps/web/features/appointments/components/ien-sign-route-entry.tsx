@@ -36,6 +36,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
@@ -61,7 +62,17 @@ import {
 	resolveDefaultIenSignDocumentFileId,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
+import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+
+const SIGN_VERIFY_ATTEMPTS = 3
+const SIGN_VERIFY_RETRY_MS = 1500
+const SIGN_TAB_POLL_MS = 800
+const SIGN_TAB_MIN_OPEN_MS = 1500
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
 
 function parseRole(value: string | null): IenAttestationRole {
 	if (value === "enp" || value === "witness" || value === "principal") return value
@@ -131,6 +142,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		documentFileId,
+		role,
+		{ enabled: Boolean(userId && documentFileId) }
+	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
@@ -142,11 +159,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	// with `documentFileId` is used).
 	const needsDefaultDocument = Boolean(
 		!documentFileId &&
-			userId &&
-			apt &&
-			apt.sessionMode === "hybrid" &&
-			role !== "enp" &&
-			appointmentSupportsIenSigning(apt)
+		userId &&
+		apt &&
+		apt.sessionMode === "hybrid" &&
+		role !== "enp" &&
+		appointmentSupportsIenSigning(apt)
 	)
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
@@ -206,7 +223,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		documentFileId || undefined,
 		{ pollWhileSigning: role !== "principal" }
 	)
-	const attestationText = React.useMemo(() => {
+	const fallbackAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const assignedAppearance = userId
@@ -242,6 +259,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			IEN_ATTESTATION_TEXTS[role]
 		)
 	}, [apt, attestationResponse?.signingMode, meetingSignersQ.data, role, userId])
+	const attestationText =
+		(attestationPreviewQ.data as { content?: string } | undefined)?.content?.trim() ||
+		fallbackAttestationText
+	const [attestationDraft, setAttestationDraft] = React.useState(attestationText)
+	React.useEffect(() => {
+		setAttestationDraft(attestationText)
+	}, [attestationText])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 
@@ -256,9 +280,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const [waitingForPrincipal, setWaitingForPrincipal] = React.useState(false)
 	const [showEnpSignConfirm, setShowEnpSignConfirm] = React.useState(false)
 	const [confirmingEnpSign, setConfirmingEnpSign] = React.useState(false)
+	const [readySignUrl, setReadySignUrl] = React.useState<string | null>(null)
+	const [signingInOtherTab, setSigningInOtherTab] = React.useState(false)
 	const redirectAttemptedRef = React.useRef(false)
 	const presenceGateCompletedRef = React.useRef(false)
 	const recordThenRedirectInFlightRef = React.useRef(false)
+	const signRecordStartedRef = React.useRef(false)
+	const signWatchCleanupRef = React.useRef<(() => void) | null>(null)
+
+	React.useEffect(() => {
+		return () => signWatchCleanupRef.current?.()
+	}, [])
 
 	React.useEffect(() => {
 		setHasHydrated(true)
@@ -387,6 +419,84 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		[ackStorageKey]
 	)
 
+	const recordSignatureSameAsRemote = React.useCallback(async () => {
+		if (!documentFileId || signRecordStartedRef.current) return
+		signRecordStartedRef.current = true
+		signWatchCleanupRef.current?.()
+		signWatchCleanupRef.current = null
+		try {
+			for (let attempt = 0; attempt < SIGN_VERIFY_ATTEMPTS; attempt++) {
+				if (attempt > 0) await sleep(SIGN_VERIFY_RETRY_MS)
+				try {
+					await (orpcClient as any).session.markSignedForCurrentUser({
+						meetingId: appointmentId,
+						documentId: documentFileId,
+					})
+					toast.success("Your signature was recorded. The next signer can proceed.")
+					router.push(`/appointments/${appointmentId}/meeting` as Route)
+					return
+				} catch (e) {
+					const msg = getOrpcMutationErrorMessage(e, "")
+					if (/declined this document/i.test(msg)) {
+						toast.error(msg)
+						setSigningInOtherTab(false)
+						return
+					}
+				}
+			}
+			signRecordStartedRef.current = false
+			setSigningInOtherTab(false)
+			toast.info(
+				"Signing not finished — your signature was not recorded. Open signing again when you're ready."
+			)
+		} catch (e) {
+			signRecordStartedRef.current = false
+			setSigningInOtherTab(false)
+			setError(getOrpcMutationErrorMessage(e))
+		}
+	}, [appointmentId, documentFileId, router])
+
+	const watchSignTab = React.useCallback(
+		(tab: Window) => {
+			signWatchCleanupRef.current?.()
+			const openedAt = Date.now()
+			const tick = () => {
+				if (signRecordStartedRef.current) return
+				if (Date.now() - openedAt < SIGN_TAB_MIN_OPEN_MS) return
+				if (!tab.closed) return
+				void recordSignatureSameAsRemote()
+			}
+			const interval = setInterval(tick, SIGN_TAB_POLL_MS)
+			const onFocus = () => tick()
+			window.addEventListener("focus", onFocus)
+			signWatchCleanupRef.current = () => {
+				clearInterval(interval)
+				window.removeEventListener("focus", onFocus)
+			}
+		},
+		[recordSignatureSameAsRemote]
+	)
+
+	const openSignTab = React.useCallback(
+		(url: string) => {
+			const tab = openDoconchainTab(url)
+			if (!tab) {
+				setReadySignUrl(url)
+				setSigningInOtherTab(false)
+				setRedirecting(false)
+				redirectAttemptedRef.current = true
+				setError("Allow pop-ups for this site, then open signing.")
+				return
+			}
+			setReadySignUrl(null)
+			setError(null)
+			setRedirecting(false)
+			setSigningInOtherTab(true)
+			watchSignTab(tab)
+		},
+		[watchSignTab]
+	)
+
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
 
@@ -406,13 +516,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 			})) as ResolveIenSignUrlResponse
 			if (result.signDocumentUrl) {
-				if (role === "enp") {
-					sessionStorage.setItem(
-						ienEnpSignPendingStorageKey(appointmentId, documentFileId),
-						String(Date.now())
-					)
-				}
-				window.location.replace(result.signDocumentUrl)
+				openSignTab(result.signDocumentUrl)
 				return
 			}
 			if (result.attestationRequired) {
@@ -437,7 +541,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			}
 			setRedirecting(false)
 		}
-	}, [appointmentId, documentFileId, resolveSignUrl, role])
+	}, [appointmentId, documentFileId, openSignTab, resolveSignUrl, role])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
@@ -454,6 +558,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				documentFileId,
 				role,
 				acknowledged: true,
+				acknowledgmentText: role === "enp" ? attestationDraft.trim() || undefined : undefined,
 			})
 			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
@@ -470,6 +575,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpMustConfirmOnSignPage,
 		recordAttestation,
 		role,
+		attestationDraft,
 		userAttested,
 	])
 
@@ -627,6 +733,46 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					>
 						Back to meeting
 					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (signingInOtherTab || readySignUrl) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">
+						{signingInOtherTab ? "Finish signing in the other tab" : "Open signing"}
+					</CardTitle>
+					<CardDescription>
+						{signingInOtherTab
+							? "When you finish in Blockchain, this page records your signature the same way a remote session does."
+							: "Allow pop-ups, then open signing. This page stays here and records your signature when you finish."}
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					{error ? (
+						<p className="text-destructive text-sm" role="alert">
+							{error}
+						</p>
+					) : null}
+					{readySignUrl ? (
+						<Button
+							className="w-full"
+							onClick={() => {
+								redirectAttemptedRef.current = true
+								openSignTab(readySignUrl)
+							}}
+						>
+							Open signing
+						</Button>
+					) : (
+						<div className="text-muted-foreground flex items-center gap-2 text-sm">
+							<Spinner />
+							Waiting for Blockchain…
+						</div>
+					)}
 				</CardContent>
 			</Card>
 		)
@@ -954,6 +1100,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
 							onAcknowledgedChange,
 							alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
+							editable: role === "enp",
+							editableText: role === "enp" ? attestationDraft : undefined,
+							onEditableTextChange: role === "enp" ? setAttestationDraft : undefined,
 							disabled: recordAttestation.isPending || resolveSignUrl.isPending,
 						}}
 						onBeforeGateOpen={ensureAttestationRecorded}
@@ -1028,6 +1177,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					role={role}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					attestationText={attestationText}
+					editable={role === "enp"}
+					editableText={role === "enp" ? attestationDraft : undefined}
+					onEditableTextChange={role === "enp" ? setAttestationDraft : undefined}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={busy}

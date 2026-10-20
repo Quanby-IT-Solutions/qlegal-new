@@ -671,9 +671,9 @@ const AttestationRichTextEditor = React.forwardRef<
 		},
 		[ref]
 	)
-	const lastValue = React.useRef(value)
+	const lastValue = React.useRef<string | null>(null)
 
-	React.useEffect(() => {
+	React.useLayoutEffect(() => {
 		const editor = innerRef.current
 		if (!editor || lastValue.current === value) return
 		if (document.activeElement !== editor) editor.innerHTML = editorHtml(value, placeholders)
@@ -714,7 +714,6 @@ const AttestationRichTextEditor = React.forwardRef<
 				}
 			}}
 			onBlur={rememberSelection}
-			dangerouslySetInnerHTML={{ __html: editorHtml(value, placeholders) }}
 			className={cn(
 				"border-input bg-background focus-visible:ring-ring min-h-72 w-full rounded-md border px-3 py-2 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2",
 				disabled && "cursor-not-allowed opacity-50"
@@ -722,6 +721,7 @@ const AttestationRichTextEditor = React.forwardRef<
 			role="textbox"
 			aria-multiline="true"
 			data-placeholder="Enter the statement, then place dynamic fields where they belong."
+			suppressContentEditableWarning
 		/>
 	)
 })

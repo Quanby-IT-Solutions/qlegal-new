@@ -39,6 +39,25 @@ export function mapHypervergeStatusToDbStatus(s: string): "success" | "fail" | "
 	return "fail"
 }
 
+const EXPLICIT_HYPERVERGE_DECLINES = new Set([
+	"fail",
+	"failed",
+	"auto_declined",
+	"autodeclined",
+	"manually_declined",
+	"manuallydeclined",
+	"declined",
+	"rejected",
+])
+
+/** Statuses such as `kyc_in_progress` are not an approve, decline, or review decision yet. */
+export function isUndecidedHypervergeStatus(s: string): boolean {
+	const mapped = mapHypervergeStatusToDbStatus(s)
+	if (mapped === "success" || mapped === "needs_review") return false
+	const normalized = s.toLowerCase().trim().replace(/\s+/g, "_")
+	return !EXPLICIT_HYPERVERGE_DECLINES.has(normalized)
+}
+
 /** A HyperVerge reviewer's dashboard decision, or null for automatic / undecided statuses. */
 export function manualReviewDecision(s: string | null | undefined): "approved" | "declined" | null {
 	const x = s?.toLowerCase().trim().replace(/\s+/g, "_")

@@ -160,7 +160,11 @@ export function SignedDocumentActions({
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -174,6 +178,8 @@ export function SignedDocumentActions({
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
 				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
 			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)

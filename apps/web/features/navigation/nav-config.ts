@@ -36,6 +36,7 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Notarized", href: "/signed" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/messages" as Route },
+	{ label: "Billing statements", href: "/billing-statements" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -50,6 +51,7 @@ export const enpNavItems: NavItem[] = [
 	// ENB Access lives under admin (ENA) — ENP reviews pending requests from Registry.
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{ label: "QChat", href: "/messages" as Route },
+	{ label: "Billing accounts", href: "/billing-accounts" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -146,6 +148,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Audit Trails",
 		href: "/audit-trails" as Route,
 		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Notarization Logs",
+		shortLabel: "Logs",
+		href: "/admin/notarization-logs" as Route,
+		roles: ["super_admin"],
 	},
 	{
 		label: "Compliance Audit",
