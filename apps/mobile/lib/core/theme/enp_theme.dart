@@ -86,10 +86,20 @@ class EnpTheme {
         scrolledUnderElevation: 0,
         titleTextStyle: text.titleMedium,
       ),
+      // Disabled must read as disabled (MQA-10 F1): a navy "Send quote to client" that
+      // ignores the press while the form is incomplete looked like a broken button.
       filledButtonTheme: FilledButtonThemeData(
         style: button.copyWith(
-          backgroundColor: const WidgetStatePropertyAll(primary),
-          foregroundColor: const WidgetStatePropertyAll(Colors.white),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppSemanticColors.disabledSurface
+                : primary,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppSemanticColors.disabledForeground
+                : Colors.white,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
