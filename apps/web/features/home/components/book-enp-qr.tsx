@@ -17,8 +17,8 @@ export function BookEnpQr({ className }: { className?: string }) {
 				Scan To Schedule With An ENP
 			</h3>
 			<Image
-				src="/home/book-enp-qr.jpg"
-				alt="QR code to schedule with an ENP"
+				src="/home/notario-consultation-qr.png"
+				alt="QR code to open the NotarioPH consultation link"
 				width={240}
 				height={240}
 				className="mt-6 size-48 sm:mt-8 sm:size-56 md:size-60"
