@@ -40,7 +40,11 @@ export function clearEnpClientInviteTarget(): void {
 }
 
 export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): string {
+	// The upload dialog lives in the Uploads view's toolbar; the default Calendar view never
+	// mounts it, so `upload=1` would land on Transactions without opening anything.
 	const params = new URLSearchParams({
+		service: "notarization",
+		view: "uploads",
 		enpId: target.enpId,
 		enpName: target.enpDisplayName,
 		upload: "1",

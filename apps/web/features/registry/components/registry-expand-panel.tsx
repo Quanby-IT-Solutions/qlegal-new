@@ -701,7 +701,8 @@ export function RegistryExpandPanel({
 						) : null}
 					</div>
 					<p className="text-destructive mt-2 text-sm leading-relaxed break-words">
-						{act.scFailureReason}
+						We couldn&apos;t sync this act with the Supreme Court registry. Please try again later
+						or contact support if the problem persists.
 					</p>
 				</div>
 			) : null}
