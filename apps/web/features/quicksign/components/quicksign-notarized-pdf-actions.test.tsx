@@ -57,5 +57,8 @@ describe("QuicksignNotarizedPdfActions", () => {
 		expect(screen.getByRole("button", { name: "View" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Download" })).toBeEnabled()
 		expect(screen.getByText(/Waiting for the sealed PDF/)).toBeInTheDocument()
+		expect(
+			screen.getByText(/The sealed PDF is saved once from the completed webhook/)
+		).toBeInTheDocument()
 	})
 })

@@ -2811,9 +2811,7 @@ export class MeetingSignersService {
 		const documentId = qs.documentFileObjectId
 		const projectUuid = qs.doconchainProjectUuid?.trim()
 
-		// project.completed is the status. DocOnChain said not to call Get Project for that.
-		// project.signed still reads signer rows once.
-		if (!opts.completed && appointmentId && documentId && projectUuid) {
+		if (appointmentId && documentId && projectUuid) {
 			const enp = await this.loadEnpRow(qs.enpUserId)
 			if (enp?.email) {
 				await this.syncWebhookSignersUntilSettled({

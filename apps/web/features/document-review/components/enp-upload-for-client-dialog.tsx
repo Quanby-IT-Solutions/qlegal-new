@@ -112,6 +112,7 @@ function buildDraftRequest(args: {
 			documentKey: null,
 			version: 1,
 			versions: [],
+			signingLocked: false,
 			fileObjectId: doc.fileObjectId,
 			displayName: doc.displayName,
 			documentType: null,

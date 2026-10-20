@@ -136,7 +136,7 @@ describe("HypervergeKycReconcileService", () => {
 		expect(result).toEqual({ scanned: 0, applied: 0, skipped: 0, failed: 0 })
 	})
 
-	it("skips liveness and never Logs-polls abandoned started rows", async () => {
+	it("skips liveness and asks HyperVerge about a started row with no local webhook", async () => {
 		mockSelectBatches(
 			[],
 			[
@@ -151,11 +151,20 @@ describe("HypervergeKycReconcileService", () => {
 				},
 			]
 		)
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "manually_approved" },
+		})
 
 		const result = await service.reconcileStuckTransactions()
-		expect(getKycLogs).not.toHaveBeenCalled()
-		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
-		expect(result).toEqual({ scanned: 2, applied: 0, skipped: 2, failed: 0 })
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("empty-1", { fresh: true, recheckReview: true })
+		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith({
+			transactionId: "empty-1",
+			applicationStatus: "manually_approved",
+			status: "manually_approved",
+		})
+		expect(result).toEqual({ scanned: 2, applied: 1, skipped: 1, failed: 0 })
 	})
 
 	it("records a stuck row HyperVerge holds for review once, without polling it again", async () => {
@@ -179,7 +188,7 @@ describe("HypervergeKycReconcileService", () => {
 		})
 	})
 
-	it("permanently skips abandoned started rows without calling Logs", async () => {
+	it("asks HyperVerge before skipping a started row that has no local webhook", async () => {
 		mockSelectBatches(
 			[],
 			[
@@ -193,11 +202,12 @@ describe("HypervergeKycReconcileService", () => {
 				},
 			]
 		)
+		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "kyc_in_progress" } })
 
 		const result = await service.reconcileStuckTransactions()
-		expect(getKycLogs).not.toHaveBeenCalled()
+		expect(getKycLogs).toHaveBeenCalledWith("abandoned-1", { fresh: true, recheckReview: true })
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(result).toEqual({ scanned: 1, applied: 0, skipped: 1, failed: 0 })
-		expect(mockDb.update).toHaveBeenCalled()
 	})
 
 	it("applies missed auto decisions and backfills unverified success profiles", async () => {

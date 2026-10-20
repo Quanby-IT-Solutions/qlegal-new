@@ -40,7 +40,7 @@ interface IenPresenceGateAttestation {
 interface IenPresenceGateProps {
 	appointmentId: string
 	role: IenAttestationRole
-	/** Kept for callers; daily liveness is completed on Profile, not here. */
+	/** Return path kept for callers. Daily liveness starts on this gate. */
 	returnPath: string
 	onGateOpen: () => void
 	/**
@@ -161,7 +161,7 @@ export function IenPresenceGate({
 					setCaptureError(
 						getOrpcMutationErrorMessage(
 							error,
-							"Could not record your presence. Check location and today's Profile liveness, then retry."
+							"Could not record your presence. Check location and today's liveness, then retry."
 						)
 					)
 					captureAttemptedRef.current = false

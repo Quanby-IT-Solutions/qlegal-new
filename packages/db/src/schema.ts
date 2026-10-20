@@ -2507,6 +2507,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
 	/** When false, online session/booking payments are off and UIs show Coming soon. */
 	paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
+	/** When false, new AltPayNet checkouts are off. Other channels stay available. */
+	altpaynetEnabled: t.boolean("altpaynet_enabled").notNull().default(true),
 	/**
 	 * When true, ENPs may hold at most 3 concurrent open-pool exclusive approvals.
 	 * When false, there is no concurrent cap (per-upload one-time approve still applies).

@@ -75,6 +75,7 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import { assertAltPayNetEnabled } from "@/modules/v1/platform-modules/lib/altpaynet-module"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import {
 	isPostpaidActive,
@@ -766,6 +767,8 @@ export class TokensService {
 				workspaceSubOrgId: purchaseWorkspaceSubOrgId,
 			})
 		}
+
+		await assertAltPayNetEnabled()
 
 		const devSkip = meetingPaymentDevSkipConfigured()
 		const useBilleroo = this.billeroo.isConfigured()

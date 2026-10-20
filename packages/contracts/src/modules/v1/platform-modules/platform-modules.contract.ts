@@ -104,6 +104,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getAltPayNet: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/altpaynet",
+			summary: "Get AltPayNet checkout enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setAltPayNet: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/altpaynet",
+			summary: "Toggle AltPayNet checkout (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getEnpApproveLimit: oc
 		.route({
 			method: "GET",
