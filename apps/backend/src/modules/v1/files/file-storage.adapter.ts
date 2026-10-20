@@ -309,6 +309,19 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 	}
 }
 
+export function localFileStorageRoot(e: Pick<Env, "LOCAL_FILE_STORAGE_DIR">): string {
+	return e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
+}
+
+/** Startup label: S3 bucket name, or the local disk root. No credentials. */
+export function describeFileStorage(e: Env): string {
+	if (hasS3Credentials(e)) {
+		const bucket = e.S3_BUCKET_NAME?.trim()
+		return bucket ? `S3 bucket ${bucket}` : "S3 (logical buckets)"
+	}
+	return `local disk ${localFileStorageRoot(e)}`
+}
+
 export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	if (hasS3Credentials(e)) {
 		return new S3FileStorageAdapter(s3ClientFromEnv(e), e.S3_BUCKET_NAME)
@@ -320,8 +333,7 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	}
 	// Default to a stable path inside the backend workspace so uploads survive restarts
 	// during local development. Override with `LOCAL_FILE_STORAGE_DIR` if needed.
-	const rootDir = e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
-	return new DiskFileStorageAdapter(rootDir)
+	return new DiskFileStorageAdapter(localFileStorageRoot(e))
 }
 
 /**

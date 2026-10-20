@@ -138,10 +138,6 @@ import {
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
 import { TokensService } from "../tokens/tokens.service"
 import {
-  assertEnterpriseConsultationProvider,
-  CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE,
-} from "./lib/assert-enterprise-consultation-provider.js"
-import {
   assertEnpCanViewClientKycForReview,
   emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
@@ -804,9 +800,6 @@ export class DocumentReviewRequestsService {
         message: "Attach at least one document for notarization.",
       })
     }
-    if (appointmentPurpose === "consultation" && targetEnpId) {
-      await assertEnterpriseConsultationProvider(targetEnpId)
-    }
 
     const consultationQuote = resolveClientConsultationQuote(
       appointmentPurpose,
@@ -1071,9 +1064,6 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("BAD_REQUEST", {
         message: "Attach at least one document for notarization.",
       })
-    }
-    if (appointmentPurpose === "consultation") {
-      await assertEnterpriseConsultationProvider(enpId)
     }
 
     const consultationQuote = resolveClientConsultationQuote(
@@ -1469,12 +1459,7 @@ export class DocumentReviewRequestsService {
     }
 
     const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
-    if (isConsultation) {
-      await assertEnterpriseConsultationProvider(
-        ctx.userId,
-        CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE
-      )
-    } else {
+    if (!isConsultation) {
       const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
       if (!commission.ok) {
         throw new ORPCError("FORBIDDEN", { message: commission.detail })
@@ -5267,12 +5252,6 @@ export class DocumentReviewRequestsService {
     opts?: { excludeEnpUserIds?: string[] }
   ): Promise<void> {
     const excluded = new Set(opts?.excludeEnpUserIds ?? [])
-    const [review] = await db
-      .select({ appointmentPurpose: documentReviewRequests.appointmentPurpose })
-      .from(documentReviewRequests)
-      .where(eq(documentReviewRequests.id, reviewRequestId))
-      .limit(1)
-    const isConsultation = (review?.appointmentPurpose ?? "notarization") === "consultation"
     const enpRows = await db
       .select({ userId: enpProfiles.userId, kind: subOrgs.kind })
       .from(enpProfiles)
@@ -5282,8 +5261,7 @@ export class DocumentReviewRequestsService {
         and(
           eq(enpProfiles.certificateStatus, "certified"),
           isNull(users.deletedAt),
-          isNull(subOrgs.deletedAt),
-          isConsultation ? eq(users.accountTier, "enterprise") : undefined
+          isNull(subOrgs.deletedAt)
         )
       )
 

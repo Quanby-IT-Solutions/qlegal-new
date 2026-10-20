@@ -132,6 +132,20 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
+		question: "How does eNotarization work?",
+		blocks: [
+			{
+				type: "ol",
+				items: [
+					"Upload your document. Create an account, provide the required information, and upload your document.",
+					"Verify your identity and meet your ENP. Complete identity verification and meet with a commissioned ENP via secure video or in person.",
+					"Sign, notarize, and get your secure document. Electronically sign, have your document notarized, and receive a copy with a digital seal and verification.",
+				],
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
 		question: "What types of electronic notarial acts are covered by the Rules on eNotarization?",
 		blocks: [
 			{
