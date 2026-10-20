@@ -951,7 +951,7 @@ export const DirectorySearchSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum.optional(),
 	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
-	/** `consultation` lists only enterprise-tier professionals (the only ones who take consultations). */
+	/** `consultation` lists certified professionals who offer consultations. */
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 

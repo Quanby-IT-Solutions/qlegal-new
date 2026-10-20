@@ -53,8 +53,8 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
-	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
-	 * "Book a consultation" and may take consultation bookings.
+	 * Admin-assigned account label (normal or enterprise). It does not control who
+	 * can offer or take consultations.
 	 */
 	accountTier: t.text("account_tier").notNull().default("normal").$type<"normal" | "enterprise">(),
 	/**

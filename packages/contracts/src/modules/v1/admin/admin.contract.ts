@@ -375,7 +375,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/users/account-tier",
-			summary: "Set a user's account tier (normal / enterprise); enterprise enables consultations",
+			summary: "Set a user's account tier (normal / enterprise). Does not control consultation access",
 			tags: ["Admin"],
 		})
 		.input(AdminSetUserAccountTierSchema)
