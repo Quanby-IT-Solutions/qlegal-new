@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { Calendar03Icon, ExternalLink, PlayIcon } from "@hugeicons/core-free-icons"
+import { Calendar03Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import MuxPlayer from "@mux/mux-player-react"
 
@@ -67,10 +67,10 @@ const trainingSlides = [
 ] as const
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
-	const [activeTab, setActiveTab] = useState<string | null>("livestream")
+	const [activeTab, setActiveTab] = useState<string | null>("video")
 	const [eventsApi, setEventsApi] = useState<CarouselApi>()
 	const [selectedEventIndex, setSelectedEventIndex] = useState(0)
-	const selectedEvent = notarioEvents[selectedEventIndex] ?? notarioEvents[0]!
+	const selectedEvent = notarioEvents[selectedEventIndex] ?? notarioEvents[0]
 	const playbackId =
 		env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID?.trim() ||
 		"NpUs9RSJq1ZTj15xY02eJnc6nc3nPhcpy02szIhcCYTzA"
@@ -115,7 +115,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	return (
 		<section
 			id="ens-announcement"
-			aria-label={`${brand.shortName} videos, livestream, announcements, events, and training`}
+			aria-label={`${brand.shortName} videos, announcements, events, and training`}
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
 		>
 			<span id="upcoming-events" aria-hidden className="absolute top-0 scroll-mt-24" />
@@ -127,7 +127,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						aria-label={`Explore ${brand.shortName}`}
 						className="bg-background/80 h-12 w-full min-w-[32rem] rounded-full border p-1"
 					>
-						{["Livestream", "Video", "Announcement", "Events", "Training"].map(label => (
+						{["Video", "Announcement", "Events", "Training"].map(label => (
 							<TabsTrigger
 								key={label}
 								value={label.toLowerCase()}
@@ -175,43 +175,6 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 					</div>
 				</TabsContent>
 				<TabsContent
-					value="livestream"
-					className="animate-in fade-in slide-in-from-bottom-2 mx-auto max-w-6xl px-4 duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:px-8"
-				>
-					<div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-						<div className="max-w-2xl">
-							<p className="mb-3 text-xs font-semibold tracking-widest text-[var(--brand-royal)] uppercase dark:text-[var(--brand-royal-soft)]">
-								{brand.shortName} on YouTube
-							</p>
-							<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
-								Watch our livestream
-							</h2>
-							<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-								Follow the {brand.shortName} broadcast here, or open it on YouTube to join the
-								conversation.
-							</p>
-						</div>
-						<a
-							href="https://www.youtube.com/watch?v=601uVCa4Zyc"
-							target="_blank"
-							rel="noopener noreferrer"
-							className={cn(
-								buttonVariants({ variant: "outline" }),
-								"min-h-11 shrink-0 self-start rounded-full border-[var(--brand-royal)]/20 px-5 text-[var(--brand-navy)] sm:self-auto dark:text-white"
-							)}
-						>
-							Watch on YouTube <HugeiconsIcon icon={ExternalLink} className="size-4" aria-hidden />
-						</a>
-					</div>
-					<div className="overflow-hidden rounded-2xl border border-[var(--brand-royal)]/15 bg-[var(--brand-navy)] p-2 shadow-[var(--brand-navy)]/10 shadow-xl sm:rounded-3xl sm:p-3 dark:border-white/10">
-						<LivestreamPlayer />
-					</div>
-					<p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-						Starts muted. Use player controls to turn on sound. If playback is unavailable here,
-						choose Watch on YouTube to watch directly.
-					</p>
-				</TabsContent>
-				<TabsContent
 					value="announcement"
 					className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out motion-reduce:animate-none"
 				>
@@ -239,39 +202,47 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
-						<Carousel
-							opts={{ loop: true }}
-							setApi={setEventsApi}
-							aria-label={`${brand.shortName} event posters`}
-							className="@container"
-						>
-							<CarouselContent
-								className="items-start transition-[height] duration-300 ease-out motion-reduce:transition-none"
-								style={{
-									height: `calc(100cqw * ${selectedEvent.height} / ${selectedEvent.width})`,
-								}}
-							>
-								{notarioEvents.map(event => (
-									<CarouselItem key={event.id}>
-										<figure className="overflow-hidden rounded-xl">
-											<Image
-												src={event.src}
-												alt={event.alt}
-												width={event.width}
-												height={event.height}
-												sizes="(max-width: 640px) 90vw, 576px"
-												className="h-auto w-full"
-											/>
-										</figure>
-									</CarouselItem>
-								))}
-							</CarouselContent>
-							<CarouselPrevious className="left-1 sm:-left-12" aria-label="Previous event poster" />
-							<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
-						</Carousel>
-						<p className="text-muted-foreground mt-3 text-center text-xs">
-							Use the arrows or swipe to view all event posters.
-						</p>
+						{selectedEvent ? (
+							<>
+								<Carousel
+									opts={{ loop: true }}
+									setApi={setEventsApi}
+									aria-label={`${brand.shortName} event posters`}
+									className="@container"
+								>
+									<CarouselContent
+										className="items-start transition-[height] duration-300 ease-out motion-reduce:transition-none"
+										style={{
+											height: `calc(100cqw * ${selectedEvent.height} / ${selectedEvent.width})`,
+										}}
+									>
+										{notarioEvents.map(event => (
+											<CarouselItem key={event.id}>
+												<figure className="overflow-hidden rounded-xl">
+													<Image
+														src={event.src}
+														alt={event.alt}
+														width={event.width}
+														height={event.height}
+														sizes="(max-width: 640px) 90vw, 576px"
+														className="h-auto w-full"
+													/>
+												</figure>
+											</CarouselItem>
+										))}
+									</CarouselContent>
+									<CarouselPrevious className="left-1 sm:-left-12" aria-label="Previous event poster" />
+									<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
+								</Carousel>
+								<p className="text-muted-foreground mt-3 text-center text-xs">
+									Use the arrows or swipe to view all event posters.
+								</p>
+							</>
+						) : (
+							<p className="text-muted-foreground py-12 text-center text-sm">
+								No upcoming events are scheduled right now.
+							</p>
+						)}
 					</div>
 				</TabsContent>
 				<TabsContent
@@ -328,134 +299,6 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 				</TabsContent>
 			</Tabs>
 		</section>
-	)
-}
-
-type YouTubePlayer = { mute: () => void; playVideo: () => void; destroy: () => void }
-type YouTubeApi = {
-	Player: new (
-		iframe: HTMLIFrameElement,
-		options: {
-			events: {
-				onReady: (event: { target: YouTubePlayer }) => void
-				onStateChange: (event: { data: number }) => void
-				onError: () => void
-			}
-		}
-	) => YouTubePlayer
-}
-
-function LivestreamPlayer() {
-	const playerHostRef = useRef<HTMLDivElement>(null)
-	const readyPlayerRef = useRef<YouTubePlayer | null>(null)
-	const [hasPlayed, setHasPlayed] = useState(false)
-	useEffect(() => {
-		const youtubeWindow = window as Window & {
-			YT?: YouTubeApi
-			onYouTubeIframeAPIReady?: () => void
-		}
-		const host = playerHostRef.current
-		if (!host) return
-		const iframe = document.createElement("iframe")
-		const source = new URL(
-			"https://www.youtube.com/embed/601uVCa4Zyc?si=QJIxeDbsVf4KNOnJ&autoplay=1&mute=1&playsinline=1&enablejsapi=1"
-		)
-		source.searchParams.set("origin", window.location.origin)
-		iframe.src = source.toString()
-		iframe.title = `${brand.shortName} livestream on YouTube`
-		iframe.width = "560"
-		iframe.height = "315"
-		iframe.setAttribute(
-			"allow",
-			"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-		)
-		iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin")
-		iframe.setAttribute("allowfullscreen", "")
-		iframe.className = "relative aspect-video h-auto w-full border-0"
-		host.appendChild(iframe)
-		let disposed = false
-		let player: YouTubePlayer | undefined
-		const initialize = () => {
-			if (disposed || player || !youtubeWindow.YT?.Player) return
-
-			player = new youtubeWindow.YT.Player(iframe, {
-				events: {
-					onReady: event => {
-						if (!disposed) {
-							readyPlayerRef.current = event.target
-							event.target.mute()
-							event.target.playVideo()
-						}
-					},
-					onStateChange: event => {
-						if (!disposed && event.data === 1) setHasPlayed(true)
-					},
-					onError: () => {
-						if (!disposed) setHasPlayed(false)
-					},
-				},
-			})
-		}
-		const previousReady = youtubeWindow.onYouTubeIframeAPIReady
-		const handleReady = () => {
-			try {
-				previousReady?.()
-			} finally {
-				initialize()
-			}
-		}
-		if (youtubeWindow.YT?.Player) initialize()
-		else {
-			youtubeWindow.onYouTubeIframeAPIReady = handleReady
-			if (!document.getElementById("youtube-iframe-api")) {
-				const script = document.createElement("script")
-				script.id = "youtube-iframe-api"
-				script.src = "https://www.youtube.com/iframe_api"
-				script.async = true
-				document.head.appendChild(script)
-			}
-		}
-		return () => {
-			disposed = true
-			readyPlayerRef.current = null
-			player?.destroy()
-			host.replaceChildren()
-			if (youtubeWindow.onYouTubeIframeAPIReady === handleReady)
-				youtubeWindow.onYouTubeIframeAPIReady = previousReady
-		}
-	}, [])
-	return (
-		<div className="relative aspect-video w-full overflow-hidden rounded-xl sm:rounded-2xl">
-			{!hasPlayed ? (
-				<div
-					className="pointer-events-none absolute inset-0 z-10"
-					data-testid="livestream-thumbnail"
-				>
-					<Image
-						src="https://i.ytimg.com/vi/601uVCa4Zyc/hqdefault.jpg"
-						alt=""
-						fill
-						unoptimized
-						sizes="(max-width: 1024px) 100vw, 1100px"
-						className="object-cover"
-					/>
-					<div className="absolute inset-0 flex items-center justify-center bg-black/20">
-						<button
-							type="button"
-							aria-label="Play livestream"
-							onClick={() => {
-								readyPlayerRef.current?.mute()
-								readyPlayerRef.current?.playVideo()
-							}}
-							className="pointer-events-auto flex size-16 items-center justify-center rounded-full border border-white/50 bg-[var(--brand-royal)] text-white shadow-xl transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transition-none sm:size-20"
-						>
-							<HugeiconsIcon icon={PlayIcon} className="ml-1 size-7 sm:size-8" aria-hidden />
-						</button>
-					</div>
-				</div>
-			) : null}
-			<div ref={playerHostRef} />
-		</div>
 	)
 }
 
