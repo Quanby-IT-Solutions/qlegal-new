@@ -321,8 +321,11 @@ class _Section extends StatelessWidget {
     // The threshold the settings rows already stack at, for the same reason.
     final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
+    // Stretched so every section's card is the full width (MQA-9): with `start` each
+    // card was only as wide as its longest value, and Home address sat narrower than
+    // Contact details above it.
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
           header: true,
