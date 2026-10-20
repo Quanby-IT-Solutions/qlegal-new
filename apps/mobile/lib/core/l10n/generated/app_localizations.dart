@@ -3612,6 +3612,12 @@ abstract class AppL10n {
   /// **'Check who signs and how each person appears before you pay. Your notary set this up.'**
   String get reqQuoteHybridHelp;
 
+  /// SHIP-17 — one signer in the read-only hybrid setup on the client's quote: their role, then their email.
+  ///
+  /// In en, this message translates to:
+  /// **'{role} · {email}'**
+  String reqQuoteHybridPerson(String role, String email);
+
   /// SHIP-17 — how a hybrid session's participant appears (appearanceMode in_person).
   ///
   /// In en, this message translates to:

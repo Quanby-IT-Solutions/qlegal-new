@@ -2671,6 +2671,14 @@
   "@reqQuoteHybridHelp": {
     "description": "SHIP-17 — help under the signing setup heading on a hybrid quote. Same words as the web."
   },
+  "reqQuoteHybridPerson": "{role} · {email}",
+  "@reqQuoteHybridPerson": {
+    "description": "SHIP-17 — one signer in the read-only hybrid setup on the client's quote: their role, then their email.",
+    "placeholders": {
+      "role": {"type": "String", "example": "Witness"},
+      "email": {"type": "String", "example": "ana@example.com"}
+    }
+  },
   "reqQuoteHybridInPerson": "Appears in person",
   "@reqQuoteHybridInPerson": {
     "description": "SHIP-17 — how a hybrid session's participant appears (appearanceMode in_person)."

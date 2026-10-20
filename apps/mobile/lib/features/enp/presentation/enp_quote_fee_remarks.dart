@@ -13,7 +13,10 @@ const feeRemarksMaxLength = 500;
 /// (`assertQuoteFeeRemarks`), including those. This is stored data that the web shows on
 /// the notarial book row, in English like the web's own presets, so it is a constant
 /// rather than a string that would change with the phone's language.
+// l10n-exempt-start: stored data the web shows on the notarial book row, in English like
+// the web's own presets; translating it would store one reason in several languages.
 const consultationIncludedRemark = 'Included in the consultation fee.';
+// l10n-exempt-end
 
 /// The remarks a ₱0 fee owes the notarial book (SHIP-16, PAL-170).
 ///

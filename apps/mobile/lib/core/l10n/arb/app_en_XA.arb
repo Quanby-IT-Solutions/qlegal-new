@@ -587,6 +587,7 @@
   "reqQuoteMeetingAddressTitle": "«Mééţîñğ áððřéšš ng ang»",
   "reqQuoteHybridTitle": "«Šîğñîñğ šéţûp ng ang»",
   "reqQuoteHybridHelp": "«Çĥéçķ ŵĥô šîğñš áñð ĥôŵ éáçĥ péřšôñ áppéářš béfôřé ÿôû páÿ. Ÿôûř ñôţářÿ šéţ ţĥîš ûp. ng ang mga sa ay at ito para ng ang»",
+  "reqQuoteHybridPerson": "«{role} · {email} ng»",
   "reqQuoteHybridInPerson": "«Áppéářš îñ péřšôñ ng ang»",
   "reqQuoteHybridRemote": "«Áppéářš ôñ vîðéô ng ang»",
   "reqQuoteHybridConfirm": "«Î çôñfîřm ţĥé šîğñîñğ šéţûp ng ang mga»",

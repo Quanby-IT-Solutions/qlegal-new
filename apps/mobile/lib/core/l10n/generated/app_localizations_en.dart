@@ -2092,6 +2092,11 @@ class AppL10nEn extends AppL10n {
       'Check who signs and how each person appears before you pay. Your notary set this up.';
 
   @override
+  String reqQuoteHybridPerson(String role, String email) {
+    return '$role · $email';
+  }
+
+  @override
   String get reqQuoteHybridInPerson => 'Appears in person';
 
   @override
@@ -11817,6 +11822,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteHybridHelp =>
       '«Çĥéçķ ŵĥô šîğñš áñð ĥôŵ éáçĥ péřšôñ áppéářš béfôřé ÿôû páÿ. Ÿôûř ñôţářÿ šéţ ţĥîš ûp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String reqQuoteHybridPerson(String role, String email) {
+    return '«$role · $email ng»';
+  }
 
   @override
   String get reqQuoteHybridInPerson => '«Áppéářš îñ péřšôñ ng ang»';

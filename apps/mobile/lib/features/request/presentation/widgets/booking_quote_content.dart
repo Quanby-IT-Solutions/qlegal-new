@@ -217,7 +217,12 @@ class BookingQuoteContent extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        '${person.role == 'witness' ? l10n.enpQuoteRoleWitness : l10n.enpQuoteRolePrincipal} · ${person.email}',
+                        l10n.reqQuoteHybridPerson(
+                          person.role == 'witness'
+                              ? l10n.enpQuoteRoleWitness
+                              : l10n.enpQuoteRolePrincipal,
+                          person.email,
+                        ),
                         style: theme.textTheme.bodyLarge,
                       ),
                       Text(
