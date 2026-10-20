@@ -613,7 +613,7 @@ class AppL10nEn extends AppL10n {
   String get onbStepChooseOption => 'Choose an option';
 
   @override
-  String get onbUseGoogleAction => 'Continue with Google';
+  String get onbUseGoogleAction => 'Sign in with Google';
 
   @override
   String get onbUseGoogleHint =>
@@ -1329,7 +1329,7 @@ class AppL10nEn extends AppL10n {
   String get signInOrDivider => 'or';
 
   @override
-  String get signInWithGoogle => 'Continue with Google';
+  String get signInWithGoogle => 'Sign in with Google';
 
   @override
   String get signInWithGoogleUnavailable =>
@@ -10303,7 +10303,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbStepChooseOption => '«Çĥôôšé áñ ôpţîôñ ng ang»';
 
   @override
-  String get onbUseGoogleAction => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';
+  String get onbUseGoogleAction => '«Šîğñ îñ ŵîţĥ Ğôôğļé ng ang mga»';
 
   @override
   String get onbUseGoogleHint =>
@@ -11045,7 +11045,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get signInOrDivider => '«ôř ng»';
 
   @override
-  String get signInWithGoogle => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';
+  String get signInWithGoogle => '«Šîğñ îñ ŵîţĥ Ğôôğļé ng ang mga»';
 
   @override
   String get signInWithGoogleUnavailable =>

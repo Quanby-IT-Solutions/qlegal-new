@@ -1164,10 +1164,10 @@ abstract class AppL10n {
   /// **'Choose an option'**
   String get onbStepChooseOption;
 
-  /// ONB-4 — the shortcut past screens 4, 5 and 6 for a user whose account is on Google. Google's brand guidelines require this wording verbatim.
+  /// ONB-4 — the shortcut past screens 4, 5 and 6 for a user whose account is on Google. Read aloud as the button's name, so it must equal the wording in Google's artwork, "Sign in with Google" (WCAG 2.5.3, MQA-1 F2).
   ///
   /// In en, this message translates to:
-  /// **'Continue with Google'**
+  /// **'Sign in with Google'**
   String get onbUseGoogleAction;
 
   /// ONB-4 / SF-19 — says what will be taken and what is gained, in plain words, before the user commits to it.
@@ -2400,10 +2400,10 @@ abstract class AppL10n {
   /// **'or'**
   String get signInOrDivider;
 
-  /// WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim.
+  /// WIR-26 — native Google sign-in. Read aloud as the button's name, so it must equal the wording in Google's artwork, 'Sign in with Google' (WCAG 2.5.3, MQA-1 F2).
   ///
   /// In en, this message translates to:
-  /// **'Continue with Google'**
+  /// **'Sign in with Google'**
   String get signInWithGoogle;
 
   /// WIR-26 / SF-26 — names the alternative rather than leaving the user with a failed action and nothing else.

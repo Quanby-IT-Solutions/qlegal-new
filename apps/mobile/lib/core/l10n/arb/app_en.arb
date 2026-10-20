@@ -793,9 +793,9 @@
   "@onbStepChooseOption": {
     "description": "ONB-3 — the step name in the onboarding progress indicator, verbatim from Annex A screen 3 (\"3 Choose an option\")."
   },
-  "onbUseGoogleAction": "Continue with Google",
+  "onbUseGoogleAction": "Sign in with Google",
   "@onbUseGoogleAction": {
-    "description": "ONB-4 — the shortcut past screens 4, 5 and 6 for a user whose account is on Google. Google's brand guidelines require this wording verbatim."
+    "description": "ONB-4 — the shortcut past screens 4, 5 and 6 for a user whose account is on Google. Read aloud as the button's name, so it must equal the wording in Google's artwork, \"Sign in with Google\" (WCAG 2.5.3, MQA-1 F2)."
   },
   "onbUseGoogleHint": "We'll use your Google name and email, so you can skip these steps.",
   "@onbUseGoogleHint": {
@@ -1726,9 +1726,9 @@
   "@signInOrDivider": {
     "description": "AUTH-1 — separates signing in with an email and password from continuing with Google. One word, because it is a separator and not an instruction; the two controls either side already say what they do."
   },
-  "signInWithGoogle": "Continue with Google",
+  "signInWithGoogle": "Sign in with Google",
   "@signInWithGoogle": {
-    "description": "WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim."
+    "description": "WIR-26 — native Google sign-in. Read aloud as the button's name, so it must equal the wording in Google's artwork, 'Sign in with Google' (WCAG 2.5.3, MQA-1 F2)."
   },
   "signInWithGoogleUnavailable": "We couldn't sign you in with Google just then. Please try again, or use your email.",
   "@signInWithGoogleUnavailable": {
