@@ -109,7 +109,7 @@ export const UserRoleEnum = z.enum([
 
 export type UserRole = z.infer<typeof UserRoleEnum>
 
-/** Admin-assigned tier; only `enterprise` lawyers/ENPs offer consultations. */
+/** Admin-assigned label. It does not control who can offer or take consultations. */
 export const AccountTierEnum = z.enum(["normal", "enterprise"])
 
 export type AccountTier = z.infer<typeof AccountTierEnum>

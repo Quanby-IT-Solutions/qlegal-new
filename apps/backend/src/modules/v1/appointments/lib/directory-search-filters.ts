@@ -66,10 +66,6 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 		conditions.push(buildDirectoryLawyerOnlyFilter())
 	}
 
-	if (input.purpose === "consultation") {
-		conditions.push(eq(users.accountTier, "enterprise"))
-	}
-
 	if (input.purpose) {
 		conditions.push(buildDirectoryServiceClause(input.purpose))
 	}

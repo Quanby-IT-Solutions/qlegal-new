@@ -3,10 +3,9 @@ import { z } from "zod"
 /**
  * What an ENP or lawyer offers.
  *
- * Two services share one account type, and until now the platform inferred which: an
- * account with a commission was assumed to notarize, an enterprise-tier lawyer to take
- * consultations. A commissioned notary who does not want consultations had no way to say
- * so, and a lawyer who does had no way to say that either.
+ * Any certified professional can be booked for a consultation. This list is how they
+ * say which services they actually offer. An empty list means they have not answered
+ * yet and stay listed. Once they tick a box, the directory follows that answer.
  */
 export const ENP_SERVICES = [
 	{ value: "notarization", label: "Electronic Notarization" },

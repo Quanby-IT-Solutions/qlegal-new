@@ -60,7 +60,7 @@ export const AdminUserSchema = z.object({
 	emailMfaEnabled: z.boolean().optional(),
 	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
 	kycBypass: z.boolean().optional(),
-	/** `enterprise` lawyers/ENPs appear under "Book a consultation" and can take consultations. */
+	/** Admin label only. Does not control who can offer or take consultations. */
 	accountTier: AccountTierEnum,
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
