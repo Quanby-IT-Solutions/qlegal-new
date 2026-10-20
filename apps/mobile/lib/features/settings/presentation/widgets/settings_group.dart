@@ -94,19 +94,25 @@ class SettingsNavigationRow extends StatelessWidget {
                 horizontal: AppSpacing.md,
                 vertical: AppSpacing.sm,
               ),
+              // Full width when stacked (MQA-9 F3): [QTapTarget] centres its child, so a
+              // column only as wide as a short title ("Language") sat indented, and the
+              // row's tap area shrank to that width.
               child: stacked
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        SettingsRowIcon(icon),
-                        const SizedBox(height: AppSpacing.xs),
-                        text,
-                        const SizedBox(height: AppSpacing.xs),
-                        QIcon(
-                          QIcons.next,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
+                  ? SizedBox(
+                      width: double.infinity,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          SettingsRowIcon(icon),
+                          const SizedBox(height: AppSpacing.xs),
+                          text,
+                          const SizedBox(height: AppSpacing.xs),
+                          QIcon(
+                            QIcons.next,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     )
                   : Row(
                       children: <Widget>[
