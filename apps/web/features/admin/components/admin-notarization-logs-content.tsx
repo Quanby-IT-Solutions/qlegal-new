@@ -2,13 +2,26 @@
 
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
 import type { NotarizationLogRow, NotarizationLogsResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import {
+	ChartContainer,
+	ChartTooltip,
+	ChartTooltipContent,
+	type ChartConfig,
+} from "@/core/components/ui/chart"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -395,6 +408,7 @@ export function AdminNotarizationLogsContent() {
 				<Card>
 					<CardHeader>
 						<CardTitle>Hourly volume</CardTitle>
+						<CardDescription>Notarial acts executed per hour (Manila time)</CardDescription>
 					</CardHeader>
 					<CardContent>
 						<HourlyChart hours={data.byHour} />
@@ -574,27 +588,52 @@ function SummaryCard({ label, value, detail }: { label: string; value: string; d
 	)
 }
 
+const hourlyChartConfig = {
+	count: { label: "Acts", color: "var(--primary)" },
+} satisfies ChartConfig
+
+function formatHour(hour: number): string {
+	const suffix = hour < 12 ? "AM" : "PM"
+	return `${hour % 12 === 0 ? 12 : hour % 12} ${suffix}`
+}
+
 function HourlyChart({ hours }: { hours: NotarizationLogsResult["byHour"] }) {
-	const peak = hours.reduce((max, row) => (row.count > max ? row.count : max), 0)
+	// Always plot all 24 hours so an empty hour reads as zero, not as a missing column.
+	const counts = new Map(hours.map(row => [row.hour, row.count]))
+	const data = Array.from({ length: 24 }, (_, hour) => ({ hour, count: counts.get(hour) ?? 0 }))
+
 	return (
-		<div className="flex h-36 items-end gap-1">
-			{hours.map(row => {
-				const height = peak === 0 ? 0 : Math.round((row.count / peak) * 100)
-				return (
-					<div key={row.hour} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-						<div className="flex h-24 w-full items-end">
-							<div
-								className="bg-primary/80 w-full rounded-sm"
-								style={{ height: row.count === 0 ? "2px" : `${Math.max(height, 8)}%` }}
-								title={`${String(row.hour).padStart(2, "0")}:00 · ${row.count}`}
-							/>
-						</div>
-						<span className="text-muted-foreground text-[10px] tabular-nums">
-							{row.hour % 3 === 0 ? String(row.hour).padStart(2, "0") : ""}
-						</span>
-					</div>
-				)
-			})}
-		</div>
+		<ChartContainer config={hourlyChartConfig} className="h-[220px] w-full">
+			<BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+				<CartesianGrid vertical={false} strokeDasharray="3 3" />
+				<XAxis
+					dataKey="hour"
+					tickLine={false}
+					axisLine={false}
+					interval={2}
+					tickFormatter={formatHour}
+					tick={{ fontSize: 11 }}
+				/>
+				<YAxis
+					allowDecimals={false}
+					tickLine={false}
+					axisLine={false}
+					width={32}
+					tick={{ fontSize: 11 }}
+				/>
+				<ChartTooltip
+					cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+					content={
+						<ChartTooltipContent
+							labelFormatter={(_, payload) => {
+								const hour = Number(payload?.[0]?.payload?.hour ?? 0)
+								return `${formatHour(hour)} – ${formatHour((hour + 1) % 24)}`
+							}}
+						/>
+					}
+				/>
+				<Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} maxBarSize={32} />
+			</BarChart>
+		</ChartContainer>
 	)
 }
