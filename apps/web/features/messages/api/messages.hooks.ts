@@ -17,6 +17,7 @@ import {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { unreadCountForPeer } from "@/features/messages/lib/unread-for-peer"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -36,6 +37,16 @@ export function useConversationsQuery() {
 			staleTime: 30 * 1000,
 		})
 	)
+}
+
+/**
+ * Unread count for the DM thread with one peer. Reads the shared conversations cache, which
+ * the site shell keeps live (`dm:conversation-updated` / `dm:read` invalidate it) and the
+ * chat sheet refreshes after marking the thread read.
+ */
+export function useUnreadForPeer(peerUserId: string | null | undefined): number {
+	const conversationsQuery = useConversationsQuery()
+	return unreadCountForPeer(conversationsQuery.data as Conversation[] | undefined, peerUserId)
 }
 
 export function useConversationMessagesQuery(conversationId: string | null) {
