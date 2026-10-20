@@ -16437,7 +16437,7 @@ abstract class AppL10n {
   /// SHIP-13 — explanation under the heading of the terms acceptance step.
   ///
   /// In en, this message translates to:
-  /// **'Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.'**
+  /// **'NotarioPH needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.'**
   String get termsGateBody;
 
   /// SHIP-13 — opens the Terms of Use from the terms acceptance step.

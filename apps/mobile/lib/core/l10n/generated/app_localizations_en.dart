@@ -9651,7 +9651,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get termsGateBody =>
-      'Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.';
+      'NotarioPH needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.';
 
   @override
   String get termsGateReadTerms => 'Read the Terms of Use';
@@ -19659,7 +19659,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get termsGateBody =>
-      '«Qûáñbÿ Ļéğáļ ñééðš ÿôûř áğřééméñţ ţô îţš Ţéřmš ôf Ûšé áñð Přîváçÿ Pôļîçÿ béfôřé ÿôû çáñ ûšé ţĥé ápp. Řéáð ţĥém fîřšţ, ţĥéñ áççépţ ţô çôñţîñûé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«ÑôţářîôPĤ ñééðš ÿôûř áğřééméñţ ţô îţš Ţéřmš ôf Ûšé áñð Přîváçÿ Pôļîçÿ béfôřé ÿôû çáñ ûšé ţĥé ápp. Řéáð ţĥém fîřšţ, ţĥéñ áççépţ ţô çôñţîñûé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get termsGateReadTerms => '«Řéáð ţĥé Ţéřmš ôf Ûšé ng ang mga»';

@@ -12415,7 +12415,7 @@
   "@termsGateTitle": {
     "description": "SHIP-13 — heading of the step that asks a signed-in account to accept the Terms of Use and the Privacy Policy."
   },
-  "termsGateBody": "Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.",
+  "termsGateBody": "NotarioPH needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.",
   "@termsGateBody": {
     "description": "SHIP-13 — explanation under the heading of the terms acceptance step."
   },

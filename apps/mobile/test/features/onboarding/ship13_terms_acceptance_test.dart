@@ -481,6 +481,12 @@ void main() {
       await pump(tester, owes: true);
 
       expect(find.text(l10n.termsGateTitle), findsOneWidget);
+      // The app is NotarioPH here; the body names it, not the sibling brand (MQA-1 F7).
+      expect(
+        find.textContaining('NotarioPH needs your agreement'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Quanby Legal'), findsNothing);
       expect(find.text('home-screen'), findsNothing);
       expect(terms.calls, 0);
 
