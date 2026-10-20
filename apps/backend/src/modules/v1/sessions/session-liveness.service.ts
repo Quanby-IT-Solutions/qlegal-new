@@ -30,6 +30,10 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
+import {
+	hasSuccessfulHypervergeKyc,
+	isProfileIdentityVerified,
+} from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
@@ -257,13 +261,6 @@ export class SessionLivenessService {
 		return a.length === b.length && timingSafeEqual(a, b)
 	}
 
-	private isIdentityVerified(
-		enp: typeof enpProfiles.$inferSelect | undefined,
-		client: typeof clientProfiles.$inferSelect | undefined
-	): boolean {
-		return enp?.identityStatus === "verified" || client?.identityStatus === "verified"
-	}
-
 	/** Dedupe-enrolled UID on a verified profile; liveness face auth compares against this record. */
 	private faceAuthUid(
 		enp: typeof enpProfiles.$inferSelect | undefined,
@@ -289,18 +286,6 @@ export class SessionLivenessService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		return this.faceAuthUid(enp, client)
-	}
-
-	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: hypervergeTransactions.id })
-			.from(hypervergeTransactions)
-			.where(
-				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
-			)
-			.orderBy(desc(hypervergeTransactions.createdAt))
-			.limit(1)
-		return !!row
 	}
 
 	/** Starts face auth against the enrolled UID; without the UID there is nothing to compare to. */
@@ -562,7 +547,7 @@ export class SessionLivenessService {
 			user?.platformRole === "admin" ||
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
-		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
+		const identityVerified = platformIdentityAllowed || isProfileIdentityVerified(enp, client)
 		if (!identityVerified) {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message:
@@ -816,8 +801,8 @@ export class SessionLivenessService {
 			user?.platformRole === "admin" ||
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
-		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
-		const guestKycComplete = trimmedGuest ? await this.hasSuccessfulHyperverge(userId) : false
+		const identityVerified = platformIdentityAllowed || isProfileIdentityVerified(enp, client)
+		const guestKycComplete = trimmedGuest ? await hasSuccessfulHypervergeKyc(userId) : false
 		if (!identityVerified && !(trimmedGuest && guestKycComplete)) {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message: trimmedGuest

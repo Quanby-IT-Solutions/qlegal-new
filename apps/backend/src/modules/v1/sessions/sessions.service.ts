@@ -28,6 +28,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	livekitParticipantSessions,
 	livenessValidations,
 	sessionMessages,
 	sessionRoomGuestInvites,
@@ -47,6 +48,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
+import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
@@ -62,6 +64,7 @@ import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
+import { activeSessionConflictMessage } from "./lib/active-session-guard"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
@@ -334,10 +337,12 @@ export class SessionsService {
 				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			}
-			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-				mode: "daily",
-			})
-			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			if ((apt.appointmentPurpose ?? "notarization") !== "consultation") {
+				const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+					mode: "daily",
+				})
+				if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			}
 			if (isClient && !isEnp) {
 				const slotGate = this.signerSlotNotOpen(
 					apt,
@@ -385,13 +390,13 @@ export class SessionsService {
 			}
 		}
 
+		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
-			const hv = await this.hasSuccessfulHyperverge(ctx.userId)
-			if (!hv) {
+			if (!guestKycComplete) {
 				return {
 					kind: "identity_required",
 					detail:
-						"Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting.",
+						"Complete government ID verification on this screen before entering the meeting.",
 				}
 			}
 		}
@@ -408,7 +413,6 @@ export class SessionsService {
 		}
 
 		const displayName = await this.loadDisplayName(ctx.userId)
-		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
 		const guestLivenessComplete = (
 			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
 				mode: "appointment",
@@ -1447,6 +1451,32 @@ export class SessionsService {
 
 		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
+		const [activeParticipantSession] = await db
+			.select({
+				appointmentId: livekitParticipantSessions.appointmentId,
+				sessionRoomId: livekitParticipantSessions.sessionRoomId,
+				meetingPausedAt: sessionRooms.meetingPausedAt,
+			})
+			.from(livekitParticipantSessions)
+			.innerJoin(sessionRooms, eq(sessionRooms.id, livekitParticipantSessions.sessionRoomId))
+			.where(
+				and(
+					eq(livekitParticipantSessions.participantUserId, userId),
+					eq(livekitParticipantSessions.open, true),
+					isNull(sessionRooms.endedAt),
+					isNull(sessionRooms.meetingPausedAt),
+					ne(livekitParticipantSessions.sessionRoomId, lobby.sessionRoomId)
+				)
+			)
+			.limit(1)
+		const activeSessionConflict = activeSessionConflictMessage(
+			activeParticipantSession,
+			lobby.sessionRoomId
+		)
+		if (activeSessionConflict) {
+			throw new ORPCError("CONFLICT", { message: activeSessionConflict })
+		}
+
 		await this.signerQueue.assertCanMintLiveKitToken({
 			appointmentId: roomMeta.appointmentId,
 			userId,
@@ -1625,7 +1655,7 @@ export class SessionsService {
 	): { kind: "signer_slot_not_open"; scheduledAt: string; opensAt: string } | null {
 		if ((apt.appointmentPurpose ?? "notarization") === "consultation") return null
 		if (signerSchedulesShareOneTime(apt.sessionSignerSlots)) return null
-		if (slotScheduledAt == null) return null
+		if (slotScheduledAt === null || slotScheduledAt === undefined) return null
 		const scheduledAt = new Date(slotScheduledAt)
 		if (Number.isNaN(scheduledAt.getTime())) return null
 		const opensAt = meetingStartWindowOpensAt(scheduledAt, env.APPOINTMENT_SESSION_LEAD_MINUTES)
@@ -1974,18 +2004,6 @@ export class SessionsService {
 		return "ok"
 	}
 
-	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: hypervergeTransactions.id })
-			.from(hypervergeTransactions)
-			.where(
-				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
-			)
-			.orderBy(desc(hypervergeTransactions.createdAt))
-			.limit(1)
-		return !!row
-	}
-
 	private async assertAppointmentLivenessOk(
 		userId: string,
 		appointmentId: string,
@@ -2012,7 +2030,7 @@ export class SessionsService {
 			if (!passed) {
 				return {
 					ok: false,
-					detail: "Complete today's liveness check on your Profile before joining.",
+					detail: "Complete today's liveness check in the session lobby before joining.",
 				}
 			}
 			return { ok: true }

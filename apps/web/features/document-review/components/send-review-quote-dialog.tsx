@@ -82,6 +82,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useAltPayNetModuleStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import {
 	FeeRemarksField,
 	ZERO_PLATFORM_FEE_HELPER,
@@ -102,6 +103,7 @@ import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quota
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
+	useDocumentReviewRequestQuery,
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
@@ -228,6 +230,7 @@ export function SendReviewQuoteDialog({
 	const setRetainer = useSetBillingRetainerMutation()
 	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
 	const profileQ = useAuthProfileMeQuery()
+	const altpaynetEnabled = useAltPayNetModuleStatusQuery().data?.enabled !== false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	/**
@@ -249,6 +252,7 @@ export function SendReviewQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
 	const needsNewRetainer =
@@ -277,10 +281,16 @@ export function SendReviewQuoteDialog({
 		valid: true,
 	})
 	const showHybridSetup = Boolean(request && !draft && request.sessionMode === "hybrid")
+	// Callers hand over a snapshot taken when the dialog opened, so after "Save setup" it would
+	// still hold the old participants and the setup would look unsaved forever. Follow the live row.
+	const liveRequestQ = useDocumentReviewRequestQuery(
+		open && showHybridSetup ? request?.id : undefined
+	)
+	const hybridRequest = liveRequestQ.data ?? request
 	const isNotarizationQuote = (request?.appointmentPurpose ?? "notarization") !== "consultation"
 	const hybridParticipantsKey =
 		request?.sessionMode === "hybrid" && isNotarizationQuote
-			? JSON.stringify(request.hybridParticipants ?? [])
+			? JSON.stringify(hybridRequest?.hybridParticipants ?? [])
 			: null
 	const hybridParticipants = React.useMemo(
 		() =>
@@ -1322,7 +1332,7 @@ export function SendReviewQuoteDialog({
 									<section className="space-y-3">
 										<HybridSetupPanel
 											viewer="enp"
-											request={request}
+											request={hybridRequest ?? request}
 											onDraftChange={setHybridDraft}
 										/>
 										<div className="flex items-start gap-2">
@@ -1443,6 +1453,7 @@ export function SendReviewQuoteDialog({
 										idPrefix="review-quote-payment"
 										showOutright={totalPhp > 0}
 										showWaiver={totalPhp === 0}
+										altpaynetEnabled={altpaynetEnabled}
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}

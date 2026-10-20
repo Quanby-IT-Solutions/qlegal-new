@@ -94,6 +94,7 @@ import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
+import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
 import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
@@ -485,7 +486,12 @@ export class MeetingSignersService {
 			}
 		}
 
-		const nonEnp = signers.filter(s => s.userId !== apt.enpUserId)
+		// Hybrid only: the uploader (booking client) always signs first — normalise rather than reject
+		// so older clients that still allow reordering keep working. Remote / in-person keep their order.
+		const nonEnp = pinHybridUploaderFirst(
+			signers.filter(s => s.userId !== apt.enpUserId),
+			apt
+		)
 		const preSignedEnpOnly =
 			isPreSigned && presignedHasDoconchainProject(quicksignProject) && nonEnp.length === 0
 		if (nonEnp.length === 0 && !preSignedEnpOnly) {

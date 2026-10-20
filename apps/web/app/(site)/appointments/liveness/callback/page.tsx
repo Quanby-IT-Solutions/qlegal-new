@@ -15,6 +15,16 @@ import {
 	readGuestInviteTokenFromUrl,
 } from "@/features/appointments/lib/guest-session-url"
 
+function returnPathIsLobby(redirectUrl: string | null): boolean {
+	if (!redirectUrl) return false
+	try {
+		const parsed = new URL(redirectUrl, "http://localhost")
+		return parsed.pathname.includes("/lobby")
+	} catch {
+		return redirectUrl.includes("/lobby")
+	}
+}
+
 function safeLobbyRedirect(redirectUrl: string | null, appointmentId: string | null): string {
 	if (redirectUrl) {
 		try {
@@ -45,6 +55,7 @@ export default function AppointmentLivenessCallbackPage() {
 		readGuestInviteTokenFromSearchParams(searchParams) ?? readGuestInviteTokenFromUrl(redirectUrl)
 	const toastShownRef = useRef(false)
 	const hypervergeFailed = hypervergeStatus === "error" || hypervergeStatus === "failed"
+	const dailyReturnsToLobby = daily && returnPathIsLobby(redirectUrl)
 	const canComplete =
 		Boolean(transactionId) && (daily || Boolean(appointmentId)) && !hypervergeFailed
 
@@ -60,12 +71,14 @@ export default function AppointmentLivenessCallbackPage() {
 		if (!hypervergeFailed || toastShownRef.current) return
 		toastShownRef.current = true
 		toast.error(
-			daily
-				? "Liveness verification did not complete. Return to your Profile and try today's check again."
-				: "Liveness verification did not complete. Return to the lobby and try again. If you are a hearing host without Profile identity verification, re-run the check so we can confirm your session."
+			dailyReturnsToLobby
+				? "Liveness verification did not complete. Return to the session lobby and try again."
+				: daily
+					? "Liveness verification did not complete. Return and try today's check again."
+					: "Liveness verification did not complete. Return to the lobby and try again. If you are a hearing host without Profile identity verification, re-run the check so we can confirm your session."
 		)
 		router.replace(safeLobbyRedirect(redirectUrl, appointmentId) as Route)
-	}, [hypervergeFailed, redirectUrl, appointmentId, router, daily])
+	}, [hypervergeFailed, redirectUrl, appointmentId, router, daily, dailyReturnsToLobby])
 
 	useEffect(() => {
 		if (!data || toastShownRef.current) return
@@ -100,7 +113,7 @@ export default function AppointmentLivenessCallbackPage() {
 			<div className="flex min-h-[40vh] flex-col items-center justify-center gap-3">
 				<Spinner className="text-primary size-10" />
 				<p className="text-muted-foreground text-sm">
-					{daily ? "Returning to profile…" : "Returning to lobby…"}
+					{daily && !dailyReturnsToLobby ? "Returning…" : "Returning to lobby…"}
 				</p>
 			</div>
 		)
@@ -133,7 +146,7 @@ export default function AppointmentLivenessCallbackPage() {
 					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
 					className={cn(buttonVariants({ variant: "outline" }))}
 				>
-					{daily ? "Back to profile" : "Back to lobby"}
+					{daily && !dailyReturnsToLobby ? "Back" : "Back to lobby"}
 				</Link>
 			</div>
 		)
@@ -158,7 +171,7 @@ export default function AppointmentLivenessCallbackPage() {
 					href={safeLobbyRedirect(redirectUrl, appointmentId) as Route}
 					className={cn(buttonVariants({ variant: "outline" }))}
 				>
-					{daily ? "Back to profile" : "Back to lobby"}
+					{daily && !dailyReturnsToLobby ? "Back" : "Back to lobby"}
 				</Link>
 			</div>
 		)

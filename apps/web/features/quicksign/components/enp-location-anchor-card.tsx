@@ -153,7 +153,7 @@ export function EnpLocationAnchorCard({
 							onVerifiedChange={setLivenessVerified}
 							compact
 							title="Today's liveness"
-							description="Once-per-day Profile check (Asia/Manila) before saving the ENP signing anchor."
+							description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
 							className="bg-background h-full"
 						/>
 						<LobbyLocationBlocker
@@ -165,7 +165,7 @@ export function EnpLocationAnchorCard({
 							title="Confirm anchor location"
 							compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
 							description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-							awaitingLivenessMessage="Complete today's liveness on your Profile first. Location access will be requested after that."
+							awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
 							permissionPromptMessage="Allow location access so we can save this ENP anchor."
 							geolocationTimeoutMs={60_000}
 							onVerifiedLocationChange={setVerifiedLocation}

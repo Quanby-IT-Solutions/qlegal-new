@@ -15,7 +15,10 @@ import {
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 
-import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	isUndecidedHypervergeStatus,
+	mapHypervergeStatusToDbStatus,
+} from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 
@@ -69,14 +72,6 @@ function pendingReconcilePolls(raw: unknown): number {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0
 	const n = Number((raw as Record<string, unknown>).pendingReconcilePolls)
 	return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-}
-
-function neverStartedOnHyperverge(txn: {
-	status: string
-	sdkCallbackAt: Date | null
-	webhookReceivedAt: Date | null
-}): boolean {
-	return txn.status === "started" && !txn.sdkCallbackAt && !txn.webhookReceivedAt
 }
 
 function permanentNotFoundSkip(now: Date, lastReconcileError: string): Record<string, unknown> {
@@ -149,15 +144,6 @@ export class HypervergeKycReconcileService {
 				await this.touchAttempt(txn, now, { lastReconcileSkip: "liveness" })
 				continue
 			}
-			// Local UUID minted before the SDK/webhook ever ran — HV has no Logs record.
-			if (neverStartedOnHyperverge(txn)) {
-				result.skipped += 1
-				await this.touchAttempt(txn, now, permanentNotFoundSkip(now, "abandoned_before_hv_session"))
-				this.log.warn(
-					`KYC reconcile skipped abandoned HyperVerge transaction ${transactionId} (no SDK/webhook)`
-				)
-				continue
-			}
 
 			try {
 				if (pacedCalls > 0) await sleepMs(REQUEST_GAP_MS)
@@ -182,6 +168,11 @@ export class HypervergeKycReconcileService {
 					})
 					result.skipped += 1
 					await this.touchAttempt(txn, now, { lastReconcileSkip: "awaiting_admin_review" })
+					continue
+				}
+				if (isUndecidedHypervergeStatus(hyperStatus)) {
+					result.skipped += 1
+					await this.touchAttempt(txn, now, { lastReconcileSkip: "undecided" })
 					continue
 				}
 				if (!txn.webhookReceivedAt || txn.status !== dbStatus) {
