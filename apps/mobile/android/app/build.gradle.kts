@@ -4,9 +4,15 @@ import java.util.Properties
 //
 // Signing material never enters source control (TS-08). It is supplied either by
 // `android/key.properties` (a developer's local file, git-ignored) or by environment variables
-// exported from the CI secret store. When neither is present the release build falls back to the
-// debug key so that `flutter run --release` still works locally — but that artifact is deliberately
-// **not** distributable, and the release pipeline refuses to publish it.
+// exported from the CI secret store.
+//
+// SHIP-4: when neither is present, a release build FAILS. It used to fall back to the debug key
+// with a `logger.warn`, which runs at configuration time and which Flutter's output filter hides,
+// so a debug-signed `.aab` looked fine until Play rejected it as "signed in debug mode". The
+// debug fallback is still there for `flutter run --release` on a dev machine, behind an explicit
+// opt-in: `ORG_GRADLE_PROJECT_allowDebugSignedRelease=true` in the environment (or
+// `-PallowDebugSignedRelease=true`). The CI release lane sets it only when its preflight found no
+// signing material, which is the run that produces unsigned verification artifacts.
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -22,6 +28,8 @@ val releaseSigningConfigured = releaseStoreFile != null &&
     signingValue("storePassword", "ANDROID_KEYSTORE_PASSWORD") != null &&
     signingValue("keyAlias", "ANDROID_KEY_ALIAS") != null &&
     signingValue("keyPassword", "ANDROID_KEY_PASSWORD") != null
+val allowDebugSignedRelease =
+    (project.findProperty("allowDebugSignedRelease") as String?)?.trim()?.lowercase() == "true"
 
 plugins {
     id("com.android.application")
@@ -88,17 +96,32 @@ android {
 
     buildTypes {
         release {
+            // The debug config is assigned when material is absent so that configuration (which
+            // runs for debug builds too) never fails; the guard below refuses the release tasks.
             signingConfig = if (releaseSigningConfigured) {
                 signingConfigs.getByName("release")
             } else {
-                logger.warn(
-                    "REL-1/TS-07: no release signing material found (android/key.properties or " +
-                        "ANDROID_KEYSTORE_* environment variables). Falling back to the debug key — " +
-                        "this artifact cannot be distributed."
-                )
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// SHIP-4: refuse a release package or bundle without release signing, unless opted in. Checked
+// against the task graph, so debug builds and `flutter test` are untouched.
+gradle.taskGraph.whenReady {
+    val signsARelease = allTasks.any { it.project == project && (it.name == "packageRelease" || it.name == "signReleaseBundle") }
+    if (signsARelease && !releaseSigningConfigured && !allowDebugSignedRelease) {
+        throw GradleException(
+            "SHIP-4: no release signing material. Provide android/key.properties (storeFile, " +
+                "storePassword, keyAlias, keyPassword) or the ANDROID_KEYSTORE_PATH, " +
+                "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD environment " +
+                "variables. A debug-signed release is rejected by Google Play. For a local " +
+                "non-distributable release build, set ORG_GRADLE_PROJECT_allowDebugSignedRelease=true."
+        )
+    }
+    if (signsARelease && !releaseSigningConfigured) {
+        logger.warn("SHIP-4: release signed with the DEBUG key (allowDebugSignedRelease); this artifact cannot be distributed.")
     }
 }
 

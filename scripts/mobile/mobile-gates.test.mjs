@@ -881,8 +881,22 @@ describe("TC-REL-1-21 — Android release signing (TS-07, TS-08)", () => {
 		assert.match(gradle, /findProperty\("qlegalApplicationId"\)/)
 	})
 
-	it("falls back to the debug key loudly, so an undistributable artifact says so", () => {
+	it("refuses a release without signing material unless explicitly opted in (SHIP-4)", () => {
+		// The old fallback only warned, at configuration time, where Flutter's output filter
+		// hides it, so a debug-signed bundle reached Play and was rejected.
+		assert.match(gradle, /throw GradleException\(/)
+		assert.match(gradle, /findProperty\("allowDebugSignedRelease"\)/)
+		assert.match(gradle, /packageRelease/)
+		assert.match(gradle, /signReleaseBundle/)
 		assert.match(gradle, /logger\.warn/)
 		assert.match(gradle, /cannot be distributed/)
+	})
+
+	it("opts the CI lane in only when its preflight found no signing material (SHIP-4)", () => {
+		const release = readFileSync(join(REPO_ROOT, ".github/workflows/mobile-release.yml"), "utf8")
+		assert.match(
+			release,
+			/ORG_GRADLE_PROJECT_allowDebugSignedRelease: \$\{\{ needs\.preflight\.outputs\.android-signing != 'true' \}\}/
+		)
 	})
 })

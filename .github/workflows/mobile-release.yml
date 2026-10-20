@@ -156,6 +156,9 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APPLICATION_ID: ${{ secrets.ANDROID_APPLICATION_ID }}
+          # SHIP-4: Gradle refuses a debug-signed release unless told otherwise. Told so only on
+          # the run preflight found no signing material for (unsigned verification artifacts).
+          ORG_GRADLE_PROJECT_allowDebugSignedRelease: ${{ needs.preflight.outputs.android-signing != 'true' }}
         # --build-number is the run number so two runs of the same commit are distinguishable to the
         # store, while the code and configuration going in are byte-identical (TS-07).
         run: |
