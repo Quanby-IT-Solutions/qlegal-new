@@ -95,8 +95,15 @@ import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
-import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
-import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
+import {
+	getMeetingClientKycIdForEnp,
+	openMeetingClientKycImageForEnp,
+	type MeetingKycImageSide,
+} from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
+import {
+	getMeetingEnpKycIdForParticipant,
+	openMeetingEnpKycImageForParticipant,
+} from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
 import {
 	isPendingInviteSignerUserId,
 	pendingInviteSignerParticipants,
@@ -3415,6 +3422,66 @@ export class MeetingSignersService {
 			files: this.files,
 			clientDisplayName,
 		})
+	}
+
+	async streamMeetingClientKycImage(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		side: string,
+		res: Response
+	): Promise<void> {
+		await this.pipeMeetingKycImage(res, side, () => {
+			if (!ctx?.userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return openMeetingClientKycImageForEnp({
+				ctx,
+				meetingId,
+				files: this.files,
+				side: side as MeetingKycImageSide,
+			})
+		})
+	}
+
+	async streamMeetingEnpKycImage(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		side: string,
+		res: Response
+	): Promise<void> {
+		await this.pipeMeetingKycImage(res, side, () => {
+			if (!ctx?.userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return openMeetingEnpKycImageForParticipant({
+				ctx,
+				meetingId,
+				files: this.files,
+				side: side as MeetingKycImageSide,
+			})
+		})
+	}
+
+	private async pipeMeetingKycImage(
+		res: Response,
+		side: string,
+		open: () => Promise<{
+			stream: NodeJS.ReadableStream
+			contentType: string
+			contentLength: number
+		}>
+	): Promise<void> {
+		if (side !== "front" && side !== "back") {
+			throw new ORPCError("BAD_REQUEST", { message: "side must be front or back" })
+		}
+		const opened = await open()
+		res.setHeader("Content-Type", opened.contentType || "image/jpeg")
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		if (opened.contentLength > 0) {
+			res.setHeader("Content-Length", String(opened.contentLength))
+		}
+		opened.stream.pipe(res)
 	}
 
 	/**

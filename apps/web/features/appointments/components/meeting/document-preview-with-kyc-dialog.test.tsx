@@ -150,4 +150,36 @@ describe("DocumentPreviewWithKycDialog", () => {
 		})
 		expect(screen.getByText("Atty. Reyes")).toBeVisible()
 	})
+
+	it("loads a meeting KYC image through the API as a blob", async () => {
+		const contentUrl =
+			"https://api.test/v1/sessions/meetings/m1/client-kyc-id/content?side=front"
+
+		render(
+			<DocumentPreviewWithKycDialog
+				open
+				onOpenChange={vi.fn()}
+				fileObjectId="file_1"
+				displayName="Affidavit.pdf"
+				description="Review the document alongside the client’s government ID."
+				kyc={{
+					name: "Jane Client",
+					governmentIdType: "Philippine Passport",
+					front: { url: contentUrl },
+					back: null,
+				}}
+			/>
+		)
+
+		await waitFor(() => {
+			expect(screen.getByAltText("Jane Client government ID front")).toHaveAttribute(
+				"src",
+				"blob:mock-pdf"
+			)
+		})
+		expect(fetch).toHaveBeenCalledWith(
+			contentUrl,
+			expect.objectContaining({ credentials: "include" })
+		)
+	})
 })
