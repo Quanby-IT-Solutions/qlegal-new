@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/config/installed_build.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/features/ops/data/remote_config_client.dart';
@@ -88,7 +88,7 @@ class OperationalGate extends ConsumerStatefulWidget {
 
   final Widget child;
 
-  /// Injected for tests. Defaults to the running build's version.
+  /// Injected for tests. Defaults to the installed build's version ([InstalledBuild]).
   final String? currentVersion;
 
   @override
@@ -104,7 +104,10 @@ class _OperationalGateState extends ConsumerState<OperationalGate> {
       operationalStateControllerProvider,
     );
     final SupportContact contact = ref.watch(supportContactProvider);
-    final String version = widget.currentVersion ?? AppConfig.appVersion;
+    // The installed build's version (SHIP-10), not a compiled-in default that could
+    // disagree with what the store shipped.
+    final String version =
+        widget.currentVersion ?? InstalledBuild.current.version;
 
     // While the first fetch is in flight the app runs normally. Showing a spinner over the
     // whole app on every cold start, to answer a question that is "no" almost always,

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/config/installed_build.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 
@@ -131,7 +132,13 @@ void main() {
       expect(sink.records.single.releaseTag.value, '1.2.3+45-staging');
     });
 
-    test('the current tag is composed from build-time constants', () {
+    test('the current tag is composed from the installed build', () {
+      // SHIP-10: version and build come from the platform via `InstalledBuild`.
+      InstalledBuild.debugCurrent = const InstalledBuild(
+        version: '1.0.0',
+        build: '1',
+      );
+      addTearDown(() => InstalledBuild.debugCurrent = InstalledBuild.unknown);
       final ReleaseTag tag = ReleaseTag.current();
       expect(tag.version, isNotEmpty);
       expect(tag.build, isNotEmpty);

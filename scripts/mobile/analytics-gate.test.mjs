@@ -22,7 +22,7 @@ import {
 	findNetworkCapableFiles,
 	findRogueErrorHandlers,
 	findUnsymbolicatedReleaseScripts,
-	readConfigVersion,
+	findHardCodedVersion,
 	readDeclaredEvents,
 	readDocumentedEvents,
 	readPubspecVersion,
@@ -134,16 +134,22 @@ describe("OBS-1 — release tagging (NFR-REL-01)", () => {
 		})
 	})
 
-	it("reads the fallback constants the release tag is built from", () => {
-		const parsed = readConfigVersion(readFileSync(CONFIG_PATH, "utf8"))
-		assert.match(parsed.version, /^\d+\.\d+\.\d+$/)
-		assert.match(parsed.build, /^\d+$/)
+	it("AppConfig carries no compiled-in version (SHIP-10)", () => {
+		assert.deepEqual(findHardCodedVersion(readFileSync(CONFIG_PATH, "utf8")), [])
 	})
 
-	it("fires when the tag drifts from pubspec", () => {
-		const result = evaluate({ ...realInputs(), pubspec: "version: 9.9.9+99\n" })
+	it("fires when a compiled-in version comes back (SHIP-10)", () => {
+		const configSource =
+			"static const String appVersion = String.fromEnvironment(\n    'APP_VERSION',\n    defaultValue: '1.0.1',\n  );\n" +
+			"static const String buildNumber = String.fromEnvironment('BUILD_NUMBER', defaultValue: '4');"
+		assert.deepEqual(findHardCodedVersion(configSource), ["APP_VERSION", "BUILD_NUMBER"])
+		const result = evaluate({ ...realInputs(), configSource })
 		assert.equal(result.clean, false)
-		assert.equal(result.versionMatches, false)
+	})
+
+	it("fires when pubspec has no version line", () => {
+		const result = evaluate({ ...realInputs(), pubspec: "name: mobile\n" })
+		assert.equal(result.clean, false)
 	})
 
 	it("fires when a release build stops emitting debug symbols", () => {

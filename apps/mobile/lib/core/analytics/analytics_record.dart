@@ -3,14 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile/core/analytics/analytics_event.dart';
 import 'package:mobile/core/analytics/analytics_value.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/config/installed_build.dart';
 
 /// The build an event or crash came from (NFR-REL-01, "release-tagged builds").
 ///
-/// Composed from build-time constants rather than read at runtime, for the same reason
-/// `AppConfig` is: the tag has to be true of the *binary*, and a binary cannot look up
-/// which build it is. `scripts/mobile/analytics-gate.mjs` asserts the defaults below
-/// still match `pubspec.yaml`, so bumping the version in one place and not the other is
-/// a failed build rather than a year of crash reports filed against the wrong release.
+/// The version and build come from [InstalledBuild], which asks the platform which build
+/// it installed (SHIP-10). They used to be `AppConfig` constants with their own defaults,
+/// and those drifted from `pubspec.yaml` (`1.0.1+4` against `1.0.0+1`): a crash report
+/// filed against the wrong release is worse than none, because it is believed. The
+/// environment is still a build-time constant, since only the build knows which config it
+/// was given.
 @immutable
 class ReleaseTag {
   const ReleaseTag({
@@ -20,9 +22,9 @@ class ReleaseTag {
   });
 
   /// The tag of the running build.
-  factory ReleaseTag.current() => const ReleaseTag(
-    version: AppConfig.appVersion,
-    build: AppConfig.buildNumber,
+  factory ReleaseTag.current() => ReleaseTag(
+    version: InstalledBuild.current.version,
+    build: InstalledBuild.current.build,
     environment: AppConfig.environment,
   );
 

@@ -134,6 +134,7 @@ dependencies:
   pdfrx: ^2.4.8
   geolocator: ^14.1.1
   qr_flutter: ^4.1.0
+  package_info_plus: ^10.2.1
 
 dev_dependencies:
   flutter_test:

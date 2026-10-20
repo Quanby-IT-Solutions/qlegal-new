@@ -117,16 +117,16 @@ export function readPubspecVersion(pubspec) {
 	return match ? { version: match[1], build: match[2] } : null
 }
 
-/** The `String.fromEnvironment` defaults the release tag falls back to. */
-export function readConfigVersion(source) {
-	const read = name => {
-		const pattern = new RegExp(
-			`static const String ${name} = String\\.fromEnvironment\\(\\s*'[^']+',\\s*defaultValue: '([^']*)',`
-		)
-		const match = pattern.exec(source)
-		return match ? match[1] : null
-	}
-	return { version: read("appVersion"), build: read("buildNumber") }
+/**
+ * SHIP-10: compiled-in version constants. The release tag and the forced-update check read
+ * the installed build from the platform (`InstalledBuild`), so any `APP_VERSION` /
+ * `BUILD_NUMBER` define left in `AppConfig` is a second source that can drift from
+ * `pubspec.yaml` — which is exactly what happened (`1.0.1+4` against `1.0.0+1`).
+ */
+export function findHardCodedVersion(source) {
+	return ["APP_VERSION", "BUILD_NUMBER"].filter(name =>
+		new RegExp(`String\\.fromEnvironment\\(\\s*'${name}'`).test(source)
+	)
 }
 
 /** Release build scripts that do not emit debug symbols. */
@@ -144,7 +144,7 @@ export function evaluate({ eventSource, dictionary, files, pubspec, configSource
 	const documentedSet = new Set(documented)
 
 	const pubspecVersion = readPubspecVersion(pubspec)
-	const configVersion = readConfigVersion(configSource)
+	const hardCodedVersion = findHardCodedVersion(configSource)
 
 	const result = {
 		declared,
@@ -154,11 +154,7 @@ export function evaluate({ eventSource, dictionary, files, pubspec, configSource
 		networkCapable: findNetworkCapableFiles(files),
 		rogueHandlers: findRogueErrorHandlers(files),
 		pubspecVersion,
-		configVersion,
-		versionMatches:
-			pubspecVersion !== null &&
-			configVersion.version === pubspecVersion.version &&
-			configVersion.build === pubspecVersion.build,
+		hardCodedVersion,
 		unsymbolicated: findUnsymbolicatedReleaseScripts(scripts),
 	}
 	result.clean =
@@ -168,7 +164,8 @@ export function evaluate({ eventSource, dictionary, files, pubspec, configSource
 		result.unimplemented.length === 0 &&
 		result.networkCapable.length === 0 &&
 		result.rogueHandlers.length === 0 &&
-		result.versionMatches &&
+		pubspecVersion !== null &&
+		hardCodedVersion.length === 0 &&
 		result.unsymbolicated.length === 0
 	return result
 }
@@ -213,13 +210,15 @@ function main() {
 					`    through ${CRASH_REPORTER_PATH} instead.\n`
 			)
 		}
-		if (!result.versionMatches) {
+		if (result.pubspecVersion === null) {
+			console.error("  ✗ pubspec.yaml has no `version: x.y.z+n` line.\n")
+		}
+		for (const name of result.hardCodedVersion) {
 			console.error(
-				"  ✗ The release-tag defaults do not match pubspec.yaml.\n" +
-					`      pubspec:   ${result.pubspecVersion?.version}+${result.pubspecVersion?.build}\n` +
-					`      AppConfig: ${result.configVersion.version}+${result.configVersion.build}\n\n` +
-					"    A crash report filed against the wrong release is worse than none, because\n" +
-					"    it is believed (NFR-REL-01).\n"
+				`  ✗ AppConfig compiles in ${name}.\n` +
+					"    The version is read from the installed app (InstalledBuild, SHIP-10); a second,\n" +
+					"    compiled-in copy can drift from pubspec.yaml, and a crash report filed against\n" +
+					"    the wrong release is worse than none, because it is believed (NFR-REL-01).\n"
 			)
 		}
 		for (const name of result.unsymbolicated) {
@@ -237,7 +236,7 @@ function main() {
 			"0 network paths out of the analytics layer"
 	)
 	console.log(
-		`  release tag ${result.configVersion.version}+${result.configVersion.build}, ` +
+		`  release tag ${result.pubspecVersion.version}+${result.pubspecVersion.build} (read from the installed app), ` +
 			"debug symbols emitted on every release build"
 	)
 }

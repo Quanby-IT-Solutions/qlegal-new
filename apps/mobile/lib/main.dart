@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/config/installed_build.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/health_probe.dart';
@@ -64,6 +65,10 @@ Future<void> main() async {
     '${AppConfig.isGoogleSignInConfigured ? '' : ' — if you expected it on, this build had no '
               '--dart-define-from-file; run: pnpm --filter @repo/mobile dev:mobile'}',
   );
+
+  // SHIP-10: which build is installed, read once from the platform before anything that
+  // tags a record or compares against the server's minimum version can run.
+  await InstalledBuild.load();
 
   // Initialize services in parallel for faster startup
   final results = await Future.wait([

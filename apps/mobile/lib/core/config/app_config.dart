@@ -128,22 +128,8 @@ class AppConfig {
     defaultValue: '',
   );
 
-  /// The app's marketing version, for release tagging (NFR-REL-01).
-  ///
-  /// Injected by CI with `--dart-define=APP_VERSION=...`. The default below must stay in
-  /// step with `pubspec.yaml`'s `version:`, and `scripts/mobile/analytics-gate.mjs`
-  /// asserts that it does — a crash report filed against the wrong release is worse than
-  /// no crash report, because it is believed.
-  static const String appVersion = String.fromEnvironment(
-    'APP_VERSION',
-    defaultValue: '1.0.1',
-  );
-
-  /// The build number, the second half of the release tag (NFR-REL-01).
-  static const String buildNumber = String.fromEnvironment(
-    'BUILD_NUMBER',
-    defaultValue: '4',
-  );
+  // The app's version and build number are NOT here (SHIP-10): they are read from the
+  // installed app at runtime by `InstalledBuild`, so they cannot drift from `pubspec.yaml`.
 
   /// The **web** OAuth client id, passed to Google as `serverClientId` (WIR-26).
   ///
