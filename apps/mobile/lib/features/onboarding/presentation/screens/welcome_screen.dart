@@ -349,40 +349,48 @@ class _Headline extends StatelessWidget {
     final int space = rest.indexOf(' ');
     final int glued = space < 0 ? rest.length : space;
 
-    return Text.rich(
-      key: const Key('welcome-title'),
-      TextSpan(
-        children: <InlineSpan>[
-          TextSpan(text: headline.substring(0, at)),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: <Widget>[
-                // Flexible, so at the largest text sizes the word wraps inside its own
-                // box rather than pushing the stop off the edge.
-                Flexible(
-                  child: _Swooshed(
-                    text: accent,
-                    style: base?.copyWith(color: theme.colorScheme.tertiary),
-                    // **The word is red and the stroke under it is blue.** Not a detail:
-                    // the web sets the swoosh to `--brand-royal` over a `--brand-red` word,
-                    // and a red stroke under a red word is indistinguishable from
-                    // `text-decoration` — the one thing a hand-drawn mark must not look like.
-                    stroke: theme.colorScheme.primary,
+    // **One heading, read as one sentence** (MQA-11). The accented word is a
+    // `WidgetSpan`, so the accessibility tree split the line into "...Notarized",
+    // "Online" and a lone "." that a screen reader may speak as "period".
+    return Semantics(
+      header: true,
+      label: headline,
+      excludeSemantics: true,
+      child: Text.rich(
+        key: const Key('welcome-title'),
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: headline.substring(0, at)),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: <Widget>[
+                  // Flexible, so at the largest text sizes the word wraps inside its own
+                  // box rather than pushing the stop off the edge.
+                  Flexible(
+                    child: _Swooshed(
+                      text: accent,
+                      style: base?.copyWith(color: theme.colorScheme.tertiary),
+                      // **The word is red and the stroke under it is blue.** Not a detail:
+                      // the web sets the swoosh to `--brand-royal` over a `--brand-red` word,
+                      // and a red stroke under a red word is indistinguishable from
+                      // `text-decoration` — the one thing a hand-drawn mark must not look like.
+                      stroke: theme.colorScheme.primary,
+                    ),
                   ),
-                ),
-                if (glued > 0) Text(rest.substring(0, glued), style: base),
-              ],
+                  if (glued > 0) Text(rest.substring(0, glued), style: base),
+                ],
+              ),
             ),
-          ),
-          TextSpan(text: rest.substring(glued)),
-        ],
+            TextSpan(text: rest.substring(glued)),
+          ],
+        ),
+        style: base,
       ),
-      style: base,
     );
   }
 }
