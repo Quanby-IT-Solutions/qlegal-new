@@ -98,8 +98,8 @@ class SettingsNavigationRow extends StatelessWidget {
               // column only as wide as a short title ("Language") sat indented, and the
               // row's tap area shrank to that width.
               child: stacked
-                  ? SizedBox(
-                      width: double.infinity,
+                  ? Align(
+                      alignment: AlignmentDirectional.topStart,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
