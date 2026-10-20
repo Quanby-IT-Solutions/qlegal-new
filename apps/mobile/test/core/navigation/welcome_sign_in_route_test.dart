@@ -66,8 +66,8 @@ void main() {
     // still. Copied rather than constructed so the surface size survives.
     data: MediaQuery.of(context).copyWith(disableAnimations: true),
     child: WelcomeScreen(
-      onGetStarted: () => context.go(AppRoutes.howItWorks),
-      onSignIn: () => context.go(AppRoutes.login),
+      onGetStarted: () => context.push(AppRoutes.howItWorks),
+      onSignIn: () => context.push(AppRoutes.login),
       showSignIn: true,
     ),
   );
@@ -121,6 +121,31 @@ void main() {
       expect(find.text('sign in'), findsOneWidget);
     });
 
+    testWidgets('the system Back on sign-in returns to Welcome', (
+      WidgetTester tester,
+    ) async {
+      // MQA-1 (Android, 2026-10-20): with `go` the stack was replaced and Back on sign-in
+      // closed the app.
+      await tallSurface(tester);
+      final List<String> navigated = <String>[];
+      await tester.pumpWidget(
+        app(
+          navigated: navigated,
+          home: Builder(builder: welcomeAsRouted),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+
+      final bool handled = await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(handled, isTrue, reason: 'not handled means the app closes');
+      expect(find.text('sign in'), findsNothing);
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+
     testWidgets('the primary action still leads into onboarding', (
       WidgetTester tester,
     ) async {
@@ -156,6 +181,8 @@ void main() {
       expect(welcome, greaterThan(-1));
       final String route = source.substring(welcome, welcome + 2200);
       expect(route, contains('showSignIn: true'));
+      // MQA-1: pushed, so Android's Back on sign-in returns to Welcome.
+      expect(route, contains('onSignIn: () => context.push(AppRoutes.login)'));
       expect(
         route,
         isNot(contains('showSignIn: ref.read(hasCompletedOnboardingProvider)')),

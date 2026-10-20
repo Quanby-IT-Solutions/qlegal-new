@@ -514,8 +514,10 @@ GoRouter appRouter(Ref ref) {
             // Pushed, not `go` — see `stepBack`. A forward step that replaces the stack throws
             // away whatever entered the flow, and every back button after it has to guess.
             onGetStarted: () => context.push(AppRoutes.howItWorks),
-            // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
-            onSignIn: () => context.go(AppRoutes.login),
+            // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it. Pushed, like
+            // Get started (MQA-1): with `go` the stack was replaced, so Android's Back on
+            // Sign in closed the app instead of returning here.
+            onSignIn: () => context.push(AppRoutes.login),
             // **Always shown, and the condition it replaced was unsatisfiable.**
             //
             // AC 4 scopes this entry to "a returning user without a session", and it was
@@ -548,7 +550,7 @@ GoRouter appRouter(Ref ref) {
           state,
           child: HowItWorksScreen(
             onContinue: () => context.push(AppRoutes.chooseOption),
-            onSignIn: () => context.go(AppRoutes.login),
+            onSignIn: () => context.push(AppRoutes.login),
             // SF-21: back returns to screen 1 with nothing lost — this screen collects no
             // input, so "nothing lost" is a property of the screen rather than of a guard.
             onBack: () => stepBack(context, AppRoutes.welcome),
