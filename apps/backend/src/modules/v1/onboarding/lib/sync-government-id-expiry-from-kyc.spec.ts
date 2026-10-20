@@ -8,12 +8,14 @@ const mockSelectLimit = jest.fn()
 const mockIsSkipped = jest.fn(async () => false)
 
 jest.mock("./hyperverge-txn-not-found", () => ({
-	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+	isHypervergeTxnPermanentlySkippedByHvId: () => mockIsSkipped(),
 }))
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "userId" },
 	clientProfiles: { userId: "userId" },
+	users: { id: "id", platformRole: "platformRole" },
+	hypervergeTransactions: { id: "id" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -63,7 +65,9 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockIsSkipped.mockResolvedValue(false)
-		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }]) // enp
+		mockSelectLimit.mockReset()
+		mockSelectLimit.mockResolvedValue([])
+		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }])
 		mockUpdateWhere.mockResolvedValue(undefined)
 	})
 

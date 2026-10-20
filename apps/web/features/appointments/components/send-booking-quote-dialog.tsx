@@ -334,8 +334,7 @@ export function SendBookingQuoteDialog({
 						onSent?.()
 					},
 					onError: err => {
-						const msg = err instanceof Error ? err.message : "Failed to send quote"
-						toast.error(msg)
+						toast.error(getOrpcMutationErrorMessage(err, "Unable to send quote. Please check the quote details."))
 					},
 				}
 			)

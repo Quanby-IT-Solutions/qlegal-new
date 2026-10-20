@@ -68,6 +68,7 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
+import { healDisplayedIdentityFromSiblingReview } from "@/modules/v1/onboarding/lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
@@ -741,11 +742,19 @@ export class AuthProfileService {
 			}
 		}
 
-		const [[enpRow], [clientRow], workspace] = await Promise.all([
+		const [[enpLoaded], [clientLoaded], workspace] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
+		const healedIdentity = await healDisplayedIdentityFromSiblingReview({
+			userId,
+			platformRole: userRow.platformRole,
+			enp: enpLoaded,
+			client: clientLoaded,
+		})
+		const enpRow = healedIdentity.enp
+		const clientRow = healedIdentity.client
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
@@ -929,8 +938,7 @@ export class AuthProfileService {
 				legalSpecializations: enpRow?.legalSpecializations ?? [],
 				bionote: enpRow?.bionote ?? null,
 				// Always surface the client workspace KYC while role is still `client`.
-				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
-				// not via this badge / client booking gates.
+				// HyperVerge writes use this same row, so a review shows up here as pending.
 				identityStatus,
 				...dailyLiveness,
 				certificateStatus:
@@ -1094,8 +1102,8 @@ export class AuthProfileService {
 			})
 
 		const [
-			[enpRow],
-			[clientRow],
+			[enpLoaded],
+			[clientLoaded],
 			workspace,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -1112,6 +1120,14 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
+		const healedIdentity = await healDisplayedIdentityFromSiblingReview({
+			userId,
+			platformRole: userRow.platformRole,
+			enp: enpLoaded,
+			client: clientLoaded,
+		})
+		const enpRow = healedIdentity.enp
+		const clientRow = healedIdentity.client
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const hasEnpProfile = Boolean(enpRow)
