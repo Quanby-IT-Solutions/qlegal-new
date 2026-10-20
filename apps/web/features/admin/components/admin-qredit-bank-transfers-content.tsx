@@ -352,11 +352,17 @@ export function AdminQreditBankTransfersContent() {
 						<AlertDialogTitle>Confirm this bank transfer?</AlertDialogTitle>
 						<AlertDialogDescription>
 							{confirmTarget
-								? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
-										confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
-									} reached Quanby's account. ${formatQreditsLabel(confirmTarget.tokensToCredit)} will be added to ${
-										confirmTarget.enpName ?? confirmTarget.enpEmail ?? "the ENP"
-									}'s balance right away.`
+								? confirmTarget.kind === "postpaid_statement"
+									? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
+											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
+										} reached Quanby's account. This marks ${
+											confirmTarget.enpName ?? confirmTarget.enpEmail ?? "the ENP"
+										}'s postpaid statement paid.`
+									: `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
+											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
+										} reached Quanby's account. ${formatQreditsLabel(confirmTarget.tokensToCredit)} will be added to ${
+											confirmTarget.enpName ?? confirmTarget.enpEmail ?? "the ENP"
+										}'s balance right away.`
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -369,7 +375,11 @@ export function AdminQreditBankTransfersContent() {
 								handleConfirm()
 							}}
 						>
-							{confirmM.isPending ? "Confirming…" : "Confirm & add Qredits"}
+							{confirmM.isPending
+								? "Confirming…"
+								: confirmTarget?.kind === "postpaid_statement"
+									? "Confirm & mark paid"
+									: "Confirm & add Qredits"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

@@ -75,7 +75,7 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
-import { assertAltPayNetEnabled } from "@/modules/v1/platform-modules/lib/altpaynet-module"
+import { assertPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import {
 	isPostpaidActive,
@@ -353,6 +353,7 @@ const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 /** Settles paid postpaid statements; implemented by PostpaidService (avoids a module cycle). */
 export interface PostpaidSettler {
 	settlePaidStatementsForWallet(userId: string, workspaceSubOrgId: string): Promise<void>
+	settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void>
 	/** Send the one-time 80% limit warning, or re-arm it once usage drops back below 80%. */
 	syncPostpaidLimitWarning(
 		userId: string,
@@ -390,6 +391,11 @@ export class TokensService {
 
 	registerPostpaidSettler(settler: PostpaidSettler): void {
 		this.postpaidSettler = settler
+	}
+
+	/** Superadmin confirmed a bank transfer that pays a monthly postpaid statement. */
+	async settlePostpaidExternalPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
+		await this.postpaidSettler?.settleExternalBankPayment(paymentIntentId, actorUserId)
 	}
 
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {
@@ -768,7 +774,7 @@ export class TokensService {
 			})
 		}
 
-		await assertAltPayNetEnabled()
+		await assertPaymentsModuleEnabled()
 
 		const devSkip = meetingPaymentDevSkipConfigured()
 		const useBilleroo = this.billeroo.isConfigured()
