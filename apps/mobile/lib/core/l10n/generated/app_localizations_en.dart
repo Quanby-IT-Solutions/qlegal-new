@@ -7123,6 +7123,30 @@ class AppL10nEn extends AppL10n {
   String get enpQuoteMeetingAddressShort => 'Enter the full meeting address';
 
   @override
+  String get enpQuoteFeeRemarksLabel => 'Remarks';
+
+  @override
+  String get enpQuoteFeeRemarksHelp =>
+      'A ₱0 fee is not charged. Remarks are required for the notarial book.';
+
+  @override
+  String get enpQuoteFeeRemarksRequired => 'Enter remarks when the fee is ₱0.';
+
+  @override
+  String get enpQuoteFeeReasonProBono => 'Pro bono or legal aid';
+
+  @override
+  String get enpQuoteFeeReasonRetainer =>
+      'Included in a retainer with no separate notarial charge';
+
+  @override
+  String get enpQuoteFeeReasonCourtesy => 'Professional or family courtesy';
+
+  @override
+  String get enpQuoteFeeReasonRenotarization =>
+      'Re-notarization after the notary’s own error';
+
+  @override
   String get enpSessionDocsPlotFields => 'Plot signature fields';
 
   @override
@@ -8107,10 +8131,6 @@ class AppL10nEn extends AppL10n {
   String enpQuoteIncludesCount30Dst(Object count) {
     return 'Includes $count × ₱30 DST in the notarial fee.';
   }
-
-  @override
-  String get enpQuoteEnterAConsultationFee =>
-      'Enter a consultation fee greater than 0';
 
   @override
   String get enpQuoteDocument => 'Document';
@@ -16956,6 +16976,32 @@ class AppL10nEnXa extends AppL10nEn {
       '«Éñţéř ţĥé fûļļ mééţîñğ áððřéšš ng ang mga sa»';
 
   @override
+  String get enpQuoteFeeRemarksLabel => '«Řémářķš ng»';
+
+  @override
+  String get enpQuoteFeeRemarksHelp =>
+      '«Á ₱0 féé îš ñôţ çĥářğéð. Řémářķš ářé řéqûîřéð fôř ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpQuoteFeeRemarksRequired =>
+      '«Éñţéř řémářķš ŵĥéñ ţĥé féé îš ₱0. ng ang mga sa»';
+
+  @override
+  String get enpQuoteFeeReasonProBono => '«Přô bôñô ôř ļéğáļ áîð ng ang mga»';
+
+  @override
+  String get enpQuoteFeeReasonRetainer =>
+      '«Îñçļûðéð îñ á řéţáîñéř ŵîţĥ ñô šépářáţé ñôţářîáļ çĥářğé ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteFeeReasonCourtesy =>
+      '«Přôféššîôñáļ ôř fámîļÿ çôûřţéšÿ ng ang mga sa»';
+
+  @override
+  String get enpQuoteFeeReasonRenotarization =>
+      '«Řé-ñôţářîžáţîôñ áfţéř ţĥé ñôţářÿ’š ôŵñ éřřôř ng ang mga sa ay at»';
+
+  @override
   String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';
 
   @override
@@ -17982,10 +18028,6 @@ class AppL10nEnXa extends AppL10nEn {
   String enpQuoteIncludesCount30Dst(Object count) {
     return '«Îñçļûðéš $count × ₱30 ÐŠŢ îñ ţĥé ñôţářîáļ féé. ng ang mga sa ay»';
   }
-
-  @override
-  String get enpQuoteEnterAConsultationFee =>
-      '«Éñţéř á çôñšûļţáţîôñ féé ğřéáţéř ţĥáñ 0 ng ang mga sa ay»';
 
   @override
   String get enpQuoteDocument => '«Ðôçûméñţ ng ang»';

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/features/enp/presentation/enp_quote_fee_remarks.dart';
 
 /// Ticks every "I confirm" box on the lawyer's review quote sheet (SHIP-14, PAL-168).
 ///
@@ -20,6 +21,24 @@ Future<void> tickQuoteConfirmations(WidgetTester tester) async {
     await tester.ensureVisible(box);
     await tester.pumpAndSettle();
     await tester.tap(box.hitTestable());
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Gives every ₱0 fee on the lawyer's quote sheet the remarks it owes (SHIP-16, PAL-170),
+/// by tapping the first preset reason under each remarks field, as a lawyer would.
+///
+/// The server refuses a ₱0 line without remarks, so the phone holds Send until each has
+/// them. On a quote with no ₱0 fee there is no field and this does nothing.
+Future<void> fillQuoteFeeRemarks(WidgetTester tester) async {
+  final Finder fields = find.byType(EnpQuoteFeeRemarks);
+  for (var i = 0; i < fields.evaluate().length; i++) {
+    final Finder chip = find
+        .descendant(of: fields.at(i), matching: find.byType(ActionChip))
+        .first;
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip.hitTestable());
     await tester.pumpAndSettle();
   }
 }

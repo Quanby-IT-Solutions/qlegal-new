@@ -53,6 +53,7 @@ void main() {
 
   Future<void> send(WidgetTester tester) async {
     await tickQuoteConfirmations(tester);
+    await fillQuoteFeeRemarks(tester);
     await tickConsultationAcknowledgment(tester);
     final button = find.widgetWithText(FilledButton, 'Send quote to client');
     await tester.scrollUntilVisible(

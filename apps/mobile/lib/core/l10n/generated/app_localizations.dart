@@ -12012,6 +12012,48 @@ abstract class AppL10n {
   /// **'Enter the full meeting address'**
   String get enpQuoteMeetingAddressShort;
 
+  /// Send quote form — label of the remarks field shown when a fee is PHP 0 (SHIP-16). Same word as the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Remarks'**
+  String get enpQuoteFeeRemarksLabel;
+
+  /// Send quote form — helper above the remarks field shown when a fee is PHP 0 (SHIP-16). The web's helper without its waive and billing-arrangement advice, which the phone does not offer.
+  ///
+  /// In en, this message translates to:
+  /// **'A ₱0 fee is not charged. Remarks are required for the notarial book.'**
+  String get enpQuoteFeeRemarksHelp;
+
+  /// Send quote form — error and send-blocker while a PHP 0 fee has no remarks. The server's own sentence (FEE_REMARKS_REQUIRED_MESSAGE).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter remarks when the fee is ₱0.'**
+  String get enpQuoteFeeRemarksRequired;
+
+  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web). Tapping it fills the remarks field.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro bono or legal aid'**
+  String get enpQuoteFeeReasonProBono;
+
+  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
+  ///
+  /// In en, this message translates to:
+  /// **'Included in a retainer with no separate notarial charge'**
+  String get enpQuoteFeeReasonRetainer;
+
+  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
+  ///
+  /// In en, this message translates to:
+  /// **'Professional or family courtesy'**
+  String get enpQuoteFeeReasonCourtesy;
+
+  /// Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web).
+  ///
+  /// In en, this message translates to:
+  /// **'Re-notarization after the notary’s own error'**
+  String get enpQuoteFeeReasonRenotarization;
+
   /// ENP session documents panel — title of the plotting screen and label of the button that opens it.
   ///
   /// In en, this message translates to:
@@ -13781,12 +13823,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Includes {count} × ₱30 DST in the notarial fee.'**
   String enpQuoteIncludesCount30Dst(Object count);
-
-  /// ENP quote sheet (PAL-131): Enter a consultation fee greater than 0
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a consultation fee greater than 0'**
-  String get enpQuoteEnterAConsultationFee;
 
   /// ENP quote sheet (PAL-131): Document
   ///

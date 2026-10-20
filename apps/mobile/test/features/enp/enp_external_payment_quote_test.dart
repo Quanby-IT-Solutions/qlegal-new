@@ -95,6 +95,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     await tickQuoteConfirmations(tester);
+    await fillQuoteFeeRemarks(tester);
     await tickConsultationAcknowledgment(tester);
     await tapKey(tester, 'enp-quote-send');
   }

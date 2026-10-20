@@ -9218,6 +9218,34 @@
   "@enpQuoteMeetingAddressShort": {
     "description": "Send quote form — error and send-blocker while the meeting address is under 5 characters. The contracts' own message (MeetingAddressSchema)."
   },
+  "enpQuoteFeeRemarksLabel": "Remarks",
+  "@enpQuoteFeeRemarksLabel": {
+    "description": "Send quote form — label of the remarks field shown when a fee is PHP 0 (SHIP-16). Same word as the web."
+  },
+  "enpQuoteFeeRemarksHelp": "A ₱0 fee is not charged. Remarks are required for the notarial book.",
+  "@enpQuoteFeeRemarksHelp": {
+    "description": "Send quote form — helper above the remarks field shown when a fee is PHP 0 (SHIP-16). The web's helper without its waive and billing-arrangement advice, which the phone does not offer."
+  },
+  "enpQuoteFeeRemarksRequired": "Enter remarks when the fee is ₱0.",
+  "@enpQuoteFeeRemarksRequired": {
+    "description": "Send quote form — error and send-blocker while a PHP 0 fee has no remarks. The server's own sentence (FEE_REMARKS_REQUIRED_MESSAGE)."
+  },
+  "enpQuoteFeeReasonProBono": "Pro bono or legal aid",
+  "@enpQuoteFeeReasonProBono": {
+    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web). Tapping it fills the remarks field."
+  },
+  "enpQuoteFeeReasonRetainer": "Included in a retainer with no separate notarial charge",
+  "@enpQuoteFeeReasonRetainer": {
+    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
+  },
+  "enpQuoteFeeReasonCourtesy": "Professional or family courtesy",
+  "@enpQuoteFeeReasonCourtesy": {
+    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
+  },
+  "enpQuoteFeeReasonRenotarization": "Re-notarization after the notary’s own error",
+  "@enpQuoteFeeReasonRenotarization": {
+    "description": "Send quote form — preset remark for a PHP 0 fee (NOTARIAL_FEE_WAIVER_REASONS on the web)."
+  },
   "enpSessionDocsPlotFields": "Plot signature fields",
   "@enpSessionDocsPlotFields": {
     "description": "ENP session documents panel — title of the plotting screen and label of the button that opens it."
@@ -10477,10 +10505,6 @@
         "type": "Object"
       }
     }
-  },
-  "enpQuoteEnterAConsultationFee": "Enter a consultation fee greater than 0",
-  "@enpQuoteEnterAConsultationFee": {
-    "description": "ENP quote sheet (PAL-131): Enter a consultation fee greater than 0"
   },
   "enpQuoteDocument": "Document",
   "@enpQuoteDocument": {

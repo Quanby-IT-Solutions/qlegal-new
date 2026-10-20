@@ -6,6 +6,7 @@ import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import '../../support/consultation_acknowledgment.dart';
 import '../../support/enp_quote_confirmations.dart';
+import 'package:mobile/features/enp/presentation/enp_quote_fee_remarks.dart';
 
 /// The rules the server added to the lawyer's quote between 10/15 and 10/19, one group
 /// per ticket (SHIP-14 to SHIP-17): each is a sentence the server would otherwise answer
@@ -316,5 +317,135 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  });
+  group('SHIP-16: remarks on a ₱0 fee', () {
+    Finder remarks() => find.byType(EnpQuoteFeeRemarks);
+
+    Future<void> setFee(WidgetTester tester, Finder field, String v) async {
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, v);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a line at 0 shows the field, holds Send, and sends the text', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(
+        tester,
+        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+      );
+      await tickQuoteConfirmations(tester);
+      expect(remarks(), findsOneWidget);
+      expect(canSend(tester), isFalse);
+      expect(find.text('Enter remarks when the fee is ₱0.'), findsWidgets);
+      await fillQuoteFeeRemarks(tester);
+      expect(canSend(tester), isTrue);
+      await send(tester);
+      final line = (sent.single['lineItems'] as List).single as Map;
+      expect(line['feeRemarks'], 'Pro bono or legal aid');
+    });
+
+    testWidgets('a priced line shows no field and sends no remarks', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(tester);
+      await tickQuoteConfirmations(tester);
+      expect(remarks(), findsNothing);
+      await send(tester);
+      final line = (sent.single['lineItems'] as List).single as Map;
+      expect(line.containsKey('feeRemarks'), isFalse);
+    });
+
+    testWidgets('typing a fee hides the field again', (
+      WidgetTester tester,
+    ) async {
+      await mount(
+        tester,
+        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+      );
+      expect(remarks(), findsOneWidget);
+      await setFee(
+        tester,
+        find.widgetWithText(TextFormField, 'Document fee (PHP)'),
+        '300',
+      );
+      expect(remarks(), findsNothing);
+    });
+
+    testWidgets('a ₱0 consultation needs remarks and sends quoteFeeRemarks', (
+      WidgetTester tester,
+    ) async {
+      final sent = await mount(
+        tester,
+        files: <Map<String, dynamic>>[],
+        extra: <String, dynamic>{
+          'appointmentPurpose': 'consultation',
+          'quoteFeePhp': 0,
+        },
+      );
+      expect(remarks(), findsOneWidget);
+      expect(canSend(tester), isFalse);
+      await fillQuoteFeeRemarks(tester);
+      await send(tester);
+      expect(sent.single['consultationFeePhp'], 0);
+      expect(sent.single['quoteFeeRemarks'], 'Pro bono or legal aid');
+    });
+
+    testWidgets(
+      'a priced consultation shows no field; extra documents are told '
+      'their fee is included',
+      (WidgetTester tester) async {
+        final sent = await mount(
+          tester,
+          files: <Map<String, dynamic>>[file('file-1'), file('file-2')],
+          extra: <String, dynamic>{
+            'appointmentPurpose': 'consultation',
+            'quoteFeePhp': 50,
+          },
+        );
+        expect(remarks(), findsNothing);
+        await tickQuoteConfirmations(tester);
+        await send(tester);
+        final lines = sent.single['lineItems'] as List;
+        expect((lines[0] as Map).containsKey('feeRemarks'), isFalse);
+        expect((lines[1] as Map)['feeRemarks'], consultationIncludedRemark);
+        expect(sent.single.containsKey('quoteFeeRemarks'), isFalse);
+      },
+    );
+
+    testWidgets('remarks stop at the server maximum', (
+      WidgetTester tester,
+    ) async {
+      await mount(
+        tester,
+        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+      );
+      final field = find.descendant(
+        of: remarks(),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, 'x' * 600);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field).controller!.text.length,
+        feeRemarksMaxLength,
+      );
+    });
+
+    testWidgets('at 200% text the remarks field and chips do not overflow', (
+      WidgetTester tester,
+    ) async {
+      await mount(
+        tester,
+        textScale: 2,
+        files: <Map<String, dynamic>>[file('file-1', fee: 0)],
+      );
+      await tickQuoteConfirmations(tester);
+      await fillQuoteFeeRemarks(tester);
+      expect(canSend(tester), isTrue);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

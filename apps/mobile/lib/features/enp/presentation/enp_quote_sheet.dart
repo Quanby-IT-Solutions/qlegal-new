@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'enp_quote_document_type.dart';
+import 'enp_quote_fee_remarks.dart';
 import 'enp_quote_payment_channel.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
@@ -106,6 +107,7 @@ class _QuoteForm extends StatefulWidget {
 class _QuoteLine {
   _QuoteLine(this.file)
     : fee = TextEditingController(text: '${file['feePhp'] ?? 0}'),
+      remarks = TextEditingController(),
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
       stamps = TextEditingController(text: '${file['edstCount'] ?? 0}'),
       act = file['notarizationType'] as String? ?? 'acknowledgment',
@@ -115,6 +117,10 @@ class _QuoteLine {
           ['enp', 'principal'];
   final Map<String, dynamic> file;
   final TextEditingController fee, instrument, stamps;
+
+  /// Why this document's fee is ₱0, for the notarial book (SHIP-16). Read only while the
+  /// fee is ₱0.
+  final TextEditingController remarks;
   String act, signing;
   String? selectedType;
   String? catalogId;
@@ -127,6 +133,7 @@ class _QuoteLine {
   bool typeConfirmed = false, signingConfirmed = false;
   void dispose() {
     fee.dispose();
+    remarks.dispose();
     instrument.dispose();
     stamps.dispose();
   }
@@ -204,6 +211,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   /// the field (`document-review-requests.service.ts` on staging).
   final _meetingAddress = TextEditingController();
 
+  /// Why a ₱0 consultation is free (SHIP-16). A consultation has one fee, so one reason.
+  final _consultationRemarks = TextEditingController();
+
   bool get _asksMeetingAddress =>
       !widget.bookingQuote &&
       !widget.record.isConsultation &&
@@ -217,6 +227,36 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       !_asksMeetingAddress ||
       _meetingAddress.text.trim().length >= _meetingAddressMin;
 
+  /// A consultation is quoted at ₱0 (SHIP-16). The server accepts that now, on condition
+  /// the lawyer says why: a consultation-only quote needs `quoteFeeRemarks`, and a
+  /// consultation with documents needs `feeRemarks` on its ₱0 lines. A blank field is not
+  /// ₱0, it is not yet a fee.
+  bool get _consultationFeeIsZero =>
+      widget.record.isConsultation && int.tryParse(_fee.text.trim()) == 0;
+
+  /// Whether [line] owes remarks of the lawyer's own: a notarisation line whose fee is
+  /// ₱0. A consultation's lines are handled by [_lineRemarks].
+  bool _lineOwesRemarks(_QuoteLine line) =>
+      !widget.record.isConsultation && _lineFee(line) == 0;
+
+  /// The remarks to send for [line], or null when none is owed (SHIP-16).
+  ///
+  /// The server resolves the fee the way `_lineFee` does (a ₱0 entry stays ₱0 whatever the
+  /// stamps, `quotedFeePhpWithEdstFloor`) and asks for remarks on every ₱0 line.
+  String? _lineRemarks(_QuoteLine line) {
+    if (widget.record.isConsultation) {
+      if (_consultationFeeIsZero) return _consultationRemarks.text.trim();
+      return identical(line, _lines.first) ? null : consultationIncludedRemark;
+    }
+    return _lineOwesRemarks(line) ? line.remarks.text.trim() : null;
+  }
+
+  bool get _remarksReady => widget.record.isConsultation
+      ? !_consultationFeeIsZero || _consultationRemarks.text.trim().isNotEmpty
+      : _lines.every(
+          (l) => !_lineOwesRemarks(l) || l.remarks.text.trim().isNotEmpty,
+        );
+
   /// Why Send is off, in the server's own words, or null when nothing is missing. The
   /// first thing still open wins, in the order the form is read.
   String? get _sendBlocker {
@@ -225,6 +265,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       return context.l10n.enpQuoteConfirmSigningFirst;
     }
     if (!_meetingAddressReady) return context.l10n.enpQuoteMeetingAddressShort;
+    if (!_remarksReady) return context.l10n.enpQuoteFeeRemarksRequired;
     return null;
   }
 
@@ -384,6 +425,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   void dispose() {
     _notes.dispose();
     _meetingAddress.dispose();
+    _consultationRemarks.dispose();
     _fee.dispose();
     _payment.dispose();
     for (final l in _lines) {
@@ -483,6 +525,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             if (l.catalogId != null) 'enpDocumentTypeId': l.catalogId,
             'notarizationType': l.act,
             'feePhp': _lineFee(l),
+            if (_lineRemarks(l) case final String remarks
+                when remarks.isNotEmpty)
+              'feeRemarks': remarks,
             'edstCount': widget.record.isConsultation
                 ? 0
                 : int.parse(l.stamps.text.trim()),
@@ -556,6 +601,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           // Required since 10/13: "Accept the Online Consultation Disclaimer and
           // Professional Acknowledgment before sending this quote."
           'professionalAcknowledgmentAccepted': _acknowledged,
+          if (_consultationFeeIsZero)
+            'quoteFeeRemarks': _consultationRemarks.text.trim(),
         },
       });
       if (mounted) Navigator.pop(context, true);
@@ -824,15 +871,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           decoration: InputDecoration(
                             labelText: context.l10n.enpQuoteConsultFeeLabel,
                           ),
-                          validator: (v) {
-                            final error = _money(v);
-                            if (error != null) return error;
-                            return int.parse(v!.trim()) > 0
-                                ? null
-                                : context.l10n.enpQuoteEnterAConsultationFee;
-                          },
+                          // ₱0 is allowed since SHIP-16, on the condition below.
+                          validator: _money,
                         ),
                       ),
+                      if (_consultationFeeIsZero) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        EnpQuoteFeeRemarks(
+                          key: const Key('enp-quote-consultation-remarks'),
+                          controller: _consultationRemarks,
+                          enabled: !_sending,
+                          onChanged: () => setState(() {}),
+                        ),
+                      ],
                       // PAL-80: the gap below the fee field, whatever follows it.
                       const SizedBox(height: AppSpacing.md),
                     ],
@@ -961,6 +1012,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                     labelText: context.l10n.enpQuoteDocFeeLabel,
                                   ),
                                   validator: _money,
+                                ),
+                              if (_lineOwesRemarks(l))
+                                EnpQuoteFeeRemarks(
+                                  key: ValueKey(
+                                    'enp-quote-fee-remarks-${l.file['fileObjectId']}',
+                                  ),
+                                  controller: l.remarks,
+                                  enabled: !_sending,
+                                  onChanged: () => setState(() {}),
                                 ),
                               if (!widget.bookingQuote &&
                                   !widget.record.isConsultation) ...[
