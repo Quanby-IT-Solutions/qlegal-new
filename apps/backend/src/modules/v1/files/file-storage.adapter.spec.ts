@@ -1,5 +1,6 @@
 import {
 	createFileStorageAdapter,
+	describeFileStorage,
 	DiskFileStorageAdapter,
 	hasS3Credentials,
 	normalizeLogicalFileKey,
@@ -142,5 +143,21 @@ describe("createFileStorageAdapter", () => {
 				NODE_ENV: "production",
 			} as never)
 		).toThrow(/S3 storage is required in production/)
+	})
+
+	it("describes S3 by bucket name and disk by its root", () => {
+		expect(
+			describeFileStorage({
+				S3_ACCESS_KEY_ID: "AKIAEXAMPLE",
+				S3_SECRET_ACCESS_KEY: "secret",
+				S3_BUCKET_NAME: "quanbylegal-prod-example",
+			} as never)
+		).toBe("S3 bucket quanbylegal-prod-example")
+
+		expect(
+			describeFileStorage({
+				LOCAL_FILE_STORAGE_DIR: "/tmp/qlegal-test-storage",
+			} as never)
+		).toBe("local disk /tmp/qlegal-test-storage")
 	})
 })
