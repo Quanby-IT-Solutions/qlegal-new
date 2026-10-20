@@ -8,7 +8,7 @@ export const defaultNavItems: NavbarItem[] = [
 	{ label: "Book Consultation", href: "https://notario.ph/consultation" },
 	{ label: "Upcoming Events", href: "#upcoming-events" },
 	{ label: "Services", href: "#services" },
-	{ label: "How It Works", href: "#how-it-works" },
+	{ label: "How It Works", href: "#how-it-works-faq" },
 	{ label: "Notarization Options", href: "#notarize-options" },
 	{ label: "Frequently Asked Questions", href: "#faqs" },
 ]
