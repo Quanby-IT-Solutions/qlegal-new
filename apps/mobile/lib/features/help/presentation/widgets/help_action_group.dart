@@ -32,25 +32,29 @@ class HelpActionGroup extends StatelessWidget {
 
   final List<HelpActionItem> items;
 
+  // With chat off and no hotline there is nothing to offer, and an empty card would
+  // read as something that failed to load (MQA-8 F1).
   @override
-  Widget build(BuildContext context) => QCard(
-    padding: EdgeInsets.zero,
-    child: Column(
-      children: <Widget>[
-        for (final (int index, HelpActionItem item)
-            in items.indexed) ...<Widget>[
-          if (index > 0)
-            const Divider(
-              height: AppSizing.borderWidth,
-              thickness: AppSizing.borderWidth,
-              indent: AppSpacing.huge,
-              endIndent: AppSpacing.md,
-            ),
-          _HelpActionRow(item: item),
-        ],
-      ],
-    ),
-  );
+  Widget build(BuildContext context) => items.isEmpty
+      ? const SizedBox.shrink()
+      : QCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              for (final (int index, HelpActionItem item)
+                  in items.indexed) ...<Widget>[
+                if (index > 0)
+                  const Divider(
+                    height: AppSizing.borderWidth,
+                    thickness: AppSizing.borderWidth,
+                    indent: AppSpacing.huge,
+                    endIndent: AppSpacing.md,
+                  ),
+                _HelpActionRow(item: item),
+              ],
+            ],
+          ),
+        );
 }
 
 class HelpSupportContinuation extends StatelessWidget {

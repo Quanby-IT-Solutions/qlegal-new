@@ -168,22 +168,26 @@ class HelpScreen extends StatelessWidget {
                           // user sees while it does is [ChatOpeningSheet] (`WN-297`).
                           onTap: onChat,
                         ),
-                      HelpActionItem(
-                        key: const Key('help-call-action'),
-                        title: l10n.helpCall,
-                        // The number and the hours, both from FND-4's configuration —
-                        // and only the parts of it that are actually set (open item #9).
-                        description: <String>[
-                          l10n.helpCallSubtitle,
-                          if (contact.hotline.isNotEmpty) contact.hotline,
-                          if (contact.hours.isNotEmpty) contact.hours,
-                        ].join('\n'),
-                        leadingIcon: const QIcon(QIcons.phone),
-                        semanticLabel:
-                            '${l10n.helpCall}. ${l10n.helpCallSubtitle} '
-                            '${contact.hotline} ${contact.hours}',
-                        onTap: onCall,
-                      ),
+                      // No number, no row (MQA-8 F1): with the hotline unset the row
+                      // promised "a support specialist" and the tap did nothing, as the
+                      // topic screen already knows (`onCall` is null there).
+                      if (contact.isConfigured)
+                        HelpActionItem(
+                          key: const Key('help-call-action'),
+                          title: l10n.helpCall,
+                          // The number and the hours, both from FND-4's configuration —
+                          // and only the parts of it that are actually set (open item #9).
+                          description: <String>[
+                            l10n.helpCallSubtitle,
+                            if (contact.hotline.isNotEmpty) contact.hotline,
+                            if (contact.hours.isNotEmpty) contact.hours,
+                          ].join('\n'),
+                          leadingIcon: const QIcon(QIcons.phone),
+                          semanticLabel:
+                              '${l10n.helpCall}. ${l10n.helpCallSubtitle} '
+                              '${contact.hotline} ${contact.hours}',
+                          onTap: onCall,
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
