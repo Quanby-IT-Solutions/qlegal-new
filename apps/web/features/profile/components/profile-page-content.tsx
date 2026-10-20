@@ -1210,7 +1210,7 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? (
-							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+							<DailyLivenessCard profile={profile} />
 						) : null}
 					</div>
 				}
@@ -1246,7 +1246,7 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? (
-							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+							<DailyLivenessCard profile={profile} />
 						) : null}
 						<EsnappedAccountCard />
 					</div>
@@ -1314,7 +1314,7 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? (
-							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+							<DailyLivenessCard profile={profile} />
 						) : null}
 					</div>
 				) : undefined

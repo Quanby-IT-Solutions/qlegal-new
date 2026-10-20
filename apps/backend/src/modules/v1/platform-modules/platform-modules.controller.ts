@@ -109,6 +109,25 @@ export class PlatformModulesController {
 		})
 	}
 
+	@Implement(v1.platformModules.getAltPayNet)
+	@AllowAnonymous()
+	async getAltPayNet() {
+		return implement(v1.platformModules.getAltPayNet).handler(async () => {
+			return this.service.getAltPayNet()
+		})
+	}
+
+	@Implement(v1.platformModules.setAltPayNet)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setAltPayNet(@Session() session: UserSession) {
+		return implement(v1.platformModules.setAltPayNet).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setAltPayNet(input, actorId)
+		})
+	}
+
 	@Implement(v1.platformModules.getEnpApproveLimit)
 	@AllowAnonymous()
 	async getEnpApproveLimit() {

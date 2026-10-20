@@ -122,6 +122,7 @@ import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
+import { assertAltPayNetEnabled } from "../platform-modules/lib/altpaynet-module"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -2513,6 +2514,7 @@ export class DocumentReviewRequestsService {
     if (resolvedChannel === "external") {
       await this.quoteExternalPayment.issueForAppointment(appointmentId)
     } else {
+      await assertAltPayNetEnabled()
       await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
       await this.issueQuoteEinvoiceSafe(appointmentId)
     }
@@ -4099,6 +4101,17 @@ export class DocumentReviewRequestsService {
       }
 
       const linkedAppointmentIds = await this.listLinkedAppointmentIds(tx, row)
+      const linkedStatuses = linkedAppointmentIds.length
+        ? await tx
+            .select({ status: appointments.status })
+            .from(appointments)
+            .where(inArray(appointments.id, linkedAppointmentIds))
+        : []
+      if (linkedStatuses.some(a => a.status === "ended" || a.status === "cancelled")) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "The session has finished or been cancelled, so the document can no longer be changed",
+        })
+      }
       // The signing provider already holds this file — the review copy or the notary's copy
       // of it in the meeting or QuickSign queue: a new version would never reach it.
       const signingCopies = await this.findSigningCopiesOfReviewFile(tx, {
@@ -6310,6 +6323,23 @@ export class DocumentReviewRequestsService {
       .innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
       .where(inArray(quicksignProjects.id, projectIdsForResults)) : []
     const resultsByProject = new Map(resultRows.map(row => [row.projectId, row]))
+    // Which documents the signing provider already holds. Costs a few queries per document, so it
+    // is only worked out for a single request (the detail page), where the Upload button lives.
+    const signingLockedFileIds = new Set<string>()
+    if (rows.length === 1 && rows[0]!.status === "approved") {
+      const only = rows[0]!
+      const appointmentIds = await this.listLinkedAppointmentIds(db, only)
+      for (const f of fileRows) {
+        const copies = await this.findSigningCopiesOfReviewFile(db, {
+          reviewFileObjectId: f.fileObjectId,
+          appointmentIds,
+          quicksignProjectIds: [f.quicksignProjectId, only.activeQuicksignProjectId],
+        })
+        if (copies.projects.some(project => project.atProvider)) {
+          signingLockedFileIds.add(f.fileObjectId)
+        }
+      }
+    }
     const filesByRequest = new Map<string, DocumentReviewRequest["files"]>()
     const rawFilesByRequest = new Map<
       string,
@@ -6326,6 +6356,7 @@ export class DocumentReviewRequestsService {
       arr.push({
         documentKey: f.documentKey ?? f.fileObjectId,
         version: f.version ?? 1,
+        signingLocked: signingLockedFileIds.has(f.fileObjectId),
         versions: versionsByDocument.get(`${f.reviewRequestId}:${f.documentKey ?? f.fileObjectId}`) ?? [],
         notarizedResult: { status: ready ? "completed" : "pending", fileId: ready ? result!.resultFileId : null, appointmentId: ready ? result!.appointmentId : null, checksumSha256: ready ? result!.checksum : null, sizeBytes: ready ? result!.size : null, completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null },
         fileObjectId: f.fileObjectId,

@@ -179,7 +179,7 @@ export function CommissionHearingLobbyContent({
 			if (!identityReady || !geoOk) {
 				setError(
 					!identityReady
-						? "Complete today's liveness check on your Profile before joining this hearing."
+						? "Complete today's liveness check in this lobby before joining this hearing."
 						: "Complete the location verification before joining this hearing."
 				)
 				return
@@ -244,7 +244,7 @@ export function CommissionHearingLobbyContent({
 	const verificationBlockedReason = !verificationAppointmentId
 		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
 		: !identityGateOk
-			? "Complete today's liveness check on your Profile before joining this hearing."
+			? "Complete today's liveness check in this lobby before joining this hearing."
 			: !geoOk
 				? "Complete the location verification before joining this hearing."
 				: null

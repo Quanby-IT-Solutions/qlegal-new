@@ -21,6 +21,12 @@ vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 	}),
 }))
 
+vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
+	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
+		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
+	),
+}))
+
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
 	return {
 		id: "review_123",
@@ -303,6 +309,21 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByRole("button", { name: "QChat" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Messages" })).not.toBeInTheDocument()
+	})
+
+	it("puts the unread badge for the client's thread on the QChat button", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp
+				onMessageClient={vi.fn()}
+			/>
+		)
+
+		const button = screen.getByRole("button", { name: "QChat" })
+		const badge = screen.getByTestId("dm-peer-unread-badge")
+		expect(button).toContainElement(badge)
+		expect(badge).toHaveAttribute("data-peer", "client_123")
 	})
 
 	it("offers the notary Decline rather than Reject on a pending request", () => {

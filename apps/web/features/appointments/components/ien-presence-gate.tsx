@@ -31,13 +31,16 @@ interface IenPresenceGateAttestation {
 	onAcknowledgedChange: (checked: boolean) => void
 	/** True when the server already has this user's attestation for the role. */
 	alreadyRecorded: boolean
+	editable?: boolean
+	editableText?: string
+	onEditableTextChange?: (value: string) => void
 	disabled?: boolean
 }
 
 interface IenPresenceGateProps {
 	appointmentId: string
 	role: IenAttestationRole
-	/** Kept for callers; daily liveness is completed on Profile, not here. */
+	/** Return path kept for callers. Daily liveness starts on this gate. */
 	returnPath: string
 	onGateOpen: () => void
 	/**
@@ -158,7 +161,7 @@ export function IenPresenceGate({
 					setCaptureError(
 						getOrpcMutationErrorMessage(
 							error,
-							"Could not record your presence. Check location and today's Profile liveness, then retry."
+							"Could not record your presence. Check location and today's liveness, then retry."
 						)
 					)
 					captureAttemptedRef.current = false
@@ -237,6 +240,9 @@ export function IenPresenceGate({
 						role={attestation.role}
 						notarizationType={attestation.notarizationType}
 						attestationText={attestation.attestationText}
+						editable={attestation.editable}
+						editableText={attestation.editableText}
+						onEditableTextChange={attestation.onEditableTextChange}
 						acknowledged={attestation.acknowledged}
 						onAcknowledgedChange={attestation.onAcknowledgedChange}
 						disabled={attestation.disabled || preparingOpen}
