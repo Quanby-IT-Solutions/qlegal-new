@@ -32,6 +32,9 @@ class EnpQuoteFeeRemarks extends StatelessWidget {
     required this.onChanged,
   });
 
+  /// The chip's padding, label padding and border around its label.
+  static const double _chipChrome = 48;
+
   final TextEditingController controller;
   final bool enabled;
   final VoidCallback onChanged;
@@ -70,21 +73,33 @@ class EnpQuoteFeeRemarks extends StatelessWidget {
                 : null,
           ),
         ),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            for (final reason in reasons)
-              ActionChip(
-                label: Text(reason),
-                onPressed: enabled
-                    ? () {
-                        controller.text = reason;
-                        onChanged();
-                      }
-                    : null,
-              ),
-          ],
+        // A chip gives its label all the width it asks for and fades what does not
+        // fit, which cut the retainer reason mid-word (MQA-10 F3). Capping the label at
+        // the row's width, less the chip's own padding, makes a long reason wrap.
+        LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final reason in reasons)
+                ActionChip(
+                  label: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth - _chipChrome,
+                    ),
+                    // The chip's text style says one line; the longest reason takes two at
+                    // normal size and three at 200% text.
+                    child: Text(reason, maxLines: 4, softWrap: true),
+                  ),
+                  onPressed: enabled
+                      ? () {
+                          controller.text = reason;
+                          onChanged();
+                        }
+                      : null,
+                ),
+            ],
+          ),
         ),
       ],
     );
