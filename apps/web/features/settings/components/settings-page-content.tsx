@@ -82,7 +82,13 @@ type SettingsSection =
 	| "practice"
 	| "support"
 
-type SettingsAccountField = "name" | "phone" | "organization" | "position" | "namePrefix"
+type SettingsAccountField =
+	| "firstName"
+	| "lastName"
+	| "phone"
+	| "organization"
+	| "position"
+	| "namePrefix"
 
 type SettingsAccountErrors = Partial<Record<SettingsAccountField, string>>
 
@@ -95,7 +101,8 @@ const BASE_SECTIONS: { id: SettingsSection; label: string; icon: typeof UserCirc
 ]
 
 const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
-	name: "settings-name",
+	firstName: "settings-first-name",
+	lastName: "settings-last-name",
 	phone: "settings-phone",
 	organization: "settings-organization",
 	position: "settings-position",
@@ -106,12 +113,26 @@ function getAccountFieldErrorId(field: SettingsAccountField) {
 	return `${ACCOUNT_FIELD_IDS[field]}-error`
 }
 
-function validateAccountForm({ name, phone }: { name: string; phone: string }) {
-	const errors: SettingsAccountErrors = {}
-	const trimmedName = name.trim()
+function sanitizeAccountName(value: string) {
+	return value.replace(/[^\p{L}\s'.-]/gu, "")
+}
 
-	if (!trimmedName) {
-		errors.name = "Name is required."
+function validateAccountForm({
+	firstName,
+	lastName,
+	phone,
+}: {
+	firstName: string
+	lastName: string
+	phone: string
+}) {
+	const errors: SettingsAccountErrors = {}
+
+	if (!firstName.trim()) {
+		errors.firstName = "First name is required."
+	}
+	if (!lastName.trim()) {
+		errors.lastName = "Last name is required."
 	}
 
 	if (!isValidPhoneInput(phone)) {
@@ -236,7 +257,9 @@ export function SettingsPageContent() {
 		sections.some(s => s.id === initialSection) ? initialSection : "account"
 	)
 
-	const [name, setName] = React.useState("")
+	const [firstName, setFirstName] = React.useState("")
+	const [middleName, setMiddleName] = React.useState("")
+	const [lastName, setLastName] = React.useState("")
 	const [phone, setPhone] = React.useState("")
 	const [organization, setOrganization] = React.useState("")
 	const [position, setPosition] = React.useState("")
@@ -268,7 +291,9 @@ export function SettingsPageContent() {
 
 	React.useEffect(() => {
 		if (!profile) return
-		setName(profile.name)
+		setFirstName(profile.firstName?.trim() ?? "")
+		setMiddleName(profile.middleName?.trim() ?? "")
+		setLastName(profile.lastName?.trim() ?? "")
 		setPhone(sanitizePhoneInput(profile.phone ?? ""))
 		setOrganization(profile.organization ?? "")
 		setPosition(profile.position ?? "")
@@ -361,9 +386,9 @@ export function SettingsPageContent() {
 	}
 
 	async function handleSaveAccount() {
-		const nameLocked = profile?.identityStatus === "verified"
 		const nextErrors = validateAccountForm({
-			name: nameLocked ? (profile?.name ?? name) : name,
+			firstName,
+			lastName,
 			phone,
 		})
 		setAccountErrors(nextErrors)
@@ -376,7 +401,9 @@ export function SettingsPageContent() {
 		}
 		try {
 			await updateProfile.mutateAsync({
-				...(nameLocked ? {} : { name: name.trim() }),
+				firstName: firstName.trim(),
+				middleName: middleName.trim(),
+				lastName: lastName.trim(),
 				phone: phone.trim(),
 				...(profile?.role === "client"
 					? {
@@ -467,34 +494,64 @@ export function SettingsPageContent() {
 								digits only.
 							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
-								<div className="space-y-2 sm:col-span-2">
-									<Label htmlFor="settings-name">Full name</Label>
-									{profile.identityStatus === "verified" ? (
-										<p className="text-muted-foreground text-xs">
-											Name is locked to your verified government ID and cannot be edited.
-										</p>
-									) : null}
-									<Input
-										id="settings-name"
-										value={name}
-										disabled={profile.identityStatus === "verified"}
-										readOnly={profile.identityStatus === "verified"}
-										onChange={e => {
-											if (profile.identityStatus === "verified") return
-											setName(e.target.value)
-											clearAccountError("name")
-										}}
-										autoComplete="name"
-										aria-invalid={accountErrors.name ? true : undefined}
-										aria-describedby={
-											accountErrors.name ? getAccountFieldErrorId("name") : undefined
-										}
-									/>
-									{accountErrors.name ? (
-										<p id={getAccountFieldErrorId("name")} className="text-destructive text-xs">
-											{accountErrors.name}
-										</p>
-									) : null}
+								<div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+									<div className="space-y-2">
+										<Label htmlFor="settings-first-name">First name</Label>
+										<Input
+											id="settings-first-name"
+											value={firstName}
+											onChange={e => {
+												setFirstName(sanitizeAccountName(e.target.value))
+												clearAccountError("firstName")
+											}}
+											autoComplete="given-name"
+											aria-invalid={accountErrors.firstName ? true : undefined}
+											aria-describedby={
+												accountErrors.firstName ? getAccountFieldErrorId("firstName") : undefined
+											}
+										/>
+										{accountErrors.firstName ? (
+											<p
+												id={getAccountFieldErrorId("firstName")}
+												className="text-destructive text-xs"
+											>
+												{accountErrors.firstName}
+											</p>
+										) : null}
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="settings-middle-name">Middle name</Label>
+										<Input
+											id="settings-middle-name"
+											value={middleName}
+											onChange={e => setMiddleName(sanitizeAccountName(e.target.value))}
+											autoComplete="additional-name"
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="settings-last-name">Last name</Label>
+										<Input
+											id="settings-last-name"
+											value={lastName}
+											onChange={e => {
+												setLastName(sanitizeAccountName(e.target.value))
+												clearAccountError("lastName")
+											}}
+											autoComplete="family-name"
+											aria-invalid={accountErrors.lastName ? true : undefined}
+											aria-describedby={
+												accountErrors.lastName ? getAccountFieldErrorId("lastName") : undefined
+											}
+										/>
+										{accountErrors.lastName ? (
+											<p
+												id={getAccountFieldErrorId("lastName")}
+												className="text-destructive text-xs"
+											>
+												{accountErrors.lastName}
+											</p>
+										) : null}
+									</div>
 								</div>
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-email">Email</Label>
