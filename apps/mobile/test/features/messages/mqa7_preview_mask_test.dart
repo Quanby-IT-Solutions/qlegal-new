@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 
 /// MQA-7 F1 (iPhone, 2026-10-20): the Messages list showed a notarized document's PDF
-/// password in the row preview ("... Document password: <value> Notarization mode ...").
+/// password in the row preview ("... Document password: (the value) Notarization mode ...").
 void main() {
   DmConversation conversation(String? preview) =>
       DmConversation(id: 'c1', lastMessagePreview: preview);
