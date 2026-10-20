@@ -41,6 +41,7 @@ class SettingsScreen extends StatelessWidget {
     this.isUnderReview = false,
     this.isCheckingIdentity = false,
     this.onCheckIdentityAgain,
+    this.onDeleteAccount,
   });
 
   final String releaseVersion;
@@ -51,6 +52,10 @@ class SettingsScreen extends StatelessWidget {
   final bool isUnderReview;
   final bool isCheckingIdentity;
   final VoidCallback? onCheckIdentityAgain;
+
+  /// "Delete my account" (SHIP-5, App Store guideline 5.1.1(v)). The row is drawn only
+  /// when this is set, so a screen built without a deletion path never offers one.
+  final VoidCallback? onDeleteAccount;
 
   /// The email-code-at-sign-in switch (FR-AU-03).
   ///
@@ -229,6 +234,16 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: l10n.setNotificationsSubtitle,
                         onTap: onNotifications,
                       ),
+                      // SHIP-5: with the other things the app does to the account, two
+                      // taps from Settings (this row, then the confirmation).
+                      if (onDeleteAccount case final VoidCallback delete)
+                        SettingsNavigationRow(
+                          key: const Key('settings-row-delete-account'),
+                          icon: QIcons.delete,
+                          title: l10n.setRightDelete,
+                          subtitle: l10n.setDeleteAccountSubtitle,
+                          onTap: delete,
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),

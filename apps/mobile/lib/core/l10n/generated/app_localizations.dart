@@ -7974,6 +7974,30 @@ abstract class AppL10n {
   /// **'Your account and everything in it are removed. Notarized documents already issued stay valid, and we may have to keep the notarial record — the law requires it. This can\'t be undone.'**
   String get setRightDeleteConsequence;
 
+  /// SHIP-5 — under 'Delete my account' in Settings. 'Ask us' because the app files a request; it does not erase on the spot.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask us to remove your account and its data'**
+  String get setDeleteAccountSubtitle;
+
+  /// SHIP-5 / SF-24 — confirmation title; the body is setRightDeleteConsequence.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your NotarioPH account?'**
+  String get setDeleteConfirmTitle;
+
+  /// SHIP-5 — the deletion request failed; nothing changed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send your request. You\'re still signed in. Try again, or contact us.'**
+  String get setDeleteFailed;
+
+  /// SHIP-5 — closes the deletion receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get setReceiptDone;
+
   /// SET-1 — no data-subject-rights endpoint exists (Sec. 3.5 gap). Says the app cannot, never that the user cannot ask.
   ///
   /// In en, this message translates to:

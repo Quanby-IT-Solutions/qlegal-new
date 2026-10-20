@@ -4655,6 +4655,20 @@ class AppL10nEn extends AppL10n {
       'Your account and everything in it are removed. Notarized documents already issued stay valid, and we may have to keep the notarial record — the law requires it. This can\'t be undone.';
 
   @override
+  String get setDeleteAccountSubtitle =>
+      'Ask us to remove your account and its data';
+
+  @override
+  String get setDeleteConfirmTitle => 'Delete your NotarioPH account?';
+
+  @override
+  String get setDeleteFailed =>
+      'We couldn\'t send your request. You\'re still signed in. Try again, or contact us.';
+
+  @override
+  String get setReceiptDone => 'Done';
+
+  @override
   String get setRightsUnavailableTitle =>
       'These requests aren\'t switched on yet';
 
@@ -14344,6 +14358,21 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get setRightDeleteConsequence =>
       '«Ÿôûř áççôûñţ áñð évéřÿţĥîñğ îñ îţ ářé řémôvéð. Ñôţářîžéð ðôçûméñţš áļřéáðÿ îššûéð šţáÿ váļîð, áñð ŵé máÿ ĥávé ţô ķéép ţĥé ñôţářîáļ řéçôřð — ţĥé ļáŵ řéqûîřéš îţ. Ţĥîš çáñ\'ţ bé ûñðôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get setDeleteAccountSubtitle =>
+      '«Ášķ ûš ţô řémôvé ÿôûř áççôûñţ áñð îţš ðáţá ng ang mga sa ay»';
+
+  @override
+  String get setDeleteConfirmTitle =>
+      '«Ðéļéţé ÿôûř ÑôţářîôPĤ áççôûñţ? ng ang mga sa»';
+
+  @override
+  String get setDeleteFailed =>
+      '«Ŵé çôûļðñ\'ţ šéñð ÿôûř řéqûéšţ. Ÿôû\'řé šţîļļ šîğñéð îñ. Ţřÿ áğáîñ, ôř çôñţáçţ ûš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get setReceiptDone => '«Ðôñé ng»';
 
   @override
   String get setRightsUnavailableTitle =>

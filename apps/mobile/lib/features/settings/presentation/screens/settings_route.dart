@@ -9,6 +9,7 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/sign_out_confirmation.dart';
+import 'package:mobile/features/settings/presentation/account_deletion_flow.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -196,6 +197,8 @@ class SettingsRoute extends ConsumerWidget {
             ref.read(hapticEnabledProvider.notifier).set(enabled: on),
         onSoundChanged: (bool on) =>
             ref.read(soundEnabledProvider.notifier).set(enabled: on),
+        // SHIP-5. Stays on Settings afterwards: the request does not sign anyone out.
+        onDeleteAccount: () => confirmAndRequestDeletion(context, ref),
         onSignOut: () async {
           // SF-24, the confirmation copy and the partial-purge handling all live in
           // `confirmAndSignOut`, shared with the invitation screen's switch-account control.

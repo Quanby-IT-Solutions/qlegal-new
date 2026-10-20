@@ -5960,6 +5960,22 @@
   "@setRightDeleteConsequence": {
     "description": "SET-1 / FR-SET-04 / SF-24 — the consequence, including the two things a person would be wrong to assume: that their notarized deeds stop being valid, and that everything disappears."
   },
+  "setDeleteAccountSubtitle": "Ask us to remove your account and its data",
+  "@setDeleteAccountSubtitle": {
+    "description": "SHIP-5 — under 'Delete my account' in Settings. 'Ask us' because the app files a request; it does not erase on the spot."
+  },
+  "setDeleteConfirmTitle": "Delete your NotarioPH account?",
+  "@setDeleteConfirmTitle": {
+    "description": "SHIP-5 / SF-24 — confirmation title; the body is setRightDeleteConsequence."
+  },
+  "setDeleteFailed": "We couldn't send your request. You're still signed in. Try again, or contact us.",
+  "@setDeleteFailed": {
+    "description": "SHIP-5 — the deletion request failed; nothing changed."
+  },
+  "setReceiptDone": "Done",
+  "@setReceiptDone": {
+    "description": "SHIP-5 — closes the deletion receipt."
+  },
   "setRightsUnavailableTitle": "These requests aren't switched on yet",
   "@setRightsUnavailableTitle": {
     "description": "SET-1 — no data-subject-rights endpoint exists (Sec. 3.5 gap). Says the app cannot, never that the user cannot ask."
