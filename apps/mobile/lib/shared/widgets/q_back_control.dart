@@ -41,47 +41,56 @@ class QBackControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    return Semantics(
-      button: true,
-      label: label,
-      // **The action, not only the role.** `excludeSemantics` drops everything beneath
-      // this node — including the `InkWell`'s tap action — so without handing the action
-      // up, the node announced itself as a button that assistive technology could not
-      // activate: VoiceOver and TalkBack would say "Back, button" and do nothing when
-      // double-tapped. Every screen in the app draws this control.
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: QTapTarget(
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: AppRadius.pillAll,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xs,
-                vertical: AppSpacing.xs,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(
-                    Icons.arrow_back,
-                    size: AppSizing.iconMd,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  if (showLabel) ...<Widget>[
-                    const SizedBox(width: AppSpacing.xs),
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: theme.colorScheme.onSurface,
+    // **At the start, always** (MQA-6 F3, MQA-3). Under a parent that stretches its
+    // children — Scan, Verify — the tap target's `Center` filled the row and Back sat in
+    // the middle of the screen. With a width factor of 1 this changes nothing where Back
+    // already gets a loose width, and pins it to the start where it does not.
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Semantics(
+        button: true,
+        label: label,
+        // **The action, not only the role.** `excludeSemantics` drops everything beneath
+        // this node — including the `InkWell`'s tap action — so without handing the action
+        // up, the node announced itself as a button that assistive technology could not
+        // activate: VoiceOver and TalkBack would say "Back, button" and do nothing when
+        // double-tapped. Every screen in the app draws this control.
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: QTapTarget(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: AppRadius.pillAll,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.arrow_back,
+                      size: AppSizing.iconMd,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    if (showLabel) ...<Widget>[
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
