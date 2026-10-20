@@ -898,8 +898,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				)
 			) : null}
 
-			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
-				<div className="space-y-4">
+			<div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+				<div className="min-w-0 space-y-4">
 					<Card>
 						<CardHeader>
 							<CardTitle>Upload details</CardTitle>
@@ -1035,8 +1035,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 					<Card>
 						<CardHeader className="gap-2">
-							<div className="flex items-center justify-between gap-3">
-								<div>
+							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+								<div className="min-w-0">
 									<CardTitle>Timeline history</CardTitle>
 									<CardDescription>
 										{isConsultationRequest
@@ -1114,7 +1114,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Card>
 				</div>
 
-				<div className="space-y-4">
+				<div className="min-w-0 space-y-4">
 					<Card>
 						<CardHeader>
 							{approvedMeeting ? (
