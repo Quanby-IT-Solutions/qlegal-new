@@ -88,7 +88,6 @@ import {
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
-import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 	const starts = format(new Date(window.startsAt), "PPp")
@@ -511,8 +510,6 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-
-			<ClientTokenBalanceBanner role={profile.role} />
 
 			{profile.commissionApplicationsModuleEnabled && latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
