@@ -31,6 +31,9 @@ interface IenPresenceGateAttestation {
 	onAcknowledgedChange: (checked: boolean) => void
 	/** True when the server already has this user's attestation for the role. */
 	alreadyRecorded: boolean
+	editable?: boolean
+	editableText?: string
+	onEditableTextChange?: (value: string) => void
 	disabled?: boolean
 }
 
@@ -237,6 +240,9 @@ export function IenPresenceGate({
 						role={attestation.role}
 						notarizationType={attestation.notarizationType}
 						attestationText={attestation.attestationText}
+						editable={attestation.editable}
+						editableText={attestation.editableText}
+						onEditableTextChange={attestation.onEditableTextChange}
 						acknowledged={attestation.acknowledged}
 						onAcknowledgedChange={attestation.onAcknowledgedChange}
 						disabled={attestation.disabled || preparingOpen}
