@@ -55,6 +55,11 @@ import {
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
 import {
+	DoconchainRateLimitedError,
+	isDoconchainThrottleResponse,
+	parseRetryAfterSec,
+} from "./lib/doconchain-rate-limited-error.js"
+import {
 	DoconchainEmailInForeignOrganizationError,
 	isDoconchainExistingOrganizationEmailError,
 } from "./lib/is-doconchain-existing-org-email-error.js"
@@ -295,6 +300,8 @@ const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
 /** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
 const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
 const ORGANIZATION_MEMBER_ROSTER_MAX_PAGES = 200
+/** Member-id lookup for a transfer stays well inside DocOnChain's 10-request window. */
+const PARENT_MEMBER_ID_LOOKUP_MAX_PAGES = 5
 /** Resolved parent-org membership for auto-join skip (GET /profile/me). */
 const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
 /** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
@@ -401,6 +408,8 @@ export class DoconchainAdapterService {
 		string,
 		{ expiresAt: number; row: Record<string, unknown> | null }
 	>()
+	/** Email → parent-org membership id (the `{memberId}` in `PUT …/members/{memberId}/move`). */
+	private readonly parentOrganizationMemberIdByEmail = new Map<string, string>()
 	private sensitiveLoggingWarned = false
 
 	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
@@ -1348,6 +1357,9 @@ export class DoconchainAdapterService {
 		)
 
 		const raw = await res.text()
+		if (isDoconchainThrottleResponse(res.status, raw)) {
+			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
+		}
 		const alreadyInAnotherOrganization = isDoconchainExistingOrganizationEmailError(raw)
 		const alreadyMember =
 			!alreadyInAnotherOrganization &&
@@ -1525,6 +1537,9 @@ export class DoconchainAdapterService {
 			},
 		})
 		const raw = await res.text()
+		if (isDoconchainThrottleResponse(res.status, raw)) {
+			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
+		}
 		if (!res.ok) {
 			throw new Error(`DC organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
 		}
@@ -1626,6 +1641,9 @@ export class DoconchainAdapterService {
 				},
 			})
 			const text = await res.text()
+			if (isDoconchainThrottleResponse(res.status, text)) {
+				throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
+			}
 			if (!res.ok) {
 				throw new Error(`DC sub-organization members HTTP ${res.status}: ${text.slice(0, 200)}`)
 			}
@@ -1775,6 +1793,9 @@ export class DoconchainAdapterService {
 			body,
 		})
 		const raw = await res.text()
+		if (isDoconchainThrottleResponse(res.status, raw)) {
+			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
+		}
 		if (!res.ok) {
 			let detail = raw.slice(0, 400)
 			try {
@@ -1853,6 +1874,9 @@ export class DoconchainAdapterService {
 			body,
 		})
 		const raw = await res.text()
+		if (isDoconchainThrottleResponse(res.status, raw)) {
+			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
+		}
 		const alreadyExists = res.status === 409 || /already (exists|a member|joined)/i.test(raw)
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
@@ -1952,12 +1976,57 @@ export class DoconchainAdapterService {
 
 		if (!args.force && (await inTargetOrg())) return
 
+		// A parent-org member cannot be POSTed into a sub-org ("already exist in another
+		// organization"). Find their parent membership id and transfer them in one PUT …/move.
+		const parentLookup = knownMemberId
+			? { memberId: knownMemberId, scannedWholeRoster: false }
+			: await this.withParentOrgAuthRetry(token =>
+					this.findParentOrganizationMemberId(token, email)
+				).catch((err: unknown) => {
+					if (err instanceof DoconchainRateLimitedError) throw err
+					this.log.warn(
+						`DC parent member id lookup failed for ${email}: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+					return { memberId: null, scannedWholeRoster: false }
+				})
+		const parentMemberId = parentLookup.memberId
+		// The whole parent roster was read and the email is not on it: later recovery must not
+		// re-read the parent roster (DocOnChain allows 10 requests per window).
+		const skipParentRosterLookups = parentLookup.scannedWholeRoster
+		if (parentMemberId) {
+			try {
+				await this.withParentOrgAuthRetry(token =>
+					this.moveOrganizationMemberWithToken(token, {
+						memberId: parentMemberId,
+						organizationId: numericOrgId,
+						role,
+					})
+				)
+				this.log.log(
+					`DC moved ${email} memberId=${parentMemberId} into sub-org organization_id=${numericOrgId}`
+				)
+				return
+			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
+				// Stale id or member already moved elsewhere — fall through to add/move recovery.
+				this.parentOrganizationMemberIdByEmail.delete(email)
+				this.log.warn(
+					`DC move memberId=${parentMemberId} for ${email} failed; trying add/move fallbacks: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
+
 		const waitUntilInTargetOrg = async (): Promise<boolean> => {
 			return inTargetOrg()
 		}
 
 		const moveKnownMember = async (): Promise<boolean> => {
-			if (!knownMemberId) return false
+			// The direct transfer above already tried this id.
+			if (!knownMemberId || knownMemberId === parentMemberId) return false
 			try {
 				await this.withParentOrgAuthRetry(parentToken =>
 					this.moveOrganizationMemberWithToken(parentToken, {
@@ -1968,6 +2037,7 @@ export class DoconchainAdapterService {
 				)
 				return true
 			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC move known member id=${knownMemberId} for ${email} failed: ${
 						err instanceof Error ? err.message : String(err)
@@ -2002,6 +2072,7 @@ export class DoconchainAdapterService {
 						)
 						return true
 					} catch (err) {
+						if (err instanceof DoconchainRateLimitedError) throw err
 						this.log.warn(
 							`DC move after target auto-join id=${joinedId} for ${email} failed: ${
 								err instanceof Error ? err.message : String(err)
@@ -2011,6 +2082,7 @@ export class DoconchainAdapterService {
 				}
 				return joined.alreadyMember || Boolean(joinedId)
 			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC auto-join into target org ${numericOrgId} for ${email} failed: ${
 						err instanceof Error ? err.message : String(err)
@@ -2058,7 +2130,8 @@ export class DoconchainAdapterService {
 						email,
 						numericOrgId,
 						role,
-						knownMemberId
+						knownMemberId,
+						skipParentRosterLookups
 					)
 				)
 				if (moved) return
@@ -2085,9 +2158,15 @@ export class DoconchainAdapterService {
 		email: string,
 		organizationId: string,
 		role: string,
-		knownMemberId?: string | null
+		knownMemberId?: string | null,
+		skipParentRosterLookups = false
 	): Promise<boolean> {
-		const { ids } = await this.collectMemberIdsForMove(token, email, knownMemberId ?? null)
+		const { ids } = await this.collectMemberIdsForMove(
+			token,
+			email,
+			knownMemberId ?? null,
+			skipParentRosterLookups
+		)
 		if (ids.length === 0) {
 			this.log.warn(
 				`DC duplicate email ${email} was not found in the parent roster or via member-token lookup`
@@ -2104,6 +2183,7 @@ export class DoconchainAdapterService {
 				})
 				return true
 			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
 				lastErr = err
 				this.log.warn(
 					`DC move member id=${memberId} for ${email} failed: ${
@@ -2120,10 +2200,72 @@ export class DoconchainAdapterService {
 		return false
 	}
 
+	/**
+	 * Parent-org membership id for `email` from `GET /organization/members?keyword=<email>`.
+	 * Falls back to paging (stopping at the page that lists the email) when an environment
+	 * ignores `keyword`. Either way a transfer is usually one list request plus the move.
+	 */
+	private async findParentOrganizationMemberId(
+		token: string,
+		email: string
+	): Promise<{ memberId: string | null; scannedWholeRoster: boolean }> {
+		const normalized = email.trim().toLowerCase()
+		const cached = this.parentOrganizationMemberIdByEmail.get(normalized)
+		if (cached) return { memberId: cached, scannedWholeRoster: false }
+
+		// `keyword` filters the member list by email (confirmed by DocOnChain) — one request.
+		const filtered = await this.fetchOrganizationMembersPageWithToken(token, 1, {
+			keyword: normalized,
+		})
+		const keywordMatch = filtered.rows.find(row => this.recordMentionsEmail(row, normalized))
+		const keywordMemberId = keywordMatch
+			? this.extractMoveMemberIdsFromRow(keywordMatch)[0]
+			: undefined
+		if (keywordMemberId) {
+			this.parentOrganizationMemberIdByEmail.set(normalized, keywordMemberId)
+			this.log.log(`DC parent member ${normalized} memberId=${keywordMemberId} (keyword search)`)
+			return { memberId: keywordMemberId, scannedWholeRoster: false }
+		}
+		// An empty filtered list means the filter works and the email is not in the parent org.
+		if (filtered.rows.length === 0) return { memberId: null, scannedWholeRoster: true }
+		// Rows that do not match suggest this environment ignores `keyword`: page through instead.
+		this.log.warn(`DC member keyword search returned unrelated rows for ${normalized}; paging`)
+
+		let firstRowId: string | null = null
+		let pageSize = 0
+		for (let page = 1; page <= PARENT_MEMBER_ID_LOOKUP_MAX_PAGES; page++) {
+			const { rows } = await this.fetchOrganizationMembersPageWithToken(token, page)
+			if (rows.length === 0) return { memberId: null, scannedWholeRoster: true }
+			const pageFirstId = this.mapOrganizationMemberRow(rows[0]!).id
+			if (page === 1) {
+				firstRowId = pageFirstId
+				pageSize = rows.length
+			} else if (pageFirstId === firstRowId) {
+				// The API ignored `page` and returned page 1 again.
+				return { memberId: null, scannedWholeRoster: true }
+			}
+
+			const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+			const memberId = match ? this.extractMoveMemberIdsFromRow(match)[0] : undefined
+			if (memberId) {
+				this.parentOrganizationMemberIdByEmail.set(normalized, memberId)
+				this.log.log(`DC parent member ${normalized} memberId=${memberId} (page ${page})`)
+				return { memberId, scannedWholeRoster: false }
+			}
+			if (rows.length < pageSize) return { memberId: null, scannedWholeRoster: true }
+		}
+		this.log.warn(
+			`DC ${normalized} not on the first ${PARENT_MEMBER_ID_LOOKUP_MAX_PAGES} parent member page(s)`
+		)
+		return { memberId: null, scannedWholeRoster: false }
+	}
+
 	private async collectMemberIdsForMove(
 		token: string,
 		email: string,
-		joinedMemberId: string | null
+		joinedMemberId: string | null,
+		/** The caller already read the whole parent roster without finding `email`. */
+		skipParentRosterLookups = false
 	): Promise<{ ids: string[]; foundInRoster: boolean }> {
 		const ids: string[] = []
 		const add = (value: string | null | undefined) => {
@@ -2134,14 +2276,16 @@ export class DoconchainAdapterService {
 		add(joinedMemberId)
 
 		// Prefer parent roster when the email is still listed there (parent / searchable).
-		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
+		const row = skipParentRosterLookups
+			? null
+			: await this.findOrganizationMemberRowByEmailWithRetry(token, email)
 		if (row) {
 			for (const id of this.extractMoveMemberIdsFromRow(row)) add(id)
 		}
 
 		// A parent-org token cannot list a user who currently belongs to another
 		// organization. Mint their token and resolve the movable membership id.
-		if (ids.length === 0) {
+		if (ids.length === 0 && !skipParentRosterLookups) {
 			try {
 				const memberToken = await this.getAccessToken(email, {
 					allowMock: false,
@@ -2155,6 +2299,7 @@ export class DoconchainAdapterService {
 					for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
 				}
 			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC member-token lookup failed for ${email}: ${
 						err instanceof Error ? err.message : String(err)
@@ -2180,11 +2325,13 @@ export class DoconchainAdapterService {
 							)
 							break
 						}
-					} catch {
+					} catch (err) {
+						if (err instanceof DoconchainRateLimitedError) throw err
 						// skip unreachable sibling lists
 					}
 				}
 			} catch (err) {
+				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC sibling sub-org scan failed for ${email}: ${
 						err instanceof Error ? err.message : String(err)
@@ -2266,7 +2413,7 @@ export class DoconchainAdapterService {
 
 		try {
 			const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, {
-				search: normalized,
+				keyword: normalized,
 			})
 			const match = rows.find(row => this.recordMentionsEmail(row, normalized))
 			if (match) {
@@ -2278,6 +2425,8 @@ export class DoconchainAdapterService {
 				return match
 			}
 		} catch (err) {
+			// Throttled is not "not a member" — do not cache it as a miss.
+			if (err instanceof DoconchainRateLimitedError) throw err
 			this.log.warn(
 				`DC parent roster search failed: ${err instanceof Error ? err.message : String(err)}`
 			)

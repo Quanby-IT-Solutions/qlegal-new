@@ -41,7 +41,7 @@ const OFFICE_ADDRESS = {
 	line3: "1605 Pasig City, Philippines",
 } as const
 
-const CONTACT_EMAIL = "inquiries@quanbyit.com"
+const CONTACT_EMAIL = "inquiries@notario.ph"
 
 const navLinks = landingNavItemsForSubpage()
 
