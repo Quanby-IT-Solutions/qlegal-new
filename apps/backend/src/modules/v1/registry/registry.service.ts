@@ -2826,6 +2826,18 @@ export class RegistryService {
 		enpUserId: string,
 		input: FinalizeSessionDraftInput
 	): Promise<RegistryAct> {
+		// Inserts a notarial act exactly like `create`, so it carries the same gate.
+		// The meeting flow already asserts these before notarizing, but this handler
+		// is reachable directly over the API — an ENP whose commission expired or was
+		// revoked must not be able to record an act.
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) {
+			throw new ForbiddenException(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ForbiddenException(commission.detail)
+		}
 		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
 		const actType = mapNotarizationLabelToActType(input.draft.notarizationType)
 		const parties = parsePartiesLine(input.draft.parties)
@@ -3433,6 +3445,22 @@ export class RegistryService {
 	}
 
 	private async bulkScSyncInner(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
+		// Holding a commission number is not the same as holding a live commission:
+		// transmitting to the National Electronic Notarial Repository requires one that
+		// has not expired, been revoked, cancelled, suspended or disqualified.
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false,
+					error: commission.detail,
+				})),
+			}
+		}
+
 		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
 		if (!enpCreds?.rollNumber || !enpCreds.npn) {
 			return {

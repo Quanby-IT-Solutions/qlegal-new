@@ -9,8 +9,8 @@ vi.mock("@/features/home/help-paths", () => ({
 vi.mock("@/features/home/services-grid", () => ({
 	ServicesGrid: () => <section data-testid="services" id="services" />,
 }))
-vi.mock("@/features/home/how-it-works", () => ({
-	HowItWorks: () => <section data-testid="how-it-works" id="how-it-works" />,
+vi.mock("@/features/home/components/book-enp-qr-section", () => ({
+	BookEnpQrSection: () => <section data-testid="enp-booking-qr" id="enp-booking-qr" />,
 }))
 vi.mock("@/features/home/for-businesses", () => ({
 	ForBusinesses: () => <section data-testid="for-businesses" id="for-businesses" />,
@@ -40,7 +40,7 @@ describe("LandingDeferredSections", () => {
 
 		for (const id of [
 			"services",
-			"how-it-works",
+			"enp-booking-qr",
 			"for-businesses",
 			"network",
 			"enp-practice",
@@ -63,7 +63,7 @@ describe("LandingDeferredSections", () => {
 		const ids = [
 			"help-paths",
 			"services",
-			"how-it-works",
+			"enp-booking-qr",
 			"for-businesses",
 			"notarize-options",
 			"network",

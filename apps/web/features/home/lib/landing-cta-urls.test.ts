@@ -13,7 +13,7 @@ describe("landing-cta-urls", () => {
 	})
 
 	it("routes Start ENotarization by auth state", () => {
-		expect(startEnotarizationHref(false, "/dashboard")).toBe("/login")
+		expect(startEnotarizationHref(false, "/dashboard")).toBe(resolveAppUrl("/login"))
 		expect(startEnotarizationHref(true, "/dashboard")).toBe("/dashboard")
 		expect(startEnotarizationHref(true, "/admin")).toBe("/admin")
 	})

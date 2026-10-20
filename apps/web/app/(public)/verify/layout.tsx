@@ -32,7 +32,11 @@ export default async function VerifyLayout({
 				items={verifyNavItems}
 			/>
 			<main className="pt-20 pb-12 sm:pb-14 lg:pb-16">
-				<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">{children}</div>
+				{/* Width + padding ladder must track `Navbar`'s <nav> (and the landing Hero),
+				    or the header sits wider than the content under it from `xl` up. */}
+				<div className="mx-auto w-full max-w-7xl px-4 min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] sm:px-6 lg:px-8 xl:max-w-[88rem] xl:px-10 2xl:max-w-[100rem] 2xl:px-12">
+					{children}
+				</div>
 			</main>
 			<Footer />
 		</div>

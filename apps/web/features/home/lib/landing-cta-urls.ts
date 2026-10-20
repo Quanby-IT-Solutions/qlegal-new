@@ -15,5 +15,5 @@ export function findEnpUrl(query?: string): string {
 
 /** Start ENotarization — sign-in when logged out, role home when logged in. */
 export function startEnotarizationHref(isLoggedIn: boolean, homeHref: string): string {
-	return isLoggedIn ? homeHref : "/login"
+	return isLoggedIn ? homeHref : resolveAppUrl("/login")
 }
