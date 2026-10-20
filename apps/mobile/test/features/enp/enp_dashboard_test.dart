@@ -76,7 +76,7 @@ void main() {
     expect(months.length, 6);
     expect(months.last.amount, 1250);
     expect(months[4].amount, 500);
-    expect(data.missingCredentials, contains('Roll date'));
+    expect(data.missingCredentials, contains('Commission start date'));
   });
   test(
     'dashboard uses published read endpoints and keeps partial errors',

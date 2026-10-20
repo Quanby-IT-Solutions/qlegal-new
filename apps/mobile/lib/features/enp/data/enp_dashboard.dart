@@ -181,7 +181,7 @@ class DashboardData {
   List<String> get missingCredentials =>
       {
             'rollNumber': 'Roll of Attorneys no.',
-            'rollDate': 'Roll date',
+            'rollDate': 'Commission start date',
             'commissionNumber': 'NPN',
             'commissionExpiry': 'Commission valid until',
             'ptrNumber': 'PTR no.',
