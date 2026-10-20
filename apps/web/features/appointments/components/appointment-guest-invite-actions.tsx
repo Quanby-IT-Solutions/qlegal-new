@@ -2,7 +2,13 @@
 
 import * as React from "react"
 
-import type { Appointment, MeetingSignerParticipant, SessionSignerSlot } from "@repo/contracts"
+import type {
+	Appointment,
+	MeetingSignerParticipant,
+	SessionSignerRole,
+	SessionSignerSlot,
+	SessionSigningMode,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -50,14 +56,50 @@ function withoutBookingClient<T extends { role: SessionSignerSlot["role"] }>(row
 	})
 }
 
+type GuestInviteAppointment = Pick<
+	Appointment,
+	| "id"
+	| "sessionMode"
+	| "sessionSignerSlots"
+	| "sessionSignerRoles"
+	| "expectedSessionSignerCount"
+	| "appointmentPurpose"
+	| "status"
+> & {
+	signingMode?: SessionSigningMode
+}
+
+function rolesHaveExtraGuestSeat(roles: readonly SessionSignerRole[]): boolean {
+	let principalCount = 0
+	let witnessCount = 0
+	for (const role of roles) {
+		if (role === "principal") principalCount += 1
+		else if (role === "witness") witnessCount += 1
+	}
+	return witnessCount > 0 || principalCount > 1
+}
+
+/**
+ * A live count of two is ENP + the booking principal. Extra seats are a witness
+ * or a second principal. Pre-signed count of two is ENP + one witness.
+ */
+function sessionHasExtraGuestSeat(appointment: GuestInviteAppointment): boolean {
+	const slotRoles = (appointment.sessionSignerSlots ?? []).map(slot => slot.role)
+	const declaredRoles = appointment.sessionSignerRoles ?? []
+	if (slotRoles.length > 0 || declaredRoles.length > 0) {
+		return rolesHaveExtraGuestSeat(slotRoles) || rolesHaveExtraGuestSeat(declaredRoles)
+	}
+
+	const count = appointment.expectedSessionSignerCount ?? 2
+	if ((appointment.signingMode ?? "live") === "pre_signed") return count > 1
+	return count > 2
+}
+
 export function AppointmentGuestInviteActions({
 	appointment,
 	childAppointmentIds = [],
 }: {
-	appointment: Pick<
-		Appointment,
-		"id" | "sessionMode" | "sessionSignerSlots" | "appointmentPurpose" | "status"
-	>
+	appointment: GuestInviteAppointment
 	childAppointmentIds?: string[]
 }) {
 	const [inviteTarget, setInviteTarget] = React.useState<{
@@ -95,6 +137,7 @@ export function AppointmentGuestInviteActions({
 	const inviteableRows = withoutBookingClient(rows)
 
 	if (isSplit && inviteableRows.length === 0) return null
+	if (inviteableRows.length === 0 && !sessionHasExtraGuestSeat(appointment)) return null
 
 	const invitedGuests = ((participantsQ.data ?? []) as MeetingSignerParticipant[]).filter(
 		p => p.role === "guest_signer"
@@ -159,9 +202,7 @@ export function AppointmentGuestInviteActions({
 												{guest.intendedSignerRole === "principal" ? "Client" : "Witness"}
 											</Badge>
 										) : null}
-										{guest.pendingJoin ? (
-											<Badge variant="outline">No account yet</Badge>
-										) : null}
+										{guest.pendingJoin ? <Badge variant="outline">No account yet</Badge> : null}
 									</li>
 								))}
 							</ul>
