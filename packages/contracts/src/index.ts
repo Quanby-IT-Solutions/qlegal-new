@@ -856,6 +856,11 @@ export type {
 	LivekitUsageEnpListResult,
 } from "./modules/v1/livekit-usage/livekit-usage.schema.js"
 export type {
+	NotarizationLogRow,
+	NotarizationLogsQuery,
+	NotarizationLogsResult,
+} from "./modules/v1/notarization-logs/notarization-logs.schema.js"
+export type {
 	AccessLogEntry,
 	AvRecording,
 	ChainVerifyResult,

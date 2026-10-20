@@ -18,4 +18,13 @@ describe("admin navigation", () => {
 			expect.objectContaining({ href: "/admin/ticket-analytics" })
 		)
 	})
+
+	it("shows notarization logs only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/notarization-logs", label: "Notarization Logs" })
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/notarization-logs" })
+		)
+	})
 })
