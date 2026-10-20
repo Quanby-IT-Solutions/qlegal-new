@@ -4476,7 +4476,7 @@ class AppL10nEn extends AppL10n {
   String get proEmailUnconfirmed => 'Not confirmed yet';
 
   @override
-  String get proOpenFromSettings => 'See and edit your details';
+  String get proOpenFromSettings => 'See your details';
 
   @override
   String get setTitle => 'Settings';
@@ -14309,7 +14309,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get proEmailUnconfirmed => '«Ñôţ çôñfîřméð ÿéţ ng ang»';
 
   @override
-  String get proOpenFromSettings => '«Šéé áñð éðîţ ÿôûř ðéţáîļš ng ang mga»';
+  String get proOpenFromSettings => '«Šéé ÿôûř ðéţáîļš ng ang»';
 
   @override
   String get setTitle => '«Šéţţîñğš ng ang»';

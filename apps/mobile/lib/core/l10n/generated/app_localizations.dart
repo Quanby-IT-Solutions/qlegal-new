@@ -7638,10 +7638,10 @@ abstract class AppL10n {
   /// **'Not confirmed yet'**
   String get proEmailUnconfirmed;
 
-  /// SET-2 — what the account card at the top of Settings now does. The card used to be a label; it is the door to the profile screen.
+  /// SET-2 — what the account card at the top of Settings now does. The card used to be a label; it is the door to the profile screen. MQA-9: no longer says edit, because the profile screen is read-only.
   ///
   /// In en, this message translates to:
-  /// **'See and edit your details'**
+  /// **'See your details'**
   String get proOpenFromSettings;
 
   /// SET-1 — the Settings heading, from the proposed design.
