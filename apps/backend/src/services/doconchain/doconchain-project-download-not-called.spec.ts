@@ -75,6 +75,11 @@ describe("DocOnChain missing project routes", () => {
 				"https://sb-api2.doconchain.com/api/v2/vault/items/11111111-1111-4111-8111-111111111111"
 			)
 		).toBe(false)
+		expect(
+			isDoconchainAbsentProjectRoute(
+				"https://sb-api2.doconchain.com/api/v2/projects/s8ZUom6jOXe0GnS/passport?view=certificate_url"
+			)
+		).toBe(false)
 	})
 
 	it("does not follow a vault redirect onto either missing route", async () => {
