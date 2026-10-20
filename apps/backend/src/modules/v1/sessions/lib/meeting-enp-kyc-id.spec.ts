@@ -1,6 +1,9 @@
 import type { MeetingEnpKycId } from "@repo/contracts"
 
-import { getMeetingEnpKycIdForParticipant } from "./meeting-enp-kyc-id"
+import {
+	getMeetingEnpKycIdForParticipant,
+	openMeetingEnpKycImageForParticipant,
+} from "./meeting-enp-kyc-id"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -151,5 +154,36 @@ describe("getMeetingEnpKycIdForParticipant", () => {
 		})
 		expect(result.back).toBeNull()
 		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file_front", 900)
+	})
+})
+
+describe("openMeetingEnpKycImageForParticipant", () => {
+	const files = {
+		getSignedDownloadUrlById: jest.fn().mockResolvedValue({
+			url: "https://signed.example/front.jpg",
+			expiresInSeconds: 900,
+		}),
+		openDownloadStreamById: jest.fn(),
+	}
+
+	beforeEach(() => {
+		selectMock.mockReset()
+		files.openDownloadStreamById.mockReset()
+	})
+
+	it("does not open storage for a non-party", async () => {
+		mockSelectLimit([{ id: "apt_1", enpUserId: "enp_1", clientUserId: "client_1" }])
+		mockSelectLimit([])
+
+		await expect(
+			openMeetingEnpKycImageForParticipant({
+				ctx: { userId: "stranger" } as never,
+				meetingId: "apt_1",
+				files: files as never,
+				side: "front",
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		expect(files.openDownloadStreamById).not.toHaveBeenCalled()
 	})
 })

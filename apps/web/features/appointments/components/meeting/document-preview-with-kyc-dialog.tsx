@@ -61,6 +61,26 @@ type DocumentPreviewWithKycDialogProps = {
 	kyc?: DocumentPreviewKycPanel | null
 }
 
+export function meetingKycImageContentUrl(
+	apiBase: string,
+	meetingId: string,
+	subject: "client" | "enp",
+	side: "front" | "back"
+): string {
+	const base = apiBase.replace(/\/$/, "")
+	const segment = subject === "client" ? "client-kyc-id" : "enp-kyc-id"
+	return `${base}/v1/sessions/meetings/${encodeURIComponent(meetingId)}/${segment}/content?side=${side}`
+}
+
+function isMeetingKycContentUrl(url: string): boolean {
+	try {
+		const path = new URL(url, "http://localhost").pathname
+		return /\/v1\/sessions\/meetings\/[^/]+\/(?:client|enp)-kyc-id\/content$/.test(path)
+	} catch {
+		return false
+	}
+}
+
 async function fetchFileBlob(fileObjectId: string): Promise<Blob> {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const res = await fetch(`${apiBase}/v1/files/${encodeURIComponent(fileObjectId)}`, {
@@ -81,6 +101,68 @@ async function fetchFileBlob(fileObjectId: string): Promise<Blob> {
 		throw new Error(message)
 	}
 	return res.blob()
+}
+
+function KycIdFigure({ url, alt, caption }: { url: string; alt: string; caption: string }) {
+	const credentialed = isMeetingKycContentUrl(url)
+	const [src, setSrc] = React.useState<string | null>(credentialed ? null : url)
+	const [failed, setFailed] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!isMeetingKycContentUrl(url)) {
+			setSrc(url)
+			setFailed(false)
+			return
+		}
+
+		let cancelled = false
+		let blobUrl: string | null = null
+		setSrc(null)
+		setFailed(false)
+
+		void fetch(url, { credentials: "include" })
+			.then(async res => {
+				if (!res.ok) throw new Error("Could not load the government ID.")
+				const blob = await res.blob()
+				const objectUrl = URL.createObjectURL(blob)
+				if (cancelled) {
+					URL.revokeObjectURL(objectUrl)
+					return
+				}
+				blobUrl = objectUrl
+				setSrc(objectUrl)
+			})
+			.catch(() => {
+				if (!cancelled) setFailed(true)
+			})
+
+		return () => {
+			cancelled = true
+			if (blobUrl) URL.revokeObjectURL(blobUrl)
+		}
+	}, [url])
+
+	return (
+		<figure className="space-y-2">
+			<figcaption className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				{caption}
+			</figcaption>
+			{failed ? (
+				<p className="text-muted-foreground text-sm">Could not load the government ID.</p>
+			) : src ? (
+				// eslint-disable-next-line @next/next/no-img-element -- blob or same-app image URL
+				<img
+					src={src}
+					alt={alt}
+					className="border-border bg-muted/40 w-full rounded-md border object-contain"
+				/>
+			) : (
+				<div className="flex min-h-40 items-center justify-center">
+					<Spinner className="size-6" />
+				</div>
+			)}
+		</figure>
+	)
 }
 
 async function downloadFile(fileObjectId: string, filename: string): Promise<void> {
@@ -256,30 +338,18 @@ export function DocumentPreviewWithKycDialog({
 								) : (
 									<>
 										{kyc.front?.url ? (
-											<figure className="space-y-2">
-												<figcaption className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-													Front
-												</figcaption>
-												{/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed S3 URL */}
-												<img
-													src={kyc.front.url}
-													alt={`${kycName} government ID front`}
-													className="border-border bg-muted/40 w-full rounded-md border object-contain"
-												/>
-											</figure>
+											<KycIdFigure
+												url={kyc.front.url}
+												alt={`${kycName} government ID front`}
+												caption="Front"
+											/>
 										) : null}
 										{kyc.back?.url ? (
-											<figure className="space-y-2">
-												<figcaption className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-													Back
-												</figcaption>
-												{/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed S3 URL */}
-												<img
-													src={kyc.back.url}
-													alt={`${kycName} government ID back`}
-													className="border-border bg-muted/40 w-full rounded-md border object-contain"
-												/>
-											</figure>
+											<KycIdFigure
+												url={kyc.back.url}
+												alt={`${kycName} government ID back`}
+												caption="Back"
+											/>
 										) : null}
 									</>
 								)}
