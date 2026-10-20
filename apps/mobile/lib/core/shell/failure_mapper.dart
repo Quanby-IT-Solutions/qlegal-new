@@ -26,6 +26,8 @@ class FailureMapper {
     FailureKind.unauthorized: 'QL30',
     FailureKind.forbidden: 'QL31',
     FailureKind.emailUnconfirmed: 'QL32',
+    FailureKind.termsRequired: 'QL33',
+    FailureKind.identityUnverified: 'QL34',
     FailureKind.notFound: 'QL40',
     FailureKind.conflict: 'QL41',
     FailureKind.validation: 'QL42',
@@ -51,6 +53,12 @@ class FailureMapper {
     // screen has to supply an alternative (`QErrorView` asserts one for
     // `alternative`). `contactSupport` is the kind that needs no handler.
     FailureKind.emailUnconfirmed: FailureRecovery.contactSupport,
+    // Same reasoning: the terms interceptor opens the acceptance step, so no screen has to
+    // supply an alternative.
+    FailureKind.termsRequired: FailureRecovery.contactSupport,
+    // The acceptance step sends the user to the identity check, so no screen supplies an
+    // alternative here either.
+    FailureKind.identityUnverified: FailureRecovery.contactSupport,
     FailureKind.notFound: FailureRecovery.alternative,
     FailureKind.conflict: FailureRecovery.alternative,
     FailureKind.validation: FailureRecovery.alternative,
@@ -141,7 +149,40 @@ class FailureMapper {
   /// sentence. The text is compared and never displayed: the user sees the app's own copy
   /// for [FailureKind.emailUnconfirmed] (FR-GEN-05). Read at the nested Nest envelope's
   /// `error.message` and at the flat `message` Nest and Better Auth use.
-  static bool isEmailUnconfirmedBody(Object? rawBody) {
+  static bool isEmailUnconfirmedBody(Object? rawBody) =>
+      _messageIs(rawBody, emailVerificationRequiredMessage);
+
+  /// The words `PlatformEntryGuard` throws with (`platform-entry.guard.ts`).
+  // l10n-exempt-start: a server sentence compared against and never shown (FR-GEN-05)
+  static const String termsRequiredMessage = 'Terms acceptance required';
+  // l10n-exempt-end
+
+  /// Whether a 403 body is the guard's "Terms acceptance required" (SHIP-13).
+  ///
+  /// Compared by sentence for the reason [isEmailUnconfirmedBody] gives: the guard throws a
+  /// bare `ForbiddenException`, so there is no code to read. Never displayed.
+  static bool isTermsRequiredBody(Object? rawBody) =>
+      _messageIs(rawBody, termsRequiredMessage);
+
+  /// The sentence `acceptTerms` is refused with until identity is verified
+  /// (`assert-profile-kyc-verified.ts`, platform entry).
+  // l10n-exempt-start: a server sentence compared against and never shown (FR-GEN-05)
+  static const String platformEntryIdentityMessage =
+      'Complete identity verification before entering the platform.';
+  // l10n-exempt-end
+
+  /// Whether a 403 body is the platform-entry identity refusal (SHIP-13).
+  ///
+  /// `POST /profile/me/accept-terms` answers it before it records anything, so the app sends
+  /// the user to identity verification and back rather than showing a refusal
+  /// ([FailureKind.identityUnverified]).
+  static bool isPlatformEntryIdentityBody(Object? rawBody) =>
+      _messageIs(rawBody, platformEntryIdentityMessage);
+
+  /// Whether [rawBody] carries exactly [expected] as its message, in either of the two
+  /// places the server puts one: the nested Nest envelope's `error.message` and the flat
+  /// `message` Nest and Better Auth use. Case and surrounding space are ignored.
+  static bool _messageIs(Object? rawBody, String expected) {
     final Object? body = _decodedBody(rawBody);
     if (body is! Map) return false;
     final Object? nested = body['error'];
@@ -152,9 +193,7 @@ class FailureMapper {
     ];
     return candidates.any(
       (Object? m) =>
-          m is String &&
-          m.trim().toLowerCase() ==
-              emailVerificationRequiredMessage.toLowerCase(),
+          m is String && m.trim().toLowerCase() == expected.toLowerCase(),
     );
   }
 
@@ -231,6 +270,12 @@ class FailureMapper {
     if (status == 403) {
       if (isEmailUnconfirmedBody(body)) {
         return of(FailureKind.emailUnconfirmed, serverCode: code);
+      }
+      if (isTermsRequiredBody(body)) {
+        return of(FailureKind.termsRequired, serverCode: code);
+      }
+      if (isPlatformEntryIdentityBody(body)) {
+        return of(FailureKind.identityUnverified, serverCode: code);
       }
       return of(FailureKind.forbidden, serverCode: code);
     }

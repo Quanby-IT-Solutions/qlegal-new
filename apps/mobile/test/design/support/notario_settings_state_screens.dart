@@ -38,6 +38,7 @@ import 'package:mobile/features/settings/presentation/screens/language_screen.da
 import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
+import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
@@ -386,6 +387,18 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onBookSheetClose: _noop,
       onOpenSealed: _noop,
       onCopyPassword: _ignoreAsync,
+    ),
+  ),
+  // SHIP-13: the step that asks a signed-in account to accept the Terms of Use and the
+  // Privacy Policy before it enters the app.
+  _entry(
+    'terms_acceptance',
+    '76-terms-acceptance-final.png',
+    (_) => TermsAcceptanceScreen(
+      onReadTerms: _noop,
+      onReadPrivacy: _noop,
+      onAccept: _ignoreAsync,
+      onSignOut: _noop,
     ),
   ),
 ];

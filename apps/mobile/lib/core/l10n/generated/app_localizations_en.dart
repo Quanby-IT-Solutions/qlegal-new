@@ -9542,6 +9542,43 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get payExtChoosePhoto => 'Choose from photos';
+
+  @override
+  String get shellErrorTermsTitle => 'Accept the terms first';
+
+  @override
+  String get shellErrorTermsBody =>
+      'This needs your agreement to the Terms of Use and the Privacy Policy. Accept them, then try again.';
+
+  @override
+  String get termsGateTitle => 'Before you continue';
+
+  @override
+  String get termsGateBody =>
+      'Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.';
+
+  @override
+  String get termsGateReadTerms => 'Read the Terms of Use';
+
+  @override
+  String get termsGateReadPrivacy => 'Read the Privacy Policy';
+
+  @override
+  String get termsGateAgree =>
+      'I have read and agree to the Terms of Use and the Privacy Policy.';
+
+  @override
+  String get termsGateAccept => 'Accept and continue';
+
+  @override
+  String get termsGateAcceptDisabled => 'Tick the box above to continue.';
+
+  @override
+  String get shellErrorIdentityTitle => 'Verify your identity first';
+
+  @override
+  String get shellErrorIdentityBody =>
+      'This needs your identity to be verified. Complete the identity check, then try again.';
 }
 
 /// The translations for English (`en_XA`).
@@ -19412,4 +19449,43 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get payExtChoosePhoto => '«Çĥôôšé fřôm pĥôţôš ng ang mga»';
+
+  @override
+  String get shellErrorTermsTitle => '«Áççépţ ţĥé ţéřmš fîřšţ ng ang mga»';
+
+  @override
+  String get shellErrorTermsBody =>
+      '«Ţĥîš ñééðš ÿôûř áğřééméñţ ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ. Áççépţ ţĥém, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get termsGateTitle => '«Béfôřé ÿôû çôñţîñûé ng ang mga»';
+
+  @override
+  String get termsGateBody =>
+      '«Qûáñbÿ Ļéğáļ ñééðš ÿôûř áğřééméñţ ţô îţš Ţéřmš ôf Ûšé áñð Přîváçÿ Pôļîçÿ béfôřé ÿôû çáñ ûšé ţĥé ápp. Řéáð ţĥém fîřšţ, ţĥéñ áççépţ ţô çôñţîñûé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get termsGateReadTerms => '«Řéáð ţĥé Ţéřmš ôf Ûšé ng ang mga»';
+
+  @override
+  String get termsGateReadPrivacy => '«Řéáð ţĥé Přîváçÿ Pôļîçÿ ng ang mga»';
+
+  @override
+  String get termsGateAgree =>
+      '«Î ĥávé řéáð áñð áğřéé ţô ţĥé Ţéřmš ôf Ûšé áñð ţĥé Přîváçÿ Pôļîçÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get termsGateAccept => '«Áççépţ áñð çôñţîñûé ng ang mga»';
+
+  @override
+  String get termsGateAcceptDisabled =>
+      '«Ţîçķ ţĥé bôx ábôvé ţô çôñţîñûé. ng ang mga sa»';
+
+  @override
+  String get shellErrorIdentityTitle =>
+      '«Véřîfÿ ÿôûř îðéñţîţÿ fîřšţ ng ang mga»';
+
+  @override
+  String get shellErrorIdentityBody =>
+      '«Ţĥîš ñééðš ÿôûř îðéñţîţÿ ţô bé véřîfîéð. Çômpļéţé ţĥé îðéñţîţÿ çĥéçķ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
 }

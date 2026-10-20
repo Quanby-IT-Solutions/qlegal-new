@@ -12285,5 +12285,49 @@
   "payExtChoosePhoto": "Choose from photos",
   "@payExtChoosePhoto": {
     "description": "Direct-payment receipt: pick a screenshot from the photo library (the usual case for GCash, Maya or bank app receipts)."
+  },
+  "shellErrorTermsTitle": "Accept the terms first",
+  "@shellErrorTermsTitle": {
+    "description": "SHIP-13 — a 403 \"Terms acceptance required\" from the server, mapped to FailureKind.termsRequired. The user can fix it themselves, so the words say how."
+  },
+  "shellErrorTermsBody": "This needs your agreement to the Terms of Use and the Privacy Policy. Accept them, then try again.",
+  "@shellErrorTermsBody": {
+    "description": "SHIP-13 — body of the terms-not-accepted failure."
+  },
+  "termsGateTitle": "Before you continue",
+  "@termsGateTitle": {
+    "description": "SHIP-13 — heading of the step that asks a signed-in account to accept the Terms of Use and the Privacy Policy."
+  },
+  "termsGateBody": "Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.",
+  "@termsGateBody": {
+    "description": "SHIP-13 — explanation under the heading of the terms acceptance step."
+  },
+  "termsGateReadTerms": "Read the Terms of Use",
+  "@termsGateReadTerms": {
+    "description": "SHIP-13 — opens the Terms of Use from the terms acceptance step."
+  },
+  "termsGateReadPrivacy": "Read the Privacy Policy",
+  "@termsGateReadPrivacy": {
+    "description": "SHIP-13 — opens the Privacy Policy from the terms acceptance step."
+  },
+  "termsGateAgree": "I have read and agree to the Terms of Use and the Privacy Policy.",
+  "@termsGateAgree": {
+    "description": "SHIP-13 — label of the consent checkbox on the terms acceptance step."
+  },
+  "termsGateAccept": "Accept and continue",
+  "@termsGateAccept": {
+    "description": "SHIP-13 — the button that records the acceptance."
+  },
+  "termsGateAcceptDisabled": "Tick the box above to continue.",
+  "@termsGateAcceptDisabled": {
+    "description": "SHIP-13 — why the Accept and continue button is unavailable until the consent box is ticked (SF-08)."
+  },
+  "shellErrorIdentityTitle": "Verify your identity first",
+  "@shellErrorIdentityTitle": {
+    "description": "SHIP-13 — a 403 \"Complete identity verification before entering the platform.\" from the server, mapped to FailureKind.identityUnverified. The user can fix it themselves, so the words say how."
+  },
+  "shellErrorIdentityBody": "This needs your identity to be verified. Complete the identity check, then try again.",
+  "@shellErrorIdentityBody": {
+    "description": "SHIP-13 — body of the identity-not-verified failure."
   }
 }

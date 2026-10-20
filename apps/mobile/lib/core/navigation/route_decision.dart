@@ -158,6 +158,21 @@ abstract final class RouteRules {
     return AppRoutes.identityIntro;
   }
 
+  /// Where an account that owes the Terms and Privacy acceptance may be (SHIP-13).
+  ///
+  /// The step itself, and what the server's `PlatformEntryGuard` leaves open for it to
+  /// work: Annex A and identity verification (the step sends a user to verification when the
+  /// server will not record the acceptance until it is done), the email code step, and the
+  /// legal documents the step links to. Everything else waits.
+  static bool isTermsStepOrDependency(String location) {
+    final String at = path(location);
+    return at == AppRoutes.termsAcceptance ||
+        at == AppRoutes.confirmEmail ||
+        at.startsWith(AppRoutes.settingsLegal) ||
+        isOnboardingScreen(location) ||
+        isSuccess(location);
+  }
+
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
   /// destination would override screen 10's intent-dependent hand-off (AC 4).
@@ -175,6 +190,10 @@ abstract final class RouteRules {
     required ResumePoint? resume,
     required bool resumeApplied,
     bool mfaPending = false,
+
+    /// The profile says this account still owes the Terms and Privacy acceptance
+    /// (SHIP-13). False while the profile is unknown.
+    bool termsPending = false,
   }) {
     const RouteDecision allow = (redirect: null, applyResume: false);
     // 0. WIR-7 — a pending MFA challenge owns the screen. The interceptor raised it from
@@ -187,6 +206,14 @@ abstract final class RouteRules {
       return path(location) == AppRoutes.mfaOtp
           ? allow
           : (redirect: AppRoutes.mfaOtp, applyResume: false);
+    }
+    // 0b. SHIP-13 — an account that has not accepted the Terms and Privacy Policy sees that
+    // step before anything else. The server refuses every other call anyway (`403 Terms
+    // acceptance required`), so a screen behind this would only be a spinner and an error.
+    // Below the MFA rule, which owns the screen while a challenge is open, and above the
+    // onboarding rules, which would otherwise send the user home.
+    if (hasSession && termsPending && !isTermsStepOrDependency(location)) {
+      return (redirect: AppRoutes.termsAcceptance, applyResume: false);
     }
     final bool onOnboardingScreen = isOnboardingScreen(location);
     final bool onSuccess = isSuccess(location);

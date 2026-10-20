@@ -33,6 +33,22 @@ enum FailureKind {
   /// Distinct from [forbidden] because [forbidden] sends the user to a human.
   emailUnconfirmed,
 
+  /// The account has not accepted the Terms and the Privacy Policy (SHIP-13).
+  ///
+  /// A 403 like [forbidden], with a remedy of the user's own: the server's
+  /// `PlatformEntryGuard` answers "Terms acceptance required" to every call outside a short
+  /// exempt list until `users.termsAcceptedAt` is set, and accepting is the way out. The
+  /// terms interceptor opens the acceptance step; distinct from [forbidden] because
+  /// [forbidden] sends the user to a human.
+  termsRequired,
+
+  /// The server will not record a platform-entry step until identity is verified (SHIP-13).
+  ///
+  /// `POST /profile/me/accept-terms` answers a 403 with "Complete identity verification
+  /// before entering the platform." The remedy is the app's own identity check, so it is a
+  /// kind of its own rather than a [forbidden], which sends the user to a human.
+  identityUnverified,
+
   /// The thing being asked for is not there.
   notFound,
 
@@ -192,6 +208,8 @@ class QFailure {
     FailureKind.unauthorized => 'session_expired',
     FailureKind.forbidden => 'not_permitted',
     FailureKind.emailUnconfirmed => 'email_unconfirmed',
+    FailureKind.termsRequired => 'terms_required',
+    FailureKind.identityUnverified => 'identity_unverified',
     FailureKind.notFound => 'not_found',
     FailureKind.conflict => 'duplicate_or_stale',
     FailureKind.validation => 'invalid_input',

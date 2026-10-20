@@ -121,6 +121,8 @@ export function findKindsWithoutCopy(kinds, arb) {
 		server: "shellErrorServerTitle",
 		unauthorized: "shellErrorSessionTitle",
 		forbidden: "shellErrorForbiddenTitle",
+		termsRequired: "shellErrorTermsTitle",
+		identityUnverified: "shellErrorIdentityTitle",
 		notFound: "shellErrorNotFoundTitle",
 		conflict: "shellErrorConflictTitle",
 		validation: "shellErrorValidationTitle",

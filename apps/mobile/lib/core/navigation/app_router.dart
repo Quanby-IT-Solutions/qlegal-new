@@ -56,6 +56,8 @@ import 'package:mobile/features/onboarding/presentation/screens/identity_route.d
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/confirm_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_route.dart';
+import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
@@ -100,6 +102,12 @@ class AppRoutes {
   /// screen, so the sweep leaves it alone. It is pushed, and pops `true` once the address
   /// is confirmed.
   static const confirmEmail = '/confirm-email';
+
+  /// SHIP-13 — the step that asks a signed-in account to accept the Terms of Use and the
+  /// Privacy Policy. Outside Annex A for the reason [confirmEmail] is: a finished account
+  /// must not be swept off it. Reached by the router while the profile says the acceptance
+  /// is owed, and by the terms interceptor on a `403 Terms acceptance required`.
+  static const termsAcceptance = '/terms-acceptance';
 
   /// ONB-7 — Annex A screen 7. Registered by ONB-11 so a resume can land on it; the
   /// screen and its held provider belong to ONB-7 (`R-04`).
@@ -404,6 +412,12 @@ GoRouter appRouter(Ref ref) {
   ref.listen(onboardingResumeControllerProvider, (_, _) {
     refreshNotifier.value++;
   });
+  // SHIP-13: the profile arrives after the session does, and an acceptance recorded here
+  // changes it again. Either moves the user to or from the acceptance step, so the redirect
+  // looks again.
+  ref.listen(isTermsAcceptancePendingProvider, (_, _) {
+    refreshNotifier.value++;
+  });
   // WIR-7 — a ChangeNotifier rather than Riverpod state, so it is listened to directly.
   // Both providers are kept alive, so neither side outlives the other.
   ref.read(mfaChallengeProvider).addListener(() {
@@ -480,6 +494,7 @@ GoRouter appRouter(Ref ref) {
         resume: ref.read(onboardingResumeControllerProvider).value,
         resumeApplied: resumeApplied,
         mfaPending: ref.read(mfaChallengeProvider).isPending,
+        termsPending: ref.read(isTermsAcceptancePendingProvider),
       );
       if (decision.applyResume) resumeApplied = true;
       // Spent only when it is actually used, so one interruption buys exactly one return.
@@ -592,6 +607,17 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: const ConfirmEmailRoute(),
+        ),
+      ),
+      // SHIP-13 — the Terms and Privacy acceptance. No Back: it is a gate, and the router
+      // sends an account that owes it here from everywhere else.
+      GoRoute(
+        path: AppRoutes.termsAcceptance,
+        name: AppRoutes.termsAcceptance,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const TermsAcceptanceRoute(),
         ),
       ),
       // REQ-1 — the destination ONB-3's `notarize` intent has pointed at since ONB-10.

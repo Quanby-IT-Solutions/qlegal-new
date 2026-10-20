@@ -15,6 +15,7 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/auth/email_confirmation_interceptor.dart';
 import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
+import 'package:mobile/core/auth/terms_acceptance_interceptor.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
     show currentProfileProvider;
@@ -180,6 +181,24 @@ Future<void> main() async {
   );
   dio.interceptors.add(
     EmailConfirmationInterceptor(onRequired: emailPrompt.raise),
+  );
+
+  // SHIP-13 — "Terms acceptance required" on any request leads to the acceptance step. Lazy
+  // for the same reason as the wiring above: the router is built later, and the 403 is
+  // raised from wherever the user is.
+  final TermsAcceptancePrompt termsPrompt = TermsAcceptancePrompt(
+    currentLocation: () => container
+        .read(appRouterProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .toString(),
+    openStep: () =>
+        container.read(appRouterProvider).go(AppRoutes.termsAcceptance),
+    refreshProfile: () => container.invalidate(currentProfileProvider),
+  );
+  dio.interceptors.add(
+    TermsAcceptanceInterceptor(onRequired: termsPrompt.raise),
   );
 
   CrashReporter(() => container.read(analyticsServiceProvider)).install();

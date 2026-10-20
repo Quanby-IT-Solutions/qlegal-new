@@ -16253,6 +16253,72 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Choose from photos'**
   String get payExtChoosePhoto;
+
+  /// SHIP-13 — a 403 "Terms acceptance required" from the server, mapped to FailureKind.termsRequired. The user can fix it themselves, so the words say how.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept the terms first'**
+  String get shellErrorTermsTitle;
+
+  /// SHIP-13 — body of the terms-not-accepted failure.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs your agreement to the Terms of Use and the Privacy Policy. Accept them, then try again.'**
+  String get shellErrorTermsBody;
+
+  /// SHIP-13 — heading of the step that asks a signed-in account to accept the Terms of Use and the Privacy Policy.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you continue'**
+  String get termsGateTitle;
+
+  /// SHIP-13 — explanation under the heading of the terms acceptance step.
+  ///
+  /// In en, this message translates to:
+  /// **'Quanby Legal needs your agreement to its Terms of Use and Privacy Policy before you can use the app. Read them first, then accept to continue.'**
+  String get termsGateBody;
+
+  /// SHIP-13 — opens the Terms of Use from the terms acceptance step.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the Terms of Use'**
+  String get termsGateReadTerms;
+
+  /// SHIP-13 — opens the Privacy Policy from the terms acceptance step.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the Privacy Policy'**
+  String get termsGateReadPrivacy;
+
+  /// SHIP-13 — label of the consent checkbox on the terms acceptance step.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read and agree to the Terms of Use and the Privacy Policy.'**
+  String get termsGateAgree;
+
+  /// SHIP-13 — the button that records the acceptance.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept and continue'**
+  String get termsGateAccept;
+
+  /// SHIP-13 — why the Accept and continue button is unavailable until the consent box is ticked (SF-08).
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box above to continue.'**
+  String get termsGateAcceptDisabled;
+
+  /// SHIP-13 — a 403 "Complete identity verification before entering the platform." from the server, mapped to FailureKind.identityUnverified. The user can fix it themselves, so the words say how.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity first'**
+  String get shellErrorIdentityTitle;
+
+  /// SHIP-13 — body of the identity-not-verified failure.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs your identity to be verified. Complete the identity check, then try again.'**
+  String get shellErrorIdentityBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

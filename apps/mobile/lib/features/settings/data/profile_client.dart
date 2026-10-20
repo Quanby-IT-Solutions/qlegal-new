@@ -52,6 +52,9 @@ enum IdentityStatus {
   bool get isUnderReview => this == IdentityStatus.pending;
 }
 
+/// The roles `PlatformEntryGuard` holds to terms acceptance (`GATED_ROLES`).
+const Set<Object?> _termsGatedRoles = <Object?>{'enp', 'client', 'none'};
+
 class UserProfile {
   const UserProfile({
     required this.id,
@@ -74,6 +77,7 @@ class UserProfile {
     this.dailyLivenessRequired = false,
     this.dailyLivenessComplete = true,
     this.dailyLivenessValidForDate,
+    this.owesTermsAcceptance = false,
   });
 
   final String id;
@@ -140,6 +144,18 @@ class UserProfile {
   /// Shown rather than computed: the calendar day is the server's, and a phone set to
   /// another timezone would draw a different date beside the same pass.
   final String? dailyLivenessValidForDate;
+
+  /// Whether this account still has to accept the Terms of Use and the Privacy Policy
+  /// (SHIP-13).
+  ///
+  /// **True only when the server sent `termsAcceptedAt: null`, for a role it gates.** The
+  /// profile schema always carries the field, so a body that omits it is an older server or
+  /// a malformed one, and defaulting to "owes" there would put a step in front of an
+  /// account the server's `PlatformEntryGuard` may not be gating at all. The guard governs
+  /// `enp`, `client` and `none` only (platform operators have no acceptance UI), and this
+  /// mirrors that. The server stays the authority: a call it refuses still lands in the
+  /// terms interceptor.
+  final bool owesTermsAcceptance;
 
   /// Whether the user owes today's check right now.
   ///
@@ -210,6 +226,10 @@ class UserProfile {
       dailyLivenessRequired: json['dailyLivenessRequired'] == true,
       dailyLivenessComplete: json['dailyLivenessComplete'] != false,
       dailyLivenessValidForDate: json['dailyLivenessValidForDate'] as String?,
+      owesTermsAcceptance:
+          json.containsKey('termsAcceptedAt') &&
+          json['termsAcceptedAt'] == null &&
+          _termsGatedRoles.contains(json['role'] ?? 'none'),
     );
   }
 }

@@ -107,6 +107,14 @@ class FailureCopy {
         l10n.shellErrorEmailTitle,
         l10n.shellErrorEmailBody,
       ),
+      FailureKind.termsRequired => (
+        l10n.shellErrorTermsTitle,
+        l10n.shellErrorTermsBody,
+      ),
+      FailureKind.identityUnverified => (
+        l10n.shellErrorIdentityTitle,
+        l10n.shellErrorIdentityBody,
+      ),
       FailureKind.notFound => (
         l10n.shellErrorNotFoundTitle,
         l10n.shellErrorNotFoundBody,

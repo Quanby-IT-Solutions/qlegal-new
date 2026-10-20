@@ -145,6 +145,15 @@ class RouteRegistry {
       helpTopic: 'email_verification',
       isFullScreen: true,
     ),
+    // SHIP-13 — the Terms and Privacy acceptance an account owes before it enters the app.
+    // A session, because the acceptance is recorded against one.
+    AppRoute(
+      name: 'terms_acceptance',
+      path: AppRoutes.termsAcceptance,
+      gate: RouteGate.session,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
     AppRoute(
       name: 'onboarding_identity_intro',
       path: AppRoutes.identityIntro,
