@@ -818,8 +818,8 @@ class AppL10nEn extends AppL10n {
   String get onbVerifyResend => 'Resend email';
 
   @override
-  String onbVerifyResendWait(int seconds) {
-    return 'You can ask for a new code in ${seconds}s.';
+  String onbVerifyResendWait(String countdown) {
+    return 'You can ask for a new code in $countdown.';
   }
 
   @override
@@ -10532,8 +10532,8 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbVerifyResend => '«Řéšéñð émáîļ ng ang»';
 
   @override
-  String onbVerifyResendWait(int seconds) {
-    return '«Ÿôû çáñ ášķ fôř á ñéŵ çôðé îñ $secondsš. ng ang mga sa»';
+  String onbVerifyResendWait(String countdown) {
+    return '«Ÿôû çáñ ášķ fôř á ñéŵ çôðé îñ $countdown. ng ang mga sa»';
   }
 
   @override

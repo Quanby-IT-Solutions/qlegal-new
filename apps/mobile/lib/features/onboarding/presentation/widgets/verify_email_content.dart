@@ -269,7 +269,9 @@ class VerifyEmailContent extends StatelessWidget {
                                   disabledReason: canResend
                                       ? null
                                       : l10n.onbVerifyResendWait(
-                                          data.resendWait.inSeconds,
+                                          OneTimeCode.formatCountdown(
+                                            data.resendWait,
+                                          ),
                                         ),
                                   analyticsAction: 'resend_verification_code',
                                 ),

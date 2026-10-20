@@ -1081,13 +1081,13 @@
   "@onbVerifyResend": {
     "description": "Annex A screen 6 — recovery link, verbatim."
   },
-  "onbVerifyResendWait": "You can ask for a new code in {seconds}s.",
+  "onbVerifyResendWait": "You can ask for a new code in {countdown}.",
   "@onbVerifyResendWait": {
-    "description": "Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it.",
+    "description": "Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it. The countdown is the m:ss string OneTimeCode.formatCountdown makes, the same form the login code screen shows (MQA-1 F5).",
     "placeholders": {
-      "seconds": {
-        "type": "int",
-        "example": "28"
+      "countdown": {
+        "type": "String",
+        "example": "0:28"
       }
     }
   },

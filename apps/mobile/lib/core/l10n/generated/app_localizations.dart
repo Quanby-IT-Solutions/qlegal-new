@@ -1518,11 +1518,11 @@ abstract class AppL10n {
   /// **'Resend email'**
   String get onbVerifyResend;
 
-  /// Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it.
+  /// Annex A screen 6 — why Resend is unavailable (SF-08). Distinct from the button's own label: passing the countdown to both printed the same sentence twice, once on the control and once under it. The countdown is the m:ss string OneTimeCode.formatCountdown makes, the same form the login code screen shows (MQA-1 F5).
   ///
   /// In en, this message translates to:
-  /// **'You can ask for a new code in {seconds}s.'**
-  String onbVerifyResendWait(int seconds);
+  /// **'You can ask for a new code in {countdown}.'**
+  String onbVerifyResendWait(String countdown);
 
   /// ONB-6 AC 3 — the countdown, announced as well as drawn. Counted from the server's own resendAvailableAt, not from a client guess: showing 60 seconds and then failing with 429 is worse than showing the truth (WN-029).
   ///

@@ -238,7 +238,7 @@
   "onbVerifySubmitCode": "«Véřîfÿ mÿ émáîļ ng ang»",
   "onbVerifyNotReceived": "«Ðîðñ'ţ řéçéîvé ţĥé émáîļ? ng ang mga»",
   "onbVerifyResend": "«Řéšéñð émáîļ ng ang»",
-  "onbVerifyResendWait": "«Ÿôû çáñ ášķ fôř á ñéŵ çôðé îñ {seconds}š. ng ang mga sa»",
+  "onbVerifyResendWait": "«Ÿôû çáñ ášķ fôř á ñéŵ çôðé îñ {countdown}. ng ang mga sa»",
   "onbVerifyResendIn": "«Řéšéñð émáîļ îñ {seconds}š ng ang»",
   "onbVerifyHeadline": "«Véřîfÿ ÿôûř émáîļ. ng ang mga»",
   "onbVerifySentToEmail": "«Ŵé'vé šéñţ á véřîfîçáţîôñ émáîļ ţô {email}. ng ang mga sa ay»",

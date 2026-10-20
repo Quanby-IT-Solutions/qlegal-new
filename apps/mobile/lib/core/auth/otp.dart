@@ -36,6 +36,18 @@ class OneTimeCode {
   static final RegExp shape = RegExp('^\\d{$length}\$');
 
   static bool isWellFormed(String value) => shape.hasMatch(value.trim());
+
+  /// `4:46` — minutes and zero-padded seconds, the one form every resend countdown uses.
+  ///
+  /// **One formatter for both flows** (MQA-1 F5). The login code screen drew `0:52` while
+  /// the email-verification screen drew `52s` for the same server timer, so the same wait
+  /// read as two different things depending on the screen.
+  static String formatCountdown(Duration remaining) {
+    final int total = remaining.inSeconds;
+    final int minutes = total ~/ 60;
+    final String seconds = (total % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
 }
 
 /// Kept for ONB-6, which named it after the flow rather than the shape.

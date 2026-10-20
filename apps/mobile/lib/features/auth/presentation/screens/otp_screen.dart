@@ -203,12 +203,8 @@ class OtpScreenState extends State<OtpScreen> {
   }
 
   /// `0:42` — minutes and zero-padded seconds, as the mock draws it.
-  static String formatCountdown(Duration remaining) {
-    final int total = remaining.inSeconds;
-    final int minutes = total ~/ 60;
-    final String seconds = (total % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
+  static String formatCountdown(Duration remaining) =>
+      OneTimeCode.formatCountdown(remaining);
 
   @override
   Widget build(BuildContext context) {

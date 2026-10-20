@@ -229,7 +229,7 @@ void main() {
       // unavailable, so the same sentence is not printed twice.
       expect(find.text('Resend email'), findsOneWidget);
       expect(
-        find.textContaining('You can ask for a new code in 45s'),
+        find.textContaining('You can ask for a new code in 0:45'),
         findsOneWidget,
       );
 
@@ -238,6 +238,22 @@ void main() {
 
       expect(find.text('Resend email'), findsOneWidget);
       expect(find.textContaining('You can ask for a new code'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a long wait reads m:ss, the form the login code screen uses '
+        '(MQA-1 F5)', (WidgetTester tester) async {
+      verifier.resendAvailableAt = base.add(const Duration(seconds: 286));
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.textContaining('You can ask for a new code in 4:46'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('286s'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
