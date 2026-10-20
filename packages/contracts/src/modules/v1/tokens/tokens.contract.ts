@@ -239,6 +239,16 @@ export const tokensContract = {
 		.input(ListPostpaidUsageInputSchema)
 		.output(ListPostpaidUsageResultSchema),
 
+	startPostpaidBankTransfer: oc
+		.route({
+			method: "POST",
+			path: "/tokens/postpaid/statements/{statementId}/bank-transfer",
+			summary: "Pay an open postpaid statement by bank transfer to Quanby",
+			tags: ["Tokens"],
+		})
+		.input(ExportPostpaidStatementInputSchema)
+		.output(TokenPurchaseStatusSchema),
+
 	exportPostpaidStatement: oc
 		.route({
 			method: "GET",

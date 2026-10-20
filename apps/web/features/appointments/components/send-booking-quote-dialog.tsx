@@ -119,6 +119,7 @@ export function SendBookingQuoteDialog({
 	const sendQuote = useSendBookingQuoteMutation()
 	const setRetainer = useSetBillingRetainerMutation()
 	const profileQ = useAuthProfileMeQuery()
+	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -130,6 +131,7 @@ export function SendBookingQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(appointment?.clientId, open)
 	const needsNewRetainer =
@@ -649,6 +651,7 @@ export function SendBookingQuoteDialog({
 									idPrefix="booking-quote-payment"
 									showOutright={needsPaymentChannel}
 									showWaiver={totalPhp === 0}
+									altpaynetEnabled={altpaynetEnabled}
 									eligibility={billingEligibilityQ.data ?? null}
 								/>
 							) : null}

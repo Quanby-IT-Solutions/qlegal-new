@@ -122,6 +122,7 @@ import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
+import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -2513,6 +2514,7 @@ export class DocumentReviewRequestsService {
     if (resolvedChannel === "external") {
       await this.quoteExternalPayment.issueForAppointment(appointmentId)
     } else {
+      await assertPaymentsModuleEnabled()
       await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
       await this.issueQuoteEinvoiceSafe(appointmentId)
     }

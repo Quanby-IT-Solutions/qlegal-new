@@ -43,7 +43,7 @@ export function AdminCommerceModulesSettings() {
 	if (!isSuperAdmin) return null
 
 	const tokenEnabled = tokenQ.data?.enabled ?? false
-	const paymentsEnabled = paymentsQ.data?.enabled ?? false
+	const altpaynetEnabled = paymentsQ.data?.enabled ?? false
 	const postpaidEnabled = postpaidQ.data?.enabled ?? false
 
 	const applyToken = (nextEnabled: boolean) => {
@@ -57,14 +57,14 @@ export function AdminCommerceModulesSettings() {
 			})
 	}
 
-	const applyPayments = (nextEnabled: boolean) => {
+	const applyAltPayNet = (nextEnabled: boolean) => {
 		void setPayments
 			.mutateAsync({ enabled: nextEnabled })
 			.then(() => {
-				toast.success(nextEnabled ? "Payments enabled" : "Payments disabled")
+				toast.success(nextEnabled ? "Altpaynet enabled" : "Altpaynet disabled")
 			})
 			.catch((err: unknown) => {
-				toast.error(err instanceof Error ? err.message : "Could not update payments")
+				toast.error(err instanceof Error ? err.message : "Could not update Altpaynet")
 			})
 	}
 
@@ -84,8 +84,8 @@ export function AdminCommerceModulesSettings() {
 			<CardHeader>
 				<CardTitle>Token & payment modules</CardTitle>
 				<CardDescription>
-					Turn token buying and online session/booking payments on or off. When off, users see a
-					Coming soon message.
+					Turn token buying and Altpaynet checkout on or off. External payment, billing, and waived
+					fees stay available when Altpaynet is off.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -114,22 +114,22 @@ export function AdminCommerceModulesSettings() {
 				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
 					<div className="space-y-0.5">
 						<div className="flex items-center gap-2">
-							<p className="text-sm font-semibold">Online payments</p>
-							<Badge variant={paymentsEnabled ? "default" : "secondary"}>
-								{paymentsEnabled ? "ON" : "OFF"}
+							<p className="text-sm font-semibold">Altpaynet</p>
+							<Badge variant={altpaynetEnabled ? "default" : "secondary"}>
+								{altpaynetEnabled ? "ON" : "OFF"}
 							</Badge>
 						</div>
 						<p className="text-muted-foreground text-xs">
-							{paymentsEnabled
-								? "Clients can pay booking quotes and session fees online."
-								: "Pay now / checkout shows Coming soon until you enable this."}
+							{altpaynetEnabled
+								? "Quotes, session fees, and Qredit purchases can check out with AltPayNet."
+								: "New AltPayNet checkouts are off. External payment, billing, and waived fees stay available."}
 						</p>
 					</div>
 					<Switch
-						checked={paymentsEnabled}
+						checked={altpaynetEnabled}
 						disabled={paymentsQ.isPending || setPayments.isPending}
-						onCheckedChange={applyPayments}
-						aria-label="Toggle online payments"
+						onCheckedChange={applyAltPayNet}
+						aria-label="Toggle Altpaynet"
 					/>
 				</div>
 

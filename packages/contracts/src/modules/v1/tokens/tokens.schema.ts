@@ -270,6 +270,8 @@ export const AdminListExternalTokenPurchasesInputSchema = z.object({
 
 export const AdminExternalTokenPurchaseSchema = z.object({
 	paymentIntentId: z.string(),
+	/** Qredit pack purchase, or payment of a monthly postpaid statement. */
+	kind: z.enum(["qredit_purchase", "postpaid_statement"]).optional(),
 	enpUserId: z.string(),
 	enpName: z.string().nullable(),
 	enpEmail: z.string().nullable(),

@@ -224,9 +224,18 @@ export function DmPeerChatSheet({
 
 		ensureQlegalSocketConnected()
 
-		const offMessage = subscribeQlegalEvent("dm:message", () => {
+		const offMessage = subscribeQlegalEvent("dm:message", payload => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			// The peer's reply is on screen, so it is read; otherwise the QChat button's unread
+			// badge would show it again once the sheet closes.
+			if (
+				conversationId &&
+				payload?.conversationId === conversationId &&
+				payload?.senderId !== userId
+			) {
+				markReadRef.current.mutate(conversationId)
+			}
 		})
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })

@@ -4,10 +4,13 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import type { PostpaidStatement, TokenPurchaseStatus } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
 import {
 	Table,
@@ -17,12 +20,15 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	usePostpaidRealtimeSync,
 	usePostpaidStatementsQuery,
 	usePostpaidSummaryQuery,
+	useStartPostpaidBankTransferMutation,
 } from "../api/tokens.hooks"
 import {
 	formatPhpAmount,
@@ -32,6 +38,7 @@ import {
 	postpaidUsageHref,
 } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
+import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
 import { PostpaidReloadAction } from "./postpaid-reload-request"
 
 /** Profile Qredits: this month's unbilled postpaid usage plus the statement history. */
@@ -62,7 +69,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<AlertTitle>Postpaid billing paused</AlertTitle>
 					<AlertDescription>
 						A statement is past due, so new spends need Qredits in your balance. Paying the
-						Billeroo invoice restores postpaid billing automatically.
+						open statement restores postpaid billing.
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "reached" ? (
@@ -154,6 +161,8 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				) : null}
 			</div>
 
+			{open ? <PostpaidStatementPayment statement={open} /> : null}
+
 			<div className="space-y-1.5">
 				<div className="flex items-baseline justify-between gap-2 text-xs">
 					<span className="text-muted-foreground font-medium">Postpaid limit</span>
@@ -217,5 +226,65 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				</Table>
 			) : null}
 		</section>
+	)
+}
+
+function statementTransferStatus(statement: PostpaidStatement): TokenPurchaseStatus | null {
+	if (!statement.paymentIntentId || !statement.externalPayment) return null
+	const proof = statement.externalPayment.proofStatus
+	return {
+		paymentIntentId: statement.paymentIntentId,
+		status: proof === "confirmed" ? "succeeded" : proof === "submitted" ? "processing" : "pending",
+		paid: proof === "confirmed",
+		amountPhp: statement.amountPhp,
+		tokensToCredit: statement.usageTokens,
+		checkoutUrl: null,
+		selectedPaymentBrand: "Bank transfer to Quanby",
+		externalPayment: statement.externalPayment,
+	}
+}
+
+function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement }) {
+	const profileQ = useAuthProfileMeQuery()
+	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+	const start = useStartPostpaidBankTransferMutation()
+	const payable = statement.status === "issued" || statement.status === "overdue"
+	if (!payable) return null
+
+	const transfer = statementTransferStatus(statement)
+	if (transfer) {
+		return (
+			<ExternalTokenPurchasePanel
+				variant="statement"
+				status={transfer}
+				onCancelled={() => undefined}
+				onBuyMore={() => undefined}
+				onDone={() => undefined}
+			/>
+		)
+	}
+
+	return (
+		<div className="space-y-2">
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				{altpaynetEnabled && statement.billerooInvoiceReference
+					? `Pay the Billeroo invoice emailed to you (reference ${statement.billerooInvoiceReference}), or pay by bank transfer.`
+					: "Pay this statement by bank transfer to Quanby."}
+			</p>
+			<Button
+				type="button"
+				size="sm"
+				variant="outline"
+				disabled={start.isPending}
+				onClick={() => {
+					start.mutate(statement.id, {
+						onError: err =>
+							toast.error(getOrpcMutationErrorMessage(err, "Could not start the bank transfer")),
+					})
+				}}
+			>
+				{start.isPending ? "Starting…" : "Pay by bank transfer"}
+			</Button>
+		</div>
 	)
 }

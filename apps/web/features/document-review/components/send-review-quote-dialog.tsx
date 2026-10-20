@@ -229,6 +229,7 @@ export function SendReviewQuoteDialog({
 	const setRetainer = useSetBillingRetainerMutation()
 	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
 	const profileQ = useAuthProfileMeQuery()
+	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	/**
@@ -250,6 +251,7 @@ export function SendReviewQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
 	const needsNewRetainer =
@@ -1450,6 +1452,7 @@ export function SendReviewQuoteDialog({
 										idPrefix="review-quote-payment"
 										showOutright={totalPhp > 0}
 										showWaiver={totalPhp === 0}
+										altpaynetEnabled={altpaynetEnabled}
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}

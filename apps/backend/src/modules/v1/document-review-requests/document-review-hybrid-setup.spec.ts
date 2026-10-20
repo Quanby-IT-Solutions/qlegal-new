@@ -85,6 +85,11 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("../platform-modules/lib/payments-module", () => ({
+	isPaymentsModuleEnabled: jest.fn(async () => true),
+	assertPaymentsModuleEnabled: jest.fn(async () => undefined),
+}))
+
 const mockSecretaryCanAct = jest.fn()
 jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: (...args: unknown[]) => mockSecretaryCanAct(...args),

@@ -26,6 +26,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -498,10 +499,17 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
-				<Button size="default" variant="outline" onClick={() => onMessageClient(r)}>
+				<Button
+					size="default"
+					variant="outline"
+					className="relative"
+					onClick={() => onMessageClient(r)}
+				>
 					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
 					<ActionIcon icon={BubbleChatIcon} />
 					QChat
+					{/* Same peer the sheet opens (document-reviews-content passes clientId). */}
+					<DmPeerUnreadBadge peerUserId={r.clientId} />
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (

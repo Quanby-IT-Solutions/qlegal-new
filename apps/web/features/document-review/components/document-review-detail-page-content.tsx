@@ -45,6 +45,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
@@ -741,8 +742,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 				<div className="flex flex-wrap items-center gap-2">
 					{showChatButton ? (
-						<Button type="button" variant="outline" onClick={() => setChatOpen(true)}>
+						<Button
+							type="button"
+							variant="outline"
+							className="relative"
+							onClick={() => setChatOpen(true)}
+						>
 							QChat
+							<DmPeerUnreadBadge peerUserId={chatPeerId} />
 						</Button>
 					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
