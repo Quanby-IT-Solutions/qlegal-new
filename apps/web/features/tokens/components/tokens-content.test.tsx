@@ -34,7 +34,7 @@ function postpaidBalance(overrides: Record<string, unknown> = {}) {
 	}
 }
 const idleQuery = { data: undefined, refetch: vi.fn() }
-const altpaynetStatus: { data: { enabled: boolean } | undefined } = { data: { enabled: true } }
+const profile = { tokenPurchaseModuleEnabled: true, paymentsModuleEnabled: true }
 const idleMutation = { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false }
 const queryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn() }
 
@@ -55,10 +55,7 @@ vi.mock("@/features/appointments/components/meeting/meeting-payment-panel", () =
 	MeetingPaymentLinkDisplay: () => null,
 }))
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { tokenPurchaseModuleEnabled: true } }),
-}))
-vi.mock("@/features/platform-modules/api/platform-modules.hooks", () => ({
-	useAltPayNetModuleStatusQuery: () => altpaynetStatus,
+	useAuthProfileMeQuery: () => ({ data: profile }),
 }))
 vi.mock("@/features/sub-org-tokens/api/sub-org-tokens.hooks", () => ({
 	useMyEnpGrantRequestsQuery: () => ({ data: undefined }),
@@ -145,7 +142,7 @@ describe("TokensContent postpaid", () => {
 describe("TokensContent payment method", () => {
 	beforeEach(() => {
 		balanceQ.data = prepaidBalance
-		altpaynetStatus.data = { enabled: true }
+		profile.paymentsModuleEnabled = true
 		createExternalMutate.mockReset()
 		autoCheckout.mockReset()
 		externalStatus = undefined
@@ -163,7 +160,7 @@ describe("TokensContent payment method", () => {
 	})
 
 	it("hides AltPayNet and selects bank transfer when the channel is off", async () => {
-		altpaynetStatus.data = { enabled: false }
+		profile.paymentsModuleEnabled = false
 		await openBuyDialog()
 
 		expect(screen.queryByRole("radio", { name: /AltPayNet/ })).not.toBeInTheDocument()

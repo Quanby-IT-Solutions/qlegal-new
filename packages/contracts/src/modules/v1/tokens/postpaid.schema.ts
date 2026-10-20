@@ -20,6 +20,17 @@ export const PostpaidStatementSchema = z.object({
 	amountPhp: z.number().int(),
 	status: PostpaidStatementStatusEnum,
 	billerooInvoiceReference: z.string().nullable(),
+	paymentIntentId: z.string().nullable().optional(),
+	externalPayment: z
+		.object({
+			proofStatus: z.enum(["awaiting_proof", "submitted", "rejected", "confirmed"]),
+			referenceNo: z.string().nullable(),
+			proofSubmittedAt: z.string().nullable(),
+			rejectionReason: z.string().nullable(),
+			hasProof: z.boolean(),
+		})
+		.nullable()
+		.optional(),
 	issuedAt: z.string().nullable(),
 	dueAt: z.string().nullable(),
 	paidAt: z.string().nullable(),

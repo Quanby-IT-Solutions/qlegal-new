@@ -180,7 +180,6 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
-import { assertAltPayNetEnabled } from "../platform-modules/lib/altpaynet-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import {
@@ -7202,7 +7201,6 @@ export class AppointmentsService {
 		}
 	): Promise<CreateMeetingPaymentResult> {
 		await assertPaymentsModuleEnabled()
-		await assertAltPayNetEnabled()
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
