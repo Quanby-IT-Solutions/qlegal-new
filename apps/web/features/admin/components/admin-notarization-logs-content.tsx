@@ -41,9 +41,11 @@ import {
 } from "@/core/components/ui/table"
 import {
 	notarizationLogsListOptions,
+	notarizationLogsQueryKey,
 	useNotarizationLogsQuery,
 	type NotarizationLogsListInput,
 } from "@/features/admin/api/admin-notarization-logs.hooks"
+import { AdminNotarizationUploadProgress } from "@/features/admin/components/admin-notarization-upload-progress"
 import {
 	downloadNotarizationLogsCsv,
 	downloadNotarizationLogsPdf,
@@ -218,7 +220,9 @@ export function AdminNotarizationLogsContent() {
 							type="button"
 							variant="ghost"
 							disabled={logs.isFetching}
-							onClick={() => void logs.refetch()}
+							onClick={() =>
+								void queryClient.invalidateQueries({ queryKey: notarizationLogsQueryKey() })
+							}
 						>
 							{logs.isFetching ? "Refreshing…" : "Refresh"}
 						</Button>
@@ -403,6 +407,8 @@ export function AdminNotarizationLogsContent() {
 					}
 				/>
 			</div>
+
+			<AdminNotarizationUploadProgress from={from} to={to} q={q} />
 
 			{data && data.byHour.length > 0 ? (
 				<Card>

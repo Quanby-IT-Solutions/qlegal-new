@@ -859,6 +859,10 @@ export type {
 	NotarizationLogRow,
 	NotarizationLogsQuery,
 	NotarizationLogsResult,
+	NotarizationUploadRow,
+	NotarizationUploadsQuery,
+	NotarizationUploadsResult,
+	NotarizationUploadStage,
 } from "./modules/v1/notarization-logs/notarization-logs.schema.js"
 export type {
 	AccessLogEntry,
