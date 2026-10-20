@@ -6,6 +6,7 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/presentation/widgets/login_problem.dart';
+import 'package:mobile/features/onboarding/domain/password_policy.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -177,8 +178,10 @@ class LoginFormContent extends StatelessWidget {
                             if (value == null || value.isEmpty) {
                               return l10n.signInPasswordRequired;
                             }
-                            return value.length < 8
-                                ? l10n.signInPasswordTooShort
+                            return value.length < PasswordPolicy.minLength
+                                ? l10n.signInPasswordTooShort(
+                                    PasswordPolicy.minLength,
+                                  )
                                 : null;
                           },
                           onFieldSubmitted: (_) => actions.onSubmit(),

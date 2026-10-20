@@ -384,7 +384,7 @@
   "signInForgotPassword": "«Fôřğôţ páššŵôřð? ng ang»",
   "signInPasswordLabel": "«Páššŵôřð ng ang»",
   "signInPasswordRequired": "«Pļéášé éñţéř ÿôûř páššŵôřð. ng ang mga»",
-  "signInPasswordTooShort": "«Páššŵôřðš ářé áţ ļéášţ 8 çĥářáçţéřš. ng ang mga sa ay»",
+  "signInPasswordTooShort": "«Páššŵôřðš ářé áţ ļéášţ {count} çĥářáçţéřš. ng ang mga sa»",
   "signInSuccessTitle": "«Ŵéļçômé báçķ! ng ang»",
   "signInSuccessBody": "«Ÿôû ĥávé šîğñéð îñ šûççéššfûļļÿ. ng ang mga sa»",
   "signInNoAccountPrompt": "«Ñéŵ ĥéřé? ng ang»",

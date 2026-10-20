@@ -1327,7 +1327,9 @@ class AppL10nEn extends AppL10n {
   String get signInPasswordRequired => 'Please enter your password.';
 
   @override
-  String get signInPasswordTooShort => 'Passwords are at least 8 characters.';
+  String signInPasswordTooShort(int count) {
+    return 'Passwords are at least $count characters.';
+  }
 
   @override
   String get signInSuccessTitle => 'Welcome back!';
@@ -11059,8 +11061,9 @@ class AppL10nEnXa extends AppL10nEn {
       '«Pļéášé éñţéř ÿôûř páššŵôřð. ng ang mga»';
 
   @override
-  String get signInPasswordTooShort =>
-      '«Páššŵôřðš ářé áţ ļéášţ 8 çĥářáçţéřš. ng ang mga sa ay»';
+  String signInPasswordTooShort(int count) {
+    return '«Páššŵôřðš ářé áţ ļéášţ $count çĥářáçţéřš. ng ang mga sa»';
+  }
 
   @override
   String get signInSuccessTitle => '«Ŵéļçômé báçķ! ng ang»';

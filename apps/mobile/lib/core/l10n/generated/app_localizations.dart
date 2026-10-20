@@ -2394,11 +2394,11 @@ abstract class AppL10n {
   /// **'Please enter your password.'**
   String get signInPasswordRequired;
 
-  /// AUTH-1 — below the server's real minimum. Verified against the running backend: 7 characters answers PASSWORD_TOO_SHORT, 8 succeeds.
+  /// AUTH-1 — below the server's real minimum, PasswordPolicy.minLength (6 since MQA-1 F3; it was 8 when this was verified against the backend, and a password of 6 or 7 characters is now valid and must be allowed to sign in).
   ///
   /// In en, this message translates to:
-  /// **'Passwords are at least 8 characters.'**
-  String get signInPasswordTooShort;
+  /// **'Passwords are at least {count} characters.'**
+  String signInPasswordTooShort(int count);
 
   /// AUTH-1 — the confirmation shown after a successful sign-in. Was hardcoded English on the screen, so it never translated.
   ///

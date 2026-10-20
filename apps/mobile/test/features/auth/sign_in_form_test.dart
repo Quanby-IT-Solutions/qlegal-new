@@ -42,18 +42,18 @@ void main() {
     await tester.ensureVisible(password);
     await tester.pumpAndSettle();
     await tester.tap(password);
-    tester.testTextInput.enterText('abc1234');
+    tester.testTextInput.enterText('abc12');
     await tester.pump();
     expect(tester.getSemantics(password).flagsCollection.isObscured, isTrue);
     await tester.tap(find.byTooltip(l10n.onbPasswordShow));
     await tester.pump();
     expect(find.byTooltip(l10n.onbPasswordHide), findsOneWidget);
     expect(tester.getSemantics(password).flagsCollection.isObscured, isFalse);
-    expect(tester.getSemantics(password).value, 'abc1234');
+    expect(tester.getSemantics(password).value, 'abc12');
 
     await tester.tap(find.text(l10n.signInAction));
     await tester.pump();
-    expect(find.text(l10n.signInPasswordTooShort), findsOneWidget);
+    expect(find.text(l10n.signInPasswordTooShort(6)), findsOneWidget);
   });
 
   testWidgets('sign-in survives 100 / 150 / 200 %', (
@@ -126,7 +126,7 @@ void main() {
     }
   });
 
-  testWidgets('a seven-character password is refused before it is sent', (
+  testWidgets('a five-character password is refused before it is sent', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(app());
@@ -143,13 +143,13 @@ void main() {
         of: find.byKey(const Key('login-password-field')),
         matching: find.byType(TextField),
       ),
-      'abc1234',
+      'abc12',
     );
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('at least 8 characters'),
+      find.textContaining('at least 6 characters'),
       findsAtLeastNWidgets(1),
     );
   });

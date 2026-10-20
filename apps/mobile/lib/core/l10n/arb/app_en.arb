@@ -1722,9 +1722,14 @@
   "@signInPasswordRequired": {
     "description": "AUTH-1 — the password field is empty."
   },
-  "signInPasswordTooShort": "Passwords are at least 8 characters.",
+  "signInPasswordTooShort": "Passwords are at least {count} characters.",
   "@signInPasswordTooShort": {
-    "description": "AUTH-1 — below the server's real minimum. Verified against the running backend: 7 characters answers PASSWORD_TOO_SHORT, 8 succeeds."
+    "description": "AUTH-1 — below the server's real minimum, PasswordPolicy.minLength (6 since MQA-1 F3; it was 8 when this was verified against the backend, and a password of 6 or 7 characters is now valid and must be allowed to sign in).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "signInSuccessTitle": "Welcome back!",
   "@signInSuccessTitle": {
