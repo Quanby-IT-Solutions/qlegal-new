@@ -149,8 +149,8 @@ class _ConversationRow extends StatelessWidget {
     final bool verified = conversation.peerVerifiedFor(selfId);
     final String peer =
         conversation.peerNameFor(selfId) ?? l10n.notMessageFromUnknown;
-    final String preview =
-        conversation.lastMessagePreview?.trim() ?? l10n.msgNoPreview;
+    // Masked (MQA-7 F1): a notarized document's message carries its PDF password.
+    final String preview = conversation.safePreview ?? l10n.msgNoPreview;
     final String? stamp = conversation.lastMessageAt == null
         ? null
         : PhFormats.dateTime(conversation.lastMessageAt!);

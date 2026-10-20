@@ -115,6 +115,22 @@ class DmConversation {
         preview.contains('virtual summary hearing');
   }
 
+  /// The preview as a list may show it: anything written after "password:" is masked
+  /// (MQA-7 F1). The server's notarized-document message carries the PDF password in its
+  /// text, so the Messages list printed it for anyone looking at the screen. The message
+  /// itself is unchanged; keeping the password out of it is the server's fix.
+  String? get safePreview {
+    final String? preview = lastMessagePreview?.trim();
+    return preview == null ? null : maskSecrets(preview);
+  }
+
+  /// Replaces the value after a "password:" label with dots, keeping the label so the
+  /// reader still knows the message has one.
+  static String maskSecrets(String text) => text.replaceAllMapped(
+    RegExp(r'(password\s*[:=]\s*)(\S+)', caseSensitive: false),
+    (Match m) => '${m[1]}••••••',
+  );
+
   /// The hearing preview, truncated the way web truncates it.
   String? get hearingPreview {
     if (!isHearingNotice) return null;
