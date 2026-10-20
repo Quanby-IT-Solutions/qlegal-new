@@ -30,6 +30,7 @@ import 'package:mobile/features/request/presentation/screens/request_wizard_rout
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/features/settings/presentation/widgets/settings_profile_summary.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -432,6 +433,28 @@ void main() {
       expect(client.asks, 1);
       expect(reads, 2);
     });
+
+    // MQA-12 (PAL-187): Settings is pushed and `QPage._opaque` is not a Scaffold, so a
+    // message raised on it (the daily-selfie result, "Email code turned on") was drawn on
+    // the tab shell underneath. `app()` hosts it without a Scaffold, as the router does.
+    testWidgets(
+      'MQA12-T03 — a message raised on Settings is drawn on Settings',
+      (WidgetTester tester) async {
+        await pumpSettings(tester);
+        ScaffoldMessenger.of(
+          tester.element(find.byType(SettingsScreen)),
+        ).showSnackBar(const SnackBar(content: Text('Daily check passed')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 750));
+
+        expect(
+          find.text('Daily check passed').hitTestable(),
+          findsOneWidget,
+          reason:
+              'the message is drawn on no Scaffold, so the user never sees it',
+        );
+      },
+    );
 
     testWidgets('a status that is not under review is not asked about', (
       WidgetTester tester,

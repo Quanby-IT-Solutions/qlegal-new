@@ -54,10 +54,10 @@ Future<IdentityStatus?> recheckIdentity(
 /// tap that only refetched would look like a dead button. The snackbar says it is still
 /// being checked and that the user will be notified, which is the whole answer.
 ///
-/// **Only where [context] is inside a Scaffold.** A snackbar is drawn by a Scaffold, and
-/// Settings is a pushed page on a `ColoredBox` (`QPage._opaque`) with none of its own, so
-/// one raised there would not be drawn on Settings. Its card shows the re-read in progress
-/// on the button instead, and its state line already says the ID is being checked.
+/// **Only where [context] is inside a Scaffold.** A snackbar is drawn by a Scaffold, and a
+/// pushed page sits on `QPage._opaque`, which is not one; raised there, the message would
+/// be drawn on the screen underneath. Settings has its own bare Scaffold since MQA-12, so
+/// all three callers now show it; the guard stays for any future caller without one.
 ///
 /// Shared by Settings, Home's verification sheet and the request gate, so the three cannot
 /// disagree about what "Check again" does.

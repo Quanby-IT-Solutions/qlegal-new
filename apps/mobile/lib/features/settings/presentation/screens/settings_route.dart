@@ -161,55 +161,66 @@ class SettingsRoute extends ConsumerWidget {
     final bool isUnderReview =
         profile.value?.identityStatus.isUnderReview ?? false;
 
-    return _IdentityReviewRefresh(
-      child: SettingsScreen(
-        releaseVersion: release.version,
-        releaseBuild: release.build,
-        isVerified: isVerified,
-        // PAL-92: a person is reviewing the check, so "Check again" replaces "Verify my
-        // identity", which the server would refuse with a 409.
-        isUnderReview: isUnderReview,
-        isCheckingIdentity: profile.isLoading,
-        onCheckIdentityAgain: () => checkIdentityAgain(context, ref),
-        onBack: onBack,
-        // WIR-11 — real now. Null while loading or when the fetch failed, which the card
-        // draws as its neutral heading rather than as an error: a name that did not load is
-        // not a reason to interrupt someone changing their text size.
-        accountName: ref.watch(currentProfileProvider).value?.name,
-        accountEmail: ref.watch(currentProfileProvider).value?.email,
-        // The daily selfie check (`WN-278`). Collapses to nothing for an account the rule
-        // does not apply to, so this is passed unconditionally rather than guarded here —
-        // the condition is the server's and belongs with the widget that reads it.
-        dailyLiveness: const DailyLivenessTile(),
-        // The email-code switch (`WN-279`). The transport shipped with `WN-038` and nothing
-        // ever called it, so a phone was the one place MFA could not be turned off.
-        signInSecurity: const MfaPreferenceTile(),
-        onAppearance: onAppearance,
-        onLanguage: onLanguage,
-        onNotifications: onNotifications,
-        onLegal: onLegal,
-        onContact: onContact,
-        onOpenProfile: onOpenProfile,
-        onVerifyIdentity: onVerifyIdentity,
-        hapticEnabled: ref.watch(hapticEnabledProvider),
-        soundEnabled: ref.watch(soundEnabledProvider),
-        onHapticChanged: (bool on) =>
-            ref.read(hapticEnabledProvider.notifier).set(enabled: on),
-        onSoundChanged: (bool on) =>
-            ref.read(soundEnabledProvider.notifier).set(enabled: on),
-        // SHIP-5. Stays on Settings afterwards: the request does not sign anyone out.
-        onDeleteAccount: () => confirmAndRequestDeletion(context, ref),
-        onSignOut: () async {
-          // SF-24, the confirmation copy and the partial-purge handling all live in
-          // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
-          final bool signedOut = await confirmAndSignOut(context, ref);
-          if (!signedOut) return;
-          // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
-          // popping after a sign-out returns the user to the signed-in screen they came from
-          // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
-          // what that flash costs. Signing out is not a way back; it replaces the stack.
-          if (context.mounted) context.go(AppRoutes.login);
-        },
+    // **A bare Scaffold, so Settings' messages are drawn on Settings** (MQA-12, PAL-187).
+    // Settings is pushed over the tabs, and a pushed page sits on `QPage._opaque`, which is
+    // not a Scaffold; the daily-selfie result and "Email code turned on" were drawn on the
+    // tab shell underneath. Only here, not in `_opaque`: around a page with its own
+    // Scaffold an outer one takes over drawing messages and puts them behind the keyboard.
+    // Transparent, so `_opaque`'s surface still shows; no keyboard resize, and Settings has
+    // no text field anyway.
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      body: _IdentityReviewRefresh(
+        child: SettingsScreen(
+          releaseVersion: release.version,
+          releaseBuild: release.build,
+          isVerified: isVerified,
+          // PAL-92: a person is reviewing the check, so "Check again" replaces "Verify my
+          // identity", which the server would refuse with a 409.
+          isUnderReview: isUnderReview,
+          isCheckingIdentity: profile.isLoading,
+          onCheckIdentityAgain: () => checkIdentityAgain(context, ref),
+          onBack: onBack,
+          // WIR-11 — real now. Null while loading or when the fetch failed, which the card
+          // draws as its neutral heading rather than as an error: a name that did not load is
+          // not a reason to interrupt someone changing their text size.
+          accountName: ref.watch(currentProfileProvider).value?.name,
+          accountEmail: ref.watch(currentProfileProvider).value?.email,
+          // The daily selfie check (`WN-278`). Collapses to nothing for an account the rule
+          // does not apply to, so this is passed unconditionally rather than guarded here —
+          // the condition is the server's and belongs with the widget that reads it.
+          dailyLiveness: const DailyLivenessTile(),
+          // The email-code switch (`WN-279`). The transport shipped with `WN-038` and nothing
+          // ever called it, so a phone was the one place MFA could not be turned off.
+          signInSecurity: const MfaPreferenceTile(),
+          onAppearance: onAppearance,
+          onLanguage: onLanguage,
+          onNotifications: onNotifications,
+          onLegal: onLegal,
+          onContact: onContact,
+          onOpenProfile: onOpenProfile,
+          onVerifyIdentity: onVerifyIdentity,
+          hapticEnabled: ref.watch(hapticEnabledProvider),
+          soundEnabled: ref.watch(soundEnabledProvider),
+          onHapticChanged: (bool on) =>
+              ref.read(hapticEnabledProvider.notifier).set(enabled: on),
+          onSoundChanged: (bool on) =>
+              ref.read(soundEnabledProvider.notifier).set(enabled: on),
+          // SHIP-5. Stays on Settings afterwards: the request does not sign anyone out.
+          onDeleteAccount: () => confirmAndRequestDeletion(context, ref),
+          onSignOut: () async {
+            // SF-24, the confirmation copy and the partial-purge handling all live in
+            // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
+            final bool signedOut = await confirmAndSignOut(context, ref);
+            if (!signedOut) return;
+            // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
+            // popping after a sign-out returns the user to the signed-in screen they came from
+            // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
+            // what that flash costs. Signing out is not a way back; it replaces the stack.
+            if (context.mounted) context.go(AppRoutes.login);
+          },
+        ),
       ),
     );
   }
