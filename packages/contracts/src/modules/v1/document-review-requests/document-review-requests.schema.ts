@@ -176,6 +176,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	documentKey: z.string().nullable().optional().default(null),
 	/** Newest version number; `fileObjectId` is always this version. */
 	version: z.number().int().positive().optional().default(1),
+	/** True once the latest version is with the signing provider, so it can no longer be replaced. */
+	signingLocked: z.boolean().optional().default(false),
 	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
 	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
 	notarizedResult: DmsNotarizedResultSchema.optional(),

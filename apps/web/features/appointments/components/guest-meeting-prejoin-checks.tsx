@@ -62,9 +62,21 @@ export function GuestMeetingPrejoinChecks({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
-	const [localKycOk, setLocalKycOk] = React.useState(false)
 	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
 	const [livenessOk, setLivenessOk] = React.useState(false)
+	/**
+	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
+	 * still be true from an earlier attempt, so it must not open the meeting on its own.
+	 */
+	const [locationVerified, setLocationVerified] = React.useState(false)
+
+	const onLocationVerifiedChange = React.useCallback(
+		(verified: boolean) => {
+			setLocationVerified(verified)
+			onGeoVerifiedChange(verified)
+		},
+		[onGeoVerifiedChange]
+	)
 
 	const partyRole =
 		ok?.participantRole === "enp" || ok?.participantRole === "client" ? ok.participantRole : null
@@ -74,7 +86,11 @@ export function GuestMeetingPrejoinChecks({
 	// lobby statement matches typical witness email invites.
 	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
 	const witnessInvite = intendedRole !== "principal"
-	const kycComplete = ok?.guestKycComplete === true || localKycOk
+	/**
+	 * A cached profile flag or a finished selfie is not enough. Liveness, acknowledgment, and
+	 * location stay locked until this lobby check is ok and the server reports guestKycComplete.
+	 */
+	const kycComplete = ok?.guestKycComplete === true
 
 	const attestationNeeded = Boolean(
 		apt &&
@@ -88,13 +104,17 @@ export function GuestMeetingPrejoinChecks({
 		useRenLobbyAttestationState(appointmentId, attestationRole, attestationNeeded)
 	const attestationOk = !attestationNeeded || attestationAcknowledged
 
+	const refetchLobby = lobbyQ.refetch
 	const refreshLobby = React.useCallback(() => {
-		void lobbyQ.refetch()
-	}, [lobbyQ])
+		void refetchLobby()
+	}, [refetchLobby])
 
-	React.useEffect(() => {
-		if (ok?.guestKycComplete) setLocalKycOk(true)
-	}, [ok?.guestKycComplete])
+	const onKycVerifiedChange = React.useCallback(
+		(verified: boolean) => {
+			if (verified) refreshLobby()
+		},
+		[refreshLobby]
+	)
 
 	React.useEffect(() => {
 		// Parties must not complete the guest-signer pipeline.
@@ -102,8 +122,8 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
-		onAllStepsReady(kycComplete && livenessOk && geoOk && attestationOk)
-	}, [attestationOk, geoOk, kycComplete, livenessOk, onAllStepsReady, partyRole])
+		onAllStepsReady(kycComplete && livenessOk && locationVerified && geoOk && attestationOk)
+	}, [attestationOk, geoOk, kycComplete, livenessOk, locationVerified, onAllStepsReady, partyRole])
 
 	if (lobbyQ.isLoading || profileQ.isLoading || aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
@@ -169,10 +189,7 @@ export function GuestMeetingPrejoinChecks({
 			{witnessInvite && !kycComplete ? (
 				<LobbyGuestKycCheck
 					serverKycComplete={ok?.guestKycComplete}
-					onVerifiedChange={verified => {
-						setLocalKycOk(verified)
-						if (verified) refreshLobby()
-					}}
+					onVerifiedChange={onKycVerifiedChange}
 					onRefreshStatus={refreshLobby}
 				/>
 			) : null}
@@ -216,7 +233,7 @@ export function GuestMeetingPrejoinChecks({
 					appointmentId={appointmentId}
 					role="guest_signer"
 					livenessVerified
-					onVerifiedChange={onGeoVerifiedChange}
+					onVerifiedChange={onLocationVerifiedChange}
 				/>
 			) : null}
 

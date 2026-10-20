@@ -793,6 +793,7 @@ export function AppointmentLobbyContent({
 			(meetingApt?.status === "confirmed" ||
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
+	const livenessOk = isConsultation || identityOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const enterButtonLabel = busy
 		? queueWaiting
@@ -831,8 +832,8 @@ export function AppointmentLobbyContent({
 
 	const enterBlockedReason = hybridModesMissing
 		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
-		: !identityOk
-			? "Complete today's liveness check on your Profile before entering this session."
+		: !livenessOk
+			? "Complete today's liveness check in this lobby before entering this session."
 			: !geoOk
 				? "Complete the location verification before entering this session."
 				: !attestationOk
@@ -1066,7 +1067,7 @@ export function AppointmentLobbyContent({
 					</CardContent>
 				</Card>
 
-				{!isGuestInvite ? (
+				{!isGuestInvite && !isConsultation ? (
 					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
@@ -1075,7 +1076,8 @@ export function AppointmentLobbyContent({
 						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
-						livenessVerified={identityOk}
+						livenessVerified={livenessOk}
+						requiresPriorLiveness={!isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
 				) : null}
@@ -1132,10 +1134,16 @@ export function AppointmentLobbyContent({
 							<div
 								className={cn(
 									"grid gap-2",
-									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+									attestationGateActive
+										? "sm:grid-cols-2 lg:grid-cols-4"
+										: isConsultation
+											? "sm:grid-cols-2"
+											: "sm:grid-cols-3"
 								)}
 							>
-								<LobbyReadinessStep label="Today's liveness" done={identityOk} />
+								{isConsultation ? null : (
+									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
+								)}
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep

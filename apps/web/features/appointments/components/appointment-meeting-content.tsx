@@ -98,6 +98,7 @@ import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/sess
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import {
@@ -989,9 +990,12 @@ export function AppointmentMeetingContent({
 				try {
 					await prepareGuestJoin()
 				} catch (e) {
-					guestPreparedRef.current = false
+					const outcome = guestJoinFailureOutcome(e)
+					// A refused join stays refused: keep the guard so only a manual retry asks again.
+					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
-					setGuestPrejoinReady(false)
+					setGuestGeoOk(outcome.geoOk)
+					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,

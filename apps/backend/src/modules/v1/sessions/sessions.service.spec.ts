@@ -4,6 +4,8 @@ import { join } from "node:path"
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import * as expireIdentity from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import * as kycBypass from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
 import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
@@ -830,10 +832,16 @@ describe("SessionsService hybrid guest lobby check", () => {
 		hasHybridInPersonInviteForUser: jest.Mock
 		hasMeetingInviteForUser: jest.Mock
 		loadLobbyAppointmentMeta: jest.Mock
-		hasSuccessfulHyperverge: jest.Mock
 		assertAppointmentLivenessOk: jest.Mock
 		loadDisplayName: jest.Mock
 	}
+	let mockKycBypassed: jest.SpyInstance
+	let mockExpireIdentity: jest.SpyInstance
+
+	afterEach(() => {
+		mockKycBypassed.mockRestore()
+		mockExpireIdentity.mockRestore()
+	})
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -857,7 +865,10 @@ describe("SessionsService hybrid guest lobby check", () => {
 			appointmentTitle: "Hybrid",
 			enpName: "ENP",
 		})
-		internals.hasSuccessfulHyperverge = jest.fn().mockResolvedValue(true)
+		mockKycBypassed = jest.spyOn(kycBypass, "isKycBypassed").mockResolvedValue(false)
+		mockExpireIdentity = jest
+			.spyOn(expireIdentity, "expireIdentityIfNeeded")
+			.mockResolvedValue(false)
 		internals.assertAppointmentLivenessOk = jest.fn().mockResolvedValue({ ok: true })
 		internals.loadDisplayName = jest.fn().mockResolvedValue("Guest")
 	})
@@ -894,6 +905,7 @@ describe("SessionsService hybrid guest lobby check", () => {
 
 	it("admits a remote hybrid guest holding the valid room token", async () => {
 		mockHybridInSession()
+		mockSelectLimitOnce([{ id: "hv-1" }])
 
 		const result = await service.lobbyCheck(ctx, {
 			appointmentId: "apt-1",
@@ -902,6 +914,47 @@ describe("SessionsService hybrid guest lobby check", () => {
 
 		expect(result.kind).toBe("ok")
 		expect(internals.hasHybridInPersonInviteForUser).toHaveBeenCalledTimes(1)
+	})
+
+	it("admits a guest whose account has kyc_bypass but no HyperVerge row", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockKycBypassed.mockResolvedValue(true)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+	})
+
+	it("admits a guest with a verified profile but no HyperVerge row", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([{ identityStatus: "verified" }])
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+	})
+
+	it("refuses a guest with no HyperVerge row, no bypass and an unverified profile", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([{ identityStatus: "unverified" }])
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result.kind).toBe("identity_required")
 	})
 
 	it("still refuses an in-person guest whose older token no longer matches", async () => {
