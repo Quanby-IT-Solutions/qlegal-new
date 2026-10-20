@@ -26,6 +26,12 @@ import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
+import {
+	healDisplayedIdentityFromSiblingReview,
+	KYC_AWAITING_REVIEW_MESSAGE,
+	persistDisplayedKycIdentity,
+	resolveDisplayedKycTarget,
+} from "./lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
@@ -257,8 +263,7 @@ export class OnboardingService {
 		if (!txn || (txn.status !== "needs_review" && txn.status !== "success")) return
 		if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return
 		throw new ORPCError("CONFLICT", {
-			message:
-				"Your identity verification is being reviewed. You can start a new verification once the review is complete.",
+			message: KYC_AWAITING_REVIEW_MESSAGE,
 		})
 	}
 
@@ -266,15 +271,31 @@ export class OnboardingService {
 		userId: string,
 		workflow: "onboarding" = "onboarding"
 	): Promise<StartAttemptDto> {
-		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
-		if (!enp && !client) {
+		const loaded = await this.ensureWorkspaceProfileForKyc(userId)
+		if (!loaded.enp && !loaded.client) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
 			})
 		}
 
+		let platformRole: (typeof users.$inferSelect)["platformRole"] = "none"
+		if (loaded.enp && loaded.client) {
+			const [userRow] = await db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1)
+			platformRole = userRow?.platformRole ?? "none"
+		}
+		const identity = await healDisplayedIdentityFromSiblingReview({
+			userId,
+			platformRole,
+			enp: loaded.enp,
+			client: loaded.client,
+		})
+
 		if (workflow === "onboarding") {
-			await this.assertNoKycAwaitingDecision(enp ?? client)
+			await this.assertNoKycAwaitingDecision(identity.displayed)
 		}
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
@@ -395,8 +416,9 @@ export class OnboardingService {
 				return
 			}
 
-			const profileRow = enpRow ?? clientRow
-			if (!profileRow) return
+			const target = await resolveDisplayedKycTarget(txn.userId, enpRow, clientRow, tx)
+			if (!target) return
+			const profileRow = target.row
 
 			// The webhook owns success: it runs dedupe and promotes `pending` → `verified`.
 			const profileUpdate =
@@ -413,41 +435,29 @@ export class OnboardingService {
 							txnCreatedAt: txn.createdAt,
 						})
 
-			let auditSubOrgId: string | null = null
-			if (enpRow) {
-				if (profileUpdate.apply) {
-					await tx
-						.update(enpProfiles)
-						.set({
-							...identityProfileSetFromUpdate(profileUpdate, now),
-							latestHypervergeTxnId: txn.id,
-							...(profileUpdate.bumpRetake ? { retakeCount: enpRow.retakeCount + 1 } : {}),
-						})
-						.where(eq(enpProfiles.userId, txn.userId))
-				} else if (profileUpdate.bumpRetake) {
-					await tx
-						.update(enpProfiles)
-						.set({ retakeCount: enpRow.retakeCount + 1, updatedAt: now })
-						.where(eq(enpProfiles.userId, txn.userId))
-				}
-				auditSubOrgId = enpRow.subOrgId
-			} else if (clientRow) {
-				if (profileUpdate.apply) {
-					await tx
-						.update(clientProfiles)
-						.set({
-							...identityProfileSetFromUpdate(profileUpdate, now),
-							latestHypervergeTxnId: txn.id,
-							...(profileUpdate.bumpRetake ? { retakeCount: clientRow.retakeCount + 1 } : {}),
-						})
-						.where(eq(clientProfiles.userId, txn.userId))
-				} else if (profileUpdate.bumpRetake) {
-					await tx
-						.update(clientProfiles)
-						.set({ retakeCount: clientRow.retakeCount + 1, updatedAt: now })
-						.where(eq(clientProfiles.userId, txn.userId))
-				}
-				auditSubOrgId = clientRow.subOrgId ?? null
+			const auditSubOrgId = profileRow.subOrgId ?? null
+			if (profileUpdate.apply) {
+				await persistDisplayedKycIdentity(
+					target,
+					txn.userId,
+					txn.id,
+					{
+						...identityProfileSetFromUpdate(profileUpdate, now),
+						latestHypervergeTxnId: txn.id,
+						...(profileUpdate.bumpRetake ? { retakeCount: profileRow.retakeCount + 1 } : {}),
+					},
+					target.kind === "enp" ? clientRow : enpRow,
+					tx
+				)
+			} else if (profileUpdate.bumpRetake) {
+				await persistDisplayedKycIdentity(
+					target,
+					txn.userId,
+					txn.id,
+					{ retakeCount: profileRow.retakeCount + 1, updatedAt: now },
+					undefined,
+					tx
+				)
 			}
 
 			await tx.insert(auditEvents).values({

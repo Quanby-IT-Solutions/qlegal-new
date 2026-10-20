@@ -66,6 +66,7 @@ describe("applyDedupeOutcomeFromKyc", () => {
 		jest.clearAllMocks()
 		updateSets = []
 		inserted = []
+		mockDb.select.mockImplementation(() => selectReturning([]))
 		mockDb.update.mockImplementation(() => ({
 			set: (patch: unknown) => {
 				updateSets.push(patch)

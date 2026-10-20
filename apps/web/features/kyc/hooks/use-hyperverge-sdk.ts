@@ -20,6 +20,7 @@ import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 	identityRenewalCopy,
+	isKycAwaitingReviewMessage,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
@@ -235,6 +236,15 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			attempt = await startMutate({ workflow })
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
+			if (isKycAwaitingReviewMessage(msg)) {
+				await profileQ.refetch()
+				setError(null)
+				toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
+				busyRef.current = false
+				setStatus("done")
+				onCompleteRef.current?.("blocked")
+				return
+			}
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false
