@@ -284,6 +284,40 @@ void main() {
       expect(find.textContaining('failed'), findsNothing);
     });
 
+    testWidgets('a name error clears once the field is fixed and returns if '
+        'emptied again (MQA-1 F1)', (WidgetTester tester) async {
+      await tallSurface(tester);
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Please enter your first name'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Please enter your last name'),
+        findsOneWidget,
+      );
+
+      // Fixed without pressing Continue again.
+      await tester.enterText(find.byType(TextField).at(0), 'Juan');
+      await tester.enterText(find.byType(TextField).at(2), 'Dela Cruz');
+      await tester.pump();
+      expect(find.textContaining('Please enter your first name'), findsNothing);
+      expect(find.textContaining('Please enter your last name'), findsNothing);
+
+      // Emptied again: the message comes back.
+      await tester.enterText(find.byType(TextField).at(0), '');
+      await tester.pump();
+      expect(
+        find.textContaining('Please enter your first name'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Please enter your last name'), findsNothing);
+    });
+
     testWidgets('the error carries an icon, not colour alone (SF-06, SF-07)', (
       WidgetTester tester,
     ) async {

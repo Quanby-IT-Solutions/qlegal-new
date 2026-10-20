@@ -137,8 +137,15 @@ class _YourNameScreenState extends State<YourNameScreen> {
 
   /// Rebuilds as well as reports, because the readiness line below the fields is a
   /// function of what is in them.
+  ///
+  /// Once the user has pressed Continue, the four problems are recomputed on every edit
+  /// with the validators [_submit] uses, so a message disappears the moment its field is
+  /// fixed and returns if the field is emptied again (MQA-1 F1). Before the first
+  /// Continue nothing is recomputed, so nothing is shown as wrong (AC 3).
   void _onEdit() {
-    setState(() {});
+    setState(() {
+      if (_submitted) _revalidate();
+    });
     widget.onChanged?.call(_first.text, _middle.text, _last.text, _suffix.text);
   }
 
@@ -185,24 +192,29 @@ class _YourNameScreenState extends State<YourNameScreen> {
     };
   }
 
-  void _submit() {
-    final NameProblem? first = NameValidator.validate(_first.text);
-    final NameProblem? last = NameValidator.validate(_last.text);
+  /// Runs every validator against the current text and stores the results. One place, so
+  /// the submit path and the live re-check cannot disagree.
+  void _revalidate() {
+    _firstProblem = NameValidator.validate(_first.text);
+    _lastProblem = NameValidator.validate(_last.text);
     // Optional, but not unchecked — `apps/web` holds these to the same letters-only rule
     // and caps a suffix at 32 (`WN-114`).
-    final NameProblem? middle = OptionalNameValidator.validate(_middle.text);
-    final NameProblem? suffix = OptionalNameValidator.validate(
+    _middleProblem = OptionalNameValidator.validate(_middle.text);
+    _suffixProblem = OptionalNameValidator.validate(
       _suffix.text,
       maxLength: OptionalNameValidator.suffixMaxLength,
     );
+  }
 
+  void _submit() {
     setState(() {
       _submitted = true;
-      _firstProblem = first;
-      _lastProblem = last;
-      _middleProblem = middle;
-      _suffixProblem = suffix;
+      _revalidate();
     });
+    final NameProblem? first = _firstProblem;
+    final NameProblem? last = _lastProblem;
+    final NameProblem? middle = _middleProblem;
+    final NameProblem? suffix = _suffixProblem;
 
     if (first != null) {
       // Focus follows the first problem, so a screen-reader user is taken to the field
