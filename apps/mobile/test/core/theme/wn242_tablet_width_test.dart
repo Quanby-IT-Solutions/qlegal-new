@@ -257,6 +257,9 @@ void main() {
         // The prompt is an AlertDialog, which Material already constrains to a dialog
         // width — the same exemption `verification_required_sheet.dart` holds above.
         'lib/features/liveness/presentation/widgets/daily_liveness_prompt.dart',
+        // SHIP-5 — the deletion confirmation is QConfirmationDialog and the receipt an
+        // AlertDialog; both are dialog-width, same exemption as the liveness prompt.
+        'lib/features/settings/presentation/account_deletion_flow.dart',
       ]..sort(),
       reason:
           'a field on one of these runs the full width of an iPad; wrap its content in '
