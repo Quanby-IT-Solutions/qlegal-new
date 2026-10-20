@@ -15,15 +15,21 @@ import {
 
 function Harness({
 	saved,
+	altpaynetEnabled = true,
 	onResolve,
 }: {
 	saved?: ExternalPaymentDetails | null
+	altpaynetEnabled?: boolean
 	onResolve: (selection: QuotePaymentSelection | null) => void
 }) {
-	const state = useQuotePaymentChannelDraft({ open: true, saved })
+	const state = useQuotePaymentChannelDraft({ open: true, saved, altpaynetEnabled })
 	return (
 		<>
-			<QuotePaymentChannelFields state={state} idPrefix="test" />
+			<QuotePaymentChannelFields
+				state={state}
+				idPrefix="test"
+				altpaynetEnabled={altpaynetEnabled}
+			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
 				Resolve
 			</button>
@@ -46,6 +52,16 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.queryByLabelText("Account name")).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Resolve" }))
 		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "altpaynet" })
+	})
+
+	it("moves the selection to external when AltPayNet is off", async () => {
+		const user = userEvent.setup()
+		const onResolve = vi.fn()
+		render(<Harness altpaynetEnabled={false} onResolve={onResolve} />)
+
+		expect(screen.queryByRole("radio", { name: "AltPayNet e-invoice" })).not.toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Resolve" }))
+		expect(onResolve).toHaveBeenCalledWith(null)
 	})
 
 	it("prefills saved details and selects external", async () => {

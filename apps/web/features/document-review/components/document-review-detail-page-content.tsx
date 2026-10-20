@@ -475,6 +475,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "other"
 		: "client"
 	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
+	// Once the latest document is with the signing provider, or the session is over, it is final.
+	const uploadClosedReason = (() => {
+		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
+		if (approvedMeeting?.status === "ended" || request.notarizationComplete) {
+			return "The session has finished"
+		}
+		if (request.files.some(file => file.signingLocked)) {
+			return "The document was already sent for signing"
+		}
+		return null
+	})()
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -1154,7 +1165,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									}))}
 									viewer={uploadViewer}
 									disabledReason={
-										canUploadVersions ? undefined : "Available after the client has paid the quote"
+										canUploadVersions
+											? (uploadClosedReason ?? undefined)
+											: "Available after the client has paid the quote"
 									}
 									className="shrink-0"
 								/>

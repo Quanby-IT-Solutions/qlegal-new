@@ -50,6 +50,7 @@ import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { MeetingPaymentLinkDisplay } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useAltPayNetModuleStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import {
 	useCreateEnpGrantRequestMutation,
 	useMyEnpGrantRequestsQuery,
@@ -182,6 +183,10 @@ export function TokensContent({
 	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
+	const altpaynetEnabled = useAltPayNetModuleStatusQuery().data?.enabled !== false
+	const paymentChannelOptions = altpaynetEnabled
+		? PAYMENT_CHANNEL_OPTIONS
+		: PAYMENT_CHANNEL_OPTIONS.filter(option => option.value !== "altpaynet")
 	const [channel, setChannel] = React.useState<TokenPurchaseChannel>("altpaynet")
 	const [externalIntentId, setExternalIntentId] = React.useState<string | null>(null)
 	const openExternalQ = useOpenExternalTokenPurchaseQuery(buyOpen && !tokenPurchaseDisabled)
@@ -364,6 +369,11 @@ export function TokensContent({
 		purchaseConfirmed || awaitingBillerooEmail || confirmingReturn || paid || preparing
 
 	/** Reopen an unfinished bank transfer instead of starting a new purchase. */
+	React.useEffect(() => {
+		if (altpaynetEnabled || channel !== "altpaynet" || confirmingReturn) return
+		setChannel("external")
+	}, [altpaynetEnabled, channel, confirmingReturn])
+
 	const openExternalPurchase = openExternalQ.data?.purchase ?? null
 	React.useEffect(() => {
 		if (!openExternalPurchase || externalIntentId || altPayNetInProgress) return
@@ -488,7 +498,7 @@ export function TokensContent({
 		setAmountPhp(TOKEN_PURCHASE_DEFAULT_PHP)
 		prevLockedAmountRef.current = String(TOKEN_PURCHASE_DEFAULT_PHP)
 		resetExternalPurchase()
-		setChannel("altpaynet")
+		setChannel(altpaynetEnabled ? "altpaynet" : "external")
 	}
 
 	function beginPurchaseFlow() {
@@ -954,7 +964,7 @@ export function TokensContent({
 								aria-labelledby="token-channel-label"
 								className="grid grid-cols-1 gap-2 sm:grid-cols-2"
 							>
-								{PAYMENT_CHANNEL_OPTIONS.map(option => {
+								{paymentChannelOptions.map(option => {
 									const selected = channel === option.value
 									return (
 										<button

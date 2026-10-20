@@ -25,6 +25,8 @@ type PlatformModulesClient = {
 		setTokenPurchase: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPayments: () => Promise<PlatformModuleStatus>
 		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getAltPayNet: () => Promise<PlatformModuleStatus>
+		setAltPayNet: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
@@ -131,6 +133,22 @@ export function useSetPaymentsModuleMutation() {
 			modulesClient.platformModules.setPayments(input),
 		onSuccess: async () =>
 			invalidateModule(queryClient, () => api.platformModules.getPayments.key()),
+	})
+}
+
+export function useAltPayNetModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getAltPayNet.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetAltPayNetModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setAltPayNet(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getAltPayNet.key()),
 	})
 }
 

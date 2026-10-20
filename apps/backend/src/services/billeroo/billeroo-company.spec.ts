@@ -19,56 +19,37 @@ const ok = { status: 200, message: "OK", data: "Companies updated successfully" 
 describe("billerooUpsertCompanies", () => {
 	beforeEach(() => request.mockReset())
 
-	it("updates an existing company with PUT only", async () => {
+	it("creates or updates a company with PUT only", async () => {
 		request.mockResolvedValueOnce(ok)
 
 		await billerooUpsertCompanies([company])
 
 		expect(request).toHaveBeenCalledTimes(1)
-		expect(request.mock.calls[0][1]).toMatchObject({ method: "PUT" })
-	})
-
-	it("registers the company with POST when Billeroo does not know the code", async () => {
-		request
-			.mockRejectedValueOnce(
-				new BillerooHttpError(
-					"Billeroo PUT /voucher/company failed (422): invalid status : Company code does not exist",
-					422,
-					"invalid status : Company code does not exist"
-				)
-			)
-			.mockResolvedValueOnce(ok)
-
-		await billerooUpsertCompanies([company])
-
-		expect(request).toHaveBeenCalledTimes(2)
-		expect(request.mock.calls[1][0]).toBe("/voucher/company")
-		expect(request.mock.calls[1][1]).toMatchObject({
-			method: "POST",
+		expect(request.mock.calls[0][0]).toBe("/voucher/company")
+		expect(request.mock.calls[0][1]).toMatchObject({
+			method: "PUT",
 			body: JSON.stringify({ data: [company] }),
 		})
 	})
 
-	it("keeps the original PUT error when the POST fallback is rejected", async () => {
-		request
-			.mockRejectedValueOnce(
-				new BillerooHttpError(
-					"Billeroo PUT /voucher/company failed (422): invalid status : Company code does not exist",
-					422,
-					"invalid status : Company code does not exist"
-				)
+	it("keeps a 422 from PUT and does not send a second request", async () => {
+		request.mockRejectedValueOnce(
+			new BillerooHttpError(
+				"Billeroo PUT /voucher/company failed (422): invalid status : Company code does not exist",
+				422,
+				"invalid status : Company code does not exist"
 			)
-			.mockRejectedValueOnce(
-				new BillerooHttpError("Billeroo POST /voucher/company failed (405)", 405, "Method Not Allowed")
-			)
+		)
 
 		await expect(billerooUpsertCompanies([company])).rejects.toMatchObject({
 			status: 422,
 			message: expect.stringContaining("Company code does not exist"),
 		})
+		expect(request).toHaveBeenCalledTimes(1)
+		expect(request.mock.calls[0][1]).toMatchObject({ method: "PUT" })
 	})
 
-	it("does not fall back to POST for other errors", async () => {
+	it("does not send a second request for other errors", async () => {
 		request.mockRejectedValueOnce(
 			new BillerooHttpError("Billeroo PUT /voucher/company failed (401)", 401, "Unauthorized")
 		)
