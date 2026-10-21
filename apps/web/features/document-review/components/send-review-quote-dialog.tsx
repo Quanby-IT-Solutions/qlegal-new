@@ -689,8 +689,6 @@ export function SendReviewQuoteDialog({
 						? { reviewerProposedSlot }
 						: {}),
 				notes: notes.trim() || undefined,
-				secretaryName: secretaryName.trim(),
-				secretaryPhone: secretaryPhone.trim(),
 				lineItems: [],
 				consultationFeePhp: feePhp,
 				...(consultationFeeRemarks.trim()
@@ -781,8 +779,6 @@ export function SendReviewQuoteDialog({
 			clientTimeDecision,
 			...(reviewerProposedSlot ? { reviewerProposedSlot } : {}),
 			notes: notes.trim() || undefined,
-			secretaryName: secretaryName.trim(),
-			secretaryPhone: secretaryPhone.trim(),
 			lineItems,
 			durationMinutes: consultationDurationMinutes,
 		})
