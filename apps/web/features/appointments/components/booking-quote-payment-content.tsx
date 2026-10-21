@@ -65,8 +65,7 @@ export function BookingQuotePaymentContent({
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
 	const einvoiceMode =
-		!externalMode &&
-		Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice?.paymentUrl)
+		!externalMode && Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice?.paymentUrl)
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -144,7 +143,9 @@ export function BookingQuotePaymentContent({
 			{cashQuote ? (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 					<p className="text-muted-foreground text-xs">
-						You will pay your notary in cash. No online payment is required now.
+						{isInPerson
+							? "You will pay your notary in cash at the session. No online payment is required now."
+							: "You will pay your notary in cash. No online payment is required now."}
 					</p>
 					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
 						<p className="font-semibold">
@@ -162,8 +163,7 @@ export function BookingQuotePaymentContent({
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 					<p className="text-muted-foreground text-xs">
-						You will pay your notary in cash at the in-person session. No online payment is required
-						now
+						You will pay your notary in cash at the session. No online payment is required now
 						{einvoiceMode ? " — you do not need to pay the emailed e-invoice" : ""}.
 					</p>
 					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (

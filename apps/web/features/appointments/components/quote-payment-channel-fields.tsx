@@ -108,13 +108,16 @@ export function useQuotePaymentChannelDraft({
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
 	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
-	altpaynetEnabledRef.current = altpaynetEnabled
 	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
 		altpaynetEnabled ? "altpaynet" : "external"
 	)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [retainerDraft, setRetainerDraft] = React.useState<QuoteRetainerDraftInput>(emptyRetainerDraft)
+
+	React.useEffect(() => {
+		altpaynetEnabledRef.current = altpaynetEnabled
+	}, [altpaynetEnabled])
 
 	React.useEffect(() => {
 		if (!open) return
@@ -244,7 +247,7 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
-	/** Cash is available on remote notarization quotes. */
+	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
 	eligibility?: ClientBillingEligibility | null
 }) {
