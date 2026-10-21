@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import { env } from "@/env"
 
-import { findEnpUrl, resolveAppUrl, startEnotarizationHref } from "./landing-cta-urls"
+import {
+	exploreBusinessSolutionsHref,
+	findEnpNearYouHref,
+	findEnpUrl,
+	notariophAppUrl,
+	resolveAppUrl,
+	startEnotarizationHref,
+} from "./landing-cta-urls"
 
 describe("landing-cta-urls", () => {
 	it("builds find-ENP URLs from NEXT_PUBLIC_APP_URL", () => {
@@ -12,7 +19,16 @@ describe("landing-cta-urls", () => {
 		expect(resolveAppUrl("/login")).toBe(`${base}/login`)
 	})
 
-	it("routes Start ENotarization to NotarioPH login", () => {
-		expect(startEnotarizationHref()).toBe("https://notario.ph/login")
+	it("builds landing CTAs from NEXT_PUBLIC_NOTARIOPH_APP_URL and keeps their paths", () => {
+		const base = env.NEXT_PUBLIC_NOTARIOPH_APP_URL?.replace(/\/$/, "")
+		const href = (path: string) => (base ? `${base}${path}` : path)
+		expect(startEnotarizationHref()).toBe(href("/login"))
+		expect(exploreBusinessSolutionsHref()).toBe(
+			href("/login?intent=signin&redirect=%2Ftalk-to-sales")
+		)
+		expect(findEnpNearYouHref()).toBe(href("/register"))
+		expect(notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")).toBe(
+			href("/login?intent=signin&redirect=%2Ftalk-to-sales")
+		)
 	})
 })

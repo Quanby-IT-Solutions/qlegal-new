@@ -27,6 +27,25 @@ describe("DocumentSigningDetailsStep", () => {
 		)
 	})
 
+	it("shows the attached document name", () => {
+		render(
+			<DocumentSigningDetailsStep
+				documentName="Affidavit.pdf"
+				value={{
+					mode: "live",
+					partyStructure: "individual",
+					principalCapacity: "individual",
+					parties: [createEmptyParty(0)],
+				}}
+				onChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText("Affidavit.pdf")).toBeInTheDocument()
+		expect(screen.getByText("Document status")).toBeInTheDocument()
+		expect(screen.getByText("Who is signing?")).toBeInTheDocument()
+	})
+
 	it("does not show historical signing fields for live signing", () => {
 		render(
 			<DocumentSigningDetailsStep

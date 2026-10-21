@@ -94,7 +94,10 @@ describe("BookAppointmentsPage", () => {
 
 		render(await BookAppointmentsPage())
 
-		expect(screen.getByText("Notarization paused")).toBeInTheDocument()
+		expect(
+			screen.getByRole("heading", { name: "Online notarization is temporarily unavailable" })
+		).toBeInTheDocument()
+		expect(screen.getByText("We’ll be back soon")).toBeInTheDocument()
 		expect(screen.queryByText("Notarization status unavailable")).not.toBeInTheDocument()
 	})
 })

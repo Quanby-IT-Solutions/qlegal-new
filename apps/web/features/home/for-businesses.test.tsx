@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { ForBusinesses } from "./for-businesses"
+import { exploreBusinessSolutionsHref } from "./lib/landing-cta-urls"
 
 describe("ForBusinesses", () => {
 	it("renders the business section content and CTA", () => {
@@ -13,7 +14,7 @@ describe("ForBusinesses", () => {
 		).toBeTruthy()
 		expect(screen.getByRole("link", { name: /explore business solutions/i })).toHaveAttribute(
 			"href",
-			"https://notario.ph/login?intent=signin&redirect=%2Ftalk-to-sales"
+			exploreBusinessSolutionsHref()
 		)
 		expect(screen.getByText("High-volume Transactions")).toBeTruthy()
 		expect(screen.getByText("Team Workflows")).toBeTruthy()

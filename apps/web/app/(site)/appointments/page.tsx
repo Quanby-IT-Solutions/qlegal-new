@@ -1,33 +1,27 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
-// import type { Route } from "next"
-// import Link from "next/link"
-
 import { PageHeader } from "@/core/components/page-header"
-// import { buttonVariants } from "@/core/components/ui/button"
-// import {
-// 	Card,
-// 	CardContent,
-// 	CardDescription,
-// 	CardHeader,
-// 	CardTitle,
-// } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
 import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
-
-// import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { ModuleMaintenancePage } from "@/features/platform-modules/components/module-maintenance-page"
 
 export const metadata: Metadata = {
 	title: "Appointments",
 }
 
 export default async function AppointmentsPage() {
-	// Temporarily disabled: paused gate when appointmentsModuleEnabled is false
-	// (also falsely triggers when loadSessionBootstrap() returns null).
-	// const initialProfile = await loadSessionBootstrap()
-	// const moduleEnabled = initialProfile?.appointmentsModuleEnabled === true
+	const initialBootstrap = await loadSessionBootstrap()
+	if (initialBootstrap?.appointmentsModuleEnabled === false) {
+		return (
+			<ModuleMaintenancePage
+				moduleName="appointments"
+				description="We’re currently performing scheduled maintenance to make your experience even better."
+			/>
+		)
+	}
 
 	return (
 		<div className="w-full space-y-4">
@@ -35,43 +29,11 @@ export default async function AppointmentsPage() {
 				title="Appointments"
 				titleClassName="text-3xl font-bold"
 				description="Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
-				// description={
-				// 	moduleEnabled
-				// 		? "Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
-				// 		: "Appointments are temporarily paused on this platform."
-				// }
-				// actions={
-				// 	moduleEnabled ? undefined : (
-				// 		<Link
-				// 			href={"/dashboard" as Route}
-				// 			className={buttonVariants({ variant: "outline", size: "sm" })}
-				// 		>
-				// 			Back to dashboard
-				// 		</Link>
-				// 	)
-				// }
 			/>
-			{/* {moduleEnabled ? ( */}
 			<Suspense fallback={<AppointmentsPageSkeleton />}>
 				<AppointmentsUploadsRedirect />
 				<NotarizationHubContent />
 			</Suspense>
-			{/* ) : (
-				<Card>
-					<CardHeader>
-						<CardTitle>Appointments paused</CardTitle>
-						<CardDescription>
-							Appointments will resume once Electronic Notaries Public (ENPs) are accredited by the
-							Supreme Court. You can continue using other features in the meantime.
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "default" })}>
-							Return to dashboard
-						</Link>
-					</CardContent>
-				</Card>
-			)} */}
 		</div>
 	)
 }

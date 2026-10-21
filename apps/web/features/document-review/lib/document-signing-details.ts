@@ -10,6 +10,15 @@ export function createEmptyParty(index: number): DocumentSigningPartyDetail {
 	return { partyIndex: index, name: "", signedAt: null, signedLocation: null }
 }
 
+export function createDefaultSigningDetails(principalName = ""): DocumentSigningDetails {
+	return {
+		mode: "live",
+		partyStructure: "individual",
+		principalCapacity: "individual",
+		parties: [{ ...createEmptyParty(0), name: principalName.trim() }],
+	}
+}
+
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
 	const parties = value.parties.map((party, index) => ({
 		...party,
