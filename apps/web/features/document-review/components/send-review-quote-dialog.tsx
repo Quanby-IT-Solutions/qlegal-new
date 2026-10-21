@@ -191,6 +191,8 @@ interface QuoteLineDraft {
 	edstCount: number
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
+	/** Client's reason for notarizing this file. */
+	purposeOfNotarization: string
 }
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
@@ -402,6 +404,7 @@ export function SendReviewQuoteDialog({
 					edstCount: EDST_COUNT_DEFAULT,
 					documentTypeConfirmed: false,
 					signingStatusConfirmed: false,
+					purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
 				}
 			})
 		)
@@ -599,7 +602,7 @@ export function SendReviewQuoteDialog({
 					onSent?.()
 				})
 				.catch(err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
 				})
 			return
 		}
@@ -616,7 +619,7 @@ export function SendReviewQuoteDialog({
 					onSent?.()
 				},
 				onError: err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
 				},
 			}
 		)
@@ -685,7 +688,19 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		if (!isConsultation) {
+		if (isConsultation) {
+			const missingType = lines.find(line => line.documentType.trim().length === 0)
+			if (missingType) {
+				toast.error(`${missingType.label}: Select a document type before sending the quote.`)
+				return
+			}
+			const unconfirmedType = lines.filter(line => !line.documentTypeConfirmed)
+			if (unconfirmedType.length > 0) {
+				const labels = unconfirmedType.map(line => line.label).join(", ")
+				toast.error(`Confirm the document type for ${labels} before sending the quote.`)
+				return
+			}
+		} else {
 			const unconfirmed = lines.filter(
 				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
 			)
@@ -733,10 +748,10 @@ export function SendReviewQuoteDialog({
 				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
 				documentTypeConfirmed: line.documentTypeConfirmed,
-				signingStatusConfirmed: line.signingStatusConfirmed,
 				...(isConsultation
 					? {}
 					: {
+							signingStatusConfirmed: line.signingStatusConfirmed,
 							signingMode: line.signingMode,
 							expectedSessionSignerCount: slotsForQuote.length,
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
@@ -1004,6 +1019,11 @@ export function SendReviewQuoteDialog({
 																<p className="truncate text-sm font-medium" title={line.label}>
 																	{line.label}
 																</p>
+																{line.purposeOfNotarization ? (
+																	<p className="text-muted-foreground text-xs">
+																		Purpose: {line.purposeOfNotarization}
+																	</p>
+																) : null}
 															</div>
 															<div className={draft ? "hidden" : "flex shrink-0 gap-2"}>
 																<Button
@@ -1082,7 +1102,7 @@ export function SendReviewQuoteDialog({
 																			type="checkbox"
 																			id={`rq-document-type-confirm-${line.fileObjectId}`}
 																			checked={line.documentTypeConfirmed}
-																			required={!isConsultationQuote}
+																			required
 																			onChange={event =>
 																				patchLine(line.fileObjectId, {
 																					documentTypeConfirmed: event.currentTarget.checked,

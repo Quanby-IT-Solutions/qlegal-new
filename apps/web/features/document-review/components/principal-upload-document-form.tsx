@@ -53,9 +53,12 @@ import {
 } from "../lib/group-uploaded-documents-by-type"
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
+	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
 	resolveNotarizationDocumentType,
-	validateNotarizationRequestDetails,
+	validateNotarizationAppointment,
+	validateNotarizationDocumentDetails,
+	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
 import {
@@ -225,6 +228,9 @@ export function PrincipalUploadDocumentForm({
 	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
 		createInitialNotarizationRequestDetails
 	)
+	const [notarizationByFile, setNotarizationByFile] = React.useState<
+		Record<string, NotarizationDocumentDetails>
+	>({})
 
 	React.useEffect(() => {
 		if (!lockConsultationRen && !lockNotarizationRen) return
@@ -305,6 +311,19 @@ export function PrincipalUploadDocumentForm({
 		uploadedDocs.length > 0 &&
 		attachedSigningDetails.every(details => validateSigningDetails(details).valid)
 
+	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
+		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
+	}
+
+	const notarizationDocumentsValid =
+		uploadedDocs.length > 0 &&
+		uploadedDocs.every(
+			doc => validateNotarizationDocumentDetails(notarizationDetailsFor(doc.fileObjectId)).valid
+		)
+	const notarizationAppointmentValid = validateNotarizationAppointment(
+		notarizationRequest.scheduledNotarizationAt
+	).valid
+
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	function advanceFromRequestStep() {
@@ -358,7 +377,7 @@ export function PrincipalUploadDocumentForm({
 		if (!isConsultation && wizardStep !== "notarization") return
 		if (
 			!isConsultation &&
-			(!signingDetailsValid || !validateNotarizationRequestDetails(notarizationRequest).valid)
+			(!signingDetailsValid || !notarizationDocumentsValid || !notarizationAppointmentValid)
 		)
 			return
 
@@ -396,12 +415,6 @@ export function PrincipalUploadDocumentForm({
 				note: note.trim() || undefined,
 				sessionMode,
 				signingMode: "live",
-				purposeOfNotarization: isConsultation
-					? undefined
-					: notarizationRequest.purposeOfNotarization.trim(),
-				documentType: isConsultation
-					? undefined
-					: resolveNotarizationDocumentType(notarizationRequest),
 				scheduledNotarizationAt: isConsultation
 					? undefined
 					: new Date(notarizationRequest.scheduledNotarizationAt).toISOString(),
@@ -412,11 +425,20 @@ export function PrincipalUploadDocumentForm({
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
-				documents: uploadedDocs.map(doc => ({
-					fileObjectId: doc.fileObjectId,
-					displayName: doc.displayName,
-					...(isConsultation ? {} : { signingDetails: signingDetailsFor(doc.fileObjectId) }),
-				})),
+				documents: uploadedDocs.map(doc => {
+					const details = notarizationDetailsFor(doc.fileObjectId)
+					return {
+						fileObjectId: doc.fileObjectId,
+						displayName: doc.displayName,
+						...(isConsultation
+							? {}
+							: {
+									documentType: resolveNotarizationDocumentType(details),
+									purposeOfNotarization: details.purposeOfNotarization.trim(),
+									signingDetails: signingDetailsFor(doc.fileObjectId),
+								}),
+					}
+				}),
 				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(appointmentPurpose === "consultation"
 					? {
@@ -711,10 +733,17 @@ export function PrincipalUploadDocumentForm({
 					</div>
 				) : (
 					<NotarizationRequestDetailsStep
-						value={notarizationRequest}
+						documents={uploadedDocs}
+						detailsByFile={notarizationByFile}
+						onDocumentChange={(fileObjectId, value) =>
+							setNotarizationByFile(current => ({ ...current, [fileObjectId]: value }))
+						}
+						scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
+						onScheduleChange={scheduledNotarizationAt =>
+							setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
+						}
 						notarizationType="acknowledgment"
 						enpId={targetEnpId}
-						onChange={setNotarizationRequest}
 						disabled={createMutation.isPending}
 					/>
 				)}
@@ -763,7 +792,7 @@ export function PrincipalUploadDocumentForm({
 						(wizardStep === "request" && !isConsultation ? !isValid : false) ||
 						(wizardStep === "signing" && !signingDetailsValid) ||
 						(wizardStep === "notarization" &&
-							!validateNotarizationRequestDetails(notarizationRequest).valid) ||
+							(!notarizationDocumentsValid || !notarizationAppointmentValid)) ||
 						createMutation.isPending ||
 						docsUploading
 					}

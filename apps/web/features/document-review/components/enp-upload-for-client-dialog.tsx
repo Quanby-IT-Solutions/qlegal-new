@@ -129,6 +129,7 @@ function buildDraftRequest(args: {
 			sessionSignerSlots: [],
 			enpDocumentTypeId: null,
 			clientDocumentType: null,
+			purposeOfNotarization: null,
 			clientSigningMode: null,
 			clientSigningDetails: null,
 			documentTypeConfirmedAt: null,

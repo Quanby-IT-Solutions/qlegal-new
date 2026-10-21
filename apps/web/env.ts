@@ -53,6 +53,12 @@ export const env = createEnv({
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		/**
+		 * Origin for Quanby Legal landing CTAs (Start ENotarization, Start Online
+		 * ENotarization, Explore Business Solutions, Find an ENP Near You).
+		 * Set only via env. Paths and query strings are appended.
+		 */
+		NEXT_PUBLIC_NOTARIOPH_APP_URL: optionalUrl,
 		NEXT_PUBLIC_TERMS_URL: optionalUrl,
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
@@ -132,6 +138,7 @@ export const env = createEnv({
 		// Client-side variables
 		NEXT_PUBLIC_BRAND: process.env.NEXT_PUBLIC_BRAND,
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+		NEXT_PUBLIC_NOTARIOPH_APP_URL: process.env.NEXT_PUBLIC_NOTARIOPH_APP_URL,
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,

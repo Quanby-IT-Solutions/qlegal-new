@@ -38,6 +38,29 @@ const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
 /** One-shot identity for the welcome DM. Never derived from the words (`SET-3`). */
 const WELCOME_DEDUPE_KEY = "welcome"
+const QCHAT_GREETING_DEDUPE_KEY = "qchat-greeting"
+const QCHAT_GREETING_REPEAT_AFTER_MS = 30 * 60 * 1000
+
+const QCHAT_GREETING = [
+	"Hello, Attorney! Thank you for messaging. We have received your query and our team will assist you shortly.",
+	"",
+	"In the meantime, feel free to leave any details, document links, or specific questions here so we can assist you right away when we reply.",
+	"",
+	"Thank you for your patience!",
+].join("\n")
+
+const QCHAT_FAQ_ANSWERS: Record<string, string> = {
+	"What happens if an ENP's commission expires, is suspended, or revoked?":
+		"QLegal Partner status and platform authority depend on maintaining an active ENP commission. If an ENP's commission expires, is suspended, or revoked, QLegal may place the ENP's electronic notarization access on hold until the applicable requirements are satisfied. Please contact the Electronic Notarial Admin for case-specific guidance.",
+	"What factors can cause delays in the processing time of a notarization?":
+		"Processing times can vary based on document complexity, identity and document verification requirements, ENP availability, and whether the initial submission is complete. Providing complete and accurate information helps avoid additional back-and-forth.",
+	"Are consumed QRedits refundable if a session is cancelled?":
+		"Consumed QRedits are nonrefundable. Any additional refund eligibility depends on the cancellation reason, transaction status, applicable ENP policies, and QLegal's terms.",
+	"What should a user do if they encounter identity verification or liveness check issues?":
+		"The system uses secure KYC and liveness checks to confirm that the user is a live individual who matches their identification. If you encounter an issue, check your camera, lighting, connection, and ID image, then retry. Human ENPs remain essential for validating identity, so contact the ENP or support team if the issue continues.",
+	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?":
+		"It may be possible, but it depends on applicable Supreme Court rules, successful identity verification, the ENP's authority, and the ENP's acceptance of the arrangement. Please confirm the circumstances with the ENP before proceeding.",
+}
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -646,13 +669,31 @@ export class MessagesService {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Quanby Legal system messages appear automatically when documents are ready",
+			const conv = await this.ensureConversationForUsers(
+				viewerUserId,
+				await getOrCreateQuanbyLegalSystemUserId()
+			)
+			await this.postQuanbyLegalSystemDm({
+				systemUserId: QUANBY_LEGAL_SYSTEM_USER_ID,
+				recipientUserId: viewerUserId,
+				content: QCHAT_GREETING,
+				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
+			const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
+				conv.lowUserId,
+				conv.highUserId,
+			])
+			return this.mapConversation(
+				conv,
+				viewerUserId,
+				namesByUserId,
+				verifiedByUserId,
+				supportTagsByUserId
+			)
 		}
 		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
 		const [peer] = await db
-			.select({ id: users.id })
+			.select({ id: users.id, name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
 			.limit(1)
@@ -685,6 +726,16 @@ export class MessagesService {
 			conv.lowUserId,
 			conv.highUserId,
 		])
+		if (peer.platformRole === "super_admin") {
+			await this.postAutomatedQChatMessage({
+				senderUserId: peer.id,
+				recipientUserId: viewerUserId,
+				senderName: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+				content: QCHAT_GREETING,
+				dedupeKey: this.qChatGreetingDedupeKey(conv.lastMessageAt),
+				type: "text",
+			})
+		}
 		return this.mapConversation(
 			conv,
 			viewerUserId,
@@ -845,19 +896,20 @@ export class MessagesService {
 		)
 		const ordered = peersByRole.flat()
 
-		if (ordered.length === 0) return []
-
 		const keys = ordered.map(peer => convKeyFor(viewerUserId, peer.id))
-		const existingConversations = await db
-			.select({ id: dmConversations.id, key: dmConversations.convKey })
-			.from(dmConversations)
-			.where(inArray(dmConversations.convKey, keys))
+		const existingConversations = keys.length
+			? await db
+					.select({ id: dmConversations.id, key: dmConversations.convKey })
+					.from(dmConversations)
+					.where(inArray(dmConversations.convKey, keys))
+			: []
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
-		return ordered.map(peer =>
+		const result = ordered.map(peer =>
 			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
 		)
+		return result
 	}
 
 	async getPeerProfile(viewerUserId: string, peerUserId: string) {
@@ -871,7 +923,7 @@ export class MessagesService {
 				image: null,
 				role: "System" as const,
 				isVerified: true,
-				bio: "Automated document passwords and platform notices from Quanby Legal.",
+				bio: "Automated answers to common notarization questions, document passwords, and platform notices from Quanby Legal.",
 				joinedAt: new Date(0).toISOString(),
 			}
 		}
@@ -979,11 +1031,8 @@ export class MessagesService {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
 		const peerUserId = conv.lowUserId === senderUserId ? conv.highUserId : conv.lowUserId
-		await assertClientEnaDmAllowed(senderUserId, peerUserId)
-		if (isQuanbyLegalSystemUserId(peerUserId)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "You cannot reply to Quanby Legal system messages",
-			})
+		if (!isQuanbyLegalSystemUserId(peerUserId)) {
+			await assertClientEnaDmAllowed(senderUserId, peerUserId)
 		}
 		const ticketLink = await this.resolveTicketLink(senderUserId, peerUserId, data.ticketId)
 
@@ -1044,6 +1093,8 @@ export class MessagesService {
 			.from(users)
 			.where(eq(users.id, senderUserId))
 			.limit(1)
+		const peer = await this.findAutomationPeer(peerUserId)
+		const isTechTeamPeer = peer?.platformRole === "super_admin"
 		const dto = {
 			id: m.id,
 			conversationId: data.conversationId,
@@ -1072,7 +1123,118 @@ export class MessagesService {
 			lastMessageAt: now.toISOString(),
 		})
 
+		if (isQuanbyLegalSystemUserId(peerId) || isTechTeamPeer) {
+			await this.postAutomatedQChatMessage({
+				senderUserId: peerId,
+				recipientUserId: senderUserId,
+				senderName: isTechTeamPeer
+					? resolveSupportPeerDisplayName(
+							peer?.platformRole,
+							peer?.name ?? QUANBY_LEGAL_SYSTEM_SENDER
+						)
+					: QUANBY_LEGAL_SYSTEM_SENDER,
+				content:
+					QCHAT_FAQ_ANSWERS[safeContent.trim()] ??
+					"Thank you for your question. Our team will review the details and assist you shortly. Please include any relevant document links or additional context in this chat.",
+				type: isTechTeamPeer ? "text" : "notification",
+			})
+		}
+
 		return dto
+	}
+
+	private async findAutomationPeer(peerUserId: string) {
+		try {
+			const [peer] = await db
+				.select({ name: users.name, platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, peerUserId))
+				.limit(1)
+			return peer ?? null
+		} catch (error) {
+			// Keep the service test double-compatible when no peer lookup is configured.
+			if (error instanceof TypeError) return null
+			throw error
+		}
+	}
+
+	private qChatGreetingDedupeKey(lastMessageAt: Date | null): string {
+		if (!lastMessageAt || Date.now() - lastMessageAt.getTime() < QCHAT_GREETING_REPEAT_AFTER_MS) {
+			return QCHAT_GREETING_DEDUPE_KEY
+		}
+		return `${QCHAT_GREETING_DEDUPE_KEY}:${Date.now()}`
+	}
+
+	private async postAutomatedQChatMessage(args: {
+		senderUserId: string
+		recipientUserId: string
+		senderName: string
+		content: string
+		dedupeKey?: string
+		type?: "text" | "notification"
+	}): Promise<boolean> {
+		const conv = await this.ensureConversationForUsers(args.senderUserId, args.recipientUserId)
+		const messageType = args.type ?? "notification"
+		const [existing] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.where(
+				and(
+					eq(dmMessages.conversationId, conv.id),
+					eq(dmMessages.senderUserId, args.senderUserId),
+					eq(dmMessages.type, messageType),
+					args.dedupeKey
+						? eq(dmMessages.dedupeKey, args.dedupeKey)
+						: eq(dmMessages.content, args.content)
+				)
+			)
+			.limit(1)
+		if (existing) return false
+
+		const now = new Date()
+		const [inserted] = await db
+			.insert(dmMessages)
+			.values({
+				conversationId: conv.id,
+				senderUserId: args.senderUserId,
+				content: args.content,
+				fileUrl: null,
+				type: messageType,
+				dedupeKey: args.dedupeKey ?? null,
+				createdAt: now,
+			})
+			.returning()
+		if (!inserted) return false
+
+		const preview = args.content.length > 100 ? `${args.content.slice(0, 100)}…` : args.content
+		await db
+			.update(dmConversations)
+			.set({ lastMessagePreview: preview, lastMessageAt: now, updatedAt: now })
+			.where(eq(dmConversations.id, conv.id))
+
+		const dto = {
+			id: inserted.id,
+			conversationId: conv.id,
+			senderId: args.senderUserId,
+			senderName: args.senderName,
+			type: inserted.type,
+			content: inserted.content,
+			fileUrl: null,
+			ticketId: null,
+			ticketCode: null,
+			isRead: false,
+			createdAt: inserted.createdAt.toISOString(),
+			updatedAt: inserted.createdAt.toISOString(),
+		}
+		this.events.emitToDm(conv.id, "dm:message", dto)
+		for (const participantId of [conv.lowUserId, conv.highUserId]) {
+			this.events.emitToUser(participantId, "dm:conversation-updated", {
+				conversationId: conv.id,
+				lastMessagePreview: preview,
+				lastMessageAt: now.toISOString(),
+			})
+		}
+		return true
 	}
 
 	private async resolveTicketLink(senderUserId: string, peerUserId: string, ticketId?: number) {

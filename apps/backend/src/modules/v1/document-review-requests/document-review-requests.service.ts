@@ -958,8 +958,10 @@ export class DocumentReviewRequestsService {
         dmsReference: doc.dmsReference ?? null,
         dmsMetadata: doc.dmsMetadata ?? null,
         displayName: doc.displayName?.trim() || null,
-        documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-        clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+        clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+        purposeOfNotarization:
+          doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
         signingMode: signing.signingMode,
         clientSigningMode: signing.clientSigningMode,
         clientSigningDetails: signing.clientSigningDetails,
@@ -1177,8 +1179,10 @@ export class DocumentReviewRequestsService {
         reviewRequestId: inserted.id,
         fileObjectId: doc.fileObjectId,
         displayName: doc.displayName?.trim() || null,
-        documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-        clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+        clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+        purposeOfNotarization:
+          doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
         signingMode: signing.signingMode,
         clientSigningMode: signing.clientSigningMode,
         clientSigningDetails: signing.clientSigningDetails,
@@ -1591,7 +1595,10 @@ export class DocumentReviewRequestsService {
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
 	try {
-		validateReviewerQuoteConfirmations(input)
+		validateReviewerQuoteConfirmations({
+			...input,
+			appointmentPurpose: row.appointmentPurpose,
+		})
 	} catch (error) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
@@ -1974,7 +1981,10 @@ export class DocumentReviewRequestsService {
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		try {
-			validateReviewerQuoteConfirmations(input)
+			validateReviewerQuoteConfirmations({
+				...input,
+				appointmentPurpose: row.appointmentPurpose,
+			})
 		} catch (error) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
@@ -2256,7 +2266,7 @@ export class DocumentReviewRequestsService {
           sessionSignerSlots: lineSignerSlots,
           ...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
           documentTypeConfirmedAt: now,
-          signingStatusConfirmedAt: now,
+          signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,
           edstCount,
         })
         .where(
@@ -4487,6 +4497,7 @@ export class DocumentReviewRequestsService {
         displayName: documentReviewRequestFiles.displayName,
         documentType: documentReviewRequestFiles.documentType,
         clientDocumentType: documentReviewRequestFiles.clientDocumentType,
+        purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
         sortOrder: documentReviewRequestFiles.sortOrder,
         notarizationType: documentReviewRequestFiles.notarizationType,
         feePhp: documentReviewRequestFiles.feePhp,
@@ -6251,6 +6262,7 @@ export class DocumentReviewRequestsService {
           displayName: documentReviewRequestFiles.displayName,
           documentType: documentReviewRequestFiles.documentType,
           clientDocumentType: documentReviewRequestFiles.clientDocumentType,
+          purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
           sortOrder: documentReviewRequestFiles.sortOrder,
           notarizationType: documentReviewRequestFiles.notarizationType,
           feePhp: documentReviewRequestFiles.feePhp,
@@ -6357,6 +6369,7 @@ export class DocumentReviewRequestsService {
         displayName: f.displayName ?? null,
         documentType: f.documentType?.trim() || null,
         clientDocumentType: f.clientDocumentType?.trim() || null,
+        purposeOfNotarization: f.purposeOfNotarization?.trim() || null,
         mimeType: f.mime ?? "application/octet-stream",
         sizeBytes: sizeBytesNum,
         sortOrder: f.sortOrder ?? 0,
