@@ -88,7 +88,9 @@ describe("AppointmentPaymentReceiptDisclosure (external payment)", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "View proof of payment" }))
 
-		await waitFor(() => expect(fetchQuotePaymentProof).toHaveBeenCalledWith("appt-1"))
+		await waitFor(() =>
+			expect(fetchQuotePaymentProof).toHaveBeenCalledWith("appt-1", undefined)
+		)
 		expect(await screen.findByRole("img", { name: "Proof of payment" })).toHaveAttribute(
 			"src",
 			expect.stringMatching(/^blob:/)
