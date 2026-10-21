@@ -155,6 +155,10 @@ describe("DocOnChain vault loop simulation", () => {
 	jest.setTimeout(20_000)
 	const token = "simulation-token"
 
+	beforeEach(async () => {
+		await deleteNotarizedPdfBytesCache(PROJECT)
+	})
+
 	afterEach(async () => {
 		await deleteNotarizedPdfBytesCache(PROJECT)
 	})
@@ -297,20 +301,21 @@ describe("DocOnChain vault loop simulation", () => {
 		}
 	})
 
-	it("the old vault resolver throws before it can repeat the prelive list", async () => {
+	it("returns a typed outcome when the vault row has no PDF URL, without repeating project downloads", async () => {
 		const server = await startFakeDoconchain("no-file")
 		mockEnv.DOCONCHAIN_API_URL = server.baseUrl
 		const dc = new DoconchainAdapterService()
 		try {
 			await expect(
 				dc.resolveVaultNotarizedPdf({ token, projectUuid: PROJECT, maxVaultListPages: 3 })
-			).rejects.toThrow(/vaultStoredIdMatchesVaultListRow/)
+			).resolves.toMatchObject({ outcome: "ready_but_no_download_url" })
 			const counts = tally(server.paths)
 			expect(counts.download).toBe(0)
 			expect(counts.v1VaultItem).toBe(0)
-			expect(counts.myProjects).toBe(0)
 			expect(counts.v2Projects).toBe(0)
-			expect(counts.v1VaultList).toBeLessThanOrEqual(1)
+			// Detail, matching list row, and the final aggregate each try one project GET.
+			expect(counts.myProjects).toBeLessThanOrEqual(3)
+			expect(counts.v1VaultList).toBeLessThanOrEqual(2)
 			expect(counts.v2VaultList).toBeLessThanOrEqual(2)
 		} finally {
 			await server.close()
