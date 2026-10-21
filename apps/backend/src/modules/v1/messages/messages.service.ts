@@ -39,6 +39,7 @@ const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 /** One-shot identity for the welcome DM. Never derived from the words (`SET-3`). */
 const WELCOME_DEDUPE_KEY = "welcome"
 const QCHAT_GREETING_DEDUPE_KEY = "qchat-greeting"
+const QCHAT_GREETING_REPEAT_AFTER_MS = 30 * 60 * 1000
 
 const QCHAT_GREETING = [
 	"Hello, Attorney! Thank you for messaging. We have received your query and our team will assist you shortly.",
@@ -731,7 +732,8 @@ export class MessagesService {
 				recipientUserId: viewerUserId,
 				senderName: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
 				content: QCHAT_GREETING,
-				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
+				dedupeKey: this.qChatGreetingDedupeKey(conv.lastMessageAt),
+				type: "text",
 			})
 		}
 		return this.mapConversation(
@@ -1134,6 +1136,7 @@ export class MessagesService {
 				content:
 					QCHAT_FAQ_ANSWERS[safeContent.trim()] ??
 					"Thank you for your question. Our team will review the details and assist you shortly. Please include any relevant document links or additional context in this chat.",
+				type: isTechTeamPeer ? "text" : "notification",
 			})
 		}
 
@@ -1155,12 +1158,20 @@ export class MessagesService {
 		}
 	}
 
+	private qChatGreetingDedupeKey(lastMessageAt: Date | null): string {
+		if (!lastMessageAt || Date.now() - lastMessageAt.getTime() < QCHAT_GREETING_REPEAT_AFTER_MS) {
+			return QCHAT_GREETING_DEDUPE_KEY
+		}
+		return `${QCHAT_GREETING_DEDUPE_KEY}:${Date.now()}`
+	}
+
 	private async postAutomatedQChatMessage(args: {
 		senderUserId: string
 		recipientUserId: string
 		senderName: string
 		content: string
 		dedupeKey?: string
+		type?: "text" | "notification"
 	}): Promise<boolean> {
 		const conv = await this.ensureConversationForUsers(args.senderUserId, args.recipientUserId)
 		const [existing] = await db
@@ -1185,9 +1196,9 @@ export class MessagesService {
 			.values({
 				conversationId: conv.id,
 				senderUserId: args.senderUserId,
-				type: "notification",
 				content: args.content,
 				fileUrl: null,
+				type: args.type ?? "notification",
 				dedupeKey: args.dedupeKey ?? null,
 				createdAt: now,
 			})

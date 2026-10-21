@@ -90,6 +90,7 @@ function formatShortTime(iso: string | Date | null): string {
 }
 
 const GROUP_GAP_MS = 10 * 60 * 1000
+const SUGGESTIONS_IDLE_DELAY_MS = 30 * 1000
 
 function formatGroupSeparator(previous: Message | undefined, current: Message): string {
 	try {
@@ -147,6 +148,7 @@ export function MessagesChatArea() {
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
+	const [showSuggestedQuestions, setShowSuggestedQuestions] = React.useState(true)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -189,6 +191,24 @@ export function MessagesChatArea() {
 		}
 	}, [draft, selectedConversation, setTyping])
 
+	React.useEffect(() => {
+		setShowSuggestedQuestions(true)
+	}, [selectedId])
+
+	React.useEffect(() => {
+		if (draft.trim()) {
+			setShowSuggestedQuestions(false)
+			return
+		}
+
+		if (showSuggestedQuestions) return
+		const timeout = window.setTimeout(
+			() => setShowSuggestedQuestions(true),
+			SUGGESTIONS_IDLE_DELAY_MS
+		)
+		return () => window.clearTimeout(timeout)
+	}, [draft, showSuggestedQuestions])
+
 	function handleLoadOlderMessages() {
 		const container = scrollRef.current
 		if (container) {
@@ -198,11 +218,17 @@ export function MessagesChatArea() {
 	}
 
 	function handleSubmit() {
+		setShowSuggestedQuestions(false)
 		setTyping(false)
 		const file = pendingFile
 		sendMessage({ file })
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
+	function handleSuggestedQuestion(question: string) {
+		setShowSuggestedQuestions(false)
+		sendMessage({ content: question })
 	}
 
 	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -360,36 +386,13 @@ export function MessagesChatArea() {
 					</div>
 				) : (
 					<Chat.List>
-						{isQChatAssistant ? (
-							<div className="bg-background/80 shadow-xs mb-4 rounded-xl border p-3">
-								<p className="text-foreground text-xs font-semibold">Suggested questions</p>
-								<p className="text-muted-foreground mt-1 text-[11px]">
-									Tap a question to send it and receive an automated answer.
-								</p>
-								<div className="mt-2 flex flex-wrap gap-2">
-									{QCHAT_SUGGESTED_QUESTIONS.map(question => (
-										<Button
-											key={question}
-											type="button"
-											variant="outline"
-											size="sm"
-											className="h-auto justify-start whitespace-normal px-2.5 py-1.5 text-left text-[11px]"
-											disabled={isSending}
-											onClick={() => sendMessage({ content: question })}
-										>
-											{question}
-										</Button>
-									))}
-								</div>
-							</div>
-						) : null}
 						{hasOlderMessages ? (
 							<div className="mb-2 flex justify-center">
 								<Button
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
+									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -433,6 +436,35 @@ export function MessagesChatArea() {
 								</React.Fragment>
 							)
 						})}
+						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
+							<Chat.Bubble variant="received" isFirst isLast className="mt-3">
+								<Chat.BubbleAvatar
+									showAvatar
+									fallback={getInitials(peerName)}
+									src={peerImage ?? undefined}
+								/>
+								<div className="max-w-[min(100%,24rem)]">
+									<Chat.BubbleMessage>
+										<p className="mb-2 text-xs font-semibold">Suggested questions</p>
+										<div className="flex flex-col gap-1.5">
+											{QCHAT_SUGGESTED_QUESTIONS.map(question => (
+												<Button
+													key={question}
+													type="button"
+													variant="outline"
+													size="sm"
+													className="h-auto justify-start px-2.5 py-1.5 text-left text-[11px] whitespace-normal"
+													disabled={isSending}
+													onClick={() => handleSuggestedQuestion(question)}
+												>
+													{question}
+												</Button>
+											))}
+										</div>
+									</Chat.BubbleMessage>
+								</div>
+							</Chat.Bubble>
+						) : null}
 						{isPeerTyping ? (
 							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
@@ -503,7 +535,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -620,7 +652,7 @@ function MessageBubble({
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 shadow-xs rounded-xl border px-3 py-2.5">
+				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
@@ -628,15 +660,15 @@ function MessageBubble({
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
+								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
+								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
 									{passwordNotice.password}
 								</p>
 							</div>
@@ -652,7 +684,7 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
+							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
@@ -679,7 +711,7 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
+							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
 							linkClassName="text-primary"
 						/>
 					)}
