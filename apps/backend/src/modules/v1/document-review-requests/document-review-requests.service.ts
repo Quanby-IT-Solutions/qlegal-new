@@ -12,7 +12,8 @@ import {
   defaultSessionSignerRoles,
   DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
   DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
-  expectedSessionSignerCountForDocumentSigning,
+  DocumentSigningDetailsSchema,
+  resolveCreateFileSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
   FEE_REMARKS_REQUIRED_MESSAGE,
@@ -233,6 +234,11 @@ function assertQuoteFeeRemarks(input: {
 function externalPaidFeeFromPayload(payload: Record<string, unknown> | null | undefined): number | null {
   const raw = payload?.externalPaidFeePhp
   return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null
+}
+
+function readClientSigningDetails(value: unknown) {
+  const parsed = DocumentSigningDetailsSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
 }
 
 function normalizeReviewSigningMode(
@@ -843,6 +849,12 @@ export class DocumentReviewRequestsService {
       seenFileIds.add(doc.fileObjectId)
       return true
     })
+    const resolvedSigning = resolveCreateFileSigning({
+      signingMode: input.signingMode,
+      documentSigningDetails: input.documentSigningDetails,
+      expectedSessionSignerCount: input.expectedSessionSignerCount,
+      documents: uniqueDocuments,
+    })
 
     const proposedSlots = (input.proposedSlots ?? []).map(iso => {
       const d = new Date(iso)
@@ -905,7 +917,7 @@ export class DocumentReviewRequestsService {
           preferred: input.clientAppearanceMode,
         }),
         hybridParticipants: participantsForInsert,
-        signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+        signingMode: resolvedSigning.requestSigningMode,
         appointmentPurpose,
         clientRecordingRequested:
           sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
@@ -919,11 +931,7 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount:
-          input.expectedSessionSignerCount ??
-          (input.documentSigningDetails
-            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
-            : 2),
+        expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
         uploadLimitMb,
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -942,26 +950,24 @@ export class DocumentReviewRequestsService {
       return { row: existing, created: false }
     }
 
-    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
-    const initialSignerCount =
-      input.expectedSessionSignerCount ??
-      (input.documentSigningDetails
-        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
-        : 2)
-    const fileRows = uniqueDocuments.map((doc, index) => ({
-      reviewRequestId: inserted.id,
-      fileObjectId: doc.fileObjectId,
-      dmsReference: doc.dmsReference ?? null,
-      dmsMetadata: doc.dmsMetadata ?? null,
-      displayName: doc.displayName?.trim() || null,
-      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-      signingMode: initialSigningMode,
-      clientSigningMode: initialSigningMode,
-      expectedSessionSignerCount: initialSignerCount,
-      sortOrder: index,
-      createdAt: now,
-    }))
+    const fileRows = uniqueDocuments.map((doc, index) => {
+      const signing = resolvedSigning.files[index]!
+      return {
+        reviewRequestId: inserted.id,
+        fileObjectId: doc.fileObjectId,
+        dmsReference: doc.dmsReference ?? null,
+        dmsMetadata: doc.dmsMetadata ?? null,
+        displayName: doc.displayName?.trim() || null,
+        documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        signingMode: signing.signingMode,
+        clientSigningMode: signing.clientSigningMode,
+        clientSigningDetails: signing.clientSigningDetails,
+        expectedSessionSignerCount: signing.expectedSessionSignerCount,
+        sortOrder: index,
+        createdAt: now,
+      }
+    })
     if (fileRows.length > 0) {
       await tx.insert(documentReviewRequestFiles).values(fileRows)
     }
@@ -1098,6 +1104,12 @@ export class DocumentReviewRequestsService {
       seenFileIds.add(doc.fileObjectId)
       return true
     })
+    const resolvedSigning = resolveCreateFileSigning({
+      signingMode: input.signingMode,
+      documentSigningDetails: input.documentSigningDetails,
+      expectedSessionSignerCount: input.expectedSessionSignerCount,
+      documents: uniqueDocuments,
+    })
 
     const proposedSlots = (input.proposedSlots ?? []).map(iso => {
       const d = new Date(iso)
@@ -1132,7 +1144,7 @@ export class DocumentReviewRequestsService {
           sessionMode: input.sessionMode,
           preferred: input.clientAppearanceMode,
         }),
-        signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+        signingMode: resolvedSigning.requestSigningMode,
         appointmentPurpose,
         clientRecordingRequested:
           sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
@@ -1146,11 +1158,7 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount:
-          input.expectedSessionSignerCount ??
-          (input.documentSigningDetails
-            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
-            : 2),
+        expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
         signerAdmissionMode,
@@ -1163,24 +1171,22 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
     }
 
-    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
-    const initialSignerCount =
-      input.expectedSessionSignerCount ??
-      (input.documentSigningDetails
-        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
-        : 2)
-    const fileRows = uniqueDocuments.map((doc, index) => ({
-      reviewRequestId: inserted.id,
-      fileObjectId: doc.fileObjectId,
-      displayName: doc.displayName?.trim() || null,
-      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
-      signingMode: initialSigningMode,
-      clientSigningMode: initialSigningMode,
-      expectedSessionSignerCount: initialSignerCount,
-      sortOrder: index,
-      createdAt: now,
-    }))
+    const fileRows = uniqueDocuments.map((doc, index) => {
+      const signing = resolvedSigning.files[index]!
+      return {
+        reviewRequestId: inserted.id,
+        fileObjectId: doc.fileObjectId,
+        displayName: doc.displayName?.trim() || null,
+        documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+        signingMode: signing.signingMode,
+        clientSigningMode: signing.clientSigningMode,
+        clientSigningDetails: signing.clientSigningDetails,
+        expectedSessionSignerCount: signing.expectedSessionSignerCount,
+        sortOrder: index,
+        createdAt: now,
+      }
+    })
     if (fileRows.length > 0) {
       await db.insert(documentReviewRequestFiles).values(fileRows)
     }
@@ -4488,6 +4494,7 @@ export class DocumentReviewRequestsService {
         edstCount: documentReviewRequestFiles.edstCount,
         signingMode: documentReviewRequestFiles.signingMode,
         clientSigningMode: documentReviewRequestFiles.clientSigningMode,
+        clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
         documentTypeConfirmedAt: documentReviewRequestFiles.documentTypeConfirmedAt,
         signingStatusConfirmedAt: documentReviewRequestFiles.signingStatusConfirmedAt,
         expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
@@ -6251,6 +6258,7 @@ export class DocumentReviewRequestsService {
           edstCount: documentReviewRequestFiles.edstCount,
           signingMode: documentReviewRequestFiles.signingMode,
           clientSigningMode: documentReviewRequestFiles.clientSigningMode,
+          clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
           documentTypeConfirmedAt: documentReviewRequestFiles.documentTypeConfirmedAt,
           signingStatusConfirmedAt: documentReviewRequestFiles.signingStatusConfirmedAt,
           expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
@@ -6358,6 +6366,7 @@ export class DocumentReviewRequestsService {
         edstCount: normalizeEdstCount(f.edstCount),
         signingMode: f.signingMode ?? "live",
         clientSigningMode: f.clientSigningMode ?? null,
+        clientSigningDetails: readClientSigningDetails(f.clientSigningDetails),
         documentTypeConfirmedAt: dateToIsoOrNull(f.documentTypeConfirmedAt),
         signingStatusConfirmedAt: dateToIsoOrNull(f.signingStatusConfirmedAt),
         expectedSessionSignerCount: f.expectedSessionSignerCount ?? 2,
