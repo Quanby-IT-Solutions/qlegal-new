@@ -62,6 +62,7 @@ import {
 	FeeRemarksField,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
+import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
 	QuoteEinvoiceRequirementNotice,
 	useEsnappedQuoteBlocked,
@@ -233,6 +234,8 @@ export function SendReviewQuoteDialog({
 	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [secretaryName, setSecretaryName] = React.useState("")
+	const [secretaryPhone, setSecretaryPhone] = React.useState("")
 	/**
 	 * The lawyer's Professional Acknowledgment, ticked.
 	 *
@@ -419,6 +422,8 @@ export function SendReviewQuoteDialog({
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
 		setNotes("")
+		setSecretaryName("")
+		setSecretaryPhone("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
@@ -571,6 +576,8 @@ export function SendReviewQuoteDialog({
 				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
 				: {}),
 			notes: quoteDraft.notes,
+			secretaryName: secretaryName.trim(),
+			secretaryPhone: secretaryPhone.trim(),
 			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 				? enpRecordingRequested
 				: false,
@@ -628,6 +635,10 @@ export function SendReviewQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!request || sendPending || esnappedBlocked) return
+		if (secretaryName.trim().length === 0 || secretaryPhone.trim().length === 0) {
+			toast.error("Enter your secretary's name and contact number.")
+			return
+		}
 		if (hybridSetupBlocksSend) {
 			toast.error(
 				!hybridDraft.valid
@@ -1355,6 +1366,36 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 
+								<section className="space-y-2">
+									<Label htmlFor="rq-secretary-name">Secretary name</Label>
+									<Input
+										id="rq-secretary-name"
+										value={secretaryName}
+										onChange={e => setSecretaryName(e.target.value)}
+										maxLength={120}
+										required
+										placeholder="Name the client should contact"
+									/>
+								</section>
+								<section className="space-y-2">
+									<Label htmlFor="rq-secretary-phone">Contact number</Label>
+									<Input
+										id="rq-secretary-phone"
+										value={secretaryPhone}
+										onChange={e => setSecretaryPhone(e.target.value)}
+										maxLength={40}
+										required
+										placeholder="Phone number"
+									/>
+								</section>
+								<section className="space-y-2">
+									<p className="text-muted-foreground text-xs">What the client will see</p>
+									<QuoteClientNotice
+										secretaryName={secretaryName.trim() || "Name"}
+										secretaryPhone={secretaryPhone.trim() || "Contact number"}
+										feeRequired={totalPhp > 0}
+									/>
+								</section>
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea

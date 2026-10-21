@@ -22,7 +22,6 @@ import {
 	type NotarialActRates,
 } from "@repo/contracts"
 
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -36,6 +35,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useSendBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
 import {
 	asAttestationTemplateReadiness,
@@ -47,6 +47,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
+import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
 	QuoteEinvoiceRequirementNotice,
 	useEsnappedQuoteBlocked,
@@ -58,15 +59,15 @@ import {
 	useQuotePaymentChannelDraft,
 } from "@/features/appointments/components/quote-payment-channel-fields"
 import {
-	useClientBillingEligibilityQuery,
-	useSetBillingRetainerMutation,
-} from "@/features/client-billing/api/client-billing.hooks"
-import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
+import {
+	useClientBillingEligibilityQuery,
+	useSetBillingRetainerMutation,
+} from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	downloadReviewFile,
@@ -80,10 +81,7 @@ import {
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import {
-	FeeRemarksField,
-	ZERO_PLATFORM_FEE_HELPER,
-} from "./external-paid-quote-statement"
+import { FeeRemarksField, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -122,6 +120,8 @@ export function SendBookingQuoteDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
+	const [secretaryName, setSecretaryName] = React.useState("")
+	const [secretaryPhone, setSecretaryPhone] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
@@ -197,6 +197,8 @@ export function SendBookingQuoteDialog({
 			}))
 		)
 		setNotes("")
+		setSecretaryName("")
+		setSecretaryPhone("")
 		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
 	}, [
 		open,
@@ -253,6 +255,10 @@ export function SendBookingQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
+		if (secretaryName.trim().length === 0 || secretaryPhone.trim().length === 0) {
+			toast.error("Enter your secretary's name and contact number.")
+			return
+		}
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
@@ -302,6 +308,8 @@ export function SendBookingQuoteDialog({
 						? { externalPaidFeePhp: payment.externalPaidFeePhp }
 						: {}),
 					notes: notes.trim() || undefined,
+					secretaryName: secretaryName.trim(),
+					secretaryPhone: secretaryPhone.trim(),
 					enpRecordingRequested: sessionUsesVideoMeeting(booking.sessionMode)
 						? enpRecordingRequested
 						: false,
@@ -314,7 +322,12 @@ export function SendBookingQuoteDialog({
 						onSent?.()
 					},
 					onError: err => {
-						toast.error(getOrpcMutationErrorMessage(err, "Unable to send quote. Please check the quote details."))
+						toast.error(
+							getOrpcMutationErrorMessage(
+								err,
+								"Unable to send quote. Please check the quote details."
+							)
+						)
 					},
 				}
 			)
@@ -391,7 +404,7 @@ export function SendBookingQuoteDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
+				<div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4">
 					<DialogHeader>
 						<DialogTitle>Send booking quote</DialogTitle>
 						<DialogDescription>
@@ -420,7 +433,7 @@ export function SendBookingQuoteDialog({
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="break-all text-sm font-medium leading-snug">{line.label}</p>
+												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
@@ -576,6 +589,36 @@ export function SendBookingQuoteDialog({
 							</div>
 
 							<div className="space-y-1.5">
+								<Label htmlFor="quote-secretary-name">Secretary name</Label>
+								<Input
+									id="quote-secretary-name"
+									value={secretaryName}
+									onChange={e => setSecretaryName(e.target.value)}
+									maxLength={120}
+									required
+									placeholder="Name the client should contact"
+								/>
+							</div>
+							<div className="space-y-1.5">
+								<Label htmlFor="quote-secretary-phone">Contact number</Label>
+								<Input
+									id="quote-secretary-phone"
+									value={secretaryPhone}
+									onChange={e => setSecretaryPhone(e.target.value)}
+									maxLength={40}
+									required
+									placeholder="Phone number"
+								/>
+							</div>
+							<div className="space-y-1.5">
+								<p className="text-muted-foreground text-xs">What the client will see</p>
+								<QuoteClientNotice
+									secretaryName={secretaryName.trim() || "Name"}
+									secretaryPhone={secretaryPhone.trim() || "Contact number"}
+									feeRequired={totalPhp > 0}
+								/>
+							</div>
+							<div className="space-y-1.5">
 								<Label htmlFor="quote-notes">Notes for client (optional)</Label>
 								<Textarea
 									id="quote-notes"
@@ -654,7 +697,8 @@ export function SendBookingQuoteDialog({
 								esnappedBlocked ||
 								(needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) ||
 								lines.some(
-									line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+									line =>
+										parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
 								)
 							}
 						>

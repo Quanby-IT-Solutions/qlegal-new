@@ -82,6 +82,8 @@ function buildDraftRequest(args: {
 		quoteSentAt: null,
 		quoteVatApplied: false,
 		quoteNotes: null,
+		quoteSecretaryName: null,
+		quoteSecretaryPhone: null,
 		quoteProposedSlots: [],
 		requiresQuoteAvailabilitySlots: false,
 		quoteScheduledAt: null,

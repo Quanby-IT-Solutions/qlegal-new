@@ -93,6 +93,9 @@ export const DocumentReviewOfferSchema = z.object({
 	enpName: z.string(),
 	status: DocumentReviewOfferStatusEnum,
 	quoteNotes: z.string().nullable(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().default(null),
+	quoteSecretaryPhone: z.string().nullable().default(null),
 	quoteProposedSlots: z.array(z.string()).default([]),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative(),
@@ -402,6 +405,9 @@ export const DocumentReviewRequestSchema = z.object({
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().default(null),
+	quoteSecretaryPhone: z.string().nullable().default(null),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
 	/** Firm / sub-org notarization quotes require five ENP availability times. */
@@ -664,6 +670,9 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** Required. Shown to the client as who to call after payment. */
+	secretaryName: z.string().trim().min(1).max(120),
+	secretaryPhone: z.string().trim().min(1).max(40),
 	/** Required for in-person notarization quotes — where the ENP and client meet. */
 	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
