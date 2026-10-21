@@ -26,6 +26,8 @@ export const env = createEnv({
 		INTERNAL_API_BASE_URL: optionalUrl,
 		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
 		BACKEND_PROXY_ORIGIN: optionalUrl,
+		/** When set, customer sign-in/sign-up pages redirect to this origin (e.g. `https://notario.ph`). Build-time: read by `next.config.ts` redirects. */
+		AUTH_REDIRECT_ORIGIN: optionalUrl,
 		/** Staff password for onboarding manual-completion unlock (server-only). */
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
 		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
@@ -123,6 +125,7 @@ export const env = createEnv({
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
 		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		AUTH_REDIRECT_ORIGIN: process.env.AUTH_REDIRECT_ORIGIN,
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
 		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
 

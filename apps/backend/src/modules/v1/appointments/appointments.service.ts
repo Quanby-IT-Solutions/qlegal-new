@@ -5283,60 +5283,9 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * Appointments where ENP started the meeting long enough ago and the client never joined LiveKit.
-	 */
-	async listEligibleClientNoShowAppointmentIds(now = new Date()): Promise<string[]> {
-		const graceMs = env.CLIENT_NO_SHOW_GRACE_MINUTES * 60_000
-		const cutoff = new Date(now.getTime() - graceMs)
-
-		const rows = await db
-			.select({
-				appointmentId: appointments.id,
-				clientUserId: appointments.clientUserId,
-			})
-			.from(appointments)
-			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
-			.where(
-				and(
-					eq(appointments.status, "in_session"),
-					/** Hybrid sessions are never client no-show candidates. */
-					ne(appointments.sessionMode, "hybrid"),
-					isNull(sessionRooms.endedAt),
-					lte(sessionRooms.startedAt, cutoff)
-				)
-			)
-
-		if (rows.length === 0) return []
-
-		const ids = rows.map(r => r.appointmentId)
-		const clientByAppointment = new Map(rows.map(r => [r.appointmentId, r.clientUserId]))
-
-		const joined = await db
-			.select({
-				appointmentId: livekitParticipantSessions.appointmentId,
-				participantUserId: livekitParticipantSessions.participantUserId,
-				participantRole: livekitParticipantSessions.participantRole,
-			})
-			.from(livekitParticipantSessions)
-			.where(inArray(livekitParticipantSessions.appointmentId, ids))
-
-		const joinedSet = new Set<string>()
-		for (const j of joined) {
-			if (j.participantRole === "client") {
-				joinedSet.add(j.appointmentId)
-				continue
-			}
-			if (j.participantUserId === clientByAppointment.get(j.appointmentId)) {
-				joinedSet.add(j.appointmentId)
-			}
-		}
-
-		return ids.filter(id => !joinedSet.has(id))
-	}
-
-	/**
-	 * Cancel an in-session meeting when the client has not joined within the grace window.
+	 * Cancel an in-session meeting when the ENP confirms a client no-show after the grace window.
 	 * Deducts the fixed no-show fee from any held meeting payment and credits the remainder.
+	 * Only the ENP cancel action calls this; a missing client does not cancel the meeting on its own.
 	 */
 	async applyClientNoShowIfEligible(
 		appointmentId: string
@@ -5482,58 +5431,9 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * Appointments where the session started long enough ago and the ENP never joined LiveKit.
-	 */
-	async listEligibleEnpNoShowAppointmentIds(now = new Date()): Promise<string[]> {
-		const graceMs = env.ENP_NO_SHOW_GRACE_MINUTES * 60_000
-		const cutoff = new Date(now.getTime() - graceMs)
-
-		const rows = await db
-			.select({
-				appointmentId: appointments.id,
-				enpUserId: appointments.enpUserId,
-			})
-			.from(appointments)
-			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
-			.where(
-				and(
-					eq(appointments.status, "in_session"),
-					isNull(sessionRooms.endedAt),
-					lte(sessionRooms.startedAt, cutoff)
-				)
-			)
-
-		if (rows.length === 0) return []
-
-		const ids = rows.map(r => r.appointmentId)
-		const enpByAppointment = new Map(rows.map(r => [r.appointmentId, r.enpUserId]))
-
-		const joined = await db
-			.select({
-				appointmentId: livekitParticipantSessions.appointmentId,
-				participantUserId: livekitParticipantSessions.participantUserId,
-				participantRole: livekitParticipantSessions.participantRole,
-			})
-			.from(livekitParticipantSessions)
-			.where(inArray(livekitParticipantSessions.appointmentId, ids))
-
-		const joinedSet = new Set<string>()
-		for (const j of joined) {
-			if (j.participantRole === "enp") {
-				joinedSet.add(j.appointmentId)
-				continue
-			}
-			if (j.participantUserId === enpByAppointment.get(j.appointmentId)) {
-				joinedSet.add(j.appointmentId)
-			}
-		}
-
-		return ids.filter(id => !joinedSet.has(id))
-	}
-
-	/**
-	 * Cancel an in-session meeting when the ENP has not joined within the grace window.
+	 * Cancel an in-session meeting when the client confirms an ENP no-show after the grace window.
 	 * Full held payment → client wallet; no deferred client cancellation fee.
+	 * Only the client cancel action calls this; a missing notary does not cancel the meeting on its own.
 	 */
 	async applyEnpNoShowIfEligible(
 		appointmentId: string

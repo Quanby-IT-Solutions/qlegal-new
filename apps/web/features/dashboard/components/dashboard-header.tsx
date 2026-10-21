@@ -7,13 +7,18 @@ import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-
 
 function welcomeTitleFromProfile(profile: UserProfile | null): string {
 	const parts = profile?.name?.trim().split(/\s+/).filter(Boolean) ?? []
-	if (parts.length === 0) return "Welcome back"
 
 	if (profile?.role === "enp") {
-		const lastName = parts.length > 1 ? parts[parts.length - 1] : parts[0]
-		return `Welcome back, Atty ${lastName}`
+		const lastName =
+			profile.lastName?.trim() || (parts.length > 1 ? parts[parts.length - 1] : parts[0])
+		return lastName ? `Welcome back, Atty ${lastName}` : "Welcome back"
 	}
 
+	const clientName = [profile?.firstName?.trim(), profile?.lastName?.trim()]
+		.filter(Boolean)
+		.join(" ")
+	if (clientName) return `Welcome back, ${clientName}`
+	if (parts.length === 0) return "Welcome back"
 	return `Welcome back, ${parts[0]}`
 }
 
