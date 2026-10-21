@@ -14,10 +14,7 @@ import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import {
-	findEnpNearYouHref,
-	startEnotarizationHref,
-} from "@/features/home/lib/landing-cta-urls"
+import { findEnpNearYouHref, startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const options = [
@@ -135,8 +132,7 @@ export function NotarizeOptions(_props: { isLoggedIn?: boolean; homeHref?: HomeH
 				<div className="mt-12 grid gap-6 lg:grid-cols-2">
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
-						const href =
-							option.id === "find-enp" ? findEnpNearYouHref() : startEnotarizationHref()
+						const href = option.id === "find-enp" ? findEnpNearYouHref() : startEnotarizationHref()
 
 						return (
 							<MotionEffect

@@ -15,4 +15,16 @@ describe("shouldRetryDoconchainGenerateTokenWithJson", () => {
 		expect(shouldRetryDoconchainGenerateTokenWithJson(401)).toBe(false)
 		expect(shouldRetryDoconchainGenerateTokenWithJson(429)).toBe(false)
 	})
+
+	it("does not retry credential rejections that happen to be HTTP 400", () => {
+		expect(
+			shouldRetryDoconchainGenerateTokenWithJson(400, '{"message":"Api Client not found."}')
+		).toBe(false)
+		expect(
+			shouldRetryDoconchainGenerateTokenWithJson(
+				400,
+				'{"message":"E_UNAUTHORIZED_ACCESS: Unauthorized access"}'
+			)
+		).toBe(false)
+	})
 })

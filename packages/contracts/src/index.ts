@@ -855,10 +855,16 @@ export type {
 	LivekitUsageAppointmentDetailResult,
 	LivekitUsageEnpListResult,
 } from "./modules/v1/livekit-usage/livekit-usage.schema.js"
+export { DOCONCHAIN_CREDITS_PER_PROJECT } from "./modules/v1/doconchain-credit-usage/doconchain-credit-usage.schema.js"
+export type { DoconchainCreditUsageResult } from "./modules/v1/doconchain-credit-usage/doconchain-credit-usage.schema.js"
 export type {
 	NotarizationLogRow,
 	NotarizationLogsQuery,
 	NotarizationLogsResult,
+	NotarizationUploadRow,
+	NotarizationUploadsQuery,
+	NotarizationUploadsResult,
+	NotarizationUploadStage,
 } from "./modules/v1/notarization-logs/notarization-logs.schema.js"
 export type {
 	AccessLogEntry,
@@ -1249,3 +1255,15 @@ export type {
 	TokenRemoveFromQuoteInput,
 	TokenRemoveFromQuoteResult,
 } from "./modules/v1/tokens/tokens.schema.js"
+export type {
+	ClaimEnterpriseEnpInviteResult,
+	CreateEnterpriseInput,
+	CreateEnterpriseResult,
+	Enterprise,
+	EnterpriseEnpInvite,
+	EnterpriseEnpInviteResolve,
+	EnterpriseMember,
+	MoveEnterpriseInput,
+	SetEnterpriseStatusInput,
+	TransferEnterpriseMemberInput,
+} from "./modules/v1/enterprises/enterprises.schema.js"
