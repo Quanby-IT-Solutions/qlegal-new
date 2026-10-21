@@ -14,7 +14,10 @@ import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
+import {
+	exploreBusinessSolutionsHref,
+	startEnotarizationHref,
+} from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const paths = [
@@ -44,7 +47,6 @@ const paths = [
 		description:
 			"A secure, scalable electronic notarization solution for organizations and high-volume transactions.",
 		cta: "Explore Business Solutions",
-		href: "https://notario.ph/login?intent=signin&redirect=%2Ftalk-to-sales" as Route,
 		tone: "blue" as const,
 		ctaVariant: "outline" as const,
 	},
@@ -83,8 +85,13 @@ export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref })
 
 				<ul className="mt-10 grid list-none items-stretch gap-4 sm:mt-12 sm:gap-5 md:grid-cols-3">
 					{paths.map((path, index) => {
-						const href =
-							path.id === "start-enotarization" ? (startEnotarizationHref() as Route) : path.href
+						const href = (
+							path.id === "start-enotarization"
+								? startEnotarizationHref()
+								: path.id === "explore-business"
+									? exploreBusinessSolutionsHref()
+									: path.href
+						) as Route
 
 						return (
 							<li key={path.title} className="h-full min-h-0">

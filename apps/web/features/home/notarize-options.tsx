@@ -14,7 +14,10 @@ import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
+import {
+	findEnpNearYouHref,
+	startEnotarizationHref,
+} from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const options = [
@@ -133,7 +136,7 @@ export function NotarizeOptions(_props: { isLoggedIn?: boolean; homeHref?: HomeH
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
 						const href =
-							option.id === "find-enp" ? "http://notario.ph/register" : startEnotarizationHref()
+							option.id === "find-enp" ? findEnpNearYouHref() : startEnotarizationHref()
 
 						return (
 							<MotionEffect
