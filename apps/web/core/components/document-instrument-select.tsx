@@ -31,6 +31,8 @@ interface DocumentInstrumentSelectProps {
 	placeholder?: string
 	disabled?: boolean
 	options?: ReadonlyArray<{ value: string; label: string }>
+	/** Shown under the free-text field after Other is selected. */
+	otherDescription?: string
 }
 
 export function DocumentInstrumentSelect({
@@ -43,10 +45,16 @@ export function DocumentInstrumentSelect({
 	placeholder = "Select document type",
 	disabled = false,
 	options = DOCUMENT_INSTRUMENT_OPTIONS,
+	otherDescription = "Type the name as it should appear on the request.",
 }: DocumentInstrumentSelectProps) {
 	const [open, setOpen] = React.useState(false)
 	const showOther = selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
-	const selectedLabel = options.find(option => option.value === selected)?.label ?? null
+	const customName = customTitle.trim()
+	const selectedLabel = showOther
+		? customName
+			? `Other — ${customName}`
+			: "Other"
+		: (options.find(option => option.value === selected)?.label ?? null)
 
 	return (
 		<div className="space-y-1.5">
@@ -89,9 +97,6 @@ export function DocumentInstrumentSelect({
 										value={option.label}
 										data-checked={selected === option.value || undefined}
 										onSelect={() => {
-											if (option.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE) {
-												onCustomTitleChange("")
-											}
 											onSelectedChange(option.value)
 											setOpen(false)
 										}}
@@ -106,14 +111,20 @@ export function DocumentInstrumentSelect({
 				</PopoverContent>
 			</Popover>
 			{showOther ? (
-				<Input
-					id={`${id}-other`}
-					placeholder="Describe your document"
-					value={customTitle}
-					onChange={e => onCustomTitleChange(e.target.value)}
-					disabled={disabled}
-					autoComplete="off"
-				/>
+				<div className="space-y-1.5 pt-1">
+					<Label htmlFor={`${id}-other`}>Document type name</Label>
+					<Input
+						id={`${id}-other`}
+						placeholder="For example, Deed of Assignment"
+						value={customTitle}
+						onChange={e => onCustomTitleChange(e.target.value)}
+						disabled={disabled}
+						autoComplete="off"
+						maxLength={255}
+						className="bg-background text-foreground"
+					/>
+					<p className="text-muted-foreground text-xs">{otherDescription}</p>
+				</div>
 			) : null}
 		</div>
 	)
