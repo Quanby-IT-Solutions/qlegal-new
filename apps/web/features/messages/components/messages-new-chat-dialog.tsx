@@ -119,7 +119,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
@@ -189,7 +189,7 @@ export function MessagesNewChatDialog() {
 				<div className="relative">
 					<HugeiconsIcon
 						icon={Search01Icon}
-						className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+						className="text-muted-foreground absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
 					/>
 					<Input
 						autoFocus
