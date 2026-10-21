@@ -18,6 +18,7 @@ import {
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
+import { ModuleMaintenancePage } from "@/features/platform-modules/components/module-maintenance-page"
 
 const ENABLED_DESCRIPTION =
 	"View and download your notarized documents, request copies directly from your Electronic Notaries Public (ENP), and access your consultation notes — all in one place."
@@ -53,34 +54,10 @@ export function BookNotarizationGate({
 
 	if (bootstrap) {
 		return (
-			<div className="space-y-6">
-				<PageHeader
-					title="Transactions"
-					description="Notarization is temporarily paused on this platform."
-					actions={
-						<Link
-							href={"/dashboard" as Route}
-							className={buttonVariants({ variant: "outline", size: "sm" })}
-						>
-							Back to dashboard
-						</Link>
-					}
-				/>
-				<Card>
-					<CardHeader>
-						<CardTitle>Notarization paused</CardTitle>
-						<CardDescription>
-							Notarization will resume once Electronic Notaries Public (ENPs) are accredited by the
-							Supreme Court. You can continue using other features in the meantime.
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "default" })}>
-							Return to dashboard
-						</Link>
-					</CardContent>
-				</Card>
-			</div>
+			<ModuleMaintenancePage
+				moduleName="notarization"
+				description="We’re currently performing scheduled maintenance to make your experience even better."
+			/>
 		)
 	}
 
