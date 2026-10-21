@@ -258,7 +258,9 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
-					{feeRequired && paymentAppointment && !paymentsDisabled ? (
+					{feeRequired &&
+					paymentAppointment &&
+					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
@@ -270,7 +272,9 @@ export function BookingQuoteReviewDialog({
 						/>
 					) : null}
 
-					{feeRequired && paymentsDisabled ? (
+					{feeRequired &&
+					paymentsDisabled &&
+					paymentAppointment?.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.

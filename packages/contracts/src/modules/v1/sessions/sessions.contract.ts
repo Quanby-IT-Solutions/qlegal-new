@@ -293,7 +293,7 @@ export const sessionsContract = {
 			method: "POST",
 			path: "/sessions/meeting-time-block/sync",
 			summary:
-				"Charge ENP 1 token per 30-minute REN meeting block and extend meetingEndsAt when needed",
+				"Read the REN meeting timer, or confirm another 30 minutes (1 Qredit and ₱50 on the client fee)",
 			tags: ["Sessions"],
 		})
 		.input(SyncMeetingTimeBlockInputSchema)

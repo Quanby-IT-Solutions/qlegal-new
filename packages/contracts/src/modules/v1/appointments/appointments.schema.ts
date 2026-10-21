@@ -493,7 +493,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external"]).optional(),
+	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external", "cash"]).optional(),
 	/** Present when the quote is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
 	/** Present when the ENP asked to be paid directly (GCash, Maya, bank transfer). */
@@ -555,6 +555,25 @@ export const MeetingPaymentStatusSchema = z.object({
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
 	devSimulateEnabled: z.boolean().optional(),
+	/** The notary asked for another 30 minutes and the ₱50 is not paid yet. */
+	extensionPaymentPending: z.boolean().optional(),
+	/** ₱50 times the extra blocks already paid for. Split out of the platform fee on the receipt. */
+	extensionFeePhp: z.number().int().nonnegative().optional(),
+	/** Every succeeded session payment, including a later ₱50 checkout. */
+	sessionPayments: z
+		.array(
+			z.object({
+				intentId: z.string(),
+				amountPhp: z.number().int().nonnegative(),
+				paidAt: z.string().datetime().nullable(),
+				paymentOption: z.string().nullable(),
+				referenceNo: z.string().nullable(),
+				provider: z.string(),
+				hasProof: z.boolean(),
+				renMeetingExtension: z.boolean(),
+			})
+		)
+		.optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -828,7 +847,9 @@ export const RejectExternalQuotePaymentSchema = AppointmentIdSchema.extend({
 	reason: z.string().trim().min(1).max(500),
 })
 
-export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema
+export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1).optional(),
+})
 
 export const ExternalQuotePaymentProofUrlSchema = z.object({
 	url: z.string(),
