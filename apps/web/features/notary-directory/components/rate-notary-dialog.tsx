@@ -75,7 +75,7 @@ export function RateNotaryDialog({
 	const shown = hoverRating || rating
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Rate your notary</DialogTitle>

@@ -164,6 +164,7 @@ export function QuoteAvailabilitySlotsFields({
 				onOpenChange={open => {
 					if (!open) setActiveSlotIndex(null)
 				}}
+				disablePointerDismissal
 			>
 				<DialogContent className="w-full max-w-[calc(100%-1.5rem)] p-0 sm:max-w-2xl">
 					<DialogHeader className="border-b px-4 pt-4 pb-3">

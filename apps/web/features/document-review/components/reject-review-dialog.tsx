@@ -52,7 +52,7 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>

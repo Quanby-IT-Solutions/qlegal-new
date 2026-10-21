@@ -55,10 +55,7 @@ const toneClassName = {
 	rose: "bg-[color-mix(in_srgb,var(--brand-red)_7%,#ffffff)] dark:bg-[color-mix(in_srgb,var(--brand-red)_16%,var(--brand-midnight-elevated))]",
 } as const
 
-export function HelpPaths({
-	isLoggedIn = false,
-	homeHref = "/dashboard",
-}: {
+export function HelpPaths(_props: {
 	isLoggedIn?: boolean
 	homeHref?: HomeHref
 }) {
@@ -91,7 +88,7 @@ export function HelpPaths({
 					{paths.map((path, index) => {
 						const href =
 							path.id === "start-enotarization"
-								? (startEnotarizationHref(isLoggedIn, homeHref) as Route)
+								? (startEnotarizationHref() as Route)
 								: path.href
 
 						return (

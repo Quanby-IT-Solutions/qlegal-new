@@ -80,7 +80,7 @@ function ConsultationBookingDialogContent({
 	}
 
 	return (
-		<Dialog open={selection !== null} onOpenChange={onOpenChange}>
+		<Dialog open={selection !== null} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
 				{selection ? (
 					<>

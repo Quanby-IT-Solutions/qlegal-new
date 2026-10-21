@@ -74,10 +74,7 @@ const servicesJsonLd = {
 	})),
 }
 
-export function ServicesGrid({
-	isLoggedIn = false,
-	homeHref = "/dashboard",
-}: {
+export function ServicesGrid(_props: {
 	isLoggedIn?: boolean
 	homeHref?: HomeHref
 }) {
@@ -135,7 +132,7 @@ export function ServicesGrid({
 				*/}
 				<ul className="mt-8 grid list-none grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
 					{services.map((service, index) => {
-						const href = startEnotarizationHref(isLoggedIn, homeHref) as Route
+						const href = startEnotarizationHref() as Route
 
 						return (
 							<li

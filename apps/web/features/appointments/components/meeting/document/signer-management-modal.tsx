@@ -391,6 +391,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					if (!open) setInviteDialogOpen(false)
 					onOpenChange(open)
 				}}
+				disablePointerDismissal
 			>
 				<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
 					<DialogHeader>

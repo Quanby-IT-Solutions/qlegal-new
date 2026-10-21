@@ -38,6 +38,10 @@ export function NotarizationRequestDetailsStep({
 	disabled = false,
 }: NotarizationRequestDetailsStepProps) {
 	const validation = validateNotarizationRequestDetails(value)
+	const started =
+		value.purposeOfNotarization.trim().length > 0 ||
+		value.documentTypeSelection.length > 0 ||
+		value.scheduledNotarizationAt.length > 0
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
 	const documentTypes = documentTypesQ.data ?? []
 	const documentTypeOptions = [
@@ -69,25 +73,32 @@ export function NotarizationRequestDetailsStep({
 						disabled={disabled}
 						placeholder="Why do you need this document notarized?"
 					/>
+					<p className="text-muted-foreground text-xs">
+						A short reason is enough. For example, a bank requirement or a property transfer.
+					</p>
 				</div>
 				<div className="space-y-1.5">
 					<Label htmlFor="upload-document-type">Document type</Label>
 					<DocumentInstrumentSelect
 						id="upload-document-type"
 						label=""
-						selected={value.documentType}
-						customTitle={value.documentType}
-						onSelectedChange={selected =>
-							onChange({
-								...value,
-								documentType: selected === DOCUMENT_INSTRUMENT_OTHER_VALUE ? "" : selected,
-							})
+						selected={value.documentTypeSelection}
+						customTitle={value.customDocumentType}
+						onSelectedChange={documentTypeSelection =>
+							onChange({ ...value, documentTypeSelection })
 						}
-						onCustomTitleChange={customTitle => onChange({ ...value, documentType: customTitle })}
+						onCustomTitleChange={customDocumentType => onChange({ ...value, customDocumentType })}
 						disabled={disabled}
 						options={documentTypeOptions}
 						placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+						otherDescription="The notary sees this name when reviewing your request."
 					/>
+					{value.documentTypeSelection !== DOCUMENT_INSTRUMENT_OTHER_VALUE ? (
+						<p className="text-muted-foreground text-xs">
+							Choose the closest match. If your document is not listed, select Other and type its
+							name.
+						</p>
+					) : null}
 					{documentTypesQ.isLoading ? (
 						<p className="text-muted-foreground text-xs">
 							Loading your notary&apos;s document types…
@@ -107,7 +118,7 @@ export function NotarizationRequestDetailsStep({
 						This is the appointment time, not the date the document was signed.
 					</p>
 				</div>
-				{!validation.valid ? (
+				{started && !validation.valid ? (
 					<p className="text-destructive text-sm" role="alert">
 						{validation.errors[0]}
 					</p>
