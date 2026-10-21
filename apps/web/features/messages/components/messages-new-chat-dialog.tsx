@@ -42,6 +42,8 @@ import {
 	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
+const QCHAT_ASSISTANT_ID = "quanby-legal-system"
+
 function PeerRow({
 	peer,
 	disabled,
@@ -119,7 +121,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
@@ -149,6 +151,7 @@ export function MessagesNewChatDialog() {
 	const salesPeers = supportList.filter(peer => peer.supportTag === SALES_SUPPORT_TAG)
 	const accountingPeers = supportList.filter(peer => peer.supportTag === ACCOUNTING_SUPPORT_TAG)
 	const warehousePeers = supportList.filter(peer => peer.supportTag === WAREHOUSE_SUPPORT_TAG)
+	const assistantPeer = supportList.find(peer => peer.id === QCHAT_ASSISTANT_ID)
 
 	React.useEffect(() => {
 		if (!open) setQuery("")
@@ -189,7 +192,7 @@ export function MessagesNewChatDialog() {
 				<div className="relative">
 					<HugeiconsIcon
 						icon={Search01Icon}
-						className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+						className="text-muted-foreground absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
 					/>
 					<Input
 						autoFocus
@@ -211,6 +214,13 @@ export function MessagesNewChatDialog() {
 							)
 						) : (
 							<div className="space-y-4">
+								<SupportPeerSection
+									title="QChat Assistant"
+									description="Instant answers to common notarization questions"
+									peers={assistantPeer ? [assistantPeer] : []}
+									disabled={isOpeningConversation}
+									onPick={peer => void handlePick(peer)}
+								/>
 								<SupportPeerSection
 									title="Tech issues"
 									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}

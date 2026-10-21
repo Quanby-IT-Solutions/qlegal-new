@@ -70,7 +70,7 @@ type MessagesContextValue = {
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
-	sendMessage: (opts?: { file?: File | null }) => void
+	sendMessage: (opts?: { file?: File | null; content?: string }) => void
 	startConversationWithPeer: (
 		peerUserId: string,
 		existingConversationId?: string | null
@@ -270,13 +270,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	}, [conversationParam, ticketIdParam])
 
 	const sendMessage = React.useCallback(
-		(opts?: { file?: File | null }) => {
-			const text = draft.trim()
+		(opts?: { file?: File | null; content?: string }) => {
+			const text = (opts?.content ?? draft).trim()
 			const file = opts?.file ?? null
 			const sharedFiles = pendingSharedFiles
+			const textFilter = opts?.content ? scan(text, filterTermsQuery.data ?? []) : draftFilter
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
-			if (text && draftFilter.blocked.length > 0) return
+			if (text && textFilter.blocked.length > 0) return
 
 			const run = async () => {
 				try {
@@ -371,6 +372,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[
 			draft,
 			draftFilter.blocked.length,
+			filterTermsQuery.data,
 			pendingSharedFiles,
 			pendingTicketHandoff,
 			queryClient,

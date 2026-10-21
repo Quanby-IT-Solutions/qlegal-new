@@ -61,6 +61,15 @@ import {
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
+const QCHAT_ASSISTANT_ID = "quanby-legal-system"
+const QCHAT_SUGGESTED_QUESTIONS = [
+	"What happens if an ENP's commission expires, is suspended, or revoked?",
+	"What factors can cause delays in the processing time of a notarization?",
+	"Are consumed QRedits refundable if a session is cancelled?",
+	"What should a user do if they encounter identity verification or liveness check issues?",
+	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?",
+] as const
+
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
 	try {
@@ -264,6 +273,9 @@ export function MessagesChatArea() {
 	const isQuanbyLegalChat = selectedConversation
 		? isQuanbyLegalConversation(selectedConversation, userId)
 		: false
+	const isQChatAssistant = Boolean(
+		selectedConversation?.participantIds.includes(QCHAT_ASSISTANT_ID)
+	)
 	const canPrepareEnterpriseForm =
 		Boolean(selectedConversation) &&
 		!isQuanbyLegalChat &&
@@ -307,13 +319,15 @@ export function MessagesChatArea() {
 						) : null}
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
-						{isQuanbyLegalChat
-							? `Automated notices from ${brand.shortName}`
-							: peerSupportTag
-								? peerSupportTag
-								: isPeerTyping
-									? `${typingParticipantName ?? peerName} is typing…`
-									: "Direct message"}
+						{isQChatAssistant
+							? `Automated answers from ${brand.shortName}`
+							: isQuanbyLegalChat
+								? `Automated notices from ${brand.shortName}`
+								: peerSupportTag
+									? peerSupportTag
+									: isPeerTyping
+										? `${typingParticipantName ?? peerName} is typing…`
+										: "Direct message"}
 					</p>
 				</div>
 				{canPrepareEnterpriseForm && selectedConversation ? (
@@ -349,13 +363,36 @@ export function MessagesChatArea() {
 					</div>
 				) : (
 					<Chat.List>
+						{selectedConversation?.participantIds.includes(QCHAT_ASSISTANT_ID) ? (
+							<div className="bg-background/80 shadow-xs mb-4 rounded-xl border p-3">
+								<p className="text-foreground text-xs font-semibold">Suggested questions</p>
+								<p className="text-muted-foreground mt-1 text-[11px]">
+									Tap a question to send it and receive an automated answer.
+								</p>
+								<div className="mt-2 flex flex-wrap gap-2">
+									{QCHAT_SUGGESTED_QUESTIONS.map(question => (
+										<Button
+											key={question}
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-auto justify-start whitespace-normal px-2.5 py-1.5 text-left text-[11px]"
+											disabled={isSending}
+											onClick={() => sendMessage({ content: question })}
+										>
+											{question}
+										</Button>
+									))}
+								</div>
+							</div>
+						) : null}
 						{hasOlderMessages ? (
 							<div className="mb-2 flex justify-center">
 								<Button
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
+									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -419,7 +456,7 @@ export function MessagesChatArea() {
 			</div>
 
 			<Separator className="shrink-0" />
-			{isQuanbyLegalChat ? (
+			{isQuanbyLegalChat && !isQChatAssistant ? (
 				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
 					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords and
 					commission hearing invites are delivered here automatically.
@@ -469,7 +506,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -586,7 +623,7 @@ function MessageBubble({
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
+				<div className="bg-muted/60 border-border/60 shadow-xs rounded-xl border px-3 py-2.5">
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
@@ -594,15 +631,15 @@ function MessageBubble({
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
+								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
+								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
 									{passwordNotice.password}
 								</p>
 							</div>
@@ -618,7 +655,7 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
+							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
@@ -645,7 +682,7 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
+							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
 							linkClassName="text-primary"
 						/>
 					)}
