@@ -20,6 +20,7 @@ import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
@@ -295,7 +296,16 @@ export class OnboardingService {
 		})
 
 		if (workflow === "onboarding") {
-			await this.assertNoKycAwaitingDecision(identity.displayed)
+			const effective = resolveEffectiveIdentityStatus({
+				enp: identity.enp,
+				client: identity.client,
+			})
+			if (effective.status === "verified") {
+				throw new ORPCError("CONFLICT", {
+					message: "Your identity is already verified.",
+				})
+			}
+			await this.assertNoKycAwaitingDecision(effective.profile ?? identity.displayed)
 		}
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
