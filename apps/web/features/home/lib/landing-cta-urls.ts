@@ -13,7 +13,28 @@ export function findEnpUrl(query?: string): string {
 	return resolveAppUrl(path)
 }
 
-/** Start ENotarization — always opens the NotarioPH sign-in page. */
+/** Prefix `path` with `NEXT_PUBLIC_NOTARIOPH_APP_URL`. `path` may include a query string. */
+export function notariophAppUrl(path = ""): string {
+	const normalized = !path ? "" : path.startsWith("/") ? path : `/${path}`
+	const appUrl = env.NEXT_PUBLIC_NOTARIOPH_APP_URL?.replace(/\/$/, "")
+	if (!appUrl) return normalized || "/"
+	return `${appUrl}${normalized}`
+}
+
+/** Start ENotarization / Start Online ENotarization. */
 export function startEnotarizationHref(): string {
-	return "https://notario.ph/login"
+	return notariophAppUrl("/login")
+}
+
+/**
+ * Explore Business Solutions. On NotarioPH, `/register/business` continues to
+ * `/talk-to-sales`, then `/login?intent=signin&redirect=%2Ftalk-to-sales`.
+ */
+export function exploreBusinessSolutionsHref(): string {
+	return notariophAppUrl("/register/business")
+}
+
+/** Find an ENP Near You. */
+export function findEnpNearYouHref(): string {
+	return notariophAppUrl("/register")
 }
