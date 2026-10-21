@@ -4625,6 +4625,8 @@ export const appointmentDocuments = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -5128,6 +5130,8 @@ export const documentReviewRequestFiles = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Immutable copy of the client's original signing status proposal. */
