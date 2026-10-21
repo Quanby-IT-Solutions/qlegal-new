@@ -33,7 +33,10 @@ import {
 	type SecretaryComposeAttachment,
 } from "@/features/messages/lib/secretary-compose-draft"
 import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
-import { findSalesSupportPeer } from "@/features/messages/lib/support-peer-display"
+import {
+	findSalesSupportPeer,
+	findTechSupportPeer,
+} from "@/features/messages/lib/support-peer-display"
 import {
 	pendingTicketHandoffFromRoute,
 	sendTextWithTicketHandoff,
@@ -418,13 +421,19 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	React.useEffect(() => {
-		if (supportParam !== "sales" || selectedId || supportPeers.isLoading) return
-		if (consumedSupportIntentRef.current === "sales") return
+		if (
+			(supportParam !== "sales" && supportParam !== "tech") ||
+			selectedId ||
+			supportPeers.isLoading
+		)
+			return
+		if (consumedSupportIntentRef.current === supportParam) return
 
-		const peer = findSalesSupportPeer((supportPeers.data as DmPeer[] | undefined) ?? [])
+		const peers = (supportPeers.data as DmPeer[] | undefined) ?? []
+		const peer = supportParam === "tech" ? findTechSupportPeer(peers) : findSalesSupportPeer(peers)
 		if (!peer) return
 
-		consumedSupportIntentRef.current = "sales"
+		consumedSupportIntentRef.current = supportParam
 		void startConversationWithPeer(peer.id, peer.existingConversationId)
 	}, [
 		selectedId,

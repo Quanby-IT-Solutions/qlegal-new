@@ -206,13 +206,9 @@ function EnpNavLink({
 
 function EnpSidebarNav({
 	unreadMsgCount,
-	appointmentsEnabled,
-	notarizeEnabled,
 	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
-	appointmentsEnabled: boolean
-	notarizeEnabled: boolean
 	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
@@ -230,11 +226,6 @@ function EnpSidebarNav({
 				const items = group.hrefs
 					.map(href => enpNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
-					.filter(item => {
-						if (item.href === "/appointments") return appointmentsEnabled
-						if (item.href === "/book-appointments") return notarizeEnabled
-						return true
-					})
 
 				if (items.length === 0) return null
 
@@ -407,12 +398,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
-						<EnpSidebarNav
-							unreadMsgCount={unreadMsgCount}
-							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
-							notarizeEnabled={profile?.notarizeModuleEnabled === true}
-							consultationsOnly={consultationsOnly}
-						/>
+						<EnpSidebarNav unreadMsgCount={unreadMsgCount} consultationsOnly={consultationsOnly} />
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">

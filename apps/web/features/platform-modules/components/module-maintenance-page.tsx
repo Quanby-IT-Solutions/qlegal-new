@@ -58,9 +58,9 @@ export function ModuleMaintenancePage({
 							<span className="block text-[#8189dc]">Need assistance?</span>
 							<a
 								className="text-base font-semibold text-[#211f69] hover:underline"
-								href={`mailto:${brand.supportEmail}`}
+								href="mailto:qlegal@quanbyit.com"
 							>
-								{brand.supportEmail}
+								qlegal@quanbyit.com
 							</a>
 						</div>
 					</div>
@@ -72,6 +72,15 @@ export function ModuleMaintenancePage({
 						)}
 					>
 						Return to dashboard
+					</Link>
+					<Link
+						href={"/messages?support=tech" as Route}
+						className={cn(
+							buttonVariants({ variant: "default" }),
+							"mt-3 bg-[#5b56c9] text-white hover:bg-[#4944b0]"
+						)}
+					>
+						Chat with QLegal Tech Team
 					</Link>
 				</div>
 				<div className="order-1 flex justify-center lg:order-2">
