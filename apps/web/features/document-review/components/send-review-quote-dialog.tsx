@@ -873,7 +873,7 @@ export function SendReviewQuoteDialog({
 
 	return (
 		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
+			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
