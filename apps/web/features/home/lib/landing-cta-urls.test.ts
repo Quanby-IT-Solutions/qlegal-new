@@ -12,9 +12,7 @@ describe("landing-cta-urls", () => {
 		expect(resolveAppUrl("/login")).toBe(`${base}/login`)
 	})
 
-	it("routes Start ENotarization by auth state", () => {
-		expect(startEnotarizationHref(false, "/dashboard")).toBe(resolveAppUrl("/login"))
-		expect(startEnotarizationHref(true, "/dashboard")).toBe("/dashboard")
-		expect(startEnotarizationHref(true, "/admin")).toBe("/admin")
+	it("routes Start ENotarization to NotarioPH login", () => {
+		expect(startEnotarizationHref()).toBe("https://notario.ph/login")
 	})
 })

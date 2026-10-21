@@ -84,7 +84,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 	const fileCount = request?.files.length ?? 0
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Approve for in-person (IEN)</DialogTitle>

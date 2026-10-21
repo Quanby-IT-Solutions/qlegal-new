@@ -32,6 +32,7 @@ import {
 	type JoinTokenPayload,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
+	type ExternalPaymentDetails,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type SessionChatMessage,
@@ -111,6 +112,7 @@ import {
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
@@ -151,6 +153,7 @@ import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
+import { MeetingExtensionRequestFields } from "./meeting/meeting-extension-request-fields"
 import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
@@ -346,7 +349,9 @@ export function AppointmentMeetingContent({
 		() => payload?.meetingEndsAt ?? null
 	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
+	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
+	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
 
 	const isRenMeetingTimeBilling =
@@ -388,20 +393,41 @@ export function AppointmentMeetingContent({
 	)
 
 	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
-	const runMeetingTimeBlockSync = React.useCallback(async () => {
+	const profileQ = useAuthProfileMeQuery()
+	const extensionPaymentRef = React.useRef<ExternalPaymentDetails | undefined>(undefined)
+	const [extensionAccountError, setExtensionAccountError] = React.useState<string | null>(null)
+	const onExtensionAccountChange = React.useCallback(
+		(details: ExternalPaymentDetails | undefined, error: string | null) => {
+			extensionPaymentRef.current = details
+			setExtensionAccountError(error)
+		},
+		[]
+	)
+	const confirmMeetingTimeExtension = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		if (extensionAccountError) {
+			toast.error(extensionAccountError)
+			return
+		}
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await syncMeetingTimeBlockAsync(appointmentId)
+			const result = await syncMeetingTimeBlockAsync({
+				appointmentId,
+				confirmExtension: true,
+				externalPayment: extensionPaymentRef.current,
+			})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
-			showTimeBlockNotice({
-				message: result.message,
-				tokensCharged: result.tokensCharged,
-				meetingEndsAt: result.meetingEndsAt,
-				blocksKey: result.blocksChargedTotal,
-			})
+			setExtendPromptOpen(false)
+			if (result.charged) {
+				toast.success(result.message ?? "Added 30 minutes.")
+			} else {
+				toast.message(
+					result.message ??
+						"Waiting for the client to pay ₱50. The next 30 minutes start after that payment."
+				)
+			}
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
 		} finally {
@@ -409,18 +435,27 @@ export function AppointmentMeetingContent({
 		}
 	}, [
 		appointmentId,
+		extensionAccountError,
 		isEnp,
 		isRenMeetingTimeBilling,
-		showTimeBlockNotice,
 		syncMeetingTimeBlockAsync,
 	])
-
-	React.useEffect(() => {
-		if (!isEnp || !isRenMeetingTimeBilling || !payload?.sessionRoomId) return
-		void runMeetingTimeBlockSync()
-		// Intentionally once per room join — not on every callback identity change.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- initial ENP sync after join
-	}, [isEnp, isRenMeetingTimeBilling, payload?.sessionRoomId, appointmentId])
+	const confirmCashExtension = React.useCallback(async () => {
+		if (!isEnp || timeBlockSyncInFlightRef.current) return
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await syncMeetingTimeBlockAsync({
+				appointmentId,
+				confirmCashReceived: true,
+			})
+			if (result.meetingEndsAt) setLiveMeetingEndsAt(result.meetingEndsAt)
+			toast.success(result.message ?? "The next 30 minutes have started.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not start the extra 30 minutes."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, isEnp, syncMeetingTimeBlockAsync])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId
@@ -436,9 +471,12 @@ export function AppointmentMeetingContent({
 				meetingEndsAt: event.meetingEndsAt,
 				blocksKey: event.timeBlocksCharged,
 			})
+			if (!isEnp && event.tokensCharged > 0) {
+				toast.message("The next 30 minutes have started.")
+			}
 		})
 		return off
-	}, [appointmentId, payload?.sessionRoomId, showTimeBlockNotice])
+	}, [appointmentId, isEnp, payload?.sessionRoomId, showTimeBlockNotice])
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -565,8 +603,15 @@ export function AppointmentMeetingContent({
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
+	const extensionTopUpDue =
+		Boolean(apt?.bookingPaymentMethod) &&
+		apt?.bookingPaymentMethod !== "cash" &&
+		apt?.bookingPaymentMethod !== "billed" &&
+		Boolean(paymentStatus && !paymentStatus.paid && (paymentStatus.amountDuePhp ?? 0) > 0)
 	const showClientPaymentTab =
-		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
+		isClient &&
+		Boolean(paymentStatus?.required) &&
+		(extensionTopUpDue || (!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -2008,13 +2053,38 @@ export function AppointmentMeetingContent({
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
 									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
 								</div>
+								{paymentStatus?.extensionPaymentPending ? (
+									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
+										<p>
+											{paymentStatus.paymentProvider === "cash"
+												? "The next 30 minutes start after the notary confirms the ₱50 cash."
+												: "The next 30 minutes start after the ₱50 is paid."}
+										</p>
+										{isEnp &&
+										(apt?.bookingPaymentMethod === "cash" ||
+											apt?.bookingPaymentMethod === "billed" ||
+											paymentStatus?.paymentProvider === "cash") ? (
+											<Button
+												type="button"
+												size="sm"
+												disabled={syncMeetingTimeBlock.isPending}
+												onClick={() => void confirmCashExtension()}
+											>
+												{syncMeetingTimeBlock.isPending ? "Starting…" : "₱50 received"}
+											</Button>
+										) : null}
+									</div>
+								) : null}
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
 										onBlockExpired={
 											isEnp && isRenMeetingTimeBilling
 												? () => {
-														void runMeetingTimeBlockSync()
+														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
+														if (!endsAt || promptedEndsAtRef.current === endsAt) return
+														promptedEndsAtRef.current = endsAt
+														setExtendPromptOpen(true)
 													}
 												: undefined
 										}
@@ -2279,6 +2349,48 @@ export function AppointmentMeetingContent({
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}
 			/>
+
+			{isEnp && isRenMeetingTimeBilling ? (
+				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Add another 30 minutes?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This block has ended. The next 30 minutes start after the client pays ₱50, and 1
+								Qredit is charged when that payment is received.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								The clock does not move, and no Qredit is charged, until the ₱50 is paid. If the
+								quote is still unpaid, the ₱50 stays on that same bill.
+							</div>
+							{profileQ.data?.externalPaymentDetails ? null : (
+								<MeetingExtensionRequestFields onChange={onExtensionAccountChange} />
+							)}
+							{extensionAccountError ? (
+								<p className="text-destructive text-xs" role="alert">
+									{extensionAccountError}
+								</p>
+							) : null}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={syncMeetingTimeBlock.isPending}>
+								End when time is up
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={syncMeetingTimeBlock.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void confirmMeetingTimeExtension()
+								}}
+							>
+								{syncMeetingTimeBlock.isPending ? "Adding…" : "Add 30 minutes"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
 
 			{isEnp ? (
 				<AlertDialog

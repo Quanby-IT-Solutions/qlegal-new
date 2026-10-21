@@ -1223,7 +1223,7 @@ function DocumentInstrumentCard({
 								</AlertDialogContent>
 							</AlertDialog>
 
-							<Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen}>
+							<Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen} disablePointerDismissal>
 								<DialogContent className="max-w-sm">
 									<DialogHeader>
 										<DialogTitle>Notarization fee</DialogTitle>

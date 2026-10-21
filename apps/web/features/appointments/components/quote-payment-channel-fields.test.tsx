@@ -16,10 +16,12 @@ import {
 function Harness({
 	saved,
 	altpaynetEnabled = true,
+	allowCash = false,
 	onResolve,
 }: {
 	saved?: ExternalPaymentDetails | null
 	altpaynetEnabled?: boolean
+	allowCash?: boolean
 	onResolve: (selection: QuotePaymentSelection | null) => void
 }) {
 	const state = useQuotePaymentChannelDraft({ open: true, saved, altpaynetEnabled })
@@ -29,6 +31,7 @@ function Harness({
 				state={state}
 				idPrefix="test"
 				altpaynetEnabled={altpaynetEnabled}
+				allowCash={allowCash}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
 				Resolve
@@ -44,6 +47,16 @@ const SAVED: ExternalPaymentDetails = {
 }
 
 describe("QuotePaymentChannelFields", () => {
+	it("resolves cash when the notary chooses it", async () => {
+		const user = userEvent.setup()
+		const onResolve = vi.fn()
+		render(<Harness allowCash onResolve={onResolve} />)
+
+		await user.click(screen.getByRole("radio", { name: "Cash" }))
+		await user.click(screen.getByRole("button", { name: "Resolve" }))
+		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "cash" })
+	})
+
 	it("defaults to AltPayNet when nothing is saved", async () => {
 		const user = userEvent.setup()
 		const onResolve = vi.fn()

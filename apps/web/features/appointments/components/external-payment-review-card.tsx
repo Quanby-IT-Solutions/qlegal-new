@@ -180,7 +180,7 @@ export function ExternalPaymentReviewCard({
 				referenceNo={summary.referenceNo}
 			/>
 
-			<Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+			<Dialog open={rejectOpen} onOpenChange={setRejectOpen} disablePointerDismissal>
 				<DialogContent>
 					<form onSubmit={handleReject} className="space-y-4">
 						<DialogHeader>

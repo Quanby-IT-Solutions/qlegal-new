@@ -13,9 +13,9 @@ import {
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	EDST_COUNT_DEFAULT,
-	FEE_REMARKS_REQUIRED_MESSAGE,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	notarialActRateFor,
@@ -37,7 +37,6 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -57,7 +56,12 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
+import {
+	FeeRemarksField,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "@/features/appointments/components/external-paid-quote-statement"
 import {
 	QuoteEinvoiceRequirementNotice,
 	useEsnappedQuoteBlocked,
@@ -69,10 +73,6 @@ import {
 	useQuotePaymentChannelDraft,
 } from "@/features/appointments/components/quote-payment-channel-fields"
 import {
-	useClientBillingEligibilityQuery,
-	useSetBillingRetainerMutation,
-} from "@/features/client-billing/api/client-billing.hooks"
-import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -80,12 +80,12 @@ import {
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
+import {
+	useClientBillingEligibilityQuery,
+	useSetBillingRetainerMutation,
+} from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import {
-	FeeRemarksField,
-	ZERO_PLATFORM_FEE_HELPER,
-} from "@/features/appointments/components/external-paid-quote-statement"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
@@ -496,15 +496,15 @@ export function SendReviewQuoteDialog({
 
 	function sendReviewQuote(
 		quoteDraft: {
-		id: string
-		quoteProposedSlots: string[]
-		clientTimeDecision: "accept_client_time" | "propose_another_time" | "no_client_time"
-		reviewerProposedSlot?: string
-		notes?: string
-		lineItems: Array<Record<string, unknown>>
-		consultationFeePhp?: number
-		durationMinutes?: number
-	},
+			id: string
+			quoteProposedSlots: string[]
+			clientTimeDecision: "accept_client_time" | "propose_another_time" | "no_client_time"
+			reviewerProposedSlot?: string
+			notes?: string
+			lineItems: Array<Record<string, unknown>>
+			consultationFeePhp?: number
+			durationMinutes?: number
+		},
 		options?: { retainerSaved?: boolean }
 	) {
 		if (!request || (sendPending && !options?.retainerSaved)) return
@@ -873,9 +873,9 @@ export function SendReviewQuoteDialog({
 
 	return (
 		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
+			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1019,7 +1019,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
@@ -1061,13 +1061,16 @@ export function SendReviewQuoteDialog({
 																		const option = documentTypeOptions.find(
 																			item => item.value === selected
 																		)
+																		const choosingOther =
+																			selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
 																		patchLine(line.fileObjectId, {
 																			documentTypeSelection: selected,
-																			documentType:
-																				option?.name ??
-																				(selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
-																					? ""
-																					: selected),
+																			documentType: choosingOther
+																				? line.documentTypeSelection ===
+																					DOCUMENT_INSTRUMENT_OTHER_VALUE
+																					? line.documentType
+																					: ""
+																				: (option?.name ?? selected),
 																			enpDocumentTypeId: documentTypesQ.data?.some(
 																				type => type.id === selected
 																			)
@@ -1505,7 +1508,8 @@ export function SendReviewQuoteDialog({
 										parseQuotedFeePhp(consultationFeePhp) === 0 &&
 										consultationFeeRemarks.trim().length === 0) ||
 									lines.some(
-										line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+										line =>
+											parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
 									) ||
 									hybridSetupBlocksSend ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)

@@ -70,6 +70,53 @@ describe("external quote payment receipts", () => {
 		expect(buildSessionChargesCsv(exportInput())).toContain("Reference no.,REF-123")
 	})
 
+	it("lists the original payment and the extra ₱50 checkout", () => {
+		const status = {
+			...paidExternalStatus(),
+			totalFeePhp: 1_050,
+			extensionFeePhp: 50,
+			breakdown: {
+				notarialFeePhp: 1_000,
+				qreditsFeePhp: 50,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 1_050,
+			},
+			sessionPayments: [
+				{
+					intentId: "quote-intent",
+					amountPhp: 1_000,
+					paidAt: "2026-10-13T00:00:00.000Z",
+					paymentOption: "GCash",
+					referenceNo: "REF-123",
+					provider: "external",
+					hasProof: true,
+					renMeetingExtension: false,
+				},
+				{
+					intentId: "extension-intent",
+					amountPhp: 50,
+					paidAt: "2026-10-21T00:00:00.000Z",
+					paymentOption: "GCash",
+					referenceNo: "REF-50",
+					provider: "external",
+					hasProof: true,
+					renMeetingExtension: true,
+				},
+			],
+		} as unknown as MeetingPaymentStatus
+		const input = buildSessionChargesExportInput("appt-1", "Deed of sale", [], status)
+		if (!input) throw new Error("expected a receipt input")
+		const csv = buildSessionChargesCsv(input)
+		expect(csv).toContain("Extra meeting time,50")
+		expect(csv).toContain("1000,GCash,REF-123")
+		expect(csv).toContain("50,GCash,REF-50")
+		expect(input.proofSources).toEqual([
+			{ appointmentId: "appt-1", intentId: "quote-intent", referenceNo: "REF-123" },
+			{ appointmentId: "appt-1", intentId: "extension-intent", referenceNo: "REF-50" },
+		])
+	})
+
 	it("appends an image proof as an extra PDF page", async () => {
 		const input = exportInput()
 		const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))

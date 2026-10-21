@@ -366,7 +366,7 @@ export function Hero({
 							) : (
 								<>
 									<Link
-										href={startEnotarizationHref(false, homeHref) as Route}
+										href={startEnotarizationHref() as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
 											"h-12 w-full bg-[var(--brand-navy)] px-6 text-white sm:w-auto",

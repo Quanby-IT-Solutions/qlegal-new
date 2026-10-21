@@ -399,6 +399,9 @@ export function SendBookingQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
 	const needsPaymentChannel = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	const allowCashQuote =
+		appointment?.sessionMode === "remote" &&
+		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
 	const showPaymentFields =
 		needsPaymentChannel || totalPhp === 0 || Boolean(billingEligibilityQ.data?.eligible)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
@@ -406,7 +409,7 @@ export function SendBookingQuoteDialog({
 	)
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
 					<DialogHeader>
@@ -651,6 +654,7 @@ export function SendBookingQuoteDialog({
 									showOutright={needsPaymentChannel}
 									showWaiver={totalPhp === 0}
 									altpaynetEnabled={altpaynetEnabled}
+									allowCash={allowCashQuote}
 									eligibility={billingEligibilityQ.data ?? null}
 								/>
 							) : null}
