@@ -13,7 +13,7 @@ describe("Footer", () => {
 			"link"
 		)
 		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
-			["Book Consultation", "/consultation"],
+			["Book Consultation", "https://notario.ph/consultation"],
 			["Upcoming Events", "/#upcoming-events"],
 			["Services", "/#services"],
 			["How It Works", "/#how-it-works-faq"],

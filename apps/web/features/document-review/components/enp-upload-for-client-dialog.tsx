@@ -130,6 +130,7 @@ function buildDraftRequest(args: {
 			enpDocumentTypeId: null,
 			clientDocumentType: null,
 			clientSigningMode: null,
+			clientSigningDetails: null,
 			documentTypeConfirmedAt: null,
 			signingStatusConfirmedAt: null,
 			quicksignProjectId: null,

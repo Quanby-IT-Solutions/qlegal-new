@@ -1,7 +1,5 @@
 import { z } from "zod"
 
-import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
-
 import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
@@ -14,6 +12,7 @@ import {
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
 	AttestationPrincipalCapacityEnum,
@@ -21,19 +20,20 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
-	ExternalPaymentDetailsSchema,
-	QuotePaymentChannelEnum,
-	refineQuotePaymentChannel,
-} from "../shared/external-payment.schema.js"
-import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
 	refineWaivedNotarialFee,
 } from "../shared/external-paid-fee.js"
 import {
+	ExternalPaymentDetailsSchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
@@ -171,52 +171,6 @@ export const DocumentReviewFileVersionSchema = z.object({
 	createdAt: z.string(),
 })
 
-export const DocumentReviewRequestFileSchema = z.object({
-	/** Stable id of the document across versions (falls back to the first file id). */
-	documentKey: z.string().nullable().optional().default(null),
-	/** Newest version number; `fileObjectId` is always this version. */
-	version: z.number().int().positive().optional().default(1),
-	/** True once the latest version is with the signing provider, so it can no longer be replaced. */
-	signingLocked: z.boolean().optional().default(false),
-	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
-	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
-	notarizedResult: DmsNotarizedResultSchema.optional(),
-	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
-	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
-	fileObjectId: z.string(),
-	displayName: z.string().nullable(),
-	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
-	documentType: z.string().nullable(),
-	mimeType: z.string(),
-	sizeBytes: z.number().int().nonnegative(),
-	sortOrder: z.number().int().nonnegative(),
-	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
-	feePhp: z.number().int().nonnegative().nullable(),
-	/** ENP note copied onto the notarial book row. */
-	feeRemarks: z.string().nullable().optional().default(null),
-	/** How many BIR eDST stamps the ENP attached for this instrument. */
-	edstCount: EdstCountSchema.default(0),
-	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
-	signingMode: SigningModeEnum.default("live"),
-	/** ENP sets per document when sending a quote. */
-	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
-		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-	),
-	/** ENP sets the role for each expected session signer. */
-	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
-	/** Per-signer role + schedule set when sending the quote. */
-	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
-	enpDocumentTypeId: z.string().nullable(),
-	/** Original client proposal, retained when the reviewer changes the quote value. */
-	clientDocumentType: z.string().nullable().optional().default(null),
-	/** Original client signing status, retained when the reviewer changes the quote value. */
-	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
-	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
-	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
-	quicksignProjectId: z.string().nullable(),
-	createdAt: z.string(),
-})
-
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
 	name: z.string().trim().min(1).max(255),
@@ -268,6 +222,125 @@ export const DocumentSigningDetailsSchema = z
 
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
 export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
+
+export type CreatedFileSigning = {
+	signingMode: "live" | "pre_signed"
+	clientSigningMode: "live" | "pre_signed"
+	expectedSessionSignerCount: number
+	clientSigningDetails: DocumentSigningDetails | null
+}
+
+/**
+ * Per-file signing choices win. A request-level answer is copied onto every file
+ * only when no document carries its own details.
+ * The request summary is pre-signed when any file is, and the signer count is the max.
+ */
+export function resolveCreateFileSigning(input: {
+	signingMode?: "live" | "pre_signed"
+	documentSigningDetails?: DocumentSigningDetails
+	expectedSessionSignerCount?: number
+	documents: readonly { signingDetails?: DocumentSigningDetails }[]
+}): {
+	requestSigningMode: "live" | "pre_signed"
+	requestExpectedSessionSignerCount: number
+	files: CreatedFileSigning[]
+} {
+	const fallbackDetails = input.documentSigningDetails
+	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
+	const fallbackCount =
+		input.expectedSessionSignerCount ??
+		(fallbackDetails ? expectedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
+	const hasPerDocument = input.documents.some(doc => doc.signingDetails)
+	if (!hasPerDocument) {
+		const files: CreatedFileSigning[] = input.documents.map(() => ({
+			signingMode: fallbackMode,
+			clientSigningMode: fallbackMode,
+			expectedSessionSignerCount: fallbackCount,
+			clientSigningDetails: fallbackDetails ?? null,
+		}))
+		return {
+			requestSigningMode: fallbackMode,
+			requestExpectedSessionSignerCount: fallbackCount,
+			files,
+		}
+	}
+
+	const files: CreatedFileSigning[] = input.documents.map(doc => {
+		const details = doc.signingDetails ?? fallbackDetails
+		if (!details) {
+			return {
+				signingMode: fallbackMode,
+				clientSigningMode: fallbackMode,
+				expectedSessionSignerCount: fallbackCount,
+				clientSigningDetails: null,
+			}
+		}
+		const signingMode = details.mode === "pre_signed" ? "pre_signed" : "live"
+		return {
+			signingMode,
+			clientSigningMode: signingMode,
+			expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(details),
+			clientSigningDetails: details,
+		}
+	})
+	return {
+		requestSigningMode: files.some(file => file.signingMode === "pre_signed")
+			? "pre_signed"
+			: "live",
+		requestExpectedSessionSignerCount: Math.max(
+			...files.map(file => file.expectedSessionSignerCount)
+		),
+		files,
+	}
+}
+
+export const DocumentReviewRequestFileSchema = z.object({
+	/** Stable id of the document across versions (falls back to the first file id). */
+	documentKey: z.string().nullable().optional().default(null),
+	/** Newest version number; `fileObjectId` is always this version. */
+	version: z.number().int().positive().optional().default(1),
+	/** True once the latest version is with the signing provider, so it can no longer be replaced. */
+	signingLocked: z.boolean().optional().default(false),
+	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
+	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
+	notarizedResult: DmsNotarizedResultSchema.optional(),
+	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
+	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
+	documentType: z.string().nullable(),
+	mimeType: z.string(),
+	sizeBytes: z.number().int().nonnegative(),
+	sortOrder: z.number().int().nonnegative(),
+	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
+	feePhp: z.number().int().nonnegative().nullable(),
+	/** ENP note copied onto the notarial book row. */
+	feeRemarks: z.string().nullable().optional().default(null),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.default(0),
+	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.default("live"),
+	/** ENP sets per document when sending a quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule set when sending the quote. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	enpDocumentTypeId: z.string().nullable(),
+	/** Original client proposal, retained when the reviewer changes the quote value. */
+	clientDocumentType: z.string().nullable().optional().default(null),
+	/** Original client signing status, retained when the reviewer changes the quote value. */
+	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
+	/** Client's per-document status, parties, and pre-signed facts. */
+	clientSigningDetails: DocumentSigningDetailsSchema.nullable().optional().default(null),
+	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
+	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
+	quicksignProjectId: z.string().nullable(),
+	createdAt: z.string(),
+})
 
 export const DocumentReviewQuicksignQueueSchema = z.object({
 	reviewRequestId: z.string(),
@@ -441,6 +514,8 @@ export const CreateDocumentReviewRequestSchema = z
 					displayName: z.string().min(1).max(255).optional(),
 					/** Instrument / document type — set by the ENP when sending a quote. */
 					documentType: z.string().min(1).max(255).optional(),
+					/** Status and parties for this file. Omitted callers keep the request-level answer. */
+					signingDetails: DocumentSigningDetailsSchema.optional(),
 				})
 			)
 			.max(100)
@@ -767,7 +842,7 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	displayName: z.string().max(255).optional(),
 })
 
-export const EnsureDocumentReviewQuoteAppointmentSchema =DocumentReviewRequestIdSchema.extend({
+export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	/** Hybrid: client confirms the signing setup before paying. */
@@ -838,9 +913,7 @@ export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuote
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
-export type UploadDocumentReviewFileVersion = z.infer<
-	typeof UploadDocumentReviewFileVersionSchema
->
+export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >
@@ -877,4 +950,3 @@ export const DocumentReviewClientKycIdSchema = z.object({
 
 export type DocumentReviewClientKycImage = z.infer<typeof DocumentReviewClientKycImageSchema>
 export type DocumentReviewClientKycId = z.infer<typeof DocumentReviewClientKycIdSchema>
-
