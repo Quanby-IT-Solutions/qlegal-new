@@ -155,7 +155,7 @@ export function SecretaryUploadForClientDialog() {
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
+		<Dialog open={open} onOpenChange={handleOpenChange} disablePointerDismissal>
 			<DialogTrigger
 				render={
 					<Button type="button" variant="default" size="lg" className="h-10 shrink-0 rounded-xl" />

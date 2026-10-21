@@ -164,7 +164,7 @@ function UploadDocumentDialogShell({
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
 					<div

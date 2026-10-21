@@ -154,7 +154,7 @@ export function BookingQuoteReviewDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
