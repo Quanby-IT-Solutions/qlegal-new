@@ -32,7 +32,7 @@ export function MeetingRecordingStatusBanner({
 }) {
 	const [paused, setPaused] = React.useState(false)
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
-	const localStartedAtRef = React.useRef<number | null>(null)
+	const [localStartedAt, setLocalStartedAt] = React.useState<number | null>(null)
 
 	React.useEffect(() => {
 		const offPaused = subscribeQlegalEvent("session:meeting-paused", payload => {
