@@ -1,6 +1,6 @@
 {
 	"APP_ENV": "staging",
-	"API_BASE_URL": "https://merged-notarioph.quanbyit.com/api",
+	"API_BASE_URL": "https://stg-qlegal.quanbyit.com/api",
 	"API_VERSION": "v1",
 	"PLATFORM_ID": "notarioph",
 	"API_CERTIFICATE_PINS": "",
