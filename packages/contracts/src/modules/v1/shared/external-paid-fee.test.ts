@@ -16,6 +16,7 @@ import {
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 } from "./external-paid-fee.js"
 
+const SECRETARY = { secretaryName: "Ana Reyes", secretaryPhone: "09170000000" }
 const PAID_LINE = { fileObjectId: "file-1", notarizationType: "acknowledgment" as const, feePhp: 1500 }
 const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
@@ -132,6 +133,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("treats a ₱0 quote with the default channel as a quote statement", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 		})
 		expect(result.success).toBe(true)
@@ -144,6 +146,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("accepts a quote statement at ₱0 without an outside fee", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "altpaynet",
 		})
@@ -156,6 +159,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("accepts a waived ₱0 quote without an outside fee", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "waived",
 		})
@@ -169,6 +173,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("rejects a waiver when a line is still charged on the platform", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [PAID_LINE],
 			paymentChannel: "waived",
 		})
@@ -179,6 +184,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("accepts a ₱0 quote with the fee already paid externally", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			externalPaidFeePhp: 1500,
 		})
@@ -188,6 +194,7 @@ describe("SendBookingQuoteSchema external paid fee", () => {
 	it("rejects an external fee on a quote the client still pays on the platform", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [PAID_LINE],
 			externalPaidFeePhp: 1500,
 		})
@@ -200,6 +207,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("requires remarks for a zero consultation and allows it without an outside fee", () => {
 		const missing = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
+			...SECRETARY,
 			lineItems: [],
 			consultationFeePhp: 0,
 		})
@@ -208,6 +216,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 
 		const present = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
+			...SECRETARY,
 			lineItems: [],
 			consultationFeePhp: 0,
 			quoteFeeRemarks: "Consultation already settled",
@@ -222,6 +231,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("rejects a billing arrangement that still charges a platform fee", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [PAID_LINE],
 			paymentChannel: "billing_arrangement",
 		})
@@ -232,6 +242,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("accepts a billing arrangement without an outside fee", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "billing_arrangement",
 		})
@@ -245,6 +256,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("accepts a billing arrangement when the platform fee is ₱0 and the outside fee is set", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "billing_arrangement",
 			externalPaidFeePhp: 1500,
@@ -259,6 +271,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("accepts a zero consultation quote statement without an outside fee", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
+			...SECRETARY,
 			lineItems: [],
 			consultationFeePhp: 0,
 			paymentChannel: "altpaynet",
@@ -270,6 +283,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("accepts a waived zero consultation without an outside fee", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
+			...SECRETARY,
 			lineItems: [],
 			consultationFeePhp: 0,
 			paymentChannel: "waived",
@@ -281,6 +295,7 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 	it("accepts a document quote at ₱0 without an outside fee", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "rev-1",
+			...SECRETARY,
 			lineItems: [{ ...ZERO_LINE, ...REVIEW_FLAGS }],
 		})
 		expect(result.success).toBe(true)

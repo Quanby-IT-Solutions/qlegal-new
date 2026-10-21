@@ -3716,6 +3716,9 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		/**
 		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
 		 * Not charged again on the platform.
@@ -4819,6 +4822,9 @@ export const documentReviewRequests = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
 		/** In-person (IEN) quotes: where the ENP and client meet. */
@@ -4930,6 +4936,9 @@ export const documentReviewOffers = createTable(
 			.default("active")
 			.$type<"active" | "accepted" | "withdrawn">(),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
 			.notNull()
