@@ -351,6 +351,10 @@ class AppL10nEn extends AppL10n {
       'Our phone line isn\'t set up in this version yet. Chat with us instead — we\'re here for you.';
 
   @override
+  String get supportCallAndChatUnavailable =>
+      'Our phone line isn\'t set up in this version yet. Once you\'re signed in, you can chat with our team.';
+
+  @override
   String get supportCallbackTitle => 'Request a call back';
 
   @override
@@ -10038,6 +10042,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get supportCallUnavailable =>
       '«Ôûř pĥôñé ļîñé îšñ\'ţ šéţ ûp îñ ţĥîš véřšîôñ ÿéţ. Çĥáţ ŵîţĥ ûš îñšţéáð — ŵé\'řé ĥéřé fôř ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get supportCallAndChatUnavailable =>
+      '«Ôûř pĥôñé ļîñé îšñ\'ţ šéţ ûp îñ ţĥîš véřšîôñ ÿéţ. Ôñçé ÿôû\'řé šîğñéð îñ, ÿôû çáñ çĥáţ ŵîţĥ ôûř ţéám. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get supportCallbackTitle => '«Řéqûéšţ á çáļļ báçķ ng ang mga»';

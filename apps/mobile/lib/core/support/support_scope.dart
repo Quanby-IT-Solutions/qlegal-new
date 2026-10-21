@@ -218,15 +218,13 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
                   : SupportSheet(
                       isOffline: widget.isOffline,
                       onDismiss: _close,
-                      // INT-09 unselected (open item #5): the provider answers `null`
-                      // and this stays a deliberate no-op rather than a pretend chat
-                      // window — the hotline card is the working channel and the sheet
-                      // always shows it. AUTH-3 reads the same provider to decide whether
-                      // to offer chat at all, so the two cannot disagree.
-                      onOpenChat:
-                          widget.onOpenChat ??
-                          ref.watch(supportChatOpenerProvider) ??
-                          (SupportContext _) async {},
+                      // Signed out, the provider answers `null` and the sheet drops the
+                      // chat tile (MQA-8 F3); it never falls back to a no-op again. AUTH-3
+                      // reads the same provider, so the two cannot disagree.
+                      onOpenChat: _closingFirst(
+                        widget.onOpenChat ??
+                            ref.watch(supportChatOpenerProvider),
+                      ),
                       onDial:
                           widget.dialler ?? ref.watch(supportDiallerProvider),
                     ),
@@ -258,6 +256,16 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   }
 
   void _close() => setState(() => _isSheetOpen = false);
+
+  /// [opener] with this sheet closed first. The sheet is drawn above the Navigator, so a
+  /// chat opened under it (the opening sheet, then the thread) would sit behind it.
+  SupportChatOpener? _closingFirst(SupportChatOpener? opener) {
+    if (opener == null) return null;
+    return (SupportContext supportContext) {
+      _close();
+      return opener(supportContext);
+    };
+  }
 }
 
 class _SupportButton extends StatelessWidget {

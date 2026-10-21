@@ -19,6 +19,7 @@ import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/lawyer_faq.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
+import 'package:mobile/features/help/presentation/open_support_chat.dart';
 import 'package:mobile/features/help/presentation/widgets/chat_opening_sheet.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
@@ -158,37 +159,20 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       // working. Refused rather than queued: the second tap means "this one did not
       // work", and answering it with a second conversation is the worst reading of it.
       if (_openingChat) return;
-      // Captured before the await, so the navigation does not reach for a context across
-      // an async gap — the shape `_withdraw` in the documents list already uses.
-      final GoRouter router = GoRouter.of(context);
-      // WIR-19 — the platform's own DM system, so INT-09's vendor selection is not needed.
-      // Nobody available is a real answer and not an error: the conversation does not
-      // open, and the hotline on this same screen is the channel that still works.
-      final PlatformSupportChat platform = PlatformSupportChat(
-        ref.read(qChatProvider),
-      );
       _openingChat = true;
       try {
-        // **The wait is a surface, not a line above the menu** (`WN-297`). The sheet says
-        // what is happening, owns the two endings that are not a conversation — nobody on
-        // chat, and a request that did not go through — and keeps the hotline and a retry
-        // in front of the user instead of in a snackbar that slides away. It also means
-        // the Help screen underneath cannot be tapped again while this runs.
-        final DmConversation? conversation = await ChatOpeningSheet.show(
+        // WIR-19 — the platform's own DM system, so INT-09's vendor selection is not
+        // needed. **The wait is a surface, not a line above the menu** (`WN-297`): the
+        // opening sheet says what is happening, owns the endings that are not a
+        // conversation, and keeps the hotline and a retry in front of the user. It also
+        // means the Help screen underneath cannot be tapped again while this runs. The
+        // same function serves the support sheet's "Chat with us" (MQA-8 F3).
+        await openSupportChat(
           context,
-          open: () =>
-              platform.start(ref.read(supportContextControllerProvider)),
+          chat: ref.read(qChatProvider),
+          supportContext: ref.read(supportContextControllerProvider),
           onCall: contact.isConfigured ? dial : null,
         );
-        // Null is every ending the sheet has already explained, including the user
-        // leaving it: there is nothing left to say here, and nowhere to go.
-        if (conversation == null) return;
-        // **One thread surface** (`WN-269`). Help used to render the conversation itself,
-        // so the same message looked one way when reached from here and another when
-        // reached from a notification — and only the second names who is at the other
-        // end (`WN-266`). Messages is where a conversation lives; Help is how you get to
-        // one.
-        await router.push<void>(messagesConversationRoute(conversation.id));
       } finally {
         // Released however it ended, including on the way out: a control left disabled by
         // a failed attempt is a channel the user has lost.

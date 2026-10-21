@@ -130,24 +130,34 @@ abstract class _$SupportContextController extends $Notifier<SupportContext> {
   }
 }
 
-/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+/// The chat opener, or `null` when there is no session to chat from.
 ///
-/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
-/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// **Added at AUTH-3, and belongs here.** AUTH-3 needs to *ask* whether chat exists, so
 /// that its Call/Chat cards can say why a route is unavailable rather than pretending
 /// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
 /// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+///
+/// **Wired at MQA-8 F3.** This answered `null` for good while INT-09 was unselected, and
+/// WIR-19 then gave the Help tab the platform's own support chat without coming back here,
+/// so the support sheet's "Chat with us" stayed a no-op on every screen. Support chat is a
+/// conversation on the user's account, so it exists only with a session: signed out this is
+/// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
 
 @ProviderFor(supportChatOpener)
 const supportChatOpenerProvider = SupportChatOpenerProvider._();
 
-/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+/// The chat opener, or `null` when there is no session to chat from.
 ///
-/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
-/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// **Added at AUTH-3, and belongs here.** AUTH-3 needs to *ask* whether chat exists, so
 /// that its Call/Chat cards can say why a route is unavailable rather than pretending
 /// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
 /// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+///
+/// **Wired at MQA-8 F3.** This answered `null` for good while INT-09 was unselected, and
+/// WIR-19 then gave the Help tab the platform's own support chat without coming back here,
+/// so the support sheet's "Chat with us" stayed a no-op on every screen. Support chat is a
+/// conversation on the user's account, so it exists only with a session: signed out this is
+/// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
 
 final class SupportChatOpenerProvider
     extends
@@ -157,13 +167,18 @@ final class SupportChatOpenerProvider
           SupportChatOpener?
         >
     with $Provider<SupportChatOpener?> {
-  /// The chat provider, or `null` while INT-09 is unselected (open item #5).
+  /// The chat opener, or `null` when there is no session to chat from.
   ///
-  /// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
-  /// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+  /// **Added at AUTH-3, and belongs here.** AUTH-3 needs to *ask* whether chat exists, so
   /// that its Call/Chat cards can say why a route is unavailable rather than pretending
   /// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
   /// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+  ///
+  /// **Wired at MQA-8 F3.** This answered `null` for good while INT-09 was unselected, and
+  /// WIR-19 then gave the Help tab the platform's own support chat without coming back here,
+  /// so the support sheet's "Chat with us" stayed a no-op on every screen. Support chat is a
+  /// conversation on the user's account, so it exists only with a session: signed out this is
+  /// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
   const SupportChatOpenerProvider._()
     : super(
         from: null,
@@ -198,7 +213,7 @@ final class SupportChatOpenerProvider
   }
 }
 
-String _$supportChatOpenerHash() => r'35aedd92b341138d82929b9b40cd6bd577937b70';
+String _$supportChatOpenerHash() => r'4aae3ef7d61d414425ad8aaa7b732a5eb520a992';
 
 /// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
 /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.

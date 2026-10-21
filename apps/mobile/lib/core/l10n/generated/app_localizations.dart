@@ -696,6 +696,12 @@ abstract class AppL10n {
   /// **'Our phone line isn\'t set up in this version yet. Chat with us instead — we\'re here for you.'**
   String get supportCallUnavailable;
 
+  /// MQA-8 F3 — the Call card on the support sheet when there is no hotline and no chat (signed out). Support chat needs an account, so it points at signing in rather than at a chat tile that is not there (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Our phone line isn\'t set up in this version yet. Once you\'re signed in, you can chat with our team.'**
+  String get supportCallAndChatUnavailable;
+
   /// FND-4 — offered outside the stated operating hours (FR-SUP-02). Wording pending DSG-1 (WN-017).
   ///
   /// In en, this message translates to:

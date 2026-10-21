@@ -38,7 +38,7 @@ class SupportSheet extends ConsumerWidget {
     required this.onDismiss,
   });
 
-  final SupportChatOpener onOpenChat;
+  final SupportChatOpener? onOpenChat;
   final SupportDialler onDial;
 
   /// NFR-OFF-04: offline changes what is said, never whether the number is dialable.
@@ -60,6 +60,7 @@ class SupportSheet extends ConsumerWidget {
     final SupportContext supportContext = ref.watch(
       supportContextControllerProvider,
     );
+    final SupportChatOpener? chat = onOpenChat;
 
     return QModalScope(
       dismissLabel: context.l10n.supportCloseLabel,
@@ -88,16 +89,20 @@ class SupportSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                QOptionTile(
-                  title: context.l10n.supportChatTitle,
-                  description: context.l10n.supportChatSubtitle,
-                  icon: Icons.forum_outlined,
-                  semanticLabel:
-                      '${context.l10n.supportChatTitle}. '
-                      '${context.l10n.supportChatSubtitle}',
-                  onTap: () => onOpenChat(supportContext),
-                ),
-                const SizedBox(height: AppSizing.minNeighbourSpacing),
+                // MQA-8 F3: no opener means no session to chat from, so no tile. A tile
+                // that does nothing is the dead end SF-26 forbids.
+                if (chat != null) ...<Widget>[
+                  QOptionTile(
+                    title: context.l10n.supportChatTitle,
+                    description: context.l10n.supportChatSubtitle,
+                    icon: Icons.forum_outlined,
+                    semanticLabel:
+                        '${context.l10n.supportChatTitle}. '
+                        '${context.l10n.supportChatSubtitle}',
+                    onTap: () => chat(supportContext),
+                  ),
+                  const SizedBox(height: AppSizing.minNeighbourSpacing),
+                ],
 
                 if (isOffline) ...<Widget>[
                   Text(
@@ -137,7 +142,10 @@ class SupportSheet extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          context.l10n.supportCallUnavailable,
+                          // Only point at chat when chat is on this sheet.
+                          chat != null
+                              ? context.l10n.supportCallUnavailable
+                              : context.l10n.supportCallAndChatUnavailable,
                           style: theme.textTheme.bodyMedium,
                         ),
                       ],

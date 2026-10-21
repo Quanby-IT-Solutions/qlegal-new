@@ -1,4 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/session_controller.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/help/presentation/open_support_chat.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
 
 import 'package:mobile/core/support/support_contact.dart';
 import 'package:mobile/core/support/support_sheet.dart';
@@ -64,15 +71,44 @@ class SupportContextController extends _$SupportContextController {
   }
 }
 
-/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+/// The chat opener, or `null` when there is no session to chat from.
 ///
-/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
-/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// **Added at AUTH-3, and belongs here.** AUTH-3 needs to *ask* whether chat exists, so
 /// that its Call/Chat cards can say why a route is unavailable rather than pretending
 /// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
 /// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+///
+/// **Wired at MQA-8 F3.** This answered `null` for good while INT-09 was unselected, and
+/// WIR-19 then gave the Help tab the platform's own support chat without coming back here,
+/// so the support sheet's "Chat with us" stayed a no-op on every screen. Support chat is a
+/// conversation on the user's account, so it exists only with a session: signed out this is
+/// `null`, and the sheet and AUTH-3 both drop the card instead of offering a dead one.
 @Riverpod(keepAlive: true)
-SupportChatOpener? supportChatOpener(Ref ref) => null;
+SupportChatOpener? supportChatOpener(Ref ref) {
+  final SessionStatus status = ref.watch(sessionStatusControllerProvider);
+  if (status != SessionStatus.active && status != SessionStatus.expiring) {
+    return null;
+  }
+  return (SupportContext supportContext) async {
+    // `SupportScope` sits above the Navigator, so the opening sheet needs the router's own
+    // navigator context to be shown at all.
+    final BuildContext? context = ref
+        .read(appRouterProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    if (context == null || !context.mounted) return;
+    final Uri? target = ref.read(supportContactProvider).dialUri;
+    await openSupportChat(
+      context,
+      chat: ref.read(qChatProvider),
+      supportContext: supportContext,
+      onCall: target == null
+          ? null
+          : () => ref.read(supportDiallerProvider)(target),
+    );
+  };
+}
 
 /// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
 /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
