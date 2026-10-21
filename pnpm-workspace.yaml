@@ -72,8 +72,6 @@ overrides:
   "@turbo/workspaces": 2.9.14
   "@vitest/mocker": 4.1.12
   "@xhmikosr/decompress": 10.2.2
-  "@xmldom/xmldom": 0.9.12
-  ajv: 8.18.0
   axios: 1.20.0
   baseline-browser-mapping: 2.11.0
   body-parser: 2.3.0
@@ -95,7 +93,6 @@ overrides:
   piscina: 4.9.4
   proxy-addr: 2.0.8
   qs: 6.16.1
-  sanitize-html: 2.18.0
   serialize-javascript: 7.0.5
   sharp: 0.35.5
   sprintf-js: 1.1.3

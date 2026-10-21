@@ -380,7 +380,7 @@ export function Hero({
 										Start ENotarization
 									</Link>
 									<Link
-										href={"/consultation?purpose=notarization" as Route}
+										href="https://notario.ph/consultation?purpose=notarization"
 										className={cn(
 											buttonVariants({ size: "lg" }),
 											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",
@@ -391,7 +391,7 @@ export function Hero({
 										Find a Notary
 									</Link>
 									<Link
-										href={"/consultation" as Route}
+										href="https://notario.ph/consultation"
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
 											"h-12 w-full gap-2 px-6 sm:w-auto"

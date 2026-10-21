@@ -286,20 +286,6 @@ export function PrincipalUploadDocumentForm({
 
 	function advanceFromRequestStep() {
 		if (!isValid) return
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode,
-				recordingRequested: clientRecordingRequested,
-				appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded before continuing.")
-			return
-		}
 		if (hybridParticipantsForSubmit() === null) return
 		setWizardStep("signing")
 	}
