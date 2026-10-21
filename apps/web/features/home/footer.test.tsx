@@ -19,6 +19,7 @@ describe("Footer", () => {
 			["How It Works", "/#how-it-works-faq"],
 			["Notarization Options", "/#notarize-options"],
 			["Frequently Asked Questions", "/#faqs"],
+			["Support", "https://support.notario.ph/"],
 		])
 
 		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")

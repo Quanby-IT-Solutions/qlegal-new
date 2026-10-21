@@ -10,6 +10,7 @@ import {
 } from "./document-review-requests.schema.js"
 
 const HOUR_MS = 60 * 60 * 1000
+const SECRETARY = { secretaryName: "Ana Reyes", secretaryPhone: "09170000000" }
 
 function consultationInput(proposedSlots: string[]) {
 	return {
@@ -69,6 +70,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		const at = new Date(Date.now() + HOUR_MS).toISOString()
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			consultationScheduledAt: at,
 		})
 		expect(result.success).toBe(true)
@@ -78,6 +80,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 	it("requires document type and signing status confirmation for quoted files", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			lineItems: [
 				{
 					fileObjectId: "file-1",
@@ -101,6 +104,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 	it("requires document type confirmation and not signing status when no signing mode is sent", () => {
 		const missingType = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			lineItems: [
 				{
 					fileObjectId: "file-1",
@@ -120,6 +124,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 
 		const confirmed = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			lineItems: [
 				{
 					fileObjectId: "file-1",
@@ -136,6 +141,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 	it("requires a reviewer counterproposal when the client time is rejected", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			clientTimeDecision: "propose_another_time",
 		})
 
@@ -152,6 +158,7 @@ describe("SendDocumentReviewQuoteSchema", () => {
 	it("accepts a client time without requiring a counterproposal", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			clientTimeDecision: "accept_client_time",
 		})
 
@@ -282,6 +289,7 @@ describe("SendDocumentReviewQuoteSchema meeting address", () => {
 	it("trims a meeting address for an in-person quote", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			meetingAddress: "  123 Ayala Ave, Makati City  ",
 		})
 		expect(result.success).toBe(true)
@@ -311,6 +319,7 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		documentType: "Affidavit of Loss",
 	})
 	const payload = {
+		...SECRETARY,
 		paymentChannel: "altpaynet",
 		quoteProposedSlots: [],
 		enpRecordingRequested: false,

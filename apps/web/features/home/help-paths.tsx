@@ -18,6 +18,7 @@ import {
 	exploreBusinessSolutionsHref,
 	startEnotarizationHref,
 } from "@/features/home/lib/landing-cta-urls"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const paths = [
@@ -74,16 +75,18 @@ export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref })
 				>
 					<h2
 						id="help-paths-title"
-						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+						className="flex flex-col items-center gap-2 text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-3 sm:gap-y-2 sm:text-3xl md:text-4xl dark:text-white"
 					>
-						How Can {brand.name} Help You?
+						<span>How Can {brand.shortName}</span>
+						<QuanbyLegalAttribution className="h-10 w-auto sm:h-11 md:h-12" />
+						<span>Help You?</span>
 					</h2>
 					<p className="mt-3 text-base font-medium text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
 						Choose your path and get started.
 					</p>
 				</MotionEffect>
 
-				<ul className="mt-10 grid list-none items-stretch gap-4 sm:mt-12 sm:gap-5 md:grid-cols-3">
+				<ul className="mt-10 grid list-none items-stretch gap-4 sm:mt-12 sm:gap-5 xl:grid-cols-3">
 					{paths.map((path, index) => {
 						const href = (
 							path.id === "start-enotarization"
@@ -131,13 +134,13 @@ export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref })
 														variant: path.ctaVariant === "solid" ? "default" : "outline",
 														size: "lg",
 													}),
-													"h-12 w-full justify-center gap-2 px-5 text-base font-semibold sm:h-14 sm:text-[1.05rem]",
+													"h-auto min-h-12 w-full justify-center gap-2 px-5 py-3 text-base font-semibold whitespace-normal sm:min-h-14 sm:text-[1.05rem]",
 													path.ctaVariant === "solid"
 														? "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
 														: "border-[var(--brand-navy)]/30 bg-white text-[var(--brand-navy)] hover:bg-white/90 dark:border-white/25 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
 												)}
 											>
-												{path.cta}
+												<span className="min-w-0">{path.cta}</span>
 												<HugeiconsIcon
 													icon={ArrowRight01Icon}
 													strokeWidth={2}

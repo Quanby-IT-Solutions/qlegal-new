@@ -82,6 +82,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/commission-certificates": FileEditIcon,
 	"/admin/users": UserGroupIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
+	"/admin/enterprises": UserGroupIcon,
 	"/admin/secretaries": UserGroupIcon,
 	"/admin/branding": Settings01FreeIcons,
 	"/admin/clients": UserGroupIcon,
@@ -110,6 +111,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/chatbot": Message01FreeIcons,
 	"/admin/cancellation-analytics": Chart01Icon,
 	"/admin/session-usage": Chart01Icon,
+	"/admin/doconchain-credits": CreditCardIcon,
 }
 
 const adminNavGroups = [
@@ -122,6 +124,7 @@ const adminNavGroups = [
 			"/admin/commission-certificates",
 			"/admin/users",
 			"/admin/sub-orgs",
+			"/admin/enterprises",
 			"/admin/secretaries",
 			"/admin/branding",
 			"/admin/clients",
@@ -159,6 +162,7 @@ const adminNavGroups = [
 			"/admin/qredit-bank-transfers",
 			"/admin/tokens",
 			"/admin/session-usage",
+			"/admin/doconchain-credits",
 			"/admin/cancellation-analytics",
 		],
 	},

@@ -20,6 +20,7 @@ import {
 } from "@/core/components/ui/carousel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { EventPosterAttribution } from "@/features/home/event-poster-attribution"
 import { MUX_ACCENT, resolveMuxPosterSrc } from "@/features/home/lib/home-demo-video-config"
 import { notarioEvents } from "@/features/home/lib/notario-events"
 import { env } from "@/env"
@@ -218,7 +219,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 									>
 										{notarioEvents.map(event => (
 											<CarouselItem key={event.id}>
-												<figure className="overflow-hidden rounded-xl">
+												<figure className="relative overflow-hidden rounded-xl">
 													<Image
 														src={event.src}
 														alt={event.alt}
@@ -227,6 +228,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 														sizes="(max-width: 640px) 90vw, 576px"
 														className="h-auto w-full"
 													/>
+													<EventPosterAttribution landscape={event.width > event.height} />
 												</figure>
 											</CarouselItem>
 										))}

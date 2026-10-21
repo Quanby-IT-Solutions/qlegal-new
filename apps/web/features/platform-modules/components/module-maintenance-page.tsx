@@ -80,7 +80,7 @@ export function ModuleMaintenancePage({
 							"mt-3 bg-[#5b56c9] text-white hover:bg-[#4944b0]"
 						)}
 					>
-						Chat with QLegal Tech Team
+						Chat with {brand.name} Tech Team
 					</Link>
 				</div>
 				<div className="order-1 flex justify-center lg:order-2">

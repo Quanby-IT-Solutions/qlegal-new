@@ -1715,6 +1715,8 @@ export class DocumentReviewRequestsService {
         .update(documentReviewOffers)
         .set({
           quoteNotes: input.notes?.trim() || null,
+          quoteSecretaryName: input.secretaryName,
+          quoteSecretaryPhone: input.secretaryPhone,
           quoteProposedSlots,
           quoteDurationMinutes: resolvedDurationMinutes ?? null,
           quoteFeePhp: consultationOnlyFee,
@@ -1730,6 +1732,8 @@ export class DocumentReviewRequestsService {
         enpUserId: ctx.userId,
         status: "active",
         quoteNotes: input.notes?.trim() || null,
+        quoteSecretaryName: input.secretaryName,
+        quoteSecretaryPhone: input.secretaryPhone,
         quoteProposedSlots,
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
         quoteFeePhp: consultationOnlyFee,
@@ -2331,6 +2335,8 @@ export class DocumentReviewRequestsService {
         ...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
         quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
         quoteNotes: input.notes?.trim() || null,
+        quoteSecretaryName: input.secretaryName,
+        quoteSecretaryPhone: input.secretaryPhone,
         quoteProposedSlots,
         quoteClientTimeDecision: input.clientTimeDecision,
         quoteReviewerProposedSlot: input.reviewerProposedSlot
@@ -5188,6 +5194,8 @@ export class DocumentReviewRequestsService {
         declineReason: null,
         quoteSentAt: null,
         quoteNotes: null,
+        quoteSecretaryName: null,
+        quoteSecretaryPhone: null,
         quoteExternalPaidFeePhp: null,
         quoteProposedSlots: [],
         quoteScheduledAt: null,
@@ -5560,6 +5568,8 @@ export class DocumentReviewRequestsService {
                   ? { durationMinutes: row.quoteDurationMinutes }
                   : {}),
                 quoteNotes: row.quoteNotes,
+                quoteSecretaryName: row.quoteSecretaryName,
+                quoteSecretaryPhone: row.quoteSecretaryPhone,
                 notes: row.quoteNotes ?? null,
                 location: row.quoteMeetingAddress ?? null,
                 ...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
@@ -5685,6 +5695,8 @@ export class DocumentReviewRequestsService {
         quoteSentAt: row.quoteSentAt ?? now,
         quoteVatApplied: row.quoteVatApplied,
         quoteNotes: row.quoteNotes,
+        quoteSecretaryName: row.quoteSecretaryName,
+        quoteSecretaryPhone: row.quoteSecretaryPhone,
         quoteExternalPaidFeePhp:
           typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
             ? row.quoteExternalPaidFeePhp
@@ -6475,6 +6487,8 @@ export class DocumentReviewRequestsService {
         enpName: names.get(offer.enpUserId) ?? "ENP",
         status: offer.status,
         quoteNotes: offer.quoteNotes,
+        quoteSecretaryName: offer.quoteSecretaryName,
+        quoteSecretaryPhone: offer.quoteSecretaryPhone,
         quoteProposedSlots: Array.isArray(offer.quoteProposedSlots) ? offer.quoteProposedSlots : [],
         quoteDurationMinutes: offer.quoteDurationMinutes,
         quoteTotalPhp: Math.max(0, Math.floor(offer.totalPhp ?? 0)),
@@ -6534,6 +6548,8 @@ export class DocumentReviewRequestsService {
         quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
         quoteVatApplied: row.quoteVatApplied,
         quoteNotes: row.quoteNotes,
+        quoteSecretaryName: row.quoteSecretaryName,
+        quoteSecretaryPhone: row.quoteSecretaryPhone,
         quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
         requiresQuoteAvailabilitySlots:
           Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&

@@ -25,6 +25,13 @@ export const AppointmentEdstDocumentSchema = z.object({
 	transactionNo: z.string().nullable(),
 	/** ISO timestamp of the BIR portal payment. */
 	paidAt: z.string().nullable(),
+	/**
+	 * Notarial book entry (`doc-page-month-year`). A preview until the ENP saves,
+	 * then the number recorded on the registry act for this document.
+	 */
+	entryNumber: z.string().nullable(),
+	/** True once saving eDST details has reserved this entry in the notarial book. */
+	entryNumberLocked: z.boolean(),
 })
 
 export const ListAppointmentEdstDocumentsSchema = z.object({
@@ -46,7 +53,9 @@ export const UpdateAppointmentDocumentEdstSchema = z.object({
 })
 
 export type AppointmentEdstDocument = z.infer<typeof AppointmentEdstDocumentSchema>
-export type AppointmentEdstDocumentsResponse = z.infer<typeof AppointmentEdstDocumentsResponseSchema>
+export type AppointmentEdstDocumentsResponse = z.infer<
+	typeof AppointmentEdstDocumentsResponseSchema
+>
 export type UpdateAppointmentDocumentEdst = z.infer<typeof UpdateAppointmentDocumentEdstSchema>
 
 export function normalizeEdstCount(value: unknown): number {
