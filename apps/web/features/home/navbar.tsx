@@ -76,7 +76,7 @@ export function Navbar({
 				{/* Keep the full navigation for widths that can fit the links and account actions. */}
 				<div className="hidden min-w-max flex-1 items-center justify-center gap-0.5 2xl:flex">
 					{items.map(item =>
-						item.href.startsWith("#") ? (
+						item.external || item.href.startsWith("#") ? (
 							<a
 								key={`${item.label}-${item.href}`}
 								href={item.href}
@@ -151,7 +151,7 @@ export function Navbar({
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
 								{items.map(item =>
-									item.href.startsWith("#") ? (
+									item.external || item.href.startsWith("#") ? (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
 											nativeButton={false}
