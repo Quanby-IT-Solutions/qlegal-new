@@ -957,7 +957,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				path: "/reference",
 			}),
 		],
-	})
+	}) as unknown as ReturnType<typeof betterAuth>
 }
 
 /**
