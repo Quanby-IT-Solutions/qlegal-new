@@ -66,9 +66,11 @@ function mockCredentialQuery(rows: unknown[]) {
 describe("resolveDoconchainApiCredentialsForEmail", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		env.DOCONCHAIN_CLIENT_KEY = "parent-key"
-		env.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
-		env.DATA_ENCRYPTION_KEY = DATA_KEY
+		Object.assign(env, {
+			DOCONCHAIN_CLIENT_KEY: "parent-key",
+			DOCONCHAIN_CLIENT_SECRET: "parent-secret",
+			DATA_ENCRYPTION_KEY: DATA_KEY,
+		})
 		firmScopeMock.mockResolvedValue(null)
 	})
 
@@ -175,7 +177,7 @@ describe("resolveDoconchainApiCredentialsForEmail", () => {
 describe("resolveDoconchainApiCredentialsForSubOrganization", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		env.DATA_ENCRYPTION_KEY = DATA_KEY
+		Object.assign(env, { DATA_ENCRYPTION_KEY: DATA_KEY })
 	})
 
 	it("returns stored credentials for a target sub-organization", async () => {
@@ -211,8 +213,10 @@ describe("decryptStoredDoconchainClientSecret", () => {
 
 describe("parentDoconchainApiCredentialsFromEnv", () => {
 	it("returns null when parent env credentials are missing", () => {
-		env.DOCONCHAIN_CLIENT_KEY = ""
-		env.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
+		Object.assign(env, {
+			DOCONCHAIN_CLIENT_KEY: "",
+			DOCONCHAIN_CLIENT_SECRET: "parent-secret",
+		})
 		expect(parentDoconchainApiCredentialsFromEnv()).toBeNull()
 	})
 })

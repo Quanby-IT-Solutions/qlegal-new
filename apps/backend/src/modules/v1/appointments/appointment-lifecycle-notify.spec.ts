@@ -45,7 +45,9 @@ function appointmentRow(overrides: Record<string, unknown> = {}) {
 describe("appointment lifecycle notifications", () => {
 	const sendTransactional = jest.fn()
 	// `email` is the first constructor arg; nothing else is touched by the notifier.
-	const service = new AppointmentsService({ sendTransactional } as never, ...([] as never[]))
+	const service = new (AppointmentsService as unknown as new (email: {
+		sendTransactional: jest.Mock
+	}) => AppointmentsService)({ sendTransactional })
 
 	const notify = (service as any).notifyAppointmentLifecycle.bind(service)
 
@@ -133,7 +135,9 @@ describe("appointment lifecycle notifications", () => {
 
 describe("signing slot reschedule notification", () => {
 	const sendTransactional = jest.fn()
-	const service = new AppointmentsService({ sendTransactional } as never, ...([] as never[]))
+	const service = new (AppointmentsService as unknown as new (email: {
+		sendTransactional: jest.Mock
+	}) => AppointmentsService)({ sendTransactional })
 
 	const emailSlot = (service as any).emailSignerScheduleChange.bind(service)
 

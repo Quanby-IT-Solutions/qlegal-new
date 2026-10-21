@@ -149,6 +149,7 @@ services:
       - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://stg-qlegal.quanbyai.com/appointments}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL}
+      - NOTARIOPH_APP_URL=${NOTARIOPH_APP_URL:-}
       # HyperVerge identity KYC (Results webhook for dashboard approve/decline)
       - HYPERVERGE_APP_ID=${HYPERVERGE_APP_ID:-}
       - HYPERVERGE_APP_KEY=${HYPERVERGE_APP_KEY:-}

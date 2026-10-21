@@ -905,7 +905,11 @@ export class EnterpriseIntakeService {
 			if (workflow.legalTemplateFormId) {
 				const rendered = await this.renderIntakeDocument({
 					formId: workflow.legalTemplateFormId,
-					values: formValues,
+					values: Object.fromEntries(
+						Object.entries(formValues).flatMap(([key, value]) =>
+							value === undefined || value === null ? [] : [[key, String(value)]]
+						)
+					),
 					enpUserId: assignedEnpUserId,
 				})
 				renderedFileObjectId = await this.uploadRenderedDocument({
