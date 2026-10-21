@@ -101,10 +101,7 @@ const toneStyles = {
 	},
 } as const
 
-export function NotarizeOptions(_props: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function NotarizeOptions(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="notarize-options"
@@ -136,7 +133,7 @@ export function NotarizeOptions(_props: {
 					{options.map((option, index) => {
 						const tone = toneStyles[option.tone]
 						const href =
-							option.id === "find-enp" ? "/register" : startEnotarizationHref()
+							option.id === "find-enp" ? "http://notario.ph/register" : startEnotarizationHref()
 
 						return (
 							<MotionEffect
