@@ -14,7 +14,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	publicAppUrl: () => "http://localhost:3000",
+	notarioPhAppUrl: () => "https://notario.ph",
 }))
 
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
@@ -97,7 +97,7 @@ describe("EnpClientInviteService.ensureJoinLink", () => {
 		} as never)
 
 		expect(result).toEqual({
-			inviteUrl: "http://localhost:3000/join/enp/solo-token-12345678",
+			inviteUrl: "https://notario.ph/join/enp/solo-token-12345678",
 			enpDisplayName: "Atty. Ada Lovelace",
 		})
 	})

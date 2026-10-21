@@ -2,10 +2,10 @@ import { db } from "@/common/database/database.client"
 
 import { syncPlatformNameFromKyc } from "./sync-platform-name-from-kyc"
 
-const mockIsSkipped = jest.fn(async () => false)
+const mockIsSkipped = jest.fn(async (_hvId?: unknown) => false)
 
 jest.mock("./hyperverge-txn-not-found", () => ({
-	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+	isHypervergeTxnPermanentlySkippedByHvId: (hvId: unknown) => mockIsSkipped(hvId),
 }))
 
 jest.mock("@/config/env.config", () => ({

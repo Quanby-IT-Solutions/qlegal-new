@@ -401,7 +401,7 @@ export class DoconchainInviteService {
 		const decision = decideDetachEnpFromFirm({
 			enp: enp ? { subOrgId: enp.firmSubOrgId ?? enp.subOrgId } : null,
 			firm: firm ? { id: firm.id, ownerId: firm.ownerId } : null,
-			personalSub,
+			personalSub: personalSub ?? null,
 			userId,
 			firmSubOrgId,
 		})

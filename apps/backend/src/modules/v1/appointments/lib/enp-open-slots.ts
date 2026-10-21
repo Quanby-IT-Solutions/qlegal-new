@@ -88,7 +88,16 @@ function localSlotStamp(
 		hourCycle: "h23",
 	}).formatToParts(new Date(instantMs))
 	const map = Object.fromEntries(parts.map(part => [part.type, part.value])) as Record<string, string>
-	if (!map.year || !map.month || !map.day || map.hour == null || map.minute == null) return null
+	if (
+		!map.year ||
+		!map.month ||
+		!map.day ||
+		map.hour === null ||
+		map.hour === undefined ||
+		map.minute === null ||
+		map.minute === undefined
+	)
+		return null
 	return {
 		dateKey: `${map.year}-${map.month}-${map.day}`,
 		time: `${map.hour.padStart(2, "0")}:${map.minute.padStart(2, "0")}`,
@@ -159,7 +168,7 @@ export function generateEnpOpenSlots(input: {
 		]
 	})
 
-	const useCustom = input.availableByDate != null
+	const useCustom = input.availableByDate !== null && input.availableByDate !== undefined
 	const availableLookup = useCustom
 		? new Map(
 				Object.entries(input.availableByDate!).map(([dateKey, times]) => [

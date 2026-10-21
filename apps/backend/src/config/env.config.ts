@@ -23,6 +23,16 @@ export const env = createEnv({
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 		/**
+		 * Origin used for the reusable ENP client invite link (`/join/enp/{token}`).
+		 * When unset, empty, or `null`, copied links use `PUBLIC_APP_URL` instead.
+		 */
+		NOTARIOPH_APP_URL: z.preprocess(value => {
+			if (typeof value !== "string") return undefined
+			const trimmed = value.trim()
+			if (!trimmed || trimmed.toLowerCase() === "null") return undefined
+			return trimmed
+		}, z.string().url().optional()),
+		/**
 		 * Public HTTPS origin encoded in DocOnChain `quanby_url` (ENP Commission QR on the seal).
 		 * Required when `PUBLIC_APP_URL` is localhost — DocOnChain cannot embed loopback URLs in QRs.
 		 */
@@ -694,6 +704,13 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+/** Host for copied ENP client invite links. Falls back to `publicAppUrl()` when unset. */
+export function notarioPhAppUrl(): string {
+	const explicit = env.NOTARIOPH_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	return publicAppUrl()
 }
 
 export function enterprisePreparedFormLinkTtlMs(): number {

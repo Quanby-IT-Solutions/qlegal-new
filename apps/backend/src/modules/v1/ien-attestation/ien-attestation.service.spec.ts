@@ -139,6 +139,8 @@ describe("IenAttestationService attestation templates", () => {
 			sessionMode: "remote",
 			signingMode: "live",
 			role: "principal",
+			signerCount: "individual",
+			principalCapacity: "individual",
 			content: "  Custom jurat text  ",
 		})
 
@@ -181,6 +183,8 @@ describe("IenAttestationService attestation templates", () => {
 					sessionMode: "in_person",
 					signingMode: "pre_signed",
 					role: "principal",
+					signerCount: "individual",
+					principalCapacity: "individual",
 				},
 			],
 		})
@@ -198,6 +202,8 @@ describe("IenAttestationService attestation templates", () => {
 					sessionMode: "remote",
 					signingMode: "pre_signed",
 					role: "principal",
+					signerCount: "individual",
+					principalCapacity: "individual",
 				},
 			],
 		})
