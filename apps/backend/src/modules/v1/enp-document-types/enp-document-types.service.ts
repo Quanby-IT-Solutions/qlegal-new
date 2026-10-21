@@ -183,7 +183,7 @@ export class EnpDocumentTypesService {
 				})
 			}
 		}
-		return rows.map(r => ({ id: r.id, pricePhp: r.pricePhp }))
+		return rows.map(r => ({ id: r.id, name: r.name, pricePhp: r.pricePhp }))
 	}
 
 	private async assertHasEnpProfile(userId: string) {

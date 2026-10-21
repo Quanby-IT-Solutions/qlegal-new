@@ -57,10 +57,7 @@ const toneClassName = {
 	rose: "bg-[color-mix(in_srgb,var(--brand-red)_7%,#ffffff)] dark:bg-[color-mix(in_srgb,var(--brand-red)_16%,var(--brand-midnight-elevated))]",
 } as const
 
-export function HelpPaths(_props: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="help-paths"

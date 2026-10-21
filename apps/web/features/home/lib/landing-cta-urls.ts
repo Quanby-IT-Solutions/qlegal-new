@@ -26,12 +26,9 @@ export function startEnotarizationHref(): string {
 	return notariophAppUrl("/login")
 }
 
-/**
- * Explore Business Solutions. On NotarioPH, `/register/business` continues to
- * `/talk-to-sales`, then `/login?intent=signin&redirect=%2Ftalk-to-sales`.
- */
+/** Explore Business Solutions signs the visitor in and returns them to talk-to-sales. */
 export function exploreBusinessSolutionsHref(): string {
-	return notariophAppUrl("/register/business")
+	return notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")
 }
 
 /** Find an ENP Near You. */

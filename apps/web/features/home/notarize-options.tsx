@@ -104,10 +104,7 @@ const toneStyles = {
 	},
 } as const
 
-export function NotarizeOptions(_props: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function NotarizeOptions(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="notarize-options"

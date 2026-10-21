@@ -75,7 +75,6 @@ import {
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
-	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -244,9 +243,6 @@ export function SendReviewQuoteDialog({
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
 		React.useState<SignerAdmissionMode>("shared_room")
-	const [highlightRecording, setHighlightRecording] = React.useState(false)
-	const recordingNudgeShownRef = React.useRef(false)
-	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
@@ -424,8 +420,6 @@ export function SendReviewQuoteDialog({
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
-		setHighlightRecording(false)
-		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct, actRatesKey])
 
 	// Hybrid: re-seat live lines whenever the saved participant list changes.
@@ -517,21 +511,6 @@ export function SendReviewQuoteDialog({
 		const needsMeetingAddress = !isConsultation && request.sessionMode === "in_person"
 		if (needsMeetingAddress && meetingAddress.trim().length < MEETING_ADDRESS_MIN_LENGTH) {
 			toast.error("Add the meeting address for this in-person session.")
-			return
-		}
-
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode: request.sessionMode,
-				recordingRequested: enpRecordingRequested,
-				appointmentPurpose: request.appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
 			return
 		}
 
@@ -1414,14 +1393,9 @@ export function SendReviewQuoteDialog({
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
 										checked={enpRecordingRequested}
-										onCheckedChange={checked => {
-											setEnpRecordingRequested(checked)
-											if (checked) setHighlightRecording(false)
-										}}
+										onCheckedChange={setEnpRecordingRequested}
 										disabled={sendPending}
-										highlighted={highlightRecording}
-										containerRef={recordingCheckboxRef}
-										label="Record my screen in this session"
+										label="Record my screen in this session (optional)"
 									/>
 								) : null}
 

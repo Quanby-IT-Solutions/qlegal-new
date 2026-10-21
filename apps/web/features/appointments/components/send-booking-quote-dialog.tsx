@@ -64,7 +64,6 @@ import {
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
-	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
@@ -124,9 +123,6 @@ export function SendBookingQuoteDialog({
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
-	const [highlightRecording, setHighlightRecording] = React.useState(false)
-	const recordingNudgeShownRef = React.useRef(false)
-	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
@@ -202,8 +198,6 @@ export function SendBookingQuoteDialog({
 		)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
-		setHighlightRecording(false)
-		recordingNudgeShownRef.current = false
 	}, [
 		open,
 		attachmentsQ.data,
@@ -283,20 +277,6 @@ export function SendBookingQuoteDialog({
 				edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
-		}
-
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode: appointment.sessionMode,
-				recordingRequested: enpRecordingRequested,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
-			return
 		}
 
 		function sendBookingQuote(hasActiveRetainer: boolean) {
@@ -615,14 +595,9 @@ export function SendBookingQuoteDialog({
 								<RenRecordingPreferenceCheckbox
 									id="booking-quote-enp-recording"
 									checked={enpRecordingRequested}
-									onCheckedChange={checked => {
-										setEnpRecordingRequested(checked)
-										if (checked) setHighlightRecording(false)
-									}}
+									onCheckedChange={setEnpRecordingRequested}
 									disabled={sendQuote.isPending}
-									highlighted={highlightRecording}
-									containerRef={recordingCheckboxRef}
-									label="Record my screen in this session"
+									label="Record my screen in this session (optional)"
 								/>
 							) : null}
 

@@ -23,7 +23,9 @@ describe("landing-cta-urls", () => {
 		const base = env.NEXT_PUBLIC_NOTARIOPH_APP_URL?.replace(/\/$/, "")
 		const href = (path: string) => (base ? `${base}${path}` : path)
 		expect(startEnotarizationHref()).toBe(href("/login"))
-		expect(exploreBusinessSolutionsHref()).toBe(href("/register/business"))
+		expect(exploreBusinessSolutionsHref()).toBe(
+			href("/login?intent=signin&redirect=%2Ftalk-to-sales")
+		)
 		expect(findEnpNearYouHref()).toBe(href("/register"))
 		expect(notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")).toBe(
 			href("/login?intent=signin&redirect=%2Ftalk-to-sales")

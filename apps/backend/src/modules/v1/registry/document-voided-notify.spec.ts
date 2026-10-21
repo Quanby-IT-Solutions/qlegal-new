@@ -50,8 +50,10 @@ function actRow(overrides: Record<string, unknown> = {}) {
 describe("document voided notifications", () => {
 	const sendTransactional = jest.fn()
 	// `email` is the 11th constructor arg (@Inject(EMAIL_ADAPTER)).
-	const stubs = Array.from({ length: 10 }, () => ({}) as never)
-	const service = new RegistryService(...stubs, { sendTransactional } as never)
+	const service = new (RegistryService as unknown as new (...args: unknown[]) => RegistryService)(
+		...Array.from({ length: 10 }, () => ({})),
+		{ sendTransactional }
+	)
 
 	const notify = (service as any).notifyDocumentVoided.bind(service)
 

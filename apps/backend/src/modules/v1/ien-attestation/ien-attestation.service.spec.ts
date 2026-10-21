@@ -139,6 +139,8 @@ describe("IenAttestationService attestation templates", () => {
 			sessionMode: "remote",
 			signingMode: "live",
 			role: "principal",
+			signerCount: "individual",
+			principalCapacity: "individual",
 			content: "  Custom jurat text  ",
 		})
 
@@ -168,6 +170,8 @@ describe("IenAttestationService attestation templates", () => {
 				sessionMode: "in_person",
 				signingMode: "pre_signed",
 				role: "principal",
+				signerCount: "individual",
+				principalCapacity: "individual",
 				content: "Custom pre-signed jurat text",
 				createdAt: new Date("2026-08-24T00:00:00.000Z"),
 				updatedAt: new Date("2026-08-24T00:00:00.000Z"),
@@ -181,6 +185,8 @@ describe("IenAttestationService attestation templates", () => {
 					sessionMode: "in_person",
 					signingMode: "pre_signed",
 					role: "principal",
+					signerCount: "individual",
+					principalCapacity: "individual",
 				},
 			],
 		})
@@ -198,6 +204,8 @@ describe("IenAttestationService attestation templates", () => {
 					sessionMode: "remote",
 					signingMode: "pre_signed",
 					role: "principal",
+					signerCount: "individual",
+					principalCapacity: "individual",
 				},
 			],
 		})
@@ -210,6 +218,8 @@ describe("IenAttestationService attestation templates", () => {
 					sessionMode: "remote",
 					signingMode: "pre_signed",
 					role: "principal",
+					signerCount: "individual",
+					principalCapacity: "individual",
 					label: "Signature witnessing (Principal)",
 				},
 			],
