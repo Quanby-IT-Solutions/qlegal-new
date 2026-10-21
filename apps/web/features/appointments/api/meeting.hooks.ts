@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/rea
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
+	ExternalPaymentDetails,
 	MeetingClientKycId,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
@@ -130,10 +131,18 @@ export function useResumeMeetingMutation() {
 
 export function useSyncMeetingTimeBlockMutation() {
 	return useMutation({
-		mutationFn: async (appointmentId: string) =>
+		mutationFn: async (input: {
+			appointmentId: string
+			confirmExtension?: boolean
+			confirmCashReceived?: boolean
+			externalPayment?: ExternalPaymentDetails
+		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.syncMeetingTimeBlock({
-				appointmentId,
+				appointmentId: input.appointmentId,
+				confirmExtension: input.confirmExtension,
+				confirmCashReceived: input.confirmCashReceived,
+				externalPayment: input.externalPayment,
 			}) as Promise<{
 				charged: boolean
 				blocksChargedTotal: number
@@ -147,6 +156,62 @@ export function useSyncMeetingTimeBlockMutation() {
 				sessionRoomId: string | null
 			}>,
 	})
+}
+
+function useRenExtensionPaymentMutation<TInput>(
+	appointmentId: string,
+	mutate: (input: TInput) => Promise<MeetingPaymentStatus>
+) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: mutate,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getMeetingPaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+		},
+	})
+}
+
+export function useCreateRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.createRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useCreateRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.createRenExtensionExternalPayment({ id: appointmentId })
+	)
+}
+
+export function useSubmitRenExtensionExternalProofMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(
+		appointmentId,
+		(input: { proofFileObjectId: string; referenceNo: string }) =>
+			(orpcClient as any).appointment.submitRenExtensionExternalProof({
+				id: appointmentId,
+				proofFileObjectId: input.proofFileObjectId,
+				referenceNo: input.referenceNo,
+			})
+	)
+}
+
+export function useConfirmRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.confirmRenExtensionExternalPayment({ id: appointmentId })
+	)
+}
+
+export function useRejectRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, (input: { reason: string }) =>
+		(orpcClient as any).appointment.rejectRenExtensionExternalPayment({
+			id: appointmentId,
+			reason: input.reason,
+		})
+	)
 }
 
 export function useMeetingPaymentStatusQuery(

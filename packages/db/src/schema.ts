@@ -2621,6 +2621,7 @@ export const paymentIntents = createTable(
 				| "billeroo"
 				| "esnapped"
 				| "external"
+				| "cash"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -3651,14 +3652,15 @@ export const appointments = createTable(
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/**
 		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
-		 * ENP directly; `billing_arrangement` is ₱0 on the platform and paid outside QLegal;
-		 * `waived` collects nothing and records ₱0 on the notarial book.
+		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
+		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
+		 * the notarial book.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -5597,10 +5599,15 @@ export const sessionRooms = createTable(
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
 		/**
-		 * REN: how many 30-minute ENP token blocks have already been charged
-		 * (1 token per block). Extended as the meeting continues past each window.
+		 * Extra 30-minute REN blocks already paid for. Each one debited 1 Qredit and
+		 * added ₱50 to the client session fee when the payment succeeded.
 		 */
 		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
+		/**
+		 * Set when the ENP asks for another 30 minutes. Cleared when the ₱50 is paid
+		 * (the block starts) or when the meeting ends without that payment.
+		 */
+		extensionRequestedAt: t.timestamp("extension_requested_at"),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),

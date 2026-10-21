@@ -234,7 +234,8 @@ export class QuoteEinvoiceService {
 		if (
 			apt.quotePaymentChannel === "external" ||
 			apt.quotePaymentChannel === "billing_arrangement" ||
-			apt.quotePaymentChannel === "waived"
+			apt.quotePaymentChannel === "waived" ||
+			apt.quotePaymentChannel === "cash"
 		) {
 			return null
 		}
