@@ -1252,3 +1252,15 @@ export type {
 	TokenRemoveFromQuoteInput,
 	TokenRemoveFromQuoteResult,
 } from "./modules/v1/tokens/tokens.schema.js"
+export type {
+	ClaimEnterpriseEnpInviteResult,
+	CreateEnterpriseInput,
+	CreateEnterpriseResult,
+	Enterprise,
+	EnterpriseEnpInvite,
+	EnterpriseEnpInviteResolve,
+	EnterpriseMember,
+	MoveEnterpriseInput,
+	SetEnterpriseStatusInput,
+	TransferEnterpriseMemberInput,
+} from "./modules/v1/enterprises/enterprises.schema.js"

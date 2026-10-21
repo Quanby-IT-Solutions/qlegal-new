@@ -24,6 +24,7 @@ import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnpSavedAddressesModule } from "./enp-saved-addresses/enp-saved-addresses.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
+import { EnterprisesModule } from "./enterprises/enterprises.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
 import { EsnappedAccountsModule } from "./esnapped-accounts/esnapped-accounts.module"
@@ -78,6 +79,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		SalesLeadsModule,
 		SalesEventsModule,
 		EnterpriseApplicationsModule,
+		EnterprisesModule,
 		EnterprisePrefilledFormsModule,
 		SecretaryModule,
 		PartnerOrdersModule,

@@ -181,7 +181,7 @@ export function AdminTokenAllocationsContent() {
 								<p className="text-destructive text-sm">Could not load firms</p>
 							) : firmOrgs.length === 0 ? (
 								<p className="text-muted-foreground text-sm">
-									No firms found. Create one under ENP Onboarding first, then return here to credit
+									No firms found. Create one under Enterprise Management first, then return here to credit
 									Qredits.
 								</p>
 							) : (

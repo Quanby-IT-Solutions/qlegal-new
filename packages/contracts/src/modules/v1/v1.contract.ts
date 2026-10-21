@@ -22,6 +22,7 @@ import { enpDocumentTypesContract } from "./enp-document-types/enp-document-type
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
 import { enpSavedAddressesContract } from "./enp-saved-addresses/enp-saved-addresses.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
+import { enterprisesContract } from "./enterprises/enterprises.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
 import { esnappedAccountContract } from "./esnapped/esnapped-account.contract.js"
@@ -75,6 +76,7 @@ export type V1Contract = {
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
 	enterpriseApplication: typeof enterpriseApplicationContract
+	enterprise: typeof enterprisesContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
 	secretary: typeof secretaryContract
 	partnerOrder: typeof partnerOrderContract
@@ -141,6 +143,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
 		enterpriseApplication: enterpriseApplicationContract,
+		enterprise: enterprisesContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,
 		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
