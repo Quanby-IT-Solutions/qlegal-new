@@ -1,7 +1,5 @@
 import { z } from "zod"
 
-import { EnpServicesSchema } from "./enp-services.js"
-
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
@@ -14,6 +12,7 @@ import {
 } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
+import { EnpServicesSchema } from "./enp-services.js"
 import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
@@ -331,6 +330,7 @@ export const UpdateProfileSchema = z
 		firstName: OptionalNameSchema,
 		middleName: OptionalNameSchema,
 		lastName: OptionalNameSchema,
+		suffix: OptionalNameSchema,
 		phone: OptionalPhoneSchema.optional(),
 		avatarUrl: z.string().url().optional(),
 		organization: z.string().max(500).optional(),
