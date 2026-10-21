@@ -291,7 +291,11 @@ export class SessionsController {
 		return implement(v1.session.syncMeetingTimeBlock).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.syncMeetingTimeBlock(qlegal, input.appointmentId)
+			return this.service.syncMeetingTimeBlock(qlegal, input.appointmentId, {
+				confirmExtension: input.confirmExtension === true,
+				confirmCashReceived: input.confirmCashReceived === true,
+				externalPayment: input.externalPayment,
+			})
 		})
 	}
 

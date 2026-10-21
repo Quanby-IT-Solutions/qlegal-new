@@ -31,11 +31,31 @@ export interface SessionChargesExportInput {
 	billingArrangementFeePhp?: number | null
 	/** Set when the client's proof of a direct payment should be appended to the PDF. */
 	proofSource?: { appointmentId: string } | null
+	/** Every succeeded session payment, including a later ₱50 checkout. */
+	payments?: SessionChargePayment[]
+	/** Extra 30-minute blocks already paid, in pesos. */
+	extensionFeePhp?: number | null
+	/** Direct-payment proofs to append, one page set per payment. */
+	proofSources?: SessionChargeProofSource[]
+}
+
+export interface SessionChargePayment {
+	amountPhp: number
+	paymentOption?: string | null
+	referenceNo?: string | null
+	paidAt?: string | null
+}
+
+export interface SessionChargeProofSource {
+	appointmentId: string
+	intentId?: string
+	referenceNo?: string | null
 }
 
 export interface QuotePaymentProofFile {
 	bytes: Uint8Array
 	mimeType: string
+	referenceNo?: string | null
 }
 
 /** Receipt downloads are allowed after successful online payment, cash settlement, or a completed ₱0 session. */
@@ -51,13 +71,18 @@ export function canDownloadSessionChargesReceipt(
 	return true
 }
 
-function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][] {
+function breakdownExportRows(
+	breakdown: MeetingFeeBreakdown,
+	extensionFeePhp = 0
+): [string, number][] {
+	const extra = Math.max(0, Math.floor(extensionFeePhp))
+	const platformFee = Math.max(0, breakdown.qreditsFeePhp - extra)
 	const rows: [string, number][] = [
 		["ENP notarial act fee", breakdown.notarialFeePhp],
-		["Platform fee", breakdown.qreditsFeePhp],
-		["Processing fee", breakdown.processingFeePhp],
-		["VAT (12%)", breakdown.vatPhp],
+		["Platform fee", platformFee],
 	]
+	if (extra > 0) rows.push(["Extra meeting time", extra])
+	rows.push(["Processing fee", breakdown.processingFeePhp], ["VAT (12%)", breakdown.vatPhp])
 	const visible = rows.filter(([, amount]) => amount > 0)
 	if (visible.length > 0) return visible
 	return [["ENP notarial act fee (billing arrangement)", breakdown.notarialFeePhp]]
@@ -75,6 +100,20 @@ export function buildSessionChargesExportInput(
 		typeof options?.billingArrangementFeePhp === "number" && options.billingArrangementFeePhp > 0
 			? Math.floor(options.billingArrangementFeePhp)
 			: null
+	const payments: SessionChargePayment[] = (paymentStatus?.sessionPayments ?? []).map(payment => ({
+		amountPhp: payment.amountPhp,
+		paymentOption: payment.paymentOption,
+		referenceNo: payment.referenceNo,
+		paidAt: payment.paidAt,
+	}))
+	const proofSource = paymentStatus?.externalPayment?.hasProof ? { appointmentId } : null
+	const sessionProofs = (paymentStatus?.sessionPayments ?? [])
+		.filter(payment => payment.hasProof)
+		.map(payment => ({
+			appointmentId,
+			intentId: payment.intentId,
+			referenceNo: payment.referenceNo,
+		}))
 	return {
 		appointmentId,
 		appointmentTitle,
@@ -89,7 +128,10 @@ export function buildSessionChargesExportInput(
 		settledAt: paymentStatus?.settledAt ?? null,
 		externalReferenceNo: paymentStatus?.externalPayment?.referenceNo ?? null,
 		billingArrangementFeePhp,
-		proofSource: paymentStatus?.externalPayment?.hasProof ? { appointmentId } : null,
+		proofSource,
+		payments,
+		extensionFeePhp: paymentStatus?.extensionFeePhp ?? null,
+		proofSources: sessionProofs.length > 0 ? sessionProofs : proofSource ? [proofSource] : [],
 	}
 }
 
@@ -349,7 +391,7 @@ function drawReceiptAmountRow(
 
 export async function buildSessionChargesReceiptPdf(
 	input: SessionChargesExportInput,
-	proof?: QuotePaymentProofFile | null
+	proof?: QuotePaymentProofFile | QuotePaymentProofFile[] | null
 ): Promise<Uint8Array> {
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
@@ -374,13 +416,27 @@ export async function buildSessionChargesReceiptPdf(
 		typeof input.billingArrangementFeePhp === "number" && input.billingArrangementFeePhp > 0
 			? input.billingArrangementFeePhp
 			: null
-	const breakdownBlock = hasBreakdown ? 108 + (arrangementFeePhp !== null ? RECEIPT_LINE : 0) : 0
+	const extensionFeePhp = Math.max(0, Math.floor(input.extensionFeePhp ?? 0))
+	const payments = input.payments ?? []
+	const paymentsBlock = payments.length > 0 ? 28 + payments.length * RECEIPT_LINE : 0
+	const breakdownBlock = hasBreakdown
+		? 108 +
+			(extensionFeePhp > 0 ? RECEIPT_LINE : 0) +
+			(arrangementFeePhp !== null ? RECEIPT_LINE : 0)
+		: 0
 	const footerBlock = 56
 	const pageHeight = Math.min(
 		792,
 		Math.max(
 			520,
-			headerBlock + metaBlock + tableHeader + itemsBlock + breakdownBlock + footerBlock + 48
+			headerBlock +
+				metaBlock +
+				tableHeader +
+				itemsBlock +
+				breakdownBlock +
+				paymentsBlock +
+				footerBlock +
+				48
 		)
 	)
 
@@ -497,7 +553,7 @@ export async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE + 4
 
 		const b = input.breakdown
-		const summaryRows = breakdownExportRows(b)
+		const summaryRows = breakdownExportRows(b, extensionFeePhp)
 		for (const [label, amount] of summaryRows) {
 			drawReceiptAmountRow(page, regular, bold, label, amount, y, layout, {
 				mutedLabel: true,
@@ -525,6 +581,29 @@ export async function buildSessionChargesReceiptPdf(
 			boldLabel: true,
 		})
 		y = totalTextY - totalRowHeight - 8
+
+		if (payments.length > 0) {
+			y -= 8
+			drawReceiptCentered(
+				page,
+				bold,
+				"Payments",
+				y,
+				RECEIPT_FONT_SM,
+				RECEIPT_PAGE_WIDTH,
+				RECEIPT_MUTED
+			)
+			y -= RECEIPT_LINE + 4
+			for (const payment of payments) {
+				const when = formatSettlementDateLabel(payment.paidAt)
+				const method = formatPaymentOptionLabel(payment.paymentOption) ?? "Payment"
+				const detail = [method, payment.referenceNo?.trim(), when].filter(Boolean).join(" · ")
+				drawReceiptAmountRow(page, regular, bold, detail, payment.amountPhp, y, layout, {
+					mutedLabel: true,
+				})
+				y -= RECEIPT_LINE
+			}
+		}
 	} else {
 		const docTotal = input.lineItems.reduce(
 			(sum, item) =>
@@ -565,8 +644,14 @@ export async function buildSessionChargesReceiptPdf(
 		borderWidth: 1,
 	})
 
-	if (proof) {
-		await appendProofOfPayment(pdf, proof, input.externalReferenceNo, { regular, bold })
+	const proofPages = proof ? (Array.isArray(proof) ? proof : [proof]) : []
+	for (const pageProof of proofPages) {
+		await appendProofOfPayment(
+			pdf,
+			pageProof,
+			pageProof.referenceNo ?? input.externalReferenceNo,
+			{ regular, bold }
+		)
 	}
 
 	return pdf.save()
@@ -643,10 +728,14 @@ async function convertImageToPng(bytes: Uint8Array, mimeType: string): Promise<U
 	return new Uint8Array(await blob.arrayBuffer())
 }
 
-export async function fetchQuotePaymentProof(appointmentId: string): Promise<QuotePaymentProofFile> {
+export async function fetchQuotePaymentProof(
+	appointmentId: string,
+	intentId?: string
+): Promise<QuotePaymentProofFile> {
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const query = intentId ? `?intentId=${encodeURIComponent(intentId)}` : ""
 	const res = await fetch(
-		`${base}/v1/files/quote-payment-proof/${encodeURIComponent(appointmentId)}/content`,
+		`${base}/v1/files/quote-payment-proof/${encodeURIComponent(appointmentId)}/content${query}`,
 		{ credentials: "include" }
 	)
 	if (!res.ok) throw new Error(`Could not load proof of payment (${res.status})`)
@@ -705,7 +794,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 
 	if (input.breakdown) {
 		const b = input.breakdown
-		const summaryRows = breakdownExportRows(b)
+		const summaryRows = breakdownExportRows(b, input.extensionFeePhp ?? 0)
 		rows.push(
 			"",
 			"Fee breakdown",
@@ -713,6 +802,20 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 			...summaryRows.map(([label, amount]) => `${label},${formatPhpPlain(amount)}`)
 		)
 		rows.push(`Total,${formatPhpPlain(b.totalPhp)}`)
+	}
+
+	if (input.payments && input.payments.length > 0) {
+		rows.push("", "Payments", "Amount (PHP),Method,Reference,Date")
+		for (const payment of input.payments) {
+			rows.push(
+				[
+					formatPhpPlain(payment.amountPhp),
+					escapeCsvField(formatPaymentOptionLabel(payment.paymentOption) ?? ""),
+					escapeCsvField(payment.referenceNo?.trim() ?? ""),
+					escapeCsvField(formatSettlementDateLabel(payment.paidAt) ?? ""),
+				].join(",")
+			)
+		}
 	}
 
 	return rows.join("\n")
@@ -754,12 +857,24 @@ export async function downloadSessionChargesPdf(
 	}
 	let bytes: Uint8Array | null = null
 	let proofAttachFailed = false
-	if (input.proofSource) {
-		try {
-			const proof = await fetchQuotePaymentProof(input.proofSource.appointmentId)
-			bytes = await buildSessionChargesReceiptPdf(input, proof)
-		} catch {
-			proofAttachFailed = true
+	const sources: SessionChargeProofSource[] =
+		input.proofSources && input.proofSources.length > 0
+			? input.proofSources
+			: input.proofSource
+				? [{ appointmentId: input.proofSource.appointmentId }]
+				: []
+	if (sources.length > 0) {
+		const proofs: QuotePaymentProofFile[] = []
+		for (const source of sources) {
+			try {
+				const proof = await fetchQuotePaymentProof(source.appointmentId, source.intentId)
+				proofs.push({ ...proof, referenceNo: source.referenceNo })
+			} catch {
+				proofAttachFailed = true
+			}
+		}
+		if (proofs.length > 0) {
+			bytes = await buildSessionChargesReceiptPdf(input, proofs)
 		}
 	}
 	bytes ??= await buildSessionChargesReceiptPdf(input)

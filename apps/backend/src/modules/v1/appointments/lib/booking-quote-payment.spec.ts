@@ -12,9 +12,13 @@ describe("bookingQuoteRequiresOnlinePayment", () => {
 })
 
 describe("bookingQuoteCashAllowed", () => {
-	it("allows cash only for in-person", () => {
+	it("allows cash for in-person, and for a remote quote the notary marked as cash", () => {
 		expect(bookingQuoteCashAllowed("in_person")).toBe(true)
 		expect(bookingQuoteCashAllowed("remote")).toBe(false)
+		expect(bookingQuoteCashAllowed("remote", "altpaynet")).toBe(false)
+		expect(bookingQuoteCashAllowed("remote", "external")).toBe(false)
+		expect(bookingQuoteCashAllowed("remote", "cash")).toBe(true)
+		expect(bookingQuoteCashAllowed("hybrid", "cash")).toBe(false)
 		expect(bookingQuoteCashAllowed("hybrid")).toBe(false)
 	})
 })

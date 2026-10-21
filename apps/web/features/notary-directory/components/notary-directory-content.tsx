@@ -192,7 +192,11 @@ export function NotaryDirectoryContent() {
 				onRequestAppointment={startBooking}
 			/>
 
-			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
+			<Dialog
+				open={bookingNotary !== null}
+				onOpenChange={open => !open && setBookingNotary(null)}
+				disablePointerDismissal
+			>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
 						<DialogTitle>Send document for review</DialogTitle>

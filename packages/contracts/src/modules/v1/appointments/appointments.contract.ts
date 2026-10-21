@@ -478,6 +478,56 @@ export const appointmentsContract = {
 		.input(ConfirmExternalQuotePaymentSchema)
 		.output(BookingQuotePaymentStatusSchema),
 
+	createRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment",
+			summary: "Client chooses to pay the extra ₱50 in cash",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	createRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment",
+			summary: "Client starts a direct ₱50 payment for another 30 minutes",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	submitRenExtensionExternalProof: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/proof",
+			summary: "Client submits proof of the ₱50 direct payment",
+			tags: ["Appointments"],
+		})
+		.input(SubmitExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	confirmRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/confirm",
+			summary: "ENP confirms the ₱50 direct payment and the next 30 minutes start",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	rejectRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/reject",
+			summary: "ENP rejects proof of the ₱50 direct payment",
+			tags: ["Appointments"],
+		})
+		.input(RejectExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
 	rejectExternalQuotePayment: oc
 		.route({
 			method: "POST",

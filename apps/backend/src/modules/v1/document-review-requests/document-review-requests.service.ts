@@ -2144,6 +2144,11 @@ export class DocumentReviewRequestsService {
     })
     const isBillingArrangement = input.paymentChannel === "billing_arrangement"
     const isWaived = input.paymentChannel === "waived"
+    if (input.paymentChannel === "cash") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Cash quotes are available for remote notarization only",
+      })
+    }
     if (isWaived && inputQuoteTotalPhp > 0) {
       throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
     }
@@ -5586,7 +5591,8 @@ export class DocumentReviewRequestsService {
         .from(appointments)
         .where(eq(appointments.id, row.quoteAppointmentId))
         .limit(1)
-      previousPaymentChannel = previousShell?.quotePaymentChannel ?? "altpaynet"
+      const channel = previousShell?.quotePaymentChannel
+      previousPaymentChannel = channel && channel !== "cash" ? channel : "altpaynet"
       await db
         .update(appointments)
         .set({

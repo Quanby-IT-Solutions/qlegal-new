@@ -52,12 +52,13 @@ export function BookingQuotePaymentContent({
 	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
+	const cashQuote = appointment.quotePaymentChannel === "cash"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
 	const paidHandledRef = React.useRef(false)
 
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
-	const showOnlineFlow = !isInPerson || paymentMethod === "online"
+	const showOnlineFlow = !cashQuote && (!isInPerson || paymentMethod === "online")
 	const appointmentConfirmed =
 		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
@@ -114,7 +115,7 @@ export function BookingQuotePaymentContent({
 
 	return (
 		<div className="space-y-4">
-			{isInPerson ? (
+			{isInPerson && !cashQuote ? (
 				<div className="space-y-2">
 					<Label className="text-xs">Payment method</Label>
 					<RadioGroup
@@ -138,7 +139,18 @@ export function BookingQuotePaymentContent({
 				</div>
 			) : null}
 
-			{showOnlineFlow ? (
+			{cashQuote ? (
+				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
+					<p className="text-muted-foreground text-xs">
+						You will pay your notary in cash. No online payment is required now.
+					</p>
+					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
+						<p className="font-semibold">
+							Amount due in cash: ₱{appointment.quoteTotalPhp.toLocaleString("en-PH")}
+						</p>
+					) : null}
+				</div>
+			) : showOnlineFlow ? (
 				<BookingQuotePaymentPanel
 					appointmentId={appointment.id}
 					enabled={enabled && showOnlineFlow}
@@ -169,7 +181,7 @@ export function BookingQuotePaymentContent({
 				) : (
 					<span />
 				)}
-				{isInPerson && paymentMethod === "cash" ? (
+				{cashQuote || (isInPerson && paymentMethod === "cash") ? (
 					<Button
 						type="button"
 						onClick={handleAcceptCash}
