@@ -13,7 +13,7 @@ describe("ForBusinesses", () => {
 		).toBeTruthy()
 		expect(screen.getByRole("link", { name: /explore business solutions/i })).toHaveAttribute(
 			"href",
-			"/register/business"
+			"https://notario.ph/login?intent=signin&redirect=%2Ftalk-to-sales"
 		)
 		expect(screen.getByText("High-volume Transactions")).toBeTruthy()
 		expect(screen.getByText("Team Workflows")).toBeTruthy()
