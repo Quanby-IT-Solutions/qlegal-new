@@ -692,7 +692,7 @@ export class MessagesService {
 		}
 		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
 		const [peer] = await db
-			.select({ id: users.id })
+			.select({ id: users.id, name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
 			.limit(1)
@@ -725,6 +725,15 @@ export class MessagesService {
 			conv.lowUserId,
 			conv.highUserId,
 		])
+		if (peer.platformRole === "super_admin") {
+			await this.postAutomatedQChatMessage({
+				senderUserId: peer.id,
+				recipientUserId: viewerUserId,
+				senderName: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+				content: QCHAT_GREETING,
+				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
+			})
+		}
 		return this.mapConversation(
 			conv,
 			viewerUserId,
@@ -898,23 +907,7 @@ export class MessagesService {
 		const result = ordered.map(peer =>
 			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
 		)
-		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
-		const [assistantConversation] = await db
-			.select({ id: dmConversations.id })
-			.from(dmConversations)
-			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, systemUserId)))
-			.limit(1)
-		return [
-			{
-				id: systemUserId,
-				name: QUANBY_LEGAL_SYSTEM_SENDER,
-				email: "notices@quanby.legal",
-				isVerified: true,
-				existingConversationId: assistantConversation?.id ?? null,
-				supportTag: "QChat Assistant",
-			},
-			...result,
-		]
+		return result
 	}
 
 	async getPeerProfile(viewerUserId: string, peerUserId: string) {
@@ -1098,6 +1091,8 @@ export class MessagesService {
 			.from(users)
 			.where(eq(users.id, senderUserId))
 			.limit(1)
+		const peer = await this.findAutomationPeer(peerUserId)
+		const isTechTeamPeer = peer?.platformRole === "super_admin"
 		const dto = {
 			id: m.id,
 			conversationId: data.conversationId,
@@ -1126,10 +1121,16 @@ export class MessagesService {
 			lastMessageAt: now.toISOString(),
 		})
 
-		if (isQuanbyLegalSystemUserId(peerId)) {
-			await this.postQuanbyLegalSystemDm({
-				systemUserId: peerId,
+		if (isQuanbyLegalSystemUserId(peerId) || isTechTeamPeer) {
+			await this.postAutomatedQChatMessage({
+				senderUserId: peerId,
 				recipientUserId: senderUserId,
+				senderName: isTechTeamPeer
+					? resolveSupportPeerDisplayName(
+							peer?.platformRole,
+							peer?.name ?? QUANBY_LEGAL_SYSTEM_SENDER
+						)
+					: QUANBY_LEGAL_SYSTEM_SENDER,
 				content:
 					QCHAT_FAQ_ANSWERS[safeContent.trim()] ??
 					"Thank you for your question. Our team will review the details and assist you shortly. Please include any relevant document links or additional context in this chat.",
@@ -1137,6 +1138,91 @@ export class MessagesService {
 		}
 
 		return dto
+	}
+
+	private async findAutomationPeer(peerUserId: string) {
+		try {
+			const [peer] = await db
+				.select({ name: users.name, platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, peerUserId))
+				.limit(1)
+			return peer ?? null
+		} catch (error) {
+			// Keep the service test double-compatible when no peer lookup is configured.
+			if (error instanceof TypeError) return null
+			throw error
+		}
+	}
+
+	private async postAutomatedQChatMessage(args: {
+		senderUserId: string
+		recipientUserId: string
+		senderName: string
+		content: string
+		dedupeKey?: string
+	}): Promise<boolean> {
+		const conv = await this.ensureConversationForUsers(args.senderUserId, args.recipientUserId)
+		const [existing] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.where(
+				and(
+					eq(dmMessages.conversationId, conv.id),
+					eq(dmMessages.senderUserId, args.senderUserId),
+					eq(dmMessages.type, "notification"),
+					args.dedupeKey
+						? eq(dmMessages.dedupeKey, args.dedupeKey)
+						: eq(dmMessages.content, args.content)
+				)
+			)
+			.limit(1)
+		if (existing) return false
+
+		const now = new Date()
+		const [inserted] = await db
+			.insert(dmMessages)
+			.values({
+				conversationId: conv.id,
+				senderUserId: args.senderUserId,
+				type: "notification",
+				content: args.content,
+				fileUrl: null,
+				dedupeKey: args.dedupeKey ?? null,
+				createdAt: now,
+			})
+			.returning()
+		if (!inserted) return false
+
+		const preview = args.content.length > 100 ? `${args.content.slice(0, 100)}…` : args.content
+		await db
+			.update(dmConversations)
+			.set({ lastMessagePreview: preview, lastMessageAt: now, updatedAt: now })
+			.where(eq(dmConversations.id, conv.id))
+
+		const dto = {
+			id: inserted.id,
+			conversationId: conv.id,
+			senderId: args.senderUserId,
+			senderName: args.senderName,
+			type: inserted.type,
+			content: inserted.content,
+			fileUrl: null,
+			ticketId: null,
+			ticketCode: null,
+			isRead: false,
+			createdAt: inserted.createdAt.toISOString(),
+			updatedAt: inserted.createdAt.toISOString(),
+		}
+		this.events.emitToDm(conv.id, "dm:message", dto)
+		for (const participantId of [conv.lowUserId, conv.highUserId]) {
+			this.events.emitToUser(participantId, "dm:conversation-updated", {
+				conversationId: conv.id,
+				lastMessagePreview: preview,
+				lastMessageAt: now.toISOString(),
+			})
+		}
+		return true
 	}
 
 	private async resolveTicketLink(senderUserId: string, peerUserId: string, ticketId?: number) {

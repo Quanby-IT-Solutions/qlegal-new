@@ -61,7 +61,6 @@ import {
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
-const QCHAT_ASSISTANT_ID = "quanby-legal-system"
 const QCHAT_SUGGESTED_QUESTIONS = [
 	"What happens if an ENP's commission expires, is suspended, or revoked?",
 	"What factors can cause delays in the processing time of a notarization?",
@@ -273,9 +272,7 @@ export function MessagesChatArea() {
 	const isQuanbyLegalChat = selectedConversation
 		? isQuanbyLegalConversation(selectedConversation, userId)
 		: false
-	const isQChatAssistant = Boolean(
-		selectedConversation?.participantIds.includes(QCHAT_ASSISTANT_ID)
-	)
+	const isQChatAssistant = peerSupportTag === "Tech issues"
 	const canPrepareEnterpriseForm =
 		Boolean(selectedConversation) &&
 		!isQuanbyLegalChat &&
@@ -363,7 +360,7 @@ export function MessagesChatArea() {
 					</div>
 				) : (
 					<Chat.List>
-						{selectedConversation?.participantIds.includes(QCHAT_ASSISTANT_ID) ? (
+						{isQChatAssistant ? (
 							<div className="bg-background/80 shadow-xs mb-4 rounded-xl border p-3">
 								<p className="text-foreground text-xs font-semibold">Suggested questions</p>
 								<p className="text-muted-foreground mt-1 text-[11px]">
