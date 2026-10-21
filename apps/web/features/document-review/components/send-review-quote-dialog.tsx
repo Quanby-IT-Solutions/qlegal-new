@@ -191,6 +191,8 @@ interface QuoteLineDraft {
 	edstCount: number
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
+	/** Client's reason for notarizing this file. */
+	purposeOfNotarization: string
 }
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
@@ -402,6 +404,7 @@ export function SendReviewQuoteDialog({
 					edstCount: EDST_COUNT_DEFAULT,
 					documentTypeConfirmed: false,
 					signingStatusConfirmed: false,
+					purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
 				}
 			})
 		)
@@ -1016,6 +1019,11 @@ export function SendReviewQuoteDialog({
 																<p className="truncate text-sm font-medium" title={line.label}>
 																	{line.label}
 																</p>
+																{line.purposeOfNotarization ? (
+																	<p className="text-muted-foreground text-xs">
+																		Purpose: {line.purposeOfNotarization}
+																	</p>
+																) : null}
 															</div>
 															<div className={draft ? "hidden" : "flex shrink-0 gap-2"}>
 																<Button
