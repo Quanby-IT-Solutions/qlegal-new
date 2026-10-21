@@ -26,7 +26,7 @@ describe("doconchain notarial templates", () => {
 				documentType: "Deed of Absolute Sale",
 				notarizationType: "jurat",
 			})
-		).toBe(1)
+		).toBe(0)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Deed of Sale of Motor Vehicle",
@@ -61,6 +61,12 @@ describe("doconchain notarial templates", () => {
 			resolveDoconchainNotarialTemplate({
 				documentType: "Contract Affecting Land",
 			})
+		).toBe(0)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Contract Affecting Land",
+				notarizationType: "acknowledgment",
+			})
 		).toBe(3)
 		expect(
 			resolveDoconchainNotarialTemplate({
@@ -74,10 +80,16 @@ describe("doconchain notarial templates", () => {
 				notarizationType: "acknowledgment",
 			})
 		).toBe(2)
-		expect(resolveDoconchainNotarialTemplate({ documentType: "Affidavit of Loss" })).toBe(1)
+		expect(resolveDoconchainNotarialTemplate({ documentType: "Affidavit of Loss" })).toBe(0)
 		expect(
 			resolveDoconchainNotarialTemplate({ documentType: "Deed of Absolute Sale of Motor Vehicle" })
-		).toBe(2)
+		).toBe(0)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Affidavit of Loss",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(0)
 	})
 
 	it("writes the General Affidavit with Jurat certificate", () => {

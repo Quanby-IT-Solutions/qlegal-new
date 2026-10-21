@@ -6,7 +6,7 @@ import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/c
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	describeDoconchainStampQuanbyUrl,
-	toDoconchainCreateProjectStamp,
+	prepareDoconchainCreateProjectRequest,
 } from "@/utils/build-doconchain-document-stamp"
 import {
 	isAcceptableSealedNotarizedPdf,
@@ -521,6 +521,19 @@ export class DoconchainAdapterService {
 		)
 	}
 
+	/**
+	 * Lift the 60s `/generate/token` 401 cooldown for this email. A refused mint arms that
+	 * cooldown, and {@link clearTokenCacheForEmail} does not. Call this only after the cause
+	 * of the 401 is fixed (org join, or switching to the production parent client).
+	 */
+	clearTokenUnauthorizedCooldownForEmail(email: string): void {
+		const prefix = email.toLowerCase().trim()
+		if (!prefix) return
+		for (const key of this.tokenUnauthorizedUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenUnauthorizedUntil.delete(key)
+		}
+	}
+
 	private sleepMs(ms: number): Promise<void> {
 		return new Promise(resolve => setTimeout(resolve, ms))
 	}
@@ -1031,6 +1044,8 @@ export class DoconchainAdapterService {
 			this.log.warn(
 				`DC sub-org generate/token 401 for ${emailPrimary}; minting with parent credentials`
 			)
+			// The sub-org 401 just armed a 60s cooldown. The parent production key must still be sent.
+			this.clearTokenUnauthorizedCooldownForEmail(emailPrimary)
 			return this.getAccessToken(enpEmail, {
 				...options,
 				forceParentCredentials: true,
@@ -1152,29 +1167,18 @@ export class DoconchainAdapterService {
 			return { uuid: randomUUID() }
 		}
 
-		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const documentStampJson = toDoconchainCreateProjectStamp(args.documentStampJson)
-		const fields: Record<string, string> = {
-			document_stamp: documentStampJson,
-			user_list_editable: args.userListEditable === true ? "true" : "false",
-			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
-			type: args.projectType ?? "DOCUMENT",
-		}
+		const prepared = prepareDoconchainCreateProjectRequest({
+			documentStampJson: args.documentStampJson,
+			notarialTemplate: args.notarialTemplate,
+		})
 		const documentPassword = args.documentPassword?.trim()
 		if (!documentPassword) {
 			throw new Error(
 				"DocOnChain create-project requires a non-empty document_password for the sealed PDF."
 			)
 		}
-		fields.document_password = documentPassword
-		if (args.notarialTemplate !== undefined) {
-			fields.notarial_template = String(args.notarialTemplate)
-		}
 
-		const quanbyUrl = describeDoconchainStampQuanbyUrl(documentStampJson)
-		this.log.log(
-			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(documentStampJson, "utf8")} type=${fields.type} notarialTemplate=${fields.notarial_template ?? "—"} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)}`
-		)
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(prepared.documentStampJson)
 		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
 			this.log.warn(
 				`DC stamp quanby_url uses a loopback host (${quanbyUrl}) — set DOCONCHAIN_COMMISSION_QR_PUBLIC_URL to a public HTTPS origin so the ENP Commission QR opens /verify/enp-commission`
@@ -1184,13 +1188,28 @@ export class DoconchainAdapterService {
 		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
 		// reject bad/encrypted bytes before DocOnChain sees them.
 		assertDoconchainUploadablePdf(args.pdf)
+
+		const createUrl = `${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`
+		const documentStampJson = prepared.documentStampJson
+		const notarialTemplate = prepared.notarialTemplate
+		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
+		const fields: Record<string, string> = {
+			document_stamp: documentStampJson,
+			user_list_editable: args.userListEditable === true ? "true" : "false",
+			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
+			type: args.projectType ?? "DOCUMENT",
+			document_password: documentPassword,
+		}
+		fields.notarial_template = String(notarialTemplate)
+
+		this.log.log(
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(documentStampJson, "utf8")} type=${fields.type} notarialTemplate=${fields.notarial_template ?? "—"} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=true`
+		)
 		const body = buildDoconchainCreateProjectMultipart({
 			boundary,
 			fields,
 			pdf: args.pdf,
 		})
-
-		const createUrl = `${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`
 		const res = await fetch(createUrl, {
 			method: "POST",
 			headers: {
@@ -1203,7 +1222,7 @@ export class DoconchainAdapterService {
 		if (res.status === 429 || /E_TOO_MANY_REQUESTS|too many requests/i.test(raw)) {
 			const retryAfter = res.headers.get("retry-after")
 			this.log.warn(
-				`DC create project rate limited notarialTemplate=${fields.notarial_template ?? "—"} retryAfter=${retryAfter ?? "—"}`
+				`DC create project rate limited notarialTemplate=${notarialTemplate ?? "—"} retryAfter=${retryAfter ?? "—"}`
 			)
 			throw new Error(
 				`DC create project 429: DocOnChain rate limit${retryAfter ? ` (retry after ${retryAfter}s)` : ""}. Wait before trying again.`
