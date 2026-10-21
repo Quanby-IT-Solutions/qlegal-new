@@ -31,6 +31,10 @@ import {
 interface DocumentSigningDetailsStepProps {
 	value: DocumentSigningDetails
 	onChange: (value: DocumentSigningDetails) => void
+	/** Attached file this block belongs to. Shown as the card heading. */
+	documentName?: string
+	/** Keeps field ids unique when several documents are on the same step. */
+	idPrefix?: string
 	principalName?: string
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	disabled?: boolean
@@ -39,6 +43,8 @@ interface DocumentSigningDetailsStepProps {
 export function DocumentSigningDetailsStep({
 	value,
 	onChange,
+	documentName,
+	idPrefix = "",
 	principalName = "",
 	sessionMode,
 	disabled = false,
@@ -79,9 +85,11 @@ export function DocumentSigningDetailsStep({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Signing details</CardTitle>
+				<CardTitle className="truncate" title={documentName || undefined}>
+					{documentName?.trim() || "Signing details"}
+				</CardTitle>
 				<CardDescription>
-					Tell us who will sign and whether the document has already been signed.
+					Tell us who will sign and whether this document has already been signed.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
@@ -160,11 +168,11 @@ export function DocumentSigningDetailsStep({
 						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
 							<div className="flex items-start justify-between gap-3">
 								<div className="space-y-1.5">
-									<Label htmlFor={`upload-party-name-${index}`}>
+									<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>
 										{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
 									</Label>
 									<Input
-										id={`upload-party-name-${index}`}
+										id={`${idPrefix}upload-party-name-${index}`}
 										value={party.name}
 										onChange={event => updateParty(index, { name: event.target.value })}
 										readOnly={index === 0}
@@ -197,9 +205,11 @@ export function DocumentSigningDetailsStep({
 							{normalized.mode === "pre_signed" ? (
 								<div className="grid gap-4 sm:grid-cols-2">
 									<div className="space-y-1.5">
-										<Label htmlFor={`upload-party-date-${index}`}>Date document was signed</Label>
+										<Label htmlFor={`${idPrefix}upload-party-date-${index}`}>
+											Date document was signed
+										</Label>
 										<Input
-											id={`upload-party-date-${index}`}
+											id={`${idPrefix}upload-party-date-${index}`}
 											type="date"
 											value={party.signedAt ?? ""}
 											onChange={event => updateParty(index, { signedAt: event.target.value })}
@@ -207,9 +217,11 @@ export function DocumentSigningDetailsStep({
 										/>
 									</div>
 									<div className="space-y-1.5">
-										<Label htmlFor={`upload-party-location-${index}`}>Location when signed</Label>
+										<Label htmlFor={`${idPrefix}upload-party-location-${index}`}>
+											Location when signed
+										</Label>
 										<Input
-											id={`upload-party-location-${index}`}
+											id={`${idPrefix}upload-party-location-${index}`}
 											value={party.signedLocation ?? ""}
 											onChange={event => updateParty(index, { signedLocation: event.target.value })}
 											disabled={disabled}

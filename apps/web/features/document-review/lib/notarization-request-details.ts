@@ -6,7 +6,8 @@ import {
 /** Matches `documentType` on create-review-request (1–255). */
 export const NOTARIZATION_DOCUMENT_TYPE_MAX_LENGTH = 255
 
-export interface NotarizationRequestDetails {
+/** Purpose and instrument name for one attached file. */
+export interface NotarizationDocumentDetails {
 	purposeOfNotarization: string
 	/**
 	 * Combobox value: a listed instrument name, or `DOCUMENT_INSTRUMENT_OTHER_VALUE`.
@@ -15,24 +16,33 @@ export interface NotarizationRequestDetails {
 	documentTypeSelection: string
 	/** Free-text instrument name. Used only when Other is selected. */
 	customDocumentType: string
+}
+
+export interface NotarizationRequestDetails extends NotarizationDocumentDetails {
 	scheduledNotarizationAt: string
 }
 
-export function createInitialNotarizationRequestDetails(): NotarizationRequestDetails {
+export function createInitialNotarizationDocumentDetails(): NotarizationDocumentDetails {
 	return {
 		purposeOfNotarization: "",
 		documentTypeSelection: "",
 		customDocumentType: "",
+	}
+}
+
+export function createInitialNotarizationRequestDetails(): NotarizationRequestDetails {
+	return {
+		...createInitialNotarizationDocumentDetails(),
 		scheduledNotarizationAt: "",
 	}
 }
 
 /** Human-readable instrument name stored as `clientDocumentType`. Never the Other sentinel. */
-export function resolveNotarizationDocumentType(value: NotarizationRequestDetails): string {
+export function resolveNotarizationDocumentType(value: NotarizationDocumentDetails): string {
 	return resolveDocumentInstrumentTitle(value.documentTypeSelection, value.customDocumentType)
 }
 
-export function validateNotarizationRequestDetails(value: NotarizationRequestDetails): {
+export function validateNotarizationDocumentDetails(value: NotarizationDocumentDetails): {
 	valid: boolean
 	errors: string[]
 } {
@@ -56,8 +66,25 @@ export function validateNotarizationRequestDetails(value: NotarizationRequestDet
 	} else if (documentType.length > NOTARIZATION_DOCUMENT_TYPE_MAX_LENGTH) {
 		errors.push("Document type name must be 255 characters or fewer.")
 	}
-	if (!value.scheduledNotarizationAt.trim()) {
-		errors.push("Choose a preferred appointment time.")
-	}
 	return { valid: errors.length === 0, errors }
+}
+
+export function validateNotarizationAppointment(scheduledNotarizationAt: string): {
+	valid: boolean
+	errors: string[]
+} {
+	if (scheduledNotarizationAt.trim()) return { valid: true, errors: [] }
+	return { valid: false, errors: ["Choose a preferred appointment time."] }
+}
+
+export function validateNotarizationRequestDetails(value: NotarizationRequestDetails): {
+	valid: boolean
+	errors: string[]
+} {
+	const document = validateNotarizationDocumentDetails(value)
+	const appointment = validateNotarizationAppointment(value.scheduledNotarizationAt)
+	return {
+		valid: document.valid && appointment.valid,
+		errors: [...document.errors, ...appointment.errors],
+	}
 }

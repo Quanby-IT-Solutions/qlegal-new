@@ -56,3 +56,7 @@ export function isWarehouseSupportTag(tag: string | null | undefined): boolean {
 export function findSalesSupportPeer(peers: DmPeer[]): DmPeer | null {
 	return peers.find(peer => isSalesSupportTag(peer.supportTag)) ?? null
 }
+
+export function findTechSupportPeer(peers: DmPeer[]): DmPeer | null {
+	return peers.find(peer => isTechSupportTag(peer.supportTag)) ?? null
+}

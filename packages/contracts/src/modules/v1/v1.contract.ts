@@ -11,6 +11,7 @@ import { complianceAuditContract } from "./compliance-audit/compliance-audit.con
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
+import { doconchainCreditUsageContract } from "./doconchain-credit-usage/doconchain-credit-usage.contract.js"
 import { doconchainInviteContract } from "./doconchain-invite/doconchain-invite.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
@@ -24,6 +25,7 @@ import { enpSavedAddressesContract } from "./enp-saved-addresses/enp-saved-addre
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
+import { enterprisesContract } from "./enterprises/enterprises.contract.js"
 import { esnappedAccountContract } from "./esnapped/esnapped-account.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { externalApiContract } from "./external-api/external-api.contract.js"
@@ -75,6 +77,7 @@ export type V1Contract = {
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
 	enterpriseApplication: typeof enterpriseApplicationContract
+	enterprise: typeof enterprisesContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
 	secretary: typeof secretaryContract
 	partnerOrder: typeof partnerOrderContract
@@ -102,6 +105,7 @@ export type V1Contract = {
 	contractCopilot: typeof contractCopilotContract
 	chatbot: typeof chatbotContract
 	admin: typeof adminContract
+	doconchainCreditUsage: typeof doconchainCreditUsageContract
 	doconchainInvite: typeof doconchainInviteContract
 	subOrgAdminInvite: typeof subOrgAdminInviteContract
 	firmClientInvite: typeof firmClientInviteContract
@@ -141,6 +145,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
 		enterpriseApplication: enterpriseApplicationContract,
+		enterprise: enterprisesContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,
 		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
@@ -168,6 +173,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		contractCopilot: contractCopilotContract,
 		chatbot: chatbotContract,
 		admin: adminContract,
+		doconchainCreditUsage: doconchainCreditUsageContract,
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
 		firmClientInvite: firmClientInviteContract,

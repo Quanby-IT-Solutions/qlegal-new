@@ -931,6 +931,22 @@ export const subOrgs = createTable(
 		billerooCompanyCode: t.text("billeroo_company_code"),
 		/** Last successful Billeroo company upsert for this firm. */
 		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
+		/** Parent enterprise. Null is a root enterprise. Personal workspaces stay unparented. */
+		parentId: t
+			.text("parent_id")
+			.references((): AnyPgColumn => subOrgs.id, { onDelete: "restrict" }),
+		/** Materialized path `/rootId/childId`. A DB trigger fills this when an insert omits it. */
+		path: t.text("path"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("active")
+			.$type<"active" | "suspended" | "archived">(),
+		address: t.text("address"),
+		/** Department, client, partner, or company. Null on firms created before tagging. */
+		enterpriseTag: t
+			.text("enterprise_tag")
+			.$type<"department" | "client" | "partner" | "company">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -938,6 +954,10 @@ export const subOrgs = createTable(
 	t => [
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
+		index("sub_orgs_parent_id_idx").on(t.parentId),
+		index("sub_orgs_path_idx").on(t.path),
+		index("sub_orgs_status_idx").on(t.status),
+		index("sub_orgs_enterprise_tag_idx").on(t.enterpriseTag),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
 		uniqueIndex("sub_orgs_billeroo_company_code_uidx")
 			.on(t.billerooCompanyCode)
@@ -1105,6 +1125,34 @@ export const subOrgAdminInvites = createTable(
 		uniqueIndex("sub_org_admin_invites_pending_email_uidx")
 			.on(t.email)
 			.where(sql`${t.acceptedAt} is null`),
+	]
+)
+
+/** Reusable in-house ENP join link for an enterprise. Public path: `/join/enterprise/{token}`. */
+export const enterpriseEnpInvites = createTable(
+	"enterprise_enp_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		token: t.text("token").notNull().unique(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		revokedAt: t.timestamp("revoked_at"),
+	}),
+	t => [
+		index("enterprise_enp_invites_sub_org_id_idx").on(t.subOrgId),
+		uniqueIndex("enterprise_enp_invites_active_sub_org_uidx")
+			.on(t.subOrgId)
+			.where(sql`${t.revokedAt} is null`),
 	]
 )
 
@@ -5107,6 +5155,8 @@ export const documentReviewRequestFiles = createTable(
 		documentType: t.text("document_type"),
 		/** Immutable copy of the client's original document type proposal. */
 		clientDocumentType: t.text("client_document_type"),
+		/** Why the client needs this file notarized. One reason per attached document. */
+		purposeOfNotarization: t.text("purpose_of_notarization"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
@@ -5130,6 +5180,18 @@ export const documentReviewRequestFiles = createTable(
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Immutable copy of the client's original signing status proposal. */
 		clientSigningMode: t.text("client_signing_mode").$type<"live" | "pre_signed" | null>(),
+		/** Client's per-document status, parties, capacity, and pre-signed date and location. */
+		clientSigningDetails: t.jsonb("client_signing_details").$type<{
+			mode: "live" | "pre_signed"
+			partyStructure: "individual" | "multiple"
+			principalCapacity: "individual" | "representative"
+			parties: {
+				partyIndex: number
+				name: string
+				signedAt: string | null
+				signedLocation: string | null
+			}[]
+		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */

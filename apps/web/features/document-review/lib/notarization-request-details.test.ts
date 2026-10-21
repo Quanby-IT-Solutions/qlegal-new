@@ -4,6 +4,8 @@ import { DOCUMENT_INSTRUMENT_OTHER_VALUE } from "../../legal-templates/lib/docum
 import {
 	createInitialNotarizationRequestDetails,
 	resolveNotarizationDocumentType,
+	validateNotarizationAppointment,
+	validateNotarizationDocumentDetails,
 	validateNotarizationRequestDetails,
 } from "./notarization-request-details"
 
@@ -45,6 +47,13 @@ describe("notarization request document type", () => {
 			valid: false,
 			errors: expect.arrayContaining(["Enter the name of your document type."]),
 		})
+	})
+
+	it("checks each document without requiring the shared appointment", () => {
+		const { scheduledNotarizationAt: _appointment, ...document } = complete
+		expect(validateNotarizationDocumentDetails(document).valid).toBe(true)
+		expect(validateNotarizationAppointment("").valid).toBe(false)
+		expect(validateNotarizationAppointment(complete.scheduledNotarizationAt).valid).toBe(true)
 	})
 
 	it("sends the typed name for Other and never the internal sentinel", () => {

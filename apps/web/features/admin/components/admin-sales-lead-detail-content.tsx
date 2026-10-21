@@ -303,7 +303,7 @@ export function AdminSalesLeadDetailContent({
 							<p className="text-sm font-semibold">Enterprise firm setup</p>
 							<p className="text-muted-foreground text-sm leading-relaxed">
 								This inquiry came from Enterprise account signup. After sales follow-up, a
-								superadmin creates the firm on ENP Onboarding — then the firm admin activates via
+								superadmin creates the firm in Enterprise Management — then the firm admin activates via
 								the set-password invite email.
 							</p>
 							<p className="text-muted-foreground text-xs">
@@ -313,10 +313,10 @@ export function AdminSalesLeadDetailContent({
 						</div>
 						{isAdminRoute ? (
 							<Link
-								href={"/admin/sub-orgs" as Route}
+								href={"/admin/enterprises" as Route}
 								className={cn(buttonVariants(), "shrink-0 whitespace-nowrap")}
 							>
-								Create firm in ENP Onboarding
+								Create firm in Enterprise Management
 							</Link>
 						) : null}
 					</CardContent>

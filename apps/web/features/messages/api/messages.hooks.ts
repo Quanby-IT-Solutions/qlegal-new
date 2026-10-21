@@ -79,9 +79,12 @@ export function useSendMessageMutation() {
 				...input,
 				type: input.fileUrl ? "file" : (input.type ?? "text"),
 			}),
-		onSuccess: async () => {
+		onSuccess: async (_result, input) => {
 			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			await queryClient.refetchQueries({
+				queryKey: [...api.message.getMessages.key(), { id: input.conversationId }],
+			})
 		},
 	})
 }
