@@ -52,4 +52,24 @@ describe("AuthProfileService DocOnChain parent auto-join", () => {
 		])
 		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledTimes(1)
 	})
+
+	it("passes structured identity to DocOnChain instead of parsing users.name", async () => {
+		const dc = {
+			isConfigured: jest.fn().mockReturnValue(true),
+			isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
+			autoJoinMemberToOrganization: jest
+				.fn()
+				.mockResolvedValue({ alreadyMember: false, memberId: "979" }),
+		}
+		const service = serviceWith(dc)
+
+		await service.syncDoconchainParentOrgMembershipForUser(
+			{ email: "maria@example.com", name: "OCR Reversed" },
+			{ nameParts: { firstName: "Maria", lastName: "De La Cruz" } }
+		)
+
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledWith(
+			expect.objectContaining({ firstName: "Maria", lastName: "De La Cruz" })
+		)
+	})
 })

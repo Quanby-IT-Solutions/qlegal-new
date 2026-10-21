@@ -81,6 +81,29 @@ export const users = createTable("users", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/** Application-owned structured identity name; Better Auth owns the `users` table. */
+export const userIdentityNames = createTable(
+	"user_identity_names",
+	t => ({
+		userId: t
+			.text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "cascade" }),
+		firstName: t.text("first_name").notNull(),
+		middleName: t.text("middle_name").notNull().default(""),
+		lastName: t.text("last_name").notNull(),
+		suffix: t.text("suffix"),
+		source: t
+			.text("source")
+			.notNull()
+			.default("legacy_migrated")
+			.$type<"legacy_migrated" | "user_entered" | "admin_corrected">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("user_identity_names_source_idx").on(t.source)]
+)
+
 export const sessions = createTable("sessions", t => ({
 	id: t.text("id").primaryKey(),
 	token: t.text("token").notNull().unique(),
@@ -6229,6 +6252,7 @@ export const legalTemplateRenderJobs = createTable(
 export const relations = defineRelations(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -6372,6 +6396,10 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			identityName: r.one.userIdentityNames({
+				from: r.users.id,
+				to: r.userIdentityNames.userId,
+			}),
 			googleCalendarConnection: r.one.googleCalendarConnections({
 				from: r.users.id,
 				to: r.googleCalendarConnections.userId,
@@ -6489,6 +6517,12 @@ export const relations = defineRelations(
 			legalTemplateRenderJobs: r.many.legalTemplateRenderJobs({
 				from: r.users.id,
 				to: r.legalTemplateRenderJobs.userId,
+			}),
+		},
+		userIdentityNames: {
+			user: r.one.users({
+				from: r.userIdentityNames.userId,
+				to: r.users.id,
 			}),
 		},
 		salesLeads: {
@@ -7618,6 +7652,7 @@ export const relations = defineRelations(
 export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -7756,4 +7791,3 @@ export const schema: Record<string, unknown> = Object.assign(
 	},
 	relations
 )
-
