@@ -439,7 +439,7 @@ export function MessagesChatArea() {
 						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending
 							? QCHAT_SUGGESTED_QUESTIONS.map(question => (
 									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
-										<Chat.BubbleMessage className="border-border bg-white p-0 text-slate-900">
+										<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
 											<button
 												type="button"
 												disabled={isSending}
