@@ -12,6 +12,7 @@ import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // Contract Agent is temporarily disabled on the public branch.
 // import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
+import { DoconchainCreditUsageModule } from "./doconchain-credit-usage/doconchain-credit-usage.module"
 import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
 import { DoconchainWebhooksModule } from "./doconchain-webhooks/doconchain-webhooks.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
@@ -24,9 +25,9 @@ import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnpSavedAddressesModule } from "./enp-saved-addresses/enp-saved-addresses.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
-import { EnterprisesModule } from "./enterprises/enterprises.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
+import { EnterprisesModule } from "./enterprises/enterprises.module"
 import { EsnappedAccountsModule } from "./esnapped-accounts/esnapped-accounts.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
@@ -108,6 +109,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		// ContractCopilotModule,
 		ChatbotModule,
 		AdminModule,
+		DoconchainCreditUsageModule,
 		DoconchainInviteModule,
 		DoconchainWebhooksModule,
 		SubOrgAdminInviteModule,

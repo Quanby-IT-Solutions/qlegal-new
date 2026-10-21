@@ -2,6 +2,8 @@ import { z } from "zod"
 
 export const EnterpriseStatusSchema = z.enum(["active", "suspended", "archived"])
 
+export const EnterpriseTagSchema = z.enum(["department", "client", "partner", "company"])
+
 export const EnterpriseSchema = z.object({
 	id: z.string(),
 	parentId: z.string().nullable(),
@@ -9,6 +11,7 @@ export const EnterpriseSchema = z.object({
 	depth: z.number().int().nonnegative(),
 	name: z.string(),
 	address: z.string().nullable(),
+	tag: EnterpriseTagSchema.nullable(),
 	status: EnterpriseStatusSchema,
 	adminUserId: z.string().nullable(),
 	adminName: z.string().nullable(),
@@ -25,6 +28,7 @@ export const EnterpriseListSchema = z.array(EnterpriseSchema)
 export const CreateEnterpriseSchema = z.object({
 	name: z.string().trim().min(1).max(255),
 	address: z.string().trim().min(1).max(500),
+	tag: EnterpriseTagSchema,
 	adminName: z.string().trim().min(1).max(255),
 	adminEmail: z.string().trim().email(),
 	parentId: z.string().trim().min(1).nullable().optional(),

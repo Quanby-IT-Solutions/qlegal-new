@@ -943,6 +943,10 @@ export const subOrgs = createTable(
 			.default("active")
 			.$type<"active" | "suspended" | "archived">(),
 		address: t.text("address"),
+		/** Department, client, partner, or company. Null on firms created before tagging. */
+		enterpriseTag: t
+			.text("enterprise_tag")
+			.$type<"department" | "client" | "partner" | "company">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -953,6 +957,7 @@ export const subOrgs = createTable(
 		index("sub_orgs_parent_id_idx").on(t.parentId),
 		index("sub_orgs_path_idx").on(t.path),
 		index("sub_orgs_status_idx").on(t.status),
+		index("sub_orgs_enterprise_tag_idx").on(t.enterpriseTag),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
 		uniqueIndex("sub_orgs_billeroo_company_code_uidx")
 			.on(t.billerooCompanyCode)

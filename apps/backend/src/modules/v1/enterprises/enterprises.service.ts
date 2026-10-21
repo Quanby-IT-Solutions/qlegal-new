@@ -53,6 +53,7 @@ type EnterpriseRow = {
 	path: string | null
 	name: string
 	address: string | null
+	enterpriseTag: "department" | "client" | "partner" | "company" | null
 	status: EnterpriseStatusValue
 	ownerId: string
 	createdAt: Date
@@ -80,6 +81,7 @@ export class EnterprisesService {
 				path: subOrgs.path,
 				name: subOrgs.name,
 				address: subOrgs.address,
+				enterpriseTag: subOrgs.enterpriseTag,
 				status: subOrgs.status,
 				ownerId: subOrgs.ownerId,
 				createdAt: subOrgs.createdAt,
@@ -162,6 +164,7 @@ export class EnterprisesService {
 						path,
 						status: "active",
 						address,
+						enterpriseTag: input.tag,
 						createdAt: now,
 						updatedAt: now,
 					})
@@ -171,6 +174,7 @@ export class EnterprisesService {
 						path: subOrgs.path,
 						name: subOrgs.name,
 						address: subOrgs.address,
+						enterpriseTag: subOrgs.enterpriseTag,
 						status: subOrgs.status,
 						ownerId: subOrgs.ownerId,
 						createdAt: subOrgs.createdAt,
@@ -200,6 +204,7 @@ export class EnterprisesService {
 			}
 			await this.audit(actorUserId, "enterprise_created", id, {
 				parentId,
+				tag: input.tag,
 				inviteEmail: adminEmail,
 				placeholderAdmin: pendingInvite,
 			})
@@ -510,6 +515,7 @@ export class EnterprisesService {
 				path: subOrgs.path,
 				name: subOrgs.name,
 				address: subOrgs.address,
+				enterpriseTag: subOrgs.enterpriseTag,
 				status: subOrgs.status,
 				ownerId: subOrgs.ownerId,
 				createdAt: subOrgs.createdAt,
@@ -531,6 +537,7 @@ export class EnterprisesService {
 				path: subOrgs.path,
 				name: subOrgs.name,
 				address: subOrgs.address,
+				enterpriseTag: subOrgs.enterpriseTag,
 				status: subOrgs.status,
 				ownerId: subOrgs.ownerId,
 				createdAt: subOrgs.createdAt,
@@ -713,6 +720,7 @@ export class EnterprisesService {
 			depth: depthFromPath(path),
 			name: row.name,
 			address: row.address,
+			tag: row.enterpriseTag,
 			status: row.status,
 			adminUserId: extra.admin?.adminUserId ?? null,
 			adminName: extra.admin?.adminName ?? null,

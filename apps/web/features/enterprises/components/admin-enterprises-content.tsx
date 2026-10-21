@@ -66,6 +66,14 @@ import {
 	useTransferEnterpriseMemberMutation,
 } from "@/features/enterprises/api/enterprises.hooks"
 
+const ENTERPRISE_TAGS = ["department", "client", "partner", "company"] as const
+const PAGE_SIZE = 20
+
+function tagLabel(tag: Enterprise["tag"]): string {
+	if (!tag) return "—"
+	return tag.charAt(0).toUpperCase() + tag.slice(1)
+}
+
 function statusVariant(status: Enterprise["status"]): "default" | "secondary" | "destructive" {
 	if (status === "active") return "default"
 	if (status === "archived") return "destructive"
@@ -90,6 +98,7 @@ function visibleEnterprises(enterprises: Enterprise[], expanded: Set<string>, se
 			const haystack = [
 				enterprise.name,
 				enterprise.address,
+				enterprise.tag,
 				enterprise.adminName,
 				enterprise.adminEmail,
 				enterprise.status,
@@ -134,6 +143,7 @@ export function AdminEnterprisesContent() {
 
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
+	const [page, setPage] = React.useState(0)
 	const [expanded, setExpanded] = React.useState<Set<string>>(new Set())
 	const seeded = React.useRef(false)
 	React.useEffect(() => {
@@ -143,10 +153,20 @@ export function AdminEnterprisesContent() {
 	}, [enterprises])
 
 	const rows = visibleEnterprises(enterprises, expanded, deferredSearch)
+	const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+	const safePage = Math.min(page, pageCount - 1)
+	const pageRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE)
+	const rangeStart = rows.length === 0 ? 0 : safePage * PAGE_SIZE + 1
+	const rangeEnd = Math.min(rows.length, (safePage + 1) * PAGE_SIZE)
+
+	React.useEffect(() => {
+		if (page !== safePage) setPage(safePage)
+	}, [page, safePage])
 
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [createParent, setCreateParent] = React.useState<Enterprise | null>(null)
 	const [createName, setCreateName] = React.useState("")
+	const [createTag, setCreateTag] = React.useState<(typeof ENTERPRISE_TAGS)[number] | "">("")
 	const [createAddress, setCreateAddress] = React.useState("")
 	const [createAdminName, setCreateAdminName] = React.useState("")
 	const [createAdminEmail, setCreateAdminEmail] = React.useState("")
@@ -163,6 +183,7 @@ export function AdminEnterprisesContent() {
 
 	function resetCreate() {
 		setCreateName("")
+		setCreateTag("")
 		setCreateAddress("")
 		setCreateAdminName("")
 		setCreateAdminEmail("")
@@ -180,6 +201,10 @@ export function AdminEnterprisesContent() {
 			toast.error("Name, address, and admin name are required")
 			return
 		}
+		if (!createTag) {
+			toast.error("Choose a type")
+			return
+		}
 		if (!createAdminEmail.includes("@")) {
 			toast.error("Enter a valid admin email")
 			return
@@ -188,6 +213,7 @@ export function AdminEnterprisesContent() {
 			const created = await createEnterprise.mutateAsync({
 				name: createName.trim(),
 				address: createAddress.trim(),
+				tag: createTag,
 				adminName: createAdminName.trim(),
 				adminEmail: createAdminEmail.trim(),
 				parentId: createParent?.id ?? null,
@@ -288,7 +314,10 @@ export function AdminEnterprisesContent() {
 					<Input
 						placeholder="Search by name, address, or admin…"
 						value={search}
-						onChange={event => setSearch(event.target.value)}
+						onChange={event => {
+							setSearch(event.target.value)
+							setPage(0)
+						}}
 						className="max-w-sm"
 						aria-label="Search enterprises"
 					/>
@@ -297,6 +326,7 @@ export function AdminEnterprisesContent() {
 						<TableHeader>
 							<TableRow>
 								<TableHead>Enterprise</TableHead>
+								<TableHead>Type</TableHead>
 								<TableHead>Admin</TableHead>
 								<TableHead>Address</TableHead>
 								<TableHead className="text-right tabular-nums">ENPs</TableHead>
@@ -308,13 +338,13 @@ export function AdminEnterprisesContent() {
 						<TableBody>
 							{enterprisesQ.isPending ? (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										Loading enterprises…
 									</TableCell>
 								</TableRow>
 							) : null}
 							{!enterprisesQ.isPending &&
-								rows.map(enterprise => (
+								pageRows.map(enterprise => (
 									<TableRow key={enterprise.id}>
 										<TableCell>
 											<div
@@ -353,6 +383,7 @@ export function AdminEnterprisesContent() {
 												</div>
 											</div>
 										</TableCell>
+										<TableCell className="text-sm">{tagLabel(enterprise.tag)}</TableCell>
 										<TableCell className="text-sm">
 											{enterprise.adminName || enterprise.adminEmail ? (
 												<div>
@@ -494,20 +525,47 @@ export function AdminEnterprisesContent() {
 								))}
 							{!enterprisesQ.isPending && !enterprisesQ.isError && enterprises.length === 0 ? (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No enterprises yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							) : null}
 							{!enterprisesQ.isPending && enterprises.length > 0 && rows.length === 0 ? (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No enterprises match “{search.trim()}”.
 									</TableCell>
 								</TableRow>
 							) : null}
 						</TableBody>
 					</Table>
+					{rows.length > 0 ? (
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<p className="text-muted-foreground text-xs">
+								Showing {rangeStart}-{rangeEnd} of {rows.length}
+							</p>
+							<div className="flex gap-2">
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={safePage === 0}
+									onClick={() => setPage(current => Math.max(0, current - 1))}
+								>
+									Previous
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={safePage >= pageCount - 1}
+									onClick={() => setPage(current => current + 1)}
+								>
+									Next
+								</Button>
+							</div>
+						</div>
+					) : null}
 				</CardContent>
 			</Card>
 
@@ -533,6 +591,30 @@ export function AdminEnterprisesContent() {
 								onChange={event => setCreateName(event.target.value)}
 								placeholder="e.g. Quezon City Branch"
 							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="enterprise-tag">Type</Label>
+							<Select
+								value={createTag}
+								onValueChange={value =>
+									setCreateTag(
+										ENTERPRISE_TAGS.includes(value as (typeof ENTERPRISE_TAGS)[number])
+											? (value as (typeof ENTERPRISE_TAGS)[number])
+											: ""
+									)
+								}
+							>
+								<SelectTrigger id="enterprise-tag" className="w-full">
+									<SelectValue placeholder="Select a type" />
+								</SelectTrigger>
+								<SelectContent>
+									{ENTERPRISE_TAGS.map(tag => (
+										<SelectItem key={tag} value={tag}>
+											{tagLabel(tag)}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="enterprise-address">Address</Label>

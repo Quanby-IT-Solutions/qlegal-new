@@ -257,6 +257,7 @@ ALTER TABLE "sub_orgs" ADD COLUMN IF NOT EXISTS "parent_id" text;
 ALTER TABLE "sub_orgs" ADD COLUMN IF NOT EXISTS "path" text;
 ALTER TABLE "sub_orgs" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'active' NOT NULL;
 ALTER TABLE "sub_orgs" ADD COLUMN IF NOT EXISTS "address" text;
+ALTER TABLE "sub_orgs" ADD COLUMN IF NOT EXISTS "enterprise_tag" text;
 UPDATE "sub_orgs" SET "path" = '/' || "id" WHERE "path" IS NULL OR btrim("path") = '';
 DO $$ BEGIN
 	ALTER TABLE "sub_orgs"
@@ -267,6 +268,7 @@ END $$;
 CREATE INDEX IF NOT EXISTS "sub_orgs_parent_id_idx" ON "sub_orgs" ("parent_id");
 CREATE INDEX IF NOT EXISTS "sub_orgs_path_idx" ON "sub_orgs" ("path");
 CREATE INDEX IF NOT EXISTS "sub_orgs_status_idx" ON "sub_orgs" ("status");
+CREATE INDEX IF NOT EXISTS "sub_orgs_enterprise_tag_idx" ON "sub_orgs" ("enterprise_tag");
 CREATE OR REPLACE FUNCTION sub_orgs_set_enterprise_path() RETURNS trigger AS $$
 BEGIN
 	IF NEW.path IS NULL OR btrim(NEW.path) = '' THEN

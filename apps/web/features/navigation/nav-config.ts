@@ -262,6 +262,12 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/session-usage" as Route,
 		roles: ["super_admin"],
 	},
+	{
+		label: "DocOnChain credits",
+		shortLabel: "DC credits",
+		href: "/admin/doconchain-credits" as Route,
+		roles: ["super_admin"],
+	},
 ]
 
 export const secretaryNavItems: NavItem[] = [

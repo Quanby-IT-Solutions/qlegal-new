@@ -855,6 +855,8 @@ export type {
 	LivekitUsageAppointmentDetailResult,
 	LivekitUsageEnpListResult,
 } from "./modules/v1/livekit-usage/livekit-usage.schema.js"
+export { DOCONCHAIN_CREDITS_PER_PROJECT } from "./modules/v1/doconchain-credit-usage/doconchain-credit-usage.schema.js"
+export type { DoconchainCreditUsageResult } from "./modules/v1/doconchain-credit-usage/doconchain-credit-usage.schema.js"
 export type {
 	NotarizationLogRow,
 	NotarizationLogsQuery,
