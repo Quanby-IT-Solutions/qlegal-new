@@ -332,6 +332,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	enpDocumentTypeId: z.string().nullable(),
 	/** Original client proposal, retained when the reviewer changes the quote value. */
 	clientDocumentType: z.string().nullable().optional().default(null),
+	/** Why the client needs this file notarized. */
+	purposeOfNotarization: z.string().nullable().optional().default(null),
 	/** Original client signing status, retained when the reviewer changes the quote value. */
 	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
 	/** Client's per-document status, parties, and pre-signed facts. */
@@ -512,8 +514,10 @@ export const CreateDocumentReviewRequestSchema = z
 					dmsReference: DmsDocumentReferenceSchema.optional(),
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 					displayName: z.string().min(1).max(255).optional(),
-					/** Instrument / document type — set by the ENP when sending a quote. */
+					/** Instrument name for this file. Falls back to the request-level documentType. */
 					documentType: z.string().min(1).max(255).optional(),
+					/** Why the client needs this file notarized. */
+					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
 					/** Status and parties for this file. Omitted callers keep the request-level answer. */
 					signingDetails: DocumentSigningDetailsSchema.optional(),
 				})

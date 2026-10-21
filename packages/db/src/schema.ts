@@ -5107,6 +5107,8 @@ export const documentReviewRequestFiles = createTable(
 		documentType: t.text("document_type"),
 		/** Immutable copy of the client's original document type proposal. */
 		clientDocumentType: t.text("client_document_type"),
+		/** Why the client needs this file notarized. One reason per attached document. */
+		purposeOfNotarization: t.text("purpose_of_notarization"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
