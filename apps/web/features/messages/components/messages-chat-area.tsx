@@ -436,35 +436,22 @@ export function MessagesChatArea() {
 								</React.Fragment>
 							)
 						})}
-						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
-							<Chat.Bubble variant="received" isFirst isLast className="mt-3">
-								<Chat.BubbleAvatar
-									showAvatar
-									fallback={getInitials(peerName)}
-									src={peerImage ?? undefined}
-								/>
-								<div className="max-w-[min(100%,24rem)]">
-									<Chat.BubbleMessage>
-										<p className="mb-2 text-xs font-semibold">Suggested questions</p>
-										<div className="flex flex-col gap-1.5">
-											{QCHAT_SUGGESTED_QUESTIONS.map(question => (
-												<Button
-													key={question}
-													type="button"
-													variant="outline"
-													size="sm"
-													className="h-auto justify-start px-2.5 py-1.5 text-left text-[11px] whitespace-normal"
-													disabled={isSending}
-													onClick={() => handleSuggestedQuestion(question)}
-												>
-													{question}
-												</Button>
-											))}
-										</div>
-									</Chat.BubbleMessage>
-								</div>
-							</Chat.Bubble>
-						) : null}
+						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending
+							? QCHAT_SUGGESTED_QUESTIONS.map(question => (
+									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
+										<Chat.BubbleMessage className="border-border bg-white p-0 text-slate-900">
+											<button
+												type="button"
+												disabled={isSending}
+												onClick={() => handleSuggestedQuestion(question)}
+												className="block px-3.5 py-2 text-left text-sm leading-relaxed disabled:cursor-not-allowed disabled:opacity-50"
+											>
+												{question}
+											</button>
+										</Chat.BubbleMessage>
+									</Chat.Bubble>
+								))
+							: null}
 						{isPeerTyping ? (
 							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
