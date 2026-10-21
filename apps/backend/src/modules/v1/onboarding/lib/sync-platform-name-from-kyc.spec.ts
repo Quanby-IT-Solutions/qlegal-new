@@ -2,10 +2,10 @@ import { db } from "@/common/database/database.client"
 
 import { syncPlatformNameFromKyc } from "./sync-platform-name-from-kyc"
 
-const mockIsSkipped = jest.fn(async () => false)
+const mockIsSkipped = jest.fn(async (_hvId?: unknown) => false)
 
 jest.mock("./hyperverge-txn-not-found", () => ({
-	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+	isHypervergeTxnPermanentlySkippedByHvId: (hvId: unknown) => mockIsSkipped(hvId),
 }))
 
 jest.mock("@/config/env.config", () => ({
@@ -36,6 +36,7 @@ jest.mock("@repo/db/schema", () => ({
 	auditEvents: {},
 	clientProfiles: { userId: "clientProfiles.userId" },
 	enpProfiles: { userId: "enpProfiles.userId", subOrgId: "enpProfiles.subOrgId" },
+	userIdentityNames: { userId: "userIdentityNames.userId" },
 	users: { id: "users.id", name: "users.name" },
 }))
 
@@ -90,6 +91,7 @@ describe("syncPlatformNameFromKyc", () => {
 
 		mockDb.select
 			.mockReturnValueOnce(chainSelect([{ name: "Old Name" }]))
+			.mockReturnValueOnce(chainSelect([]))
 			.mockReturnValueOnce(chainSelect([{ userId: "u1", subOrgId: "org1" }]))
 			.mockReturnValueOnce(chainSelect([]))
 
@@ -99,6 +101,25 @@ describe("syncPlatformNameFromKyc", () => {
 		expect(mockDb.transaction).toHaveBeenCalled()
 		expect(mockDb.update).toHaveBeenCalled()
 		expect(mockDb.insert).toHaveBeenCalled()
+	})
+
+	it("preserves an existing canonical name when OCR returns a different name", async () => {
+		kycLogs.getKycLogs.mockResolvedValue({
+			status: "success",
+			result: {
+				results: [{ module: "id_validation", fieldsExtracted: { fullName: "DOE, JANE A" } }],
+			},
+		})
+
+		mockDb.select
+			.mockReturnValueOnce(chainSelect([{ name: "Jane Santos" }]))
+			.mockReturnValueOnce(chainSelect([{ userId: "u1" }]))
+
+		await expect(syncPlatformNameFromKyc(kycLogs as never, "u1", "hv-1")).resolves.toEqual({
+			saved: false,
+			displayName: "DOE, JANE A",
+		})
+		expect(mockDb.transaction).not.toHaveBeenCalled()
 	})
 
 	it("is a no-op when name already matches", async () => {

@@ -584,10 +584,26 @@ export class CommissionHearingsService {
 					)
 				)
 
+			const [application] = await tx
+				.select({ subOrgId: enpCommissionApplications.subOrgId })
+				.from(enpCommissionApplications)
+				.where(eq(enpCommissionApplications.id, row.applicationId))
+				.limit(1)
+			if (!application?.subOrgId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Commission application workspace is missing.",
+				})
+			}
+			const workspaceSubOrgId = application.subOrgId
 			const [wallet] = await tx
 				.select()
 				.from(clientTokenWallets)
-				.where(eq(clientTokenWallets.userId, row.applicantUserId))
+				.where(
+					and(
+						eq(clientTokenWallets.userId, row.applicantUserId),
+						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					)
+				)
 				.limit(1)
 			const available = wallet?.availableTokens ?? 0
 			if (available < tokensRequired) {
@@ -611,6 +627,7 @@ export class CommissionHearingsService {
 			} else {
 				await tx.insert(clientTokenWallets).values({
 					userId: row.applicantUserId,
+					workspaceSubOrgId,
 					availableTokens,
 					tokenDebt: 0,
 					createdAt: now,

@@ -32,7 +32,7 @@ export function MeetingRecordingStatusBanner({
 }) {
 	const [paused, setPaused] = React.useState(false)
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
-	const localStartedAtRef = React.useRef<number | null>(null)
+	const [localStartedAt, setLocalStartedAt] = React.useState<number | null>(null)
 
 	React.useEffect(() => {
 		const offPaused = subscribeQlegalEvent("session:meeting-paused", payload => {
@@ -57,12 +57,10 @@ export function MeetingRecordingStatusBanner({
 
 	React.useEffect(() => {
 		if (!recordingActive) {
-			localStartedAtRef.current = null
+			setLocalStartedAt(null)
 			return
 		}
-		if (localStartedAtRef.current == null) {
-			localStartedAtRef.current = Date.now()
-		}
+		setLocalStartedAt(prev => prev ?? Date.now())
 		const id = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(id)
 	}, [recordingActive])
@@ -82,7 +80,7 @@ export function MeetingRecordingStatusBanner({
 	if (recordingActive) {
 		const elapsedSeconds = Math.max(
 			0,
-			Math.floor((nowMs - (startedAtMs ?? localStartedAtRef.current ?? nowMs)) / 1000)
+			Math.floor((nowMs - (startedAtMs ?? localStartedAt ?? nowMs)) / 1000)
 		)
 		const elapsedLabel = formatElapsed(elapsedSeconds)
 		return (

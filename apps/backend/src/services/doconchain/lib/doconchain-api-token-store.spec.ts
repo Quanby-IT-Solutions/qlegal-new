@@ -42,7 +42,7 @@ jest.mock("@/common/database/database.client", () => ({
 describe("doconchain-api-token-store", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		env.DATA_ENCRYPTION_KEY = DATA_KEY
+		Object.assign(env, { DATA_ENCRYPTION_KEY: DATA_KEY })
 	})
 
 	it("builds a stable email::fingerprint cache key", () => {

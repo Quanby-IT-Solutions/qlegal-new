@@ -10,7 +10,7 @@ import { enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
+import { notarioPhAppUrl } from "@/config/env.config"
 import { newFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -135,6 +135,6 @@ export class EnpClientInviteService {
 	}
 
 	private joinUrl(token: string): string {
-		return `${publicAppUrl()}/join/enp/${token}`
+		return `${notarioPhAppUrl()}/join/enp/${token}`
 	}
 }
