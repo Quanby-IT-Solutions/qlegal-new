@@ -5130,6 +5130,18 @@ export const documentReviewRequestFiles = createTable(
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Immutable copy of the client's original signing status proposal. */
 		clientSigningMode: t.text("client_signing_mode").$type<"live" | "pre_signed" | null>(),
+		/** Client's per-document status, parties, capacity, and pre-signed date and location. */
+		clientSigningDetails: t.jsonb("client_signing_details").$type<{
+			mode: "live" | "pre_signed"
+			partyStructure: "individual" | "multiple"
+			principalCapacity: "individual" | "representative"
+			parties: {
+				partyIndex: number
+				name: string
+				signedAt: string | null
+				signedLocation: string | null
+			}[]
+		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */

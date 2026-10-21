@@ -5,6 +5,7 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
 	DocumentSigningDetailsSchema,
+	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
@@ -148,6 +149,97 @@ describe("DocumentSigningDetailsSchema", () => {
 			parties: [{ ...base.parties[0], signedAt: null }],
 		})
 		expect(result.success).toBe(false)
+	})
+})
+
+describe("resolveCreateFileSigning", () => {
+	const live = {
+		mode: "live" as const,
+		partyStructure: "individual" as const,
+		principalCapacity: "individual" as const,
+		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+	}
+	const preSigned = {
+		mode: "pre_signed" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Maria Santos",
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+			{
+				partyIndex: 1,
+				name: "Juan Cruz",
+				signedAt: "2026-10-02",
+				signedLocation: "Quezon City",
+			},
+			{
+				partyIndex: 2,
+				name: "Ana Reyes",
+				signedAt: "2026-10-02",
+				signedLocation: "Quezon City",
+			},
+		],
+	}
+
+	it("accepts a different status and party list on each attached document", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			documents: [
+				{ fileObjectId: "file-1", signingDetails: live },
+				{ fileObjectId: "file-2", signingDetails: preSigned },
+			],
+		})
+		expect(result.success).toBe(true)
+	})
+
+	it("keeps each document's status and signer count, and rolls the request up", () => {
+		const resolved = resolveCreateFileSigning({
+			signingMode: "live",
+			documents: [{ signingDetails: live }, { signingDetails: preSigned }],
+		})
+
+		expect(resolved.files[0]).toMatchObject({
+			signingMode: "live",
+			clientSigningMode: "live",
+			expectedSessionSignerCount: 2,
+			clientSigningDetails: live,
+		})
+		expect(resolved.files[1]).toMatchObject({
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 3,
+		})
+		expect(resolved.requestSigningMode).toBe("pre_signed")
+		expect(resolved.requestExpectedSessionSignerCount).toBe(3)
+	})
+
+	it("copies one request-level answer onto every file when documents omit signing details", () => {
+		const resolved = resolveCreateFileSigning({
+			signingMode: "pre_signed",
+			documentSigningDetails: preSigned,
+			documents: [{}, {}],
+		})
+
+		expect(resolved.requestSigningMode).toBe("pre_signed")
+		expect(resolved.requestExpectedSessionSignerCount).toBe(3)
+		expect(resolved.files).toEqual([
+			{
+				signingMode: "pre_signed",
+				clientSigningMode: "pre_signed",
+				expectedSessionSignerCount: 3,
+				clientSigningDetails: preSigned,
+			},
+			{
+				signingMode: "pre_signed",
+				clientSigningMode: "pre_signed",
+				expectedSessionSignerCount: 3,
+				clientSigningDetails: preSigned,
+			},
+		])
 	})
 })
 
