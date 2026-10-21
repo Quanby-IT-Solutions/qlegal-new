@@ -689,12 +689,14 @@ export function ProfilePageContent({
 								/>
 							</div>
 							<div className="space-y-1.5">
-								<Label htmlFor="p-email">Email</Label>
+								<Label htmlFor="p-email">Email (cannot be changed)</Label>
 								<Input
 									id="p-email"
 									type="email"
 									value={form.email}
-									onChange={e => update("email", e.target.value)}
+									readOnly
+									aria-readonly="true"
+									className="bg-muted/50"
 								/>
 							</div>
 							<div className="space-y-1.5">
