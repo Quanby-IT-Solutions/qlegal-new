@@ -15,6 +15,7 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	subOrgs,
+	userIdentityNames,
 	users,
 } from "@repo/db/schema"
 
@@ -45,6 +46,12 @@ import {
 	assertProfileKycVerified,
 } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
+	canonicalNameFromProfile,
+	composeCanonicalDisplayName,
+	parseLegacyDisplayName,
+	type CanonicalUserName,
+} from "@/modules/v1/auth-profile/lib/canonical-user-name"
+import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
@@ -60,6 +67,8 @@ import {
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
+import { resolveDoconchainName } from "@/modules/v1/auth-profile/lib/resolve-doconchain-name"
+import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
@@ -179,14 +188,12 @@ function splitDisplayName(name: string): {
 	}
 }
 
-function composeDisplayName(parts: {
-	firstName: string
-	middleName?: string | null
-	lastName: string
-}): string {
-	return [parts.firstName.trim(), parts.middleName?.trim() ?? "", parts.lastName.trim()]
-		.filter(Boolean)
-		.join(" ")
+function accountNameFromRows(
+	canonical: typeof userIdentityNames.$inferSelect | undefined,
+	userName: string
+): CanonicalUserName {
+	if (canonical) return canonicalNameFromProfile(canonical)
+	return parseLegacyDisplayName(userName)
 }
 
 async function mapCommissionValidation(
@@ -326,13 +333,31 @@ export class AuthProfileService {
 	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
-		await this.syncDoconchainParentOrgMembershipForUser(user)
+		if (!user.id) {
+			await this.syncDoconchainParentOrgMembershipForUser(user)
+			return
+		}
+		const [[enp], [client], [canonical]] = await Promise.all([
+			db.select().from(enpProfiles).where(eq(enpProfiles.userId, user.id)).limit(1),
+			db.select().from(clientProfiles).where(eq(clientProfiles.userId, user.id)).limit(1),
+			db.select().from(userIdentityNames).where(eq(userIdentityNames.userId, user.id)).limit(1),
+		])
+		const structured = resolveDoconchainName({
+			userName: user.name,
+			enp: enp ? canonicalNameFromProfile(enp) : null,
+			canonical: canonical ? canonicalNameFromProfile(canonical) : null,
+			client: client ? canonicalNameFromProfile(client) : null,
+		})
+		await this.syncDoconchainParentOrgMembershipForUser(user, { nameParts: structured })
 	}
 
 	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
 	async syncDoconchainParentOrgMembershipForUser(
 		user: Pick<typeof users.$inferSelect, "email" | "name">,
-		options?: { bypassCooldown?: boolean }
+		options?: {
+			bypassCooldown?: boolean
+			nameParts?: { firstName: string; lastName: string }
+		}
 	): Promise<DoconchainParentOrgSyncResult> {
 		const emailKey = user.email?.trim().toLowerCase() ?? ""
 		if (!emailKey) return this.syncDoconchainParentOrgMembershipUncoalesced(user, options)
@@ -347,7 +372,10 @@ export class AuthProfileService {
 
 	private async syncDoconchainParentOrgMembershipUncoalesced(
 		user: Pick<typeof users.$inferSelect, "email" | "name">,
-		options?: { bypassCooldown?: boolean }
+		options?: {
+			bypassCooldown?: boolean
+			nameParts?: { firstName: string; lastName: string }
+		}
 	): Promise<DoconchainParentOrgSyncResult> {
 		const email = user.email?.trim() ?? ""
 		const emailKey = email.toLowerCase()
@@ -400,7 +428,7 @@ export class AuthProfileService {
 			return { email, status: "skipped_not_configured", message, organizationId }
 		}
 
-		const { firstName, lastName } = splitDisplayName(user.name)
+		const { firstName, lastName } = options?.nameParts ?? splitDisplayName(user.name)
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
@@ -742,9 +770,10 @@ export class AuthProfileService {
 			}
 		}
 
-		const [[enpLoaded], [clientLoaded], workspace] = await Promise.all([
+		const [[enpLoaded], [clientLoaded], [canonicalLoaded], workspace] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db.select().from(userIdentityNames).where(eq(userIdentityNames.userId, userId)).limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
 		const healedIdentity = await healDisplayedIdentityFromSiblingReview({
@@ -755,6 +784,10 @@ export class AuthProfileService {
 		})
 		const enpRow = healedIdentity.enp
 		const clientRow = healedIdentity.client
+		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
+		const accountDisplayName = composeCanonicalDisplayName(accountName)
+		const effectiveIdentity = resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow })
+		const identityStatus = mapIdentityFromEnp(effectiveIdentity.status)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
@@ -802,7 +835,6 @@ export class AuthProfileService {
 		}
 
 		if (role === "enp" && enpRow) {
-			const identityStatus = mapIdentityFromEnp(enpRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -812,10 +844,10 @@ export class AuthProfileService {
 				id: userRow.id,
 				email: userRow.email,
 				emailVerified,
-				name: userRow.name,
-				firstName: enpRow.firstName,
-				middleName: enpRow.middleName,
-				lastName: enpRow.lastName,
+				name: accountDisplayName,
+				firstName: accountName.firstName,
+				middleName: accountName.middleName,
+				lastName: accountName.lastName,
 				role,
 				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
@@ -824,7 +856,7 @@ export class AuthProfileService {
 				organization: null,
 				position: null,
 				namePrefix: enpRow.prefix ?? null,
-				nameSuffix: enpRow.suffix ?? null,
+				nameSuffix: accountName.suffix ?? enpRow.suffix ?? null,
 				sealDisplayName: enpRow.sealDisplayName ?? null,
 				rollNumber: enpRow.rollNo ?? null,
 				...mapEnpNotarialSealProfileFields(enpRow),
@@ -899,7 +931,6 @@ export class AuthProfileService {
 							ulasNote: null,
 							ulasDate: null,
 						}
-			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -909,10 +940,11 @@ export class AuthProfileService {
 				id: userRow.id,
 				email: userRow.email,
 				emailVerified,
-				name: userRow.name,
-				firstName: clientRow.firstName,
-				middleName: clientRow.middleName,
-				lastName: clientRow.lastName,
+				name: accountDisplayName,
+				firstName: accountName.firstName,
+				middleName: accountName.middleName,
+				lastName: accountName.lastName,
+				nameSuffix: accountName.suffix,
 				role,
 				accountRoleBadge,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
@@ -988,7 +1020,6 @@ export class AuthProfileService {
 			}
 		}
 
-		const fallbackNameParts = splitDisplayName(userRow.name)
 		const dailyLiveness = await resolveDailyLivenessProfileFields({
 			userId,
 			role,
@@ -998,10 +1029,10 @@ export class AuthProfileService {
 			id: userRow.id,
 			email: userRow.email,
 			emailVerified,
-			name: userRow.name,
-			firstName: fallbackNameParts.firstName,
-			middleName: fallbackNameParts.middleName,
-			lastName: fallbackNameParts.lastName,
+			name: accountDisplayName,
+			firstName: accountName.firstName,
+			middleName: accountName.middleName,
+			lastName: accountName.lastName,
 			role,
 			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
@@ -1087,6 +1118,7 @@ export class AuthProfileService {
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
 		void this.tryAutoJoinDoconchainOrganization({
+			id: userRow.id,
 			email: userRow.email,
 			name: userRow.name,
 		} as typeof users.$inferSelect)
@@ -1104,6 +1136,7 @@ export class AuthProfileService {
 		const [
 			[enpLoaded],
 			[clientLoaded],
+			[canonicalLoaded],
 			workspace,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -1113,6 +1146,7 @@ export class AuthProfileService {
 		] = await Promise.all([
 			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db.select().from(userIdentityNames).where(eq(userIdentityNames.userId, userId)).limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
@@ -1128,6 +1162,8 @@ export class AuthProfileService {
 		})
 		const enpRow = healedIdentity.enp
 		const clientRow = healedIdentity.client
+		const accountName = accountNameFromRows(canonicalLoaded, userRow.name)
+		const accountDisplayName = composeCanonicalDisplayName(accountName)
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const hasEnpProfile = Boolean(enpRow)
@@ -1142,12 +1178,9 @@ export class AuthProfileService {
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
 			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
-		const identityStatus =
-			role === "enp" && enpRow
-				? mapIdentityFromEnp(enpRow.identityStatus)
-				: clientRow
-					? mapIdentityFromEnp(clientRow.identityStatus)
-					: "unverified"
+		const identityStatus = mapIdentityFromEnp(
+			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
+		)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
 				userId,
@@ -1160,7 +1193,7 @@ export class AuthProfileService {
 		return {
 			id: userRow.id,
 			email: userRow.email,
-			name: userRow.name,
+			name: accountDisplayName,
 			role,
 			accountRoleBadge,
 			secretaryKind,
@@ -1227,6 +1260,7 @@ export class AuthProfileService {
 					firstName: string
 					middleName: string
 					lastName: string
+					suffix: string | null
 			  }
 			| undefined
 
@@ -1235,22 +1269,23 @@ export class AuthProfileService {
 			const firstName = (data.firstName ?? existingParts.firstName).trim()
 			const middleName = (data.middleName ?? existingParts.middleName).trim()
 			const lastName = (data.lastName ?? existingParts.lastName).trim()
+			const suffix = data.suffix !== undefined ? data.suffix.trim() || null : null
 			if (!firstName || !lastName) {
 				throw new BadRequestException("First name and last name are required.")
 			}
-			normalizedNameParts = { firstName, middleName, lastName }
-			userPatch.name = composeDisplayName(normalizedNameParts)
+			normalizedNameParts = { firstName, middleName, lastName, suffix }
+			userPatch.name = composeCanonicalDisplayName(normalizedNameParts)
 		} else if (data.name !== undefined) {
 			const trimmedName = data.name.trim()
 			if (!trimmedName) {
 				throw new BadRequestException("Full name is required.")
 			}
-			normalizedNameParts = splitDisplayName(trimmedName)
+			normalizedNameParts = { ...splitDisplayName(trimmedName), suffix: null }
 			userPatch.name = trimmedName
 		}
 		if (data.avatarUrl !== undefined) userPatch.image = data.avatarUrl
 
-		if (Object.keys(userPatch).length > 1) {
+		if (Object.keys(userPatch).length > 1 && !normalizedNameParts) {
 			await db.update(users).set(userPatch).where(eq(users.id, userId))
 		}
 
@@ -1266,19 +1301,50 @@ export class AuthProfileService {
 			.limit(1)
 
 		if (normalizedNameParts) {
-			const { firstName, middleName, lastName } = normalizedNameParts
-			if (enpRow) {
-				await db
-					.update(enpProfiles)
-					.set({ firstName, middleName, lastName, updatedAt: now })
-					.where(eq(enpProfiles.userId, userId))
-			}
-			if (clientRow) {
-				await db
-					.update(clientProfiles)
-					.set({ firstName, middleName, lastName, updatedAt: now })
-					.where(eq(clientProfiles.userId, userId))
-			}
+			const { firstName, middleName, lastName, suffix } = normalizedNameParts
+			await db.transaction(async tx => {
+				await tx.update(users).set(userPatch).where(eq(users.id, userId))
+				await tx
+					.insert(userIdentityNames)
+					.values({
+						userId,
+						firstName,
+						middleName,
+						lastName,
+						suffix,
+						source: "user_entered",
+						updatedAt: now,
+					})
+					.onConflictDoUpdate({
+						target: userIdentityNames.userId,
+						set: {
+							firstName,
+							middleName,
+							lastName,
+							suffix,
+							source: "user_entered",
+							updatedAt: now,
+						},
+					})
+				if (enpRow) {
+					await tx
+						.update(enpProfiles)
+						.set({
+							firstName,
+							middleName,
+							lastName,
+							suffix: suffix ?? enpRow.suffix,
+							updatedAt: now,
+						})
+						.where(eq(enpProfiles.userId, userId))
+				}
+				if (clientRow) {
+					await tx
+						.update(clientProfiles)
+						.set({ firstName, middleName, lastName, updatedAt: now })
+						.where(eq(clientProfiles.userId, userId))
+				}
+			})
 		}
 
 		if (data.sealDisplayName !== undefined && enpRow) {

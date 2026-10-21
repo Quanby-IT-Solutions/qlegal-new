@@ -18,6 +18,24 @@ const api = orpc as any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- imperative client for typed mutation inputs
 const rpc = orpcClient as any
 
+export function syncAuthProfileCaches(
+	queryClient: ReturnType<typeof useQueryClient>,
+	profile: UserProfile
+) {
+	const meKey = api.authProfile.me.queryOptions({}).queryKey as unknown[]
+	const bootstrapKey = api.authProfile.bootstrap.queryOptions({}).queryKey as unknown[]
+	queryClient.setQueryData(meKey, profile)
+	queryClient.setQueryData(bootstrapKey, (previous: SessionBootstrap | undefined) =>
+		previous
+			? {
+					...previous,
+					name: profile.name,
+					identityStatus: profile.identityStatus,
+				}
+			: previous
+	)
+}
+
 export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 	const queryClient = useQueryClient()
 	const queryOptions = api.authProfile.me.queryOptions({
@@ -57,9 +75,8 @@ export function useSwitchWorkspaceMutation() {
 		mutationFn: (input: SwitchWorkspace) =>
 			rpc.authProfile.switchWorkspace(input) as Promise<UserProfile>,
 		onSuccess: (profile: UserProfile) => {
-			const meKey = api.authProfile.me.queryOptions({}).queryKey as unknown[]
+			syncAuthProfileCaches(queryClient, profile)
 			const bootstrapKey = api.authProfile.bootstrap.queryOptions({}).queryKey as unknown[]
-			queryClient.setQueryData(meKey, profile)
 			queryClient.setQueryData(bootstrapKey, (prev: SessionBootstrap | undefined) =>
 				prev
 					? {

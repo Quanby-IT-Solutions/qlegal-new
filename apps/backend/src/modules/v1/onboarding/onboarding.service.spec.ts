@@ -140,6 +140,29 @@ describe("OnboardingService", () => {
 	})
 
 	describe("startHypervergeAttempt", () => {
+		it("rejects a new attempt when either workspace profile is already verified", async () => {
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [{ userId: "u1", identityStatus: "verified" }] }),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [{ userId: "u1", identityStatus: "unverified" }] }),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({ where: () => ({ limit: async () => [{ platformRole: "none" }] }) }),
+				})
+
+			await expect(service.startHypervergeAttempt("u1", "onboarding")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "Your identity is already verified.",
+			})
+			expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+		})
+
 		it("starts ENP identity KYC without requiring Qredits and returns SDK info", async () => {
 			// First two selects: enpProfiles, clientProfiles — treat as “ENP exists”.
 			mockDb.select.mockReturnValueOnce({

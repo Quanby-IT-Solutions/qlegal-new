@@ -58,8 +58,8 @@ export class OnboardingPartnersService implements OnModuleInit {
 	}
 
 	private async ensureDefaultPartners() {
-		const [{ n }] = await db.select({ n: count() }).from(onboardingPartners)
-		if (Number(n) > 0) return
+		const [existing] = await db.select({ n: count() }).from(onboardingPartners)
+		if (Number(existing?.n ?? 0) > 0) return
 
 		const now = new Date()
 		await db
