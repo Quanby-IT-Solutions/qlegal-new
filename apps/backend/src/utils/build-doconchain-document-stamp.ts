@@ -139,15 +139,13 @@ function stampString(value: unknown): string {
 	return typeof value === "string" ? value : ""
 }
 
-/** Blank strings are omitted. DocOnChain date-parses these fields and throws the generic create error on "". */
-function pickFilledStampStrings(
+function pickStampStrings(
 	source: Record<string, unknown>,
 	keys: readonly string[]
 ): Record<string, string> {
 	const picked: Record<string, string> = {}
 	for (const key of keys) {
-		const value = stampString(source[key]).trim()
-		if (value) picked[key] = value
+		picked[key] = stampString(source[key])
 	}
 	return picked
 }
@@ -167,19 +165,12 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 			parsed.notary_info && typeof parsed.notary_info === "object"
 				? (parsed.notary_info as Record<string, unknown>)
 				: {}
-		const notary = pickFilledStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS)
+		const notary = pickStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS)
 		notary.type = "notary"
-		if (!notary.email_address) {
-			const email = stampString(notaryIn.email).trim()
-			if (email) notary.email_address = email
-		}
-		if (!notary.business_address) {
-			const address = stampString(notaryIn.address).trim()
-			if (address) notary.business_address = address
-		}
+		if (!notary.email_address) notary.email_address = stampString(notaryIn.email)
+		if (!notary.business_address) notary.business_address = stampString(notaryIn.address)
 		if (!notary.quanby_url) {
-			const quanbyUrl = stampString(sealIn.quanby_url).trim() || stampString(parsed.quanby_url).trim()
-			if (quanbyUrl) notary.quanby_url = quanbyUrl
+			notary.quanby_url = stampString(sealIn.quanby_url) || stampString(parsed.quanby_url)
 		}
 		if (notary.mode_of_notarization === "REN") {
 			notary.mode_of_notarization = "REN (Remote Electronic Notarization)"
@@ -190,29 +181,26 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 		const stamp: Record<string, unknown> = {
 			seal: {
 				type: "seal",
-				enp_name: stampString(sealIn.enp_name).trim(),
-				enp_role_number: stampString(sealIn.enp_role_number).trim(),
+				enp_name: stampString(sealIn.enp_name),
+				enp_role_number: stampString(sealIn.enp_role_number),
 			},
 			notary_info: notary,
 		}
 
 		if (parsed.electronic_notary && typeof parsed.electronic_notary === "object") {
-			const electronic = pickFilledStampStrings(
+			stamp.electronic_notary = pickStampStrings(
 				parsed.electronic_notary as Record<string, unknown>,
 				["signed_at", "ip_location", "date_signed"]
 			)
-			if (Object.keys(electronic).length > 0) stamp.electronic_notary = electronic
 		}
 
 		if (Array.isArray(parsed.signers)) {
-			const signers = parsed.signers
+			stamp.signers = parsed.signers
 				.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
-				.flatMap(row => {
-					const picked = pickFilledStampStrings(row, CREATE_PROJECT_SIGNER_KEYS)
-					if (!picked.signer_name) return []
-					return [{ type: "signer", ...picked }]
-				})
-			if (signers.length > 0) stamp.signers = signers
+				.map(row => ({
+					type: "signer",
+					...pickStampStrings(row, CREATE_PROJECT_SIGNER_KEYS),
+				}))
 		}
 
 		if (parsed.description && typeof parsed.description === "object") {
@@ -231,56 +219,6 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 	} catch {
 		return stampJson
 	}
-}
-
-type CreateProjectStamp = {
-	electronic_notary?: Record<string, string>
-	signers?: unknown
-	description?: { main_text?: string }
-	additional_texts?: unknown
-}
-
-function parseCreateProjectStamp(stampJson: string): CreateProjectStamp | null {
-	try {
-		const parsed = JSON.parse(stampJson) as CreateProjectStamp
-		if (!parsed || typeof parsed !== "object") return null
-		return parsed
-	} catch {
-		return null
-	}
-}
-
-/**
- * Create Project always sends `notarial_template`.
- * 1–3 carry the certificate stamp for those combos. Every other act sends `0`.
- */
-export function prepareDoconchainCreateProjectRequest(args: {
-	documentStampJson: string
-	notarialTemplate?: 0 | 1 | 2 | 3
-}): { documentStampJson: string; notarialTemplate: 0 | 1 | 2 | 3 } {
-	const shaped = toDoconchainCreateProjectStamp(args.documentStampJson)
-	const template =
-		args.notarialTemplate === 1 || args.notarialTemplate === 2 || args.notarialTemplate === 3
-			? args.notarialTemplate
-			: 0
-	const stamp = parseCreateProjectStamp(shaped)
-	if (!stamp) return { documentStampJson: shaped, notarialTemplate: template }
-
-	if (template === 1 || template === 2 || template === 3) {
-		if (!stamp.electronic_notary) {
-			const now = new Date()
-			stamp.electronic_notary = {
-				signed_at: formatDcDigitallySignedAt(now),
-				date_signed: formatDcJuratDateSigned(now),
-			}
-		}
-		if (!Array.isArray(stamp.signers)) stamp.signers = []
-		return { documentStampJson: JSON.stringify(stamp), notarialTemplate: template }
-	}
-
-	delete stamp.description
-	delete stamp.additional_texts
-	return { documentStampJson: JSON.stringify(stamp), notarialTemplate: 0 }
 }
 
 export type DoconchainEnpStampRow = {

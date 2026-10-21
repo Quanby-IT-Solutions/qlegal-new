@@ -61,29 +61,22 @@ function isLandContractInstrument(name: string): boolean {
 	return /contract affecting land/i.test(name) || /deed of absolute sale/i.test(name)
 }
 
-function isAffidavit(name: string): boolean {
-	return /\baffidavits?\b/i.test(name)
-}
-
 /**
- * The three DocOnChain certificates are combos of document type and notarial act.
- * Anything else is template `0`, and Create Project sends that value.
- *
- * 1 — affidavit + jurat
- * 2 — deed of absolute sale of a motor vehicle + acknowledgment
- * 3 — contract affecting land (including a non-vehicle deed of absolute sale) + acknowledgment
+ * Dedicated certificates only. Any other act (oath, copy certification, a plain
+ * acknowledgment, and so on) uses DocOnChain template `0`.
  */
 export function resolveDoconchainNotarialTemplate(input: {
 	documentType?: string | null
 	notarizationType?: string | null
 }): DoconchainNotarialTemplateId {
 	const name = input.documentType?.trim() ?? ""
-	const act = input.notarizationType?.trim().toLowerCase() ?? ""
-	const acknowledgment = act === "acknowledgment" || act === "acknowledgement"
+	const act = input.notarizationType?.trim() ?? ""
 
-	if (isAffidavit(name) && act === "jurat") return 1
-	if (isMotorVehicleInstrument(name) && acknowledgment) return 2
-	if (isLandContractInstrument(name) && acknowledgment) return 3
+	if (act === "jurat") return 1
+	if (act && act !== "acknowledgment") return 0
+	if (isMotorVehicleInstrument(name)) return 2
+	if (isLandContractInstrument(name)) return 3
+	if (!act && /\baffidavits?\b/i.test(name)) return 1
 	return 0
 }
 

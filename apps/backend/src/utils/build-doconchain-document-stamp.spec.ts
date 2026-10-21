@@ -2,7 +2,6 @@ import {
 	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
 	describeDoconchainStampQuanbyUrl,
-	prepareDoconchainCreateProjectRequest,
 	toDoconchainCreateProjectStamp,
 	formatDcCommissionValidUntil,
 	formatDcDigitallySignedAt,
@@ -608,85 +607,7 @@ describe("Create Project document_stamp", () => {
 		expect(sent.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 		expect(sent.notary_info.IBP_chapter).toBeUndefined()
 		expect(sent.notary_info.entry_number).toBeUndefined()
-		expect(sent.notary_info.roll_no_date).toBeUndefined()
-		expect(sent.notary_info.PTR_no_date).toBeUndefined()
 		expect(sent.description.main_text).toBe("**BEFORE ME,**")
 		expect(sent.additional_texts).toEqual(["They are known to me."])
-	})
-
-	it("omits blank signer dates and keeps a filled id issuance date", () => {
-		const sent = JSON.parse(
-			toDoconchainCreateProjectStamp(
-				JSON.stringify({
-					seal: { type: "seal", enp_name: "Maria", enp_role_number: "1" },
-					notary_info: { type: "notary", atty_name: "Maria", PTR_no_date: "" },
-					signers: [
-						{
-							type: "signer",
-							signer_name: "Cristina M. Delgado",
-							valid_id_type: "Philippine Passport",
-							valid_id_number: "P8812034C",
-							id_date_of_issuance: "",
-							id_place_of_issuance: "DFA Cebu",
-							email: "cristina@gmail.com",
-						},
-						{ type: "signer", signer_name: "", email: "empty@gmail.com" },
-					],
-				})
-			)
-		) as { signers: Record<string, string>[] }
-
-		expect(sent.signers).toEqual([
-			{
-				type: "signer",
-				signer_name: "Cristina M. Delgado",
-				valid_id_type: "Philippine Passport",
-				valid_id_number: "P8812034C",
-				id_place_of_issuance: "DFA Cebu",
-				email: "cristina@gmail.com",
-			},
-		])
-	})
-
-	it("sends templates 1–3 with the certificate blocks and sends template 0 for every other act", () => {
-		const base = {
-			seal: { type: "seal", enp_name: "Maria", enp_role_number: "1" },
-			notary_info: { type: "notary", atty_name: "Maria", mode_of_notarization: "REN" },
-			description: { main_text: "**SUBSCRIBED AND SWORN**" },
-			additional_texts: ["They are known to me."],
-		}
-
-		const affidavit = prepareDoconchainCreateProjectRequest({
-			documentStampJson: JSON.stringify(base),
-			notarialTemplate: 1,
-		})
-		const affidavitStamp = JSON.parse(affidavit.documentStampJson) as {
-			electronic_notary: { signed_at: string; date_signed: string }
-			signers: unknown[]
-			description: { main_text: string }
-		}
-		expect(affidavit.notarialTemplate).toBe(1)
-		expect(affidavitStamp.electronic_notary.signed_at).toContain("UTC+8:00")
-		expect(affidavitStamp.electronic_notary.date_signed).toContain("day of")
-		expect(affidavitStamp.signers).toEqual([])
-		expect(affidavitStamp.description.main_text).toBe("**SUBSCRIBED AND SWORN**")
-
-		const deed = prepareDoconchainCreateProjectRequest({
-			documentStampJson: JSON.stringify(base),
-			notarialTemplate: 2,
-		})
-		expect(deed.notarialTemplate).toBe(2)
-
-		const plain = prepareDoconchainCreateProjectRequest({
-			documentStampJson: JSON.stringify(base),
-			notarialTemplate: 0,
-		})
-		const plainStamp = JSON.parse(plain.documentStampJson) as {
-			description?: unknown
-			additional_texts?: unknown
-		}
-		expect(plain.notarialTemplate).toBe(0)
-		expect(plainStamp.description).toBeUndefined()
-		expect(plainStamp.additional_texts).toBeUndefined()
 	})
 })

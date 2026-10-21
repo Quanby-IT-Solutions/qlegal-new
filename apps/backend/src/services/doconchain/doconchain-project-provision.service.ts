@@ -275,9 +275,7 @@ export class DoconchainProjectProvisionService {
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
 			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
-		// One retry after a 401 / "User not found": join the ENP, then mint with the parent client.
-		// The first refusal arms a 60s cooldown that would otherwise skip that production-key mint.
-		const maxCreateAttempts = 2
+		const maxCreateAttempts = 1
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 
@@ -338,9 +336,6 @@ export class DoconchainProjectProvisionService {
 					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
-					// The 401 started a 60s mint cooldown. clearTokenCacheForEmail does not lift it,
-					// so the production parent key would never be sent.
-					this.dc.clearTokenUnauthorizedCooldownForEmail(enp.email)
 					if (unauthorized) mintWithParentCredentials = true
 					continue
 				}

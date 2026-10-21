@@ -222,14 +222,14 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
 		ensureMembershipMock.mockImplementation(async (_dc, a: { email: string }) => fake.join(a.email))
 
-		const result = await initiateSigning(makeProvision())
+		let error = ""
+		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
 		report(
 			"B. non-member ENP",
 			fake.calls,
-			`created project ${result.uuid} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x`
+			`${error ? "ERROR" : "OK"} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x\n  toast (280 chars): Could not create DocOnChain project: ${error.slice(0, 280)}`
 		)
-		expect(result.uuid).toBeTruthy()
-		expect(ensureMembershipMock).toHaveBeenCalled()
+		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
 	})
 
 	it("C. Firm-workspace ENP, sub-org key from another host, NOT a parent member", async () => {
