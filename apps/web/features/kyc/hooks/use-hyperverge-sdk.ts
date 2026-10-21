@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type {
@@ -11,7 +12,10 @@ import type {
 } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	syncAuthProfileCaches,
+	useAuthProfileMeQuery,
+} from "@/features/dashboard/api/dashboard.hooks"
 import {
 	isIdentityBlockedAsDuplicate,
 	isIdentityRenewalPending,
@@ -158,6 +162,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	}, [sdkConfig])
 
 	const profileQ = useAuthProfileMeQuery(options.initialProfile)
+	const queryClient = useQueryClient()
 	const startMut = useStartHypervergeAttemptMutation()
 	const syncMut = useSyncHypervergeSdkCallbackMutation()
 	const dismissMut = useDismissIdentityExpiryNoticeMutation()
@@ -165,6 +170,11 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const [error, setError] = useState<string | null>(null)
 	const busyRef = useRef(false)
 	const profile = profileQ.data as UserProfile | undefined
+	const refetchProfileAndSyncCaches = useCallback(async () => {
+		const result = await profileQ.refetch()
+		if (result.data) syncAuthProfileCaches(queryClient, result.data as UserProfile)
+		return result
+	}, [profileQ, queryClient])
 	// Verified identity means any prior launch error is stale — derive, don't clear in an effect.
 	const displayError = profile?.identityStatus === "verified" ? null : error
 
@@ -237,7 +247,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
 			if (isKycAwaitingReviewMessage(msg)) {
-				await profileQ.refetch()
+				await refetchProfileAndSyncCaches()
 				setError(null)
 				toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
 				busyRef.current = false
@@ -322,7 +332,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 						.then(async () => {
 							const s = raw.toLowerCase().replace(/\s+/g, "_")
 							if (workflow === "onboarding" && s !== "user_cancelled" && s !== "user_canceled") {
-								const refreshed = await profileQ.refetch()
+								const refreshed = await refetchProfileAndSyncCaches()
 								if (isIdentityBlockedAsDuplicate(refreshed.data as UserProfile | undefined)) {
 									toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
 										description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
@@ -342,7 +352,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 											"Confirming your identity with HyperVerge. This can take up to a minute.",
 									})
 									// Identity stays pending until the HyperVerge webhook confirms it and dedupe passes.
-									const next = await pollProfileAfterKycSuccess(() => profileQ.refetch())
+									const next = await pollProfileAfterKycSuccess(() => refetchProfileAndSyncCaches())
 									toast.dismiss(finishing)
 									if (isIdentityBlockedAsDuplicate(next)) {
 										toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
@@ -392,7 +402,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 							resolve(s)
 						})
 						.catch(async err => {
-							const next = await pollProfileAfterKycSuccess(() => profileQ.refetch(), {
+							const next = await pollProfileAfterKycSuccess(() => refetchProfileAndSyncCaches(), {
 								maxAttempts: 20,
 								intervalMs: 1500,
 							})
@@ -425,7 +435,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			setStatus("done")
 			onCompleteRef.current?.("error")
 		}
-	}, [dismissMut, profile, profileQ, skipExpiryGate, startMut, syncMut, workflow])
+	}, [
+		dismissMut,
+		profile,
+		profileQ,
+		refetchProfileAndSyncCaches,
+		skipExpiryGate,
+		startMut,
+		syncMut,
+		workflow,
+	])
 
 	const isLoading =
 		status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending

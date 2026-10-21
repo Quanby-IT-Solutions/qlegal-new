@@ -174,7 +174,7 @@ export class CtcPaymentService {
 		const quotedFeePhp = this.quotedBaseFeePhp(request)
 		return {
 			quotedFeePhp,
-			quotePending: quotedFeePhp == null,
+			quotePending: quotedFeePhp === null || quotedFeePhp === undefined,
 			vatApplicable: request.quoteVatApplied,
 		}
 	}
@@ -452,7 +452,7 @@ export class CtcPaymentService {
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
 
-		if (opts.quotePending || opts.quotedFeePhp == null) {
+		if (opts.quotePending || opts.quotedFeePhp === null || opts.quotedFeePhp === undefined) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for your notary to send a certified true copy fee quote before paying",
 			})
@@ -597,7 +597,7 @@ export class CtcPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
 		const opts = this.statusOptsForRequest(request)
-		if (opts.quotePending || opts.quotedFeePhp == null) {
+		if (opts.quotePending || opts.quotedFeePhp === null || opts.quotedFeePhp === undefined) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for your notary to send a certified true copy fee quote before paying",
 			})

@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, users } from "@repo/db/schema"
+import { auditEvents, clientProfiles, enpProfiles, userIdentityNames, users } from "@repo/db/schema"
 
 import {
 	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
@@ -138,6 +138,20 @@ export async function syncPlatformNameFromKyc(
 
 		const previousName = userRow.name
 		if (namesMatch(previousName, legalName.displayName)) {
+			return { saved: false, displayName: legalName.displayName }
+		}
+
+		// Once the application-owned identity exists, OCR is evidence only. A user-entered
+		// or admin-corrected canonical name must never be silently replaced by OCR parsing.
+		const [canonicalName] = await db
+			.select({ userId: userIdentityNames.userId })
+			.from(userIdentityNames)
+			.where(eq(userIdentityNames.userId, userId))
+			.limit(1)
+		if (canonicalName) {
+			log.log(
+				`PLATFORM_NAME_OCR_PRESERVED_CANONICAL userId=${userId} transactionId=${hvTransactionId}`
+			)
 			return { saved: false, displayName: legalName.displayName }
 		}
 

@@ -96,7 +96,9 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 	const marginX = 36
 	const marginTop = 36
 	const marginBottom = 36
-	const rowHeight = 18
+	const headerRowHeight = 18
+	// Completion on the first line, Supreme Court sync status under it — same pair as the table.
+	const dataRowHeight = 28
 	const ink = rgb(0.12, 0.12, 0.14)
 	const muted = rgb(0.4, 0.4, 0.46)
 	const headerBg = rgb(0.94, 0.94, 0.97)
@@ -134,13 +136,13 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 		for (const column of columns) {
 			page.drawText(column.label, { x: column.x, y, size: 8, font: fontBold, color: ink })
 		}
-		y -= rowHeight
+		y -= headerRowHeight
 	}
 
 	drawHeader()
 
 	for (const row of result.rows) {
-		if (y < marginBottom + rowHeight) {
+		if (y < marginBottom + dataRowHeight) {
 			page = doc.addPage([pageWidth, pageHeight])
 			y = pageHeight - marginTop
 			drawHeader()
@@ -157,7 +159,14 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 		cells.forEach((cell, index) => {
 			page.drawText(cell, { x: columns[index]!.x, y, size: 8, font, color: ink })
 		})
-		y -= rowHeight
+		page.drawText(scStatusLabel(row.scStatus), {
+			x: columns[4]!.x,
+			y: y - 10,
+			size: 7,
+			font,
+			color: muted,
+		})
+		y -= dataRowHeight
 	}
 
 	if (result.rows.length === 0) {

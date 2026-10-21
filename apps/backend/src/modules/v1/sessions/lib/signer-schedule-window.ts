@@ -26,7 +26,7 @@ export function signerScheduleWindowOpensAt(
 	scheduledAt: Date | string | null | undefined,
 	leadMinutes: number
 ): Date | null {
-	if (scheduledAt == null) return null
+	if (scheduledAt === null || scheduledAt === undefined) return null
 	const date = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt)
 	if (Number.isNaN(date.getTime())) return null
 	return new Date(date.getTime() - Math.max(0, leadMinutes) * 60_000)
