@@ -1,3 +1,4 @@
+import { BadGatewayException, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
@@ -15,6 +16,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+
+import type { MeetingKycImageSide } from "./meeting-client-kyc-id"
+
+const KYC_IMAGE_LOAD_ERROR = "Could not load the government ID."
 
 async function assertCanViewMeetingEnpKyc(
 	ctx: QlegalSessionContext,
@@ -152,4 +157,39 @@ export async function getMeetingEnpKycIdForParticipant(input: {
 	])
 
 	return { enpName, governmentIdType, front, back }
+}
+
+/**
+ * Stream one ENP KYC image through the API after the same participant check
+ * used by {@link getMeetingEnpKycIdForParticipant}.
+ */
+export async function openMeetingEnpKycImageForParticipant(input: {
+	ctx: QlegalSessionContext
+	meetingId: string
+	files: FilesService
+	side: MeetingKycImageSide
+}) {
+	const kyc = await getMeetingEnpKycIdForParticipant({
+		ctx: input.ctx,
+		meetingId: input.meetingId,
+		files: input.files,
+		enpDisplayName: "",
+	})
+	const image = input.side === "front" ? kyc.front : kyc.back
+	if (!image) {
+		throw new ORPCError("NOT_FOUND", { message: KYC_IMAGE_LOAD_ERROR })
+	}
+
+	try {
+		const opened = await input.files.openDownloadStreamById(image.fileObjectId)
+		const contentType = image.contentType.startsWith("image/")
+			? image.contentType
+			: opened.contentType
+		return { ...opened, contentType }
+	} catch (error) {
+		if (error instanceof NotFoundException || error instanceof BadGatewayException) {
+			throw new ORPCError("NOT_FOUND", { message: KYC_IMAGE_LOAD_ERROR })
+		}
+		throw error
+	}
 }

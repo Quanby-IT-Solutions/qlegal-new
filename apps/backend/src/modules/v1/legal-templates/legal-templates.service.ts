@@ -1037,10 +1037,9 @@ export class LegalTemplatesService {
 		let createdFormId: string | null = null
 
 		try {
-			const now = new Date()
 			await db
 				.update(fileObjects)
-				.set({ ownerUserId: args.enpUserId, updatedAt: now })
+				.set({ ownerUserId: args.enpUserId })
 				.where(eq(fileObjects.id, args.fileObjectId))
 			ownershipTransferred = true
 
@@ -1100,7 +1099,7 @@ export class LegalTemplatesService {
 			if (ownershipTransferred) {
 				await db
 					.update(fileObjects)
-					.set({ ownerUserId: args.adminUserId, updatedAt: new Date() })
+					.set({ ownerUserId: args.adminUserId })
 					.where(eq(fileObjects.id, args.fileObjectId))
 			}
 

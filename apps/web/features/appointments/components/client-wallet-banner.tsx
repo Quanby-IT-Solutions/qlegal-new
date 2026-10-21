@@ -306,7 +306,7 @@ export function ClientWalletBanner({
 				</DialogContent>
 			</Dialog>
 
-			<Dialog open={refundOpen} onOpenChange={setRefundOpen}>
+			<Dialog open={refundOpen} onOpenChange={setRefundOpen} disablePointerDismissal>
 				<DialogContent className="overflow-hidden p-0 sm:max-w-md">
 					<div className="border-border/70 from-primary/[0.08] via-background to-background relative overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
 						<div

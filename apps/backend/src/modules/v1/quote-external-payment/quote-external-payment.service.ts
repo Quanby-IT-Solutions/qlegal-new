@@ -1,8 +1,14 @@
 import { Injectable } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray } from "drizzle-orm"
 
 import type { ExternalPaymentDetails } from "@repo/contracts"
 import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
+
+import {
+	REN_MEETING_EXTENSION_PHP,
+	isRenMeetingExtensionPayment,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 
 import { db } from "@/common/database/database.client"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
@@ -144,6 +150,125 @@ export class QuoteExternalPaymentService {
 			.orderBy(desc(paymentIntents.createdAt))
 			.limit(1)
 		return row ?? null
+	}
+
+	/**
+	 * A separate ₱50 checkout for one extra REN block. Does not replace a quote the client
+	 * already paid.
+	 */
+	async issueExtensionPayment(
+		appointmentId: string,
+		clientUserId: string,
+		title: string,
+		details: ExternalPaymentDetails
+	): Promise<PaymentIntentRow> {
+		const open = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+		const now = new Date()
+		const reusable = open.find(row => {
+			if (row.provider !== "external" || !isRenMeetingExtensionPayment(row.metadata)) return false
+			const meta = externalIntentMetadata(row)
+			return Boolean(
+				meta &&
+					Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP &&
+					sameExternalDetails(meta.details, details)
+			)
+		})
+		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
+		if (cancelIds.length > 0) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(inArray(paymentIntents.id, cancelIds))
+		}
+		if (reusable) return reusable
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: clientUserId,
+				appointmentId,
+				amount: REN_MEETING_EXTENSION_PHP,
+				currency: "PHP",
+				status: "pending",
+				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				purpose: "meeting_session",
+				provider: "external",
+				metadata: { details, renMeetingExtension: true } satisfies ExternalIntentMetadata,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not create the extra meeting-time payment",
+			})
+		}
+		return intent
+	}
+
+	/** Pending ₱50 the client will hand to the notary in cash. Cancels other open checkouts. */
+	async issueCashExtensionPayment(
+		appointmentId: string,
+		clientUserId: string,
+		title: string
+	): Promise<PaymentIntentRow> {
+		const open = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+		const now = new Date()
+		const reusable = open.find(
+			row =>
+				row.provider === "cash" &&
+				isRenMeetingExtensionPayment(row.metadata) &&
+				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP
+		)
+		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
+		if (cancelIds.length > 0) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(inArray(paymentIntents.id, cancelIds))
+		}
+		if (reusable) return reusable
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: clientUserId,
+				appointmentId,
+				amount: REN_MEETING_EXTENSION_PHP,
+				currency: "PHP",
+				status: "pending",
+				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				purpose: "meeting_session",
+				provider: "cash",
+				metadata: { renMeetingExtension: true, paymentBrandLabel: "Cash" },
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not create the cash meeting-time payment",
+			})
+		}
+		return intent
 	}
 
 	/** Client submitted proof; caller has already checked the client owns the appointment. */

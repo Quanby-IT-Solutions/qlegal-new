@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
+
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
@@ -292,9 +294,15 @@ export const SessionMeetingPauseStateSchema = z.object({
 	pausedByUserId: z.string().nullable(),
 })
 
-/** ENP: sync/charge 30-minute meeting token blocks and extend meetingEndsAt. */
+/** ENP: read the REN timer, or ask for another 30-minute block. */
 export const SyncMeetingTimeBlockInputSchema = z.object({
 	appointmentId: z.string().min(1),
+	/** When true, ask for another 30 minutes. The block starts after the client pays ₱50. */
+	confirmExtension: z.boolean().optional(),
+	/** Cash or billed sessions: the notary confirms the ₱50 was received, which starts the block. */
+	confirmCashReceived: z.boolean().optional(),
+	/** Saved on the notary when they request the extra time, so the client can pay them directly. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
 })
 
 export const SyncMeetingTimeBlockResultSchema = z.object({

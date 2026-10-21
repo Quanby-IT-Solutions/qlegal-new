@@ -5,8 +5,12 @@ export function bookingQuoteRequiresOnlinePayment(sessionMode: AppointmentSessio
 	return sessionMode === "remote" || sessionMode === "hybrid"
 }
 
-export function bookingQuoteCashAllowed(sessionMode: AppointmentSessionMode): boolean {
-	return sessionMode === "in_person"
+export function bookingQuoteCashAllowed(
+	sessionMode: AppointmentSessionMode,
+	quotePaymentChannel?: string | null
+): boolean {
+	if (sessionMode === "in_person") return true
+	return sessionMode === "remote" && quotePaymentChannel === "cash"
 }
 
 /** REN session fees (booking quote + in-meeting) may use dev payment skip; IEN (in-person) may not. */

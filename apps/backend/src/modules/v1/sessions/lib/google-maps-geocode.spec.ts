@@ -12,7 +12,7 @@ describe("getCountryFromCoordinates", () => {
 	const originalFetch = global.fetch
 
 	beforeEach(() => {
-		env.GOOGLE_MAPS_API_KEY = undefined
+		Object.assign(env, { GOOGLE_MAPS_API_KEY: undefined })
 	})
 
 	afterEach(() => {
@@ -36,7 +36,7 @@ describe("getCountryFromCoordinates", () => {
 	})
 
 	it("falls back to Google only when OSM fails and a key is configured", async () => {
-		env.GOOGLE_MAPS_API_KEY = "test-google-key"
+		Object.assign(env, { GOOGLE_MAPS_API_KEY: "test-google-key" })
 		const fetchMock = jest
 			.fn()
 			.mockResolvedValueOnce({
@@ -67,7 +67,7 @@ describe("getCountryFromCoordinates", () => {
 	})
 
 	it("returns OSM error when both providers fail (not Google billing errors)", async () => {
-		env.GOOGLE_MAPS_API_KEY = "bad-key"
+		Object.assign(env, { GOOGLE_MAPS_API_KEY: "bad-key" })
 		const fetchMock = jest
 			.fn()
 			.mockResolvedValueOnce({

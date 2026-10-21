@@ -44,7 +44,7 @@ const paths = [
 		description:
 			"A secure, scalable electronic notarization solution for organizations and high-volume transactions.",
 		cta: "Explore Business Solutions",
-		href: "/register/business" as Route,
+		href: "https://notario.ph/login?intent=signin&redirect=%2Ftalk-to-sales" as Route,
 		tone: "blue" as const,
 		ctaVariant: "outline" as const,
 	},
@@ -55,13 +55,7 @@ const toneClassName = {
 	rose: "bg-[color-mix(in_srgb,var(--brand-red)_7%,#ffffff)] dark:bg-[color-mix(in_srgb,var(--brand-red)_16%,var(--brand-midnight-elevated))]",
 } as const
 
-export function HelpPaths({
-	isLoggedIn = false,
-	homeHref = "/dashboard",
-}: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="help-paths"
@@ -90,9 +84,7 @@ export function HelpPaths({
 				<ul className="mt-10 grid list-none items-stretch gap-4 sm:mt-12 sm:gap-5 md:grid-cols-3">
 					{paths.map((path, index) => {
 						const href =
-							path.id === "start-enotarization"
-								? (startEnotarizationHref(isLoggedIn, homeHref) as Route)
-								: path.href
+							path.id === "start-enotarization" ? (startEnotarizationHref() as Route) : path.href
 
 						return (
 							<li key={path.title} className="h-full min-h-0">

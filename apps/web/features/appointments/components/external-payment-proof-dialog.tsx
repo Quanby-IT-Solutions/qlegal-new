@@ -18,6 +18,7 @@ interface ExternalPaymentProofDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	referenceNo?: string | null
+	intentId?: string | null
 }
 
 /** Shows the client's proof of a direct-to-ENP payment inline (image, or PDF in an iframe). */
@@ -26,6 +27,7 @@ export function ExternalPaymentProofDialog({
 	open,
 	onOpenChange,
 	referenceNo,
+	intentId,
 }: ExternalPaymentProofDialogProps) {
 	const [proof, setProof] = React.useState<{ url: string; mimeType: string } | null>(null)
 	const [loading, setLoading] = React.useState(false)
@@ -51,7 +53,7 @@ export function ExternalPaymentProofDialog({
 		setLoading(true)
 		clearProof()
 
-		void fetchQuotePaymentProof(appointmentId)
+		void fetchQuotePaymentProof(appointmentId, intentId ?? undefined)
 			.then(file => {
 				if (cancelled) return
 				const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: file.mimeType }))
@@ -74,7 +76,7 @@ export function ExternalPaymentProofDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [appointmentId, clearProof, open])
+	}, [appointmentId, clearProof, intentId, open])
 
 	React.useEffect(() => {
 		return () => {

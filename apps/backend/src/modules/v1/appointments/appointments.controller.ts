@@ -439,6 +439,61 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.createRenExtensionCashPayment)
+	async createRenExtensionCashPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createRenExtensionCashPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createRenExtensionCashPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.createRenExtensionExternalPayment)
+	async createRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createRenExtensionExternalPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.submitRenExtensionExternalProof)
+	async submitRenExtensionExternalProof(@Session() session: UserSession) {
+		return implement(v1.appointment.submitRenExtensionExternalProof).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.submitRenExtensionExternalProof(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.confirmRenExtensionExternalPayment)
+	async confirmRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.confirmRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.confirmRenExtensionExternalPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rejectRenExtensionExternalPayment)
+	async rejectRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectRenExtensionExternalPayment(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.confirmExternalQuotePayment)
 	async confirmExternalQuotePayment(@Session() session: UserSession) {
 		return implement(v1.appointment.confirmExternalQuotePayment).handler(

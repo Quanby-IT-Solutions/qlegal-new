@@ -617,7 +617,11 @@ export class FilesService {
 	}
 
 	/** Streams the client's proof for a direct-to-ENP quote payment (client, ENP, or ENP secretary). */
-	async openQuotePaymentProofStream(args: { userId: string; appointmentId: string }) {
+	async openQuotePaymentProofStream(args: {
+		userId: string
+		appointmentId: string
+		intentId?: string
+	}) {
 		const [apt] = await db
 			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
 			.from(appointments)
@@ -631,13 +635,14 @@ export class FilesService {
 		if (!allowed) throw new NotFoundException()
 
 		const intents = await db
-			.select({ metadata: paymentIntents.metadata })
+			.select({ id: paymentIntents.id, metadata: paymentIntents.metadata })
 			.from(paymentIntents)
 			.where(
 				and(
 					eq(paymentIntents.appointmentId, args.appointmentId),
 					eq(paymentIntents.provider, "external"),
-					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"]),
+					args.intentId ? eq(paymentIntents.id, args.intentId) : undefined
 				)
 			)
 			.orderBy(desc(paymentIntents.updatedAt))

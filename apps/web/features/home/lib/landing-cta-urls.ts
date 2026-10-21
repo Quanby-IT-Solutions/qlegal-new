@@ -13,7 +13,7 @@ export function findEnpUrl(query?: string): string {
 	return resolveAppUrl(path)
 }
 
-/** Start ENotarization — sign-in when logged out, role home when logged in. */
-export function startEnotarizationHref(isLoggedIn: boolean, homeHref: string): string {
-	return isLoggedIn ? homeHref : resolveAppUrl("/login")
+/** Start ENotarization — always opens the NotarioPH sign-in page. */
+export function startEnotarizationHref(): string {
+	return "https://notario.ph/login"
 }

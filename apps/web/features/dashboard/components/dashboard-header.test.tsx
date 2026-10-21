@@ -82,6 +82,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		mcleNumber: null,
 		mclePeriod: null,
 		name: "Maya Cruz",
+		firstName: "Maya",
+		lastName: "Cruz",
 		namePrefix: null,
 		officeAddress: null,
 		onboardingStep: "complete",
@@ -110,7 +112,7 @@ describe("DashboardHeader", () => {
 	it("shows only the tour action in the desktop client action group", () => {
 		render(<DashboardHeader initialProfile={profile()} />)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Maya" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Welcome back, Maya Cruz" })).toBeInTheDocument()
 
 		const actions = screen.getByLabelText("Dashboard quick actions")
 
@@ -135,10 +137,45 @@ describe("DashboardHeader", () => {
 					accountRoleBadge: "lawyer",
 					hasEnpProfile: true,
 					name: "Clarence Vega",
+					firstName: "Clarence",
+					lastName: "Vega",
 				})}
 			/>
 		)
 
 		expect(screen.getByRole("heading", { name: "Welcome back, Atty Vega" })).toBeInTheDocument()
+	})
+
+	it("greets ENPs with the stored last name when the display name is surname-first", () => {
+		render(
+			<DashboardHeader
+				initialProfile={profile({
+					role: "enp",
+					accountRoleBadge: "enp",
+					hasEnpProfile: true,
+					name: "VEGA, CLARENCE BALLERAS",
+					firstName: "CLARENCE",
+					middleName: "BALLERAS",
+					lastName: "VEGA",
+				})}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Welcome back, Atty VEGA" })).toBeInTheDocument()
+	})
+
+	it("greets clients with first and last name when the display name is surname-first", () => {
+		render(
+			<DashboardHeader
+				initialProfile={profile({
+					name: "VEGA, CLARENCE BALLERAS",
+					firstName: "CLARENCE",
+					middleName: "BALLERAS",
+					lastName: "VEGA",
+				})}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: "Welcome back, CLARENCE VEGA" })).toBeInTheDocument()
 	})
 })

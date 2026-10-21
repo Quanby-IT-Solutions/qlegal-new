@@ -476,8 +476,13 @@ export class FilesController {
 		if (!q?.userId) {
 			throw new BadRequestException("Missing session")
 		}
+		const intentId = typeof req.query["intentId"] === "string" ? req.query["intentId"] : undefined
 		const { stream, contentType, contentLength } =
-			await this.filesService.openQuotePaymentProofStream({ userId: q.userId, appointmentId })
+			await this.filesService.openQuotePaymentProofStream({
+				userId: q.userId,
+				appointmentId,
+				intentId,
+			})
 		res.setHeader("Content-Type", contentType)
 		res.setHeader("Cache-Control", "private, no-store")
 		if (contentLength > 0) {

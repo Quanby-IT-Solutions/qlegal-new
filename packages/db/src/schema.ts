@@ -81,6 +81,29 @@ export const users = createTable("users", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/** Application-owned structured identity name; Better Auth owns the `users` table. */
+export const userIdentityNames = createTable(
+	"user_identity_names",
+	t => ({
+		userId: t
+			.text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "cascade" }),
+		firstName: t.text("first_name").notNull(),
+		middleName: t.text("middle_name").notNull().default(""),
+		lastName: t.text("last_name").notNull(),
+		suffix: t.text("suffix"),
+		source: t
+			.text("source")
+			.notNull()
+			.default("legacy_migrated")
+			.$type<"legacy_migrated" | "user_entered" | "admin_corrected">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("user_identity_names_source_idx").on(t.source)]
+)
+
 export const sessions = createTable("sessions", t => ({
 	id: t.text("id").primaryKey(),
 	token: t.text("token").notNull().unique(),
@@ -2621,6 +2644,7 @@ export const paymentIntents = createTable(
 				| "billeroo"
 				| "esnapped"
 				| "external"
+				| "cash"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -3651,14 +3675,15 @@ export const appointments = createTable(
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/**
 		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
-		 * ENP directly; `billing_arrangement` is ₱0 on the platform and paid outside QLegal;
-		 * `waived` collects nothing and records ₱0 on the notarial book.
+		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
+		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
+		 * the notarial book.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -5597,10 +5622,15 @@ export const sessionRooms = createTable(
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
 		/**
-		 * REN: how many 30-minute ENP token blocks have already been charged
-		 * (1 token per block). Extended as the meeting continues past each window.
+		 * Extra 30-minute REN blocks already paid for. Each one debited 1 Qredit and
+		 * added ₱50 to the client session fee when the payment succeeded.
 		 */
 		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
+		/**
+		 * Set when the ENP asks for another 30 minutes. Cleared when the ₱50 is paid
+		 * (the block starts) or when the meeting ends without that payment.
+		 */
+		extensionRequestedAt: t.timestamp("extension_requested_at"),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),
@@ -6222,6 +6252,7 @@ export const legalTemplateRenderJobs = createTable(
 export const relations = defineRelations(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -6365,6 +6396,10 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			identityName: r.one.userIdentityNames({
+				from: r.users.id,
+				to: r.userIdentityNames.userId,
+			}),
 			googleCalendarConnection: r.one.googleCalendarConnections({
 				from: r.users.id,
 				to: r.googleCalendarConnections.userId,
@@ -6482,6 +6517,12 @@ export const relations = defineRelations(
 			legalTemplateRenderJobs: r.many.legalTemplateRenderJobs({
 				from: r.users.id,
 				to: r.legalTemplateRenderJobs.userId,
+			}),
+		},
+		userIdentityNames: {
+			user: r.one.users({
+				from: r.userIdentityNames.userId,
+				to: r.users.id,
 			}),
 		},
 		salesLeads: {
@@ -7611,6 +7652,7 @@ export const relations = defineRelations(
 export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -7749,4 +7791,3 @@ export const schema: Record<string, unknown> = Object.assign(
 	},
 	relations
 )
-

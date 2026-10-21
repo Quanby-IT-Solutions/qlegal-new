@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import { hypervergeTransactions } from "@repo/db/schema"
 
 import {
 	isLivenessWorkflowKind,
@@ -23,6 +23,7 @@ import {
 	isSettledHypervergeApplicationStatus,
 	parseHypervergeResultsSnapshot,
 } from "./lib/hyperverge-results-snapshot"
+import { loadKycProfilePair } from "./lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 
 export type HypervergeRefreshResult = "updated" | "unchanged" | "throttled" | "none"
@@ -103,28 +104,9 @@ export class HypervergeStatusRefreshService {
 	}
 
 	private async pendingTxnIdForUser(userId: string): Promise<string | null> {
-		const [enp] = await db
-			.select({
-				identityStatus: enpProfiles.identityStatus,
-				latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		const profile =
-			enp ??
-			(
-				await db
-					.select({
-						identityStatus: clientProfiles.identityStatus,
-						latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
-					})
-					.from(clientProfiles)
-					.where(eq(clientProfiles.userId, userId))
-					.limit(1)
-			)[0]
-		if (profile?.identityStatus !== "pending") return null
-		return profile.latestHypervergeTxnId ?? null
+		const { target } = await loadKycProfilePair(userId)
+		if (target?.row.identityStatus !== "pending") return null
+		return target.row.latestHypervergeTxnId ?? null
 	}
 
 	private async allow(key: string, limit: number, windowMs: number): Promise<boolean> {

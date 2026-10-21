@@ -64,7 +64,6 @@ import {
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
-	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
@@ -124,9 +123,6 @@ export function SendBookingQuoteDialog({
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
-	const [highlightRecording, setHighlightRecording] = React.useState(false)
-	const recordingNudgeShownRef = React.useRef(false)
-	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
@@ -202,8 +198,6 @@ export function SendBookingQuoteDialog({
 		)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
-		setHighlightRecording(false)
-		recordingNudgeShownRef.current = false
 	}, [
 		open,
 		attachmentsQ.data,
@@ -285,20 +279,6 @@ export function SendBookingQuoteDialog({
 			})
 		}
 
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode: appointment.sessionMode,
-				recordingRequested: enpRecordingRequested,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
-			return
-		}
-
 		function sendBookingQuote(hasActiveRetainer: boolean) {
 			const payment = quoteSendPaymentSelection({
 				totalPhp,
@@ -334,8 +314,7 @@ export function SendBookingQuoteDialog({
 						onSent?.()
 					},
 					onError: err => {
-						const msg = err instanceof Error ? err.message : "Failed to send quote"
-						toast.error(msg)
+						toast.error(getOrpcMutationErrorMessage(err, "Unable to send quote. Please check the quote details."))
 					},
 				}
 			)
@@ -400,6 +379,9 @@ export function SendBookingQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
 	const needsPaymentChannel = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	const allowCashQuote =
+		appointment?.sessionMode === "remote" &&
+		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
 	const showPaymentFields =
 		needsPaymentChannel || totalPhp === 0 || Boolean(billingEligibilityQ.data?.eligible)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
@@ -407,7 +389,7 @@ export function SendBookingQuoteDialog({
 	)
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
 					<DialogHeader>
@@ -613,14 +595,9 @@ export function SendBookingQuoteDialog({
 								<RenRecordingPreferenceCheckbox
 									id="booking-quote-enp-recording"
 									checked={enpRecordingRequested}
-									onCheckedChange={checked => {
-										setEnpRecordingRequested(checked)
-										if (checked) setHighlightRecording(false)
-									}}
+									onCheckedChange={setEnpRecordingRequested}
 									disabled={sendQuote.isPending}
-									highlighted={highlightRecording}
-									containerRef={recordingCheckboxRef}
-									label="Record my screen in this session"
+									label="Record my screen in this session (optional)"
 								/>
 							) : null}
 
@@ -652,6 +629,7 @@ export function SendBookingQuoteDialog({
 									showOutright={needsPaymentChannel}
 									showWaiver={totalPhp === 0}
 									altpaynetEnabled={altpaynetEnabled}
+									allowCash={allowCashQuote}
 									eligibility={billingEligibilityQ.data ?? null}
 								/>
 							) : null}
