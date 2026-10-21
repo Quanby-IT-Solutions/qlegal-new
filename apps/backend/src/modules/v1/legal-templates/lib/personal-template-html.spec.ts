@@ -115,6 +115,9 @@ function createDocx(bodyXml: string): Buffer {
 }
 
 describe("convertDocxToPersonalTemplateHtml", () => {
+	// Mammoth parses each fixture twice. Under a full-suite run that exceeds Jest's 5s default.
+	jest.setTimeout(20_000)
+
 	it("turns a Word document into editable HTML", async () => {
 		const html = await convertDocxToPersonalTemplateHtml(
 			createDocx(
