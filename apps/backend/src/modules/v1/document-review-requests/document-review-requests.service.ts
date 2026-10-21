@@ -1591,7 +1591,10 @@ export class DocumentReviewRequestsService {
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
 	try {
-		validateReviewerQuoteConfirmations(input)
+		validateReviewerQuoteConfirmations({
+			...input,
+			appointmentPurpose: row.appointmentPurpose,
+		})
 	} catch (error) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
@@ -1974,7 +1977,10 @@ export class DocumentReviewRequestsService {
 
     const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		try {
-			validateReviewerQuoteConfirmations(input)
+			validateReviewerQuoteConfirmations({
+				...input,
+				appointmentPurpose: row.appointmentPurpose,
+			})
 		} catch (error) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: error instanceof Error ? error.message : "Reviewer confirmations are invalid",
@@ -2256,7 +2262,7 @@ export class DocumentReviewRequestsService {
           sessionSignerSlots: lineSignerSlots,
           ...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
           documentTypeConfirmedAt: now,
-          signingStatusConfirmedAt: now,
+          signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,
           edstCount,
         })
         .where(

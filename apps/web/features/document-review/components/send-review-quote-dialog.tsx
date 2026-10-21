@@ -599,7 +599,7 @@ export function SendReviewQuoteDialog({
 					onSent?.()
 				})
 				.catch(err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
 				})
 			return
 		}
@@ -616,7 +616,7 @@ export function SendReviewQuoteDialog({
 					onSent?.()
 				},
 				onError: err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+					toast.error(getOrpcMutationErrorMessage(err, "Failed to send quote"))
 				},
 			}
 		)
@@ -685,7 +685,19 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		if (!isConsultation) {
+		if (isConsultation) {
+			const missingType = lines.find(line => line.documentType.trim().length === 0)
+			if (missingType) {
+				toast.error(`${missingType.label}: Select a document type before sending the quote.`)
+				return
+			}
+			const unconfirmedType = lines.filter(line => !line.documentTypeConfirmed)
+			if (unconfirmedType.length > 0) {
+				const labels = unconfirmedType.map(line => line.label).join(", ")
+				toast.error(`Confirm the document type for ${labels} before sending the quote.`)
+				return
+			}
+		} else {
 			const unconfirmed = lines.filter(
 				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
 			)
@@ -733,10 +745,10 @@ export function SendReviewQuoteDialog({
 				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
 				documentTypeConfirmed: line.documentTypeConfirmed,
-				signingStatusConfirmed: line.signingStatusConfirmed,
 				...(isConsultation
 					? {}
 					: {
+							signingStatusConfirmed: line.signingStatusConfirmed,
 							signingMode: line.signingMode,
 							expectedSessionSignerCount: slotsForQuote.length,
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
@@ -1082,7 +1094,7 @@ export function SendReviewQuoteDialog({
 																			type="checkbox"
 																			id={`rq-document-type-confirm-${line.fileObjectId}`}
 																			checked={line.documentTypeConfirmed}
-																			required={!isConsultationQuote}
+																			required
 																			onChange={event =>
 																				patchLine(line.fileObjectId, {
 																					documentTypeConfirmed: event.currentTarget.checked,

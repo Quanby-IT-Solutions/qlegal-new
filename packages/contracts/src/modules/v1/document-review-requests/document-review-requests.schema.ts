@@ -708,7 +708,8 @@ function refineSendDocumentReviewQuote(
 				message: "Confirm the document type before sending the quote.",
 			})
 		}
-		if (lineItem.signingStatusConfirmed !== true) {
+		// Consultations omit signingMode: there is no live vs pre-signed choice to confirm.
+		if (lineItem.signingMode && lineItem.signingStatusConfirmed !== true) {
 			ctx.addIssue({
 				code: "custom",
 				path: ["lineItems", index, "signingStatusConfirmed"],

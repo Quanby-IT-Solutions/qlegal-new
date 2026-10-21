@@ -98,6 +98,41 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		}
 	})
 
+	it("requires document type confirmation and not signing status when no signing mode is sent", () => {
+		const missingType = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+				},
+			],
+		})
+
+		expect(missingType.success).toBe(false)
+		if (!missingType.success) {
+			expect(missingType.error.issues.map(issue => issue.path.join("."))).toEqual([
+				"lineItems.0.documentTypeConfirmed",
+			])
+		}
+
+		const confirmed = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+					documentTypeConfirmed: true,
+				},
+			],
+		})
+		expect(confirmed.success).toBe(true)
+	})
+
 	it("requires a reviewer counterproposal when the client time is rejected", () => {
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
