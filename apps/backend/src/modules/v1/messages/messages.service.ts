@@ -1174,6 +1174,7 @@ export class MessagesService {
 		type?: "text" | "notification"
 	}): Promise<boolean> {
 		const conv = await this.ensureConversationForUsers(args.senderUserId, args.recipientUserId)
+		const messageType = args.type ?? "notification"
 		const [existing] = await db
 			.select({ id: dmMessages.id })
 			.from(dmMessages)
@@ -1181,7 +1182,7 @@ export class MessagesService {
 				and(
 					eq(dmMessages.conversationId, conv.id),
 					eq(dmMessages.senderUserId, args.senderUserId),
-					eq(dmMessages.type, "notification"),
+					eq(dmMessages.type, messageType),
 					args.dedupeKey
 						? eq(dmMessages.dedupeKey, args.dedupeKey)
 						: eq(dmMessages.content, args.content)
@@ -1198,7 +1199,7 @@ export class MessagesService {
 				senderUserId: args.senderUserId,
 				content: args.content,
 				fileUrl: null,
-				type: args.type ?? "notification",
+				type: messageType,
 				dedupeKey: args.dedupeKey ?? null,
 				createdAt: now,
 			})
