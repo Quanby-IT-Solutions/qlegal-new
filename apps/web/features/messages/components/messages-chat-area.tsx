@@ -90,7 +90,7 @@ function formatShortTime(iso: string | Date | null): string {
 }
 
 const GROUP_GAP_MS = 10 * 60 * 1000
-const SUGGESTIONS_IDLE_DELAY_MS = 30 * 1000
+const SUGGESTIONS_IDLE_DELAY_MS = 5 * 1000
 
 function formatGroupSeparator(previous: Message | undefined, current: Message): string {
 	try {
@@ -436,8 +436,12 @@ export function MessagesChatArea() {
 								</React.Fragment>
 							)
 						})}
-						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending
-							? QCHAT_SUGGESTED_QUESTIONS.map(question => (
+						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
+							<React.Fragment>
+								<p className="text-muted-foreground mt-3 mb-1 text-center text-[11px] font-semibold">
+									Suggested questions
+								</p>
+								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
 									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
 										<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
 											<button
@@ -450,8 +454,9 @@ export function MessagesChatArea() {
 											</button>
 										</Chat.BubbleMessage>
 									</Chat.Bubble>
-								))
-							: null}
+								))}
+							</React.Fragment>
+						) : null}
 						{isPeerTyping ? (
 							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
