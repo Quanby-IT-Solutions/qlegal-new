@@ -3716,6 +3716,9 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		/**
 		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
 		 * Not charged again on the platform.
@@ -4673,6 +4676,8 @@ export const appointmentDocuments = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -4817,6 +4822,9 @@ export const documentReviewRequests = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
 		/** In-person (IEN) quotes: where the ENP and client meet. */
@@ -4928,6 +4936,9 @@ export const documentReviewOffers = createTable(
 			.default("active")
 			.$type<"active" | "accepted" | "withdrawn">(),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
 			.notNull()
@@ -5176,6 +5187,8 @@ export const documentReviewRequestFiles = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Immutable copy of the client's original signing status proposal. */

@@ -605,7 +605,7 @@ export function AdminEnterprisesContent() {
 								}
 							>
 								<SelectTrigger id="enterprise-tag" className="w-full">
-									<SelectValue>Select a type</SelectValue>
+									<SelectValue>{createTag ? tagLabel(createTag) : "Select a type"}</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
 									{ENTERPRISE_TAGS.map(tag => (

@@ -142,6 +142,9 @@ export const AppointmentSchema = z.object({
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().optional(),
+	quoteSecretaryPhone: z.string().nullable().optional(),
 	/**
 	 * Fee the client already paid outside QLegal when the platform quote is ₱0.
 	 * The client is not charged this amount on the platform.
@@ -768,6 +771,9 @@ export const BookingQuoteLineItemSchema = z
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
+	/** Required. Shown to the client as who to call after payment. */
+	secretaryName: z.string().trim().min(1).max(120),
+	secretaryPhone: z.string().trim().min(1).max(40),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),

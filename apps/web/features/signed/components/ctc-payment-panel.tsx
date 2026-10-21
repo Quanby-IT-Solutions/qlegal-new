@@ -32,7 +32,7 @@ export function CtcPaymentPanel({
 
 	const status = statusQ.data as CtcPaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice)
+	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
 
 	React.useEffect(() => {
 		if (!paid) return
@@ -60,8 +60,9 @@ export function CtcPaymentPanel({
 	if (status?.quotePending) {
 		return (
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Your notary has not sent a fee quote yet. We will email you an e-invoice once the quote
-				arrives.
+				{status.einvoiceEnabled
+					? "Your notary has not sent a fee quote yet. We will email you an e-invoice once the quote arrives."
+					: "Your notary has not sent a fee quote yet."}
 			</p>
 		)
 	}
@@ -102,8 +103,7 @@ export function CtcPaymentPanel({
 				/>
 			) : (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					Your notary&apos;s e-invoice will be emailed to you. Pay it to receive your certified true
-					copy.
+					Online payment is not available for this quote.
 				</p>
 			)}
 		</div>

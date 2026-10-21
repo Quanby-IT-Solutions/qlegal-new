@@ -4155,6 +4155,8 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
+				quoteSecretaryName: input.secretaryName,
+				quoteSecretaryPhone: input.secretaryPhone,
 				quoteExternalPaidFeePhp,
 				quotePaymentChannel: isBillingArrangement
 					? "billing_arrangement"
@@ -4787,6 +4789,8 @@ export class AppointmentsService {
 					quoteSentAt: source.quoteSentAt,
 					quoteVatApplied: source.quoteVatApplied,
 					quoteNotes: source.quoteNotes,
+					quoteSecretaryName: source.quoteSecretaryName,
+					quoteSecretaryPhone: source.quoteSecretaryPhone,
 					quoteExternalPaidFeePhp: source.quoteExternalPaidFeePhp,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
@@ -9286,6 +9290,8 @@ export class AppointmentsService {
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
+				quoteSecretaryName: row.quoteSecretaryName,
+				quoteSecretaryPhone: row.quoteSecretaryPhone,
 				quoteExternalPaidFeePhp:
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp

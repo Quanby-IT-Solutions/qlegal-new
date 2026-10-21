@@ -192,9 +192,30 @@ describe("DoconchainAdapterService token credential selection", () => {
 	})
 })
 
+/** Parent-member lookup hits DocOnChain. These tests stub it so join stays offline. */
+function stubOfflineParentMemberLookup(service: DoconchainAdapterService) {
+	jest
+		.spyOn(
+			service as unknown as {
+				withParentOrgAuthRetry: (
+					operation: (token: string) => Promise<unknown>
+				) => Promise<unknown>
+			},
+			"withParentOrgAuthRetry"
+		)
+		.mockImplementation(async (operation: (token: string) => Promise<unknown>) =>
+			operation("parent-token")
+		)
+	jest.spyOn(service as never, "findParentOrganizationMemberId" as never).mockResolvedValue({
+		memberId: null,
+		scannedWholeRoster: false,
+	} as never)
+}
+
 describe("DoconchainAdapterService sub-org member join", () => {
 	it("does not fall back to DocOnChain auto-join when direct sub-org add fails", async () => {
 		const service = new DoconchainAdapterService()
+		stubOfflineParentMemberLookup(service)
 		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
 			id: "173",
 			uuid: "sub-org-uuid",
@@ -250,6 +271,7 @@ describe("DoconchainAdapterService sub-org member join", () => {
 
 	it("mints the join token from the target sub-org credentials", async () => {
 		const service = new DoconchainAdapterService()
+		stubOfflineParentMemberLookup(service)
 		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
 			id: "173",
 			uuid: "sub-org-uuid",
@@ -298,6 +320,7 @@ describe("DoconchainAdapterService sub-org member join", () => {
 
 	it("moves an existing parent organization member when DocOnChain rejects duplicate email adds", async () => {
 		const service = new DoconchainAdapterService()
+		stubOfflineParentMemberLookup(service)
 		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
 			id: "173",
 			uuid: "sub-org-uuid",
@@ -384,6 +407,7 @@ describe("DoconchainAdapterService sub-org member join", () => {
 
 	it("resolves movable member id via member token when parent roster cannot list another-org email", async () => {
 		const service = new DoconchainAdapterService()
+		stubOfflineParentMemberLookup(service)
 		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
 			id: "173",
 			uuid: "sub-org-uuid",
@@ -470,6 +494,7 @@ describe("DoconchainAdapterService sub-org member join", () => {
 
 	it("moves a known parent auto-join member id into the target sub-org without POST add", async () => {
 		const service = new DoconchainAdapterService()
+		stubOfflineParentMemberLookup(service)
 		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
 			id: "193",
 			uuid: "ce5bfeab-10d7-48a7-947a-a4ea61049431",
