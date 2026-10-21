@@ -38,8 +38,6 @@ interface BookingQuotePaymentPanelProps {
 	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
 	 */
 	hideFeeBreakdown?: boolean
-	/** Amount shown on the Pay now placeholder before payment status loads. */
-	expectedAmountDuePhp?: number
 }
 
 /**
@@ -52,7 +50,6 @@ export function BookingQuotePaymentPanel({
 	enabled = true,
 	onPaid,
 	hideFeeBreakdown = false,
-	expectedAmountDuePhp = 0,
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 
@@ -62,7 +59,8 @@ export function BookingQuotePaymentPanel({
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const externalPayment = status?.externalPayment ?? null
-	const einvoiceMode = !externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice)
+	const einvoiceMode =
+		!externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
@@ -132,7 +130,7 @@ export function BookingQuotePaymentPanel({
 	}, [appointmentId, onPaid, paid, queryClient, status])
 
 	if (!status && !statusQ.isError) {
-		return <EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
+		return <p className="text-muted-foreground text-sm">Preparing payment…</p>
 	}
 	if (statusQ.isError) {
 		return (
@@ -251,7 +249,7 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					Your notary&apos;s e-invoice will be emailed to you. Pay it to confirm this booking.
+					Online payment is not available for this quote.
 				</p>
 			)}
 

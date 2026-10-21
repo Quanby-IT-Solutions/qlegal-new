@@ -74,6 +74,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByText("Platform fee")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
 
 		await waitFor(() => {
 			expect(screen.getByTestId("inline-payment")).toBeVisible()
