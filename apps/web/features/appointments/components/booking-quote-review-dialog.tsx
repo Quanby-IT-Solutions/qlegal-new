@@ -154,7 +154,7 @@ export function BookingQuoteReviewDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
@@ -258,7 +258,9 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
-					{feeRequired && paymentAppointment && !paymentsDisabled ? (
+					{feeRequired &&
+					paymentAppointment &&
+					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
@@ -270,7 +272,9 @@ export function BookingQuoteReviewDialog({
 						/>
 					) : null}
 
-					{feeRequired && paymentsDisabled ? (
+					{feeRequired &&
+					paymentsDisabled &&
+					paymentAppointment?.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.

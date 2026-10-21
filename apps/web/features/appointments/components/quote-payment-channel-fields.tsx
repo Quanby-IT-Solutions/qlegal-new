@@ -88,6 +88,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 export type QuotePaymentSelection =
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
+	| { paymentChannel: "cash" }
 	| { paymentChannel: "billing_arrangement" }
 	| { paymentChannel: "waived" }
 
@@ -145,6 +146,7 @@ export function useQuotePaymentChannelDraft({
 	/** Validates the draft; returns null (and shows field errors) when invalid. */
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
+		if (channel === "cash") return { paymentChannel: "cash" }
 		if (channel === "billing_arrangement") return { paymentChannel: "billing_arrangement" }
 		if (channel === "waived") return { paymentChannel: "waived" }
 		const parsed = ExternalPaymentDetailsSchema.safeParse({
@@ -231,6 +233,7 @@ export function QuotePaymentChannelFields({
 	showOutright = true,
 	showWaiver = false,
 	altpaynetEnabled = true,
+	allowCash = false,
 	eligibility,
 }: {
 	state: QuotePaymentChannelDraft
@@ -241,6 +244,8 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
+	/** Cash is available on remote notarization quotes. */
+	allowCash?: boolean
 	eligibility?: ClientBillingEligibility | null
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, retainerDraft, patchRetainerDraft } =
@@ -259,10 +264,22 @@ export function QuotePaymentChannelFields({
 			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
+		if (!allowCash && channel === "cash") {
+			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+		}
 		if (channel === "billing_arrangement" && eligibility && !billingEligible) {
 			setChannel(showOutright ? (altpaynetEnabled ? "altpaynet" : "external") : "waived")
 		}
-	}, [altpaynetEnabled, billingEligible, channel, eligibility, setChannel, showOutright, showWaiver])
+	}, [
+		allowCash,
+		altpaynetEnabled,
+		billingEligible,
+		channel,
+		eligibility,
+		setChannel,
+		showOutright,
+		showWaiver,
+	])
 
 	const billingHint = retainer
 		? `Covered by the monthly retainer (₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}). Nothing else is added to the statement. The platform total stays ₱0.`
@@ -301,6 +318,17 @@ export function QuotePaymentChannelFields({
 									<span className="font-medium">AltPayNet e-invoice</span>
 									<span className="text-muted-foreground block text-xs">
 										The client gets an e-Snapped invoice and payment is confirmed automatically.
+									</span>
+								</span>
+							</label>
+						) : null}
+						{allowCash ? (
+							<label className="flex items-start gap-2 text-sm">
+								<RadioGroupItem value="cash" aria-label="Cash" className="mt-0.5" />
+								<span>
+									<span className="font-medium">Cash</span>
+									<span className="text-muted-foreground block text-xs">
+										The client pays you in cash. No e-invoice and no proof upload.
 									</span>
 								</span>
 							</label>

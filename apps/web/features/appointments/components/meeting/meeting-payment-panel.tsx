@@ -4,6 +4,7 @@ import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
@@ -34,10 +35,14 @@ import { buildSessionChargesExportInput } from "@/features/appointments/lib/expo
 import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingPaymentMutation,
+	useCreateRenExtensionCashPaymentMutation,
+	useCreateRenExtensionExternalPaymentMutation,
+	useSyncMeetingTimeBlockMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
+import { MeetingExtensionDirectPayment } from "./meeting-extension-direct-payment"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
@@ -249,8 +254,12 @@ export function MeetingPaymentPanel({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+	const createDirectPayment = useCreateRenExtensionExternalPaymentMutation(appointmentId)
+	const createCashPayment = useCreateRenExtensionCashPaymentMutation(appointmentId)
+	const confirmCashPayment = useSyncMeetingTimeBlockMutation()
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [payOnline, setPayOnline] = React.useState(false)
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
 		paymentOptionCode: selectedBrandLabel || undefined,
 	})
@@ -259,9 +268,22 @@ export function MeetingPaymentPanel({
 	const paid = status?.paid ?? !required
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
+	const amountDuePhp = status?.amountDuePhp ?? totalFeePhp
+	const chargePhp = !paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
-	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
+	const extensionPending = status?.extensionPaymentPending === true
+	const directExtension =
+		extensionPending && paymentProvider === "external" && Boolean(status?.externalPayment)
+	const cashExtension = extensionPending && paymentProvider === "cash"
+	const showTlpeBrands =
+		isClient &&
+		!paid &&
+		paymentProvider === "tlpe" &&
+		!devSimulateEnabled &&
+		!directExtension &&
+		!cashExtension &&
+		(!extensionPending || payOnline)
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
@@ -349,9 +371,11 @@ export function MeetingPaymentPanel({
 				<CardDescription className="text-xs leading-relaxed">
 					{paid
 						? "Payment received. The notary can end the session."
-						: isEnp
-							? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
-							: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
+						: extensionPending
+							? "The next 30 minutes start after the ₱50 is paid."
+							: isEnp
+								? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
+								: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
@@ -377,10 +401,17 @@ export function MeetingPaymentPanel({
 								— billed with this payment (no MDR/VAT on this line).
 							</p>
 						) : null}
+						{chargePhp < totalFeePhp ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{formatFeePhp(totalFeePhp - chargePhp)} is already paid. Pay the remaining{" "}
+								{formatFeePhp(chargePhp)} for the extra meeting time before notarized documents are
+								released.
+							</p>
+						) : null}
 					</div>
 				) : (
 					<p className="text-center text-xl font-semibold tabular-nums">
-						{formatFeePhp(totalFeePhp)}
+						{formatFeePhp(chargePhp)}
 					</p>
 				)}
 
@@ -403,6 +434,91 @@ export function MeetingPaymentPanel({
 									? "Document fees changed. Choose your payment method again for the updated total above."
 									: "Document fees changed. Ask the client to choose their payment method again for the new total."}
 							</p>
+						) : null}
+
+						{extensionPending && !directExtension && !cashExtension && !payOnline && isClient ? (
+							<div className="flex flex-col gap-2">
+								<Button type="button" size="sm" onClick={() => setPayOnline(true)}>
+									Pay online
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={createDirectPayment.isPending || createCashPayment.isPending}
+									onClick={() =>
+										createDirectPayment.mutate(undefined, {
+											onError: err =>
+												toast.error(
+													getOrpcMutationErrorMessage(
+														err,
+														"The notary has not added an account for direct payment."
+													)
+												),
+										})
+									}
+								>
+									{createDirectPayment.isPending ? "Preparing…" : "Pay the notary directly"}
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={createCashPayment.isPending || createDirectPayment.isPending}
+									onClick={() =>
+										createCashPayment.mutate(undefined, {
+											onError: err =>
+												toast.error(
+													getOrpcMutationErrorMessage(err, "Could not choose cash for this ₱50.")
+												),
+										})
+									}
+								>
+									{createCashPayment.isPending ? "Saving…" : "Pay cash"}
+								</Button>
+							</div>
+						) : null}
+
+						{cashExtension ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									The next 30 minutes start after the notary confirms the ₱50 cash.
+								</p>
+								{isEnp ? (
+									<Button
+										type="button"
+										size="sm"
+										className="w-full"
+										disabled={confirmCashPayment.isPending}
+										onClick={() =>
+											confirmCashPayment.mutate(
+												{ appointmentId, confirmCashReceived: true },
+												{
+													onSuccess: () =>
+														toast.success("Payment confirmed. The next 30 minutes have started."),
+													onError: err =>
+														toast.error(
+															getOrpcMutationErrorMessage(err, "Could not confirm the cash payment.")
+														),
+												}
+											)
+										}
+									>
+										{confirmCashPayment.isPending ? "Confirming…" : "₱50 received"}
+									</Button>
+								) : null}
+							</div>
+						) : null}
+
+						{directExtension && status?.externalPayment ? (
+							<MeetingExtensionDirectPayment
+								appointmentId={appointmentId}
+								summary={status.externalPayment}
+								amountDuePhp={chargePhp}
+								isClient={isClient}
+								isEnp={isEnp}
+								intentId={status.paymentIntentId}
+							/>
 						) : null}
 
 						{showTlpeBrands ? (
@@ -470,7 +586,7 @@ export function MeetingPaymentPanel({
 						{!isClient && !paid && legacyPaymentUrl ? (
 							<p className="text-muted-foreground text-center text-xs leading-relaxed">
 								Payment QR is shown only to the client. Ask them to open the Payment tab to pay{" "}
-								{formatFeePhp(totalFeePhp)}
+								{formatFeePhp(chargePhp)}
 								{activeBrandLabel ? ` via ${activeBrandLabel}` : ""}.
 							</p>
 						) : null}

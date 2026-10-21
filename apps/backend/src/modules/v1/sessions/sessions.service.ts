@@ -11,6 +11,7 @@ import {
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
+	type ExternalPaymentDetails,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -37,6 +38,10 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import {
+	REN_MEETING_BLOCK_MS,
+	REN_MEETING_EXTENSION_DECISION_MS,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
@@ -83,7 +88,6 @@ function signerSchedulesShareOneTime(
 }
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
-const REN_MEETING_DURATION_MS = 30 * 60_000
 
 function mapSessionStatus(
 	row: typeof sessionRooms.$inferSelect,
@@ -1438,11 +1442,11 @@ export class SessionsService {
 				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
 				signerAdmissionMode: appointments.signerAdmissionMode,
 				enpUserId: appointments.enpUserId,
-				durationMinutes: appointments.durationMinutes,
 			})
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
@@ -1489,10 +1493,8 @@ export class SessionsService {
 			roomMeta.sessionMode !== "in_person" &&
 			(roomMeta.appointmentPurpose ?? "notarization") !== "consultation"
 		if (isRen && !meetingEndsAt) {
-			// The meeting runs for the time the client booked (30 minutes when none is recorded).
-			const bookedMs =
-				roomMeta.durationMinutes > 0 ? roomMeta.durationMinutes * 60_000 : REN_MEETING_DURATION_MS
-			const computed = new Date(roomMeta.startedAt.getTime() + bookedMs)
+			// REN notarization runs in 30-minute blocks. The first block is included.
+			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_BLOCK_MS)
 			await db
 				.update(sessionRooms)
 				.set({ meetingEndsAt: computed, updatedAt: new Date() })
@@ -1515,8 +1517,13 @@ export class SessionsService {
 			}
 		}
 
-		// Time is up: the scheduled job ends the meeting within a minute; nobody joins meanwhile.
-		if (meetingEndsAt && meetingEndsAt.getTime() <= Date.now()) {
+		// Time is up, and the ENP's window to add another block has passed.
+		// A pending ₱50 request keeps the room joinable until it is paid or the meeting is ended.
+		if (
+			!roomMeta.extensionRequestedAt &&
+			meetingEndsAt &&
+			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
+		) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "This session's booked time is up, so it can no longer be joined.",
 			})
@@ -2194,9 +2201,19 @@ export class SessionsService {
 		})
 	}
 
-	/** ENP (or any meeting party): charge elapsed 30-min token blocks and extend the shared timer. */
-	async syncMeetingTimeBlock(ctx: QlegalSessionContext | null, appointmentId: string) {
+	/** ENP asks for another 30 minutes, or confirms a cash ₱50. Without confirm, this only reads the timer. */
+	async syncMeetingTimeBlock(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		opts?: {
+			confirmExtension?: boolean
+			confirmCashReceived?: boolean
+			externalPayment?: ExternalPaymentDetails
+		}
+	) {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const confirmExtension = opts?.confirmExtension === true
+		const confirmCashReceived = opts?.confirmCashReceived === true
 
 		const [apt] = await db
 			.select({
@@ -2204,6 +2221,7 @@ export class SessionsService {
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
 				sessionMode: appointments.sessionMode,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2233,7 +2251,69 @@ export class SessionsService {
 				message: "Meeting time tokens apply to remote sessions only",
 			})
 		}
+		if ((confirmExtension || confirmCashReceived) && ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can add another 30 minutes",
+			})
+		}
 
-		return this.tokens.syncMeetingTimeBlocks(appointmentId)
+		if (confirmCashReceived) {
+			if (apt.bookingPaymentMethod !== "cash" && apt.bookingPaymentMethod !== "billed") {
+				await this.appointments.confirmRenExtensionCashPayment(ctx, appointmentId)
+				const read = await this.tokens.syncMeetingTimeBlocks(appointmentId)
+				return {
+					...read,
+					charged: true,
+					blocksJustCharged: 1,
+					tokensCharged: 1,
+					nextBlockWillChargeTokens: 1,
+					message: "Added 30 minutes. 1 Qredit was charged.",
+				}
+			}
+			const granted = await this.tokens.grantPendingRenMeetingExtension(appointmentId)
+			if (!granted) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "There is no unpaid extra 30 minutes to confirm",
+				})
+			}
+			const payload = {
+				sessionRoomId: granted.sessionRoomId,
+				appointmentId,
+				meetingEndsAt: granted.meetingEndsAt,
+				timeBlocksCharged: granted.blocksChargedTotal,
+				blocksJustCharged: 1,
+				tokensCharged: granted.tokensCharged,
+				nextBlockWillChargeTokens: 1,
+				message: granted.message,
+				availableTokens: granted.availableTokens,
+				tokenDebt: granted.tokenDebt,
+			}
+			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
+			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
+			return {
+				charged: true,
+				blocksChargedTotal: granted.blocksChargedTotal,
+				blocksJustCharged: 1,
+				tokensCharged: granted.tokensCharged,
+				meetingEndsAt: granted.meetingEndsAt,
+				nextBlockWillChargeTokens: 1,
+				message: granted.message,
+				availableTokens: granted.availableTokens,
+				tokenDebt: granted.tokenDebt,
+				sessionRoomId: granted.sessionRoomId,
+			}
+		}
+
+		if (confirmExtension && opts?.externalPayment) {
+			await this.appointments.saveEnpExternalPaymentDetails(apt.enpUserId, opts.externalPayment)
+		}
+
+		const result = await this.tokens.syncMeetingTimeBlocks(appointmentId, { confirmExtension })
+		if (confirmExtension) {
+			const payment = { appointmentId, status: "refresh" as const }
+			this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payment)
+			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payment)
+		}
+		return result
 	}
 }

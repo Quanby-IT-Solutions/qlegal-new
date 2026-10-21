@@ -77,6 +77,7 @@ export function DeclineDialog({
 				if (!next) reset()
 				onOpenChange(next)
 			}}
+			disablePointerDismissal
 		>
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit}>

@@ -61,6 +61,12 @@ import {
 	estimateAppointmentQreditsConsumed,
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
+import {
+	REN_MEETING_BLOCK_MS,
+	REN_MEETING_EXTENSION_DECISION_MS,
+	REN_MEETING_EXTENSION_PHP,
+	isRenMeetingExtensionPayment,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -2530,10 +2536,13 @@ export class TokensService {
 	}
 
 	/**
-	 * REN meeting time blocks no longer charge Qredits (flat 1 Qredit per signer).
-	 * Kept as a no-op so LiveKit room sync call sites remain safe.
+	 * Read the current REN timer. When `confirmExtension` is set, record that the ENP
+	 * asked for another 30 minutes. The clock and the Qredit wait until the ₱50 is paid.
 	 */
-	async syncMeetingTimeBlocks(appointmentId: string): Promise<{
+	async syncMeetingTimeBlocks(
+		appointmentId: string,
+		opts?: { confirmExtension?: boolean }
+	): Promise<{
 		charged: boolean
 		blocksChargedTotal: number
 		blocksJustCharged: number
@@ -2548,9 +2557,14 @@ export class TokensService {
 		const [row] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
 				roomId: sessionRooms.id,
+				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
 				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 			})
 			.from(appointments)
 			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
@@ -2564,17 +2578,248 @@ export class TokensService {
 				)
 			: { availableTokens: 0, tokenDebt: 0 }
 
-		return {
+		if (!opts?.confirmExtension) {
+			return {
+				charged: false,
+				blocksChargedTotal: row?.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: row?.meetingEndsAt?.toISOString() ?? null,
+				nextBlockWillChargeTokens: 0,
+				message: null,
+				...wallet,
+				sessionRoomId: row?.roomId ?? null,
+			}
+		}
+
+		if (!row?.roomId || !row.enpUserId) {
+			throw new ORPCError("NOT_FOUND", { message: "This meeting has no live room" })
+		}
+		if (row.status !== "in_session" || row.endedAt) {
+			throw new ORPCError("BAD_REQUEST", { message: "This meeting is no longer in session" })
+		}
+		if (
+			row.sessionMode === "in_person" ||
+			(row.appointmentPurpose ?? "notarization") === "consultation"
+		) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: "Extra meeting time applies to REN notarization sessions only",
+			})
+		}
+		if (!row.meetingEndsAt) {
+			throw new ORPCError("BAD_REQUEST", { message: "This meeting has no end time yet" })
+		}
+
+		const waiting = {
 			charged: false,
-			blocksChargedTotal: row?.timeBlocksCharged ?? 0,
+			blocksChargedTotal: row.timeBlocksCharged ?? 0,
 			blocksJustCharged: 0,
 			tokensCharged: 0,
-			meetingEndsAt: row?.meetingEndsAt?.toISOString() ?? null,
-			nextBlockWillChargeTokens: 0,
-			message: null,
+			meetingEndsAt: row.meetingEndsAt.toISOString(),
+			nextBlockWillChargeTokens: 1,
+			message: `Waiting for the client to pay ₱${REN_MEETING_EXTENSION_PHP}. The next 30 minutes start after that payment, and 1 Qredit is charged then.`,
 			...wallet,
-			sessionRoomId: row?.roomId ?? null,
+			sessionRoomId: row.roomId,
 		}
+		if (row.extensionRequestedAt) return waiting
+
+		const nowMs = Date.now()
+		const endsMs = row.meetingEndsAt.getTime()
+		if (nowMs < endsMs - 15_000) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You can add 30 minutes once this block is about to end",
+			})
+		}
+		if (nowMs > endsMs + REN_MEETING_EXTENSION_DECISION_MS) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This block has already ended and can no longer be extended",
+			})
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(sessionRooms)
+			.set({ extensionRequestedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(sessionRooms.id, row.roomId),
+					isNull(sessionRooms.extensionRequestedAt),
+					isNull(sessionRooms.endedAt)
+				)
+			)
+			.returning({ id: sessionRooms.id })
+		if (!updated) return waiting
+		return waiting
+	}
+
+	/**
+	 * Start a requested 30-minute block after the ₱50 is paid. Charges 1 Qredit.
+	 * Returns null when nothing is waiting.
+	 */
+	async grantPendingRenMeetingExtension(appointmentId: string): Promise<{
+		meetingEndsAt: string
+		blocksChargedTotal: number
+		tokensCharged: number
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string
+		message: string
+	} | null> {
+		const [row] = await db
+			.select({
+				enpUserId: appointments.enpUserId,
+				roomId: sessionRooms.id,
+				endedAt: sessionRooms.endedAt,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+			})
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row?.extensionRequestedAt || row.endedAt || !row.enpUserId) return null
+
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			row.enpUserId
+		)
+		const blocksCharged = row.timeBlocksCharged ?? 0
+		const nextBlocks = blocksCharged + 1
+		const plan = await this.prepareEnpSpend({
+			userId: row.enpUserId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: `${appointmentId}:time:${nextBlocks}`,
+			entryType: "session_time",
+		})
+
+		const extended = await db.transaction(async tx => {
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: row.enpUserId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? "Adding 30 minutes would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
+						: "You need at least 1 Qredit to add 30 minutes. Increase Qredits, then try again.",
+				})
+			}
+
+			const baseMs = Math.max(now.getTime(), row.meetingEndsAt?.getTime() ?? now.getTime())
+			const nextEnds = new Date(baseMs + REN_MEETING_BLOCK_MS)
+			const [updated] = await tx
+				.update(sessionRooms)
+				.set({
+					timeBlocksCharged: nextBlocks,
+					meetingEndsAt: nextEnds,
+					extensionRequestedAt: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(sessionRooms.id, row.roomId),
+						eq(sessionRooms.timeBlocksCharged, blocksCharged),
+						isNotNull(sessionRooms.extensionRequestedAt),
+						isNull(sessionRooms.endedAt)
+					)
+				)
+				.returning({ id: sessionRooms.id, meetingEndsAt: sessionRooms.meetingEndsAt })
+			if (!updated?.meetingEndsAt) {
+				throw new ORPCError("CONFLICT", {
+					message: "Meeting time changed while the payment was confirming. Try again.",
+				})
+			}
+
+			await tx.insert(clientTokenLedger).values({
+				userId: row.enpUserId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "session_time" satisfies ClientTokenLedgerEntryType,
+				appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "ren_meeting_time_extension",
+					block: nextBlocks,
+					extensionPhp: REN_MEETING_EXTENSION_PHP,
+					grantedAt: now.toISOString(),
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid
+						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+						: {}),
+					...billerooRedeemLedgerMetadata(plan.redeem),
+				},
+				createdAt: row.extensionRequestedAt ?? now,
+			})
+
+			return {
+				meetingEndsAt: updated.meetingEndsAt,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+
+		if (plan.postpaid) {
+			await this.emitWalletBalance(row.enpUserId, workspaceSubOrgId, {
+				reason: "ren_meeting_time_extension",
+				appointmentId,
+			})
+		} else {
+			this.emitBalance(row.enpUserId, extended.availableTokens, extended.tokenDebt, {
+				reason: "ren_meeting_time_extension",
+				appointmentId,
+			})
+		}
+		if (plan.redeem) {
+			void this.syncWalletWithBilleroo(row.enpUserId, workspaceSubOrgId, { fresh: true })
+		}
+
+		return {
+			meetingEndsAt: extended.meetingEndsAt.toISOString(),
+			blocksChargedTotal: nextBlocks,
+			tokensCharged: 1,
+			availableTokens: extended.availableTokens,
+			tokenDebt: extended.tokenDebt,
+			sessionRoomId: row.roomId,
+			message: `Added 30 minutes. 1 Qredit was charged, and ₱${REN_MEETING_EXTENSION_PHP} was added to the client's session fee.`,
+		}
+	}
+
+	/** Drop an unpaid extension request and cancel its open ₱50 checkout. Does not charge a Qredit. */
+	async cancelPendingRenMeetingExtension(appointmentId: string): Promise<void> {
+		const now = new Date()
+		await db
+			.update(sessionRooms)
+			.set({ extensionRequestedAt: null, updatedAt: now })
+			.where(
+				and(
+					eq(sessionRooms.appointmentId, appointmentId),
+					isNotNull(sessionRooms.extensionRequestedAt)
+				)
+			)
+		const open = await db
+			.select({ id: paymentIntents.id, metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+		const ids = open.filter(row => isRenMeetingExtensionPayment(row.metadata)).map(row => row.id)
+		if (ids.length === 0) return
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(inArray(paymentIntents.id, ids))
 	}
 
 	async creditFromCancelledMeeting(input: {

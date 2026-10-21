@@ -61,7 +61,7 @@ describe("QuoteAvailabilitySlotsFields", () => {
 		expect(latestValues[0]).toContain("T09:00")
 	})
 
-	it("closes the slot calendar when the user clicks outside the dialog", async () => {
+	it("keeps the slot calendar open when the user clicks outside the dialog", async () => {
 		render(
 			<QuoteAvailabilitySlotsFields
 				values={emptyQuoteAvailabilitySlotValues()}
@@ -75,7 +75,7 @@ describe("QuoteAvailabilitySlotsFields", () => {
 		await userEvent.click(document.querySelector("[data-slot='dialog-overlay']")!)
 
 		await waitFor(() => {
-			expect(screen.queryByRole("dialog", { name: "Select slot 1" })).not.toBeInTheDocument()
+			expect(screen.getByRole("dialog", { name: "Select slot 1" })).toBeVisible()
 		})
 	})
 

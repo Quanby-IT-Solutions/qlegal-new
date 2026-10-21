@@ -254,7 +254,7 @@ export function UploadDocumentModal({
 		Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting && !isConverting
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="max-w-lg">
 				<DialogHeader>
 					<DialogTitle>

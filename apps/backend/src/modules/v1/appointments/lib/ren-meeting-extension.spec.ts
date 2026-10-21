@@ -1,0 +1,77 @@
+import {
+	applyRenMeetingExtensionFee,
+	REN_MEETING_EXTENSION_PHP,
+	renExtensionAmountStillOwedPhp,
+} from "./ren-meeting-extension"
+
+describe("REN meeting extension fee", () => {
+	it("adds ₱50 per extra block without touching VAT", () => {
+		expect(
+			applyRenMeetingExtensionFee(
+				{ qreditsConsumed: 2, qreditsFeePhp: 100, totalPhp: 672, vatPhp: 72 },
+				1
+			)
+		).toEqual({
+			qreditsConsumed: 3,
+			qreditsFeePhp: 150,
+			totalPhp: 722,
+			vatPhp: 72,
+		})
+	})
+
+	it("leaves the quote unchanged when no block was added", () => {
+		const breakdown = { qreditsConsumed: 2, qreditsFeePhp: 100, totalPhp: 600 }
+		expect(applyRenMeetingExtensionFee(breakdown, 0)).toBe(breakdown)
+	})
+
+	it("charges the client ₱50 for each extension", () => {
+		expect(REN_MEETING_EXTENSION_PHP).toBe(50)
+	})
+})
+
+describe("renExtensionAmountStillOwedPhp", () => {
+	it("ignores a quote payment that happened before the extension", () => {
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 200, php: 50 }],
+				payments: [{ atMs: 100, php: 700 }],
+			})
+		).toBe(50)
+	})
+
+	it("is paid when a later payment covers the extension", () => {
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [{ atMs: 200, php: 50 }],
+				payments: [
+					{ atMs: 100, php: 700 },
+					{ atMs: 300, php: 50 },
+				],
+			})
+		).toBe(0)
+	})
+
+	it("lets one payment after two extensions cover both", () => {
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [
+					{ atMs: 200, php: 50 },
+					{ atMs: 300, php: 50 },
+				],
+				payments: [{ atMs: 400, php: 100 }],
+			})
+		).toBe(0)
+	})
+
+	it("still owes the second block after only the first was paid", () => {
+		expect(
+			renExtensionAmountStillOwedPhp({
+				extensions: [
+					{ atMs: 200, php: 50 },
+					{ atMs: 400, php: 50 },
+				],
+				payments: [{ atMs: 300, php: 50 }],
+			})
+		).toBe(50)
+	})
+})

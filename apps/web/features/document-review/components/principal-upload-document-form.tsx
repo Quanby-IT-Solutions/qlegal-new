@@ -52,6 +52,7 @@ import {
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
 import {
 	createInitialNotarizationRequestDetails,
+	resolveNotarizationDocumentType,
 	validateNotarizationRequestDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
@@ -394,7 +395,9 @@ export function PrincipalUploadDocumentForm({
 				purposeOfNotarization: isConsultation
 					? undefined
 					: notarizationRequest.purposeOfNotarization.trim(),
-				documentType: isConsultation ? undefined : notarizationRequest.documentType.trim(),
+				documentType: isConsultation
+					? undefined
+					: resolveNotarizationDocumentType(notarizationRequest),
 				scheduledNotarizationAt: isConsultation
 					? undefined
 					: new Date(notarizationRequest.scheduledNotarizationAt).toISOString(),
@@ -656,7 +659,9 @@ export function PrincipalUploadDocumentForm({
 							<SectionHeading
 								icon={File01Icon}
 								title={
-									isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
+									isConsultation
+										? "Attach documents (optional for Consultation)"
+										: "Attach documents"
 								}
 								description={
 									isConsultation
