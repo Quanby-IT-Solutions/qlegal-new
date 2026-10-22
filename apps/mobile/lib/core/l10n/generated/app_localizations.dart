@@ -834,16 +834,16 @@ abstract class AppL10n {
   /// **'Support reference: {code}'**
   String shellSupportCode(String code);
 
-  /// FND-6 — FR-GEN-05 error copy: what happened. Developer-authored pending the Copy Deck.
+  /// FND-6 — FR-GEN-05 error copy: what happened. Developer-authored pending the Copy Deck. MQA-8 (2026-10-22, Miguel's call): it no longer restates the connectivity banner, which already says there is no connection and that work is saved; the card names what the action needs.
   ///
   /// In en, this message translates to:
-  /// **'We can\'t reach our service'**
+  /// **'This needs a connection'**
   String get shellErrorOfflineTitle;
 
   /// FND-6 — FR-GEN-05: why, then what to do. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Your device isn\'t connected right now. Nothing you entered has been lost.'**
+  /// **'Try again once you\'re back online.'**
   String get shellErrorOfflineBody;
 
   /// FND-6 — FR-GEN-05 error copy for a request that did not come back in time. Developer-authored pending the Copy Deck.

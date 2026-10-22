@@ -309,7 +309,9 @@ void main() {
       // reason-mapping still passed it. That is the third check-that-could-not-fail this
       // session; each was caught by breaking the code on purpose rather than by reading.
       expect(
-        find.textContaining("isn't connected"),
+        // The offline card's words since MQA-8 (2026-10-22): it names the remedy rather
+        // than restating the connectivity banner.
+        find.textContaining("back online"),
         findsWidgets,
         reason:
             'a refused connection must say so — the shell already has words for every '

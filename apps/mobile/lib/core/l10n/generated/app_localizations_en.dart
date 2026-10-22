@@ -431,11 +431,10 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get shellErrorOfflineTitle => 'We can\'t reach our service';
+  String get shellErrorOfflineTitle => 'This needs a connection';
 
   @override
-  String get shellErrorOfflineBody =>
-      'Your device isn\'t connected right now. Nothing you entered has been lost.';
+  String get shellErrorOfflineBody => 'Try again once you\'re back online.';
 
   @override
   String get shellErrorTimeoutTitle => 'That took longer than expected';
@@ -10137,12 +10136,11 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get shellErrorOfflineTitle =>
-      '«Ŵé çáñ\'ţ řéáçĥ ôûř šéřvîçé ng ang mga»';
+  String get shellErrorOfflineTitle => '«Ţĥîš ñééðš á çôññéçţîôñ ng ang mga»';
 
   @override
   String get shellErrorOfflineBody =>
-      '«Ÿôûř ðévîçé îšñ\'ţ çôññéçţéð řîğĥţ ñôŵ. Ñôţĥîñğ ÿôû éñţéřéð ĥáš bééñ ļôšţ. ng ang mga sa ay at ito para ng»';
+      '«Ţřÿ áğáîñ ôñçé ÿôû\'řé báçķ ôñļîñé. ng ang mga sa»';
 
   @override
   String get shellErrorTimeoutTitle =>
