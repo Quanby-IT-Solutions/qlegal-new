@@ -203,7 +203,10 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const reasons = formatNotCompletedReasons(act)
-	return reasons === "Act completed" ? EMPTY : text(reasons)
+	const note = reasons === "Act completed" ? "" : reasons
+	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const parts = [remark, note].filter(Boolean)
+	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
