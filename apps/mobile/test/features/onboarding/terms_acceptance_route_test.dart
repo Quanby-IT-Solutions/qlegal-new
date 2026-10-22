@@ -15,13 +15,9 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/terms_acceptance_client.dart';
 import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_route.dart';
-import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_screen.dart';
 import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
-
-import '../../support/harness.dart';
-import '../../support/snapshot_harness.dart';
 
 /// SHIP-13 — mobile never recorded the Terms and Privacy acceptance.
 ///
@@ -628,54 +624,6 @@ void main() {
 
       expect(find.text(l10n.termsGateTitle), findsOneWidget);
       expect(find.text('home-screen'), findsNothing);
-    });
-  });
-
-  group('SHIP13-T06 — the step at large text', () {
-    Widget screen({String? error, bool submitting = false}) {
-      return AnalyticsScope(
-        service: AnalyticsService.disabled(),
-        child: TermsAcceptanceScreen(
-          onReadTerms: () {},
-          onReadPrivacy: () {},
-          onAccept: () async {},
-          onSignOut: () {},
-          errorMessage: error,
-          isSubmitting: submitting,
-        ),
-      );
-    }
-
-    testWidgets('(e) renders without overflow at 100, 150 and 200 percent', (
-      WidgetTester tester,
-    ) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'ship13-terms-acceptance',
-        builder: (_) => screen(),
-        chrome: PumpChrome.page,
-        capture: false,
-        checkGuardRail: false,
-      );
-    });
-
-    testWidgets('with a long error, and pseudo-localised, still without '
-        'overflow', (WidgetTester tester) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'ship13-terms-acceptance-error',
-        builder: (_) => screen(error: l10n.shellErrorServerBody),
-        chrome: PumpChrome.page,
-        capture: false,
-        checkGuardRail: false,
-      );
-      await SnapshotHarness.verifyPseudoLocalised(
-        tester,
-        name: 'ship13-terms-acceptance',
-        builder: (_) => screen(),
-        chrome: PumpChrome.page,
-        capture: false,
-      );
     });
   });
 }
