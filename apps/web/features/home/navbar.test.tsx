@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { Navbar } from "./navbar"
+import { createAccountHref, signInHref } from "./lib/landing-cta-urls"
 
 type MotionHeaderProps = ComponentProps<"header"> & {
 	animate?: unknown
@@ -37,6 +38,11 @@ describe("Navbar", () => {
 			"href",
 			"https://support.notario.ph/"
 		)
+		expect(screen.getByRole("link", { name: "Sign In" })).toHaveAttribute("href", signInHref())
+		expect(screen.getByRole("link", { name: "Create Free Account" })).toHaveAttribute(
+			"href",
+			createAccountHref()
+		)
 
 		await user.click(screen.getByRole("button", { name: "Open menu" }))
 
@@ -44,6 +50,14 @@ describe("Navbar", () => {
 		expect(within(mobileMenu).getByText("Support").closest("a")).toHaveAttribute(
 			"href",
 			"https://support.notario.ph/"
+		)
+		expect(within(mobileMenu).getByText("Sign In").closest("a")).toHaveAttribute(
+			"href",
+			signInHref()
+		)
+		expect(within(mobileMenu).getByText("Create Free Account").closest("a")).toHaveAttribute(
+			"href",
+			createAccountHref()
 		)
 	})
 })

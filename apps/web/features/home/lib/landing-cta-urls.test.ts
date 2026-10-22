@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest"
 import { env } from "@/env"
 
 import {
+	createAccountHref,
 	exploreBusinessSolutionsHref,
+	exploreForEnpsHref,
 	findEnpNearYouHref,
 	findEnpUrl,
 	notariophAppUrl,
 	resolveAppUrl,
+	signInHref,
 	startEnotarizationHref,
 } from "./landing-cta-urls"
 
@@ -23,6 +26,9 @@ describe("landing-cta-urls", () => {
 		const base = env.NEXT_PUBLIC_NOTARIOPH_APP_URL?.replace(/\/$/, "")
 		const href = (path: string) => (base ? `${base}${path}` : path)
 		expect(startEnotarizationHref()).toBe(href("/login"))
+		expect(signInHref()).toBe(href("/login"))
+		expect(createAccountHref()).toBe(href("/register"))
+		expect(exploreForEnpsHref()).toBe(href("/enp-commission-application"))
 		expect(exploreBusinessSolutionsHref()).toBe(
 			href("/login?intent=signin&redirect=%2Ftalk-to-sales")
 		)

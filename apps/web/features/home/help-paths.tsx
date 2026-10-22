@@ -16,6 +16,7 @@ import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import {
 	exploreBusinessSolutionsHref,
+	exploreForEnpsHref,
 	startEnotarizationHref,
 } from "@/features/home/lib/landing-cta-urls"
 import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
@@ -37,7 +38,6 @@ const paths = [
 		title: "I'm a lawyer or Electronic Notary Public",
 		description: `Take your notarial practice online and connect with clients through ${brand.name}.`,
 		cta: "Explore for ENPs",
-		href: "/enp-commission-application" as Route,
 		tone: "rose" as const,
 		ctaVariant: "outline" as const,
 	},
@@ -93,7 +93,7 @@ export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref })
 								? startEnotarizationHref()
 								: path.id === "explore-business"
 									? exploreBusinessSolutionsHref()
-									: path.href
+									: exploreForEnpsHref()
 						) as Route
 
 						return (

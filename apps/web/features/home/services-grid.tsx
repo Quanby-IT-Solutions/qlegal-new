@@ -1,7 +1,5 @@
 "use client"
 
-import type { Route } from "next"
-import Link from "next/link"
 import {
 	Building03Icon,
 	Certificate01Icon,
@@ -15,8 +13,7 @@ import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { BrandWave } from "@/features/home/brand-wave"
-import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
-import { findEnpUrl, startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
+import { findEnpUrl } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const services = [
@@ -126,61 +123,39 @@ export function ServicesGrid(_props: {
 					</MotionEffect>
 				</header>
 
-				{/*
-				  SEO layout: semantic list of linked services, full visible copy,
-				  and a readable 1/2/3 grid (not a cramped 6-up strip).
-				*/}
 				<ul className="mt-8 grid list-none grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
-					{services.map((service, index) => {
-						const href = startEnotarizationHref() as Route
-
-						return (
-							<li
-								key={service.slug}
-								className={cn("min-w-0", index < 3 ? "lg:col-span-2" : "lg:col-span-3")}
+					{services.map((service, index) => (
+						<li
+							key={service.slug}
+							className={cn("min-w-0", index < 3 ? "lg:col-span-2" : "lg:col-span-3")}
+						>
+							<MotionEffect
+								inView
+								fade
+								slide={{ direction: "up", offset: 22 }}
+								delay={index * 0.04}
+								transition={{ duration: 0.45, ease: "easeOut" }}
+								className="h-full"
 							>
-								<MotionEffect
-									inView
-									fade
-									slide={{ direction: "up", offset: 22 }}
-									delay={index * 0.04}
-									transition={{ duration: 0.45, ease: "easeOut" }}
-									className="h-full"
-								>
-									<article className="h-full">
-										<Link
-											href={href}
-											aria-label={`Start ENotarization for ${service.title}: ${service.description}`}
-											className={cn(
-												"group border-border/60 bg-background/95 flex h-full flex-col rounded-xl border p-5 text-left backdrop-blur-[2px] sm:p-6",
-												landingCardHoverClassName,
-												"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-											)}
-										>
-											<span className="mb-4 flex size-11 items-center justify-center rounded-lg bg-[var(--brand-royal)]/8 text-[var(--brand-royal)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]">
-												<HugeiconsIcon
-													icon={service.icon}
-													strokeWidth={1.75}
-													className="size-6"
-													aria-hidden
-												/>
-											</span>
-											<h3 className="text-base font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
-												{service.title}
-											</h3>
-											<p className="text-muted-foreground mt-2 flex-1 text-sm leading-relaxed">
-												{service.description}
-											</p>
-											<span className="text-primary mt-4 text-sm font-semibold">
-												Start ENotarization
-												<span aria-hidden> →</span>
-											</span>
-										</Link>
-									</article>
-								</MotionEffect>
-							</li>
-						)
-					})}
+								<article className="border-border/60 bg-background/95 flex h-full flex-col rounded-xl border p-5 text-left backdrop-blur-[2px] sm:p-6">
+									<span className="mb-4 flex size-11 items-center justify-center rounded-lg bg-[var(--brand-royal)]/8 text-[var(--brand-royal)]">
+										<HugeiconsIcon
+											icon={service.icon}
+											strokeWidth={1.75}
+											className="size-6"
+											aria-hidden
+										/>
+									</span>
+									<h3 className="text-base font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
+										{service.title}
+									</h3>
+									<p className="text-muted-foreground mt-2 flex-1 text-sm leading-relaxed">
+										{service.description}
+									</p>
+								</article>
+							</MotionEffect>
+						</li>
+					))}
 				</ul>
 
 				<div className="mt-10 sm:mt-12" aria-labelledby="document-preparation-title">

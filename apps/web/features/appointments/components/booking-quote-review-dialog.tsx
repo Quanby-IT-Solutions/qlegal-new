@@ -262,13 +262,15 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
-					<QuoteClientNotice
-						secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
-						secretaryPhone={
-							liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
-						}
-						feeRequired={feeRequired}
-					/>
+					{quoteTotalPhp > 0 ? (
+						<QuoteClientNotice
+							secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
+							secretaryPhone={
+								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
+							}
+							feeRequired={feeRequired}
+						/>
+					) : null}
 
 					{canAcceptQuote &&
 					feeRequired &&

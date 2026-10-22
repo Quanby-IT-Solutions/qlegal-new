@@ -77,7 +77,8 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/platform fee is strictly non-refundable/i)).toBeVisible()
 		expect(screen.getByText(/at least four \(4\) hours/i)).toBeVisible()
-		expect(screen.getByText(/my secretary/i)).toBeVisible()
+		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/send me a message through/i)).toBeVisible()
 
 		await waitFor(() => {
 			expect(screen.getByTestId("inline-payment")).toBeVisible()
@@ -127,7 +128,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/platform fee is strictly non-refundable/i)).toBeVisible()
+		expect(screen.queryByText(/platform fee is strictly non-refundable/i)).not.toBeInTheDocument()
 	})
 
 	describe("hybrid signing setup", () => {

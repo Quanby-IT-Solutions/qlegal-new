@@ -17,7 +17,7 @@ export function QuoteClientNotice({
 }: QuoteClientNoticeProps) {
 	const name = secretaryName?.trim() ?? ""
 	const phone = secretaryPhone?.trim() ?? ""
-	const hasContact = name.length > 0 && phone.length > 0
+	const contactDetail = name && phone ? `${name} / ${phone}` : phone || name
 
 	return (
 		<div className="bg-muted/40 space-y-3 rounded-lg border p-3 text-left text-sm leading-relaxed">
@@ -25,18 +25,18 @@ export function QuoteClientNotice({
 				<p>
 					Please ensure that payment is completed and proof of payment is uploaded{" "}
 					<strong>before your scheduled consultation or notarization</strong>. Once payment has been
-					uploaded, kindly contact{" "}
-					{hasContact ? (
+					uploaded, kindly{" "}
+					{contactDetail ? (
 						<>
-							my secretary at{" "}
-							<strong>
-								{name} / {phone}
-							</strong>
+							contact my secretary at <strong>{contactDetail}</strong> or send me a message
+							through <strong>QChat</strong>
 						</>
 					) : (
-						"my secretary"
+						<>
+							send me a message through <strong>QChat</strong>
+						</>
 					)}{" "}
-					or send me a message through <strong>QChat</strong> for confirmation.
+					for confirmation.
 				</p>
 			) : null}
 			<p>

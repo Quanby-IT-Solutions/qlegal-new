@@ -670,9 +670,10 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
-	/** Required. Shown to the client as who to call after payment. */
-	secretaryName: z.string().trim().min(1).max(120),
-	secretaryPhone: z.string().trim().min(1).max(40),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryName: z.string().trim().max(120).default(""),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryPhone: z.string().trim().max(40).default(""),
 	/** Required for in-person notarization quotes — where the ENP and client meet. */
 	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */

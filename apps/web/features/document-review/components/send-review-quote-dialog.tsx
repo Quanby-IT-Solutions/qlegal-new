@@ -576,8 +576,8 @@ export function SendReviewQuoteDialog({
 				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
 				: {}),
 			notes: quoteDraft.notes,
-			secretaryName: secretaryName.trim(),
-			secretaryPhone: secretaryPhone.trim(),
+			secretaryName: totalPhp > 0 ? secretaryName.trim() : "",
+			secretaryPhone: totalPhp > 0 ? secretaryPhone.trim() : "",
 			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 				? enpRecordingRequested
 				: false,
@@ -635,10 +635,6 @@ export function SendReviewQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!request || sendPending || esnappedBlocked) return
-		if (secretaryName.trim().length === 0 || secretaryPhone.trim().length === 0) {
-			toast.error("Enter your secretary's name and contact number.")
-			return
-		}
 		if (hybridSetupBlocksSend) {
 			toast.error(
 				!hybridDraft.valid
@@ -1369,36 +1365,38 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 
-								<section className="space-y-2">
-									<Label htmlFor="rq-secretary-name">Secretary name</Label>
-									<Input
-										id="rq-secretary-name"
-										value={secretaryName}
-										onChange={e => setSecretaryName(e.target.value)}
-										maxLength={120}
-										required
-										placeholder="Name the client should contact"
-									/>
-								</section>
-								<section className="space-y-2">
-									<Label htmlFor="rq-secretary-phone">Contact number</Label>
-									<Input
-										id="rq-secretary-phone"
-										value={secretaryPhone}
-										onChange={e => setSecretaryPhone(e.target.value)}
-										maxLength={40}
-										required
-										placeholder="Phone number"
-									/>
-								</section>
-								<section className="space-y-2">
-									<p className="text-muted-foreground text-xs">What the client will see</p>
-									<QuoteClientNotice
-										secretaryName={secretaryName.trim() || "Name"}
-										secretaryPhone={secretaryPhone.trim() || "Contact number"}
-										feeRequired={totalPhp > 0 && paymentChannel.channel !== "cash"}
-									/>
-								</section>
+								{totalPhp > 0 ? (
+									<>
+										<section className="space-y-2">
+											<Label htmlFor="rq-secretary-name">Secretary name (optional)</Label>
+											<Input
+												id="rq-secretary-name"
+												value={secretaryName}
+												onChange={e => setSecretaryName(e.target.value)}
+												maxLength={120}
+												placeholder="Name the client should contact"
+											/>
+										</section>
+										<section className="space-y-2">
+											<Label htmlFor="rq-secretary-phone">Contact number (optional)</Label>
+											<Input
+												id="rq-secretary-phone"
+												value={secretaryPhone}
+												onChange={e => setSecretaryPhone(e.target.value)}
+												maxLength={40}
+												placeholder="Phone number"
+											/>
+										</section>
+										<section className="space-y-2">
+											<p className="text-muted-foreground text-xs">What the client will see</p>
+											<QuoteClientNotice
+												secretaryName={secretaryName.trim()}
+												secretaryPhone={secretaryPhone.trim()}
+												feeRequired={paymentChannel.channel !== "cash"}
+											/>
+										</section>
+									</>
+								) : null}
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 									<Textarea

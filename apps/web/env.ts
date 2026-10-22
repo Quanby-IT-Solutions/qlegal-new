@@ -55,7 +55,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
 		/**
 		 * Origin for Quanby Legal landing CTAs (Start ENotarization, Start Online
-		 * ENotarization, Explore Business Solutions, Find an ENP Near You).
+		 * ENotarization, Explore Business Solutions, Find an ENP Near You, Sign In,
+		 * Create Free Account, Explore for ENPs).
 		 * Set only via env. Paths and query strings are appended.
 		 */
 		NEXT_PUBLIC_NOTARIOPH_APP_URL: optionalUrl,
