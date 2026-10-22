@@ -1,6 +1,7 @@
 import {
 	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
+	buildDoconchainStampJsonFromEnpRow,
 	describeDoconchainStampQuanbyUrl,
 	toDoconchainCreateProjectStamp,
 	formatDcCommissionValidUntil,
@@ -177,12 +178,13 @@ describe("DocOnChain seal date formatting", () => {
 	})
 
 	it("builds live seal payload for REN/IEN plotting and signing", () => {
-		const json = buildDoconchainDocumentStampJson(
+		const json = buildDoconchainStampJsonFromEnpRow(
 			{
 				prefix: "Atty.",
 				firstName: "Jocelyn",
 				lastName: "Isanan Racho",
 				suffix: null,
+				sealDisplayName: "Marrielle Bia M. Alindogan",
 				email: "attyjocelyn@gmail.com",
 				rollNo: "123456",
 				rollDate: new Date("2018-06-05T12:00:00.000Z"),
@@ -215,9 +217,9 @@ describe("DocOnChain seal date formatting", () => {
 			quanby_url: string
 			notary_info: Record<string, string>
 		}
-		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
+		expect(stamp.seal.enp_name).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.seal.enp_role_number).toBe("123456")
-		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
+		expect(stamp.notary_info.atty_name).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.notary_info.roll_no).toBe("123456")
 		expect(stamp.notary_info.roll_no_date).toBe("5 June 2018")
 		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 13 March 2025")
