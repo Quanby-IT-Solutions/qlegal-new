@@ -4361,6 +4361,10 @@ class AppL10nEn extends AppL10n {
   String get delVerificationReference => 'Verification code';
 
   @override
+  String get delVerifyScreenExplainer =>
+      'Enter the reference printed on a notarized document to confirm it was notarized. Anyone can check it, without opening the document.';
+
+  @override
   String get delVerificationExplainer =>
       'Anyone can enter this code on the NotarioPH website to confirm this document was notarized — without opening the document itself.';
 
@@ -14195,6 +14199,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get delVerificationReference => '«Véřîfîçáţîôñ çôðé ng ang»';
+
+  @override
+  String get delVerifyScreenExplainer =>
+      '«Éñţéř ţĥé řéféřéñçé přîñţéð ôñ á ñôţářîžéð ðôçûméñţ ţô çôñfîřm îţ ŵáš ñôţářîžéð. Áñÿôñé çáñ çĥéçķ îţ, ŵîţĥôûţ ôpéñîñğ ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get delVerificationExplainer =>

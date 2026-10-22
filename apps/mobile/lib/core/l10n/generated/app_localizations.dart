@@ -7428,6 +7428,12 @@ abstract class AppL10n {
   /// **'Verification code'**
   String get delVerificationReference;
 
+  /// MQA-6 F2 (PAL-181) — the Verify screen's 'what this proves'. That screen shows an empty reference field (WN-246: there is no code to prefill), so delVerificationExplainer's 'this code' pointed at nothing; the document card, which does show the code, keeps it.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reference printed on a notarized document to confirm it was notarized. Anyone can check it, without opening the document.'**
+  String get delVerifyScreenExplainer;
+
   /// DEL-1 / FR-DEL-04 — the required one-line 'what this proves'. Says what it proves AND what it does not disclose, because the second is what makes it safe to share.
   ///
   /// In en, this message translates to:

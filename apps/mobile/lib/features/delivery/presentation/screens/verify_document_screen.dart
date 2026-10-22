@@ -136,9 +136,10 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                // FR-DEL-04's required one-line "what this proves".
+                // FR-DEL-04's required one-line "what this proves". Its own sentence, not
+                // the document card's: there is no code on this screen to call "this code".
                 Text(
-                  l10n.delVerificationExplainer,
+                  l10n.delVerifyScreenExplainer,
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.md),
