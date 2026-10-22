@@ -71,8 +71,8 @@ const NOTARIOPH_ASSETS: BrandAssets = {
 	headerCrop: { aspect: 375 / 666, visible: 0.65, darkOffset: 0.05, scale: 1 },
 	sidebar: "/notarioph-logo-sidebar.png?v=3",
 	sidebarOnDark: "/notarioph-logo-sidebar-dark.png?v=3",
-	primary: "/notarioph-primary-logo.png?v=6",
-	primaryOnDark: "/notarioph-primary-logo-dark.png?v=3",
+	primary: "/notarioph-primary-quanby-wordmark.png",
+	primaryOnDark: "/notarioph-primary-quanby-wordmark.png",
 	appleTouchIcon: "/apple-touch-icon.png?v=primary-22",
 	favicon: "/favicon.ico?v=primary-22",
 }
