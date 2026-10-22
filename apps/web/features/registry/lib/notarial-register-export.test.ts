@@ -85,3 +85,29 @@ describe("buildNotarialRegisterHtml purpose of request", () => {
 		expect(html).not.toContain('<div class="req">')
 	})
 })
+
+describe("buildNotarialRegisterHtml ENP remarks", () => {
+	it("prints the remark chosen on a zero-fee quote", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					fee: 0,
+					feeRemarks: "Re-notarization after the notary's own error",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Re-notarization after the notary's own error")
+	})
+
+	it("does not invent a remark for a paid row", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			profile,
+			assetOrigin: "https://example.test",
+		})
+
+		expect(html).not.toContain("Re-notarization after the notary's own error")
+	})
+})
