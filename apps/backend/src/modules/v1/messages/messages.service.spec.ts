@@ -1,7 +1,10 @@
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 
-import { assertClientEnaDmAllowed } from "./lib/assert-client-ena-dm-allowed"
+import {
+	assertClientEnaDmAllowed,
+	resolveDmParticipantKind,
+} from "./lib/assert-client-ena-dm-allowed"
 import { MessagesService } from "./messages.service"
 
 jest.mock("@orpc/server", () => ({
@@ -32,9 +35,11 @@ jest.mock("@repo/db/schema", () => {
 		}
 	)
 	return {
+		appointments: table,
 		clientProfiles: table,
 		dmConversations: table,
 		dmMessages: table,
+		documentReviewRequests: table,
 		enpProfiles: table,
 		tickets: table,
 		users: table,
@@ -147,6 +152,37 @@ describe("MessagesService content filtering", () => {
 		service = new MessagesService(events as never, contentFilter)
 	})
 
+	it("does not expose peer identities for an incomplete email search", async () => {
+		const result = await service.searchPeers("enp-1", "client")
+
+		expect(result).toEqual([])
+		expect(mockDb.selectDistinct).not.toHaveBeenCalled()
+	})
+
+	it("does not expose an unconnected client to an ENP", async () => {
+		mockSelectDistinctLimitOnce([
+			{
+				id: "client-1",
+				name: "Client One",
+				email: "client@example.com",
+				platformRole: null,
+				emailVerified: true,
+				clientIdentityStatus: "verified",
+				enpIdentityStatus: null,
+				enpCertificateStatus: null,
+			},
+		])
+		;(resolveDmParticipantKind as jest.Mock).mockImplementation(async (userId: string) =>
+			userId === "enp-1" ? "enp" : "client"
+		)
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+
+		await expect(service.searchPeers("enp-1", "client@example.com")).resolves.toEqual([])
+	})
+
 	it("blocks DM sends before inserting", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "user-1", highUserId: "user-2" }])
 		contentFilter.scan.mockReturnValue({
@@ -238,7 +274,7 @@ describe("MessagesService content filtering", () => {
 		)
 		mockSelectWhereOnce([])
 
-		const result = await service.searchPeers("secretary-1", "e")
+		const result = await service.searchPeers("secretary-1", "allowed@example.com")
 
 		expect(result).toHaveLength(1)
 		expect(result[0]).toEqual(
