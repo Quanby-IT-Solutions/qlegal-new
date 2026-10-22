@@ -1,12 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
+	appointments,
 	clientProfiles,
 	dmConversations,
 	dmMessages,
+	documentReviewRequests,
 	enpProfiles,
 	tickets,
 	users,
@@ -69,6 +71,14 @@ function sortedUserPair(a: string, b: string): [string, string] {
 function convKeyFor(a: string, b: string): string {
 	const [l, h] = sortedUserPair(a, b)
 	return `${l}:${h}`
+}
+
+function isCompleteEmail(value: string): boolean {
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+}
+
+function isClientEnpPair(a: string, b: string): boolean {
+	return (a === "client" && b === "enp") || (a === "enp" && b === "client")
 }
 
 @Injectable()
@@ -137,6 +147,69 @@ export class MessagesService {
 			.returning()
 		if (!inserted) throw new Error("Failed to create DM conversation")
 		return inserted
+	}
+
+	/** Creates the private contact relationship used by QChat. */
+	async ensureDirectContact(userA: string, userB: string): Promise<void> {
+		if (!userA || !userB || userA === userB) return
+		await this.ensureConversationForUsers(userA, userB)
+	}
+
+	private async assertDirectPeerAllowed(viewerUserId: string, peerUserId: string): Promise<void> {
+		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+
+		const [viewerKind, peerKind] = await Promise.all([
+			resolveDmParticipantKind(viewerUserId),
+			resolveDmParticipantKind(peerUserId),
+		])
+		if (!isClientEnpPair(viewerKind, peerKind)) return
+
+		const [existing] = await db
+			.select({ id: dmConversations.id })
+			.from(dmConversations)
+			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peerUserId)))
+			.limit(1)
+		if (existing) return
+
+		const [clientUserId, enpUserId] =
+			viewerKind === "client"
+				? [viewerUserId, peerUserId]
+				: [peerUserId, viewerUserId]
+		const [review] = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.clientUserId, clientUserId),
+					eq(documentReviewRequests.enpUserId, enpUserId)
+				)
+			)
+			.limit(1)
+		const [appointment] = await db
+			.select({ id: appointments.id })
+			.from(appointments)
+			.where(
+				and(eq(appointments.clientUserId, clientUserId), eq(appointments.enpUserId, enpUserId))
+			)
+			.limit(1)
+		const [invite] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.where(
+				and(
+					eq(clientProfiles.userId, clientUserId),
+					eq(clientProfiles.invitedByEnpUserId, enpUserId)
+				)
+			)
+			.limit(1)
+
+		if (review || appointment || invite) {
+			await this.ensureDirectContact(clientUserId, enpUserId)
+			return
+		}
+		throw new ORPCError("FORBIDDEN", {
+			message: "You can only message contacts connected to your account.",
+		})
 	}
 
 	async postDocumentPasswordSystemMessage(args: {
@@ -510,7 +583,7 @@ export class MessagesService {
 		for (const row of visibleRows) {
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 			try {
-				await assertClientEnaDmAllowed(viewerUserId, peerId)
+				await this.assertDirectPeerAllowed(viewerUserId, peerId)
 				allowedRows.push(row)
 			} catch {
 				// Existing conversations remain in the database, but hidden once access is revoked.
@@ -557,7 +630,7 @@ export class MessagesService {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
 		const peerUserId = conv.lowUserId === viewerUserId ? conv.highUserId : conv.lowUserId
-		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 
 		const limit = Math.min(options.limit ?? DM_MESSAGES_DEFAULT_PAGE_SIZE, 100)
 		let beforeCreatedAt: Date | null = null
@@ -691,7 +764,7 @@ export class MessagesService {
 				supportTagsByUserId
 			)
 		}
-		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 		const [peer] = await db
 			.select({ id: users.id, name: users.name, platformRole: users.platformRole })
 			.from(users)
@@ -747,7 +820,7 @@ export class MessagesService {
 
 	async resolvePeerByEmail(viewerUserId: string, email: string) {
 		const normalized = email.trim().toLowerCase()
-		if (!normalized) return null
+		if (!isCompleteEmail(normalized)) return null
 
 		const [peer] = await db
 			.select({
@@ -777,7 +850,7 @@ export class MessagesService {
 		if (isQuanbyLegalSystemUserId(peer.id)) return null
 
 		try {
-			await assertClientEnaDmAllowed(viewerUserId, peer.id)
+			await this.assertDirectPeerAllowed(viewerUserId, peer.id)
 		} catch {
 			return null
 		}
@@ -792,11 +865,8 @@ export class MessagesService {
 	}
 
 	async searchPeers(viewerUserId: string, query: string) {
-		const normalized = query.trim()
-		if (!normalized) return []
-
-		const pattern = `%${normalized}%`
-		const emailPattern = `%${normalized.toLowerCase()}%`
+		const normalized = query.trim().toLowerCase()
+		if (!isCompleteEmail(normalized)) return []
 
 		const peers = await db
 			.selectDistinct({
@@ -817,16 +887,7 @@ export class MessagesService {
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
-					or(
-						ilike(users.name, pattern),
-						ilike(users.email, emailPattern),
-						ilike(clientProfiles.firstName, pattern),
-						ilike(clientProfiles.lastName, pattern),
-						ilike(enpProfiles.firstName, pattern),
-						ilike(enpProfiles.lastName, pattern),
-						sql`concat(${clientProfiles.firstName}, ' ', ${clientProfiles.lastName}) ilike ${pattern}`,
-						sql`concat(${enpProfiles.firstName}, ' ', ${enpProfiles.lastName}) ilike ${pattern}`
-					)
+					sql`lower(${users.email}) = ${normalized}`
 				)
 			)
 			.orderBy(users.name)
@@ -837,7 +898,7 @@ export class MessagesService {
 		const allowedPeers: typeof peers = []
 		for (const peer of peers) {
 			try {
-				await assertClientEnaDmAllowed(viewerUserId, peer.id)
+				await this.assertDirectPeerAllowed(viewerUserId, peer.id)
 				allowedPeers.push(peer)
 			} catch {
 				// Search only returns peers the viewer may start or continue messaging.
@@ -1032,7 +1093,7 @@ export class MessagesService {
 		}
 		const peerUserId = conv.lowUserId === senderUserId ? conv.highUserId : conv.lowUserId
 		if (!isQuanbyLegalSystemUserId(peerUserId)) {
-			await assertClientEnaDmAllowed(senderUserId, peerUserId)
+			await this.assertDirectPeerAllowed(senderUserId, peerUserId)
 		}
 		const ticketLink = await this.resolveTicketLink(senderUserId, peerUserId, data.ticketId)
 

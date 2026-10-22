@@ -1037,9 +1037,15 @@ export class DocumentReviewRequestsService {
 			return { row: inserted, created: true }
 		})
 		const inserted = creation.row
-		if (!creation.created) return this.getOne(ctx, inserted.id)
+		if (!creation.created) {
+			if (targetEnpId) await this.messages.ensureDirectContact(ctx.userId, targetEnpId)
+			return this.getOne(ctx, inserted.id)
+		}
 
 		if (targetEnpId) {
+			// A targeted client upload establishes the private QChat contact as well as
+			// the review assignment. This keeps client discovery scoped to the ENP they chose.
+			await this.messages.ensureDirectContact(ctx.userId, targetEnpId)
 			this.events.emitToUser(targetEnpId, "document-review:pending", {
 				reviewRequestId: inserted.id,
 				clientId: ctx.userId,
