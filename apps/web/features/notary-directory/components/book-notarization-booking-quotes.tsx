@@ -18,11 +18,14 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuoteReviewDialog } from "@/features/appointments/components/booking-quote-review-dialog"
 import { SESSION_MODE_LABELS } from "@/features/appointments/lib/labels"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 
 /** Direct booking appointments awaiting client quote review (excludes document-review staging). */
 export function BookNotarizationBookingQuotes() {
 	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const viewerId = profileQ.data?.id
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 	const api = orpc as any
 	const listQuery = useAppointmentsQuery({ status: "quote_sent", limit: 50 })
@@ -51,11 +54,12 @@ export function BookNotarizationBookingQuotes() {
 	const directBookingQuotes = React.useMemo(
 		() =>
 			appointments.filter(a => {
+				if (!viewerId || a.clientId !== viewerId) return false
 				if (stagingAppointmentIds.has(a.id)) return false
 				if (uploadQuoteStagingKeys.has(`${a.enpId}:${a.title}`)) return false
 				return true
 			}),
-		[appointments, stagingAppointmentIds, uploadQuoteStagingKeys]
+		[appointments, stagingAppointmentIds, uploadQuoteStagingKeys, viewerId]
 	)
 
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)

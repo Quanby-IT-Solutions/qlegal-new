@@ -20,6 +20,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { createAccountHref, signInHref } from "@/features/home/lib/landing-cta-urls"
 import { defaultNavItems, type NavbarItem } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
@@ -111,7 +112,7 @@ export function Navbar({
 						<>
 							{/* Auth CTAs only when center nav is visible — otherwise they live in the sheet */}
 							<Link
-								href={"/login" as Route}
+								href={signInHref() as Route}
 								className={cn(
 									buttonVariants({ variant: "outline", size: "sm" }),
 									"hidden border-[var(--brand-navy)]/25 font-medium 2xl:inline-flex"
@@ -120,7 +121,7 @@ export function Navbar({
 								Sign In
 							</Link>
 							<Link
-								href={"/register" as Route}
+								href={createAccountHref() as Route}
 								className={cn(
 									buttonVariants({ size: "sm" }),
 									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 2xl:inline-flex"
@@ -192,7 +193,7 @@ export function Navbar({
 											nativeButton={false}
 											render={
 												<Link
-													href={"/login" as Route}
+													href={signInHref() as Route}
 													className={cn(
 														buttonVariants({ variant: "outline", size: "lg" }),
 														"h-12 justify-start text-base font-medium"
@@ -206,7 +207,7 @@ export function Navbar({
 											nativeButton={false}
 											render={
 												<Link
-													href={"/register" as Route}
+													href={createAccountHref() as Route}
 													className={cn(
 														buttonVariants({ size: "lg" }),
 														"h-12 justify-start bg-[var(--brand-royal)] text-base font-medium hover:bg-[var(--brand-royal)]/90"

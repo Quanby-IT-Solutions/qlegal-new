@@ -77,6 +77,9 @@ function createTempFile(name: string, bytes: string): Promise<string> {
 }
 
 describe("FilesService", () => {
+	// Real file hashing in uploadMultipart can exceed Jest's 5s limit during a full pre-push run.
+	jest.setTimeout(20_000)
+
 	const mockDb = db as unknown as {
 		select: jest.Mock
 		insert: jest.Mock

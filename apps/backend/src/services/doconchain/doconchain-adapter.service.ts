@@ -957,18 +957,15 @@ export class DoconchainAdapterService {
 	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
 	 * Concurrent mints for the same email+client are coalesced.
 	 *
-	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
-	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
-	 * Parent-org admin calls (`forceParentCredentials`) and ENPs without sub-org credentials
-	 * use `DOCONCHAIN_CLIENT_KEY` + `DOCONCHAIN_CLIENT_SECRET`.
+	 * Every user mints one JWT with the parent `DOCONCHAIN_CLIENT_KEY` +
+	 * `DOCONCHAIN_CLIENT_SECRET`, including when they are working in an enterprise.
+	 * Personal and enterprise uploads stay in different QLegal workspaces.
 	 *
 	 * If `DOCONCHAIN_API_TOKEN` is set, it is returned as-is unless `DOCONCHAIN_FORCE_GENERATED_TOKEN=true` — then generation
 	 * runs anyway. A static token must belong to the **same DC user** as the vault/project owner or `GET /vault/items/...`
 	 * returns **401** (`E_UNAUTHORIZED_ACCESS`).
 	 *
-	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email`.
-	 * Org fallback is skipped for sub-org credentials so sub-org plotting uses the linked
-	 * sub-org client key/secret and the ENP email only.
+	 * Otherwise: `POST .../api/v2/generate/token` with the parent `client_key`, `client_secret`, and `email`.
 	 */
 	async getAccessToken(
 		enpEmail: string,

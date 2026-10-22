@@ -41,6 +41,7 @@ import {
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentDocumentsCard } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -228,12 +229,21 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
+	const viewerResolved = Boolean(profile?.id)
+	const showClientQuoteReview =
+		viewerResolved && isClientForAppointment && appointment.status === "quote_sent"
+	const showAwaitingClientQuote =
+		viewerResolved && !isClientForAppointment && appointment.status === "quote_sent"
+
 	const headerActions = (
 		<>
-			{appointment.status === "quote_sent" ? (
+			{showClientQuoteReview ? (
 				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
+			) : null}
+			{showAwaitingClientQuote ? (
+				<span className="text-muted-foreground text-xs">Awaiting client response</span>
 			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
@@ -297,12 +307,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	return (
 		<div className="space-y-5">
-			<BookingQuoteReviewDialog
-				appointment={appointment}
-				open={quoteReviewOpen}
-				onOpenChange={setQuoteReviewOpen}
-				onResponded={() => setQuoteReviewOpen(false)}
-			/>
+			{isClientForAppointment ? (
+				<BookingQuoteReviewDialog
+					appointment={appointment}
+					open={quoteReviewOpen}
+					onOpenChange={setQuoteReviewOpen}
+					onResponded={() => setQuoteReviewOpen(false)}
+				/>
+			) : null}
 
 			<header className="min-w-0 space-y-4">
 				<Link
@@ -481,17 +493,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				) : null}
 			</div>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>Documents</CardTitle>
-					<CardDescription>{documentsLabel} attached to this appointment.</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						{documentsLabel} currently attached for this appointment.
-					</p>
-				</CardContent>
-			</Card>
+			<AppointmentDocumentsCard
+				appointment={appointment}
+				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
+			/>
 		</div>
 	)
 }

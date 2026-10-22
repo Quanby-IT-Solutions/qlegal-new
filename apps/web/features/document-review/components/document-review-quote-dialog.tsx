@@ -569,11 +569,13 @@ export function DocumentReviewQuoteDialog({
 								</p>
 							)}
 
-							<QuoteClientNotice
-								secretaryName={request?.quoteSecretaryName}
-								secretaryPhone={request?.quoteSecretaryPhone}
-								feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
-							/>
+							{quoteTotalPhp > 0 ? (
+								<QuoteClientNotice
+									secretaryName={request?.quoteSecretaryName}
+									secretaryPhone={request?.quoteSecretaryPhone}
+									feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
+								/>
+							) : null}
 
 							{request && showHybridSetup ? (
 								<HybridSetupPanel

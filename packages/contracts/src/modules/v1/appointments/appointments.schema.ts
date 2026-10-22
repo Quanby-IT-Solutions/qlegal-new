@@ -7,16 +7,17 @@ import {
 } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineQuoteSecretaryContact,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
+import {
 	ExternalPaymentDetailsSchema,
 	ExternalQuotePaymentSummarySchema,
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
-import {
-	refineBillingArrangementPlatformFee,
-	refineExternalPaidFeeForQuote,
-	refineWaivedNotarialFee,
-} from "../shared/external-paid-fee.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -496,7 +497,9 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external", "cash"]).optional(),
+	paymentProvider: z
+		.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external", "cash"])
+		.optional(),
 	/** Present when the quote is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
 	/** Present when the ENP asked to be paid directly (GCash, Maya, bank transfer). */
@@ -771,9 +774,10 @@ export const BookingQuoteLineItemSchema = z
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
-	/** Required. Shown to the client as who to call after payment. */
-	secretaryName: z.string().trim().min(1).max(120),
-	secretaryPhone: z.string().trim().min(1).max(40),
+	/** Optional. Shown with the secretary phone when the client still owes a fee. */
+	secretaryName: z.string().trim().max(120).default(""),
+	/** Required when the quoted fee is above ₱0. */
+	secretaryPhone: z.string().trim().max(40).default(""),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
@@ -790,6 +794,7 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	.superRefine(refineExternalPaidFeeForQuote)
 	.superRefine(refineBillingArrangementPlatformFee)
 	.superRefine(refineWaivedNotarialFee)
+	.superRefine(refineQuoteSecretaryContact)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),

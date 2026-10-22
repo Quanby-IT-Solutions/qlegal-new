@@ -41,6 +41,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
 import {
 	canCompletePlatformEntry,
+	isPlatformEntryKycExempt,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
 import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
@@ -306,7 +307,9 @@ export function TermsAcceptanceModal({
 	})
 
 	const identityStatus = resolveTermsModalIdentityStatus(liveIdentityStatus, initialIdentityStatus)
-	const kycVerified = KYC_VERIFICATION_TEMPORARILY_DISABLED || isProfileKycVerified(identityStatus)
+	const roleKycExempt = isPlatformEntryKycExempt(role)
+	const kycVerified =
+		KYC_VERIFICATION_TEMPORARILY_DISABLED || roleKycExempt || isProfileKycVerified(identityStatus)
 	const canAccept = canCompletePlatformEntry({
 		isFinalStep,
 		kycVerified,
@@ -340,6 +343,11 @@ export function TermsAcceptanceModal({
 							<p className="font-montserrat mt-1 text-[11px] leading-snug text-[#c9bfdc] sm:text-xs">
 								{kycOnlyMode ? (
 									"Complete identity verification on the final step, then enter the platform."
+								) : roleKycExempt ? (
+									<>
+										Read all 3 documents, check the box, then tap{" "}
+										<strong className="font-bold text-[#c084fc]">Accept</strong>.
+									</>
 								) : (
 									<>
 										Read all 3 documents, verify your identity on the final step, check the box,
@@ -453,7 +461,7 @@ export function TermsAcceptanceModal({
 
 				{/* ── Footer ── */}
 				<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 sm:px-6 dark:border-white/10 dark:bg-[#120d1f]">
-					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
+					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !roleKycExempt ? (
 						<TermsIdentityVerificationSection
 							initialIdentityStatus={initialIdentityStatus}
 							role={role}

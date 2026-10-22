@@ -87,6 +87,9 @@ export function BookingQuoteReviewDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
+	const canAcceptQuote = Boolean(
+		profileQ.data?.id && liveAppointment?.clientId === profileQ.data.id
+	)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
@@ -133,7 +136,7 @@ export function BookingQuoteReviewDialog({
 			: appointment
 
 	function handleAcceptZeroFee() {
-		if (!appointment || acceptQuote.isPending) return
+		if (!appointment || !canAcceptQuote || acceptQuote.isPending) return
 		acceptQuote.mutate(
 			{ id: appointment.id },
 			{
@@ -259,15 +262,18 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
-					<QuoteClientNotice
-						secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
-						secretaryPhone={
-							liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
-						}
-						feeRequired={feeRequired}
-					/>
+					{quoteTotalPhp > 0 ? (
+						<QuoteClientNotice
+							secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
+							secretaryPhone={
+								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
+							}
+							feeRequired={feeRequired}
+						/>
+					) : null}
 
-					{feeRequired &&
+					{canAcceptQuote &&
+					feeRequired &&
 					paymentAppointment &&
 					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
 						<BookingQuotePaymentContent
@@ -280,7 +286,10 @@ export function BookingQuoteReviewDialog({
 						/>
 					) : null}
 
-					{feeRequired && paymentsDisabled && paymentAppointment?.quotePaymentChannel !== "cash" ? (
+					{canAcceptQuote &&
+					feeRequired &&
+					paymentsDisabled &&
+					paymentAppointment?.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
@@ -288,11 +297,16 @@ export function BookingQuoteReviewDialog({
 					) : null}
 				</div>
 
-				{!feeRequired ? (
+				{!feeRequired && canAcceptQuote ? (
 					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
 						<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
 							{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 						</Button>
+					</DialogFooter>
+				) : null}
+				{profileQ.data?.id && !canAcceptQuote ? (
+					<DialogFooter className="mx-0 mb-0 w-full shrink-0 rounded-none sm:justify-end">
+						<p className="text-muted-foreground text-sm">Only the client can accept this quote.</p>
 					</DialogFooter>
 				) : null}
 			</DialogContent>

@@ -9,7 +9,6 @@ import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import type { DoconchainAdapterService } from "../doconchain-adapter.service"
 import { isDoconchainExistingOrganizationEmailError } from "./is-doconchain-existing-org-email-error"
-import { resolveDoconchainApiCredentialsForEmail } from "./resolve-doconchain-api-credentials"
 import { resolveDoconchainFirmQlegalSubOrgId } from "./resolve-doconchain-workspace-scope"
 
 const log = new Logger("DoconchainEnpProjectAccess")
@@ -101,11 +100,6 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 		dc.invalidateOrganizationMemberCaches(args.email.trim())
 	}
 
-	const credentials = await resolveDoconchainApiCredentialsForEmail(email, {
-		activeContext: args.activeContext,
-	})
-	const subOrgTarget = await loadSubOrgJoinTargetForEnp(args.enpUserId, args.activeContext)
-
 	const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 	const orgEmail = doconchainOrgEmailFallback()?.trim()
 	const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
@@ -169,33 +163,7 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 		}
 	}
 
-	// Firm workspace: sub-org mint + firm branding. Personal: parent join only (no firm logo).
-	if (credentials?.source === "sub-org" && subOrgTarget) {
-		const knownMemberId = await ensureParentOrgMembership()
-		log.log(`DC ensure sub-org membership before create for ${email}`)
-		try {
-			await dc.joinMemberToDoconchainSubOrganization({
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role,
-				doconchainOrganizationId: subOrgTarget.doconchainOrganizationId,
-				subOrganizationUuid: subOrgTarget.subOrganizationUuid,
-				force: args.force,
-				knownMemberId: knownMemberId ?? undefined,
-			})
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err)
-			if (/could not obtain doconchain token/i.test(message)) {
-				log.warn(
-					`DC org token unavailable for sub-org join; continuing create for ${email}: ${message.slice(0, 180)}`
-				)
-				return
-			}
-			throw err
-		}
-		return
-	}
-
+	// Personal and enterprise workspaces share the parent-org token. Do not move the
+	// notary into a DocOnChain sub-org, which would mint a second token.
 	await ensureParentOrgMembership()
 }
