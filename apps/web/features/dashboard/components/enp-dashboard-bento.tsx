@@ -86,7 +86,7 @@ function BentoTile({
 		>
 			<CardHeader className="pb-2">
 				<div className="flex items-start justify-between gap-3">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase">
 						{label}
 					</p>
 					<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
@@ -159,7 +159,7 @@ export function VizBentoTile({
 		>
 			<CardHeader className="pb-0">
 				<div className="flex items-center justify-between gap-3">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase">
 						{label}
 					</p>
 					<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">

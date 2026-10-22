@@ -171,7 +171,7 @@ function RepeatableSection<T extends object>({
 						{title}
 					</p>
 					{description ? (
-						<p className="text-muted-foreground mt-1 text-[11px]">{description}</p>
+						<p className="text-muted-foreground mt-1 text-[0.6875rem]">{description}</p>
 					) : null}
 				</div>
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>

@@ -203,7 +203,7 @@ export function AccountingSignInForm() {
 
 			<div className="flex items-center gap-3">
 				<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-				<span className="text-muted-foreground text-[10px] tracking-wide uppercase dark:text-white/45">
+				<span className="text-muted-foreground text-[0.625rem] tracking-wide uppercase dark:text-white/45">
 					or
 				</span>
 				<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />

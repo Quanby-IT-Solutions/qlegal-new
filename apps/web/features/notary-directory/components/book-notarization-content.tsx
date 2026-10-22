@@ -178,7 +178,7 @@ export function BookNotarizationContent() {
 								{openUploadCount > 0 ? (
 									<Badge
 										variant={view === "uploads" ? "secondary" : "default"}
-										className="px-1.5 text-[10px]"
+										className="px-1.5 text-[0.625rem]"
 									>
 										{openUploadCount}
 									</Badge>
@@ -197,7 +197,7 @@ export function BookNotarizationContent() {
 							{pendingPrincipalCount > 0 ? (
 								<Badge
 									variant={view === "signing" ? "secondary" : "default"}
-									className="px-1.5 text-[10px]"
+									className="px-1.5 text-[0.625rem]"
 								>
 									{pendingPrincipalCount}
 								</Badge>

@@ -161,7 +161,7 @@ function SignerScheduleField({
 }) {
 	if (HIDE_SCHEDULE_TIMES) {
 		return signed ? (
-			<p className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">Signed</p>
+			<p className="text-[0.625rem] font-medium text-emerald-700 dark:text-emerald-400">Signed</p>
 		) : null
 	}
 	const scheduleMin = minDatetimeLocalValue()
@@ -169,11 +169,11 @@ function SignerScheduleField({
 	return (
 		<div className="space-y-1">
 			<div className="flex items-center justify-between gap-2">
-				<Label htmlFor={id} className="text-muted-foreground text-[11px]">
+				<Label htmlFor={id} className="text-muted-foreground text-[0.6875rem]">
 					Schedule
 				</Label>
 				{signed ? (
-					<span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+					<span className="text-[0.625rem] font-medium text-emerald-700 dark:text-emerald-400">
 						Signed — locked
 					</span>
 				) : null}
@@ -218,14 +218,14 @@ function LockedSignerBlock({
 	const name = [signer.firstName, signer.lastName].filter(Boolean).join(" ").trim()
 	return (
 		<div className="bg-muted/20 space-y-2 rounded-md border border-dashed p-2.5">
-			<p className="text-[11px] font-medium">{label}</p>
-			<p className="text-muted-foreground text-[11px] leading-snug">
+			<p className="text-[0.6875rem] font-medium">{label}</p>
+			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 				{name || signer.email || "—"}
 				{signer.email ? ` (${signer.email})` : null}
 			</p>
-			<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
+			<p className="text-muted-foreground text-[0.625rem]">From your session — not editable here.</p>
 			{HIDE_SCHEDULE_TIMES && scheduleFollowsOthers ? null : scheduleFollowsOthers ? (
-				<p className="text-muted-foreground text-[10px] leading-snug">
+				<p className="text-muted-foreground text-[0.625rem] leading-snug">
 					Signs last — schedule follows the other signers.
 				</p>
 			) : scheduledAt !== undefined ? (
@@ -281,11 +281,11 @@ function EditableSignerFields({
 			<p className="text-xs font-medium">{title}</p>
 			{signers.map((signer, index) => (
 				<div key={`${fieldKey}-${index}`} className="bg-muted/30 space-y-2 rounded-md border p-2.5">
-					<p className="text-[11px] font-medium">
+					<p className="text-[0.6875rem] font-medium">
 						{singularSignerSectionTitle(title)} {index + 1}
 					</p>
 					<div className="space-y-1">
-						<Label htmlFor={`${idPrefix}-${fieldKey}-email-${index}`} className="text-[11px]">
+						<Label htmlFor={`${idPrefix}-${fieldKey}-email-${index}`} className="text-[0.6875rem]">
 							Email
 						</Label>
 						<Input
@@ -300,7 +300,7 @@ function EditableSignerFields({
 					</div>
 					<div className="grid grid-cols-2 gap-2">
 						<div className="space-y-1">
-							<Label htmlFor={`${idPrefix}-${fieldKey}-first-${index}`} className="text-[11px]">
+							<Label htmlFor={`${idPrefix}-${fieldKey}-first-${index}`} className="text-[0.6875rem]">
 								First name
 							</Label>
 							<Input
@@ -312,7 +312,7 @@ function EditableSignerFields({
 							/>
 						</div>
 						<div className="space-y-1">
-							<Label htmlFor={`${idPrefix}-${fieldKey}-last-${index}`} className="text-[11px]">
+							<Label htmlFor={`${idPrefix}-${fieldKey}-last-${index}`} className="text-[0.6875rem]">
 								Last name
 							</Label>
 							<Input
@@ -415,14 +415,14 @@ export function IenQuoteSignerFields({
 	return (
 		<div className="space-y-3">
 			{hideRoleSummary ? null : (
-				<p className="text-muted-foreground text-[11px] leading-snug">{roleSummary}</p>
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">{roleSummary}</p>
 			)}
-			<p className="text-muted-foreground text-[11px] leading-snug">
+			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 				Enter invite emails for each quote slot below. Signers can create a {brand.shortName}{" "}
 				account (client or ENP) with that address when they sign.
 			</p>
 			{hideEnpSchedule && !HIDE_SCHEDULE_TIMES ? (
-				<p className="text-muted-foreground text-[11px] leading-snug">
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 					You always sign last — set schedules for clients and witnesses only.
 				</p>
 			) : null}
@@ -465,8 +465,8 @@ export function IenQuoteSignerFields({
 				/>
 			) : (
 				<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
-					<p className="text-[11px] font-medium">Client (already signed)</p>
-					<p className="text-muted-foreground text-[11px] leading-snug">
+					<p className="text-[0.6875rem] font-medium">Client (already signed)</p>
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 						{[primaryPrincipal.firstName, primaryPrincipal.lastName]
 							.filter(Boolean)
 							.join(" ")
@@ -475,7 +475,7 @@ export function IenQuoteSignerFields({
 							"Review principal"}
 						{primaryPrincipal.email ? ` (${primaryPrincipal.email})` : null}
 					</p>
-					<p className="text-muted-foreground text-[10px]">
+					<p className="text-muted-foreground text-[0.625rem]">
 						Signature was affixed before this session — not a session signer.
 					</p>
 				</div>
@@ -548,7 +548,7 @@ export function IenQuoteSignerFields({
 			) : null}
 
 			{editableCount === 0 ? (
-				<p className="text-muted-foreground text-[11px] leading-snug">
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 					No extra signer details are required for this quote.
 				</p>
 			) : null}

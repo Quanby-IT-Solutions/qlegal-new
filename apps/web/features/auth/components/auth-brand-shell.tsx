@@ -302,7 +302,7 @@ function AuthBrandMark({ brand }: { brand: AuthBrand }) {
 					<p className="truncate text-sm font-semibold tracking-tight text-[#4a0173] dark:text-white">
 						{QUANBY_LEGAL_BRAND.name}
 					</p>
-					<p className="text-primary truncate text-[11px] font-medium">
+					<p className="text-primary truncate text-[0.6875rem] font-medium">
 						{QUANBY_LEGAL_BRAND.portalLabel}
 					</p>
 				</div>

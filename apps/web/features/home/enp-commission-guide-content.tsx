@@ -213,7 +213,7 @@ export function EnpCommissionGuideContent() {
 
 			<div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 sm:py-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 lg:px-8">
 				<aside className="lg:sticky lg:top-20 lg:self-start">
-					<p className="text-foreground/70 mb-2 text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-foreground/70 mb-2 text-[0.6875rem] font-semibold tracking-wide uppercase">
 						On this page
 					</p>
 					<nav className="border-border/70 max-h-[70vh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">

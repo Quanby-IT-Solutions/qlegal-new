@@ -293,7 +293,7 @@ function ReviewSummary({
 							<span className="text-muted-foreground text-xs">No preference</span>
 						) : (
 							slots.map(s => (
-								<Badge key={s} variant="secondary" className="text-[10px]">
+								<Badge key={s} variant="secondary" className="text-[0.625rem]">
 									{formatSlotIso(s)}
 								</Badge>
 							))

@@ -61,7 +61,7 @@ export function DocumentReviewClaimShare({
 							readOnly
 							value={shareUrl}
 							aria-label="Quote link for notary"
-							className="h-8 font-mono text-[11px]"
+							className="h-8 font-mono text-[0.6875rem]"
 						/>
 						<Button type="button" variant="outline" size="sm" onClick={() => void copyLink()}>
 							Copy
@@ -87,7 +87,7 @@ export function DocumentReviewClaimShare({
 					readOnly
 					value={shareUrl}
 					aria-label="Claim link for notary"
-					className="h-8 font-mono text-[11px]"
+					className="h-8 font-mono text-[0.6875rem]"
 				/>
 				<Button type="button" variant="outline" size="sm" onClick={() => void copyLink()}>
 					Copy

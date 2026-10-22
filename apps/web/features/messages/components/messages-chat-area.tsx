@@ -329,14 +329,14 @@ export function MessagesChatArea() {
 					<div className="flex items-center gap-1">
 						<p className="truncate text-sm font-medium">{peerName}</p>
 						{isQuanbyLegalChat ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 								System
 							</Badge>
 						) : (
 							<SupportPeerTag tag={peerSupportTag} />
 						)}
 						{!isQuanbyLegalChat && !peerSupportTag && peerVerified ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 								Verified
 							</Badge>
 						) : null}
@@ -438,7 +438,7 @@ export function MessagesChatArea() {
 						})}
 						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
 							<React.Fragment>
-								<p className="text-muted-foreground mt-3 mb-1 text-center text-[11px] font-semibold">
+								<p className="text-muted-foreground mt-3 mb-1 text-center text-[0.6875rem] font-semibold">
 									Suggested questions
 								</p>
 								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
@@ -493,7 +493,7 @@ export function MessagesChatArea() {
 					{pendingSharedFiles.length > 0 ? (
 						<div className="mb-2 space-y-2">
 							{composeSourceLabel ? (
-								<p className="text-muted-foreground px-1 text-[11px]">
+								<p className="text-muted-foreground px-1 text-[0.6875rem]">
 									Sharing from {composeSourceLabel}
 								</p>
 							) : null}
@@ -510,7 +510,7 @@ export function MessagesChatArea() {
 					{pendingFile ? (
 						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
 							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
-							<p className="text-muted-foreground shrink-0 text-[10px]">
+							<p className="text-muted-foreground shrink-0 text-[0.625rem]">
 								{(pendingFile.size / 1024).toFixed(0)} KB
 							</p>
 							<Button
@@ -633,7 +633,7 @@ function MessageBubble({
 	const ticketLink = ticketHref ? (
 		<Link
 			href={ticketHref}
-			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide underline-offset-2 hover:underline"
+			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[0.625rem] font-semibold tracking-wide underline-offset-2 hover:underline"
 		>
 			{message.ticketCode}
 		</Link>
@@ -657,7 +657,7 @@ function MessageBubble({
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 									Document password
 								</p>
 								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
@@ -665,7 +665,7 @@ function MessageBubble({
 								</p>
 							</div>
 							{passwordNotice.metaLines.length > 0 ? (
-								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+								<div className="text-muted-foreground space-y-0.5 text-[0.6875rem]">
 									{passwordNotice.metaLines.map((line, index) => (
 										<p key={index} className="wrap-break-word">
 											{line}
@@ -680,7 +680,7 @@ function MessageBubble({
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
-								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+								<div className="text-muted-foreground space-y-0.5 text-[0.6875rem]">
 									{hearingNotice.bodyLines.map((line, index) => (
 										<p key={index} className="wrap-break-word">
 											{line}
@@ -708,7 +708,7 @@ function MessageBubble({
 						/>
 					)}
 					{isLast ? (
-						<p className="text-muted-foreground mt-2 text-center text-[10px]">
+						<p className="text-muted-foreground mt-2 text-center text-[0.625rem]">
 							{formatShortTime(message.createdAt)}
 						</p>
 					) : null}

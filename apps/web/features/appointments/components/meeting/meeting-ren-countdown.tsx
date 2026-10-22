@@ -114,7 +114,7 @@ export function MeetingRenCountdown({
 	return (
 		<div
 			className={cn(
-				"pointer-events-none inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur",
+				"pointer-events-none inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium shadow-sm backdrop-blur",
 				"bg-background/80 text-foreground border-border/70",
 				isWarn && "border-amber-500/40 bg-amber-500/15 text-amber-50",
 				isDanger && "border-red-500/50 bg-red-500/20 text-red-50",

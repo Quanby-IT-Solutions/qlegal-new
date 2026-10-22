@@ -152,7 +152,7 @@ export function QuoteAvailabilitySlotsFields({
 						onClick={() => setActiveSlotIndex(index)}
 						aria-label={slot ? formatSelectedSlot(slot) : `Slot ${index + 1}`}
 					>
-						<span className="text-muted-foreground text-[11px] font-normal">Slot {index + 1}</span>
+						<span className="text-muted-foreground text-[0.6875rem] font-normal">Slot {index + 1}</span>
 						<span className="w-full truncate text-xs font-medium">
 							{slot ? formatSelectedSlot(slot) : `Slot ${index + 1}`}
 						</span>

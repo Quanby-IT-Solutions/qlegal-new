@@ -43,7 +43,7 @@ function previewSegments(line: string) {
 				<mark
 					key={`${segment}-${index}`}
 					data-placeholder-token=""
-					className="bg-primary/15 text-primary rounded px-1 py-0.5 font-mono text-[11px] font-medium"
+					className="bg-primary/15 text-primary rounded px-1 py-0.5 font-mono text-[0.6875rem] font-medium"
 				>
 					{segment}
 				</mark>
@@ -298,7 +298,7 @@ export function DocxPlaceholderPrepDialog({
 									>
 										<div className="min-w-0">
 											<p className="text-sm font-medium">{item.label}</p>
-											<p className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+											<p className="text-muted-foreground mt-0.5 font-mono text-[0.6875rem]">
 												{placeholderToken(item.key)}
 											</p>
 										</div>
@@ -351,7 +351,7 @@ export function DocxPlaceholderPrepDialog({
 							{detectedKeys.length > 0 ? (
 								<div className="bg-muted/20 flex flex-wrap gap-2 rounded-lg border p-3">
 									{detectedKeys.map(key => (
-										<Badge key={key} variant="outline" className="font-mono text-[11px]">
+										<Badge key={key} variant="outline" className="font-mono text-[0.6875rem]">
 											{placeholderToken(key)}
 										</Badge>
 									))}

@@ -369,7 +369,7 @@ function CustomerApplicationStepper({
 									aria-current={isCurrent ? "step" : undefined}
 									onClick={() => onStepClick(index)}
 									className={cn(
-										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-semibold tabular-nums",
 										isComplete || isCurrent
 											? "bg-primary text-primary-foreground"
 											: "bg-muted text-muted-foreground"
@@ -407,7 +407,7 @@ function CustomerApplicationStepper({
 							</div>
 							<span
 								className={cn(
-									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									"max-w-full truncate px-0.5 text-center text-[0.6875rem] font-medium",
 									isCurrent ? "text-foreground" : "text-muted-foreground"
 								)}
 							>
