@@ -16,6 +16,7 @@ import { motion, useReducedMotion } from "motion/react"
 import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { exploreForEnpsHref } from "@/features/home/lib/landing-cta-urls"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const features = [
@@ -185,7 +186,7 @@ export function EnpPractice() {
 					</ul>
 
 					<Link
-						href={"/enp-commission-application" as Route}
+						href={exploreForEnpsHref() as Route}
 						className={cn(
 							buttonVariants({ variant: "default", size: "lg" }),
 							"mx-auto mt-9 flex w-fit bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 sm:mx-0 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"

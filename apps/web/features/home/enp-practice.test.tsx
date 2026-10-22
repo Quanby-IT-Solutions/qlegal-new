@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { brand } from "@/core/brand/brand"
 
 import { EnpPractice } from "./enp-practice"
+import { exploreForEnpsHref } from "./lib/landing-cta-urls"
 
 describe("EnpPractice", () => {
 	it("shows ENP recruitment copy and CTA without requiring a nav link", () => {
@@ -21,7 +22,7 @@ describe("EnpPractice", () => {
 		expect(screen.getByText("Built for ENPs")).toBeInTheDocument()
 		expect(
 			screen.getByRole("link", { name: new RegExp(`explore ${brand.shortName} for ENPs`, "i") })
-		).toHaveAttribute("href", "/enp-commission-application")
+		).toHaveAttribute("href", exploreForEnpsHref())
 		expect(document.querySelector("#enp-practice")).toBeInTheDocument()
 	})
 })

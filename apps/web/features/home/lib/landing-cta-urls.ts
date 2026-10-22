@@ -26,6 +26,21 @@ export function startEnotarizationHref(): string {
 	return notariophAppUrl("/login")
 }
 
+/** Landing header Sign In. */
+export function signInHref(): string {
+	return notariophAppUrl("/login")
+}
+
+/** Landing header Create Free Account. */
+export function createAccountHref(): string {
+	return notariophAppUrl("/register")
+}
+
+/** Explore for ENPs / Explore Quanby Legal for ENPs. */
+export function exploreForEnpsHref(): string {
+	return notariophAppUrl("/enp-commission-application")
+}
+
 /** Explore Business Solutions signs the visitor in and returns them to talk-to-sales. */
 export function exploreBusinessSolutionsHref(): string {
 	return notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")
