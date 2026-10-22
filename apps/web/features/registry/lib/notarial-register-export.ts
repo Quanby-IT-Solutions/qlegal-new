@@ -224,14 +224,15 @@ function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: stri
 }
 
 function purposeCell(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return EMPTY
-	return requests
-		.map(
-			req =>
-				`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
+	const chunks: string[] = []
+	const upload = act.purposeOfNotarization?.trim()
+	if (upload) chunks.push(`<div class="req">${text(upload)}</div>`)
+	for (const req of act.enbAccessRequests ?? []) {
+		chunks.push(
+			`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
 		)
-		.join("")
+	}
+	return chunks.length === 0 ? EMPTY : chunks.join("")
 }
 
 function requestedDocumentInfoCell(act: RegistryAct): string {

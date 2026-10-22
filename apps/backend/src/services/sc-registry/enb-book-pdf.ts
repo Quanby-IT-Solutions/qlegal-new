@@ -1,6 +1,7 @@
 import type { RegistryAct } from "@repo/contracts"
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
 
+import { requestPurposes } from "./request-purposes"
 import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
 
 export type EnbBookPdfHeader = {
@@ -177,14 +178,6 @@ function notarialActOrRequest(act: RegistryAct): string {
 		)
 	)
 	return `${label}; Notarial Request: ${kinds.join(", ")}`
-}
-
-function requestPurposes(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return "-"
-	return requests
-		.map(req => req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)
-		.join(" | ")
 }
 
 function requestedDocumentInfo(act: RegistryAct): string {
