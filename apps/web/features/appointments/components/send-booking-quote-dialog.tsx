@@ -255,10 +255,6 @@ export function SendBookingQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
-		if (totalPhp > 0 && secretaryPhone.trim().length === 0) {
-			toast.error("Enter your secretary's contact number.")
-			return
-		}
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
@@ -601,13 +597,12 @@ export function SendBookingQuoteDialog({
 										/>
 									</div>
 									<div className="space-y-1.5">
-										<Label htmlFor="quote-secretary-phone">Contact number</Label>
+										<Label htmlFor="quote-secretary-phone">Contact number (optional)</Label>
 										<Input
 											id="quote-secretary-phone"
 											value={secretaryPhone}
 											onChange={e => setSecretaryPhone(e.target.value)}
 											maxLength={40}
-											required
 											placeholder="Phone number"
 										/>
 									</div>
@@ -615,7 +610,7 @@ export function SendBookingQuoteDialog({
 										<p className="text-muted-foreground text-xs">What the client will see</p>
 										<QuoteClientNotice
 											secretaryName={secretaryName.trim()}
-											secretaryPhone={secretaryPhone.trim() || "Contact number"}
+											secretaryPhone={secretaryPhone.trim()}
 											feeRequired
 										/>
 									</div>
