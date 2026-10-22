@@ -226,6 +226,7 @@ export type DoconchainEnpStampRow = {
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -904,6 +905,7 @@ export type EnpDoconchainStampDbRow = {
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -929,6 +931,7 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		firstName: row.firstName,
 		lastName: row.lastName,
 		suffix: row.suffix,
+		sealDisplayName: row.sealDisplayName ?? null,
 		email: row.email,
 		rollNo: row.rollNo,
 		rollDate: row.rollDate,
