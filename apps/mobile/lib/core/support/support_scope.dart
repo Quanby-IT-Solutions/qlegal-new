@@ -142,7 +142,14 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
     // The affordance is a sibling in this Stack, so it is not itself pushed up by the
     // inset it asks every screen to leave — and it asks for none where it is not drawn,
     // which is what removed the band of empty page above the navigation bar.
-    final double reserved = helpIsATab
+    //
+    // **And none while the keyboard is up** (MQA-8, 2026-10-22). The pill is positioned from
+    // the window's bottom edge, so the keyboard covers it; the gutter it asked for then sat
+    // as an empty band above the keyboard and pushed Sign in out of view. `QFormLayout`
+    // already drops it in the same case; this does it once for the screens that lay
+    // themselves out. Read here, above every `Scaffold`, where the inset is still real.
+    final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final double reserved = helpIsATab || keyboardOpen
         ? 0
         : SupportScope.reservedGutterOf(context);
 
