@@ -785,6 +785,9 @@ export function SendReviewQuoteDialog({
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
+	const allowCashQuote =
+		!isConsultationQuote &&
+		(request?.sessionMode === "remote" || request?.sessionMode === "in_person")
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
 	const totalPhp = consultationOnlyQuote
@@ -1393,7 +1396,7 @@ export function SendReviewQuoteDialog({
 									<QuoteClientNotice
 										secretaryName={secretaryName.trim() || "Name"}
 										secretaryPhone={secretaryPhone.trim() || "Contact number"}
-										feeRequired={totalPhp > 0}
+										feeRequired={totalPhp > 0 && paymentChannel.channel !== "cash"}
 									/>
 								</section>
 								<section className="space-y-2">
@@ -1491,6 +1494,7 @@ export function SendReviewQuoteDialog({
 										showOutright={totalPhp > 0}
 										showWaiver={totalPhp === 0}
 										altpaynetEnabled={altpaynetEnabled}
+										allowCash={allowCashQuote}
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}

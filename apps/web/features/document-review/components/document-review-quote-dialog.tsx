@@ -572,7 +572,7 @@ export function DocumentReviewQuoteDialog({
 							<QuoteClientNotice
 								secretaryName={request?.quoteSecretaryName}
 								secretaryPhone={request?.quoteSecretaryPhone}
-								feeRequired={feeRequired}
+								feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
 							/>
 
 							{request && showHybridSetup ? (
@@ -612,7 +612,9 @@ export function DocumentReviewQuoteDialog({
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
 									onAcceptCash={
-										!isVideoMeeting
+										!isVideoMeeting ||
+										request?.quotePaymentChannel === "cash" ||
+										paymentApt.quotePaymentChannel === "cash"
 											? () => {
 													if (!request) return
 													acceptQuote.mutate(
@@ -625,7 +627,9 @@ export function DocumentReviewQuoteDialog({
 														{
 															onSuccess: () => {
 																toast.success(
-																	"Quote accepted — pay your notary in person at the session"
+																	isVideoMeeting
+																		? "Quote accepted — pay your notary in cash"
+																		: "Quote accepted — pay your notary in cash at the session"
 																)
 																onOpenChange(false)
 																onResponded?.()
