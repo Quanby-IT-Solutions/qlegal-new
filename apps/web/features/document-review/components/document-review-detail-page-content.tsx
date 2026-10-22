@@ -54,7 +54,6 @@ import {
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
 import {
-	formatBytes,
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
@@ -76,15 +75,11 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
-import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { ReviewDocumentVersionsCard } from "./review-document-versions-card"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
-import {
-	canUploadReviewFileVersion,
-	UploadReviewFileVersionButton,
-} from "./upload-review-file-version-button"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -336,7 +331,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
-	const [viewTarget, setViewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
@@ -475,7 +469,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			? "assigned-enp"
 			: "other"
 		: "client"
-	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
 	// Once the latest document is with the signing provider, or the session is over, it is final.
 	const uploadClosedReason = (() => {
 		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
@@ -671,14 +664,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
-			/>
-			<EnpReviewDocumentDialog
-				open={viewTarget !== null}
-				onOpenChange={open => !open && setViewTarget(null)}
-				reviewRequestId={request.id}
-				clientName={request.clientName}
-				target={viewTarget}
-				showClientKyc={false}
 			/>
 			<DmPeerChatSheet
 				open={chatOpen}
@@ -1151,100 +1136,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</CardContent>
 					</Card>
 
-					<Card>
-						<CardHeader className="flex flex-row items-start justify-between gap-3">
-							<div className="space-y-1.5">
-								<CardTitle>Documents</CardTitle>
-								<CardDescription>
-									{uploadViewer === "other"
-										? "Files attached to this upload."
-										: canUploadVersions
-											? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
-											: "The ENP and the client can upload new versions after the client has paid the quote."}
-								</CardDescription>
-							</div>
-							{uploadViewer !== "other" ? (
-								<UploadReviewFileVersionButton
-									request={request}
-									documents={request.files.map(file => ({
-										documentKey: file.documentKey ?? file.fileObjectId,
-										displayName: file.displayName,
-									}))}
-									viewer={uploadViewer}
-									disabledReason={
-										canUploadVersions
-											? (uploadClosedReason ?? undefined)
-											: "Available after the client has paid the quote"
-									}
-									className="shrink-0"
-								/>
-							) : null}
-						</CardHeader>
-						<CardContent className="space-y-3">
-							<ul className="grid gap-2">
-								{request.files.flatMap(file => {
-									// Newest first; documents never re-uploaded have no history rows.
-									const rows =
-										(file.versions?.length ?? 0) > 0
-											? (file.versions ?? []).map(v => ({
-													fileObjectId: v.fileObjectId,
-													displayName: v.displayName,
-													latest: v.fileObjectId === file.fileObjectId,
-												}))
-											: [
-													{
-														fileObjectId: file.fileObjectId,
-														displayName: file.displayName,
-														latest: true,
-													},
-												]
-									return rows.map(row => (
-										<li
-											key={row.fileObjectId}
-											className={cn(
-												"flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
-												row.latest
-													? "border-primary bg-primary/10 ring-primary/40 ring-1"
-													: "bg-muted/30 opacity-70"
-											)}
-										>
-											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
-												PDF
-											</div>
-											<div className="min-w-0 flex-1">
-												<div className="flex flex-wrap items-center gap-2">
-													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
-													{row.latest ? <Badge>Used for signing</Badge> : null}
-												</div>
-												{row.latest ? (
-													<p className="text-muted-foreground text-xs">
-														{formatBytes(file.sizeBytes)} · Latest version
-													</p>
-												) : null}
-											</div>
-											{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
-												<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
-											) : null}
-											<Button
-												type="button"
-												size="sm"
-												variant="outline"
-												className="h-7 shrink-0 px-2.5 text-xs"
-												onClick={() =>
-													setViewTarget({
-														fileObjectId: row.fileObjectId,
-														displayName: row.displayName,
-													})
-												}
-											>
-												View
-											</Button>
-										</li>
-									))
-								})}
-							</ul>
-						</CardContent>
-					</Card>
+					<ReviewDocumentVersionsCard
+						request={request}
+						viewer={uploadViewer}
+						uploadClosedReason={uploadClosedReason}
+					/>
 				</div>
 			</div>
 		</div>

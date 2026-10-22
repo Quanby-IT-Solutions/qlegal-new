@@ -147,13 +147,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		})
 	})
 
-	it("parent-joins then joins firm ENPs to their DocOnChain sub-org", async () => {
-		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
-			source: "sub-org",
-			clientKey: "firm-key",
-			clientSecret: "firm-secret",
-		})
-
+	it("keeps an enterprise-workspace ENP on the parent org token", async () => {
 		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
 			enpUserId: "enp-1",
 			email: "vega.clarence.09@gmail.com",
@@ -163,14 +157,8 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		})
 
 		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalled()
-		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith(
-			expect.objectContaining({
-				email: "vega.clarence.09@gmail.com",
-				subOrganizationUuid: "sub-uuid",
-				knownMemberId: "1",
-			})
-		)
-		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
+		expect(dc.joinMemberToDoconchainSubOrganization).not.toHaveBeenCalled()
+		expect(resolveDoconchainApiCredentialsForEmail).not.toHaveBeenCalled()
 	})
 
 	it("skips firm sub-org join in personal workspace", async () => {

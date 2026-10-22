@@ -55,6 +55,24 @@ describe("needsPlatformEntryModal", () => {
 			)
 		).toBe(false)
 	})
+
+	it("clears modal for sub_org_admin with accepted terms, even without KYC", () => {
+		expect(
+			needsPlatformEntryModal(
+				bootstrap({
+					role: "sub_org_admin",
+					termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+					identityStatus: "unverified",
+				})
+			)
+		).toBe(false)
+	})
+
+	it("still requires modal for sub_org_admin when terms not accepted", () => {
+		expect(
+			needsPlatformEntryModal(bootstrap({ role: "sub_org_admin", termsAcceptedAt: null }))
+		).toBe(true)
+	})
 })
 
 describe("canCompletePlatformEntry", () => {

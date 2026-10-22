@@ -8,7 +8,7 @@ const CACHE_TTL_MS = 15_000
 const cache = new Map<string, { enabled: boolean; at: number }>()
 
 /** Platform roles that never go through the email OTP step, regardless of their stored preference. */
-const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary", "super_admin", "admin"])
+const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary", "super_admin", "admin", "sub_org_admin"])
 
 /**
  * Whether this user has email OTP MFA enabled in Settings → Security.

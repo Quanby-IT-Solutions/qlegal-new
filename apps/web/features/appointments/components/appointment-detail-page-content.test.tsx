@@ -81,6 +81,37 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	}),
 }))
 
+const linkedReview = vi.hoisted(() => ({
+	current: null as null | Record<string, unknown>,
+}))
+
+vi.mock("@/features/document-review/api/document-review.hooks", () => ({
+	useDocumentReviewRequestsQuery: () => ({
+		data: linkedReview.current ? [linkedReview.current] : [],
+		isPending: false,
+	}),
+	useDocumentReviewRequestQuery: (id: string | undefined) => ({
+		data: id && linkedReview.current?.id === id ? linkedReview.current : undefined,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/document-review/components/upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: (
+		request: { status: string },
+		viewer: "client" | "assigned-enp" | "other"
+	) => viewer !== "other" && request.status === "approved",
+	UploadReviewFileVersionButton: ({ disabledReason }: { disabledReason?: string }) => (
+		<button type="button" disabled={Boolean(disabledReason)}>
+			Upload
+		</button>
+	),
+}))
+
+vi.mock("@/features/document-review/components/enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: () => null,
+}))
+
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
 	AppointmentQuotePaymentHoldNotice: () => null,
 }))
@@ -155,6 +186,7 @@ vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
 		appointmentData = appointmentFixture
+		linkedReview.current = null
 		profileData = {
 			id: "client_123",
 			identityStatus: "verified",
@@ -172,6 +204,16 @@ describe("AppointmentDetailPageContent", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Review quote" }))
 
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
+	})
+
+	it("waits for the client when the notary opens a sent quote", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Awaiting client response")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("dialog", { name: "Review notary quote" })).not.toBeInTheDocument()
 	})
 
 	it("shows hybrid signer setup instead of guest invites once a hybrid quote is paid", () => {
@@ -556,6 +598,74 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
+	})
+
+	it("keeps shared document versions on a confirmed REN receipt before the session starts", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canStart: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			uploadLimitMb: 15,
+			enpId: "enp_123",
+			clientId: "client_123",
+			files: [
+				{
+					fileObjectId: "file_1",
+					documentKey: "doc_1",
+					displayName: "Deed of sale.pdf",
+					sizeBytes: 1200,
+					feePhp: 500,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Deed of sale.pdf")).toBeVisible()
+		expect(screen.getByText(/upload new versions/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+	})
+
+	it("closes shared document versions once REN has started", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canRejoin: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			files: [
+				{
+					fileObjectId: "file_1",
+					displayName: "Deed of sale.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText("Deed of sale.pdf")).not.toBeInTheDocument()
+		expect(screen.getByText("1 document currently attached for this appointment.")).toBeVisible()
 	})
 
 	it("shows consultation duration on appointment details", () => {
