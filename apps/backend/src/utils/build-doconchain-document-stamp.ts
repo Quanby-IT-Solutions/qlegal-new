@@ -93,11 +93,140 @@ export function describeDoconchainStampQuanbyUrl(documentStampJson: string): str
 	}
 }
 
+const CREATE_PROJECT_NOTARY_KEYS = [
+	"type",
+	"atty_name",
+	"roll_no",
+	"roll_no_date",
+	"commission_no",
+	"commission_no_valid_until",
+	"PTR_no",
+	"PTR_no_location",
+	"PTR_no_date",
+	"IBP_no",
+	"IBP_no_date",
+	"email_address",
+	"business_address",
+	"MCLE_no_period",
+	"MCLE_no",
+	"MCLE_no_date_valid",
+	"MCLE_no_date_until",
+	"ULAS_compliance",
+	"mode_of_notarization",
+	"doc_no",
+	"page_no",
+	"book_no",
+	"series_of",
+	"quanby_url",
+	"edst_header",
+	"edst_amount_paid",
+	"edst_transaction_no",
+	"edst_payment_datetime",
+	"edst_atc_code",
+	"edst_document_type",
+] as const
+
+const CREATE_PROJECT_SIGNER_KEYS = [
+	"signer_name",
+	"valid_id_type",
+	"valid_id_number",
+	"id_date_of_issuance",
+	"id_place_of_issuance",
+	"email",
+] as const
+
+function stampString(value: unknown): string {
+	return typeof value === "string" ? value : ""
+}
+
+function pickStampStrings(
+	source: Record<string, unknown>,
+	keys: readonly string[]
+): Record<string, string> {
+	const picked: Record<string, string> = {}
+	for (const key of keys) {
+		picked[key] = stampString(source[key])
+	}
+	return picked
+}
+
+/**
+ * Create Project `document_stamp` using only the keys in DocOnChain's notarial template samples.
+ * Extra keys (`seal.quanby_url`, root `quanby_url`, `IBP_chapter`, presigned aliases) stay off the wire.
+ */
+export function toDoconchainCreateProjectStamp(stampJson: string): string {
+	try {
+		const parsed = JSON.parse(stampJson) as Record<string, unknown>
+		const sealIn =
+			parsed.seal && typeof parsed.seal === "object"
+				? (parsed.seal as Record<string, unknown>)
+				: {}
+		const notaryIn =
+			parsed.notary_info && typeof parsed.notary_info === "object"
+				? (parsed.notary_info as Record<string, unknown>)
+				: {}
+		const notary = pickStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS)
+		notary.type = "notary"
+		if (!notary.email_address) notary.email_address = stampString(notaryIn.email)
+		if (!notary.business_address) notary.business_address = stampString(notaryIn.address)
+		if (!notary.quanby_url) {
+			notary.quanby_url = stampString(sealIn.quanby_url) || stampString(parsed.quanby_url)
+		}
+		if (notary.mode_of_notarization === "REN") {
+			notary.mode_of_notarization = "REN (Remote Electronic Notarization)"
+		} else if (notary.mode_of_notarization === "IEN") {
+			notary.mode_of_notarization = "IEN (In-Person Electronic Notarization)"
+		}
+
+		const stamp: Record<string, unknown> = {
+			seal: {
+				type: "seal",
+				enp_name: stampString(sealIn.enp_name),
+				enp_role_number: stampString(sealIn.enp_role_number),
+			},
+			notary_info: notary,
+		}
+
+		if (parsed.electronic_notary && typeof parsed.electronic_notary === "object") {
+			stamp.electronic_notary = pickStampStrings(
+				parsed.electronic_notary as Record<string, unknown>,
+				["signed_at", "ip_location", "date_signed"]
+			)
+		}
+
+		if (Array.isArray(parsed.signers)) {
+			stamp.signers = parsed.signers
+				.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+				.map(row => ({
+					type: "signer",
+					...pickStampStrings(row, CREATE_PROJECT_SIGNER_KEYS),
+				}))
+		}
+
+		if (parsed.description && typeof parsed.description === "object") {
+			const mainText = stampString((parsed.description as { main_text?: unknown }).main_text)
+			if (mainText) stamp.description = { main_text: mainText }
+		}
+
+		if (Array.isArray(parsed.additional_texts)) {
+			const texts = parsed.additional_texts.filter(
+				(text): text is string => typeof text === "string" && text.trim().length > 0
+			)
+			if (texts.length > 0) stamp.additional_texts = texts
+		}
+
+		return JSON.stringify(stamp)
+	} catch {
+		return stampJson
+	}
+}
+
 export type DoconchainEnpStampRow = {
 	prefix: string | null
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -279,10 +408,37 @@ export function formatDcDigitallySignedAt(d: Date): string {
 	return `${p.day} ${LONG_MONTHS[p.month - 1]} ${p.year} / ${p.time} (UTC+8:00)`
 }
 
+export type DoconchainNotarialDateParts = {
+	/** `18th` */
+	ordinalDay: string
+	/** `August` */
+	month: string
+	/** `2026` */
+	year: string
+	/** `26` */
+	yearShort: string
+	/** `18th day of August, 2026` */
+	juratDate: string
+}
+
+/** Philippine-time pieces used by the three DocOnChain notarial certificate templates. */
+export function formatDcNotarialDateParts(d: Date): DoconchainNotarialDateParts {
+	const p = manilaDateParts(d)
+	const day = ordinalDay(p.day)
+	const month = LONG_MONTHS[p.month - 1] ?? ""
+	const year = String(p.year)
+	return {
+		ordinalDay: day,
+		month,
+		year,
+		yearShort: year.slice(-2),
+		juratDate: `${day} day of ${month}, ${year}`,
+	}
+}
+
 /** Jurat clause date: `18th day of August, 2026` (Philippine time). */
 export function formatDcJuratDateSigned(d: Date): string {
-	const p = manilaDateParts(d)
-	return `${ordinalDay(p.day)} day of ${LONG_MONTHS[p.month - 1]}, ${p.year}`
+	return formatDcNotarialDateParts(d).juratDate
 }
 
 /** eDST payment timestamp: `18.Aug.2026 10.31` (Philippine time). */
@@ -453,10 +609,14 @@ function titleCaseWord(word: string): string {
 	return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
 }
 
-/** Seal `ENP NAME` — title case, no `ATTY.` prefix. */
+/** Seal `ENP NAME` — title case, no `ATTY.` prefix. A saved seal name is used as typed. */
 export function formatEnpSealName(
-	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix">
+	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix"> & {
+		sealDisplayName?: string | null
+	}
 ): string {
+	const custom = row.sealDisplayName?.trim()
+	if (custom) return stripAttorneyPrefix(custom) || "ENP"
 	const prefix = str(row.prefix)
 	const parts: string[] = []
 	if (prefix && !/^atty\.?$/i.test(prefix.replace(/\./g, "").trim())) {
@@ -553,7 +713,10 @@ function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefine
 	if (!edst) return null
 	return {
 		edst_header: edst.header,
-		edst_amount_paid: `PHP ${edst.amountPhp.toFixed(2)}`,
+		edst_amount_paid: `PHP ${edst.amountPhp.toLocaleString("en-US", {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		})}`,
 		edst_transaction_no: str(edst.transactionNo),
 		edst_payment_datetime: formatDcEdstPaidAt(edst.paidAt),
 		edst_atc_code: edst.atcCode,
@@ -652,6 +815,14 @@ export type DoconchainDocumentStampOptions = {
 	electronicNotary?: DoconchainElectronicNotaryFields | null
 	/** Only when eDST stamps are attached to this instrument. */
 	edst?: DoconchainEdstStampFields | null
+	/**
+	 * Certificate prose for the selected DocOnChain notarial template.
+	 * `mainText` is `description.main_text`; extra acknowledgment paragraphs are `additional_texts`.
+	 */
+	certificate?: {
+		mainText: string
+		additionalTexts?: readonly string[]
+	} | null
 }
 
 export function buildDoconchainDocumentStampJson(
@@ -705,6 +876,7 @@ export function buildDoconchainDocumentStampJson(
 		(layout === "live" ? { signedAt: new Date(), ipLocation: null } : null)
 	const signers = options?.signers ?? (layout === "live" ? [] : null)
 
+	const additionalTexts = options?.certificate?.additionalTexts?.filter(text => text.trim()) ?? []
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -716,6 +888,10 @@ export function buildDoconchainDocumentStampJson(
 		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
+		...(options?.certificate?.mainText
+			? { description: { main_text: options.certificate.mainText } }
+			: {}),
+		...(additionalTexts.length ? { additional_texts: additionalTexts } : {}),
 		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.
 		quanby_url: commissionQrUrl,
 	}
@@ -729,6 +905,7 @@ export type EnpDoconchainStampDbRow = {
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -754,6 +931,7 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		firstName: row.firstName,
 		lastName: row.lastName,
 		suffix: row.suffix,
+		sealDisplayName: row.sealDisplayName ?? null,
 		email: row.email,
 		rollNo: row.rollNo,
 		rollDate: row.rollDate,

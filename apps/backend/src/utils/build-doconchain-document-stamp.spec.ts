@@ -1,7 +1,9 @@
 import {
 	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
+	buildDoconchainStampJsonFromEnpRow,
 	describeDoconchainStampQuanbyUrl,
+	toDoconchainCreateProjectStamp,
 	formatDcCommissionValidUntil,
 	formatDcDigitallySignedAt,
 	formatDcEdstPaidAt,
@@ -176,12 +178,13 @@ describe("DocOnChain seal date formatting", () => {
 	})
 
 	it("builds live seal payload for REN/IEN plotting and signing", () => {
-		const json = buildDoconchainDocumentStampJson(
+		const json = buildDoconchainStampJsonFromEnpRow(
 			{
 				prefix: "Atty.",
 				firstName: "Jocelyn",
 				lastName: "Isanan Racho",
 				suffix: null,
+				sealDisplayName: "Marrielle Bia M. Alindogan",
 				email: "attyjocelyn@gmail.com",
 				rollNo: "123456",
 				rollDate: new Date("2018-06-05T12:00:00.000Z"),
@@ -214,9 +217,9 @@ describe("DocOnChain seal date formatting", () => {
 			quanby_url: string
 			notary_info: Record<string, string>
 		}
-		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
+		expect(stamp.seal.enp_name).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.seal.enp_role_number).toBe("123456")
-		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
+		expect(stamp.notary_info.atty_name).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.notary_info.roll_no).toBe("123456")
 		expect(stamp.notary_info.roll_no_date).toBe("5 June 2018")
 		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 13 March 2025")
@@ -309,9 +312,10 @@ describe("DocOnChain seal date formatting", () => {
 				],
 				edst: {
 					header: "eDST PAID",
-					amountPhp: 30,
+					amountPhp: 63000,
 					atcCode: "DS114",
 					documentType: "Affidavit of Loss",
+					transactionNo: "25-0000184-0000417",
 					paidAt: new Date("2026-08-18T02:31:00.000Z"),
 				},
 			}
@@ -340,11 +344,50 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 31 December 2027")
 		expect(stamp.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 		expect(stamp.notary_info.edst_header).toBe("eDST PAID")
-		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 30.00")
-		expect(stamp.notary_info.edst_transaction_no).toBe("")
+		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 63,000.00")
+		expect(stamp.notary_info.edst_transaction_no).toBe("25-0000184-0000417")
 		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
 		expect(stamp.notary_info.edst_atc_code).toBe("DS114")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
+		expect(stamp).not.toHaveProperty("description")
+	})
+
+	it("includes certificate description and additional texts when a template is selected", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				layout: "live",
+				certificate: {
+					mainText: "BEFORE ME",
+					additionalTexts: ["Known to me.", ""],
+				},
+			}
+		)
+		const stamp = JSON.parse(json) as {
+			description: { main_text: string }
+			additional_texts: string[]
+		}
+		expect(stamp.description).toEqual({ main_text: "BEFORE ME" })
+		expect(stamp.additional_texts).toEqual(["Known to me."])
 	})
 
 	it("always sends electronic_notary, signers and eDST keys on the live layout", () => {
@@ -437,6 +480,15 @@ describe("DocOnChain seal date formatting", () => {
 				suffix: null,
 			})
 		).toBe("Jocelyn Isanan Racho")
+		expect(
+			formatEnpSealName({
+				prefix: "Atty.",
+				firstName: "Marrielle",
+				lastName: "Alindogan",
+				suffix: null,
+				sealDisplayName: "Marrielle Bia M. Alindogan",
+			})
+		).toBe("Marrielle Bia M. Alindogan")
 		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
 		expect(stamp.seal.enp_role_number).toBe("94942")
 		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
@@ -505,5 +557,59 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("01/24/2025")
 		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 01/24/2025")
 		expect(stamp.notary_info.mode_of_notarization).toBe("REN")
+	})
+})
+
+describe("Create Project document_stamp", () => {
+	it("keeps only the keys from the DocOnChain notarial template sample", () => {
+		const sent = JSON.parse(
+			toDoconchainCreateProjectStamp(
+				JSON.stringify({
+					seal: {
+						type: "seal",
+						enp_name: "Maria Crisma Editha de Luna Maxwell",
+						enp_role_number: "00012165",
+						quanby_url: "https://quanbyit.com/verify/enp-commission?commission=1&roll=2",
+					},
+					notary_info: {
+						type: "notary",
+						atty_name: "Jocelyn Isanan Racho",
+						roll_no: "123456",
+						commission_no: "34864565256",
+						email: "attyjocelyn@gmail.com",
+						address: "Uranus St",
+						IBP_chapter: "Cebu",
+						entry_number: "12",
+						mode_of_notarization: "REN",
+					},
+					quanby_url: "https://quanbyit.com",
+					description: { main_text: "**BEFORE ME,**" },
+					additional_texts: ["They are known to me."],
+				})
+			)
+		) as {
+			seal: Record<string, string>
+			notary_info: Record<string, string>
+			quanby_url?: string
+			description: { main_text: string }
+			additional_texts: string[]
+		}
+
+		expect(sent.seal).toEqual({
+			type: "seal",
+			enp_name: "Maria Crisma Editha de Luna Maxwell",
+			enp_role_number: "00012165",
+		})
+		expect(sent.quanby_url).toBeUndefined()
+		expect(sent.notary_info.quanby_url).toBe(
+			"https://quanbyit.com/verify/enp-commission?commission=1&roll=2"
+		)
+		expect(sent.notary_info.email_address).toBe("attyjocelyn@gmail.com")
+		expect(sent.notary_info.business_address).toBe("Uranus St")
+		expect(sent.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
+		expect(sent.notary_info.IBP_chapter).toBeUndefined()
+		expect(sent.notary_info.entry_number).toBeUndefined()
+		expect(sent.description.main_text).toBe("**BEFORE ME,**")
+		expect(sent.additional_texts).toEqual(["They are known to me."])
 	})
 })

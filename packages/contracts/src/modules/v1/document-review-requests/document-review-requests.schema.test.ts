@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest"
 
 import {
 	CreateDocumentReviewRequestSchema,
+	CreateEnpInitiatedDocumentReviewSchema,
+	DocumentReviewRequestSchema,
+	DocumentSigningDetailsSchema,
+	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
 const HOUR_MS = 60 * 60 * 1000
+const SECRETARY = { secretaryName: "Ana Reyes", secretaryPhone: "09170000000" }
 
 function consultationInput(proposedSlots: string[]) {
 	return {
@@ -14,6 +19,8 @@ function consultationInput(proposedSlots: string[]) {
 		sessionMode: "remote" as const,
 		durationMinutes: 60,
 		proposedSlots,
+		// A consultation is refused without it; these cases are about the schedule.
+		disclaimerAccepted: true,
 	}
 }
 
@@ -63,9 +70,299 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		const at = new Date(Date.now() + HOUR_MS).toISOString()
 		const result = SendDocumentReviewQuoteSchema.safeParse({
 			id: "r1",
+			...SECRETARY,
 			consultationScheduledAt: at,
 		})
 		expect(result.success).toBe(true)
 		if (result.success) expect(result.data.consultationScheduledAt).toBe(at)
+	})
+
+	it("requires document type and signing status confirmation for quoted files", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+					signingMode: "live",
+				},
+			],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.map(issue => issue.path.join("."))).toEqual([
+				"lineItems.0.documentTypeConfirmed",
+				"lineItems.0.signingStatusConfirmed",
+			])
+		}
+	})
+
+	it("requires document type confirmation and not signing status when no signing mode is sent", () => {
+		const missingType = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+				},
+			],
+		})
+
+		expect(missingType.success).toBe(false)
+		if (!missingType.success) {
+			expect(missingType.error.issues.map(issue => issue.path.join("."))).toEqual([
+				"lineItems.0.documentTypeConfirmed",
+			])
+		}
+
+		const confirmed = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			lineItems: [
+				{
+					fileObjectId: "file-1",
+					notarizationType: "acknowledgment",
+					feePhp: 500,
+					documentType: "Affidavit of Loss",
+					documentTypeConfirmed: true,
+				},
+			],
+		})
+		expect(confirmed.success).toBe(true)
+	})
+
+	it("requires a reviewer counterproposal when the client time is rejected", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			clientTimeDecision: "propose_another_time",
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["reviewerProposedSlot"],
+				})
+			)
+		}
+	})
+
+	it("accepts a client time without requiring a counterproposal", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			clientTimeDecision: "accept_client_time",
+		})
+
+		expect(result.success).toBe(true)
+	})
+})
+
+describe("DocumentSigningDetailsSchema", () => {
+	const base = {
+		mode: "pre_signed" as const,
+		partyStructure: "individual" as const,
+		principalCapacity: "representative" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Maria Santos",
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+		],
+	}
+
+	it("accepts representative capacity and pre-signed facts", () => {
+		expect(DocumentSigningDetailsSchema.safeParse(base).success).toBe(true)
+	})
+
+	it("rejects incomplete pre-signed facts", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			...base,
+			parties: [{ ...base.parties[0], signedAt: null }],
+		})
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("resolveCreateFileSigning", () => {
+	const live = {
+		mode: "live" as const,
+		partyStructure: "individual" as const,
+		principalCapacity: "individual" as const,
+		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+	}
+	const preSigned = {
+		mode: "pre_signed" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Maria Santos",
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+			{
+				partyIndex: 1,
+				name: "Juan Cruz",
+				signedAt: "2026-10-02",
+				signedLocation: "Quezon City",
+			},
+			{
+				partyIndex: 2,
+				name: "Ana Reyes",
+				signedAt: "2026-10-02",
+				signedLocation: "Quezon City",
+			},
+		],
+	}
+
+	it("accepts a different status and party list on each attached document", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			documents: [
+				{ fileObjectId: "file-1", signingDetails: live },
+				{ fileObjectId: "file-2", signingDetails: preSigned },
+			],
+		})
+		expect(result.success).toBe(true)
+	})
+
+	it("keeps each document's status and signer count, and rolls the request up", () => {
+		const resolved = resolveCreateFileSigning({
+			signingMode: "live",
+			documents: [{ signingDetails: live }, { signingDetails: preSigned }],
+		})
+
+		expect(resolved.files[0]).toMatchObject({
+			signingMode: "live",
+			clientSigningMode: "live",
+			expectedSessionSignerCount: 2,
+			clientSigningDetails: live,
+		})
+		expect(resolved.files[1]).toMatchObject({
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 3,
+		})
+		expect(resolved.requestSigningMode).toBe("pre_signed")
+		expect(resolved.requestExpectedSessionSignerCount).toBe(3)
+	})
+
+	it("copies one request-level answer onto every file when documents omit signing details", () => {
+		const resolved = resolveCreateFileSigning({
+			signingMode: "pre_signed",
+			documentSigningDetails: preSigned,
+			documents: [{}, {}],
+		})
+
+		expect(resolved.requestSigningMode).toBe("pre_signed")
+		expect(resolved.requestExpectedSessionSignerCount).toBe(3)
+		expect(resolved.files).toEqual([
+			{
+				signingMode: "pre_signed",
+				clientSigningMode: "pre_signed",
+				expectedSessionSignerCount: 3,
+				clientSigningDetails: preSigned,
+			},
+			{
+				signingMode: "pre_signed",
+				clientSigningMode: "pre_signed",
+				expectedSessionSignerCount: 3,
+				clientSigningDetails: preSigned,
+			},
+		])
+	})
+})
+
+describe("SendDocumentReviewQuoteSchema meeting address", () => {
+	it("trims a meeting address for an in-person quote", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			...SECRETARY,
+			meetingAddress: "  123 Ayala Ave, Makati City  ",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) expect(result.data.meetingAddress).toBe("123 Ayala Ave, Makati City")
+	})
+
+	it("rejects a meeting address too short to find", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({ id: "r1", meetingAddress: "abc" })
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("CreateEnpInitiatedDocumentReviewSchema", () => {
+	const slotAt = new Date(Date.now() + HOUR_MS).toISOString()
+	const lineItem = (fileObjectId: string) => ({
+		fileObjectId,
+		notarizationType: "jurat",
+		feePhp: 500,
+		edstCount: 1,
+		signingMode: "live",
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
+		sessionSignerSlots: [
+			{ role: "enp", scheduledAt: slotAt },
+			{ role: "principal", scheduledAt: slotAt },
+		],
+		documentType: "Affidavit of Loss",
+	})
+	const payload = {
+		...SECRETARY,
+		paymentChannel: "altpaynet",
+		quoteProposedSlots: [],
+		enpRecordingRequested: false,
+		signerAdmissionMode: "shared_room",
+		lineItems: [lineItem("file-1")],
+		clientUserId: "client-1",
+		title: "Affidavit.pdf",
+		sessionMode: "remote",
+		documents: [{ fileObjectId: "file-1", displayName: "Affidavit.pdf" }],
+	}
+
+	it("accepts the payload the upload-for-client dialog sends", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse(payload)
+		expect(result.success).toBe(true)
+	})
+
+	it("requires one line item per uploaded document", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [...payload.documents, { fileObjectId: "file-2" }],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("requires at least one document", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [],
+			lineItems: [],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("requires external payment details when paying outside the platform", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			paymentChannel: "external",
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("treats reviews without initiatedBy as client-initiated", () => {
+		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse(undefined)).toBe("client")
+		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse("enp")).toBe("enp")
 	})
 })

@@ -26,6 +26,7 @@ import {
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
+	ACCOUNTING_SUPPORT_DISPLAY_NAME,
 	ACCOUNTING_SUPPORT_TAG,
 	ENA_SUPPORT_TAG,
 	isAccountingSupportTag,
@@ -33,8 +34,11 @@ import {
 	isSalesSupportTag,
 	isTechSupportTag,
 	isWarehouseSupportTag,
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	QUANBY_TECH_SUPPORT_TAG,
+	SALES_SUPPORT_DISPLAY_NAME,
 	SALES_SUPPORT_TAG,
+	WAREHOUSE_SUPPORT_DISPLAY_NAME,
 	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
@@ -115,7 +119,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
@@ -185,7 +189,7 @@ export function MessagesNewChatDialog() {
 				<div className="relative">
 					<HugeiconsIcon
 						icon={Search01Icon}
-						className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+						className="text-muted-foreground absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
 					/>
 					<Input
 						autoFocus
@@ -209,7 +213,7 @@ export function MessagesNewChatDialog() {
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description="Quanby Legal Tech Team — platform and account help"
+									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
@@ -223,21 +227,21 @@ export function MessagesNewChatDialog() {
 								/>
 								<SupportPeerSection
 									title="Sales & enterprise"
-									description="QLegal Sales — plans, demos, and enterprise questions"
+									description={`${SALES_SUPPORT_DISPLAY_NAME} — plans, demos, and enterprise questions`}
 									peers={salesPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Billing & payments"
-									description="QLegal Accounting — payments, refunds, and token purchases"
+									description={`${ACCOUNTING_SUPPORT_DISPLAY_NAME} — payments, refunds, and token purchases`}
 									peers={accountingPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Token supply"
-									description="QLegal Token Warehouse — token stock and supply requests"
+									description={`${WAREHOUSE_SUPPORT_DISPLAY_NAME} — token stock and supply requests`}
 									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}

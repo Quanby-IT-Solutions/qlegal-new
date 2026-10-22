@@ -20,12 +20,12 @@ import {
 	type EnsuredQuoteBillerooCompany,
 } from "@/services/billeroo/billeroo.service"
 import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
-import type {
-	EsnappedCreateInvoiceRequest,
-	EsnappedInvoice,
-	EsnappedInvoiceStatus,
+import {
+	safeEsnappedPaymentUrl,
+	type EsnappedCreateInvoiceRequest,
+	type EsnappedInvoice,
+	type EsnappedInvoiceStatus,
 } from "@/services/esnapped/esnapped-invoices"
-import { safeEsnappedPaymentUrl } from "@/services/esnapped/esnapped-invoices"
 import {
 	applyEsnappedCreditToItems,
 	buildEsnappedBilling,
@@ -112,7 +112,8 @@ export type EsnappedPollResult = {
 
 const POLL_MIN_INTERVAL_MS = 20_000
 const OPEN_STATUSES = ["pending", "processing"] as const
-const ESNAPPED_ALREADY_SENT_STATUSES = new Set<string>(["SENT", "EMAIL_SENT", "OVERDUE", "PAID"])
+/** POST /send is allowed for GENERATED and EMAIL_SENT. A 409 on these is not success. */
+const ESNAPPED_NOT_SENDABLE_STATUSES = new Set<string>(["PAID", "CANCELLED"])
 const ESNAPPED_CLOSED_STATUSES = new Set<string>(["PAID", "CANCELLED"])
 
 export function esnappedIntentMetadata(
@@ -230,7 +231,14 @@ export class QuoteEinvoiceService {
 			.limit(1)
 		if (!apt || apt.status !== "quote_sent") return null
 		if (apt.bookingPaymentMethod === "cash") return null
-		if (apt.quotePaymentChannel === "external") return null
+		if (
+			apt.quotePaymentChannel === "external" ||
+			apt.quotePaymentChannel === "billing_arrangement" ||
+			apt.quotePaymentChannel === "waived" ||
+			apt.quotePaymentChannel === "cash"
+		) {
+			return null
+		}
 
 		const pricing = await this.appointmentPricing(apt)
 		if (pricing.totalPhp <= 0) {
@@ -490,8 +498,9 @@ export class QuoteEinvoiceService {
 	}
 
 	/**
-	 * Send, treating a 409 on an invoice that is already out (EMAIL_SENT/OVERDUE/PAID) as success.
-	 * `paymentUrl` is only known from a successful send; the 409 path has no way to recover it.
+	 * Send. GENERATED and EMAIL_SENT are sendable (a later send resends and returns 200).
+	 * A 409 is success only when the invoice is not sendable (PAID or CANCELLED).
+	 * `paymentUrl` is only known from a successful send.
 	 */
 	private async sendOrConfirmSent(
 		creds: EsnappedCredentials,
@@ -506,7 +515,7 @@ export class QuoteEinvoiceService {
 		} catch (e) {
 			if (!(e instanceof EsnappedApiError) || e.status !== 409) throw e
 			const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
-			if (!ESNAPPED_ALREADY_SENT_STATUSES.has(remote.status)) throw e
+			if (!ESNAPPED_NOT_SENDABLE_STATUSES.has(remote.status)) throw e
 			return { status: remote.status, paymentUrl: null }
 		}
 	}
@@ -516,8 +525,9 @@ export class QuoteEinvoiceService {
 	// ---------------------------------------------------------------------------
 
 	/**
-	 * Cancel open esnapped intents for a target. e-Snapped has no cancel API, so sent invoices
-	 * are flagged `needsManualVoid` and keep being polled in case the client pays them anyway.
+	 * Cancel open esnapped intents for a target. The portal has PATCH /invoices/{id}/cancel,
+	 * but this path does not call it: sent invoices are flagged `needsManualVoid` and keep
+	 * being polled in case the client pays them anyway.
 	 * For appointment quotes, wallet credit held by the quote is returned to the client unless
 	 * `keepWalletCredit` is set (the caller re-reserves it for a replacement invoice).
 	 */

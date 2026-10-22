@@ -72,7 +72,12 @@ services:
       - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
       # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
       - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
+      # Build-time, not runtime: this must match the --build-arg the image was built with.
+      # Listed here so the stack's .env is the one place the brand is written down.
+      - NEXT_PUBLIC_BRAND=${NEXT_PUBLIC_BRAND:-qlegal}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+      # Build-time. Quanby Legal landing CTAs open this origin.
+      - NEXT_PUBLIC_NOTARIOPH_APP_URL=${NEXT_PUBLIC_NOTARIOPH_APP_URL:-}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
@@ -146,6 +151,7 @@ services:
       - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://stg-qlegal.quanbyai.com/appointments}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL}
+      - NOTARIOPH_APP_URL=${NOTARIOPH_APP_URL:-}
       # HyperVerge identity KYC (Results webhook for dashboard approve/decline)
       - HYPERVERGE_APP_ID=${HYPERVERGE_APP_ID:-}
       - HYPERVERGE_APP_KEY=${HYPERVERGE_APP_KEY:-}

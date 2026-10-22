@@ -60,6 +60,7 @@ export function SessionQuotationBreakdown({
 	isError,
 	availableTokens,
 	tokenDebt,
+	postpaidActive = false,
 	isEstimate = true,
 	isConsultation = false,
 	showVat = true,
@@ -80,6 +81,8 @@ export function SessionQuotationBreakdown({
 	isError?: boolean
 	availableTokens?: number
 	tokenDebt?: number
+	/** ENP on postpaid billing: a shortfall is billed on the next statement. */
+	postpaidActive?: boolean
 	isEstimate?: boolean
 	isConsultation?: boolean
 	/** False when the quoting ENP is Non-VAT: no VAT row and no VAT in the total. */
@@ -171,7 +174,11 @@ export function SessionQuotationBreakdown({
 								: null}
 						</p>
 					) : null}
-					{shortfall > 0 ? (
+					{shortfall > 0 && postpaidActive ? (
+						<p className="text-muted-foreground text-xs font-medium">
+							{formatQreditsLabel(shortfall)} billed on your next statement.
+						</p>
+					) : shortfall > 0 ? (
 						<p className="text-destructive text-xs font-medium">
 							{isEstimate
 								? `You need ${formatQreditsLabel(shortfall)} more before you can approve or send a quote.`
@@ -187,7 +194,11 @@ export function SessionQuotationBreakdown({
 			>
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
-					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
+					<PesoRow
+						// There is no notarial act in a consultation; the fee is for the session.
+						label={isConsultation ? "Consultation fee" : "ENP notarial act fee"}
+						amountPhp={peso.notarialFeePhp}
+					/>
 					<PesoRow
 						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}

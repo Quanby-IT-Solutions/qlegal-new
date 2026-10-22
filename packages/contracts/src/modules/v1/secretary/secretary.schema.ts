@@ -4,7 +4,10 @@ import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
 	AppointmentReassignmentProposalSchema,
+	BookingPaymentMethodEnum,
 	AppointmentSessionModeEnum,
+	GetMyEnpAvailabilityInputSchema,
+	UpdateMyEnpAvailabilitySchema,
 } from "../appointments/appointments.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
@@ -43,6 +46,16 @@ export const SecretaryScopedFilterInputSchema = SecretaryScopedListInputSchema.p
 	to: true,
 	includeInPersonQuicksign: true,
 })
+
+export const SecretaryEnpAvailabilityInputSchema = GetMyEnpAvailabilityInputSchema.extend({
+	enpUserId: z.string().trim().min(1).max(255),
+})
+
+export const SecretaryUpdateEnpAvailabilitySchema = UpdateMyEnpAvailabilitySchema.and(
+	z.object({
+		enpUserId: z.string().trim().min(1).max(255),
+	})
+)
 
 export const SecretaryAssignedEnpSchema = z.object({
 	id: z.string(),
@@ -120,7 +133,7 @@ export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.ex
 	cancelReasonCode: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable(),
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable(),
 	releasedPaymentCreditPhp: z.number().int().nonnegative().nullable(),
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable(),
 	replacementAppointmentStatus: AppointmentStatusEnum.nullable(),

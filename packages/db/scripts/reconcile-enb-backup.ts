@@ -41,6 +41,7 @@ async function main() {
 				bookNo: row.bookNo,
 				pageNo: row.pageNo,
 				feePhp: row.feePhp,
+				feeRemarks: row.feeRemarks,
 				description: row.description,
 				scStatus: row.scStatus,
 				scSubmittedAt: row.scSubmittedAt,

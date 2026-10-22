@@ -20,6 +20,8 @@ export type ExternalIntentMetadata = {
 	confirmedByUserId?: string | null
 	supersededAt?: string | null
 	supersededReason?: string | null
+	/** This checkout is the extra ₱50 that starts the next 30 minutes. */
+	renMeetingExtension?: boolean
 }
 
 export function externalIntentMetadata(

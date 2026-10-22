@@ -75,14 +75,14 @@ import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	usePromoteUserToEnpMutation,
-	useSetUserAccountTierMutation,
-	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
 	useRevokeCertificateMutation,
 	useSetComplianceAccessMutation,
 	useSetEnpScCommissionStatusMutation,
+	useSetUserAccountTierMutation,
 	useSetUserEmailMfaMutation,
+	useSetUserKycBypassMutation,
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -723,7 +723,7 @@ export function AdminUsersContent() {
 													</span>
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
-															KYC bypass
+															eKYC + liveness bypass
 														</Badge>
 													) : null}
 													{user.accountTier === "enterprise" ? (
@@ -1223,12 +1223,14 @@ const ACCOUNT_TIER_OPTIONS: { value: AccountTier; label: string; description: st
 	{
 		value: "normal",
 		label: "Normal account",
-		description: "Not listed under Book a consultation and cannot take consultations.",
+		description:
+			"Account label only. Every certified professional can still offer and take consultations.",
 	},
 	{
 		value: "enterprise",
 		label: "Enterprise account",
-		description: "Listed under Book a consultation on the landing page and can take consultations.",
+		description:
+			"Account label only. Every certified professional can still offer and take consultations.",
 	},
 ]
 
@@ -1656,7 +1658,7 @@ function AdminUserActionsMenu({
 						<DialogTitle>Change account type</DialogTitle>
 						<DialogDescription>
 							Set whether <strong>{user.name}</strong> ({user.email}) is a normal or enterprise
-							account. Only enterprise lawyers and ENPs appear under Book a consultation and can
+							account. This label does not change who appears under Book a consultation or who can
 							take consultations.
 						</DialogDescription>
 					</DialogHeader>

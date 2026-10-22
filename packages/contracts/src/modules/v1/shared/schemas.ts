@@ -2,6 +2,8 @@ import { z } from "zod"
 
 /** Client-declared session signers (includes ENP + principal + co-signers). */
 export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+/** Hybrid sessions mix IEN and REN signers, so the notary and client need at least one more signer. */
+export const HYBRID_MIN_SESSION_SIGNERS = 3 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
@@ -9,6 +11,20 @@ export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
+
+/**
+ * Derive session seats from the client's signing-party list.
+ * The first party is the principal for live signing; added parties are
+ * witnesses. For pre-signed documents, the principal has already signed.
+ */
+export function expectedSessionSignerCountForDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): number {
+	const partyCount = Math.max(1, details.parties.length)
+	const count = details.mode === "pre_signed" ? partyCount : partyCount + 1
+	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, count)
+}
 
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
@@ -86,6 +102,33 @@ export function latestSessionSignerScheduledAt(slots: SessionSignerSlot[]): stri
 /** Non-ENP slots used when splitting REN into ENP+signer child meetings. */
 export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerSlot[] {
 	return slots.filter(slot => slot.role !== "enp")
+}
+
+/**
+ * Split REN: the booking client is the first principal signer, so they belong only to that
+ * child meeting. Other principal children are for invited clients. Null when no child matches
+ * (e.g. the caller only passed still-open children and the booking child already ended).
+ */
+export function resolveSplitBookingClientChildId(
+	parentSlots: SessionSignerSlot[],
+	children: { id: string; sessionSignerSlots?: SessionSignerSlot[] | null }[]
+): string | null {
+	const firstPrincipal = nonEnpSessionSignerSlots(parentSlots).find(s => s.role === "principal")
+	if (!firstPrincipal) return null
+	const principalChildren = children
+		.map(child => ({ id: child.id, slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0] }))
+		.filter(
+			(c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal"
+		)
+		.toSorted(
+			(a, b) =>
+				Date.parse(a.slot.scheduledAt) - Date.parse(b.slot.scheduledAt) || a.id.localeCompare(b.id)
+		)
+	const key = normalizeSignerScheduleMinuteKey(firstPrincipal.scheduledAt)
+	return (
+		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)?.id ??
+		null
+	)
 }
 
 /** True when REN should create one child meeting per non-ENP signer (distinct schedules). */

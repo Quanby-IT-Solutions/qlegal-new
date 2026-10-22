@@ -1,4 +1,9 @@
-import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
+import {
+	explicitFeePhp,
+	positiveFeePhp,
+	resolveRegistryFeePhp,
+	resolveRegistryFeeRemarks,
+} from "./resolve-registry-fee-php"
 
 jest.mock("@repo/contracts", () => ({
 	notarialBookFeePhp: (fee: number, edstCount: number) => {
@@ -56,6 +61,22 @@ describe("resolveRegistryFeePhp", () => {
 				defaultFeePhp: 500,
 			})
 		).toBe(500)
+	})
+
+	it("prefers appointment remarks and falls through when they are blank", () => {
+		expect(
+			resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: " Collected at the office ",
+				reviewDocumentFeeRemarks: "Review note",
+			})
+		).toBe("Collected at the office")
+		expect(
+			resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: "  ",
+				reviewDocumentFeeRemarks: "Review note",
+			})
+		).toBe("Review note")
+		expect(resolveRegistryFeeRemarks({})).toBeNull()
 	})
 
 	it("keeps a positive quoted fee and adds eDST when needed", () => {

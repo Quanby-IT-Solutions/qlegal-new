@@ -43,7 +43,7 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 
 /**
  * ENP profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → availability → notary toolkit.
+ * readiness → account details / feedback → availability → notarial act.
  */
 export function EnpProfileBento({
 	profile,
@@ -54,7 +54,9 @@ export function EnpProfileBento({
 	credentialsCard,
 	taxCard,
 	qreditsPaymentCard,
+	servicesCard,
 	specializationsCard,
+	bionoteCard,
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
@@ -70,7 +72,10 @@ export function EnpProfileBento({
 	credentialsCard: ReactNode
 	taxCard?: ReactNode
 	qreditsPaymentCard?: ReactNode
+	/** What this ENP offers: notarization, consultation, or both. */
+	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
+	bionoteCard?: ReactNode
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
@@ -132,9 +137,11 @@ export function EnpProfileBento({
 				<div className="grid items-start gap-4 lg:grid-cols-12">
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
+						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
 						{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
 						{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
+						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
 						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					</div>
 					<aside className="min-w-0 lg:col-span-5">
@@ -156,9 +163,9 @@ export function EnpProfileBento({
 			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
 				<SectionLabel
 					icon={Calendar03Icon}
-					hint="Open and block times — clients see these when booking"
+					hint="Switch between notarization and consultation hours"
 				>
-					<span id="enp-profile-schedule">Notarization availability</span>
+					<span id="enp-profile-schedule">Availability</span>
 				</SectionLabel>
 				<BentoCell>{scheduleCard}</BentoCell>
 			</section>
@@ -168,7 +175,7 @@ export function EnpProfileBento({
 					icon={File01Icon}
 					hint="Attestation wording, document and notarial act prices, and firm client invite"
 				>
-					<span id="enp-profile-toolkit">Notary toolkit</span>
+					<span id="enp-profile-toolkit">Notarial Act</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					<BentoCell>{attestationCard}</BentoCell>

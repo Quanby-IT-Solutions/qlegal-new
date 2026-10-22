@@ -25,7 +25,7 @@ const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 }
-const envMock = env as Record<string, string | undefined>
+const envMock = env as unknown as Record<string, string | undefined>
 
 function chain(rows: unknown[]) {
 	const api: Record<string, unknown> = {}
@@ -108,8 +108,10 @@ describe("DoconchainInviteService.submit", () => {
 			subOrganizationUuid: "sub-org-uuid-1",
 			name: "Testing 1",
 			qlegalSubOrgId: null,
-		})
-		jest.spyOn(service as never, "ensureInviteHasQlegalSubOrg").mockImplementation(async row => row)
+		} as never)
+		jest
+			.spyOn(service as never, "ensureInviteHasQlegalSubOrg")
+			.mockImplementation((async (row: unknown) => row) as never)
 		jest.spyOn(service, "assertEmailEligibleForEnpOrgInvite").mockResolvedValue(undefined)
 		dbMock.insert.mockReturnValue({
 			values: jest.fn().mockReturnValue({

@@ -4,11 +4,14 @@ import * as React from "react"
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { consultationBookingHoldMinutes } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
 import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
+import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
 const DAYS_PER_PAGE = 4
 const WINDOW_DAYS = 14
@@ -20,10 +23,12 @@ export interface ConsultationSlotSelection {
 	dateLabel: string
 	timeLabel: string
 	durationMinutes: number
+	holdUntilLabel: string
 }
 
 interface ConsultationScheduleGridProps {
 	enpId: string
+	purpose?: BookingPurpose
 	onSelectSlot: (slot: ConsultationSlotSelection) => void
 }
 
@@ -31,14 +36,19 @@ function formatInZone(date: Date, timeZone: string, options: Intl.DateTimeFormat
 	return new Intl.DateTimeFormat("en-PH", { timeZone, ...options }).format(date)
 }
 
-export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationScheduleGridProps) {
-	const slotsQ = useEnpOpenSlotsQuery(enpId)
+export function ConsultationScheduleGrid({
+	enpId,
+	onSelectSlot,
+	purpose = "consultation",
+}: ConsultationScheduleGridProps) {
+	const slotsQ = useEnpOpenSlotsQuery(enpId, { purpose })
 	const [page, setPage] = React.useState(0)
 	const [expanded, setExpanded] = React.useState(false)
 	const [windowStartMs] = React.useState(() => Date.now())
 
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
+	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
 
 	const days = React.useMemo(() => {
 		const slotsByDay = new Map<string, string[]>()
@@ -81,7 +91,9 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 	if (slotsQ.isError) {
 		return (
 			<div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm">
-				<p>Could not load this lawyer&apos;s schedule.</p>
+				<p>
+					Could not load this {purpose === "notarization" ? "ENP" : "professional"}&apos;s schedule.
+				</p>
 				<Button type="button" variant="outline" size="sm" onClick={() => void slotsQ.refetch()}>
 					Try again
 				</Button>
@@ -92,7 +104,8 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 	if (totalSlots === 0) {
 		return (
 			<div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
-				No open consultation slots in the next two weeks.
+				No open {purpose === "notarization" ? "notarization" : "consultation"} slots in the next two
+				weeks.
 			</div>
 		)
 	}
@@ -146,6 +159,11 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 													}),
 													timeLabel,
 													durationMinutes,
+													holdUntilLabel: formatInZone(
+														new Date(date.getTime() + holdMinutes * 60_000),
+														timeZone,
+														{ hour: "numeric", minute: "2-digit" }
+													),
 												})
 											}
 											className={cn(
@@ -188,8 +206,9 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 			) : null}
 
 			<p className="text-muted-foreground mt-auto text-center text-[0.7rem]">
-				{durationMinutes}-minute sessions · times in {timeZone.replaceAll("_", " ")}
+				30-minute start times · 1-hour booking hold · times in {timeZone.replaceAll("_", " ")}
 			</p>
 		</div>
 	)
 }
+

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Readable } from "node:stream"
 import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
@@ -76,6 +77,9 @@ function createTempFile(name: string, bytes: string): Promise<string> {
 }
 
 describe("FilesService", () => {
+	// Real file hashing in uploadMultipart can exceed Jest's 5s limit during a full pre-push run.
+	jest.setTimeout(20_000)
+
 	const mockDb = db as unknown as {
 		select: jest.Mock
 		insert: jest.Mock
@@ -86,6 +90,7 @@ describe("FilesService", () => {
 	>
 	const storage: jest.Mocked<FileStorageAdapter> = {
 		putObjectFromFile: jest.fn(),
+		copyObject: jest.fn(),
 		openReadStream: jest.fn(),
 		getSignedGetUrl: jest.fn(),
 	}
@@ -224,5 +229,78 @@ describe("FilesService", () => {
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
+	})
+
+	describe("copyReviewAttachmentToQsOriginal", () => {
+		const sourceRow = {
+			id: "source-file-id",
+			bucket: "qlegal-documents",
+			s3Key: "enp-sub-org/source-file-id/contract.pdf",
+			mime: "application/pdf",
+			sizeBytes: 2048,
+			sha256: "source-sha",
+			purpose: "appointment_attachment",
+		}
+
+		beforeEach(() => {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([sourceRow]),
+					}),
+				}),
+			})
+		})
+
+		it("copies inside storage and reuses the source hash and size", async () => {
+			const result = await service.copyReviewAttachmentToQsOriginal({
+				sourceFileId: "source-file-id",
+				enpUserId: "enp-user-id",
+				subOrgId: "enp-sub-org",
+				displayName: "contract.pdf",
+			})
+
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(storage.copyObject).toHaveBeenCalledWith(
+				expect.objectContaining({
+					sourceBucket: "qlegal-documents",
+					sourceKey: sourceRow.s3Key,
+					bucket: "qlegal-documents",
+					subOrgId: "enp-sub-org",
+					contentType: "application/pdf",
+					key: insertedValues?.s3Key,
+				})
+			)
+			expect(storage.openReadStream).not.toHaveBeenCalled()
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(insertedValues).toMatchObject({
+				subOrgId: "enp-sub-org",
+				ownerUserId: "enp-user-id",
+				sizeBytes: 2048,
+				sha256: "source-sha",
+				purpose: "qs_original",
+				virusScanStatus: "pending",
+			})
+		})
+
+		it("falls back to download and re-upload when the storage copy fails", async () => {
+			storage.copyObject.mockRejectedValueOnce(new Error("copy not supported"))
+			storage.openReadStream.mockResolvedValueOnce({
+				stream: Readable.from([Buffer.from("pdf-bytes")]),
+				contentType: "application/pdf",
+				contentLength: 9,
+			})
+
+			const result = await service.copyReviewAttachmentToQsOriginal({
+				sourceFileId: "source-file-id",
+				enpUserId: "enp-user-id",
+				subOrgId: "enp-sub-org",
+				displayName: "contract.pdf",
+			})
+
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
+			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
+		})
 	})
 })

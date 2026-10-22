@@ -19,6 +19,8 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
+import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
 import {
 	ConsultationBookingDialog,
@@ -32,6 +34,7 @@ import {
 import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 
 const ANY = "any"
+const DIRECTORY_PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
 
 type SortOption = "recommended" | "rating" | "name"
 type KindFilter = typeof ANY | ConsultationProfessionalKind
@@ -91,14 +94,23 @@ function compareLawyers(sort: SortOption) {
 	}
 }
 
-export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boolean }) {
-	const allQuery = useNotaryDirectoryQuery({ purpose: "consultation" })
-	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose: "consultation" })
+export function ConsultationDirectoryContent({
+	isLoggedIn,
+	purpose = "consultation",
+}: {
+	isLoggedIn: boolean
+	purpose?: BookingPurpose
+}) {
+	const isNotarization = purpose === "notarization"
+	const allQuery = useNotaryDirectoryQuery({ purpose })
+	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
 	const [search, setSearch] = React.useState("")
 	const [specialization, setSpecialization] = React.useState(ANY)
 	const [kind, setKind] = React.useState<KindFilter>(ANY)
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
+	const [page, setPage] = React.useState(1)
+	const [pageSize, setPageSize] = React.useState(5)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
@@ -126,7 +138,8 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 		return lawyers
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
-				if (kind !== ANY && lawyerKind !== kind) return false
+				if (isNotarization && lawyerKind !== "enp") return false
+				if (!isNotarization && kind !== ANY && lawyerKind !== kind) return false
 				if (!matchesSpecialization(lawyer, specialization)) return false
 				if (region !== ANY && lawyer.province !== region && lawyer.city !== region) {
 					return false
@@ -140,10 +153,26 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 				].some(value => value?.toLowerCase().includes(q))
 			})
 			.toSorted(compareLawyers(sort))
-	}, [lawyers, kindOf, search, kind, specialization, region, sort])
+	}, [lawyers, kindOf, search, kind, specialization, region, sort, isNotarization])
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+	const currentPage = Math.min(page, totalPages)
+	const paginatedLawyers = React.useMemo(() => {
+		const start = (currentPage - 1) * pageSize
+		return filtered.slice(start, start + pageSize)
+	}, [filtered, currentPage, pageSize])
+
+	React.useEffect(() => {
+		setPage(1)
+	}, [search, specialization, kind, region, sort])
+	React.useEffect(() => {
+		if (page > totalPages) setPage(totalPages)
+	}, [page, totalPages])
 
 	const hasFilters =
-		search.trim() !== "" || specialization !== ANY || kind !== ANY || region !== ANY
+		search.trim() !== "" ||
+		specialization !== ANY ||
+		(!isNotarization && kind !== ANY) ||
+		region !== ANY
 	const isPending = allQuery.isPending || lawyersQuery.isPending
 	const isError = allQuery.isError || lawyersQuery.isError
 
@@ -162,10 +191,12 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
 			<div className="space-y-2 text-center">
 				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
-					Find Lawyers and Attorneys in the Philippines
+					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
 				</h1>
 				<p className="text-muted-foreground text-sm sm:text-base">
-					Pick a lawyer and an open time slot to book a remote consultation.
+					{isNotarization
+						? "Pick an electronic notary and an open time slot for remote notarization."
+						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
 
@@ -181,12 +212,14 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 						value={search}
 						onChange={event => setSearch(event.target.value)}
 						placeholder="Search by name, city, or area of law…"
-						aria-label="Search lawyers and ENPs"
+						aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
 						className="bg-background h-11 rounded-lg pl-10"
 					/>
 				</div>
 
-				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+				<div
+					className={`grid gap-3 sm:grid-cols-2 ${isNotarization ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+				>
 					<FilterField id="consultation-specialization" label="Specialization">
 						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
 							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
@@ -205,27 +238,29 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 						</Select>
 					</FilterField>
 
-					<FilterField id="consultation-kind" label="Professional">
-						<Select
-							value={kind}
-							onValueChange={value => setKind((value as KindFilter | null) ?? ANY)}
-						>
-							<SelectTrigger id="consultation-kind" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: KindFilter) =>
-										KIND_OPTIONS.find(option => option.value === value)?.label ?? "Lawyers & ENPs"
-									}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false}>
-								{KIND_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
+					{!isNotarization ? (
+						<FilterField id="consultation-kind" label="Professional">
+							<Select
+								value={kind}
+								onValueChange={value => setKind((value as KindFilter | null) ?? ANY)}
+							>
+								<SelectTrigger id="consultation-kind" className={TRIGGER_CLASS}>
+									<SelectValue className={VALUE_CLASS}>
+										{(value: KindFilter) =>
+											KIND_OPTIONS.find(option => option.value === value)?.label ?? "Lawyers & ENPs"
+										}
+									</SelectValue>
+								</SelectTrigger>
+								<SelectContent alignItemWithTrigger={false}>
+									{KIND_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</FilterField>
+					) : null}
 
 					<FilterField id="consultation-region" label="Location">
 						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
@@ -285,7 +320,9 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 				</div>
 			) : isError ? (
 				<ErrorState
-					message="Could not load lawyers right now."
+					message={
+						isNotarization ? "Could not load ENPs right now." : "Could not load lawyers right now."
+					}
 					onRetry={() => {
 						void allQuery.refetch()
 						void lawyersQuery.refetch()
@@ -296,17 +333,23 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 					<div className="text-muted-foreground space-y-1 text-center text-sm">
 						<p>
 							We&apos;ve found{" "}
-							<span className="text-foreground font-semibold">{filtered.length}</span> lawyer
-							{filtered.length === 1 ? "" : "s"} available for online consultation.
+							<span className="text-foreground font-semibold">{filtered.length}</span>{" "}
+							{isNotarization ? "ENP" : "professional"}
+							{filtered.length === 1 ? "" : "s"} available for{" "}
+							{isNotarization ? "remote notarization" : "online consultation"}.
 						</p>
-						<p className="text-xs">Times are shown in each lawyer&apos;s timezone.</p>
+						<p className="text-xs">
+							Times are shown in each {isNotarization ? "ENP" : "professional"}&apos;s timezone.
+						</p>
 					</div>
 
 					{filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-2xl border border-dashed p-10 text-center text-sm">
-							{lawyers.length === 0
-								? "No lawyers are available for consultation right now."
-								: "No lawyers match your filters."}
+							{isNotarization
+								? "No ENPs match your filters or are available right now."
+								: lawyers.length === 0
+									? "No lawyers are available for consultation right now."
+									: "No lawyers match your filters."}
 							{hasFilters ? (
 								<Button type="button" variant="link" size="sm" onClick={clearFilters}>
 									Clear filters
@@ -314,16 +357,31 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 							) : null}
 						</div>
 					) : (
-						<div className="space-y-4">
-							{filtered.map(lawyer => (
-								<ConsultationLawyerCard
-									key={lawyer.id}
-									lawyer={lawyer}
-									kind={kindOf(lawyer)}
-									onSelectSlot={handleSelectSlot}
-								/>
-							))}
-						</div>
+						<>
+							<div className="space-y-4">
+								{paginatedLawyers.map(lawyer => (
+									<ConsultationLawyerCard
+										key={lawyer.id}
+										lawyer={lawyer}
+										kind={kindOf(lawyer)}
+										purpose={purpose}
+										onSelectSlot={handleSelectSlot}
+									/>
+								))}
+							</div>
+							<AppointmentsListPagination
+								page={currentPage}
+								limit={pageSize}
+								totalPages={totalPages}
+								total={filtered.length}
+								onPageChange={setPage}
+								pageSizeOptions={DIRECTORY_PAGE_SIZE_OPTIONS}
+								onLimitChange={limit => {
+									setPageSize(limit)
+									setPage(1)
+								}}
+							/>
+						</>
 					)}
 				</>
 			)}
@@ -331,6 +389,7 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 			<ConsultationBookingDialog
 				selection={selection}
 				isLoggedIn={isLoggedIn}
+				purpose={purpose}
 				onOpenChange={open => {
 					if (!open) setSelection(null)
 				}}

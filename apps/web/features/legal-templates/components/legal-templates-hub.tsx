@@ -1,12 +1,27 @@
 "use client"
 
 import * as React from "react"
+import {
+	Agreement01Icon,
+	CloudUploadIcon,
+	Copy01Icon,
+	Files01Icon,
+	JusticeScale01Icon,
+	QuillWrite01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
-import { allowedDefaultTemplateIds } from "@repo/contracts"
+import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contracts"
 
+import { Button } from "@/core/components/ui/button"
+import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useLegalTemplateFormsQuery } from "@/features/legal-templates/api/legal-templates.hooks"
+import {
+	useLegalTemplateFormsQuery,
+	type LegalTemplateSavedDocument,
+} from "@/features/legal-templates/api/legal-templates.hooks"
+import { usePersonalTemplatesQuery } from "@/features/legal-templates/api/personal-templates.hooks"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
@@ -18,30 +33,101 @@ import { ContractOfServicesEditor } from "@/features/legal-templates/components/
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
 import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
-import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
+import {
+	DeedOfAbsoluteSaleEditor,
+	DeedOfAbsoluteSaleLandEditor,
+} from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
+import { DeedOfAbsoluteSaleMotorVehicleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-motor-vehicle-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
-import { EnpTemplateManager } from "@/features/legal-templates/components/enp-template-manager"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
+import {
+	MyDocumentsSection,
+	SearchField,
+} from "@/features/legal-templates/components/my-documents-section"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
+import { PersonalTemplateEditor } from "@/features/legal-templates/components/personal-template-editor"
 import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
 import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
+import { SavedDocumentProvider } from "@/features/legal-templates/components/saved-document"
 import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { UploadPersonalTemplateDialog } from "@/features/legal-templates/components/upload-personal-template-dialog"
 import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
-import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
+import {
+	LEGAL_TEMPLATES,
+	type NotarialAct,
+	type TemplateId,
+	type TemplateInfo,
+} from "@/features/legal-templates/types"
 
-const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
-	"affidavit-of-loss",
-	"affidavit-of-discrepancy",
-	"sworn-affidavit-name-discrepancy",
-	"judicial-affidavit",
-	"affidavit-of-undertaking",
-	"affidavit-of-undertaking-with-minor",
-	"affidavit-of-undertaking-psa-birth-marriage-certificate",
-	"affidavit-of-desistance",
+const CATEGORY_ICONS: Record<NotarialAct | "all", IconSvgElement> = {
+	"all": Files01Icon,
+	"jurat": QuillWrite01Icon,
+	"acknowledgment": Agreement01Icon,
+	"oath-affirmation": JusticeScale01Icon,
+	"copy-certification": Copy01Icon,
+}
+
+const NOTARIAL_ACT_CATEGORIES: Array<{ id: NotarialAct; label: string; description: string }> = [
+	{
+		id: "jurat",
+		label: "Jurat",
+		description: "Affiant signs and swears to the truth of the contents before the notary.",
+	},
+	{
+		id: "acknowledgment",
+		label: "Acknowledgment",
+		description: "Signatory declares the instrument is their free and voluntary act and deed.",
+	},
+	{
+		id: "oath-affirmation",
+		label: "Oath and Affirmation",
+		description: "Signatory avows under oath or affirmation that the statement is true.",
+	},
+	{
+		id: "copy-certification",
+		label: "Copy Certification",
+		description: "Notary certifies that a copy is a true and complete reproduction.",
+	},
 ]
+
+/** Jurat, Acknowledgment and Oath and Affirmation are always offered, even when empty. */
+const ALWAYS_SHOWN_CATEGORIES = new Set<NotarialAct>([
+	"jurat",
+	"acknowledgment",
+	"oath-affirmation",
+])
+
+type CategoryFilter = NotarialAct | "all"
+
+const BUILT_IN_EDITORS: Record<TemplateId, React.ComponentType<{ onBack: () => void }>> = {
+	"affidavit-of-loss": AffidavitOfLossEditor,
+	"affidavit-of-discrepancy": AffidavitOfDiscrepancyEditor,
+	"sworn-affidavit-name-discrepancy": SwornAffidavitNameDiscrepancyEditor,
+	"judicial-affidavit": JudicialAffidavitEditor,
+	"affidavit-of-undertaking": AffidavitOfUndertakingEditor,
+	"affidavit-of-undertaking-with-minor": AffidavitOfUndertakingWithMinorEditor,
+	"affidavit-of-undertaking-psa-birth-marriage-certificate":
+		AffidavitOfUndertakingPsaBirthMarriageCertificateEditor,
+	"verification-and-certification-against-forum-shopping":
+		VerificationAndCertificationAgainstForumShoppingEditor,
+	"petition-for-voluntary-confinement-treatment": PetitionForVoluntaryConfinementTreatmentEditor,
+	"gsis-board-of-trustees-petition": GsisBoardOfTrusteesPetitionEditor,
+	"omnibus-sworn-statement": OmnibusSwornStatementEditor,
+	"copy-certification": CopyCertificationEditor,
+	"sworn-statement-assets-liabilities-net-worth": SwornStatementAssetsLiabilitiesNetWorthEditor,
+	"affidavit-of-desistance": AffidavitOfDesistanceEditor,
+	"deed-of-absolute-sale": DeedOfAbsoluteSaleEditor,
+	"deed-of-absolute-sale-land": DeedOfAbsoluteSaleLandEditor,
+	"deed-of-absolute-sale-motor-vehicle": DeedOfAbsoluteSaleMotorVehicleEditor,
+	"special-power-of-attorney": SpecialPowerOfAttorneyEditor,
+	"deed-of-donation": DeedOfDonationEditor,
+	"contract-of-lease": ContractOfLeaseEditor,
+	"real-estate-mortgage": RealEstateMortgageEditor,
+	"contract-of-services": ContractOfServicesEditor,
+}
 
 type LegalTemplateForm = {
 	id: string
@@ -99,51 +185,27 @@ function TemplateCard({
 	onClick: () => void
 }) {
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			className={cn(
-				"group relative flex flex-col gap-4 rounded-xl border p-6 text-left transition-all duration-200",
-				"bg-card hover:bg-accent/5 hover:border-primary/40 hover:shadow-primary/5 hover:shadow-md",
-				"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none"
-			)}
-		>
-			<div className="flex items-start justify-between gap-3">
-				<div className="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-12 items-center justify-center rounded-lg transition-colors">
-					<TemplateIcon className="size-6" />
-				</div>
-				<span
-					className={cn(
-						"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
-						sourceLabel === "My template"
-							? "bg-primary/10 text-primary"
-							: "bg-muted text-muted-foreground"
-					)}
-				>
-					{sourceLabel}
+		<article className="bg-card hover:border-primary/40 flex flex-col gap-3 rounded-xl border p-4 transition-colors">
+			<div className="flex items-start gap-3">
+				<span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+					<TemplateIcon className="size-5" />
 				</span>
+				<div className="min-w-0">
+					<h3 className="text-sm leading-snug font-semibold">{title}</h3>
+					{sourceLabel === "My template" ? (
+						<span className="bg-primary/10 text-primary mt-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium">
+							My template
+						</span>
+					) : null}
+				</div>
 			</div>
-			<div>
-				<div className="mb-1.5 text-sm leading-snug font-semibold">{title}</div>
-				<p className="text-muted-foreground text-xs leading-relaxed">{description}</p>
-			</div>
-			<div className="text-primary flex items-center gap-1 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100">
-				Open template
-				<svg
-					className="size-3.5"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke="currentColor"
-					strokeWidth={2.5}
-				>
-					<path
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
-					/>
-				</svg>
-			</div>
-		</button>
+			<p className="text-muted-foreground line-clamp-3 flex-1 text-xs leading-relaxed">
+				{description}
+			</p>
+			<Button size="sm" className="w-full" onClick={onClick} aria-label={`Use template: ${title}`}>
+				Use template
+			</Button>
+		</article>
 	)
 }
 
@@ -151,6 +213,15 @@ function TemplateCard({
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
 	const [activeUploadedFormId, setActiveUploadedFormId] = React.useState<string | null>(null)
+	const [activePersonalTemplateId, setActivePersonalTemplateId] = React.useState<string | null>(
+		null
+	)
+	const [uploadOpen, setUploadOpen] = React.useState(false)
+	const [openedDocument, setOpenedDocument] = React.useState<LegalTemplateSavedDocument | null>(
+		null
+	)
+	// Remounts the editor only when a different document is opened, not when the open one is saved.
+	const [editorKey, setEditorKey] = React.useState("working-draft")
 	const profileQuery = useAuthProfileMeQuery()
 	const formsQuery = useLegalTemplateFormsQuery()
 	const isFirmAccount = Boolean(profileQuery.data?.firmBranding)
@@ -162,13 +233,38 @@ export function LegalTemplatesHub() {
 		() => LEGAL_TEMPLATES.filter(template => allowedTemplateIds.has(template.id)),
 		[allowedTemplateIds]
 	)
-	const affidavitTemplates = visibleTemplates.filter(template =>
-		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
+	const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>("all")
+	const [templateQuery, setTemplateQuery] = React.useState("")
+	const [templateSort, setTemplateSort] = React.useState<"default" | "name">("default")
+	const templatesByCategory = React.useMemo(() => {
+		const grouped = new Map<NotarialAct, TemplateInfo[]>()
+		for (const template of visibleTemplates) {
+			grouped.set(template.notarialAct, [...(grouped.get(template.notarialAct) ?? []), template])
+		}
+		return grouped
+	}, [visibleTemplates])
+	const offeredCategories = NOTARIAL_ACT_CATEGORIES.filter(
+		category => ALWAYS_SHOWN_CATEGORIES.has(category.id) || templatesByCategory.has(category.id)
 	)
-	const otherTemplates = visibleTemplates.filter(
-		template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
-	)
+	const shownCategories =
+		categoryFilter === "all"
+			? offeredCategories.filter(category => templatesByCategory.has(category.id))
+			: offeredCategories.filter(category => category.id === categoryFilter)
+	const activeCategoryLabel =
+		offeredCategories.find(category => category.id === categoryFilter)?.label ?? ""
+	const templateNeedle = templateQuery.trim().toLowerCase()
+	const filteredTemplates = shownCategories
+		.flatMap(category => templatesByCategory.get(category.id) ?? [])
+		.filter(
+			template =>
+				!templateNeedle ||
+				`${template.title} ${template.description}`.toLowerCase().includes(templateNeedle)
+		)
+		.sort((a, b) => (templateSort === "name" ? a.title.localeCompare(b.title) : 0))
 	const isEnp = profileQuery.data?.role === "enp"
+	const personalTemplatesQuery = usePersonalTemplatesQuery({ enabled: isEnp })
+	const personalTemplatesFull =
+		(personalTemplatesQuery.data?.length ?? 0) >= PERSONAL_TEMPLATE_LIMIT
 	const legalTemplateForms = (formsQuery.data ?? []) as LegalTemplateForm[]
 	const enpUploadsByTemplateId = React.useMemo(
 		() =>
@@ -193,6 +289,14 @@ export function LegalTemplatesHub() {
 	const handleBack = () => {
 		setActiveTemplate(null)
 		setActiveUploadedFormId(null)
+		setActivePersonalTemplateId(null)
+		setOpenedDocument(null)
+		setEditorKey("working-draft")
+	}
+	const openSavedDocument = (document: LegalTemplateSavedDocument) => {
+		setOpenedDocument(document)
+		setEditorKey(document.id)
+		setActiveTemplate(document.templateId)
 	}
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
 		enpUploadsByTemplateId.has(templateId) ? "My template" : "Default"
@@ -203,6 +307,16 @@ export function LegalTemplatesHub() {
 			return
 		}
 		setActiveTemplate(templateId)
+	}
+
+	if (activePersonalTemplateId) {
+		return (
+			<PersonalTemplateEditor
+				key={activePersonalTemplateId}
+				id={activePersonalTemplateId}
+				onBack={handleBack}
+			/>
+		)
 	}
 
 	if (activeUploadedForm) {
@@ -220,110 +334,149 @@ export function LegalTemplatesHub() {
 		)
 	}
 
-	if (activeTemplate === "affidavit-of-loss") {
-		return <AffidavitOfLossEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "affidavit-of-discrepancy") {
-		return <AffidavitOfDiscrepancyEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "sworn-affidavit-name-discrepancy") {
-		return <SwornAffidavitNameDiscrepancyEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "judicial-affidavit") {
-		return <JudicialAffidavitEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "affidavit-of-undertaking") {
-		return <AffidavitOfUndertakingEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "affidavit-of-undertaking-with-minor") {
-		return <AffidavitOfUndertakingWithMinorEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "affidavit-of-undertaking-psa-birth-marriage-certificate") {
-		return <AffidavitOfUndertakingPsaBirthMarriageCertificateEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "verification-and-certification-against-forum-shopping") {
-		return <VerificationAndCertificationAgainstForumShoppingEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "petition-for-voluntary-confinement-treatment") {
-		return <PetitionForVoluntaryConfinementTreatmentEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "gsis-board-of-trustees-petition") {
-		return <GsisBoardOfTrusteesPetitionEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "omnibus-sworn-statement") {
-		return <OmnibusSwornStatementEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "copy-certification") {
-		return <CopyCertificationEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "sworn-statement-assets-liabilities-net-worth") {
-		return <SwornStatementAssetsLiabilitiesNetWorthEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "affidavit-of-desistance") {
-		return <AffidavitOfDesistanceEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "deed-of-absolute-sale") {
-		return <DeedOfAbsoluteSaleEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "special-power-of-attorney") {
-		return <SpecialPowerOfAttorneyEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "deed-of-donation") {
-		return <DeedOfDonationEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "contract-of-lease") {
-		return <ContractOfLeaseEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "real-estate-mortgage") {
-		return <RealEstateMortgageEditor onBack={handleBack} />
-	}
-
-	if (activeTemplate === "contract-of-services") {
-		return <ContractOfServicesEditor onBack={handleBack} />
+	if (activeTemplate) {
+		const Editor = BUILT_IN_EDITORS[activeTemplate]
+		return (
+			<SavedDocumentProvider
+				templateId={activeTemplate}
+				canSave={isEnp}
+				templateTitle={
+					LEGAL_TEMPLATES.find(template => template.id === activeTemplate)?.title ?? "Document"
+				}
+				document={openedDocument}
+				onDocumentChange={setOpenedDocument}
+			>
+				<Editor key={editorKey} onBack={handleBack} />
+			</SavedDocumentProvider>
+		)
 	}
 
 	return (
-		<div className="space-y-6">
-			{isEnp ? <EnpTemplateManager /> : null}
+		<div className="space-y-5">
+			<header className="flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
+					<p className="text-muted-foreground mt-1 text-sm">
+						Create, manage, and use templates for your notarial documents.
+					</p>
+				</div>
+				{isEnp ? (
+					<Button
+						onClick={() => setUploadOpen(true)}
+						disabled={personalTemplatesFull}
+						title={
+							personalTemplatesFull
+								? `You can keep up to ${PERSONAL_TEMPLATE_LIMIT} personal templates. Delete one to upload another.`
+								: undefined
+						}
+					>
+						<HugeiconsIcon icon={CloudUploadIcon} className="size-4" />
+						Upload template
+					</Button>
+				) : null}
+			</header>
 
-			{/* Page header */}
-			<div>
-				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-				<p className="text-muted-foreground mt-1 text-sm">
-					Select a template to fill in, preview, and export as PDF.
-				</p>
-			</div>
+			{isEnp ? (
+				<MyDocumentsSection
+					onOpenSaved={openSavedDocument}
+					onOpenPersonal={setActivePersonalTemplateId}
+					onUpload={() => setUploadOpen(true)}
+					uploadDisabled={personalTemplatesFull}
+				/>
+			) : null}
 
-			{affidavitTemplates.length > 0 ? (
-				<div className="space-y-3">
-					<div className="flex items-center gap-2">
-						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-							Affidavits
-						</h2>
-						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-							{affidavitTemplates.length}
+			{isEnp ? (
+				<UploadPersonalTemplateDialog
+					open={uploadOpen}
+					onOpenChange={setUploadOpen}
+					onCreated={template => setActivePersonalTemplateId(template.id)}
+				/>
+			) : null}
+
+			<section
+				aria-labelledby="templates-heading"
+				className="space-y-4 rounded-2xl border p-4 sm:p-5"
+			>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-3">
+						<span className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-lg">
+							<TemplateIcon className="size-5" />
 						</span>
+						<div>
+							<h2 id="templates-heading" className="text-base font-semibold">
+								Templates
+							</h2>
+							<p className="text-muted-foreground text-xs">
+								Ready-to-use legal document templates.
+							</p>
+						</div>
 					</div>
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{affidavitTemplates.map(template => (
+					<div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+						<SearchField
+							value={templateQuery}
+							onChange={setTemplateQuery}
+							placeholder="Search templates…"
+							label="Search templates"
+							className="min-w-48 flex-1 sm:w-64 sm:flex-none"
+						/>
+						<NativeSelect
+							size="sm"
+							value={templateSort}
+							onChange={event => setTemplateSort(event.target.value as "default" | "name")}
+							aria-label="Sort templates"
+							className="rounded-lg"
+						>
+							<NativeSelectOption value="default">Default order</NativeSelectOption>
+							<NativeSelectOption value="name">Name A–Z</NativeSelectOption>
+						</NativeSelect>
+					</div>
+				</div>
+
+				<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by notarial act">
+					{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
+						const count =
+							category.id === "all"
+								? visibleTemplates.length
+								: (templatesByCategory.get(category.id)?.length ?? 0)
+						const isActive = categoryFilter === category.id
+						return (
+							<button
+								key={category.id}
+								type="button"
+								aria-pressed={isActive}
+								onClick={() => setCategoryFilter(category.id)}
+								className={cn(
+									"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
+									"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none",
+									isActive
+										? "border-primary bg-primary text-primary-foreground"
+										: "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+								)}
+							>
+								<HugeiconsIcon icon={CATEGORY_ICONS[category.id]} className="size-4" />
+								{category.label}
+								<span
+									className={cn(
+										"text-xs tabular-nums",
+										isActive ? "text-primary-foreground/80" : "text-muted-foreground"
+									)}
+								>
+									{count}
+								</span>
+							</button>
+						)
+					})}
+				</div>
+
+				{filteredTemplates.length === 0 ? (
+					<p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
+						{templateQuery.trim()
+							? `No templates match “${templateQuery.trim()}”.`
+							: `No ${activeCategoryLabel.toLowerCase()} templates yet.`}
+					</p>
+				) : (
+					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+						{filteredTemplates.map(template => (
 							<TemplateCard
 								key={template.id}
 								title={template.title}
@@ -333,44 +486,15 @@ export function LegalTemplatesHub() {
 							/>
 						))}
 					</div>
-				</div>
-			) : null}
-
-			{otherTemplates.length > 0 ? (
-				<div className="space-y-3">
-					<div className="flex items-center gap-2">
-						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-							Other Legal Forms
-						</h2>
-						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-							{otherTemplates.length}
-						</span>
-					</div>
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{otherTemplates.map(template => (
-							<TemplateCard
-								key={template.id}
-								title={template.title}
-								description={template.description}
-								sourceLabel={getBuiltInSourceLabel(template.id)}
-								onClick={() => openBuiltInTemplate(template.id)}
-							/>
-						))}
-					</div>
-				</div>
-			) : null}
+				)}
+			</section>
 
 			{isEnp && uploadedTemplates.length > 0 ? (
-				<div className="space-y-3">
-					<div className="flex items-center gap-2">
-						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-							My Uploaded Forms
-						</h2>
-						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-							{uploadedTemplates.length}
-						</span>
-					</div>
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<section className="space-y-2" aria-labelledby="uploaded-forms-heading">
+					<h2 id="uploaded-forms-heading" className="text-base font-semibold">
+						Uploaded forms
+					</h2>
+					<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 						{uploadedTemplates.map(template => (
 							<CustomTemplateCard
 								key={template.id}
@@ -390,14 +514,8 @@ export function LegalTemplatesHub() {
 							/>
 						))}
 					</div>
-				</div>
+				</section>
 			) : null}
-
-			{/* Info note */}
-			<div className="bg-muted/30 text-muted-foreground rounded-lg border border-dashed p-4 text-xs">
-				<strong>Tip:</strong> Your draft is saved locally in your browser. Fill in the blanks, then
-				click <strong>Export PDF</strong> to download a printable document.
-			</div>
 		</div>
 	)
 }

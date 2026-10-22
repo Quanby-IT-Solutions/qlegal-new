@@ -26,6 +26,7 @@ import {
 } from "@/features/appointments/components/session-signer-roles-field"
 import {
 	formatSignerScheduleLabel,
+	labelNonEnpSignerSlots,
 	roleLabelForSignerSchedule,
 	splitRenSignerMeetings,
 } from "@/features/document-review/lib/ren-signer-meeting-schedules"
@@ -71,6 +72,9 @@ export function RenSignerScheduleEditor({
 			})
 		: []
 	const nonEnpDraft = nonEnpSessionSignerSlots(displaySlots)
+	const signerRows = labelNonEnpSignerSlots(displaySlots)
+	/** One meeting, several signers: each joins at their own slot, so edit each time separately. */
+	const perSignerSchedules = !hasSplitChildren && signerRows.length > 1
 	const scheduleMin = minDatetimeLocalValue()
 
 	const updateNonEnpAt = (nonEnpIndex: number, scheduledAt: string) => {
@@ -108,7 +112,7 @@ export function RenSignerScheduleEditor({
 			return
 		}
 		try {
-			const wasLive = appointment.status === "in_session"
+			const closesLiveMeeting = appointment.status === "in_session" && hasSplitChildren
 			await reschedule.mutateAsync({
 				id: appointment.id,
 				sessionSignerSlots,
@@ -116,9 +120,9 @@ export function RenSignerScheduleEditor({
 			setDraftSlots(sessionSignerSlots)
 			setDirty(false)
 			toast.success(
-				wasLive
+				closesLiveMeeting
 					? "Schedules updated. The live meeting was closed and 1 Qredit was charged."
-					: "Signer schedules updated. The client was notified in Messages."
+					: "Signer schedules updated. Invited signers were emailed their new time and link."
 			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not update signer schedules."))
@@ -170,6 +174,30 @@ export function RenSignerScheduleEditor({
 				</div>
 			)
 		}
+		if (perSignerSchedules) {
+			return (
+				<div className={cn("min-w-0 space-y-2 sm:col-span-2", className)}>
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Signer schedules
+					</p>
+					<ul className="space-y-1.5">
+						{signerRows.map((row, index) => (
+							<li key={`${row.label}-${index}`} className="text-sm">
+								<span className="font-medium">{row.label}</span>
+								<span className="text-muted-foreground">
+									{" "}
+									· {formatSignerScheduleLabel(row.scheduledAt)}
+								</span>
+							</li>
+						))}
+					</ul>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						One meeting and one document. Each signer joins at their own time; the notary signs
+						last.
+					</p>
+				</div>
+			)
+		}
 		return (
 			<div className={cn("min-w-0 space-y-1 sm:col-span-2", className)}>
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -186,9 +214,9 @@ export function RenSignerScheduleEditor({
 			data-testid="ren-signer-schedule-editor"
 		>
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-				{hasSplitChildren ? "Signer schedules" : "Schedule"}
+				{hasSplitChildren || perSignerSchedules ? "Signer schedules" : "Schedule"}
 			</p>
-			{showLiveFeeNotice && appointment.status === "in_session" ? (
+			{showLiveFeeNotice && appointment.status === "in_session" && hasSplitChildren ? (
 				<p
 					className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed break-words text-amber-950 dark:text-amber-100"
 					data-testid="ren-schedule-live-fee-notice"
@@ -242,6 +270,47 @@ export function RenSignerScheduleEditor({
 						)
 					})}
 				</ul>
+			) : perSignerSchedules ? (
+				<ul className="min-w-0 space-y-2">
+					{signerRows.map((row, index) => (
+						<li
+							key={`${row.label}-${index}`}
+							className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-end"
+						>
+							<div className="min-w-0 space-y-1">
+								<p className="text-sm font-medium break-words">{row.label}</p>
+								<p className="text-muted-foreground text-xs">
+									{roleLabelForSignerSchedule(row.role)} signing time
+								</p>
+							</div>
+							<div className="min-w-0 space-y-1.5">
+								<Label
+									htmlFor={`ren-signer-schedule-${index}`}
+									className="text-muted-foreground text-xs"
+								>
+									Schedule
+								</Label>
+								<DateTimeLocalPicker
+									id={`ren-signer-schedule-${index}`}
+									dateLabel={null}
+									timeLabel={null}
+									ariaLabel={`${row.label} schedule`}
+									size="sm"
+									min={scheduleMin}
+									value={toDatetimeLocalValue(row.scheduledAt)}
+									onChange={nextValue => {
+										updateNonEnpAt(
+											index,
+											nextValue
+												? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+												: row.scheduledAt
+										)
+									}}
+								/>
+							</div>
+						</li>
+					))}
+				</ul>
 			) : (
 				<div className="min-w-0 space-y-1.5">
 					<Label htmlFor="ren-shared-schedule" className="text-muted-foreground text-xs">
@@ -268,6 +337,11 @@ export function RenSignerScheduleEditor({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					You sign last in each signer meeting. Matching times share one Start meeting; different
 					times keep separate Start actions. Each schedule stays editable on its own.
+				</p>
+			) : perSignerSchedules ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					One meeting and one document. Each signer can join only from their own time; you sign last
+					after everyone else.
 				</p>
 			) : null}
 			<div className="flex flex-wrap items-center gap-2">

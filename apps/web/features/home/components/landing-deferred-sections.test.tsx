@@ -3,35 +3,33 @@ import { describe, expect, it, vi } from "vitest"
 
 import { LandingDeferredSections } from "./landing-deferred-sections"
 
-vi.mock("@/features/home/ens-commission-announcement", () => ({
-	EnsCommissionAnnouncement: ({ isLoggedIn }: { isLoggedIn?: boolean }) => (
-		<section data-testid="ens">ENS {String(Boolean(isLoggedIn))}</section>
-	),
+vi.mock("@/features/home/help-paths", () => ({
+	HelpPaths: () => <section data-testid="help-paths" id="help-paths" />,
 }))
-vi.mock("@/features/home/trusted-by", () => ({
-	TrustedBy: () => <section data-testid="trusted" />,
+vi.mock("@/features/home/services-grid", () => ({
+	ServicesGrid: () => <section data-testid="services" id="services" />,
 }))
-vi.mock("@/features/home/why-qlegal", () => ({
-	WhyQLegal: () => <section id="why-qlegal" data-testid="why-qlegal" />,
+vi.mock("@/features/home/components/book-enp-qr-section", () => ({
+	BookEnpQrSection: () => <section data-testid="enp-booking-qr" id="enp-booking-qr" />,
 }))
-vi.mock("@/features/home/problem", () => ({ Problem: () => <section data-testid="problem" /> }))
-vi.mock("@/features/home/how-it-works", () => ({
-	HowItWorks: () => <section data-testid="how-it-works" />,
+vi.mock("@/features/home/for-businesses", () => ({
+	ForBusinesses: () => <section data-testid="for-businesses" id="for-businesses" />,
 }))
-vi.mock("@/features/home/features", () => ({ Features: () => <section data-testid="features" /> }))
-vi.mock("@/features/home/availability", () => ({
-	Availability: () => <section data-testid="availability" />,
+vi.mock("@/features/home/notarize-options", () => ({
+	NotarizeOptions: () => <section data-testid="notarize-options" id="notarize-options" />,
 }))
-vi.mock("@/features/home/cta", () => ({ CTA: () => <section data-testid="cta" /> }))
-vi.mock("@/features/home/final-cta", () => ({
-	FinalCTA: ({ homeHref }: { homeHref: string }) => (
-		<section data-testid="final-cta">Final {homeHref}</section>
-	),
+vi.mock("@/features/home/network-section", () => ({
+	NetworkSection: () => <section data-testid="network" id="network" />,
 }))
-vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" /> }))
+vi.mock("@/features/home/enp-practice", () => ({
+	EnpPractice: () => <section data-testid="enp-practice" id="enp-practice" />,
+}))
+vi.mock("@/features/home/footer", () => ({
+	Footer: () => <footer data-testid="footer" id="contact" />,
+}))
 
 describe("LandingDeferredSections", () => {
-	it("renders landing hash targets before deferred section modules load", () => {
+	it("renders landing hash targets", () => {
 		render(
 			<LandingDeferredSections
 				isLoggedIn={false}
@@ -41,10 +39,11 @@ describe("LandingDeferredSections", () => {
 		)
 
 		for (const id of [
-			"why-qlegal",
-			"how-it-works",
-			"solutions",
-			"get-started",
+			"services",
+			"enp-booking-qr",
+			"for-businesses",
+			"network",
+			"enp-practice",
 			"faqs",
 			"contact",
 		]) {
@@ -52,7 +51,7 @@ describe("LandingDeferredSections", () => {
 		}
 	})
 
-	it("renders below-hero sections in the landing order and passes through props", async () => {
+	it("renders below-hero sections in the landing wireframe order", () => {
 		render(
 			<LandingDeferredSections
 				isLoggedIn
@@ -62,24 +61,21 @@ describe("LandingDeferredSections", () => {
 		)
 
 		const ids = [
-			"ens",
-			"trusted",
-			"why-qlegal",
-			"problem",
-			"how-it-works",
-			"features",
-			"availability",
-			"cta",
+			"help-paths",
+			"services",
+			"enp-booking-qr",
+			"for-businesses",
+			"notarize-options",
+			"network",
+			"enp-practice",
 			"faq",
-			"final-cta",
 			"footer",
 		]
-
-		for (const id of ids) {
-			expect(await screen.findByTestId(id)).toBeInTheDocument()
+		const nodes = ids.map(id => screen.getByTestId(id))
+		for (let i = 0; i < nodes.length - 1; i++) {
+			expect(
+				nodes[i].compareDocumentPosition(nodes[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy()
 		}
-
-		expect(screen.getByTestId("ens")).toHaveTextContent("true")
-		expect(screen.getByTestId("final-cta")).toHaveTextContent("/dashboard")
 	})
 })

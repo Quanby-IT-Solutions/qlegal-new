@@ -1,7 +1,7 @@
 import {
 	BadRequestException,
 	ForbiddenException,
-	HttpException,
+	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -30,7 +30,6 @@ import {
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
 	manilaBookYearKey,
-	manilaMonthBounds,
 	manilaYearMonth,
 	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
@@ -40,8 +39,8 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
-	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
+	type EnpLedgerSignature,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
@@ -64,7 +63,6 @@ import {
 	appointments,
 	clientProfiles,
 	clientTokenLedger,
-	clientTokenWallets,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
@@ -85,17 +83,20 @@ import {
 
 import {
 	DoconchainAdapterService,
+	fetchDoconchainNoProjectDownload,
+	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
-import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	getSupremeCourtAccessToken,
 	isCompleteScAddress,
@@ -115,18 +116,23 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
-import {
-	billerooRedeemLedgerMetadata,
-	TokensService,
-} from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
+import {
+	billerooRedeemLedgerMetadata,
+	TokensService,
+	type SessionQreditRedeem,
+} from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
+import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
+import {
+	loadAllocationCursor,
+	lookupLockedEdstEntryNumber,
+} from "./lib/enb-entry-allocation.db"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -138,7 +144,12 @@ import {
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
-import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
+import {
+	explicitFeePhp,
+	positiveFeePhp,
+	resolveRegistryFeePhp,
+	resolveRegistryFeeRemarks,
+} from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -463,6 +474,7 @@ function rowToAct(
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
@@ -515,7 +527,8 @@ export class RegistryService {
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly events: EventsService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1019,6 +1032,7 @@ export class RegistryService {
 				executedAt: Date
 				actType: RegistryAct["actType"]
 				feePhp: number | null
+				feeRemarks: string | null
 				parties: { name: string; role: string }[]
 				description: string
 			}
@@ -1210,6 +1224,10 @@ export class RegistryService {
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
+				const feeRemarks = resolveRegistryFeeRemarks({
+					appointmentDocumentFeeRemarks: link.feeRemarks,
+					reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
+				})
 				const parties = await this.buildPartiesForRegistryAct(
 					args.enpUserId,
 					enpDisplayName,
@@ -1258,6 +1276,7 @@ export class RegistryService {
 							title: titleBase,
 							actType,
 							feePhp,
+							feeRemarks,
 							description: registryActDescription(
 								projectUuid,
 								link.fileObjectId,
@@ -1303,6 +1322,7 @@ export class RegistryService {
 					executedAt,
 					actType,
 					feePhp,
+					feeRemarks,
 					parties,
 					description: registryActDescription(
 						projectUuid,
@@ -1337,6 +1357,7 @@ export class RegistryService {
 							title: candidate.titleBase,
 							actType: candidate.actType,
 							feePhp: candidate.feePhp,
+							feeRemarks: candidate.feeRemarks,
 							description: candidate.description,
 							...(publishToNotarialBook
 								? {
@@ -1368,15 +1389,10 @@ export class RegistryService {
 					continue
 				}
 
-				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
-				const bookNo = this.resolveEnbBookNo(candidate.executedAt)
-				const pageNo = this.formatEnbPageNo(
-					await this.nextEnbPageNo(args.enpUserId, candidate.executedAt)
-				)
-				const enbFields = this.registryEnbFields({
-					actNumber,
-					pageNo,
+				const identity = await this.fieldsForDocumentAct({
+					enpUserId: args.enpUserId,
+					fileObjectId: candidate.link.fileObjectId,
 					executedAt: candidate.executedAt,
 					completionStatus: publishToNotarialBook ? "completed" : "incomplete",
 					incompleteReason: publishToNotarialBook ? null : midSessionIncompleteReason,
@@ -1386,15 +1402,16 @@ export class RegistryService {
 					.values({
 						enpUserId: args.enpUserId,
 						appointmentId: args.appointmentId,
-						actNumber,
+						actNumber: identity.actNumber,
 						actType: candidate.actType,
 						title: candidate.titleBase,
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
 						documentUrl: null,
-						bookNo,
-						pageNo,
+						bookNo: identity.bookNo,
+						pageNo: identity.pageNo,
 						feePhp: candidate.feePhp,
+						feeRemarks: candidate.feeRemarks,
 						description: candidate.description,
 						scStatus: "draft",
 						scSubmittedAt: null,
@@ -1403,7 +1420,10 @@ export class RegistryService {
 						scExternalRef: null,
 						scEnvironment: null,
 						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
-						...enbFields,
+						entryNumber: identity.entryNumber,
+						completionStatus: identity.completionStatus,
+						incompleteReason: identity.incompleteReason,
+						incompleteCircumstances: identity.incompleteCircumstances,
 						createdAt: now,
 						updatedAt: now,
 					})
@@ -1661,7 +1681,10 @@ export class RegistryService {
 		}
 	}
 
-	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+	async saveLedgerSignature(
+		enpUserId: string,
+		imageData: string | null
+	): Promise<EnpLedgerSignature> {
 		const now = new Date()
 		const [row] = await db
 			.update(enpProfiles)
@@ -1706,7 +1729,9 @@ export class RegistryService {
 				)
 				.returning({ id: registryActs.id })
 			if (repaired.length > 0) {
-				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+				this.log.log(
+					`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`
+				)
 			}
 		} catch (e) {
 			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
@@ -2285,25 +2310,13 @@ export class RegistryService {
 				appointmentId
 			)
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
-			if (!projectUuid) return null
+			if (!projectUuid || qs?.status !== "completed") return null
 
 			const enpEmail = await this.loadEnpEmail(enpUserId)
 			if (!enpEmail) return null
 
 			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-
-			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({
-					token,
-					projectUuid,
-					maxVaultListPages: 3,
-				})
-				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
-					url = vault.signedPdfUrl
-				}
-			}
-			return url?.startsWith("http") ? url : null
+			return await this.dc.fetchNotarizedPdfUrl({ token, projectUuid })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Registry notarized PDF URL resolve failed: ${msg.slice(0, 240)}`)
@@ -2421,7 +2434,6 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			fetchFromDoconchain: opts?.download === true,
 			registryResolve: true,
 		})
 	}
@@ -2485,13 +2497,15 @@ export class RegistryService {
 		const { ensureClientPersonalSubOrgId: ensurePersonalWorkspace } =
 			await import("@/common/session/resolve-user-workspace")
 		const walletWorkspaceSubOrgId = await ensurePersonalWorkspace(enpUserId)
-		const { redeem, fromBonus } = await this.tokens.redeemNonBonusQreditsOnBilleroo({
+		const plan = await this.tokens.prepareEnpSpend({
 			userId: enpUserId,
 			workspaceSubOrgId: walletWorkspaceSubOrgId,
 			tokens: STORAGE_UPGRADE_TOKENS,
 			referenceId: `${actId}:${current.storageExpiresAt?.toISOString() ?? "none"}`,
 			entryType: "storage_upgrade",
 		})
+		const { redeem: rawRedeem, fromBonus } = plan
+		const redeem: SessionQreditRedeem | null = rawRedeem
 
 		const result = await db.transaction(async tx => {
 			const [row] = await tx
@@ -2505,30 +2519,20 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const { ensureClientPersonalSubOrgId } =
-				await import("@/common/session/resolve-user-workspace")
-			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
+			const workspaceSubOrgId = walletWorkspaceSubOrgId
 
-			await tx
-				.insert(clientTokenWallets)
-				.values({
-					userId: enpUserId,
-					workspaceSubOrgId,
-					availableTokens: 0,
-					tokenDebt: 0,
-					createdAt: now,
-					updatedAt: now,
-				})
-				.onConflictDoNothing()
-
-			const debited = await atomicDebitTokenWallet(tx, {
+			const debited = await this.tokens.applyEnpSpendTx(tx, plan, {
 				userId: enpUserId,
 				workspaceSubOrgId,
 				tokens: STORAGE_UPGRADE_TOKENS,
 				now,
 			})
 			if (!debited) {
-				throw new ForbiddenException(insufficientMsg)
+				throw new ForbiddenException(
+					plan.postpaid
+						? "This storage upgrade would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
+						: insufficientMsg
+				)
 			}
 
 			await tx.insert(clientTokenLedger).values({
@@ -2537,10 +2541,18 @@ export class RegistryService {
 				amountTokens: -STORAGE_UPGRADE_TOKENS,
 				balanceAfterTokens: debited.availableTokens,
 				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
+				postpaidTokens: debited.postpaidTokens,
 				metadata: {
 					registryActId: actId,
 					years: 1,
 					bonusTokensUsed: fromBonus,
+					...(plan.postpaid
+						? {
+								billing: "postpaid",
+								debitedFromBalance: debited.debitedFromBalance,
+								postpaidTokens: debited.postpaidTokens,
+							}
+						: {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2560,11 +2572,17 @@ export class RegistryService {
 			}
 		})
 
-		this.events.emitToUser(enpUserId, "tokens:balance-updated", {
-			availableTokens: result.availableTokens,
-			tokenDebt: result.tokenDebt,
-			registryActId: actId,
-		})
+		if (plan.postpaid) {
+			await this.tokens.emitWalletBalance(enpUserId, walletWorkspaceSubOrgId, {
+				registryActId: actId,
+			})
+		} else {
+			this.events.emitToUser(enpUserId, "tokens:balance-updated", {
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+				registryActId: actId,
+			})
+		}
 		if (redeem) {
 			void this.tokens.syncWalletWithBilleroo(enpUserId, walletWorkspaceSubOrgId, { fresh: true })
 		}
@@ -2614,32 +2632,57 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Entry, act, book, and page for a new registry act.
+	 * A number locked on the document's eDST receipt is used as-is so the notarial book
+	 * matches what the ENP copied. Otherwise the next free book entry is allocated.
+	 */
+	private async fieldsForDocumentAct(args: {
+		enpUserId: string
+		fileObjectId: string
+		executedAt: Date
+		completionStatus?: "completed" | "incomplete" | "void"
+		incompleteReason?: string | null
+	}) {
+		const locked = await lookupLockedEdstEntryNumber(args.enpUserId, args.fileObjectId)
+		const fromLock = locked ? registryFieldsFromEntryNumber(locked) : null
+		if (fromLock) {
+			return {
+				...fromLock,
+				completionStatus: args.completionStatus ?? ("completed" as const),
+				incompleteReason: args.incompleteReason ?? null,
+				incompleteCircumstances: null,
+			}
+		}
+
+		const actNumber = await this.nextActNumber(args.enpUserId)
+		const bookNo = this.resolveEnbBookNo(args.executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, args.executedAt))
+		return {
+			actNumber,
+			bookNo,
+			pageNo,
+			...this.registryEnbFields({
+				actNumber,
+				pageNo,
+				executedAt: args.executedAt,
+				completionStatus: args.completionStatus,
+				incompleteReason: args.incompleteReason,
+			}),
+		}
+	}
+
 	private async nextActNumber(enpUserId: string): Promise<string> {
-		const { year } = manilaYearMonth(new Date())
-		const start = manilaMonthBounds(year, 1).start
-		const end = manilaMonthBounds(year + 1, 1).start
-		const [r] = await db
-			.select({ c: count() })
-			.from(registryActs)
-			.where(
-				and(
-					eq(registryActs.enpUserId, enpUserId),
-					gte(registryActs.createdAt, start),
-					lt(registryActs.createdAt, end)
-				)
-			)
-		const n = (r?.c ?? 0) + 1
-		return `ACT-${year}-${String(n).padStart(3, "0")}`
+		const now = new Date()
+		const cursor = await loadAllocationCursor(enpUserId, now)
+		const [slot] = allocateEnbEntries(cursor, 1, now)
+		const { year } = manilaYearMonth(now)
+		return slot?.actNumber ?? `ACT-${year}-001`
 	}
 
 	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
 	private resolveEnbBookNo(referenceDate: Date): string {
 		return String(manilaYearMonth(referenceDate).month)
-	}
-
-	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
-		const { year, month } = manilaYearMonth(referenceDate)
-		return manilaMonthBounds(year, month)
 	}
 
 	private parsePageNumber(pageNo: string | null | undefined): number {
@@ -2648,30 +2691,14 @@ export class RegistryService {
 		return Number.isFinite(n) && n > 0 ? n : 0
 	}
 
-	/** Next page in the ENP's monthly book (chronological 1-based count within calendar month). */
+	/** Next page in the ENP's monthly book, skipping pages locked on unsaved-to-act eDST receipts. */
 	private async nextEnbPageNo(
 		enpUserId: string,
 		referenceDate: Date,
 		reserveCount = 1
 	): Promise<number> {
-		const { start, end } = this.monthBounds(referenceDate)
-		const rows = await db
-			.select({ pageNo: registryActs.pageNo })
-			.from(registryActs)
-			.where(
-				and(
-					eq(registryActs.enpUserId, enpUserId),
-					gte(registryActs.executedAt, start),
-					lt(registryActs.executedAt, end),
-					isNotNull(registryActs.pageNo)
-				)
-			)
-
-		let maxPage = 0
-		for (const row of rows) {
-			maxPage = Math.max(maxPage, this.parsePageNumber(row.pageNo))
-		}
-		return maxPage + reserveCount
+		const cursor = await loadAllocationCursor(enpUserId, referenceDate)
+		return cursor.maxPage + reserveCount
 	}
 
 	private formatEnbPageNo(page: number): string {
@@ -2810,6 +2837,18 @@ export class RegistryService {
 		enpUserId: string,
 		input: FinalizeSessionDraftInput
 	): Promise<RegistryAct> {
+		// Inserts a notarial act exactly like `create`, so it carries the same gate.
+		// The meeting flow already asserts these before notarizing, but this handler
+		// is reachable directly over the API — an ENP whose commission expired or was
+		// revoked must not be able to record an act.
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) {
+			throw new ForbiddenException(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ForbiddenException(commission.detail)
+		}
 		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
 		const actType = mapNotarizationLabelToActType(input.draft.notarizationType)
 		const parties = parsePartiesLine(input.draft.parties)
@@ -3180,9 +3219,11 @@ export class RegistryService {
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
-			if (!url?.startsWith("http")) return null
+			if (!url?.startsWith("http") || isDoconchainAbsentProjectRoute(url)) return null
 			try {
-				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
+				const res = await fetchDoconchainNoProjectDownload(url, {
+					signal: AbortSignal.timeout(25_000),
+				})
 				if (!res.ok) return null
 				const buf = Buffer.from(await res.arrayBuffer())
 				return buf.length > 0 ? buf : null
@@ -3358,7 +3399,9 @@ export class RegistryService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
+			this.log.warn(
+				`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`
+			)
 			return {
 				...base,
 				status: "failed",
@@ -3367,7 +3410,8 @@ export class RegistryService {
 			}
 		}
 
-		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		const envLabel =
+			supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
 		if (result.status === "already_exists") {
 			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
 			return {
@@ -3412,6 +3456,22 @@ export class RegistryService {
 	}
 
 	private async bulkScSyncInner(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
+		// Holding a commission number is not the same as holding a live commission:
+		// transmitting to the National Electronic Notarial Repository requires one that
+		// has not expired, been revoked, cancelled, suspended or disqualified.
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false,
+					error: commission.detail,
+				})),
+			}
+		}
+
 		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
 		if (!enpCreds?.rollNumber || !enpCreds.npn) {
 			return {
@@ -3736,7 +3796,53 @@ export class RegistryService {
 		if (!row) throw new NotFoundException(`Registry act ${actId} not found`)
 
 		this.scheduleEnbBackup(row.id)
+		await this.notifyDocumentVoided(row, voidReason)
 		return rowToAct(row, loaded.sessionMode, loaded.appointmentPurpose)
+	}
+
+	/**
+	 * Tell the client and the notary that a notarized document is now void.
+	 *
+	 * Voiding previously notified nobody on any channel, so a client could keep relying on a
+	 * document the notarial book had already voided. Failures are logged and swallowed: the void
+	 * itself is committed and must not be rolled back by a mail problem.
+	 */
+	private async notifyDocumentVoided(
+		row: typeof registryActs.$inferSelect,
+		voidReason: string
+	): Promise<void> {
+		try {
+			const recipientIds = new Set<string>([row.enpUserId])
+			if (row.voidRequestedByUserId) recipientIds.add(row.voidRequestedByUserId)
+			if (row.appointmentId) {
+				const [apt] = await db
+					.select({ clientUserId: appointments.clientUserId })
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+				if (apt?.clientUserId) recipientIds.add(apt.clientUserId)
+			}
+
+			const recipients = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(inArray(users.id, [...recipientIds]))
+
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				await this.email.sendTransactional(recipient.email, "document_voided", {
+					documentTitle: row.title ?? "",
+					voidedAt: (row.updatedAt ?? new Date()).toISOString(),
+					reason: voidReason,
+				})
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send document_voided email for registry act ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
 	}
 
 	private async assertVoidRequestAttachment(
@@ -3901,19 +4007,21 @@ export class RegistryService {
 		if (!commission.ok) return null
 
 		const executedAt = new Date()
-		const actNumber = await this.nextActNumber(args.enpUserId)
-		const bookNo = this.resolveEnbBookNo(executedAt)
-		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, executedAt))
-		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
+		const identity = await this.fieldsForDocumentAct({
+			enpUserId: args.enpUserId,
+			fileObjectId,
+			executedAt,
+		})
 		const appointmentId = args.appointmentId?.trim() || null
-		const now = new Date()
 
 		let reservedFeePhp: number | null = null
+		let reservedFeeRemarks: string | null = null
 		if (appointmentId) {
 			const [docLink] = await db
 				.select({
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					feeRemarks: appointmentDocuments.feeRemarks,
 				})
 				.from(appointmentDocuments)
 				.where(
@@ -3929,6 +4037,10 @@ export class RegistryService {
 				appointmentId,
 			})
 			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			reservedFeeRemarks = resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: docLink?.feeRemarks,
+				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
+			})
 			if (quotedFee !== null) {
 				const edst =
 					explicitFeePhp(docLink?.feePhp) !== null
@@ -3941,6 +4053,9 @@ export class RegistryService {
 				enpUserId: args.enpUserId,
 				fileObjectId,
 			})
+			reservedFeeRemarks = resolveRegistryFeeRemarks({
+				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
+			})
 			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
 				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
@@ -3952,15 +4067,16 @@ export class RegistryService {
 			.values({
 				enpUserId: args.enpUserId,
 				appointmentId,
-				actNumber,
+				actNumber: identity.actNumber,
 				actType: "acknowledgment",
 				title: args.documentTitle?.trim() || "Document pending notarization",
 				parties: [{ name: "Pending", role: "principal" }],
 				executedAt,
 				documentUrl: null,
-				bookNo,
-				pageNo,
+				bookNo: identity.bookNo,
+				pageNo: identity.pageNo,
 				feePhp: reservedFeePhp,
+				feeRemarks: reservedFeeRemarks,
 				description: `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
 				scStatus: "draft",
 				scSubmittedAt: null,
@@ -3969,9 +4085,12 @@ export class RegistryService {
 				scExternalRef: null,
 				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
-				...enbFields,
-				createdAt: now,
-				updatedAt: now,
+				entryNumber: identity.entryNumber,
+				completionStatus: identity.completionStatus,
+				incompleteReason: identity.incompleteReason,
+				incompleteCircumstances: identity.incompleteCircumstances,
+				createdAt: executedAt,
+				updatedAt: executedAt,
 			})
 			.returning()
 		if (!row) return null
@@ -4286,7 +4405,7 @@ export class RegistryService {
 		enpUserId: string
 		fileObjectId: string
 		appointmentId?: string | null
-	}): Promise<{ feePhp: number | null; edstCount: number } | null> {
+	}): Promise<{ feePhp: number | null; edstCount: number; feeRemarks: string | null } | null> {
 		const fileObjectId = args.fileObjectId.trim()
 		if (!fileObjectId) return null
 
@@ -4301,6 +4420,7 @@ export class RegistryService {
 				.select({
 					feePhp: documentReviewRequestFiles.feePhp,
 					edstCount: documentReviewRequestFiles.edstCount,
+					feeRemarks: documentReviewRequestFiles.feeRemarks,
 				})
 				.from(quicksignProjects)
 				.innerJoin(
@@ -4314,6 +4434,7 @@ export class RegistryService {
 			return {
 				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+				feeRemarks: row.feeRemarks?.trim() || null,
 			}
 		}
 
@@ -4349,14 +4470,17 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let appointmentFeeRemarks: string | null = null
 			let reviewFee: number | null = null
 			let reviewEdstCount = 0
+			let reviewFeeRemarks: string | null = null
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
 					.select({
 						feePhp: appointmentDocuments.feePhp,
 						edstCount: appointmentDocuments.edstCount,
+						feeRemarks: appointmentDocuments.feeRemarks,
 					})
 					.from(appointmentDocuments)
 					.where(
@@ -4368,6 +4492,7 @@ export class RegistryService {
 					.limit(1)
 				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+				appointmentFeeRemarks = docLink?.feeRemarks ?? null
 
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
 					enpUserId,
@@ -4376,6 +4501,7 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 
 				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
 				if (
@@ -4403,7 +4529,14 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 			}
+
+			const feeRemarks = resolveRegistryFeeRemarks({
+				appointmentDocumentFeeRemarks: appointmentFeeRemarks,
+				reviewDocumentFeeRemarks: reviewFeeRemarks,
+			})
+			const remarksChanged = (feeRemarks ?? null) !== (row.feeRemarks?.trim() || null)
 
 			const hasExplicitQuote = appointmentFee !== null || reviewFee !== null
 			// Keep existing positive fees unless we have an explicit quote (incl. ₱0) or eDST to fold in.
@@ -4413,6 +4546,13 @@ export class RegistryService {
 				appointmentEdstCount <= 0 &&
 				reviewEdstCount <= 0
 			) {
+				if (!remarksChanged) continue
+				await db
+					.update(registryActs)
+					.set({ feeRemarks, updatedAt: new Date() })
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				updated++
 				continue
 			}
 
@@ -4424,11 +4564,11 @@ export class RegistryService {
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
-			if (feePhp === row.feePhp) continue
+			if (feePhp === row.feePhp && !remarksChanged) continue
 
 			await db
 				.update(registryActs)
-				.set({ feePhp, updatedAt: new Date() })
+				.set({ feePhp, feeRemarks, updatedAt: new Date() })
 				.where(eq(registryActs.id, row.id))
 			this.scheduleEnbBackup(row.id)
 			updated++
@@ -4493,6 +4633,13 @@ export class RegistryService {
 		const matches = await this.findRegistryActsForDocument(args)
 		if (!matches.length) return null
 		return this.pickCanonicalRegistryActRow(matches)
+	}
+
+	async hasRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		return Boolean(await this.findRegistryActForAppointmentDocument(appointmentId, documentFileId))
 	}
 
 	/**
@@ -5507,7 +5654,7 @@ export class RegistryService {
 		if (
 			input.outcome === "granted" &&
 			existing.certifiedTrueCopy &&
-			(existing.quotedFeePhp == null || existing.quotedFeePhp <= 0)
+			(existing.quotedFeePhp === null || existing.quotedFeePhp <= 0)
 		) {
 			throw new BadRequestException(
 				"Send a certified true copy fee quote before granting this request"

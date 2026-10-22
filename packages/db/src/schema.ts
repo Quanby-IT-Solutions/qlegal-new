@@ -30,6 +30,16 @@ export const users = createTable("users", t => ({
 		>(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+	/**
+	 * The brand this account was first seen on (`qlegal` | `notarioph`); null predates the
+	 * stamp.
+	 *
+	 * **A fallback, not an owner.** One database serves both front doors and `email` is
+	 * unique across it, so the same person can sign in at either — the brand of anything
+	 * being written is the request's. This is only consulted when there is no request:
+	 * a cron, a webhook, a queued email.
+	 */
+	signupBrand: t.text("signup_brand"),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
@@ -43,8 +53,8 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
-	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
-	 * "Book a consultation" and may take consultation bookings.
+	 * Admin-assigned account label (normal or enterprise). It does not control who
+	 * can offer or take consultations.
 	 */
 	accountTier: t.text("account_tier").notNull().default("normal").$type<"normal" | "enterprise">(),
 	/**
@@ -70,6 +80,29 @@ export const users = createTable("users", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+/** Application-owned structured identity name; Better Auth owns the `users` table. */
+export const userIdentityNames = createTable(
+	"user_identity_names",
+	t => ({
+		userId: t
+			.text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "cascade" }),
+		firstName: t.text("first_name").notNull(),
+		middleName: t.text("middle_name").notNull().default(""),
+		lastName: t.text("last_name").notNull(),
+		suffix: t.text("suffix"),
+		source: t
+			.text("source")
+			.notNull()
+			.default("legacy_migrated")
+			.$type<"legacy_migrated" | "user_entered" | "admin_corrected">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("user_identity_names_source_idx").on(t.source)]
+)
 
 export const sessions = createTable("sessions", t => ({
 	id: t.text("id").primaryKey(),
@@ -898,6 +931,22 @@ export const subOrgs = createTable(
 		billerooCompanyCode: t.text("billeroo_company_code"),
 		/** Last successful Billeroo company upsert for this firm. */
 		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
+		/** Parent enterprise. Null is a root enterprise. Personal workspaces stay unparented. */
+		parentId: t
+			.text("parent_id")
+			.references((): AnyPgColumn => subOrgs.id, { onDelete: "restrict" }),
+		/** Materialized path `/rootId/childId`. A DB trigger fills this when an insert omits it. */
+		path: t.text("path"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("active")
+			.$type<"active" | "suspended" | "archived">(),
+		address: t.text("address"),
+		/** Department, client, partner, or company. Null on firms created before tagging. */
+		enterpriseTag: t
+			.text("enterprise_tag")
+			.$type<"department" | "client" | "partner" | "company">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -905,6 +954,10 @@ export const subOrgs = createTable(
 	t => [
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
+		index("sub_orgs_parent_id_idx").on(t.parentId),
+		index("sub_orgs_path_idx").on(t.path),
+		index("sub_orgs_status_idx").on(t.status),
+		index("sub_orgs_enterprise_tag_idx").on(t.enterpriseTag),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
 		uniqueIndex("sub_orgs_billeroo_company_code_uidx")
 			.on(t.billerooCompanyCode)
@@ -1098,6 +1151,34 @@ export const subOrgAdminInvites = createTable(
 		uniqueIndex("sub_org_admin_invites_pending_email_uidx")
 			.on(t.email)
 			.where(sql`${t.acceptedAt} is null`),
+	]
+)
+
+/** Reusable in-house ENP join link for an enterprise. Public path: `/join/enterprise/{token}`. */
+export const enterpriseEnpInvites = createTable(
+	"enterprise_enp_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		token: t.text("token").notNull().unique(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		revokedAt: t.timestamp("revoked_at"),
+	}),
+	t => [
+		index("enterprise_enp_invites_sub_org_id_idx").on(t.subOrgId),
+		uniqueIndex("enterprise_enp_invites_active_sub_org_uidx")
+			.on(t.subOrgId)
+			.where(sql`${t.revokedAt} is null`),
 	]
 )
 
@@ -1673,6 +1754,8 @@ export const enpProfiles = createTable(
 		middleName: t.text("middle_name").notNull().default(""),
 		lastName: t.text("last_name").notNull(),
 		suffix: t.text("suffix"),
+		/** Name printed on the electronic notarial seal. Null uses first name and surname. */
+		sealDisplayName: t.text("seal_display_name"),
 		phoneE164: t.text("phone_e164"),
 		rollNo: t.text("roll_no"),
 		/** Date admitted to the Roll of Attorneys (DocOnChain `roll_no_date`). */
@@ -1715,8 +1798,28 @@ export const enpProfiles = createTable(
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
-		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		/**
+		 * The services this ENP / lawyer offers: `notarization`, `consultation`, or both.
+		 *
+		 * The platform used to infer it — a commission meant notarization, enterprise tier
+		 * meant consultations — so a notary who did not want consultations could not say so.
+		 */
+		servicesProvided: t
+			.jsonb("services_provided")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/** ULAS compliance number printed on the notarial certificate; `N/A` when not yet compliant. */
 		ulasCompliance: t.text("ulas_compliance"),
+		/**
+		 * The rest of the ULAS membership compliance record, as the MCLE one already has.
+		 *
+		 * The note carries what a number cannot — an exemption, a period it is valid for —
+		 * and the date is when compliance was certified. Neither is printed on the seal; they
+		 * are what an ENA checks a commission against.
+		 */
+		ulasNote: t.text("ulas_note"),
+		ulasDate: t.timestamp("ulas_date"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -1783,6 +1886,8 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Short biography shown on the profile and on Book a Consultation. */
+		bionote: t.text("bionote"),
 		/** Default fee in PHP per notarial act (snake_case act key → whole pesos); pre-fills quotes. */
 		notarialActRates: t
 			.jsonb("notarial_act_rates")
@@ -1878,6 +1983,13 @@ export const enpProfiles = createTable(
 		 */
 		weeklyAvailabilityJson: t
 			.jsonb("weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly hours for consultations (`"0"` Sunday … `"6"` Saturday → `HH:mm`).
+		 * Null = not saved yet; booking then uses `weeklyAvailabilityJson`.
+		 */
+		consultationWeeklyAvailabilityJson: t
+			.jsonb("consultation_weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2492,6 +2604,8 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
 	/** When false, online session/booking payments are off and UIs show Coming soon. */
 	paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
+	/** When false, new AltPayNet checkouts are off. Other channels stay available. */
+	altpaynetEnabled: t.boolean("altpaynet_enabled").notNull().default(true),
 	/**
 	 * When true, ENPs may hold at most 3 concurrent open-pool exclusive approvals.
 	 * When false, there is no concurrent cap (per-upload one-time approve still applies).
@@ -2502,6 +2616,16 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
 	 */
 	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs spend Qredits past their balance and are billed monthly for the usage.
+	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
+	 */
+	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
+	postpaidDefaultCreditLimitTokens: t
+		.integer("postpaid_default_credit_limit_tokens")
+		.notNull()
+		.default(1000),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2574,6 +2698,7 @@ export const paymentIntents = createTable(
 				| "enb_access_request"
 				| "cancellation_fee"
 				| "token_purchase"
+				| "postpaid_statement"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -2593,6 +2718,7 @@ export const paymentIntents = createTable(
 				| "billeroo"
 				| "esnapped"
 				| "external"
+				| "cash"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -2934,6 +3060,14 @@ export const clientTokenWallets = createTable(
 		 * voucher count is pending AltPayNet approval and not spendable.
 		 */
 		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
+		/** Postpaid Qredits spent past the balance in the current period and not yet on a statement. */
+		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
+		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
+		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
+		/** Per-wallet postpaid credit limit; null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`. */
+		postpaidCreditLimitTokens: t.integer("postpaid_credit_limit_tokens"),
+		/** Set when the 80% limit warning was sent; cleared once usage drops back below 80%. */
+		postpaidLimitWarnedAt: t.timestamp("postpaid_limit_warned_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2965,6 +3099,104 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "voucher_redeem"
 	| "billeroo_sync"
+	| "postpaid_settlement"
+	| "signup_bonus_forfeit"
+
+export type PostpaidStatementStatus =
+	| "pending_issue"
+	| "issued"
+	| "overdue"
+	| "paid"
+	| "settled"
+	| "void"
+
+/** Monthly bill for an ENP wallet's postpaid Qredit usage, collected as a Billeroo invoice. */
+export const postpaidStatements = createTable(
+	"postpaid_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Inclusive start of the billed month (Asia/Manila midnight, stored as UTC). */
+		periodStart: t.timestamp("period_start").notNull(),
+		/** Exclusive end of the billed month. */
+		periodEnd: t.timestamp("period_end").notNull(),
+		usageTokens: t.integer("usage_tokens").notNull(),
+		amountPhp: t.integer("amount_php").notNull(),
+		status: t.text("status").notNull().default("pending_issue").$type<PostpaidStatementStatus>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		billerooInvoiceReference: t.text("billeroo_invoice_reference"),
+		issuedAt: t.timestamp("issued_at"),
+		dueAt: t.timestamp("due_at"),
+		paidAt: t.timestamp("paid_at"),
+		settledAt: t.timestamp("settled_at"),
+		/** Last time the "due soon" reminder was sent, so the daily job sends it once. */
+		reminderSentAt: t.timestamp("reminder_sent_at"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("postpaid_statements_wallet_period_uidx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.periodStart
+		),
+		index("postpaid_statements_status_idx").on(t.status, t.dueAt),
+		index("postpaid_statements_payment_intent_idx").on(t.paymentIntentId),
+	]
+)
+
+export type PostpaidReloadRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** ENP request to raise their postpaid credit limit; approval adds the Qredits to the wallet's limit. */
+export const postpaidReloadRequests = createTable(
+	"postpaid_reload_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		/** Qredits actually added on approval (the admin may change the amount). */
+		approvedTokens: t.integer("approved_tokens"),
+		status: t.text("status").notNull().default("pending").$type<PostpaidReloadRequestStatus>(),
+		limitBeforeTokens: t.integer("limit_before_tokens"),
+		limitAfterTokens: t.integer("limit_after_tokens"),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("postpaid_reload_requests_status_idx").on(t.status, t.createdAt),
+		uniqueIndex("postpaid_reload_requests_open_uidx")
+			.on(t.userId, t.workspaceSubOrgId)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
 
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
@@ -3032,11 +3264,22 @@ export const clientTokenLedger = createTable(
 		sourceLedgerId: t
 			.text("source_ledger_id")
 			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
+		/** Part of this debit that went to postpaid usage instead of the balance. */
+		postpaidTokens: t.integer("postpaid_tokens").notNull().default(0),
+		/** Statement that billed `postpaidTokens`; null while the usage is unbilled. */
+		postpaidStatementId: t
+			.text("postpaid_statement_id")
+			.references(() => postpaidStatements.id, { onDelete: "set null" }),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("client_token_ledger_user_id_idx").on(t.userId),
+		index("client_token_ledger_postpaid_idx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.postpaidStatementId
+		),
 		index("client_token_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
@@ -3049,6 +3292,9 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
+		uniqueIndex("client_token_ledger_signup_bonus_forfeit_uidx")
+			.on(t.userId)
+			.where(sql`${t.entryType} = 'signup_bonus_forfeit'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
 		index("client_token_ledger_billeroo_redeem_ref_idx")
 			.on(sql`(${t.metadata} ->> 'billerooRedeemReference')`)
@@ -3469,6 +3715,8 @@ export const appointments = createTable(
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
 		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
+		/** Hybrid: set when the ENP confirms plotting is done; signer IEN/REN modes are frozen after. */
+		hybridSignersLockedAt: t.timestamp("hybrid_signers_locked_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -3494,15 +3742,32 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
-		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
+		/**
+		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
+		 * Not charged again on the platform.
+		 */
+		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
+		/**
+		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
+		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
+		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
+		 * the notarial book.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
-		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
+		bookingPaymentMethod: t
+			.text("booking_payment_method")
+			.$type<"cash" | "online" | "billed" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
+		/** Last time the ENP moved this booking's signer schedule after it was set. */
+		rescheduledAt: t.timestamp("rescheduled_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
 		/** Section 4 ENB principal e-sign phase before session may end. */
@@ -3947,6 +4212,16 @@ export const enpNotarialAttestationTemplates = createTable(
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		signingMode: t.text("signing_mode").notNull().$type<"live" | "pre_signed">(),
 		role: t.text("role").notNull().$type<"enp" | "principal" | "witness">(),
+		signerCount: t
+			.text("signer_count")
+			.notNull()
+			.default("individual")
+			.$type<"individual" | "multiple">(),
+		principalCapacity: t
+			.text("principal_capacity")
+			.notNull()
+			.default("individual")
+			.$type<"individual" | "representative">(),
 		content: t.text("content").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -3958,7 +4233,9 @@ export const enpNotarialAttestationTemplates = createTable(
 			t.notarizationType,
 			t.sessionMode,
 			t.signingMode,
-			t.role
+			t.role,
+			t.signerCount,
+			t.principalCapacity
 		),
 	]
 )
@@ -4142,6 +4419,8 @@ export const registryActs = createTable(
 		bookNo: t.text("book_no"),
 		pageNo: t.text("page_no"),
 		feePhp: t.integer("fee_php"),
+		/** ENP note shown in the notarial book. Required on the quote when the fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		description: t.text("description"),
 		scStatus: t
 			.text("sc_status")
@@ -4415,8 +4694,16 @@ export const appointmentDocuments = createTable(
 			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details the ENP enters after the client pays; printed on the certificate. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -4462,6 +4749,8 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		dmsBatchId: t.uuid("dms_batch_id"),
+		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -4483,6 +4772,23 @@ export const documentReviewRequests = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: additional principals/witnesses the client chose at upload (ENP/client may edit until paid). */
+		hybridParticipants: t
+			.jsonb("hybrid_participants")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<
+				{
+					role: "principal" | "witness"
+					email: string
+					appearanceMode: "in_person" | "remote"
+					modeEdited: boolean
+				}[]
+			>(),
+		/** Client ticked "I confirm the signing setup" on the quote; cleared whenever participants change. */
+		hybridSetupConfirmedAt: t.timestamp("hybrid_setup_confirmed_at"),
+		/** Set at quote payment; participants can no longer be edited. */
+		hybridSetupLockedAt: t.timestamp("hybrid_setup_locked_at"),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
 		appointmentPurpose: t
@@ -4507,6 +4813,33 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
+		/**
+		 * Consultation only — the fields of law the client says their concern falls under.
+		 *
+		 * Free-form strings, like `enp_profiles.legal_specializations`: the picker offers ten
+		 * grouped choices and two "Other" rows, and a client must never be made to misfile
+		 * their own problem to get past the screen.
+		 */
+		legalSpecializations: t
+			.jsonb("legal_specializations")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/**
+		 * When the client accepted the Online Consultation Disclaimer, and when the lawyer
+		 * accepted the Professional Acknowledgment.
+		 *
+		 * Both are enforced in the UI and at the API, but a blocked button proves nothing six
+		 * months later. These are the record: who agreed to what, and when.
+		 */
+		clientDisclaimerAcceptedAt: t.timestamp("client_disclaimer_accepted_at"),
+		lawyerAcknowledgmentAcceptedAt: t.timestamp("lawyer_acknowledgment_accepted_at"),
+		/** Reviewer decision about the client's proposed appointment time. */
+		quoteClientTimeDecision: t
+			.text("quote_client_time_decision")
+			.$type<"accept_client_time" | "propose_another_time" | "no_client_time">(),
+		/** Reviewer-proposed alternative when the client time is rejected. */
+		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
@@ -4515,8 +4848,13 @@ export const documentReviewRequests = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** In-person (IEN) quotes: where the ENP and client meet. */
+		quoteMeetingAddress: t.text("quote_meeting_address"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
@@ -4526,6 +4864,19 @@ export const documentReviewRequests = createTable(
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
 		quoteFeePhp: t.integer("quote_fee_php"),
+		/** Consultation-only note. Required when that consultation fee is ₱0. */
+		quoteFeeRemarks: t.text("quote_fee_remarks"),
+		/**
+		 * Fee the client already paid outside QLegal when the platform quote total is ₱0.
+		 * Not charged again on the platform.
+		 */
+		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
+		/** `billing_arrangement` records the outside fee on the client's monthly statement. `waived` collects nothing. */
+		quotePaymentChannel: t
+			.text("quote_payment_channel")
+			.notNull()
+			.default("altpaynet")
+			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -4565,16 +4916,24 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("shared_room")
 			.$type<"shared_room" | "queued_1to1">(),
+		/**
+		 * `enp` = the ENP uploaded the document for the client and sent the quote in one step.
+		 * Declining such a quote closes the request instead of releasing it to the open pool.
+		 */
+		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
+		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
 	]
 )
 
@@ -4603,6 +4962,9 @@ export const documentReviewOffers = createTable(
 			.default("active")
 			.$type<"active" | "accepted" | "withdrawn">(),
 		quoteNotes: t.text("quote_notes"),
+		/** Secretary the client should call after uploading proof of payment. */
+		quoteSecretaryName: t.text("quote_secretary_name"),
+		quoteSecretaryPhone: t.text("quote_secretary_phone"),
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
 			.notNull()
@@ -4622,6 +4984,157 @@ export const documentReviewOffers = createTable(
 		index("document_review_offers_enp_user_id_idx").on(t.enpUserId),
 		uniqueIndex("document_review_offers_review_enp_active_uidx")
 			.on(t.reviewRequestId, t.enpUserId)
+			.where(sql`${t.status} = 'active'`),
+	]
+)
+
+export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
+export type ClientBillingChargeKind = "charge" | "adjustment"
+export type ClientBillingStatementStatus = "issued" | "void"
+export type ClientBillingRetainerStatus = "active" | "ended"
+
+/** ENP-granted account. Arrangement fees are paid outside QLegal; the platform amount due is ₱0. */
+export const clientBillingAccounts = createTable(
+	"client_billing_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
+		/** Days kept for the account record. Nothing is collected on the platform. */
+		termsDays: t.integer("terms_days").notNull().default(30),
+		notes: t.text("notes"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_accounts_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("client_billing_accounts_client_idx").on(t.clientUserId),
+	]
+)
+
+export const clientBillingStatements = createTable(
+	"client_billing_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		periodStart: t.timestamp("period_start").notNull(),
+		periodEnd: t.timestamp("period_end").notNull(),
+		/** Outside arrangement fees listed on this statement. Not charged on the platform. */
+		arrangementPhp: t.integer("arrangement_php").notNull().default(0),
+		/** Always ₱0. The client does not pay the statement on QLegal. */
+		platformDuePhp: t.integer("platform_due_php").notNull().default(0),
+		status: t.text("status").notNull().default("issued").$type<ClientBillingStatementStatus>(),
+		issuedAt: t.timestamp("issued_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_statements_account_period_uidx").on(t.accountId, t.periodStart),
+		index("client_billing_statements_status_idx").on(t.status),
+	]
+)
+
+/** Outside fee from an accepted billing-arrangement quote, waiting for or already on a statement. */
+export const clientBillingCharges = createTable(
+	"client_billing_charges",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentReviewRequestId: t
+			.text("document_review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		retainerId: t
+			.text("retainer_id")
+			.references(() => clientBillingRetainers.id, { onDelete: "set null" }),
+		/** Set on the monthly retainer line. One line per account per statement period. */
+		retainerPeriodStart: t.timestamp("retainer_period_start"),
+		kind: t.text("kind").notNull().default("charge").$type<ClientBillingChargeKind>(),
+		amountPhp: t.integer("amount_php").notNull(),
+		description: t.text("description").notNull(),
+		chargedAt: t.timestamp("charged_at").notNull().defaultNow(),
+		statementId: t
+			.text("statement_id")
+			.references(() => clientBillingStatements.id, { onDelete: "set null" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
+		uniqueIndex("client_billing_charges_appointment_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.kind} = 'charge' AND ${t.appointmentId} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_review_uidx")
+			.on(t.documentReviewRequestId)
+			.where(sql`${t.kind} = 'charge' AND ${t.documentReviewRequestId} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_retainer_period_uidx")
+			.on(t.retainerId, t.retainerPeriodStart)
+			.where(sql`${t.retainerId} IS NOT NULL AND ${t.retainerPeriodStart} IS NOT NULL`),
+		uniqueIndex("client_billing_charges_account_retainer_period_uidx")
+			.on(t.accountId, t.retainerPeriodStart)
+			.where(sql`${t.retainerPeriodStart} IS NOT NULL`),
+	]
+)
+
+/** Monthly fee the client already pays the ENP. Covered notarial acts stay ₱0 on the platform. */
+export const clientBillingRetainers = createTable(
+	"client_billing_retainers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		monthlyAmountPhp: t.integer("monthly_amount_php").notNull(),
+		coverage: t.text("coverage").notNull(),
+		startsAt: t.timestamp("starts_at").notNull(),
+		endsAt: t.timestamp("ends_at"),
+		status: t.text("status").notNull().default("active").$type<ClientBillingRetainerStatus>(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_retainers_account_idx").on(t.accountId),
+		uniqueIndex("client_billing_retainers_one_active_uidx")
+			.on(t.accountId)
 			.where(sql`${t.status} = 'active'`),
 	]
 )
@@ -4667,8 +5180,20 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Original DMS destination, supplied as correlation metadata with the file. */
+		dmsReference: t
+			.jsonb("dms_reference")
+			.$type<{ recordId: string; documentId: string; requestId: string }>(),
+		/** DMS-selected hints, not the ENP's final classification. */
+		dmsMetadata: t
+			.jsonb("dms_metadata")
+			.$type<{ category: string; subtype: string; notarialAct: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
+		/** Immutable copy of the client's original document type proposal. */
+		clientDocumentType: t.text("client_document_type"),
+		/** Why the client needs this file notarized. One reason per attached document. */
+		purposeOfNotarization: t.text("purpose_of_notarization"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
@@ -4680,10 +5205,34 @@ export const documentReviewRequestFiles = createTable(
 				| "signature_witnessing"
 			>(),
 		feePhp: t.integer("fee_php"),
+		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
+		feeRemarks: t.text("fee_remarks"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
+		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** Immutable copy of the client's original signing status proposal. */
+		clientSigningMode: t.text("client_signing_mode").$type<"live" | "pre_signed" | null>(),
+		/** Client's per-document status, parties, capacity, and pre-signed date and location. */
+		clientSigningDetails: t.jsonb("client_signing_details").$type<{
+			mode: "live" | "pre_signed"
+			partyStructure: "individual" | "multiple"
+			principalCapacity: "individual" | "representative"
+			parties: {
+				partyIndex: number
+				name: string
+				signedAt: string | null
+				signedLocation: string | null
+			}[]
+		} | null>(),
+		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
+		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -4705,12 +5254,46 @@ export const documentReviewRequestFiles = createTable(
 		quicksignProjectId: t
 			.text("quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/**
+		 * Stable id of this document across versions. `file_object_id` always points at the
+		 * newest version (the only one signing uses); null means the document was never re-uploaded.
+		 */
+		documentKey: t.text("document_key"),
+		/** Newest version number, shown as `<name>_v<n>`. */
+		version: t.integer("version").notNull().default(1),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
 		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
+/** Every uploaded version of a review document, oldest first by `version`. */
+export const documentReviewFileVersions = createTable(
+	"document_review_file_versions",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		documentKey: t.text("document_key").notNull(),
+		version: t.integer("version").notNull(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		displayName: t.text("display_name"),
+		uploadedByUserId: t
+			.text("uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		uploadedByRole: t.text("uploaded_by_role").notNull().$type<"client" | "enp">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.documentKey, t.version] }),
+		index("document_review_file_versions_file_object_id_idx").on(t.fileObjectId),
 	]
 )
 
@@ -5034,6 +5617,42 @@ export const enpDocumentTypes = createTable(
 	]
 )
 
+/** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
+export const enpSavedAddresses = createTable(
+	"enp_saved_addresses",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		address: t.text("address").notNull(),
+		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
+)
+
+/**
+ * What a user has already seen in the notification bell.
+ *
+ * Bell items are built from live data (an upload stays "to claim" until claimed), so "read"
+ * is the user's own mark: everything up to `readAllAt`, plus items opened one by one since.
+ * One row per user, so the mark follows them across browsers and devices.
+ */
+export const notificationReadStates = createTable("notification_read_states", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	readAllAt: t.timestamp("read_all_at"),
+	readIds: t.jsonb("read_ids").$type<string[]>().notNull().default([]),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 export const appointmentDocumentTypes = createTable(
 	"appointment_document_types",
 	t => ({
@@ -5104,10 +5723,15 @@ export const sessionRooms = createTable(
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
 		/**
-		 * REN: how many 30-minute ENP token blocks have already been charged
-		 * (1 token per block). Extended as the meeting continues past each window.
+		 * Extra 30-minute REN blocks already paid for. Each one debited 1 Qredit and
+		 * added ₱50 to the client session fee when the payment succeeded.
 		 */
 		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
+		/**
+		 * Set when the ENP asks for another 30 minutes. Cleared when the ₱50 is paid
+		 * (the block starts) or when the meeting ends without that payment.
+		 */
+		extensionRequestedAt: t.timestamp("extension_requested_at"),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),
@@ -5211,11 +5835,25 @@ export const dmMessages = createTable(
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+		/**
+		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
+		 * follows it. Null for everything a person typed.
+		 *
+		 * **The identity of the message, which its words are not.** One-shot system DMs used
+		 * to be deduped by exact `content`, so editing the text re-delivered the message to
+		 * every user who already had it: a typo fix, a punctuation change, or naming the
+		 * brand the user actually signed up under would each have greeted everyone a second
+		 * time.
+		 */
+		dedupeKey: t.text("dedupe_key"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 
@@ -5598,6 +6236,64 @@ export const legalTemplateFields = createTable(
 	]
 )
 
+/**
+ * Filled-in built-in templates an ENP saved under their own title, to reopen and reuse.
+ * Unlike `legal_template_drafts` (one working draft per template), a user keeps any number
+ * of these per template — one per client or transaction.
+ */
+export const legalTemplateSavedDocuments = createTable(
+	"legal_template_saved_documents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** A built-in TemplateId, e.g. deed-of-absolute-sale. */
+		templateId: t.text("template_id").notNull(),
+		title: t.text("title").notNull(),
+		/** The editor's full form state. */
+		data: t.jsonb("data").$type<Record<string, unknown>>().notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
+/**
+ * An ENP's own document, uploaded as DOCX and edited in the app like a word processor.
+ *
+ * The DOCX is converted to HTML once, on upload; from then on `content_html` is the document.
+ * The source file is kept only so the original can be traced, never re-read.
+ */
+export const personalTemplates = createTable(
+	"personal_templates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		title: t.text("title").notNull(),
+		description: t.text("description"),
+		/** Sanitized HTML: the editor's document. */
+		contentHtml: t.text("content_html").notNull(),
+		sourceFileObjectId: t
+			.text("source_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		sourceFileName: t.text("source_file_name"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("personal_templates_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({
@@ -5657,6 +6353,7 @@ export const legalTemplateRenderJobs = createTable(
 export const relations = defineRelations(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -5750,6 +6447,10 @@ export const relations = defineRelations(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		clientBillingAccounts,
+		clientBillingStatements,
+		clientBillingCharges,
+		clientBillingRetainers,
 		documentReviewOffers,
 		documentReviewEnpApprovals,
 		documentReviewRequestFiles,
@@ -5761,6 +6462,8 @@ export const relations = defineRelations(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -5794,6 +6497,10 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			identityName: r.one.userIdentityNames({
+				from: r.users.id,
+				to: r.userIdentityNames.userId,
+			}),
 			googleCalendarConnection: r.one.googleCalendarConnections({
 				from: r.users.id,
 				to: r.googleCalendarConnections.userId,
@@ -5911,6 +6618,12 @@ export const relations = defineRelations(
 			legalTemplateRenderJobs: r.many.legalTemplateRenderJobs({
 				from: r.users.id,
 				to: r.legalTemplateRenderJobs.userId,
+			}),
+		},
+		userIdentityNames: {
+			user: r.one.users({
+				from: r.userIdentityNames.userId,
+				to: r.users.id,
 			}),
 		},
 		salesLeads: {
@@ -7040,6 +7753,7 @@ export const relations = defineRelations(
 export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
+		userIdentityNames,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -7129,6 +7843,10 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
+		clientBillingAccounts,
+		clientBillingStatements,
+		clientBillingCharges,
+		clientBillingRetainers,
 		documentReviewOffers,
 		documentReviewEnpApprovals,
 		documentReviewRequestFiles,
@@ -7140,6 +7858,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
+		notificationReadStates,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

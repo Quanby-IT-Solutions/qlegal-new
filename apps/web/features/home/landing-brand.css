@@ -1,90 +1,95 @@
 /**
- * Landing-only brand palette — mirrors Quanby Legal globals.
+ * Landing-only brand palette.
  *
- * Deep Purple #4A0173 · Violet #8B30EC · Magenta #E22C9A · Accent #C300B0
+ * Brand kit: Navy #0B2A68 · Red #D71920 · Light Blue #2F6BFF ·
+ * Light Gray #EEF1F6 · Dark Gray #3A3F4B · White #FFFFFF
  */
 
 .landing-brand {
-	--brand-navy: #4a0173;
-	--brand-royal: #8b30ec;
-	--brand-royal-soft: #b57cff;
-	--brand-red: #e22c9a;
-	--brand-gold: #d7ad4b;
+	--brand-navy: #0b2a68;
+	--brand-royal: #2f6bff;
+	--brand-royal-soft: #6b93ff;
+	--brand-red: #d71920;
+	--brand-gold: #eef1f6;
 	--brand-white: #ffffff;
-	--brand-dark-gray: #5c526b;
-	--brand-midnight: #0b0414;
-	--brand-midnight-elevated: #140b22;
-	--brand-midnight-muted: #1d1429;
+	--brand-dark-gray: #3a3f4b;
+	/* Dark surfaces — midnight blue, deeper than brand navy */
+	--brand-midnight: #061530;
+	--brand-midnight-elevated: #0a1c3d;
+	--brand-midnight-muted: #0e2550;
+	/* Hero grid: white lines on midnight (mirrors light navy-on-white) */
 	--grid-line: #ffffff;
 
+	/* Dark: deep midnight canvas + royal accents; light-gray/red sparingly */
 	--background: var(--brand-midnight);
-	--foreground: #f5f2fa;
-	--primary: #8b30ec;
+	--foreground: #f2f4f8;
+	--primary: var(--brand-royal);
 	--primary-foreground: var(--brand-white);
-	--secondary: #e22c9a;
-	--secondary-foreground: var(--brand-white);
-	--accent: #c300b0;
-	--accent-foreground: var(--brand-white);
-	--muted: var(--brand-midnight-muted);
-	--muted-foreground: #9b8ea9;
+	--secondary: var(--brand-midnight-muted);
+	--secondary-foreground: var(--foreground);
+	--accent: #0f2248;
+	--accent-foreground: var(--foreground);
+	--muted: var(--brand-midnight-elevated);
+	--muted-foreground: #9aa8c0;
 	--card: var(--brand-midnight-elevated);
-	--card-foreground: #f5f2fa;
+	--card-foreground: var(--foreground);
 	--popover: var(--brand-midnight-elevated);
-	--popover-foreground: #f5f2fa;
-	--destructive: #f87171;
-	--border: #2e1c44;
-	--input: #2e1c44;
-	--ring: #ff5e7e;
-	--chart-1: #8b30ec;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #a78bfa;
+	--popover-foreground: var(--foreground);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--input: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--ring: var(--brand-royal-soft);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-royal-soft);
+	--chart-3: var(--brand-navy);
+	--chart-4: var(--brand-gold);
+	--chart-5: var(--brand-red);
 	--sidebar: var(--brand-midnight-elevated);
-	--sidebar-foreground: #f5f2fa;
-	--sidebar-primary: #8b30ec;
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--brand-royal);
 	--sidebar-primary-foreground: var(--brand-white);
-	--sidebar-accent: var(--brand-midnight-muted);
-	--sidebar-accent-foreground: #f5f2fa;
-	--sidebar-border: #2e1c44;
-	--sidebar-ring: #ff5e7e;
+	--sidebar-accent: #0f2248;
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--sidebar-ring: var(--brand-royal-soft);
 
 	color: var(--foreground);
 	background-color: var(--background);
 }
 
+/* Light: white canvas, navy type, royal primary; light-gray/red accents only */
 html.light .landing-brand {
-	--background: #faf9fc;
-	--foreground: #140c20;
-	--primary: #4a0173;
+	--background: var(--brand-white);
+	--foreground: var(--brand-dark-gray);
+	--primary: var(--brand-royal);
 	--primary-foreground: var(--brand-white);
-	--secondary: #e22c9a;
-	--secondary-foreground: var(--brand-white);
-	--accent: #c300b0;
-	--accent-foreground: var(--brand-white);
-	--muted: #f1edf5;
-	--muted-foreground: #5c526b;
+	--secondary: #e8eef8;
+	--secondary-foreground: var(--brand-navy);
+	--accent: #eef1f6;
+	--accent-foreground: var(--brand-navy);
+	--muted: #eef1f6;
+	--muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
 	--card: var(--brand-white);
-	--card-foreground: #140c20;
+	--card-foreground: var(--brand-dark-gray);
 	--popover: var(--brand-white);
-	--popover-foreground: #140c20;
-	--destructive: #ef4444;
-	--border: #e5dff0;
-	--input: #e5dff0;
-	--ring: #c300b0;
-	--chart-1: #4a0173;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #7c3aed;
+	--popover-foreground: var(--brand-dark-gray);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--input: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-navy);
+	--chart-3: var(--brand-royal-soft);
+	--chart-4: var(--brand-gold);
+	--chart-5: var(--brand-red);
 	--sidebar: var(--brand-white);
-	--sidebar-foreground: #140c20;
-	--sidebar-primary: #4a0173;
+	--sidebar-foreground: var(--brand-dark-gray);
+	--sidebar-primary: var(--brand-royal);
 	--sidebar-primary-foreground: var(--brand-white);
-	--sidebar-accent: #f1edf5;
-	--sidebar-accent-foreground: #4a0173;
-	--sidebar-border: #e5dff0;
-	--sidebar-ring: #c300b0;
+	--sidebar-accent: #eef1f6;
+	--sidebar-accent-foreground: var(--brand-navy);
+	--sidebar-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--sidebar-ring: var(--brand-royal);
 	--grid-line: var(--brand-navy);
 }
 

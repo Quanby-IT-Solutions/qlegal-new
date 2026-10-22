@@ -27,6 +27,7 @@ import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { EmailVerifiedGuard } from "./shared/guards/email-verified.guard"
 import { MaintenanceGuard } from "./shared/guards/maintenance.guard"
+import { PlatformEntryGuard } from "./shared/guards/platform-entry.guard"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
@@ -69,6 +70,12 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		{
 			provide: APP_GUARD,
 			useClass: EmailVerifiedGuard,
+		},
+		{
+			// Runs after EmailVerifiedGuard: T&C / DPA acceptance is the last
+			// platform-entry prerequisite before any protected route.
+			provide: APP_GUARD,
+			useClass: PlatformEntryGuard,
 		},
 		{
 			provide: APP_PIPE,

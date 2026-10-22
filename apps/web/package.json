@@ -40,6 +40,12 @@
 		"@tanstack/react-form": "catalog:",
 		"@tanstack/react-query": "catalog:",
 		"@tanstack/react-query-devtools": "^5.91.2",
+		"@tiptap/extension-image": "3.31.4",
+		"@tiptap/extension-table": "3.31.4",
+		"@tiptap/extension-text-align": "3.31.4",
+		"@tiptap/pm": "3.31.4",
+		"@tiptap/react": "3.31.4",
+		"@tiptap/starter-kit": "3.31.4",
 		"better-auth": "catalog:",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
@@ -88,8 +94,8 @@
 		"@types/react-dom": "catalog:",
 		"@types/react-signature-canvas": "^1.0.7",
 		"@vitejs/plugin-react": "^6.0.1",
-		"@vitest/coverage-v8": "^4.1.2",
-		"@vitest/ui": "^4.1.2",
+		"@vitest/coverage-v8": "^4.1.12",
+		"@vitest/ui": "^4.1.12",
 		"babel-plugin-react-compiler": "1.0.0",
 		"baseline-browser-mapping": "^2.9.11",
 		"dotenv": "catalog:",
@@ -99,7 +105,8 @@
 		"tailwindcss": "catalog:",
 		"tsx": "catalog:",
 		"typescript": "catalog:",
-		"vitest": "^4.1.2"
+		"vitest": "^4.1.12",
+		"vite": "^8.1.6"
 	},
 	"prettier": "@repo/prettier-config",
 	"browserslist": [

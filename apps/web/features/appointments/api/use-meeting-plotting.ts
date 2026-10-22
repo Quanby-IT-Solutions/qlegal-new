@@ -379,7 +379,9 @@ export function useMeetingPlotting(meetingId: string) {
 		} catch {
 			// Status check is best-effort; the ENP can still re-open Plot Signature Fields.
 		}
-		toast.info("Plotting not confirmed. Open Plot Signature Fields again when you're ready to send.")
+		toast.info(
+			"Plotting not confirmed. Open Plot Signature Fields again when you're ready to send."
+		)
 	}, [applyPlotCompleted, meetingId, plotConfirmDocumentId])
 
 	const isPlottingPending = Boolean(plottingDocumentId)

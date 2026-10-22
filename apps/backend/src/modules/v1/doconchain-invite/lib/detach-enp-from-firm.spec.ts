@@ -25,7 +25,7 @@ describe("decideDetachEnpFromFirm", () => {
 		).toEqual({ action: "noop" })
 	})
 
-	it("keeps the sub-org admin who owns the firm", () => {
+	it("detaches the firm owner ENP onto a personal workspace (ownership stays on the firm)", () => {
 		expect(
 			decideDetachEnpFromFirm({
 				enp: { subOrgId: "firm-1" },
@@ -34,7 +34,7 @@ describe("decideDetachEnpFromFirm", () => {
 				userId: "admin-1",
 				firmSubOrgId: "firm-1",
 			})
-		).toEqual({ action: "skip-owner" })
+		).toEqual({ action: "detach", restorePersonalId: null })
 	})
 
 	it("restores a retired personal workspace when detaching a member ENP", () => {

@@ -32,6 +32,7 @@ import {
 	type JoinTokenPayload,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
+	type ExternalPaymentDetails,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type SessionChatMessage,
@@ -99,8 +100,10 @@ import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/sess
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
@@ -110,6 +113,7 @@ import {
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
@@ -120,6 +124,7 @@ import {
 } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
@@ -127,6 +132,11 @@ import {
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import {
+	clientNoShowAppliesToSession,
+	endSessionConfirmVariant,
+	HYBRID_END_SESSION_CONFIRM_COPY,
+} from "../lib/meeting-client-no-show"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
@@ -146,7 +156,8 @@ import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
+import { MeetingExtensionRequestFields } from "./meeting/meeting-extension-request-fields"
+import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -171,7 +182,7 @@ const NO_SHOW_CANCEL_ACTION_CLASS =
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error,
+	error: _error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
@@ -285,7 +296,9 @@ export function AppointmentMeetingContent({
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
+	const [tabTakeoverRequested, setTabTakeoverRequested] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
+	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -318,6 +331,23 @@ export function AppointmentMeetingContent({
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
+	const meetingTabRole = "participant"
+	const handleTabTakeover = React.useCallback(() => {
+		const roomId = payload?.sessionRoomId
+		if (isEnp && roomId) void pauseMeeting.mutateAsync(roomId).catch(() => undefined)
+		setTabTakeoverRequested(true)
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		preparedRef.current = false
+		guestPreparedRef.current = false
+	}, [appointmentId, isEnp, pauseMeeting, payload?.sessionRoomId])
+	const meetingTab = useRenMeetingTabCoordinator({
+		appointmentId,
+		role: meetingTabRole,
+		userId: currentUserId,
+		enabled: !sessionPending,
+		onTakeoverRequested: handleTabTakeover,
+	})
 
 	React.useEffect(() => {
 		if (isEnp && isQueuedAdmission) {
@@ -329,7 +359,9 @@ export function AppointmentMeetingContent({
 		() => payload?.meetingEndsAt ?? null
 	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
+	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
+	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
 
 	const isRenMeetingTimeBilling =
@@ -370,20 +402,42 @@ export function AppointmentMeetingContent({
 		[isEnp]
 	)
 
-	const runMeetingTimeBlockSync = React.useCallback(async () => {
+	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
+	const profileQ = useAuthProfileMeQuery()
+	const extensionPaymentRef = React.useRef<ExternalPaymentDetails | undefined>(undefined)
+	const [extensionAccountError, setExtensionAccountError] = React.useState<string | null>(null)
+	const onExtensionAccountChange = React.useCallback(
+		(details: ExternalPaymentDetails | undefined, error: string | null) => {
+			extensionPaymentRef.current = details
+			setExtensionAccountError(error)
+		},
+		[]
+	)
+	const confirmMeetingTimeExtension = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		if (extensionAccountError) {
+			toast.error(extensionAccountError)
+			return
+		}
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await syncMeetingTimeBlock.mutateAsync(appointmentId)
+			const result = await syncMeetingTimeBlockAsync({
+				appointmentId,
+				confirmExtension: true,
+				externalPayment: extensionPaymentRef.current,
+			})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
-			showTimeBlockNotice({
-				message: result.message,
-				tokensCharged: result.tokensCharged,
-				meetingEndsAt: result.meetingEndsAt,
-				blocksKey: result.blocksChargedTotal,
-			})
+			setExtendPromptOpen(false)
+			if (result.charged) {
+				toast.success(result.message ?? "Added 30 minutes.")
+			} else {
+				toast.message(
+					result.message ??
+						"Waiting for the client to pay ₱50. The next 30 minutes start after that payment."
+				)
+			}
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
 		} finally {
@@ -391,18 +445,27 @@ export function AppointmentMeetingContent({
 		}
 	}, [
 		appointmentId,
+		extensionAccountError,
 		isEnp,
 		isRenMeetingTimeBilling,
-		showTimeBlockNotice,
-		syncMeetingTimeBlock.mutateAsync,
+		syncMeetingTimeBlockAsync,
 	])
-
-	React.useEffect(() => {
-		if (!isEnp || !isRenMeetingTimeBilling || !payload?.sessionRoomId) return
-		void runMeetingTimeBlockSync()
-		// Intentionally once per room join — not on every callback identity change.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- initial ENP sync after join
-	}, [isEnp, isRenMeetingTimeBilling, payload?.sessionRoomId, appointmentId])
+	const confirmCashExtension = React.useCallback(async () => {
+		if (!isEnp || timeBlockSyncInFlightRef.current) return
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await syncMeetingTimeBlockAsync({
+				appointmentId,
+				confirmCashReceived: true,
+			})
+			if (result.meetingEndsAt) setLiveMeetingEndsAt(result.meetingEndsAt)
+			toast.success(result.message ?? "The next 30 minutes have started.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not start the extra 30 minutes."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, isEnp, syncMeetingTimeBlockAsync])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId
@@ -418,9 +481,12 @@ export function AppointmentMeetingContent({
 				meetingEndsAt: event.meetingEndsAt,
 				blocksKey: event.timeBlocksCharged,
 			})
+			if (!isEnp && event.tokensCharged > 0) {
+				toast.message("The next 30 minutes have started.")
+			}
 		})
 		return off
-	}, [appointmentId, payload?.sessionRoomId, showTimeBlockNotice])
+	}, [appointmentId, isEnp, payload?.sessionRoomId, showTimeBlockNotice])
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -443,13 +509,25 @@ export function AppointmentMeetingContent({
 	}, [payload?.sessionStartedAt])
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
+	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
+	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
 	const showNoShowCancelButton =
-		isEnp && !clientHasJoinedRoom && keepWaitingAfterNoShow && apt?.status === "in_session"
+		isEnp &&
+		clientNoShowEnabled &&
+		!clientHasJoinedRoom &&
+		keepWaitingAfterNoShow &&
+		apt?.status === "in_session"
 	const showEnpNoShowCancelButton =
 		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
 
 	React.useEffect(() => {
-		if (!isEnp || clientHasJoinedRoom || keepWaitingAfterNoShow || !sessionStartedAtMs) {
+		if (
+			!isEnp ||
+			!clientNoShowEnabled ||
+			clientHasJoinedRoom ||
+			keepWaitingAfterNoShow ||
+			!sessionStartedAtMs
+		) {
 			return undefined
 		}
 		if (apt?.status !== "in_session") return undefined
@@ -471,6 +549,7 @@ export function AppointmentMeetingContent({
 		appointmentId,
 		apt?.status,
 		clientHasJoinedRoom,
+		clientNoShowEnabled,
 		clientNoShowGraceMinutes,
 		isEnp,
 		keepWaitingAfterNoShow,
@@ -534,8 +613,15 @@ export function AppointmentMeetingContent({
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
+	const extensionTopUpDue =
+		Boolean(apt?.bookingPaymentMethod) &&
+		apt?.bookingPaymentMethod !== "cash" &&
+		apt?.bookingPaymentMethod !== "billed" &&
+		Boolean(paymentStatus && !paymentStatus.paid && (paymentStatus.amountDuePhp ?? 0) > 0)
 	const showClientPaymentTab =
-		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
+		isClient &&
+		Boolean(paymentStatus?.required) &&
+		(extensionTopUpDue || (!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -622,7 +708,11 @@ export function AppointmentMeetingContent({
 		void joinSessionRoom(roomId).catch(error => {
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
-				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				console.error(
+					`[qlegal-ws] Failed to join session room ${roomId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
 			}
 			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
@@ -908,6 +998,7 @@ export function AppointmentMeetingContent({
 
 	async function prepareGuestJoin() {
 		if (!guestInviteToken) return
+		if (!meetingTab.claim()) return
 		setError(null)
 		const join = (await issueGuestJoin.mutateAsync({
 			appointmentId,
@@ -935,6 +1026,7 @@ export function AppointmentMeetingContent({
 		preparedRef.current = false
 		void (async () => {
 			try {
+				if (!meetingTab.claim()) return
 				if (!apt || !canAccessMeetingLobby(apt)) {
 					setError("Open the session lobby first, then try entering the meeting again.")
 					return
@@ -961,6 +1053,7 @@ export function AppointmentMeetingContent({
 
 		const cached = readJoinPayload(appointmentId)
 		if (cached) {
+			if (!meetingTab.claim()) return undefined
 			setPayload(cached)
 			return undefined
 		}
@@ -972,11 +1065,18 @@ export function AppointmentMeetingContent({
 			guestPreparedRef.current = true
 			;(async () => {
 				try {
+					if (!meetingTab.claim()) {
+						guestPreparedRef.current = false
+						return
+					}
 					await prepareGuestJoin()
 				} catch (e) {
-					guestPreparedRef.current = false
+					const outcome = guestJoinFailureOutcome(e)
+					// A refused join stays refused: keep the guard so only a manual retry asks again.
+					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
-					setGuestPrejoinReady(false)
+					setGuestGeoOk(outcome.geoOk)
+					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
@@ -997,6 +1097,10 @@ export function AppointmentMeetingContent({
 		;(async () => {
 			try {
 				setError(null)
+				if (!meetingTab.claim()) {
+					preparedRef.current = false
+					return
+				}
 				if (apt.status === "confirmed") {
 					await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
 				}
@@ -1029,6 +1133,7 @@ export function AppointmentMeetingContent({
 		apt?.status,
 		guestInviteToken,
 		guestPrejoinReady,
+		meetingTab.status,
 		isGuestInvite,
 		session?.user?.id,
 		sessionPending,
@@ -1065,7 +1170,7 @@ export function AppointmentMeetingContent({
 	}
 
 	function onDisconnected() {
-		if (sessionEndedRef.current) return
+		if (sessionEndedRef.current || tabTakeoverRequested) return
 		onLeave()
 	}
 
@@ -1293,7 +1398,15 @@ export function AppointmentMeetingContent({
 			)
 			return
 		}
-		if (!clientHasJoinedRoom) {
+		const confirmVariant = endSessionConfirmVariant({
+			sessionMode: apt?.sessionMode,
+			clientHasJoinedRoom,
+		})
+		if (confirmVariant === "hybrid") {
+			setEndHybridSessionOpen(true)
+			return
+		}
+		if (confirmVariant === "without_client") {
 			setEndWithoutClientOpen(true)
 			return
 		}
@@ -1302,6 +1415,7 @@ export function AppointmentMeetingContent({
 
 	async function confirmEndSessionForEnp() {
 		setEndWithoutClientOpen(false)
+		setEndHybridSessionOpen(false)
 		endedLocallyRef.current = true
 		sessionEndedRef.current = true
 		try {
@@ -1372,6 +1486,55 @@ export function AppointmentMeetingContent({
 
 	if (isGuestInvite && !session?.user?.id) {
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+	}
+	if (tabTakeoverRequested) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10 text-center">
+				<div className="space-y-2">
+					<h2 className="text-lg font-semibold">Meeting moved to another tab</h2>
+					<p className="text-muted-foreground max-w-md text-sm">
+						This meeting is now active in the newer tab. You can safely close this tab.
+					</p>
+				</div>
+			</div>
+		)
+	}
+	if (meetingTab.status === "conflict" || meetingTab.status === "taking-over") {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10">
+				<Dialog open>
+					<DialogContent showCloseButton={false}>
+						<DialogHeader>
+							<DialogTitle>You are already in another session</DialogTitle>
+							<DialogDescription>
+								You are already in another active session. Switching here will leave that session.
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button
+								variant="outline"
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => router.push(appointmentsHomeHref)}
+							>
+								Cancel
+							</Button>
+							<Button
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => {
+									clearJoinPayload(appointmentId)
+									setPayload(null)
+									preparedRef.current = false
+									guestPreparedRef.current = false
+									meetingTab.takeOver()
+								}}
+							>
+								{meetingTab.status === "taking-over" ? "Switching…" : "Switch to this tab"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</div>
+		)
 	}
 
 	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
@@ -1447,7 +1610,7 @@ export function AppointmentMeetingContent({
 					You chose to appear in person (IEN), so you do not join the video meeting.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
@@ -1782,7 +1945,7 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				{isEnp && !clientHasJoinedRoom && !isQueuedAdmission ? (
+				{isEnp && clientNoShowEnabled && !clientHasJoinedRoom && !isQueuedAdmission ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
@@ -1830,6 +1993,7 @@ export function AppointmentMeetingContent({
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
+						connect={!tabTakeoverRequested}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => {
@@ -1859,18 +2023,46 @@ export function AppointmentMeetingContent({
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
+								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
+									<MeetingTimeWarningBanner meetingEndsAt={meetingEndsAt} />
+								</div>
+								{paymentStatus?.extensionPaymentPending ? (
+									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
+										<p>
+											{paymentStatus.paymentProvider === "cash"
+												? "The next 30 minutes start after the notary confirms the ₱50 cash."
+												: "The next 30 minutes start after the ₱50 is paid."}
+										</p>
+										{isEnp &&
+										(apt?.bookingPaymentMethod === "cash" ||
+											apt?.bookingPaymentMethod === "billed" ||
+											paymentStatus?.paymentProvider === "cash") ? (
+											<Button
+												type="button"
+												size="sm"
+												disabled={syncMeetingTimeBlock.isPending}
+												onClick={() => void confirmCashExtension()}
+											>
+												{syncMeetingTimeBlock.isPending ? "Starting…" : "₱50 received"}
+											</Button>
+										) : null}
+									</div>
+								) : null}
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
 										onBlockExpired={
 											isEnp && isRenMeetingTimeBilling
 												? () => {
-														void runMeetingTimeBlockSync()
+														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
+														if (!endsAt || promptedEndsAtRef.current === endsAt) return
+														promptedEndsAtRef.current = endsAt
+														setExtendPromptOpen(true)
 													}
 												: undefined
 										}
@@ -2172,6 +2364,48 @@ export function AppointmentMeetingContent({
 				}
 			/>
 
+			{isEnp && isRenMeetingTimeBilling ? (
+				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Add another 30 minutes?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This block has ended. The next 30 minutes start after the client pays ₱50, and 1
+								Qredit is charged when that payment is received.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								The clock does not move, and no Qredit is charged, until the ₱50 is paid. If the
+								quote is still unpaid, the ₱50 stays on that same bill.
+							</div>
+							{profileQ.data?.externalPaymentDetails ? null : (
+								<MeetingExtensionRequestFields onChange={onExtensionAccountChange} />
+							)}
+							{extensionAccountError ? (
+								<p className="text-destructive text-xs" role="alert">
+									{extensionAccountError}
+								</p>
+							) : null}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={syncMeetingTimeBlock.isPending}>
+								End when time is up
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={syncMeetingTimeBlock.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void confirmMeetingTimeExtension()
+								}}
+							>
+								{syncMeetingTimeBlock.isPending ? "Adding…" : "Add 30 minutes"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
 			{isEnp ? (
 				<AlertDialog
 					open={Boolean(timeBlockNotice)}
@@ -2246,7 +2480,35 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && !clientNoShowEnabled ? (
+				<AlertDialog open={endHybridSessionOpen} onOpenChange={setEndHybridSessionOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>{HYBRID_END_SESSION_CONFIRM_COPY.title}</AlertDialogTitle>
+							<AlertDialogDescription>
+								{HYBRID_END_SESSION_CONFIRM_COPY.description}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							{HYBRID_END_SESSION_CONFIRM_COPY.body}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={startSession.isPending}>
+								{HYBRID_END_SESSION_CONFIRM_COPY.cancelLabel}
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={startSession.isPending}
+								onClick={() => void confirmEndSessionForEnp()}
+							>
+								{startSession.isPending ? "Ending…" : HYBRID_END_SESSION_CONFIRM_COPY.confirmLabel}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog
 					open={clientNoShowPromptOpen}
 					onOpenChange={open => {
@@ -2316,7 +2578,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog open={clientNoShowConfirmOpen} onOpenChange={setClientNoShowConfirmOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>

@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -107,7 +108,7 @@ export function VerifyDocumentContent() {
 				</p>
 				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Verify Notarized Document</h1>
 				<p className="text-muted-foreground text-base">
-					Check whether a notarized PDF from Quanby Legal is authentic and unchanged.
+					Check whether a notarized PDF from {brand.name} is authentic and unchanged.
 				</p>
 				<p className="text-muted-foreground mx-auto max-w-xl text-sm">
 					Use the <strong>document code</strong> from the sealed PDF or QR. If you do not have the

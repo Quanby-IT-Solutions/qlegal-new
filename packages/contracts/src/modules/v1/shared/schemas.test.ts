@@ -7,6 +7,7 @@ import {
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
+	expectedSessionSignerCountForDocumentSigning,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
@@ -15,6 +16,7 @@ import {
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 	RequiredSessionSignerSlotsSchema,
+	resolveSplitBookingClientChildId,
 	shouldSplitRenIntoChildMeetings,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
@@ -25,6 +27,21 @@ import {
 describe("session signer slots", () => {
 	const shared = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
 	const later = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+	it("derives principal and witness seats from client parties", () => {
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "live",
+				parties: [{}, {}],
+			})
+		).toBe(3)
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: [{}, {}],
+			})
+		).toBe(2)
+	})
 
 	it("treats same-minute schedules as shared", () => {
 		expect(
@@ -286,5 +303,38 @@ describe("ExpectedSessionSignerCountSchema", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(0).success).toBe(false)
 		expect(ExpectedSessionSignerCountSchema.safeParse(11).success).toBe(false)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
+	})
+})
+
+describe("resolveSplitBookingClientChildId", () => {
+	const enp = { role: "enp" as const, scheduledAt: "2026-10-14T10:00:00.000Z" }
+	const client1 = { role: "principal" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
+	const client2 = { role: "principal" as const, scheduledAt: "2026-10-14T09:00:00.000Z" }
+	const parentSlots = [enp, client1, client2]
+
+	it("picks the child for the first principal slot (booking client)", () => {
+		expect(
+			resolveSplitBookingClientChildId(parentSlots, [
+				{ id: "child_b", sessionSignerSlots: [enp, client2] },
+				{ id: "child_a", sessionSignerSlots: [enp, client1] },
+			])
+		).toBe("child_a")
+	})
+
+	it("returns null when the booking client's child is not in the list", () => {
+		expect(
+			resolveSplitBookingClientChildId(parentSlots, [
+				{ id: "child_b", sessionSignerSlots: [enp, client2] },
+			])
+		).toBeNull()
+	})
+
+	it("returns null for witness-only bookings", () => {
+		const witness = { role: "witness" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
+		expect(
+			resolveSplitBookingClientChildId([enp, witness], [
+				{ id: "child_w", sessionSignerSlots: [enp, witness] },
+			])
+		).toBeNull()
 	})
 })

@@ -13,6 +13,51 @@ export const EDST_COUNT_DEFAULT = 0
 
 export const EdstCountSchema = z.number().int().min(EDST_COUNT_MIN).max(EDST_COUNT_MAX)
 
+/** BIR eDST receipt details the ENP records per instrument after the client pays the quote. */
+export const AppointmentEdstDocumentSchema = z.object({
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	documentType: z.string().nullable(),
+	edstCount: z.number().int(),
+	/** Stamp total from the quote (₱30 × stamps); default when the ENP has not entered an amount. */
+	quotedAmountPhp: z.number(),
+	amountPhp: z.number().nullable(),
+	transactionNo: z.string().nullable(),
+	/** ISO timestamp of the BIR portal payment. */
+	paidAt: z.string().nullable(),
+	/**
+	 * Notarial book entry (`doc-page-month-year`). A preview until the ENP saves,
+	 * then the number recorded on the registry act for this document.
+	 */
+	entryNumber: z.string().nullable(),
+	/** True once saving eDST details has reserved this entry in the notarial book. */
+	entryNumberLocked: z.boolean(),
+})
+
+export const ListAppointmentEdstDocumentsSchema = z.object({
+	id: z.coerce.string(),
+})
+
+export const AppointmentEdstDocumentsResponseSchema = z.object({
+	/** True while the ENP can still edit (quote paid, session not ended). */
+	editable: z.boolean(),
+	documents: z.array(AppointmentEdstDocumentSchema),
+})
+
+export const UpdateAppointmentDocumentEdstSchema = z.object({
+	id: z.coerce.string(),
+	fileObjectId: z.string().min(1),
+	transactionNo: z.string().trim().min(1, "Transaction number is required").max(64),
+	paidAt: z.iso.datetime({ offset: true }),
+	amountPhp: z.number().positive("Amount must be greater than zero").max(999_999_999.99),
+})
+
+export type AppointmentEdstDocument = z.infer<typeof AppointmentEdstDocumentSchema>
+export type AppointmentEdstDocumentsResponse = z.infer<
+	typeof AppointmentEdstDocumentsResponseSchema
+>
+export type UpdateAppointmentDocumentEdst = z.infer<typeof UpdateAppointmentDocumentEdstSchema>
+
 export function normalizeEdstCount(value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) return 0
 	const n = Math.floor(value)

@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest"
 
 import {
 	AppointmentReassignmentProposalSchema,
+	AppointmentSchema,
+	CreateMeetingDocumentProjectInputSchema,
 	DecideAppointmentReassignmentInputSchema,
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	ListAppointmentsInputSchema,
+	UpdateMeetingDocumentFeeInputSchema,
 } from "./appointments.schema.js"
 
 describe("DirectorySearchSchema", () => {
@@ -71,6 +74,76 @@ describe("LinkMeetingDocumentInputSchema", () => {
 			documentName: "Notes",
 			documentType: "Notes",
 			feePhp: -1,
+		})
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("AppointmentSchema", () => {
+	it("accepts a billing-arrangement booking so one row cannot reject the list", () => {
+		const result = AppointmentSchema.safeParse({
+			id: "apt-1",
+			clientId: "client-1",
+			clientName: "Client",
+			enpId: "enp-1",
+			enpName: "ENP",
+			title: "Roadshow",
+			description: null,
+			status: "in_session",
+			scheduledAt: "2026-10-17T02:40:00.000Z",
+			durationMinutes: 60,
+			location: null,
+			isVirtual: true,
+			meetingUrl: null,
+			notes: null,
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			documentsCount: 0,
+			canStart: true,
+			canRejoin: true,
+			bookingPaymentMethod: "billed",
+			createdAt: "2026-10-17T00:00:00.000Z",
+			updatedAt: "2026-10-17T00:00:00.000Z",
+		})
+
+		expect(result.success).toBe(true)
+	})
+})
+
+describe("CreateMeetingDocumentProjectInputSchema", () => {
+	it("accepts feePhp 0 when the document is already paid", () => {
+		const result = CreateMeetingDocumentProjectInputSchema.parse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			feePhp: 0,
+		})
+		expect(result.feePhp).toBe(0)
+	})
+
+	it("accepts a missing fee so the stored document fee is used", () => {
+		const result = CreateMeetingDocumentProjectInputSchema.parse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+		})
+		expect(result.feePhp).toBeUndefined()
+	})
+
+	it("rejects a negative fee", () => {
+		const result = CreateMeetingDocumentProjectInputSchema.safeParse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			feePhp: -1,
+		})
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("UpdateMeetingDocumentFeeInputSchema", () => {
+	it("rejects changing a fee to 0", () => {
+		const result = UpdateMeetingDocumentFeeInputSchema.safeParse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			feePhp: 0,
 		})
 		expect(result.success).toBe(false)
 	})

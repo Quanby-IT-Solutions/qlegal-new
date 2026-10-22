@@ -28,20 +28,28 @@ import {
 	type ChartConfig,
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
+import { brand } from "@/core/brand/brand"
+import { alpha, mix } from "@/core/brand/color"
 
-/** Explicit Quanby Legal brand colors for Recharts (gold / red / white / navy / royal). */
+/**
+ * Chart colours, from the brand this build serves (`SET-3`).
+ *
+ * Recharts takes colour strings in JS, not CSS variables, so these cannot ride on the
+ * theme tokens — they read the same kit the stylesheet does.
+ */
+const P = brand.palette
 const C = {
-	gold: "#f3b11c",
-	goldSoft: "#f7c84a",
-	red: "#ba1318",
-	redSoft: "#d43a3e",
-	royal: "#8b30ec",
-	royalSoft: "#b57cff",
-	navy: "#4a0173",
-	white: "#ffffff",
+	gold: P.gold,
+	goldSoft: P.goldSoft,
+	red: P.red,
+	redSoft: mix(P.red, P.white, 0.12),
+	royal: P.royal,
+	royalSoft: P.royalSoft,
+	navy: P.navy,
+	white: P.white,
 	slate: "#94a3b8",
-	mutedTrack: "rgba(243, 177, 28, 0.14)",
-	mutedTrackLight: "rgba(3, 70, 180, 0.12)",
+	mutedTrack: alpha(P.royal, 0.14),
+	mutedTrackLight: alpha(P.navy, 0.12),
 } as const
 
 /** Light → royal blue accents; dark → gold accents. */

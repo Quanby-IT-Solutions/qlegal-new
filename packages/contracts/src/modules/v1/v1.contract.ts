@@ -5,11 +5,13 @@ import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
 import { certExamContract } from "./cert-exam/cert-exam.contract.js"
 import { chatbotContract } from "./chatbot/chatbot.contract.js"
+import { clientBillingContract } from "./client-billing/client-billing.contract.js"
 import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
+import { doconchainCreditUsageContract } from "./doconchain-credit-usage/doconchain-credit-usage.contract.js"
 import { doconchainInviteContract } from "./doconchain-invite/doconchain-invite.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
@@ -19,9 +21,11 @@ import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.c
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
+import { enpSavedAddressesContract } from "./enp-saved-addresses/enp-saved-addresses.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
+import { enterprisesContract } from "./enterprises/enterprises.contract.js"
 import { esnappedAccountContract } from "./esnapped/esnapped-account.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { externalApiContract } from "./external-api/external-api.contract.js"
@@ -35,6 +39,8 @@ import { legalTemplatesContract } from "./legal-templates/legal-templates.contra
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
+import { notarizationLogsContract } from "./notarization-logs/notarization-logs.contract.js"
+import { notificationReadStateContract } from "./notification-read-state/notification-read-state.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
@@ -71,6 +77,7 @@ export type V1Contract = {
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
 	enterpriseApplication: typeof enterpriseApplicationContract
+	enterprise: typeof enterprisesContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
 	secretary: typeof secretaryContract
 	partnerOrder: typeof partnerOrderContract
@@ -83,6 +90,7 @@ export type V1Contract = {
 	emailVerification: typeof emailVerificationContract
 	onboarding: typeof onboardingContract
 	certExam: typeof certExamContract
+	clientBilling: typeof clientBillingContract
 	payment: typeof paymentsContract
 	subOrg: typeof subOrgsContract
 	appointment: typeof appointmentsContract
@@ -97,6 +105,7 @@ export type V1Contract = {
 	contractCopilot: typeof contractCopilotContract
 	chatbot: typeof chatbotContract
 	admin: typeof adminContract
+	doconchainCreditUsage: typeof doconchainCreditUsageContract
 	doconchainInvite: typeof doconchainInviteContract
 	subOrgAdminInvite: typeof subOrgAdminInviteContract
 	firmClientInvite: typeof firmClientInviteContract
@@ -111,12 +120,15 @@ export type V1Contract = {
 	enpCommissionApplication: typeof enpCommissionApplicationsContract
 	commissionHearing: typeof commissionHearingsContract
 	enpDocumentType: typeof enpDocumentTypesContract
+	enpSavedAddress: typeof enpSavedAddressesContract
+	notificationReadState: typeof notificationReadStateContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
 	partner: typeof partnerContract
 	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
+	notarizationLogs: typeof notarizationLogsContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
 	vouchers: typeof vouchersContract
@@ -133,6 +145,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
 		enterpriseApplication: enterpriseApplicationContract,
+		enterprise: enterprisesContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,
 		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
@@ -145,6 +158,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		emailVerification: emailVerificationContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,
+		clientBilling: clientBillingContract,
 		payment: paymentsContract,
 		subOrg: subOrgsContract,
 		appointment: appointmentsContract,
@@ -159,6 +173,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		contractCopilot: contractCopilotContract,
 		chatbot: chatbotContract,
 		admin: adminContract,
+		doconchainCreditUsage: doconchainCreditUsageContract,
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
 		firmClientInvite: firmClientInviteContract,
@@ -173,12 +188,15 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		enpCommissionApplication: enpCommissionApplicationsContract,
 		commissionHearing: commissionHearingsContract,
 		enpDocumentType: enpDocumentTypesContract,
+		enpSavedAddress: enpSavedAddressesContract,
+		notificationReadState: notificationReadStateContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
 		partner: partnerContract,
 		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
+		notarizationLogs: notarizationLogsContract,
 		wallet: walletContract,
 		tokens: tokensContract,
 		vouchers: vouchersContract,

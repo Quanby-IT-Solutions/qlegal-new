@@ -13,6 +13,7 @@ import {
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
+	Invoice01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
 	Settings01FreeIcons,
@@ -96,6 +97,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/enb-access": AccessIcon,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
+	"/billing-accounts": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -115,7 +117,7 @@ const enpNavGroups = [
 		],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
 ] as const
 
 /** Lawyer portal: consultations only — hide notarial book / ENB tools. */
@@ -125,7 +127,7 @@ const lawyerNavGroups = [
 		label: "Work",
 		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
 	},
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
 ] as const
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
@@ -204,13 +206,9 @@ function EnpNavLink({
 
 function EnpSidebarNav({
 	unreadMsgCount,
-	appointmentsEnabled,
-	notarizeEnabled,
 	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
-	appointmentsEnabled: boolean
-	notarizeEnabled: boolean
 	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
@@ -228,11 +226,6 @@ function EnpSidebarNav({
 				const items = group.hrefs
 					.map(href => enpNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
-					.filter(item => {
-						if (item.href === "/appointments") return appointmentsEnabled
-						if (item.href === "/book-appointments") return notarizeEnabled
-						return true
-					})
 
 				if (items.length === 0) return null
 
@@ -405,12 +398,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
-						<EnpSidebarNav
-							unreadMsgCount={unreadMsgCount}
-							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
-							notarizeEnabled={profile?.notarizeModuleEnabled === true}
-							consultationsOnly={consultationsOnly}
-						/>
+						<EnpSidebarNav unreadMsgCount={unreadMsgCount} consultationsOnly={consultationsOnly} />
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">

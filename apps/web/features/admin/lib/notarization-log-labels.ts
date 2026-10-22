@@ -1,0 +1,130 @@
+import type {
+	NotarizationLogRow,
+	NotarizationUploadRow,
+	NotarizationUploadStage,
+} from "@repo/contracts"
+
+const ACT_TYPE_LABELS: Record<NotarizationLogRow["actType"], string> = {
+	deed_of_sale: "Deed of sale",
+	affidavit: "Affidavit",
+	special_power_of_attorney: "Special power of attorney",
+	general_power_of_attorney: "General power of attorney",
+	acknowledgment: "Acknowledgment",
+	jurat: "Jurat",
+	oath: "Oath",
+	certification: "Certification",
+	protest: "Protest",
+	deposition: "Deposition",
+	other: "Other",
+}
+
+const COMPLETION_LABELS: Record<NotarizationLogRow["completionStatus"], string> = {
+	completed: "Completed",
+	incomplete: "Incomplete",
+	void: "Void",
+}
+
+const SC_STATUS_LABELS: Record<NotarizationLogRow["scStatus"], string> = {
+	draft: "Draft",
+	pending_upload: "Pending upload",
+	uploaded: "Uploaded",
+	pending_review: "Pending review",
+	approved: "Approved",
+	rejected: "Rejected",
+	synced: "Synced",
+	sync_failed: "Sync failed",
+}
+
+export function actTypeLabel(value: NotarizationLogRow["actType"]): string {
+	return ACT_TYPE_LABELS[value]
+}
+
+export function completionLabel(value: NotarizationLogRow["completionStatus"]): string {
+	return COMPLETION_LABELS[value]
+}
+
+export function scStatusLabel(value: NotarizationLogRow["scStatus"]): string {
+	return SC_STATUS_LABELS[value]
+}
+
+export function formatManilaDateTime(iso: string): string {
+	return new Date(iso).toLocaleString("en-PH", {
+		timeZone: "Asia/Manila",
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
+}
+
+export function formatFeePhp(value: number | null): string {
+	if (value == null) return "—"
+	return new Intl.NumberFormat("en-PH", {
+		style: "currency",
+		currency: "PHP",
+		maximumFractionDigits: 0,
+	}).format(value)
+}
+
+export function bookPageLabel(bookNo: string | null, pageNo: string | null): string {
+	if (!bookNo && !pageNo) return "—"
+	return `${bookNo ?? "—"} / ${pageNo ?? "—"}`
+}
+
+export const ACT_TYPE_OPTIONS = Object.entries(ACT_TYPE_LABELS) as [
+	NotarizationLogRow["actType"],
+	string,
+][]
+
+export const COMPLETION_OPTIONS = Object.entries(COMPLETION_LABELS) as [
+	NotarizationLogRow["completionStatus"],
+	string,
+][]
+
+export const SC_STATUS_OPTIONS = Object.entries(SC_STATUS_LABELS) as [
+	NotarizationLogRow["scStatus"],
+	string,
+][]
+
+/** The six steps an upload moves through on its way to a notarial book entry, in order. */
+export const UPLOAD_PROGRESS_STEPS: Exclude<NotarizationUploadStage, "cancelled">[] = [
+	"awaiting_notary",
+	"under_review",
+	"quote_sent",
+	"approved",
+	"in_session",
+	"notarized",
+]
+
+const UPLOAD_STAGE_LABELS: Record<NotarizationUploadStage, string> = {
+	awaiting_notary: "Awaiting notary",
+	under_review: "Under review",
+	quote_sent: "Quote sent",
+	approved: "Approved",
+	in_session: "Being notarized",
+	notarized: "Notarized",
+	cancelled: "Cancelled",
+}
+
+export function uploadStageLabel(
+	stage: NotarizationUploadStage,
+	purpose: NotarizationUploadRow["appointmentPurpose"] = "notarization"
+): string {
+	if (purpose === "consultation") {
+		if (stage === "in_session") return "In consultation"
+		if (stage === "notarized") return "Consultation done"
+		if (stage === "awaiting_notary") return "Awaiting lawyer"
+	}
+	return UPLOAD_STAGE_LABELS[stage]
+}
+
+/** 1-based step number for the progress bar; 0 for cancelled uploads. */
+export function uploadStageStep(stage: NotarizationUploadStage): number {
+	return stage === "cancelled" ? 0 : UPLOAD_PROGRESS_STEPS.indexOf(stage) + 1
+}
+
+export const UPLOAD_STAGE_OPTIONS = Object.entries(UPLOAD_STAGE_LABELS) as [
+	NotarizationUploadStage,
+	string,
+][]

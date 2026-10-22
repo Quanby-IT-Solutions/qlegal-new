@@ -37,7 +37,7 @@ export function RenRescheduleDialog({
 	const isLive = editableAppointment?.status === "in_session"
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			{/* flex + sm:max-w-lg override DialogContent’s default grid / sm:max-w-sm so children can’t spill. */}
 			<DialogContent className="flex w-full max-w-[calc(100%-2rem)] flex-col overflow-x-hidden sm:max-w-lg">
 				<DialogHeader className="min-w-0 pr-8">

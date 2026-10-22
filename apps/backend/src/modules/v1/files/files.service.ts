@@ -31,8 +31,10 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -315,6 +317,12 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
+		/**
+		 * ENP-initiated uploads are already limited to clients the ENP has worked
+		 * with or clients of their firm. Firm pairing is the client-booking rule
+		 * and rejects those same clients when their active workspace is personal.
+		 */
+		skipFirmPairing?: boolean
 	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
@@ -333,7 +341,13 @@ export class FilesService {
 			throw new BadRequestException("Selected notary is not certified")
 		}
 
-		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+		if (!args.skipFirmPairing) {
+			try {
+				await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+			} catch (error) {
+				rethrowOrpcAsHttpException(error)
+			}
+		}
 
 		return this.uploadMultipart({
 			subOrgId: notary.subOrgId,
@@ -367,11 +381,37 @@ export class FilesService {
 		if (!client) {
 			throw new BadRequestException("Client not found")
 		}
-		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		try {
+			await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		} catch (error) {
+			rethrowOrpcAsHttpException(error)
+		}
 		return this.uploadAppointmentAttachmentForNotary({
 			notaryUserId: args.notaryUserId,
 			userId: args.clientUserId,
 			file: args.file,
+		})
+	}
+
+	/**
+	 * ENP uploads an already-prepared document for one of their clients. Ownership is
+	 * attributed to the client so the review files pass the client attachment checks.
+	 */
+	async uploadAppointmentAttachmentForClientByEnp(args: {
+		enpUserId: string
+		clientUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId))) {
+			throw new BadRequestException(
+				"You can only upload for clients you have worked with or clients of your firm"
+			)
+		}
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.enpUserId,
+			userId: args.clientUserId,
+			file: args.file,
+			skipFirmPairing: true,
 		})
 	}
 
@@ -577,7 +617,11 @@ export class FilesService {
 	}
 
 	/** Streams the client's proof for a direct-to-ENP quote payment (client, ENP, or ENP secretary). */
-	async openQuotePaymentProofStream(args: { userId: string; appointmentId: string }) {
+	async openQuotePaymentProofStream(args: {
+		userId: string
+		appointmentId: string
+		intentId?: string
+	}) {
 		const [apt] = await db
 			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
 			.from(appointments)
@@ -591,13 +635,14 @@ export class FilesService {
 		if (!allowed) throw new NotFoundException()
 
 		const intents = await db
-			.select({ metadata: paymentIntents.metadata })
+			.select({ id: paymentIntents.id, metadata: paymentIntents.metadata })
 			.from(paymentIntents)
 			.where(
 				and(
 					eq(paymentIntents.appointmentId, args.appointmentId),
 					eq(paymentIntents.provider, "external"),
-					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"]),
+					args.intentId ? eq(paymentIntents.id, args.intentId) : undefined
 				)
 			)
 			.orderBy(desc(paymentIntents.updatedAt))
@@ -1306,6 +1351,16 @@ export class FilesService {
 			throw new BadRequestException("Source review document was not found")
 		}
 
+		try {
+			return await this.copyStoredObjectForEnp(source, args)
+		} catch (error) {
+			this.logger.warn(
+				`Storage-side copy of ${source.id} failed, falling back to re-upload: ${
+					error instanceof Error ? error.message : "unknown"
+				}`
+			)
+		}
+
 		const { stream, contentType } = await this.openDownloadStreamById(args.sourceFileId)
 		const ext = source.mime?.includes("pdf") ? ".pdf" : ""
 		const tmpPath = join(os.tmpdir(), `enp-copy-${randomUUID()}${ext}`)
@@ -1335,6 +1390,77 @@ export class FilesService {
 				/* temp cleanup */
 			}
 		}
+	}
+
+	/**
+	 * The source already went through upload validation and compression, so its stored bytes,
+	 * sha256 and size are reused as-is instead of downloading and re-uploading through this process.
+	 */
+	private async copyStoredObjectForEnp(
+		source: typeof fileObjects.$inferSelect,
+		args: {
+			enpUserId: string
+			subOrgId: string
+			displayName?: string
+			purpose: Extract<QlegalFilePurpose, "appointment_attachment" | "qs_original">
+		}
+	): Promise<{ fileObjectId: string }> {
+		const bucket = "qlegal-documents" as const
+		const mime = source.mime || "application/pdf"
+		assertPurposeForBucket(bucket, args.purpose)
+		assertMimeAllowedForBucket(bucket, mime)
+		assertMimeAllowedForPurpose(args.purpose, mime)
+		assertFileSizeForBucket(bucket, source.sizeBytes)
+		assertFileSizeForPurpose(args.purpose, source.sizeBytes)
+
+		const ext = mime.includes("pdf") ? ".pdf" : ""
+		const originalName = safeOriginalFileName(
+			args.displayName?.trim() || basename(source.s3Key) || `document${ext || ".pdf"}`
+		)
+		const objectId = randomUUID()
+		const labels = await resolveDocumentStorageLabels({
+			subOrgId: args.subOrgId,
+			preferredUserId: args.enpUserId,
+		})
+		const s3Key = buildDocumentStorageKey({
+			orgName: labels.orgName,
+			personName: labels.personName,
+			subOrgId: args.subOrgId,
+			objectId,
+			originalName,
+		})
+
+		await this.storage.copyObject({
+			sourceBucket: source.bucket,
+			sourceKey: source.s3Key,
+			bucket,
+			key: s3Key,
+			subOrgId: args.subOrgId,
+			contentType: mime,
+		})
+
+		const row = await db.transaction(async tx => {
+			const [created] = await tx
+				.insert(fileObjects)
+				.values({
+					id: objectId,
+					subOrgId: args.subOrgId,
+					ownerUserId: args.enpUserId,
+					bucket,
+					s3Key,
+					mime,
+					sizeBytes: source.sizeBytes,
+					sha256: source.sha256,
+					purpose: args.purpose,
+					virusScanStatus: "pending",
+				})
+				.returning({ id: fileObjects.id })
+
+			await tx.insert(fileScanJobs).values({ fileObjectId: created!.id })
+			return created
+		})
+
+		return { fileObjectId: row!.id }
 	}
 
 	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */

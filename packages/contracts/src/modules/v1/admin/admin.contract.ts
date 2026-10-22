@@ -64,6 +64,8 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminSyncIdentityAuditResultSchema,
+	AdminSyncIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -377,7 +379,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/users/account-tier",
-			summary: "Set a user's account tier (normal / enterprise); enterprise enables consultations",
+			summary: "Set a user's account tier (normal / enterprise). Does not control consultation access",
 			tags: ["Admin"],
 		})
 		.input(AdminSetUserAccountTierSchema)
@@ -431,6 +433,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
+	syncIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/sync",
+			summary:
+				"Pull HyperVerge's reviewer decision for a needs-review KYC case and apply it (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSyncIdentityAuditSchema)
+		.output(AdminSyncIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",

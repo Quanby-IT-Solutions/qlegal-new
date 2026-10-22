@@ -23,6 +23,16 @@ export const env = createEnv({
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 		/**
+		 * Origin used for the reusable ENP client invite link (`/join/enp/{token}`).
+		 * When unset, empty, or `null`, copied links use `PUBLIC_APP_URL` instead.
+		 */
+		NOTARIOPH_APP_URL: z.preprocess(value => {
+			if (typeof value !== "string") return undefined
+			const trimmed = value.trim()
+			if (!trimmed || trimmed.toLowerCase() === "null") return undefined
+			return trimmed
+		}, z.string().url().optional()),
+		/**
 		 * Public HTTPS origin encoded in DocOnChain `quanby_url` (ENP Commission QR on the seal).
 		 * Required when `PUBLIC_APP_URL` is localhost — DocOnChain cannot embed loopback URLs in QRs.
 		 */
@@ -145,8 +155,6 @@ export const env = createEnv({
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
-		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
-		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
@@ -217,6 +225,10 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
+		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Days before `dueAt` the "statement due soon" reminder is sent. */
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
@@ -274,7 +286,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/**
 		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
@@ -285,7 +297,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -683,15 +695,6 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
-		/**
-		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
-		 * started from this partner's handoff/referral links get a DMS account. Unset = any
-		 * active partner key with the notarization scope.
-		 */
-		DMS_INTEGRATION_KEY_ID: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-			z.string().optional()
-		),
 
 		/**
 		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
@@ -728,6 +731,13 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+/** Host for copied ENP client invite links. Falls back to `publicAppUrl()` when unset. */
+export function notarioPhAppUrl(): string {
+	const explicit = env.NOTARIOPH_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	return publicAppUrl()
 }
 
 export function enterprisePreparedFormLinkTtlMs(): number {
@@ -786,14 +796,20 @@ export function tlpePaymentReturnBaseUrl(): string {
 	return "http://localhost:3001"
 }
 
-/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+/**
+ * Terms of Use URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/terms-of-use`.
+ */
 export function termsUrl(): string {
-	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms-of-use`
 }
 
-/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+/**
+ * Privacy Policy URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/privacy-policy`.
+ */
 export function privacyPolicyUrl(): string {
-	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy-policy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

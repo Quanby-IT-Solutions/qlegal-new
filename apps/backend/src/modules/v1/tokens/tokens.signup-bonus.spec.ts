@@ -12,6 +12,19 @@ describe("TokensService Profile KYC / signup bonus invariants", () => {
 		expect(source).toMatch(/async ensurePersonalSignupBonus\(/)
 	})
 
+	it("postpaid ENPs forfeit the signup bonus instead of receiving it", () => {
+		const source = readFileSync(join(__dirname, "tokens.service.ts"), "utf8")
+		const method = source.slice(
+			source.indexOf("async ensurePersonalSignupBonus("),
+			source.indexOf("private async isPostpaidEnp(")
+		)
+		expect(method).toMatch(
+			/if \(await this\.isPostpaidEnp\(userId\)\) \{\s*return this\.forfeitSignupBonusForPostpaid\(/
+		)
+		expect(method.indexOf("isPostpaidEnp")).toBeLessThan(method.indexOf("atomicCreditTokenWalletAgainstDebt"))
+		expect(source).toMatch(/entryType: "signup_bonus_forfeit"/)
+	})
+
 	it("signup bonus is 3 and credits repay debt before available balance", () => {
 		expect(TOKEN_SIGNUP_BONUS).toBe(3)
 		expect(

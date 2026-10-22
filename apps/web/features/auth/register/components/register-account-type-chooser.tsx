@@ -38,9 +38,7 @@ export function RegisterAccountTypeChooser({
 			className={cn("flex flex-col gap-3", className)}
 			data-testid="register-account-type-chooser"
 		>
-			<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
-				Compare plans, then continue.
-			</p>
+			<p className="text-sm leading-relaxed text-white/75">Compare plans, then continue.</p>
 
 			<div className="grid gap-3">
 				{(
@@ -87,7 +85,7 @@ export function RegisterAccountTypeChooser({
 				))}
 			</div>
 
-			<p className="text-muted-foreground text-center text-xs dark:text-white/45">
+			<p className="text-center text-xs text-white/65">
 				Already joining a firm? Use the invite link from your firm admin instead.
 			</p>
 

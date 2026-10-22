@@ -12,6 +12,11 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import {
+	GoogleSignUpTracker,
+	isGoogleSignUpRequest,
+	type AuthGoogleSignUpPayload,
+} from "./google-signup.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
 	getPasswordPolicyError,
@@ -127,6 +132,22 @@ export type AuthLifecycleHandlers = {
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired when a new session needs an MFA code before it can be used.
+	 *
+	 * **The code has to be sent by whoever creates the challenge.** Marking the session
+	 * `mfaRequiredAt` is not a delivery: the OAuth callback asks for a code itself, and the
+	 * password sign-in had nobody to ask for it — reported from a sign-in where no email
+	 * arrived until "Resend code" was pressed, a minute into a cooldown that had nothing to
+	 * count down from. Sent from here so every entry point behaves the same, including
+	 * native clients, which have no callback screen to put the request in.
+	 *
+	 * Idempotent on the server: an implicit request reuses a live code rather than sending
+	 * a second one.
+	 */
+	onMfaChallengeRequired?: (payload: { userId: string; sessionId: string }) => void | Promise<void>
+	/** Google authentication, using the current OAuth request's ID token. Backend skips completed provisioning. */
+	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -165,6 +186,23 @@ async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPaylo
 		id: row.id,
 		email: row.email,
 		name: row.name?.trim() || "",
+	}
+}
+
+/**
+ * Notify that a session is waiting on an MFA code, so one can be sent.
+ *
+ * Never awaited by the hook and never allowed to throw: a code that fails to send leaves
+ * the user on a screen with a working "Resend", while a sign-in that fails because of it
+ * leaves them with nothing.
+ */
+export async function notifyMfaChallengeRequired(userId: string, sessionId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onMfaChallengeRequired
+	if (!handler) return
+	try {
+		await handler({ userId, sessionId })
+	} catch {
+		// Handlers must never break auth.
 	}
 }
 
@@ -664,6 +702,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	const googleSignUps = new GoogleSignUpTracker()
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
@@ -744,6 +783,26 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				update: {
+					before: async (account, context) => {
+						if (
+							context &&
+							isGoogleSignUpRequest(context.path, context.params?.id) &&
+							account.idToken
+						) {
+							googleSignUps.markFreshToken(context.context, account.idToken)
+						}
+						return { data: account }
+					},
+				},
+				create: {
+					after: async (account, context) => {
+						if (context && isGoogleSignUpRequest(context.path, context.params?.id))
+							googleSignUps.markAccount(context.context, account)
+					},
+				},
+			},
 			session: {
 				create: {
 					after: async (session, context) => {
@@ -782,6 +841,9 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.update(sessions)
 								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
 								.where(eq(sessions.id, session.id))
+							// The code itself, for whichever door this sign-in came through. Marking
+							// the session is not delivery, and only the OAuth callback asked.
+							void notifyMfaChallengeRequired(session.userId, session.id)
 							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
 							return
 						}
@@ -867,11 +929,35 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			authCookieCleanupPlugin(),
 			passwordPolicyPlugin(),
 			emailSignUpHandoffPlugin(),
+			{
+				id: "google-sign-up-provisioning",
+				hooks: {
+					after: [
+						{
+							matcher: (ctx: { path?: string; params?: { id?: string } }) =>
+								isGoogleSignUpRequest(ctx.path, ctx.params?.id),
+							handler: createAuthMiddleware(async ctx => {
+								const payload = googleSignUps.take(
+									ctx.context,
+									ctx.context.newSession?.user.id,
+									ctx.context.newSession?.user
+								)
+								const handler = authLifecycleHandlers.onGoogleSignUp
+								if (payload && handler) {
+									void Promise.resolve()
+										.then(() => handler(payload))
+										.catch(() => undefined)
+								}
+							}),
+						},
+					],
+				},
+			},
 			openAPI({
 				path: "/reference",
 			}),
 		],
-	})
+	}) as unknown as ReturnType<typeof betterAuth>
 }
 
 /**

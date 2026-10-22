@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import { RecordingsContent } from "./recordings-content"
 
+const profile = vi.hoisted(() => ({ data: undefined as unknown }))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => profile,
+}))
+
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({ data: [], isLoading: false, isError: false }),
 	useDeleteMeetingRecordingGlobalMutation: () => ({
@@ -13,13 +19,58 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 }))
 
 describe("RecordingsContent", () => {
+	/**
+	 * The charges are the part an ENP comes back to check — a signer opting in costs them a
+	 * Qredit, and so does opting in themselves. A single paragraph buried all of it.
+	 */
 	it("explains recording opt-in Qredit charges", () => {
+		profile.data = { role: "enp" }
 		render(<RecordingsContent />)
 
 		expect(screen.getByRole("heading", { name: "Recordings" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Each REN appointment can include continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Session Qredits are charged at 1 Qredit per signer, plus 1 Qredit when the client opts into recording and 1 Qredit when the ENP opts into recording. Recording length does not change the fee."
+				"Each REN appointment may include continuous video and screen-sharing recording, which is automatically saved when the ENP ends the session."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
+			)
+		).toBeInTheDocument()
+
+		expect(screen.getByRole("heading", { name: "Qredit Charges" })).toBeInTheDocument()
+		expect(screen.getByText("+1 Qredit if the client opts in to recording")).toBeInTheDocument()
+		expect(screen.getByText("+1 Qredit if the ENP opts in to recording")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Recording fees are fixed and do not depend on the duration of the recording."
+			)
+		).toBeInTheDocument()
+	})
+
+	/**
+	 * Both sides can start a recording, and each tells the other. Showing a client the ENP's
+	 * sentence would tell them someone else decides and that they will be informed — the
+	 * opposite of what the control on their session does.
+	 */
+	it("tells each side who starts the recording and who is told", () => {
+		profile.data = { role: "client" }
+		const { unmount } = render(<RecordingsContent />)
+
+		expect(
+			screen.getByText(
+				"At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."
+			)
+		).toBeInTheDocument()
+		unmount()
+
+		profile.data = { role: "enp" }
+		render(<RecordingsContent />)
+
+		expect(
+			screen.getByText(
+				"At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
 			)
 		).toBeInTheDocument()
 	})

@@ -67,6 +67,7 @@ import { SessionsService } from "./sessions.service"
 	],
 	exports: [
 		SessionsService,
+		HybridSignerSetupService,
 		MeetingSignersService,
 		MeetingEnbSigningService,
 		SessionSignerQueueService,

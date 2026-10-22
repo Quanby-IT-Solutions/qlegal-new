@@ -10,6 +10,7 @@ import {
 	type TicketCategory,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -103,7 +104,8 @@ export function SubmitTicketDialog({
 				<DialogHeader>
 					<DialogTitle>Submit ticket</DialogTitle>
 					<DialogDescription>
-						Send your concern to QLegal support. Your name and email come from your account.
+						Send your concern to {brand.shortName} support. Your name and email come from your
+						account.
 					</DialogDescription>
 				</DialogHeader>
 				<form

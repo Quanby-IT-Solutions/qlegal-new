@@ -87,6 +87,9 @@ describe("OnboardingService", () => {
 	const integration = {
 		startTraining: jest.fn(),
 	}
+	const kycLogs = {
+		getKycLogs: jest.fn(async () => ({ status: "success" })),
+	}
 
 	let service: OnboardingService
 	let mockDb: {
@@ -103,7 +106,11 @@ describe("OnboardingService", () => {
 		mockDb.insert.mockReset()
 		mockDb.update.mockReset()
 		mockDb.transaction.mockReset()
-		service = new OnboardingService(hypervergeClient as never, integration as never)
+		service = new OnboardingService(
+			hypervergeClient as never,
+			integration as never,
+			kycLogs as never
+		)
 	})
 
 	describe("submitStep", () => {
@@ -133,6 +140,29 @@ describe("OnboardingService", () => {
 	})
 
 	describe("startHypervergeAttempt", () => {
+		it("rejects a new attempt when either workspace profile is already verified", async () => {
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [{ userId: "u1", identityStatus: "verified" }] }),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({ limit: async () => [{ userId: "u1", identityStatus: "unverified" }] }),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({ where: () => ({ limit: async () => [{ platformRole: "none" }] }) }),
+				})
+
+			await expect(service.startHypervergeAttempt("u1", "onboarding")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "Your identity is already verified.",
+			})
+			expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+		})
+
 		it("starts ENP identity KYC without requiring Qredits and returns SDK info", async () => {
 			// First two selects: enpProfiles, clientProfiles — treat as “ENP exists”.
 			mockDb.select.mockReturnValueOnce({
@@ -321,21 +351,6 @@ describe("OnboardingService", () => {
 				const out = await service.startHypervergeAttempt("u1", "onboarding")
 				expect(out.transactionId).toBe("tid-2")
 			})
-
-			it("never locks the session-lobby liveness workflow", async () => {
-				mockDb.select
-					.mockReturnValueOnce({
-						from: () => ({ where: () => ({ limit: async () => [pendingEnp] }) }),
-					})
-					.mockReturnValueOnce({
-						from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
-					})
-				mockStartSucceeds()
-
-				const out = await service.startHypervergeAttempt("u1", "liveness")
-				expect(out.transactionId).toBe("tid-2")
-				expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "liveness")
-			})
 		})
 	})
 
@@ -359,7 +374,7 @@ describe("OnboardingService", () => {
 			})
 		}
 
-		it("holds SDK success as pending for the webhook and makes no Logs calls", async () => {
+		it("holds SDK success as pending for the webhook and stores Results once", async () => {
 			const profileSets: unknown[] = []
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
@@ -426,6 +441,8 @@ describe("OnboardingService", () => {
 			expect(profileSets[1]).toMatchObject({ identityStatus: "pending" })
 			expect(syncGovernmentIdExpiryFromKyc).not.toHaveBeenCalled()
 			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
+			expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+			expect(kycLogs.getKycLogs).toHaveBeenCalledWith("tid-1")
 		})
 
 		it("keeps a needs_review callback pending for HyperVerge's reviewer", async () => {

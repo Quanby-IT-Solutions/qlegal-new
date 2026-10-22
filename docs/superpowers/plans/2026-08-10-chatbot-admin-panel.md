@@ -1321,7 +1321,7 @@ Expected: no errors.
 
 - [ ] **Step 7: Manual verification**
 
-With `pnpm dev` running and an admin session cookie (sign in as `admin@qlegal.local` / `admin12345` in the browser first, then copy the session cookie for curl, or verify via the browser directly once Task 12 wires the UI). Minimal DB-level check meanwhile:
+With `pnpm dev` running and an admin session cookie (sign in with a locally provisioned admin credential in the browser first, then copy the session cookie for curl, or verify via the browser directly once Task 12 wires the UI). Minimal DB-level check meanwhile:
 
 ```bash
 curl -s http://localhost:3080/api/v1/admin/chatbot/knowledge?limit=5 -H "Cookie: <admin session cookie>"

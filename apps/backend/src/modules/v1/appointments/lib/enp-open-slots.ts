@@ -12,6 +12,17 @@ export const ENP_OPEN_SLOTS_MAX_DAYS = 14 as const
 
 export type BusyPeriod = { start: string; end: string }
 
+/** Existing calendar reservation used to hide overlapping open slots. */
+export type BookedHold = {
+	start: string
+	holdMinutes: number
+	/**
+	 * Consultation holds are closed: a booking that ends at 11:30 also blocks a start at 11:30.
+	 * Other reservations stay half-open so a meeting can begin when the previous one ends.
+	 */
+	inclusiveEnd?: boolean
+}
+
 const WEEKDAY_SHORT = new Set(["Mon", "Tue", "Wed", "Thu", "Fri"])
 
 /** Return a usable IANA zone; invalid/empty values fall back to Manila. */
@@ -46,6 +57,53 @@ function zonedParts(
 	}
 }
 
+/** True when two reservations cannot share the calendar. */
+export function calendarHoldsConflict(
+	left: { startMs: number; holdMinutes: number; inclusiveEnd: boolean },
+	right: { startMs: number; holdMinutes: number; inclusiveEnd: boolean }
+): boolean {
+	const leftEnd = left.startMs + left.holdMinutes * 60_000
+	const rightEnd = right.startMs + right.holdMinutes * 60_000
+	if (left.inclusiveEnd && right.inclusiveEnd) {
+		return left.startMs <= rightEnd && right.startMs <= leftEnd
+	}
+	if (!left.inclusiveEnd && right.inclusiveEnd) {
+		const overlaps = left.startMs < rightEnd && right.startMs < leftEnd
+		return overlaps || left.startMs === rightEnd
+	}
+	return left.startMs < rightEnd && right.startMs < leftEnd
+}
+
+function localSlotStamp(
+	instantMs: number,
+	timeZone: string
+): { dateKey: string; time: string } | null {
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(new Date(instantMs))
+	const map = Object.fromEntries(parts.map(part => [part.type, part.value])) as Record<string, string>
+	if (
+		!map.year ||
+		!map.month ||
+		!map.day ||
+		map.hour === null ||
+		map.hour === undefined ||
+		map.minute === null ||
+		map.minute === undefined
+	)
+		return null
+	return {
+		dateKey: `${map.year}-${map.month}-${map.day}`,
+		time: `${map.hour.padStart(2, "0")}:${map.minute.padStart(2, "0")}`,
+	}
+}
+
 function overlapsBusy(slotStartMs: number, slotEndMs: number, busy: BusyPeriod[]): boolean {
 	return busy.some(period => {
 		const busyStart = Date.parse(period.start)
@@ -69,9 +127,18 @@ export function generateEnpOpenSlots(input: {
 	nowMs?: number
 	timeZone?: string
 	slotDurationMinutes?: number
+	/**
+	 * How long a generated start occupies. Defaults to the grid step.
+	 * Consultation listings keep a 30-minute step and pass a 60-minute hold.
+	 */
+	candidateHoldMinutes?: number
+	/** When true, the candidate's own end time cannot be another start. */
+	candidateInclusiveEnd?: boolean
 	busy?: BusyPeriod[]
 	/** Existing appointment start times to exclude (ISO). */
 	bookedStarts?: string[]
+	/** Reservations that block more than the exact start, such as a 1-hour consultation. */
+	bookedHolds?: BookedHold[]
 	/**
 	 * ENP-saved availability keyed by local `YYYY-MM-DD` → `HH:mm` times.
 	 * Pass `null`/`undefined` to use default Mon–Fri business hours.
@@ -80,13 +147,28 @@ export function generateEnpOpenSlots(input: {
 }): string[] {
 	const nowMs = input.nowMs ?? Date.now()
 	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
-	const durationMs = (input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES) * 60_000
+	const stepMinutes = input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES
+	const stepMs = stepMinutes * 60_000
+	const occupancyMinutes = input.candidateHoldMinutes ?? stepMinutes
+	const occupancyMs = occupancyMinutes * 60_000
+	const candidateInclusiveEnd = input.candidateInclusiveEnd === true
 	const busy = input.busy ?? []
 	const bookedStarts = new Set(
 		(input.bookedStarts ?? []).map(iso => Date.parse(iso)).filter(ms => Number.isFinite(ms))
 	)
+	const bookedHolds = (input.bookedHolds ?? []).flatMap(hold => {
+		const startMs = Date.parse(hold.start)
+		if (!Number.isFinite(startMs) || hold.holdMinutes <= 0) return []
+		return [
+			{
+				startMs,
+				holdMinutes: hold.holdMinutes,
+				inclusiveEnd: hold.inclusiveEnd === true,
+			},
+		]
+	})
 
-	const useCustom = input.availableByDate != null
+	const useCustom = input.availableByDate !== null && input.availableByDate !== undefined
 	const availableLookup = useCustom
 		? new Map(
 				Object.entries(input.availableByDate!).map(([dateKey, times]) => [
@@ -96,12 +178,11 @@ export function generateEnpOpenSlots(input: {
 			)
 		: null
 
-	const stepMs = durationMs
-	/** Align to slot grid on the UTC timeline (good enough for 30-min steps). */
+	/** Align to the 30-minute grid. Occupancy can be longer than the step. */
 	const startAligned = Math.ceil(Math.max(input.fromMs, nowMs) / stepMs) * stepMs
 	const slots: string[] = []
 
-	for (let t = startAligned; t + durationMs <= input.toMs; t += stepMs) {
+	for (let t = startAligned; t + occupancyMs <= input.toMs; t += stepMs) {
 		if (t < nowMs) continue
 		const parts = zonedParts(t, timeZone)
 
@@ -129,17 +210,36 @@ export function generateEnpOpenSlots(input: {
 			if (
 				parts.hour === ENP_BUSINESS_HOUR_END - 1 &&
 				parts.minute > 0 &&
-				durationMs > 30 * 60_000
+				occupancyMs > 30 * 60_000
 			) {
 				continue
 			}
 			/** Slot must finish by end of business day in local hour terms. */
-			const endParts = zonedParts(t + durationMs - 1, timeZone)
+			const endParts = zonedParts(t + occupancyMs - 1, timeZone)
 			if (endParts.hour >= ENP_BUSINESS_HOUR_END && endParts.weekday === parts.weekday) continue
 		}
 
+		if (availableLookup && occupancyMinutes > stepMinutes) {
+			let fitsSchedule = true
+			for (let offset = stepMs; offset < occupancyMs; offset += stepMs) {
+				const mark = localSlotStamp(t + offset, timeZone)
+				const allowed = mark ? availableLookup.get(mark.dateKey) : undefined
+				if (!mark || !allowed?.has(mark.time)) {
+					fitsSchedule = false
+					break
+				}
+			}
+			if (!fitsSchedule) continue
+		}
+
 		if (bookedStarts.has(t)) continue
-		if (overlapsBusy(t, t + durationMs, busy)) continue
+		const candidate = {
+			startMs: t,
+			holdMinutes: occupancyMinutes,
+			inclusiveEnd: candidateInclusiveEnd,
+		}
+		if (bookedHolds.some(hold => calendarHoldsConflict(candidate, hold))) continue
+		if (overlapsBusy(t, t + occupancyMs, busy)) continue
 
 		slots.push(new Date(t).toISOString())
 	}

@@ -30,6 +30,11 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
+import {
+	hasSuccessfulHypervergeKyc,
+	isProfileIdentityVerified,
+} from "@/modules/v1/sessions/lib/guest-identity-verified"
+import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
@@ -184,6 +189,11 @@ export class SessionLivenessService {
 		if (token && room) {
 			const ok = await this.verifyGuestInviteToken(room.id, token)
 			if (ok) return apt
+			/**
+			 * The room keeps one link token, so each new invite replaces it. Same fallback as the
+			 * join gate: the signed-in account must match a meeting invite on this room.
+			 */
+			if (await hasMeetingInviteForUser(room.id, userId, apt.sessionMode)) return apt
 		}
 
 		// IEN witnesses complete liveness on the sign page without joining a LiveKit room.
@@ -251,13 +261,6 @@ export class SessionLivenessService {
 		return a.length === b.length && timingSafeEqual(a, b)
 	}
 
-	private isIdentityVerified(
-		enp: typeof enpProfiles.$inferSelect | undefined,
-		client: typeof clientProfiles.$inferSelect | undefined
-	): boolean {
-		return enp?.identityStatus === "verified" || client?.identityStatus === "verified"
-	}
-
 	/** Dedupe-enrolled UID on a verified profile; liveness face auth compares against this record. */
 	private faceAuthUid(
 		enp: typeof enpProfiles.$inferSelect | undefined,
@@ -283,18 +286,6 @@ export class SessionLivenessService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		return this.faceAuthUid(enp, client)
-	}
-
-	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: hypervergeTransactions.id })
-			.from(hypervergeTransactions)
-			.where(
-				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
-			)
-			.orderBy(desc(hypervergeTransactions.createdAt))
-			.limit(1)
-		return !!row
 	}
 
 	/** Starts face auth against the enrolled UID; without the UID there is nothing to compare to. */
@@ -358,34 +349,12 @@ export class SessionLivenessService {
 			.limit(1)
 
 		const isVerified = row?.status === "pass"
-		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
-
-		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
-			try {
-				await applyLivenessDecisionFromHypervergeOutput(
-					{ liveness: this.hypervergeLiveness },
-					row.transactionId
-				)
-				const [updated] = await db
-					.select()
-					.from(dailyLivenessValidations)
-					.where(eq(dailyLivenessValidations.id, row.id))
-					.limit(1)
-				rawDecision = updated?.decisionJson as LivenessDecisionResult | null | undefined
-			} catch (e) {
-				this.logger.warn(
-					`Could not refresh sparse daily liveness decision for ${row.transactionId}: ${
-						e instanceof Error ? e.message : String(e)
-					}`
-				)
-			}
-		}
 
 		return {
 			isVerified,
 			verifiedAt: isVerified ? (row?.createdAt?.toISOString() ?? null) : null,
 			transactionId: row?.transactionId ?? null,
-			decision: sanitizeDecision(rawDecision),
+			decision: sanitizeDecision(row?.decisionJson as LivenessDecisionResult | null | undefined),
 		}
 	}
 
@@ -578,7 +547,7 @@ export class SessionLivenessService {
 			user?.platformRole === "admin" ||
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
-		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
+		const identityVerified = platformIdentityAllowed || isProfileIdentityVerified(enp, client)
 		if (!identityVerified) {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message:
@@ -832,8 +801,8 @@ export class SessionLivenessService {
 			user?.platformRole === "admin" ||
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
-		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
-		const guestKycComplete = trimmedGuest ? await this.hasSuccessfulHyperverge(userId) : false
+		const identityVerified = platformIdentityAllowed || isProfileIdentityVerified(enp, client)
+		const guestKycComplete = trimmedGuest ? await hasSuccessfulHypervergeKyc(userId) : false
 		if (!identityVerified && !(trimmedGuest && guestKycComplete)) {
 			throw new ORPCError("PRECONDITION_FAILED", {
 				message: trimmedGuest
@@ -966,32 +935,9 @@ export class SessionLivenessService {
 			.limit(1)
 
 		const isVerified = row?.status === "pass"
-		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
-
-		// Older rows only stored /v1/output (status only) → misleading "No live face".
-		// Re-fetch via apply helper (cooldown + RPM guards) so lobby matches the dashboard.
-		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
-			try {
-				await applyLivenessDecisionFromHypervergeOutput(
-					{ liveness: this.hypervergeLiveness },
-					row.transactionId
-				)
-				const [updated] = await db
-					.select()
-					.from(livenessValidations)
-					.where(eq(livenessValidations.id, row.id))
-					.limit(1)
-				rawDecision = updated?.decisionJson as LivenessDecisionResult | null | undefined
-			} catch (e) {
-				this.logger.warn(
-					`Could not refresh sparse liveness decision for ${row.transactionId}: ${
-						e instanceof Error ? e.message : String(e)
-					}`
-				)
-			}
-		}
-
-		const decision = sanitizeDecision(rawDecision)
+		const decision = sanitizeDecision(
+			row?.decisionJson as LivenessDecisionResult | null | undefined
+		)
 
 		return {
 			isVerified,

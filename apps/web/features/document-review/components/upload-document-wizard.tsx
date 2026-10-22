@@ -115,6 +115,7 @@ export function UploadDocumentWizard() {
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
+				hybridParticipants: [],
 				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: documents.map(d => ({

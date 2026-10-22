@@ -10,6 +10,7 @@ import {
 	Edit02Icon,
 	HelpCircleFreeIcons,
 	Home01Icon,
+	Invoice01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
 	Settings01FreeIcons,
@@ -89,6 +90,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
+	"/billing-statements": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -100,7 +102,7 @@ const clientNavGroups = [
 		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-statements"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
@@ -176,13 +178,7 @@ function ClientNavLink({
 	)
 }
 
-function ClientSidebarNav({
-	unreadMsgCount,
-	notarizeEnabled,
-}: {
-	unreadMsgCount: number
-	notarizeEnabled: boolean
-}) {
+function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
 
@@ -196,10 +192,6 @@ function ClientSidebarNav({
 				const items = group.hrefs
 					.map(href => clientNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
-					.filter(item => {
-						if (item.href === "/book-appointments") return notarizeEnabled
-						return true
-					})
 
 				if (items.length === 0) return null
 
@@ -359,10 +351,7 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
-						<ClientSidebarNav
-							unreadMsgCount={unreadMsgCount}
-							notarizeEnabled={profile?.notarizeModuleEnabled === true}
-						/>
+						<ClientSidebarNav unreadMsgCount={unreadMsgCount} />
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
@@ -384,7 +373,13 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
-							{user ? <SidebarAccountMenu user={user} profile={profile} role="client" /> : null}
+							{user ? (
+								<SidebarAccountMenu
+									user={user}
+									profile={profile}
+									role={profile?.role === "enp" ? "enp" : "client"}
+								/>
+							) : null}
 						</div>
 						<HeaderExpiryWarningStrip />
 					</header>

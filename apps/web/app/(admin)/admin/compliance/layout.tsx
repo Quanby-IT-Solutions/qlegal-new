@@ -1,4 +1,4 @@
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export default async function AdminComplianceLayout({
@@ -7,10 +7,8 @@ export default async function AdminComplianceLayout({
 	children: React.ReactNode
 }>) {
 	const profile = await loadSessionBootstrap()
-
-	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
-		return <AdminForbidden />
-	}
+	const denied = denyUnlessBootstrapRole(profile, ["admin", "super_admin"])
+	if (denied) return denied
 
 	return children
 }

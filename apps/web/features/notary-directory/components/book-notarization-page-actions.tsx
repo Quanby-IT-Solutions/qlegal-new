@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { Message01FreeIcons, Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -17,7 +17,19 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
-export function BookNotarizationPageActions() {
+export function BookNotarizationPageActions({
+	purpose = "notarization",
+}: {
+	/**
+	 * The service the tab is showing.
+	 *
+	 * The action is the tab's own verb — "Upload a Document" under Notarizations, "Book a
+	 * Consultation" under Consultations — and the dialog opens with that service already
+	 * settled. Asking again inside the dialog is what made the page read as two different
+	 * questions about the same thing.
+	 */
+	purpose?: "notarization" | "consultation"
+}) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
@@ -77,8 +89,11 @@ export function BookNotarizationPageActions() {
 		}
 	}
 
+	const isConsultation = purpose === "consultation"
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
+	const lockNotarizationRen =
+		searchParams.get("purpose") === "notarization" && searchParams.get("mode") === "remote"
 	const durationParam = Number(searchParams.get("durationMinutes"))
 	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
@@ -86,8 +101,11 @@ export function BookNotarizationPageActions() {
 		<span className="inline-flex flex-wrap items-center gap-2">
 			<span id={tourAnchors.uploadDocument} className="inline-flex">
 				<Button onClick={() => setOpen(true)}>
-					<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-					Upload a Document
+					<HugeiconsIcon
+						icon={isConsultation ? Message01FreeIcons : Upload04Icon}
+						className="size-4"
+					/>
+					{isConsultation ? "Book a Consultation" : "Upload a Document"}
 				</Button>
 				<UploadDocumentDialog
 					open={open}
@@ -97,17 +115,25 @@ export function BookNotarizationPageActions() {
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
+					lockedPurpose={purpose}
+					lockNotarizationRen={lockNotarizationRen}
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
-			<Button
-				type="button"
-				variant="outline"
-				onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
-			>
-				<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-				Find a Lawyer
-			</Button>
+			{/*
+			 * Consultations only. The directory is lawyers offering consultations — on the
+			 * notarization tab it sent people looking for a notary to the wrong list.
+			 */}
+			{isConsultation ? (
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
+				>
+					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
+					Find a Lawyer
+				</Button>
+			) : null}
 		</span>
 	)
 }

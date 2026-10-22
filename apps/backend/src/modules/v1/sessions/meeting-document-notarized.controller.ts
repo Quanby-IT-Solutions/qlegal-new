@@ -39,6 +39,52 @@ function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpEx
 export class MeetingDocumentNotarizedController {
 	constructor(private readonly meetingSigners: MeetingSignersService) {}
 
+	@Get(":meetingId/client-kyc-id/content")
+	@UseInterceptors(SessionContextInterceptor)
+	async streamClientKycImage(
+		@Param("meetingId") meetingId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const side = typeof req.query["side"] === "string" ? req.query["side"] : ""
+		try {
+			await this.meetingSigners.streamMeetingClientKycImage(
+				req.qlegalSessionContext ?? null,
+				meetingId,
+				side,
+				res
+			)
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			if (e instanceof ORPCError) throw orpcErrorToHttpException(e)
+			throw e
+		}
+	}
+
+	@Get(":meetingId/enp-kyc-id/content")
+	@UseInterceptors(SessionContextInterceptor)
+	async streamEnpKycImage(
+		@Param("meetingId") meetingId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const side = typeof req.query["side"] === "string" ? req.query["side"] : ""
+		try {
+			await this.meetingSigners.streamMeetingEnpKycImage(
+				req.qlegalSessionContext ?? null,
+				meetingId,
+				side,
+				res
+			)
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			if (e instanceof ORPCError) throw orpcErrorToHttpException(e)
+			throw e
+		}
+	}
+
 	@Get(":meetingId/documents/:documentId/notarized-pdf")
 	@UseInterceptors(SessionContextInterceptor)
 	async streamNotarizedPdf(

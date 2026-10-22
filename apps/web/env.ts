@@ -26,6 +26,8 @@ export const env = createEnv({
 		INTERNAL_API_BASE_URL: optionalUrl,
 		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
 		BACKEND_PROXY_ORIGIN: optionalUrl,
+		/** When set, customer sign-in/sign-up pages redirect to this origin (e.g. `https://notario.ph`). Build-time: read by `next.config.ts` redirects. */
+		AUTH_REDIRECT_ORIGIN: optionalUrl,
 		/** Staff password for onboarding manual-completion unlock (server-only). */
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
 		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
@@ -37,10 +39,27 @@ export const env = createEnv({
 	 * These are exposed to the browser. Prefix them with `NEXT_PUBLIC_`.
 	 */
 	client: {
+		/**
+		 * Which front door this build serves: `qlegal` or `notarioph` (`SET-3`).
+		 *
+		 * One codebase, two brands. Each is its own deployment with its own env, so the brand
+		 * is a build-time value and `brand` can be a module constant — which is what lets a
+		 * copy string stay a plain template literal instead of needing a context, a provider
+		 * and a hook to say its own name. Defaults to `qlegal`, so an unset env is the brand
+		 * the product shipped as rather than a crash.
+		 */
+		NEXT_PUBLIC_BRAND: z.enum(["qlegal", "notarioph"]).default("qlegal"),
 		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		/**
+		 * Origin for Quanby Legal landing CTAs (Start ENotarization, Start Online
+		 * ENotarization, Explore Business Solutions, Find an ENP Near You, Sign In,
+		 * Create Free Account, Explore for ENPs).
+		 * Set only via env. Paths and query strings are appended.
+		 */
+		NEXT_PUBLIC_NOTARIOPH_APP_URL: optionalUrl,
 		NEXT_PUBLIC_TERMS_URL: optionalUrl,
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
@@ -78,6 +97,10 @@ export const env = createEnv({
 			value => (value === "" ? undefined : value),
 			z.string().min(1).optional()
 		),
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
 		/** GA4 measurement ID (e.g. G-R41ZVFL9HC). Unset skips the Google tag. */
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: z.preprocess(
 			value => (value === "" ? undefined : value),
@@ -109,11 +132,14 @@ export const env = createEnv({
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
 		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		AUTH_REDIRECT_ORIGIN: process.env.AUTH_REDIRECT_ORIGIN,
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
 		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
 
 		// Client-side variables
+		NEXT_PUBLIC_BRAND: process.env.NEXT_PUBLIC_BRAND,
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+		NEXT_PUBLIC_NOTARIOPH_APP_URL: process.env.NEXT_PUBLIC_NOTARIOPH_APP_URL,
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -131,6 +157,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID,
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL:

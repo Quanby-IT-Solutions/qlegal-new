@@ -1,14 +1,48 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+
+import { brand } from "@/core/brand/brand"
 
 import { Footer } from "./footer"
 
 describe("Footer", () => {
-	it("labels both Legazpi offices as Legazpi City", () => {
+	it("renders the simplified footer nav, address, and legal links", () => {
 		render(<Footer />)
 
-		expect(screen.getAllByRole("heading", { name: "Legazpi City" })).toHaveLength(2)
-		expect(screen.queryByRole("heading", { name: "Legazpi, Albay" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("heading", { name: "Legazpi, Cabangan" })).not.toBeInTheDocument()
+		const exploreLinks = within(screen.getByRole("navigation", { name: "Explore" })).getAllByRole(
+			"link"
+		)
+		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+			["Book Consultation", "https://notario.ph/consultation"],
+			["Upcoming Events", "/#upcoming-events"],
+			["Services", "/#services"],
+			["How It Works", "/#how-it-works-faq"],
+			["Notarization Options", "/#notarize-options"],
+			["Frequently Asked Questions", "/#faqs"],
+			["Support", "https://support.notario.ph/"],
+		])
+
+		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
+		expect(screen.getByRole("link", { name: "Frequently Asked Questions" })).toHaveAttribute(
+			"href",
+			"/#faqs"
+		)
+		expect(screen.queryByRole("link", { name: "Contact" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Terms of Use" })).toBeInTheDocument()
+		expect(screen.getByText(/15\/F Strata 2000/i)).toBeInTheDocument()
+		expect(screen.getByText(/Ortigas Center/i)).toBeInTheDocument()
+		expect(screen.getByText(/1605 Pasig City, Philippines/i)).toBeInTheDocument()
+		expect(screen.getByText(/people · documents · opportunities/i)).toBeInTheDocument()
+		expect(screen.getByText(/Registered with the National Privacy Commission/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/DPO\/DPS registration under the Data Privacy Act of 2012/i)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(new RegExp(`© 2026 ${brand.name}\. All rights reserved\.`, "i"))
+		).toBeInTheDocument()
+		expect(
+			screen.getAllByRole("button", { name: /View National Privacy Commission/i })
+		).toHaveLength(1)
 	})
 })

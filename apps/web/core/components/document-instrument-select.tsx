@@ -29,6 +29,10 @@ interface DocumentInstrumentSelectProps {
 	onSelectedChange: (value: string) => void
 	onCustomTitleChange: (value: string) => void
 	placeholder?: string
+	disabled?: boolean
+	options?: ReadonlyArray<{ value: string; label: string }>
+	/** Shown under the free-text field after Other is selected. */
+	otherDescription?: string
 }
 
 export function DocumentInstrumentSelect({
@@ -39,15 +43,22 @@ export function DocumentInstrumentSelect({
 	onSelectedChange,
 	onCustomTitleChange,
 	placeholder = "Select document type",
+	disabled = false,
+	options = DOCUMENT_INSTRUMENT_OPTIONS,
+	otherDescription = "Type the name as it should appear on the request.",
 }: DocumentInstrumentSelectProps) {
 	const [open, setOpen] = React.useState(false)
 	const showOther = selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
-	const selectedLabel =
-		DOCUMENT_INSTRUMENT_OPTIONS.find(option => option.value === selected)?.label ?? null
+	const customName = customTitle.trim()
+	const selectedLabel = showOther
+		? customName
+			? `Other — ${customName}`
+			: "Other"
+		: (options.find(option => option.value === selected)?.label ?? null)
 
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
+			{label ? <Label htmlFor={id}>{label}</Label> : null}
 			{/* modal={false}: searchable list must work inside Upload Document dialog */}
 			<Popover open={open} onOpenChange={setOpen} modal={false}>
 				<PopoverTrigger
@@ -59,6 +70,7 @@ export function DocumentInstrumentSelect({
 						"border-input focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm transition-colors outline-none select-none focus-visible:ring-3",
 						!selectedLabel && "text-muted-foreground"
 					)}
+					disabled={disabled}
 				>
 					<span className="min-w-0 flex-1 text-left leading-snug text-wrap">
 						{selectedLabel ?? placeholder}
@@ -79,16 +91,13 @@ export function DocumentInstrumentSelect({
 						<CommandList id={`${id}-listbox`} className="max-h-64">
 							<CommandEmpty>No document type found.</CommandEmpty>
 							<CommandGroup>
-								{DOCUMENT_INSTRUMENT_OPTIONS.map(option => (
+								{options.map(option => (
 									<CommandItem
 										key={option.value}
 										value={option.label}
 										data-checked={selected === option.value || undefined}
 										onSelect={() => {
 											onSelectedChange(option.value)
-											if (option.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE) {
-												onCustomTitleChange("")
-											}
 											setOpen(false)
 										}}
 										className="items-start py-2.5 whitespace-normal"
@@ -102,13 +111,20 @@ export function DocumentInstrumentSelect({
 				</PopoverContent>
 			</Popover>
 			{showOther ? (
-				<Input
-					id={`${id}-other`}
-					placeholder="Describe your document"
-					value={customTitle}
-					onChange={e => onCustomTitleChange(e.target.value)}
-					autoComplete="off"
-				/>
+				<div className="space-y-1.5 pt-1">
+					<Label htmlFor={`${id}-other`}>Document type name</Label>
+					<Input
+						id={`${id}-other`}
+						placeholder="For example, Deed of Assignment"
+						value={customTitle}
+						onChange={e => onCustomTitleChange(e.target.value)}
+						disabled={disabled}
+						autoComplete="off"
+						maxLength={255}
+						className="bg-background text-foreground"
+					/>
+					<p className="text-muted-foreground text-xs">{otherDescription}</p>
+				</div>
 			) : null}
 		</div>
 	)

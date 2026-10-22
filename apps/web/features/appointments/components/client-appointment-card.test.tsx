@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
+import { format, parseISO } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -70,6 +71,29 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("ClientAppointmentCard", () => {
+	it("displays the ENP-selected schedule instead of the earliest signer time", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					scheduledAt: "2026-08-11T08:00:00.000Z",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt: "2026-08-11T12:00:00.000Z" },
+						{ role: "principal", scheduledAt: "2026-08-11T08:00:00.000Z" },
+					],
+				})}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		expect(
+			screen.queryByText(format(parseISO("2026-08-11T08:00:00.000Z"), "MMM d, yyyy · h:mm a"))
+		).not.toBeInTheDocument()
+		expect(
+			screen.getByText(format(parseISO("2026-08-11T12:00:00.000Z"), "MMM d, yyyy · h:mm a"))
+		).toBeVisible()
+	})
+
 	it("stacks the disabled start tooltip title above the body copy", async () => {
 		render(<ClientAppointmentCard appointment={appointment()} kycVerified layout="grid" />)
 

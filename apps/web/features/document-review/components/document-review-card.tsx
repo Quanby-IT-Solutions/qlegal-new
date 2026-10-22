@@ -3,30 +3,31 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import {
+	BubbleChatIcon,
+	CheckmarkCircle02Icon,
+	ComputerIcon,
+	Download04FreeIcons,
+	File01Icon,
+	Note01Icon,
+	Pdf01Icon,
+	UserIcon,
+	ViewIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
-import {
-	DocumentReviewQreditEstimate,
-	useDocumentReviewQreditPreview,
-} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
@@ -35,6 +36,7 @@ import {
 	formatSlotIso,
 	notarizationLabel,
 	REVIEW_STATUS_VARIANT,
+	reviewStatusBadgeClass,
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
@@ -49,6 +51,7 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
 function formatPhp(amount: number): string {
@@ -73,10 +76,6 @@ function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
 }
 
-function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
-	return enpCanMessageClient(status)
-}
-
 function formatTimestamp(iso: string | Date): string {
 	const d = typeof iso === "string" ? new Date(iso) : iso
 	if (Number.isNaN(d.getTime())) return ""
@@ -90,21 +89,86 @@ function meetingReadyScheduleLine(quoteScheduledAt: string): string {
 	return scheduledMs > Date.now() ? `Scheduled for ${label}` : `Ready since ${label}`
 }
 
+const SESSION_POLICY_TEXT =
+	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A No show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
+
+function SessionReadyDetails({
+	appointmentLabel,
+	scheduledAt,
+	address,
+}: {
+	/** e.g. "an IEN", "a REN" */
+	appointmentLabel: string
+	scheduledAt: string | null
+	address?: string | null
+}) {
+	const when = scheduledAt && !HIDE_SCHEDULE_TIMES ? formatSlotIso(scheduledAt) : ""
+	const where = address?.trim()
+	return (
+		<>
+			<p className="mt-0.5">
+				You have {appointmentLabel} appointment on{" "}
+				<span className="font-semibold text-red-600 dark:text-red-400">
+					{when || "a date and time to be confirmed"}
+				</span>
+				{where ? (
+					<>
+						{" "}
+						at <span className="font-medium">{where}</span>
+					</>
+				) : null}
+				.
+			</p>
+			<p className="text-muted-foreground mt-1.5">{SESSION_POLICY_TEXT}</p>
+		</>
+	)
+}
+
 function hasQuotedFees(request: DocumentReviewRequest): boolean {
 	return request.files.some(f => typeof f.feePhp === "number" && f.feePhp > 0)
 }
 
-function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
+function ReviewCallout({
+	children,
+	className,
+	icon,
+	iconClassName,
+}: {
+	children: React.ReactNode
+	className?: string
+	icon?: IconSvgElement
+	iconClassName?: string
+}) {
 	return (
 		<div
 			className={cn(
-				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
+				"border-foreground/15 flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm leading-relaxed",
 				className
 			)}
 		>
-			{children}
+			{icon ? (
+				<HugeiconsIcon
+					icon={icon}
+					className={cn("mt-0.5 size-5 shrink-0", iconClassName)}
+					strokeWidth={2}
+				/>
+			) : null}
+			<div className="min-w-0 flex-1">{children}</div>
 		</div>
 	)
+}
+
+function CardMetaItem({ icon, children }: { icon: IconSvgElement; children: React.ReactNode }) {
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={1.8} />
+			{children}
+		</span>
+	)
+}
+
+function ActionIcon({ icon }: { icon: IconSvgElement }) {
+	return <HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
 }
 
 function groupReviewFilesByDocumentType(
@@ -128,8 +192,8 @@ function groupReviewFilesByDocumentType(
 	}))
 }
 
-function reviewFilesGridClass(count: number): string {
-	if (count <= 1) return "grid-cols-1"
+function reviewFilesGridClass(count: number, stacked: boolean): string {
+	if (stacked || count <= 1) return "grid-cols-1"
 	if (count === 2) return "grid-cols-1 sm:grid-cols-2"
 	return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
 }
@@ -144,6 +208,7 @@ function ReviewRequestFilesList({
 	replaceRequest,
 	className,
 	compact = false,
+	stacked = false,
 }: {
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
@@ -155,6 +220,8 @@ function ReviewRequestFilesList({
 	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
 	className?: string
 	compact?: boolean
+	/** One file per row, for the narrow grid card. */
+	stacked?: boolean
 }) {
 	if (files.length === 0) return null
 
@@ -169,15 +236,15 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
-							<span className="text-muted-foreground text-[11px]">
+							<span className="text-muted-foreground text-xs">
 								{group.files.length} file{group.files.length === 1 ? "" : "s"}
 							</span>
 						</div>
 					) : null}
-					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length))}>
+					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
 						{group.files.map(f => {
 							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 							const isDownloadBusy =
@@ -188,15 +255,21 @@ function ReviewRequestFilesList({
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex flex-col gap-2 rounded-lg border px-2.5 text-xs sm:flex-row sm:items-center",
+										"bg-background border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
+									<span
+										className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400"
+										aria-hidden
+									>
+										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
+									</span>
 									<div className="min-w-0 flex-1">
 										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
 											{f.displayName ?? "Document"}
 										</p>
-										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 											<span>{formatBytes(f.sizeBytes)}</span>
 											{isPreSigned ? (
 												<>
@@ -220,12 +293,12 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
+									<div className="flex shrink-0 items-center gap-1">
 										<Button
 											type="button"
-											size="sm"
+											size="default"
 											variant="outline"
-											className="h-7 px-2.5 text-xs"
+											className="h-8 px-3.5 text-sm"
 											onClick={() => onView(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
 											aria-label={`Review ${f.displayName ?? "document"}`}
@@ -242,7 +315,7 @@ function ReviewRequestFilesList({
 										) : null}
 										<Button
 											type="button"
-											size="icon-sm"
+											size="icon"
 											variant="ghost"
 											onClick={() => onDownload(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
@@ -251,7 +324,7 @@ function ReviewRequestFilesList({
 										>
 											<HugeiconsIcon
 												icon={Download04FreeIcons}
-												className="size-3.5"
+												className="size-4"
 												strokeWidth={2}
 											/>
 										</Button>
@@ -324,7 +397,7 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
-	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const showEnpQreditEstimate = isEnp && enpCanMessageClient(r.status)
 	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
 		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
 	})
@@ -335,9 +408,12 @@ export function DocumentReviewCard({
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
-	const showConsultationBadge = isEnp && isConsultation
+	// The client sees it too. Their consultations and notarizations sat in one list looking
+	// identical — same card, same statuses — and the word for which service this was appeared
+	// only on the notary's side of the same component.
+	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
-	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const enpQuoteNotYetSent = isEnp && r.status === "pending"
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -346,7 +422,9 @@ export function DocumentReviewCard({
 			: `From ${r.clientName}`
 		: r.enpName
 			? `To ${r.enpName}`
-			: "Waiting for a notary"
+			: isConsultation
+				? "Waiting for a lawyer"
+				: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
@@ -368,7 +446,10 @@ export function DocumentReviewCard({
 		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
 		setQuicksignLaunchBusy(true)
 		try {
-			await prepareReviewQuicksignSession(r)
+			await Promise.all([
+				prepareReviewQuicksignSession(r),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
@@ -383,37 +464,59 @@ export function DocumentReviewCard({
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
 
+	const viewDetailsLink = detailHref ? (
+		<Link href={detailHref} className={cn(buttonVariants({ size: "default", variant: "outline" }))}>
+			<ActionIcon icon={ViewIcon} />
+			View details
+		</Link>
+	) : null
+
 	const actionButtons = (
 		<>
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
-				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
-				<Button size="sm" onClick={() => onReviewQuote(r)}>
+				<Button size="default" onClick={() => onReviewQuote(r)}>
 					Review quote
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
-				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
-				<Button size="sm" variant="outline" onClick={() => onMessageClient(r)}>
-					Messages
+				<Button
+					size="default"
+					variant="outline"
+					className="relative"
+					onClick={() => onMessageClient(r)}
+				>
+					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
+					<ActionIcon icon={BubbleChatIcon} />
+					QChat
+					{/* Same peer the sheet opens (document-reviews-content passes clientId). */}
+					<DmPeerUnreadBadge peerUserId={r.clientId} />
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (
 				<>
-					{detailHref ? (
-						<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
-							View details
-						</Link>
-					) : null}
+					{viewDetailsLink}
 					<Button
-						size="sm"
+						size="default"
 						onClick={() => onApprove?.(r.id)}
 						disabled={
 							approvePending ||
@@ -429,283 +532,132 @@ export function DocumentReviewCard({
 									: qreditGateTitle
 						}
 					>
+						<ActionIcon icon={CheckmarkCircle02Icon} />
 						{approvePending ? "Approving…" : "Approve"}
 					</Button>
 				</>
 			)}
 			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
 				<>
-					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
-						{r.status === "quote_sent" ? "Cancel quote" : "Reject"}
+					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
+						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
 					</Button>
 					{r.status === "pending" ? (
-						detailHref ? (
-							<Link
-								href={detailHref}
-								className={buttonVariants({ size: "sm" })}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Link>
-						) : (
-							<Button
-								size="sm"
-								onClick={() => onSendQuote?.(r)}
-								disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Button>
-						)
+						<Button
+							size="default"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
-				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
-					View details
-				</Link>
-			) : null}
+			{!enpQuoteNotYetSent && (!isEnp || r.status !== "open") ? viewDetailsLink : null}
 			{isEnp && isApprovedIenQuicksign && (
-				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+				<Button
+					size="default"
+					onClick={() => void handleOpenQuicksign()}
+					disabled={quicksignLaunchBusy}
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
 		</>
 	)
 
-	const notarizationCompleteCallout = isNotarizationComplete ? (
-		<ReviewCallout className="border-green-500/30 bg-green-500/5">
-			<p className="font-medium text-green-700 dark:text-green-400">Notarization complete</p>
-			<p className="text-muted-foreground mt-0.5">
-				{r.approvedPath === "meeting"
-					? isEnp
-						? "This remote notarization session is finished. Notarized documents are available in Signed."
-						: "Your remote notarization is finished. Your notarized documents have been sent to your email."
-					: isEnp
-						? "All documents in this request have been notarized and recorded."
-						: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
-			</p>
-			{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
-				<p className="text-muted-foreground mt-1.5 text-xs">
-					{r.quicksignQueue.totalDocuments} documents notarized.
-				</p>
-			) : null}
-		</ReviewCallout>
-	) : null
+	const isGrid = layout === "grid"
+	const isInPerson =
+		r.sessionMode === "in_person" ||
+		(r.sessionMode === "hybrid" && r.clientAppearanceMode === "in_person")
+	const isEnpNotarizationPoolUpload = isEnp && !isConsultation
 
-	const approvedQuicksignCallout =
-		!isNotarizationComplete && r.status === "approved" && r.approvedPath === "quicksign" ? (
-			<ReviewCallout className="border-primary/20 bg-primary/5">
-				<p className="font-medium">
-					{isEnp ? "IEN quote accepted — session ready" : "Approved for in-person notarization"}
-				</p>
-				<p className="text-muted-foreground mt-0.5">
-					{isEnp
-						? r.signingMode === "pre_signed"
-							? "When the client is with you, open the IEN session to apply the notarial seal and finish notarization."
-							: "When the client is with you, open the IEN session to add witnesses and complete signing."
-						: "Visit your notary at the agreed time. They will complete notarization in the IEN session."}
-				</p>
-				{isEnp && r.quicksignQueue ? (
-					<p className="text-muted-foreground mt-1.5 text-xs">
-						Document {r.quicksignQueue.currentIndex} of {r.quicksignQueue.totalDocuments}
-						{r.quicksignQueue.hasMore ? " — more documents after this one is signed." : "."}
-					</p>
-				) : null}
-			</ReviewCallout>
-		) : null
-
-	const cardClassName = cn(
-		"border-border bg-card border shadow-xs ring-0",
-		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
+	const statusBadge = (
+		<Badge
+			variant={REVIEW_STATUS_VARIANT[r.status]}
+			className={cn(
+				"shrink-0 text-xs",
+				reviewStatusBadgeClass(r.status, r.approvedPath, r.notarizationComplete)
+			)}
+		>
+			{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete, r.appointmentPurpose)}
+		</Badge>
 	)
-
-	const reviewDialog = (
-		<EnpReviewDocumentDialog
-			open={reviewDialogOpen}
-			onOpenChange={open => {
-				setReviewDialogOpen(open)
-				if (!open) setReviewTarget(null)
-			}}
-			reviewRequestId={r.id}
-			clientName={r.clientName}
-			target={reviewTarget}
-			showClientKyc={isEnp}
-		/>
-	)
-
-	if (layout === "grid") {
-		return (
-			<>
-				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
-					<CardHeader className="border-b pb-3">
-						<div className="flex min-w-0 flex-col gap-2">
-							<CardTitle className="min-w-0 text-sm leading-snug break-words" title={r.title}>
-								{displayTitle}
-							</CardTitle>
-							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
-								{showConsultationBadge ? (
-									<Badge variant="outline" className="text-[10px]">
-										Consultation
-									</Badge>
-								) : null}
-								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-								</Badge>
-							</div>
-						</div>
-						<CardDescription className="line-clamp-3 text-xs leading-snug break-words">
-							{partyLine}
-						</CardDescription>
-					</CardHeader>
-
-					<CardContent className="flex flex-1 flex-col gap-3">
-						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-							{HIDE_SCHEDULE_TIMES ? null : (
-								<>
-									<span>{formatTimestamp(r.createdAt)}</span>
-									<span aria-hidden>·</span>
-								</>
-							)}
-							<span>{sessionModeLabel(r.sessionMode)}</span>
-							{quotedTotal !== null ? (
-								<>
-									<span aria-hidden>·</span>
-									<span className="text-foreground font-medium">{formatPhp(quotedTotal)}</span>
-								</>
-							) : null}
-						</div>
-
-						{!isNotarizationComplete && r.files.length > 0 ? (
-							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-									{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
-								</p>
-								<ReviewRequestFilesList
-									files={r.files}
-									isQuoted={isQuoted}
-									fileBusy={fileBusy}
-									signingMode={r.signingMode}
-									replaceRequest={replaceRequest}
-									onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
-									onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
-									compact={r.files.length > 3}
-								/>
-							</div>
-						) : null}
-
-						{isEnp && enpShowsTokenEstimate(r.status) ? (
-							<DocumentReviewQreditEstimate
-								reviewRequestId={r.id}
-								expectedSessionSignerCount={r.expectedSessionSignerCount}
-								appointmentPurpose={r.appointmentPurpose ?? "notarization"}
-								sessionMode={r.sessionMode}
-							/>
-						) : null}
-
-						{r.status === "open" ? (
-							<div className="space-y-2">
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{isEnp
-										? "Approve this upload to claim it exclusively, then send a quote."
-										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
-								</p>
-								{!isEnp ? (
-									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
-								) : null}
-							</div>
-						) : null}
-
-						{r.note ? (
-							<p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">
-								<span className="text-foreground/80 font-medium">
-									{isEnp ? "Client note: " : "Your note: "}
-								</span>
-								<span className="whitespace-pre-wrap">{r.note}</span>
-							</p>
-						) : null}
-
-						{approvedQuicksignCallout}
-						{notarizationCompleteCallout}
-					</CardContent>
-
-					{hasCardActions ? (
-						<CardFooter className="flex flex-wrap gap-2 border-t [&>*]:shrink-0">
-							{actionButtons}
-						</CardFooter>
-					) : null}
-				</Card>
-				{reviewDialog}
-			</>
-		)
-	}
 
 	return (
 		<>
-			<Card size="sm" className={cn("w-full", cardClassName)}>
-				<CardContent className="flex flex-col gap-3">
-					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-						<div className="min-w-0 flex-1 space-y-1.5">
-							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
-								<h3
-									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words"
-									title={r.title}
-								>
-									{displayTitle}
-								</h3>
-								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
-									{showConsultationBadge ? (
-										<Badge variant="outline" className="text-[10px]">
-											Consultation
-										</Badge>
-									) : null}
-									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-									</Badge>
-								</div>
-							</div>
-							<p className="text-muted-foreground text-xs leading-snug break-words">
-								{partyLine}
-								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-									·
-								</span>
-								{HIDE_SCHEDULE_TIMES ? null : (
-									<>
-										{formatTimestamp(r.createdAt)}
-										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-											·
-										</span>
-									</>
-								)}
-								{sessionModeLabel(r.sessionMode)}
-								{quotedTotal !== null ? (
-									<>
-										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-											·
-										</span>
-										<span className="text-foreground font-medium">
-											{formatPhp(quotedTotal)}
-											{r.status === "approved" ? " accepted" : " quoted"}
-										</span>
-									</>
-								) : null}
-							</p>
+			<IenSessionLaunchDialog open={quicksignLaunchBusy} />
+			<Card
+				size="sm"
+				className={cn(
+					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					isGrid ? "flex h-full flex-col" : "w-full",
+					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
+				)}
+			>
+				<div className="flex flex-1 flex-col gap-3 p-4">
+					<div className="space-y-1">
+						<div className="flex min-w-0 items-start justify-between gap-2">
+							<h3
+								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
+								title={r.title}
+							>
+								{displayTitle}
+							</h3>
+							{statusBadge}
 						</div>
+						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
+					</div>
 
-						{hasCardActions ? (
-							<div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[min(100%,22rem)] lg:justify-end [&>*]:shrink-0">
-								{actionButtons}
-							</div>
+					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+						<CardMetaItem icon={isInPerson ? UserIcon : ComputerIcon}>
+							{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}
+						</CardMetaItem>
+						{/* The client sees it too: consultations and notarizations share one list, and
+						    this is the line that tells the two apart. */}
+						<CardMetaItem icon={File01Icon}>
+							{showConsultationBadge ? "Consultation" : "Document review"}
+						</CardMetaItem>
+						{HIDE_SCHEDULE_TIMES ? null : <span>{formatTimestamp(r.createdAt)}</span>}
+						{quotedTotal !== null ? (
+							<span className="text-foreground font-medium">
+								{formatPhp(quotedTotal)}
+								{r.status === "approved" ? " accepted" : " quoted"}
+							</span>
 						) : null}
 					</div>
 
 					{r.status === "open" && (
-						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+						<ReviewCallout
+							className={
+								isEnpNotarizationPoolUpload ? "border-green-500/30 bg-green-500/5" : "bg-muted/50"
+							}
+							icon={isEnpNotarizationPoolUpload ? CheckmarkCircle02Icon : undefined}
+							iconClassName="text-green-600 dark:text-green-400"
+						>
+							<p
+								className={cn(
+									"font-medium",
+									isEnpNotarizationPoolUpload && "font-semibold text-green-700 dark:text-green-400"
+								)}
+							>
+								{isEnp
+									? isConsultation
+										? "New consultation request"
+										: "Client document for approval"
+									: isConsultation
+										? "Waiting for a lawyer"
+										: "Waiting for a notary"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "Approve this upload to claim it exclusively, then send a quote."
-									: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
+									? isConsultation
+										? "Accept this consultation to take it exclusively, then send a quote."
+										: "Approve this upload to claim it exclusively, then send a quote."
+									: isConsultation
+										? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
+										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
@@ -713,20 +665,56 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
+					{/*
+					 * The note that came with the release back to the pool.
+					 *
+					 * A notary who turns an upload down writes a reason, and so does a client who
+					 * turns down a quote; both are saved on the request and both were invisible
+					 * here, because the only callouts that read them were keyed to statuses the
+					 * request no longer reaches. The client got an email and nothing in the app.
+					 */}
+					{r.status === "open" && (r.rejectionReason ?? r.declineReason) && (
+						<ReviewCallout className="border-amber-500/30 bg-amber-500/5">
+							<p className="font-medium">Returned to the notary pool</p>
+							<p className="text-muted-foreground mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
+						</ReviewCallout>
+					)}
+
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
+								{(typeof r.quoteExternalPaidFeePhp === "number" &&
+									r.quoteExternalPaidFeePhp > 0) ||
+								r.quotePaymentChannel === "waived" ||
+								r.quotePaymentChannel === "billing_arrangement" ||
+								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
+									? isEnp
+										? "Awaiting client acceptance"
+										: "Quote ready for your review"
+									: isEnp
+										? "Awaiting client payment"
+										: "Quote ready for your review"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
-								{sessionUsesVideoMeeting(r.sessionMode)
-									? isEnp
-										? "The encrypted meeting is created as soon as the client pays."
-										: "Pay to start your encrypted meeting immediately — no scheduling step."
-									: isEnp
-										? "The visit is confirmed as soon as the client pays."
-										: "Pay to confirm your visit immediately — no scheduling step."}
+								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
+									? "This quote is on a billing arrangement. Nothing is due on the platform."
+									: r.quotePaymentChannel === "waived"
+										? "The notarial fee is waived. Nothing is due on the platform."
+										: r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0
+											? "Nothing is due on the platform, and this quote is not added to a monthly statement."
+											: sessionUsesVideoMeeting(r.sessionMode)
+												? isEnp
+													? "The encrypted meeting is created as soon as the client pays."
+													: "Pay to start your encrypted meeting immediately — no scheduling step."
+												: isEnp
+													? "The visit is confirmed as soon as the client pays."
+													: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
+							{r.quoteMeetingAddress ? (
+								<p className="mt-1.5">
+									Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
+								</p>
+							) : null}
 							{r.quoteNotes ? (
 								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 							) : null}
@@ -751,34 +739,120 @@ export function DocumentReviewCard({
 											? "REN meeting ready"
 											: "Your REN meeting is ready"}
 								</p>
-								<p className="text-muted-foreground mt-0.5">
-									{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
-										? meetingReadyScheduleLine(r.quoteScheduledAt)
-										: "The appointment session is ready."}
-								</p>
+								{isEnp ? (
+									<SessionReadyDetails
+										appointmentLabel={r.sessionMode === "hybrid" ? "a hybrid" : "a REN"}
+										scheduledAt={r.quoteScheduledAt}
+									/>
+								) : (
+									<p className="text-muted-foreground mt-0.5">
+										{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
+											? meetingReadyScheduleLine(r.quoteScheduledAt)
+											: "The appointment session is ready."}
+									</p>
+								)}
 							</ReviewCallout>
 						)}
 
-					{notarizationCompleteCallout}
-
-					{r.status === "rejected" && r.rejectionReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Rejected</p>
-							<p className="mt-0.5">{r.rejectionReason}</p>
+					{isNotarizationComplete ? (
+						<ReviewCallout
+							className="border-green-500/30 bg-green-500/5"
+							icon={CheckmarkCircle02Icon}
+							iconClassName="text-green-600 dark:text-green-400"
+						>
+							<p className="font-medium text-green-700 dark:text-green-400">
+								Notarization complete
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								{r.approvedPath === "meeting"
+									? isEnp
+										? "This remote notarization session is finished. Notarized documents are available in Signed."
+										: "Your remote notarization is finished. Your notarized documents have been sent to your email."
+									: isEnp
+										? "All documents in this request have been notarized and recorded."
+										: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
+							</p>
+							{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
+								<p className="text-muted-foreground mt-1.5 text-xs">
+									{r.quicksignQueue.totalDocuments} documents notarized.
+								</p>
+							) : null}
 						</ReviewCallout>
-					)}
+					) : null}
 
-					{r.status === "declined" && r.declineReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Quote declined</p>
-							<p className="mt-0.5">{r.declineReason}</p>
+					{/*
+					 * Why this upload stopped, in one place.
+					 *
+					 * `rejected` (the ENP turned it down) and `declined` (the client turned the
+					 * quote down) were separate callouts for separate statuses. Neither status is
+					 * written since uploads started returning to the open pool, so what remains is
+					 * legacy rows — and whichever of the two reason fields that row happens to
+					 * carry.
+					 */}
+					{(r.status === "rejected" || r.status === "declined") &&
+						(r.rejectionReason ?? r.declineReason) && (
+							<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
+								{/* The badge above already names the status; repeating it here only
+								    crowds the card. */}
+								<p className="font-medium">Reason</p>
+								<p className="mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
+							</ReviewCallout>
+						)}
+
+					{!isNotarizationComplete && r.status === "approved" && r.approvedPath === "quicksign" ? (
+						<ReviewCallout className="border-primary/20 bg-primary/5">
+							<p className="font-medium">
+								{isEnp ? "IEN quote paid — session ready" : "Approved for in-person notarization"}
+							</p>
+							{isEnp ? (
+								<SessionReadyDetails
+									appointmentLabel="an IEN"
+									scheduledAt={r.quoteScheduledAt}
+									address={r.quoteMeetingAddress}
+								/>
+							) : (
+								<>
+									<p className="text-muted-foreground mt-0.5">
+										Visit your notary at the agreed time. They will complete notarization in the IEN
+										session.
+									</p>
+									{r.quoteMeetingAddress ? (
+										<p className="mt-1.5">
+											Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
+										</p>
+									) : null}
+								</>
+							)}
+							{isEnp && r.quicksignQueue ? (
+								<p className="text-muted-foreground mt-1.5 text-xs">
+									Document {r.quicksignQueue.currentIndex} of {r.quicksignQueue.totalDocuments}
+									{r.quicksignQueue.hasMore ? " — more documents after this one is signed." : "."}
+								</p>
+							) : null}
 						</ReviewCallout>
-					)}
-
-					{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
+					) : null}
 
 					{isConsultation ? (
 						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+
+					{/*
+					 * The fields of law the client chose.
+					 *
+					 * This is what a lawyer scanning the open pool decides on — whether the request
+					 * is theirs to take — so it sits with the schedule rather than inside the
+					 * description, where it would be one sentence among several.
+					 */}
+					{/* `?? []` — a client whose cached list predates this field must not crash on it. */}
+					{isConsultation && (r.legalSpecializations ?? []).length > 0 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-xs">Fields of law:</span>
+							{(r.legalSpecializations ?? []).map(field => (
+								<Badge key={field} variant="secondary" className="text-[10px] font-normal">
+									{field}
+								</Badge>
+							))}
+						</div>
 					) : null}
 
 					{!HIDE_SCHEDULE_TIMES &&
@@ -786,7 +860,7 @@ export function DocumentReviewCard({
 						r.proposedSlots.length > 0 &&
 						r.status === "pending" && (
 							<div className="flex flex-wrap items-center gap-1.5">
-								<span className="text-muted-foreground text-xs">Preferred times:</span>
+								<span className="text-muted-foreground text-sm">Preferred times:</span>
 								{r.proposedSlots.map(s => (
 									<Badge key={s} variant="secondary" className="text-[10px] font-normal">
 										{formatSlotIso(s)}
@@ -795,7 +869,7 @@ export function DocumentReviewCard({
 							</div>
 						)}
 
-					{!isNotarizationComplete && r.files.length > 0 && (
+					{!isNotarizationComplete && r.files.length > 0 ? (
 						<ReviewRequestFilesList
 							files={r.files}
 							isQuoted={isQuoted}
@@ -804,29 +878,48 @@ export function DocumentReviewCard({
 							replaceRequest={replaceRequest}
 							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
-						/>
-					)}
-
-					{isEnp && enpShowsTokenEstimate(r.status) ? (
-						<DocumentReviewQreditEstimate
-							reviewRequestId={r.id}
-							expectedSessionSignerCount={r.expectedSessionSignerCount}
-							appointmentPurpose={r.appointmentPurpose ?? "notarization"}
-							sessionMode={r.sessionMode}
+							compact={isGrid && r.files.length > 3}
+							stacked={isGrid}
 						/>
 					) : null}
 
 					{r.note ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							<span className="text-foreground/80 font-medium">
-								{isEnp ? "Client note: " : "Your note: "}
-							</span>
-							<span className="whitespace-pre-wrap">{r.note}</span>
-						</p>
+						<div className="flex items-start gap-2 rounded-md bg-blue-500/10 px-3 py-2 text-sm text-blue-800 dark:bg-blue-400/10 dark:text-blue-200">
+							<HugeiconsIcon
+								icon={Note01Icon}
+								className="mt-0.5 size-4 shrink-0"
+								strokeWidth={1.8}
+							/>
+							<p className={cn("min-w-0 leading-relaxed", isGrid && "line-clamp-3")}>
+								<span className="font-medium">{isEnp ? "Client note: " : "Your note: "}</span>
+								<span className="whitespace-pre-wrap">{r.note}</span>
+							</p>
+						</div>
 					) : null}
-				</CardContent>
+				</div>
+
+				{hasCardActions ? (
+					<div
+						className={cn(
+							"flex flex-wrap gap-2 px-4 pb-4 [&>*]:min-w-0 [&>*]:flex-1",
+							!isGrid && "sm:justify-end sm:[&>*]:flex-none"
+						)}
+					>
+						{actionButtons}
+					</div>
+				) : null}
 			</Card>
-			{reviewDialog}
+			<EnpReviewDocumentDialog
+				open={reviewDialogOpen}
+				onOpenChange={open => {
+					setReviewDialogOpen(open)
+					if (!open) setReviewTarget(null)
+				}}
+				reviewRequestId={r.id}
+				clientName={r.clientName}
+				target={reviewTarget}
+				showClientKyc={isEnp}
+			/>
 		</>
 	)
 }

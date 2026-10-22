@@ -1,30 +1,151 @@
+import { brand } from "@/core/brand/brand"
+import type { UnsupportedBrowser } from "@/core/lib/browser-support"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
 /**
- * Inline HTML for Safari / iOS WebKit below our minimum.
+ * Inline HTML for browsers below our minimum (see `browser-support.ts`).
  * Returned directly from `proxy.ts` so we never rewrite to a public file
  * (rewrites to `public/*.html` can 500 in Next standalone / App Router).
+ *
+ * The CSS here is deliberately old-browser-safe — `-webkit-box` flex fallbacks,
+ * plain hex, no `dvh`/`oklch()`/`color-mix()`. It is the one page that must render
+ * correctly on the browsers everything else fails on.
  */
-export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
+
+type NoticeCopy = {
+	lede: string
+	detected: string | null
+	whatHappened: string
+	requirement: string
+	requirementNote: string
+	actions: string
+	panelTitle: string
+	/**
+	 * The four-browser grid. Hidden when the OS is the blocker: offering browsers
+	 * the user physically cannot install is worse than offering nothing.
+	 */
+	showBrowserList: boolean
+	steps: string[]
+}
+
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+}
+
+const CHROME_CTA = `<a class="button button-primary" href="https://www.google.com/chrome/">Get Google Chrome</a>`
+const FIREFOX_CTA = `<a class="button button-secondary" href="https://www.mozilla.org/firefox/">Get Firefox</a>`
+const MACOS_CTA = `<a class="button button-primary" href="https://support.apple.com/en-ph/HT201541">How to update macOS</a>`
+
+const GENERIC_COPY: NoticeCopy = {
+	lede: `This browser is older than ${brand.name} supports. Please use a current version of <strong>Chrome, Edge, or Firefox</strong>, or <strong>Safari 15.1 or newer</strong>.`,
+	detected: null,
+	whatHappened: `${brand.name} needs browser features your version does not provide. Updating keeps document review, identity checks, signing, and notarization workflows reliable.`,
+	requirement: "Chrome 111+",
+	requirementNote: "Or Edge 111+, Firefox 111+, or Safari 15.1+.",
+	actions: `${CHROME_CTA}${FIREFOX_CTA}`,
+	panelTitle: "Use one of these supported browser options to continue.",
+	showBrowserList: true,
+	steps: [
+		`Open <strong>${brand.appUrl.replace(/^https?:\/\//, "")}</strong> in an up-to-date browser.`,
+		"Or update your current browser, then try again.",
+		`Need help? Contact <strong>${brand.supportEmail}</strong>.`,
+	],
+}
+
+/**
+ * Copy is tailored to *why* the browser is blocked. The distinction matters: an
+ * outdated Chrome on a pre-10.15 Mac cannot be updated at all (Chrome 104 dropped
+ * macOS 10.11/10.12), so "download Chrome" sends the user in a circle — installer
+ * refuses, nothing changes. Those users need to hear that the OS is the blocker.
+ */
+function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
+	if (!info) return GENERIC_COPY
+
+	const name = escapeHtml(info.name)
+	const detected = info.macOsVersion
+		? `${name} ${escapeHtml(info.version)} on macOS ${escapeHtml(info.macOsVersion)}`
+		: `${name} ${escapeHtml(info.version)}`
+
+	if (info.osIsBlocker) {
+		return {
+			lede: `You are running <strong>${detected}</strong>. This version of macOS can no longer install a browser new enough for ${brand.name} — so updating ${name} alone will not fix it. <strong>macOS must be updated first.</strong>`,
+			detected,
+			whatHappened: `${brand.name} is built with layout and colour features that ${name} ${escapeHtml(info.version)} does not support, which is why the page appears broken rather than simply refusing to load. The last ${name} release for macOS ${escapeHtml(info.macOsVersion ?? "")} predates those features, so no browser available on this Mac can display the platform correctly.`,
+			requirement: "macOS 11 or newer",
+			requirementNote: "Required before a supported browser can be installed.",
+			actions: MACOS_CTA,
+			panelTitle: "Update macOS, then install a current browser.",
+			showBrowserList: false,
+			steps: [
+				"Update macOS to <strong>11 (Big Sur) or newer</strong> — most Macs from 2014 onward support this.",
+				`Then install the latest <strong>${name}</strong> and reopen this site.`,
+				`If this Mac cannot be updated, use another computer, phone, or tablet to access ${brand.name}.`,
+			],
+		}
+	}
+
+	if (info.engine === "chromium") {
+		return {
+			lede: `You are running <strong>${detected}</strong>. ${brand.name} needs <strong>${name} 111 or newer</strong>. Updating takes about a minute.`,
+			detected,
+			whatHappened: `${brand.name} is built with layout and colour features added in ${name} 111, which is why the page appears broken rather than simply refusing to load. Updating restores document review, identity checks, signing, and notarization workflows.`,
+			requirement: `${name} 111+`,
+			requirementNote: "Update from the browser menu, then reload this page.",
+			actions: `${CHROME_CTA}${FIREFOX_CTA}`,
+			panelTitle: "Update your browser to continue.",
+			showBrowserList: true,
+			steps: [
+				`Open <strong>${name} &rsaquo; About ${name}</strong> to install the latest update.`,
+				"Restart the browser, then reopen this site.",
+				`If the installer reports your operating system is too old, update it first, or contact your ${brand.name} administrator.`,
+			],
+		}
+	}
+
+	return {
+		lede: `You are running <strong>${detected}</strong>. Please use <strong>Safari 15.1 or newer</strong>, or open the site in <strong>Chrome, Edge, or Firefox</strong>.`,
+		detected,
+		whatHappened: `${brand.name} detected an outdated Safari browser. Updating your browser helps keep document review, identity checks, signing, and notarization workflows reliable.`,
+		requirement: "Safari 15.1+",
+		requirementNote: "Required for Apple devices using Safari or WebKit.",
+		actions: `${CHROME_CTA}${FIREFOX_CTA}`,
+		panelTitle: "Use one of these supported browser options to continue.",
+		showBrowserList: true,
+		steps: [
+			"Update macOS or iOS to get a newer Safari, then try again.",
+			"Or open this site in Chrome, Edge, or Firefox.",
+			`Need help? Contact your ${brand.name} administrator.`,
+		],
+	}
+}
+
+function renderPage(copy: NoticeCopy): string {
+	return `<!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>Update your browser | Quanby Legal</title>
+		<title>Update your browser | ${brand.name}</title>
 		<style>
 			:root {
 				color-scheme: light;
-				--bg: #f7f4fb;
-				--fg: #13091f;
-				--muted: #5d536b;
-				--soft: #7a718b;
+				--bg: #eef1f6;
+				--fg: #0b2a68;
+				--muted: #3a3f4b;
+				--soft: #5a6475;
 				--card: #ffffff;
-				--primary: #4a0173;
-				--primary-2: #8b30ec;
-				--accent: #d91f8c;
-				--gold: #d7ad4b;
-				--border: #e8e1f0;
-				--border-strong: #d7cbe3;
-				--ring: rgba(139, 48, 236, 0.35);
-				--shadow: 0 28px 70px rgba(31, 18, 48, 0.12);
+				--primary: #0b2a68;
+				--primary-2: #2f6bff;
+				--accent: #d71920;
+				--gold: #eef1f6;
+				--border: #d5dce8;
+				--border-strong: #b8c4d8;
+				--ring: rgba(47, 107, 255, 0.35);
+				--shadow: 0 28px 70px rgba(11, 42, 104, 0.12);
 			}
 			* {
 				box-sizing: border-box;
@@ -38,8 +159,8 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 				color: var(--fg);
 				background:
-					linear-gradient(135deg, rgba(74, 1, 115, 0.08) 0%, rgba(255, 255, 255, 0) 36%),
-					linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #f2edf8 100%);
+					linear-gradient(135deg, rgba(47, 107, 255, 0.08) 0%, rgba(255, 255, 255, 0) 36%),
+					linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #e8eef8 100%);
 			}
 			a {
 				color: inherit;
@@ -185,7 +306,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 			}
 			.button-primary {
 				color: #ffffff;
-				background: #4a0173;
+				background: #0b2a68;
 				box-shadow: 0 16px 34px rgba(74, 1, 115, 0.22);
 			}
 			.button-secondary {
@@ -233,7 +354,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				padding: 24px 26px;
 				background:
 					linear-gradient(135deg, rgba(74, 1, 115, 0.96) 0%, rgba(139, 48, 236, 0.92) 72%),
-					#4a0173;
+					#0b2a68;
 				color: #ffffff;
 			}
 			.panel-kicker {
@@ -440,10 +561,10 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	<body>
 		<div class="page">
 			<div class="shell">
-				<header class="nav" aria-label="Quanby Legal browser support notice">
+				<header class="nav" aria-label="${brand.name} browser support notice">
 					<div class="logo">
-						<img class="logo-mark" src="/LOGO.png" alt="" />
-						<img class="logo-wordmark" src="/qlegal_long.png" alt="Quanby Legal" />
+						<img class="logo-mark" src="${LANDING_BRAND.markSrc}" alt="" />
+						<img class="logo-wordmark" src="${LANDING_BRAND.logoSrcDark}" alt="${brand.name}" />
 					</div>
 					<p class="nav-note">Secure electronic notarization works best on a modern browser.</p>
 				</header>
@@ -451,22 +572,17 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				<main class="hero">
 					<section aria-labelledby="page-title">
 						<p class="eyebrow">Browser update needed</p>
-						<h1 id="page-title">This browser cannot run Quanby Legal</h1>
-						<p class="lede">
-							Your Safari version is too old for this site. Please use
-							<strong>Safari 15.1 or newer</strong>, or open the site in
-							<strong>Chrome, Edge, or Firefox</strong>.
-						</p>
+						<h1 id="page-title">This browser cannot run ${brand.name}</h1>
+						<p class="lede">${copy.lede}</p>
 
 						<div class="actions" aria-label="Browser download links">
-							<a class="button button-primary" href="https://www.google.com/chrome/">Get Google Chrome</a>
-							<a class="button button-secondary" href="https://www.mozilla.org/firefox/">Get Firefox</a>
+							${copy.actions}
 						</div>
 
 						<div class="trust-row" aria-label="Platform requirements">
 							<div class="trust-item">
-								<span class="trust-value">Safari 15.1+</span>
-								<span class="trust-label">Required for Apple devices using Safari or WebKit.</span>
+								<span class="trust-value">${copy.requirement}</span>
+								<span class="trust-label">${copy.requirementNote}</span>
 							</div>
 							<div class="trust-item">
 								<span class="trust-value">Modern security</span>
@@ -482,17 +598,18 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 					<aside class="panel" aria-label="Recommended browser options">
 						<div class="panel-top">
 							<p class="panel-kicker">Compatibility check</p>
-							<h2 class="panel-title">Use one of these supported browser options to continue.</h2>
+							<h2 class="panel-title">${copy.panelTitle}</h2>
 						</div>
 
 						<div class="status-card">
 							<p class="status-label">What happened</p>
-							<p class="status-copy">
-								Quanby Legal detected an outdated Safari browser. Updating your browser helps keep
-								document review, identity checks, signing, and notarization workflows reliable.
-							</p>
+							<p class="status-copy">${copy.whatHappened}</p>
+							${copy.detected ? `<p class="status-copy"><strong>Detected:</strong> ${copy.detected}</p>` : ""}
 						</div>
 
+${
+	copy.showBrowserList
+		? `
 						<div class="browser-list">
 							<div class="browser">
 								<svg class="browser-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -549,17 +666,17 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 								<span class="browser-detail">Update macOS or iOS, then reopen this site.</span>
 							</div>
 						</div>
-
+`
+		: ""
+}
 						<ol class="steps">
-							<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox.</li>
-							<li>Or update Safari / macOS / iOS, then try again.</li>
-							<li>Need help? Contact your Quanby Legal administrator.</li>
+							${copy.steps.map(step => `<li>${step}</li>`).join("\n\t\t\t\t\t\t\t")}
 						</ol>
 					</aside>
 				</main>
 
 				<footer class="footer">
-					<p>&copy; 2026 Quanby Legal. All rights reserved.</p>
+					<p>&copy; 2026 ${brand.name}. All rights reserved.</p>
 					<p><a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a></p>
 				</footer>
 			</div>
@@ -567,3 +684,15 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	</body>
 </html>
 `
+}
+
+/**
+ * Renders the notice, tailored to the detected browser when we have one.
+ * Pass `null` for direct visits to `/unsupported-browser`, which get generic copy.
+ */
+export function renderUnsupportedBrowserHtml(info: UnsupportedBrowser | null = null): string {
+	return renderPage(buildCopy(info))
+}
+
+/** Generic notice, for callers with no user-agent to work from. */
+export const UNSUPPORTED_BROWSER_HTML = renderUnsupportedBrowserHtml(null)

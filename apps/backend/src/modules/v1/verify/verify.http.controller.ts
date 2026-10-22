@@ -10,6 +10,7 @@ import {
 	Req,
 	Res,
 	UploadedFile,
+	UseGuards,
 	UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
@@ -21,10 +22,7 @@ import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
 
-import { getClientIp } from "@/common/http/client-ip"
-import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
-import { env } from "@/config/env.config"
-
+import { VerifyDocumentRateLimitGuard } from "./verify-document-rate-limit.guard"
 import { VerifyService } from "./verify.service"
 
 const VERIFY_PDF_MAX_BYTES = 20 * 1024 * 1024
@@ -45,15 +43,12 @@ const verifyUploadMulter = {
  */
 @Controller({ path: "verify/document", version: "1" })
 @AllowAnonymous()
+@UseGuards(VerifyDocumentRateLimitGuard)
 export class VerifyHttpController {
-	constructor(
-		private readonly service: VerifyService,
-		private readonly rateLimit: SlidingWindowRateLimitService
-	) {}
+	constructor(private readonly service: VerifyService) {}
 
 	@Post()
 	async verifyByCode(
-		@Req() req: Request,
 		@Body()
 		body: {
 			code?: string
@@ -65,7 +60,6 @@ export class VerifyHttpController {
 			project_uuid?: string
 		}
 	) {
-		await this.checkRateLimit(req)
 		return this.service.verifyDocument({
 			code: body.code ?? body.qrCode ?? body.qr_code,
 			actNumber: body.actNumber ?? body.act_number,
@@ -73,43 +67,32 @@ export class VerifyHttpController {
 		})
 	}
 
-	private async checkRateLimit(req: Request) {
-		await this.rateLimit.check(`verify-document:${getClientIp(req)}`, {
-			limit: env.VERIFY_DOCUMENT_RATE_LIMIT_PER_IP,
-			windowMs: 60_000,
-			message: "Too many verification requests from this address. Try again in a minute.",
-		})
-	}
-
 	@Post("upload")
 	@UseInterceptors(FileInterceptor("file", verifyUploadMulter))
 	async verifyUpload(@Req() req: Request, @UploadedFile() file: Express.Multer.File | undefined) {
-		await this.checkRateLimit(req)
-		const body = (req.body ?? {}) as Record<string, unknown>
-		const code = String(body.code ?? body.qr_code ?? "").trim() || undefined
-		const actNumber = String(body.act_number ?? "").trim() || undefined
-		const projectUuid = String(body.project_uuid ?? "").trim() || undefined
+		try {
+			const body = (req.body ?? {}) as Record<string, unknown>
+			const code = String(body.code ?? body.qr_code ?? "").trim() || undefined
+			const actNumber = String(body.act_number ?? "").trim() || undefined
+			const projectUuid = String(body.project_uuid ?? "").trim() || undefined
 
-		if (!file && !code) {
-			throw new BadRequestException("Upload a PDF file and/or provide a document code.")
-		}
+			if (!file && !code) {
+				throw new BadRequestException("Upload a PDF file and/or provide a document code.")
+			}
 
-		let pdf: Buffer | undefined
-		if (file?.path) {
-			try {
-				pdf = await readFile(file.path)
-			} finally {
+			const pdf = file?.path ? await readFile(file.path) : undefined
+			return await this.service.verifyDocument({
+				code,
+				actNumber,
+				projectUuid,
+				pdf,
+				filename: file?.originalname,
+			})
+		} finally {
+			if (file?.path) {
 				await unlink(file.path).catch(() => undefined)
 			}
 		}
-
-		return this.service.verifyDocument({
-			code,
-			actNumber,
-			projectUuid,
-			pdf,
-			filename: file?.originalname,
-		})
 	}
 
 	@Get("certificate/:accessKey")
@@ -118,7 +101,6 @@ export class VerifyHttpController {
 		@Param("accessKey") accessKey: string,
 		@Res() res: Response
 	): Promise<void> {
-		await this.checkRateLimit(req)
 		const download =
 			req.query["download"] === "1" ||
 			req.query["download"] === "true" ||

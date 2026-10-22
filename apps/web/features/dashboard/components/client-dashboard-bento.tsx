@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment, AppointmentStatusCounts, UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -30,7 +31,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { AppointmentStatusBarChart } from "./enp-activity-charts"
-import { BentoSectionTitle, VizBentoTile } from "./enp-dashboard-bento"
+import { BentoSectionTitle, QuickActionRow, VizBentoTile } from "./enp-dashboard-bento"
 
 function formatSessionTime(value: string): string {
 	return new Intl.DateTimeFormat("en-PH", {
@@ -96,46 +97,6 @@ function identityStatusLabel(status: UserProfile["identityStatus"]): string {
 		default:
 			return "Action required"
 	}
-}
-
-type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
-
-function QuickActionRow({
-	href,
-	external = false,
-	icon,
-	title,
-	description,
-}: {
-	href: Route
-	external?: boolean
-	icon: HugeIcon
-	title: string
-	description: string
-}) {
-	return (
-		<Link
-			href={href}
-			target={external ? "_blank" : undefined}
-			rel={external ? "noopener noreferrer" : undefined}
-			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
-		>
-			<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
-				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
-			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
-				<span className="text-muted-foreground block text-xs leading-relaxed break-words">
-					{description}
-				</span>
-			</span>
-			<HugeiconsIcon
-				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
-				strokeWidth={2}
-			/>
-		</Link>
-	)
 }
 
 export function ClientActivityBento({
@@ -346,11 +307,19 @@ export function ClientActivityBento({
 									reference={profile.identityBlockedReference}
 									showSupportLink={false}
 								/>
+							) : profile.identityStatus === "verified" ? (
+								<div className="space-y-1.5">
+									<p className="text-foreground text-sm font-semibold">Your Identity Is Verified!</p>
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										You can now book accredited Electronic Notaries Public (ENPs) for notarization
+										and consult lawyers for professional advice. Enjoy secure messaging and
+										convenient access to legal services all in one place with {brand.shortName}.
+									</p>
+								</div>
 							) : (
 								<p className="text-muted-foreground text-sm leading-relaxed">
-									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
-										: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
+									Complete liveness check and upload a valid government ID to book sessions and
+									message your notary.
 								</p>
 							)}
 							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
@@ -363,11 +332,11 @@ export function ClientActivityBento({
 										<span
 											className={
 												step.done
-													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
+													? "shrink-0 font-semibold text-green-600 dark:text-green-400"
 													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
 											}
 										>
-											{step.done ? "Complete" : "Pending"}
+											{step.done ? "VERIFIED" : "Pending"}
 										</span>
 									</li>
 								))}
@@ -386,13 +355,13 @@ export function ClientActivityBento({
 								href={bookAppointmentHref("appointments") as Route}
 								icon={CalendarUserFreeIcons}
 								title="Appointments"
-								description="View, schedule, and join your notary sessions."
+								description="View, schedule, and join consultation and notarization sessions."
 							/>
 							<QuickActionRow
 								href="/messages"
 								icon={Message01FreeIcons}
 								title="QChat"
-								description="Talk to your notary and follow up on documents."
+								description="Securely message your ENP, lawyers, other principals, and witnesses on the platform."
 							/>
 							<QuickActionRow
 								href={profilePath(profile.role)}

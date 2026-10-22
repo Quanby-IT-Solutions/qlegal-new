@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -13,10 +13,13 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useDailyLivenessStatusQuery } from "@/features/appointments/api/daily-liveness.hooks"
+import {
+	useDailyLivenessStatusQuery,
+	useStartDailyLivenessMutation,
+} from "@/features/appointments/api/daily-liveness.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 
 interface DailyLivenessSessionGateProps {
 	/** When true, parent enables location / join that depend on today's pass. */
@@ -27,35 +30,76 @@ interface DailyLivenessSessionGateProps {
 	description?: string
 }
 
+const DEFAULT_DESCRIPTION =
+	"Complete once per day (Asia/Manila) on your first session. Later sessions reuse that pass."
+
+function currentReturnPath(): string {
+	if (typeof window === "undefined") return "/appointments"
+	const path = `${window.location.pathname}${window.location.search}`
+	return path.startsWith("/") ? path : "/appointments"
+}
+
 /**
- * Session surfaces (REN lobby, IEN, hearing) only show today's daily pass status.
- * HyperVerge runs from Profile / login prompt — not per meeting.
+ * Session surfaces (REN lobby, IEN, hearing) start today's daily pass when it is missing.
+ * A pass covers the rest of the Asia/Manila day — no new selfie per meeting.
  */
 export function DailyLivenessSessionGate({
 	onVerifiedChange,
 	className,
 	compact = false,
 	title = "Today's liveness",
-	description = "Complete once per day on your Profile (Asia/Manila). Sessions reuse that pass — no new selfie per meeting.",
+	description = DEFAULT_DESCRIPTION,
 }: DailyLivenessSessionGateProps) {
 	const profileQ = useAuthProfileMeQuery()
 	const statusQ = useDailyLivenessStatusQuery({
 		enabled: true,
 		staleTime: 5 * 1000,
 	})
+	const startMut = useStartDailyLivenessMutation()
+	const [lastError, setLastError] = React.useState<string | null>(null)
+	const [confirmedComplete, setConfirmedComplete] = React.useState(false)
 
 	const profile = profileQ.data
 	const required = profile?.dailyLivenessRequired !== false
 	const fromProfile = profile?.dailyLivenessComplete === true
 	const fromStatus = (statusQ.data as { isVerified?: boolean } | undefined)?.isVerified === true
 	const loading = (profileQ.isLoading && !profile) || (statusQ.isLoading && !statusQ.data)
-	const isVerified = !required || fromProfile || fromStatus
+	const isVerified = !required || fromProfile || fromStatus || confirmedComplete
+	const canStartHere = profile?.role === "enp" || profile?.role === "client"
+	const starting = startMut.isPending
 
 	React.useEffect(() => {
 		onVerifiedChange(isVerified)
 	}, [isVerified, onVerifiedChange])
 
-	const livenessHref = profilePath(profile?.role, { focus: "liveness" })
+	async function runDailyLiveness() {
+		if (loading || isVerified || starting || !canStartHere) return
+		setLastError(null)
+		try {
+			const result = await startMut.mutateAsync({
+				returnPath: currentReturnPath(),
+			})
+			if (result.alreadyVerified) {
+				setConfirmedComplete(true)
+				toast.success("Today's liveness check is complete")
+				await statusQ.refetch()
+				await profileQ.refetch()
+				return
+			}
+			if (!result.redirectUrl) {
+				throw new Error("No redirect URL returned from HyperVerge")
+			}
+			toast.success("Opening HyperVerge liveness…")
+			globalThis.location.href = result.redirectUrl
+		} catch (e) {
+			const msg = getOrpcMutationErrorMessage(
+				e,
+				"Could not start today's liveness check. Complete identity verification first if prompted."
+			)
+			setLastError(msg)
+			toast.error(msg)
+		}
+	}
 
 	return (
 		<Card className={cn(compact && "shadow-xs", className)}>
@@ -89,21 +133,27 @@ export function DailyLivenessSessionGate({
 					>
 						Today&apos;s check is done. Continue with location verification.
 					</p>
-				) : (
+				) : loading ? null : canStartHere ? (
 					<div className="space-y-2">
 						<p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-							Finish today&apos;s selfie check on your Profile, then return here.
+							Start today&apos;s selfie check here. It covers the rest of the day.
 						</p>
-						<Link
-							href={livenessHref}
-							className={cn(
-								buttonVariants({ size: compact ? "sm" : "default" }),
-								"w-full sm:w-auto"
-							)}
+						{lastError ? (
+							<p className={cn("text-destructive", compact ? "text-xs" : "text-sm")}>{lastError}</p>
+						) : null}
+						<Button
+							size={compact ? "sm" : "default"}
+							className="w-full sm:w-auto"
+							disabled={starting}
+							onClick={() => void runDailyLiveness()}
 						>
-							Go to Profile liveness
-						</Link>
+							{starting ? "Starting…" : "Start liveness"}
+						</Button>
 					</div>
+				) : (
+					<p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+						Today&apos;s liveness check is still required before you continue.
+					</p>
 				)}
 			</CardContent>
 		</Card>

@@ -85,16 +85,19 @@ export function SidebarAccountMenu({
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
-	const isEnp = role === "enp" || role === "attorney_enp"
+	const profileSaysEnp = profile?.role === "enp"
+	const isEnp = profileSaysEnp || role === "enp" || role === "attorney_enp"
 	const isLawyer = isLawyerAccount(profile)
+	// Certified ENP chrome — never show "Apply as ENP" when the live profile is already ENP.
 	const showEnpCertified = isEnp && !isLawyer
-	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role })
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: isEnp ? "enp" : role })
 	const accountBadgeLabel = accountRoleBadgeLabel(accountBadge)
 	const activeContext = profile?.activeContext ?? "personal"
 	const availableFirm = profile?.availableContexts?.firm ?? null
 	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
+	const hideApplyAsEnp = isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
 
 	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
@@ -184,7 +187,7 @@ export function SidebarAccountMenu({
 					>
 						Lawyer
 					</Badge>
-				) : (
+				) : hideApplyAsEnp ? null : (
 					<Tooltip>
 						<TooltipTrigger
 							render={

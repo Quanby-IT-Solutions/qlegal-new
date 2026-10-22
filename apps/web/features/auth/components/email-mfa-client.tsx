@@ -31,7 +31,10 @@ interface EmailMfaClientApi {
 			expiresAt: string | null
 			resendAvailableAt: string | null
 		}>
-		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
+		requestOtp: (p?: { resend?: boolean }) => Promise<{
+			expiresAt: string
+			resendAvailableAt: string
+		}>
 		verifyOtp: (p: { otp: string }) => Promise<{ ok: true }>
 	}
 }
@@ -78,7 +81,8 @@ export function EmailMfaClient() {
 	})
 
 	const requestOtp = useMutation({
-		mutationFn: async () => (orpcClient as unknown as EmailMfaClientApi).emailMfa.requestOtp(),
+		mutationFn: async (payload?: { resend?: boolean }) =>
+			(orpcClient as unknown as EmailMfaClientApi).emailMfa.requestOtp(payload),
 		onSuccess: async result => {
 			setOtp("")
 			verifyOtp.reset()
@@ -167,11 +171,11 @@ export function EmailMfaClient() {
 				verifyLabel="Continue"
 				verifyingLabel="Verifying…"
 				onVerify={() => verifyOtp.mutate({ otp })}
-				verifyError={expired ? null : verifyOtp.error}
+				verifyError={expired ? null : (verifyOtp.error ?? requestOtp.error)}
 				canResend={canResend}
 				resendMs={resendMs}
 				resendLoading={requestOtp.isPending}
-				onResend={() => requestOtp.mutate()}
+				onResend={() => requestOtp.mutate({ resend: true })}
 				preparingLabel="Preparing your MFA code…"
 				noActiveCodeMessage="No active code is available. Select Resend code to receive a new one."
 			/>

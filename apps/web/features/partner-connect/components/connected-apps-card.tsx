@@ -2,6 +2,7 @@
 
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -39,7 +40,8 @@ export function ConnectedAppsCard() {
 			<CardHeader>
 				<CardTitle>Connected apps</CardTitle>
 				<CardDescription>
-					Document management systems you allowed to notarize documents with your QLegal account.
+					Document management systems you allowed to notarize documents with your {brand.shortName}{" "}
+					account.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">

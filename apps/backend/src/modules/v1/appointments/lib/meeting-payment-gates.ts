@@ -3,14 +3,17 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
+	clientTokenLedger,
 	clientWalletLedger,
 	fileObjects,
 	paymentIntents,
+	sessionRooms,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
 import { expectedMeetingChargePhp } from "./meeting-payment-credit.utils"
+import { REN_MEETING_EXTENSION_PHP, renExtensionAmountStillOwedPhp } from "./ren-meeting-extension"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 	const rows = await db
@@ -84,15 +87,19 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId?: string
 		appointmentStatus?: string
 		clientUserId?: string
-		bookingPaymentMethod?: "cash" | "online" | null
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
+	if (opts?.bookingPaymentMethod !== "cash" && opts?.bookingPaymentMethod !== "billed") {
+		await assertRenTimeExtensionPaid(appointmentId)
+	}
+
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	if (notarialFeePhp > 0) {
-		if (opts?.bookingPaymentMethod === "cash") {
-			// Cash bookings settle in person; no online intent required.
+		if (opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed") {
+			// Cash settles in person. A billing arrangement is already paid outside QLegal.
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {
@@ -106,5 +113,64 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 				}
 			}
 		}
+	}
+}
+
+/** Extra 30-minute blocks stay unpaid until a payment lands after they were added. */
+async function assertRenTimeExtensionPaid(appointmentId: string): Promise<void> {
+	const [extensions, payments] = await Promise.all([
+		db
+			.select({ createdAt: clientTokenLedger.createdAt })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "session_time")
+				)
+			),
+		db
+			.select({
+				amount: paymentIntents.amount,
+				createdAt: paymentIntents.createdAt,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			),
+	])
+	if (extensions.length === 0) {
+		const rooms = await db
+			.select({ extensionRequestedAt: sessionRooms.extensionRequestedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+		const room = rooms[0]
+		if (room?.extensionRequestedAt) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Pay the extra meeting time on your session fee before viewing or downloading notarized documents",
+			})
+		}
+		return
+	}
+
+	const owed = renExtensionAmountStillOwedPhp({
+		extensions: extensions.map(row => ({
+			atMs: row.createdAt.getTime(),
+			php: REN_MEETING_EXTENSION_PHP,
+		})),
+		payments: payments.map(row => ({
+			atMs: row.createdAt.getTime(),
+			php: Math.max(0, Math.floor(Number(row.amount) || 0)),
+		})),
+	})
+	if (owed > 0) {
+		throw new ORPCError("FORBIDDEN", {
+			message:
+				"Pay the extra meeting time on your session fee before viewing or downloading notarized documents",
+		})
 	}
 }

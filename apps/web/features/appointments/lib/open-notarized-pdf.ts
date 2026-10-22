@@ -31,7 +31,7 @@ const DEFAULT_RETRY_BACKOFF = 1.25
  * Notarial book / registry — backend already waits; nested client retries made View look stuck
  * on "Loading PDF…" for many minutes.
  */
-const REGISTRY_MAX_ATTEMPTS = 2
+const REGISTRY_MAX_ATTEMPTS = 1
 const REGISTRY_FETCH_TIMEOUT_MS = 90_000
 
 /** Background prefetch — fewer retries to avoid hammering the API. */
@@ -300,7 +300,7 @@ const PENDING_PDF_TAB_HTML = `<!DOCTYPE html>
       width: 1.5rem;
       height: 1.5rem;
       border: 2px solid #e5e5e5;
-      border-top-color: #8b30ec;
+      border-top-color: #2f6bff;
       border-radius: 50%;
       animation: spin 0.7s linear infinite;
     }

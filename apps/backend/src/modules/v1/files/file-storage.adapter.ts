@@ -7,7 +7,12 @@ import {
 import { createReadStream, promises as fs } from "node:fs"
 import * as path from "node:path"
 import { Readable } from "node:stream"
-import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3"
+import {
+	CopyObjectCommand,
+	GetObjectCommand,
+	S3Client,
+	type S3ClientConfig,
+} from "@aws-sdk/client-s3"
 import { Upload } from "@aws-sdk/lib-storage"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
@@ -30,6 +35,16 @@ export interface FileStoragePutParams {
 	contentType: string
 }
 
+export interface FileStorageCopyParams {
+	sourceBucket: QlegalFileBucket
+	sourceKey: string
+	bucket: QlegalFileBucket
+	/** Destination key; must be tenant-owned for `subOrgId` (same rule as puts). */
+	key: string
+	subOrgId: string
+	contentType: string
+}
+
 export interface FileStorageGetSignedUrlParams {
 	bucket: QlegalFileBucket
 	key: string
@@ -46,6 +61,8 @@ export interface FileStorageOpenStreamResult {
 
 export interface FileStorageAdapter {
 	putObjectFromFile(params: FileStoragePutParams): Promise<void>
+	/** Storage-side copy; bytes never pass through this process. */
+	copyObject(params: FileStorageCopyParams): Promise<void>
 	getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string>
 	openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult>
 }
@@ -154,6 +171,27 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		}
 	}
 
+	async copyObject(params: FileStorageCopyParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const source = this.locate(params.sourceBucket, params.sourceKey)
+		const target = this.locate(params.bucket, params.key)
+		const encodedSourceKey = source.key.split("/").map(encodeURIComponent).join("/")
+		try {
+			await this.client.send(
+				new CopyObjectCommand({
+					Bucket: target.bucket,
+					Key: target.key,
+					CopySource: `${source.bucket}/${encodedSourceKey}`,
+					ContentType: params.contentType,
+					MetadataDirective: "REPLACE",
+				})
+			)
+		} catch (err) {
+			this.log.warn(`S3 copyObject failed: ${err instanceof Error ? err.message : String(err)}`)
+			throw new BadGatewayException("Object storage copy failed")
+		}
+	}
+
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
 		const location = this.locate(params.bucket, params.key)
 		const cmd = new GetObjectCommand({
@@ -222,6 +260,24 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 		}
 	}
 
+	async copyObject(params: FileStorageCopyParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const src = this.objectPath(params.sourceBucket, params.sourceKey)
+		const dest = this.objectPath(params.bucket, params.key)
+		try {
+			await fs.mkdir(path.dirname(dest), { recursive: true })
+			await fs.copyFile(src, dest)
+			await fs.writeFile(
+				`${dest}.meta.json`,
+				JSON.stringify({ contentType: params.contentType }),
+				"utf8"
+			)
+		} catch (err) {
+			this.log.warn(`Disk copy failed: ${err instanceof Error ? err.message : String(err)}`)
+			throw new BadGatewayException("Local disk storage copy failed")
+		}
+	}
+
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
 		return `file://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}?expires=${params.expiresSeconds}`
 	}
@@ -253,6 +309,19 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 	}
 }
 
+export function localFileStorageRoot(e: Pick<Env, "LOCAL_FILE_STORAGE_DIR">): string {
+	return e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
+}
+
+/** Startup label: S3 bucket name, or the local disk root. No credentials. */
+export function describeFileStorage(e: Env): string {
+	if (hasS3Credentials(e)) {
+		const bucket = e.S3_BUCKET_NAME?.trim()
+		return bucket ? `S3 bucket ${bucket}` : "S3 (logical buckets)"
+	}
+	return `local disk ${localFileStorageRoot(e)}`
+}
+
 export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	if (hasS3Credentials(e)) {
 		return new S3FileStorageAdapter(s3ClientFromEnv(e), e.S3_BUCKET_NAME)
@@ -264,8 +333,7 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	}
 	// Default to a stable path inside the backend workspace so uploads survive restarts
 	// during local development. Override with `LOCAL_FILE_STORAGE_DIR` if needed.
-	const rootDir = e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
-	return new DiskFileStorageAdapter(rootDir)
+	return new DiskFileStorageAdapter(localFileStorageRoot(e))
 }
 
 /**

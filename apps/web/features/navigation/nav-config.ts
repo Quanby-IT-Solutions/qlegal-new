@@ -27,13 +27,16 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Upload",
+		// The page holds notarizations, consultations, appointments and principal signing;
+		// "Upload" named one of the four and nothing a consultation does.
+		label: "Transactions",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarized", href: "/signed" as Route },
 	// ENB Access lives under admin (ENA) — not principal/client nav.
 	{ label: "QChat", href: "/messages" as Route },
+	{ label: "Billing statements", href: "/billing-statements" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -41,13 +44,14 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Upload", href: "/book-appointments" as Route },
+	{ label: "Transactions", href: "/book-appointments" as Route },
 	{ label: "Notarized", href: "/signed" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access lives under admin (ENA) — ENP reviews pending requests from Registry.
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{ label: "QChat", href: "/messages" as Route },
+	{ label: "Billing accounts", href: "/billing-accounts" as Route, overflow: true },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -85,6 +89,12 @@ export const adminNavItems: NavItem[] = [
 		label: "ENP Onboarding",
 		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Enterprise Management",
+		shortLabel: "Enterprises",
+		href: "/admin/enterprises" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
@@ -146,6 +156,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Notarization Logs",
+		shortLabel: "Logs",
+		href: "/admin/notarization-logs" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Compliance Audit",
 		shortLabel: "Audit",
 		href: "/admin/compliance" as Route,
@@ -178,6 +194,12 @@ export const adminNavItems: NavItem[] = [
 		label: "Token allocations",
 		shortLabel: "Allocations",
 		href: "/admin/token-allocations" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Postpaid statements",
+		shortLabel: "Postpaid",
+		href: "/admin/postpaid-statements" as Route,
 		roles: ["super_admin"],
 	},
 	{
@@ -240,10 +262,17 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/session-usage" as Route,
 		roles: ["super_admin"],
 	},
+	{
+		label: "DocOnChain credits",
+		shortLabel: "DC credits",
+		href: "/admin/doconchain-credits" as Route,
+		roles: ["super_admin"],
+	},
 ]
 
 export const secretaryNavItems: NavItem[] = [
 	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
+	{ label: "Schedules", href: "/secretary/availability" as Route },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },

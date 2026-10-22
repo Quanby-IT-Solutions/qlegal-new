@@ -25,7 +25,12 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
-import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "@/features/appointments/components/external-paid-quote-statement"
+import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -38,6 +43,7 @@ import {
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { hybridSetupNeedsConfirmation, HybridSetupPanel } from "./hybrid-setup-panel"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -85,14 +91,42 @@ export function DocumentReviewQuoteDialog({
 	const [selectedSlot, setSelectedSlot] = React.useState("")
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
 
+	// Hybrid: the client confirms the signing setup before accepting or paying.
+	const showHybridSetup = Boolean(
+		request &&
+		request.sessionMode === "hybrid" &&
+		request.status === "quote_sent" &&
+		!request.hybridSetupLockedAt &&
+		(request.appointmentPurpose ?? "notarization") !== "consultation"
+	)
+	const serverNeedsHybridConfirm = hybridSetupNeedsConfirmation(request)
+	const [hybridSetupConfirmed, setHybridSetupConfirmed] = React.useState(
+		() => !serverNeedsHybridConfirm
+	)
+	/** Bumped to remount the setup panel so its checkbox unticks together with our flag. */
+	const [hybridPanelKey, setHybridPanelKey] = React.useState(0)
+	React.useEffect(() => {
+		setHybridSetupConfirmed(!serverNeedsHybridConfirm)
+	}, [serverNeedsHybridConfirm, request?.id])
+	const hybridGateOpen = !showHybridSetup || hybridSetupConfirmed
+	/** Ask the server to stamp the confirmation on accept / prepare when it has not yet. */
+	const confirmHybridFlag = showHybridSetup && serverNeedsHybridConfirm && hybridSetupConfirmed
+	const hybridConfirmInput = confirmHybridFlag ? { confirmHybridSetup: true } : {}
+	/** The server only serves the payment screen once the confirmation is stamped. */
+	const hybridPaymentReady = hybridGateOpen && !(showHybridSetup && serverNeedsHybridConfirm)
+
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const externalPaidFeePhp =
+		typeof request?.quoteExternalPaidFeePhp === "number" && request.quoteExternalPaidFeePhp > 0
+			? request.quoteExternalPaidFeePhp
+			: null
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
 	const canPreparePayment =
-		open && mode === "review" && feeRequired && slotReady && Boolean(request)
+		open && mode === "review" && feeRequired && slotReady && hybridGateOpen && Boolean(request)
 	const aptQ = useAppointmentQuery(
 		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
 	)
@@ -127,17 +161,29 @@ export function DocumentReviewQuoteDialog({
 		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
-	const reviewDescription = requiresSlot
-		? feeRequired
-			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
-			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
-		: isVideoMeeting
+	const enpInitiated = request?.initiatedBy === "enp"
+	const alreadyPaidCopy =
+		externalPaidFeePhp !== null
+			? "This quote is on a billing arrangement. Nothing is due on the platform."
+			: request?.quotePaymentChannel === "waived"
+				? "The notarial fee is waived. Nothing is due on the platform."
+				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
+	const reviewDescription =
+		enpInitiated && !requiresSlot
 			? feeRequired
-				? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
-				: "Your notary reviewed your document at no charge. Accept to start the meeting immediately."
-			: feeRequired
-				? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
-				: "Your notary reviewed your document at no charge. Accept to confirm your visit."
+				? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
+				: `Your notary prepared this document for you. ${alreadyPaidCopy} Accept to confirm your session.`
+			: requiresSlot
+				? feeRequired
+					? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
+					: `Your notary reviewed your document and offered meeting times. ${alreadyPaidCopy} Choose a time, then accept.`
+				: isVideoMeeting
+					? feeRequired
+						? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
+						: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to start the meeting immediately.`
+					: feeRequired
+						? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
+						: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to confirm your visit.`
 	const meetingCardBody = requiresSlot
 		? feeRequired
 			? "Pick one of the times below. Your session is scheduled for that slot after payment."
@@ -179,20 +225,22 @@ export function DocumentReviewQuoteDialog({
 
 	React.useEffect(() => {
 		if (!canPreparePayment || !request) return
-		const ensureKey = `${request.id}:${selectedSlot || "none"}`
+		const ensureKey = `${request.id}:${selectedSlot || "none"}:${confirmHybridFlag ? "confirm" : "-"}`
 		if (ensureAttemptedForRef.current === ensureKey) return
 		ensureAttemptedForRef.current = ensureKey
 
 		let cancelled = false
 		void (async () => {
 			try {
-				if (request.quoteAppointmentId && !requiresSlot) {
+				// An unconfirmed hybrid setup must be confirmed server-side before the payment screen.
+				if (request.quoteAppointmentId && !requiresSlot && !confirmHybridFlag) {
 					if (!cancelled) setQuoteAppointmentId(request.quoteAppointmentId)
 					return
 				}
 				const result = await ensureQuoteAppointment.mutateAsync({
 					id: request.id,
 					...(selectedSlot ? { selectedSlot } : {}),
+					...(confirmHybridFlag ? { confirmHybridSetup: true } : {}),
 				})
 				if (!cancelled) {
 					setQuoteAppointmentId(result.appointmentId)
@@ -201,6 +249,11 @@ export function DocumentReviewQuoteDialog({
 			} catch (e) {
 				if (!cancelled) {
 					ensureAttemptedForRef.current = null
+					if (confirmHybridFlag) {
+						// The confirmation was not stamped: untick so the user can confirm again.
+						setHybridSetupConfirmed(false)
+						setHybridPanelKey(k => k + 1)
+					}
 					toast.error(getOrpcMutationErrorMessage(e, "Could not prepare payment."))
 				}
 			}
@@ -208,7 +261,14 @@ export function DocumentReviewQuoteDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [canPreparePayment, request, selectedSlot, requiresSlot, ensureQuoteAppointment])
+	}, [
+		canPreparePayment,
+		request,
+		selectedSlot,
+		requiresSlot,
+		ensureQuoteAppointment,
+		confirmHybridFlag,
+	])
 
 	function handleAcceptZeroFee() {
 		if (!request || acceptQuote.isPending) return
@@ -216,8 +276,12 @@ export function DocumentReviewQuoteDialog({
 			toast.error("Select one of the notary's offered meeting times")
 			return
 		}
+		if (!hybridGateOpen) {
+			toast.error("Confirm the signing setup before accepting the quote.")
+			return
+		}
 		acceptQuote.mutate(
-			{ id: request.id, ...(selectedSlot ? { selectedSlot } : {}) },
+			{ id: request.id, ...(selectedSlot ? { selectedSlot } : {}), ...hybridConfirmInput },
 			{
 				onSuccess: () => {
 					toast.success(
@@ -251,7 +315,12 @@ export function DocumentReviewQuoteDialog({
 		}
 		acceptInFlightRef.current = true
 		acceptQuote.mutate(
-			{ id: request.id, paymentMethod: "online", ...(selectedSlot ? { selectedSlot } : {}) },
+			{
+				id: request.id,
+				paymentMethod: "online",
+				...(selectedSlot ? { selectedSlot } : {}),
+				...(confirmHybridFlag ? { confirmHybridSetup: true } : {}),
+			},
 			{
 				onSuccess: () => {
 					toast.success(
@@ -272,6 +341,7 @@ export function DocumentReviewQuoteDialog({
 		)
 	}, [
 		acceptQuote,
+		confirmHybridFlag,
 		isVideoMeeting,
 		onOpenChange,
 		onResponded,
@@ -292,7 +362,11 @@ export function DocumentReviewQuoteDialog({
 			{ id: request.id, declineReason: reason },
 			{
 				onSuccess: () => {
-					toast.success("Quote declined — upload returned to the open pool for other notaries")
+					toast.success(
+						request.initiatedBy === "enp"
+							? "Quote declined — your notary has been notified"
+							: "Quote declined — upload returned to the open pool for other notaries"
+					)
 					onOpenChange(false)
 					onResponded?.()
 				},
@@ -314,7 +388,7 @@ export function DocumentReviewQuoteDialog({
 			: null)
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
@@ -340,6 +414,19 @@ export function DocumentReviewQuoteDialog({
 							</div>
 
 							{request ? <ConsultationScheduleSummary request={request} viewer="client" /> : null}
+
+							{request && request.clientTimeDecision !== "no_client_time" ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">
+										Scheduling confirmation
+									</p>
+									<p>
+										{request.clientTimeDecision === "accept_client_time"
+											? "The notary confirmed your suggested time."
+											: "The notary proposed a different time for your review."}
+									</p>
+								</div>
+							) : null}
 
 							{requiresSlot ? (
 								<div className="space-y-2">
@@ -384,6 +471,20 @@ export function DocumentReviewQuoteDialog({
 														sessionSignerSlots={line.sessionSignerSlots}
 														showSigningDetails={showSigningDetails}
 													/>
+													{line.clientDocumentType &&
+													line.clientDocumentType !== line.documentType ? (
+														<p className="text-muted-foreground text-xs">
+															Client suggested: {line.clientDocumentType}
+														</p>
+													) : null}
+													{line.clientSigningMode && line.clientSigningMode !== line.signingMode ? (
+														<p className="text-muted-foreground text-xs">
+															Client suggested signing:{" "}
+															{line.clientSigningMode === "pre_signed"
+																? "Already signed"
+																: "Sign live"}
+														</p>
+													) : null}
 												</div>
 												<p className="shrink-0 text-right font-medium tabular-nums">
 													{formatPhp(line.feePhp ?? 0)}
@@ -399,11 +500,54 @@ export function DocumentReviewQuoteDialog({
 								</ul>
 							) : null}
 
+							{request?.quoteMeetingAddress ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">Meeting address</p>
+									<p className="leading-relaxed whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
+
 							{request?.quoteNotes ? (
 								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 									<p className="text-muted-foreground text-xs font-medium">Notary notes</p>
 									<p className="leading-relaxed">{request.quoteNotes}</p>
 								</div>
+							) : null}
+
+							{!feeRequired &&
+							externalPaidFeePhp === null &&
+							request?.quotePaymentChannel === "waived" ? (
+								<WaivedNotarialFeeNotice
+									remarks={[
+										request?.quoteFeeRemarks ?? "",
+										...quotedLines.map(line => line.feeRemarks ?? ""),
+									].filter(remark => remark.trim().length > 0)}
+								/>
+							) : null}
+
+							{!feeRequired &&
+							externalPaidFeePhp === null &&
+							request?.quotePaymentChannel !== "waived" ? (
+								<QuoteStatementOnlyNotice />
+							) : null}
+
+							{!feeRequired && externalPaidFeePhp !== null ? (
+								<ExternalPaidQuoteStatement
+									lines={
+										quotedLines.length > 0
+											? quotedLines.map(line => ({
+													label: line.displayName ?? line.documentType ?? "Document",
+												}))
+											: [{ label: "Consultation" }]
+									}
+									externalPaidFeePhp={externalPaidFeePhp}
+									reference={request?.id ?? "quote"}
+									clientName={request?.clientName}
+									enpName={request?.enpName}
+									issuedAt={request?.quoteSentAt}
+								/>
 							) : null}
 
 							{quotation?.show && feeRequired ? (
@@ -425,31 +569,54 @@ export function DocumentReviewQuoteDialog({
 								</p>
 							)}
 
+							{quoteTotalPhp > 0 ? (
+								<QuoteClientNotice
+									secretaryName={request?.quoteSecretaryName}
+									secretaryPhone={request?.quoteSecretaryPhone}
+									feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
+								/>
+							) : null}
+
+							{request && showHybridSetup ? (
+								<HybridSetupPanel
+									key={hybridPanelKey}
+									viewer="client"
+									request={request}
+									onConfirmedChange={setHybridSetupConfirmed}
+								/>
+							) : null}
+
+							{!hybridGateOpen ? (
+								<p className="text-muted-foreground text-sm">
+									{feeRequired
+										? "Confirm the signing setup above to continue to payment."
+										: "Confirm the signing setup above to accept the quote."}
+								</p>
+							) : null}
+
 							{feeRequired && requiresSlot && !selectedSlot ? (
 								<p className="text-muted-foreground text-sm">
 									Select a meeting time above to continue to payment.
 								</p>
 							) : null}
 
-							{feeRequired && canPreparePayment && !paymentApt ? (
-								<EinvoicePaymentStatus
-									einvoice={null}
-									amountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
-									checking
-								/>
+							{feeRequired && canPreparePayment && !(paymentApt && hybridPaymentReady) ? (
+								<p className="text-muted-foreground text-sm">Preparing payment…</p>
 							) : null}
 
-							{feeRequired && paymentApt ? (
+							{feeRequired && paymentApt && hybridPaymentReady ? (
 								<BookingQuotePaymentContent
+									key={`${paymentApt.id}:${request?.hybridSetupConfirmedAt ?? "-"}`}
 									appointment={paymentApt}
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
 									quoteFeeBasePhp={quoteFeeBasePhp}
-									expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
 									onAcceptCash={
-										!isVideoMeeting
+										!isVideoMeeting ||
+										request?.quotePaymentChannel === "cash" ||
+										paymentApt.quotePaymentChannel === "cash"
 											? () => {
 													if (!request) return
 													acceptQuote.mutate(
@@ -457,11 +624,14 @@ export function DocumentReviewQuoteDialog({
 															id: request.id,
 															paymentMethod: "cash",
 															...(selectedSlot ? { selectedSlot } : {}),
+															...hybridConfirmInput,
 														},
 														{
 															onSuccess: () => {
 																toast.success(
-																	"Quote accepted — pay your notary in person at the session"
+																	isVideoMeeting
+																		? "Quote accepted — pay your notary in cash"
+																		: "Quote accepted — pay your notary in cash at the session"
 																)
 																onOpenChange(false)
 																onResponded?.()
@@ -488,7 +658,9 @@ export function DocumentReviewQuoteDialog({
 								<Button
 									type="button"
 									onClick={handleAcceptZeroFee}
-									disabled={acceptQuote.isPending || (requiresSlot && !selectedSlot)}
+									disabled={
+										acceptQuote.isPending || (requiresSlot && !selectedSlot) || !hybridGateOpen
+									}
 								>
 									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 								</Button>

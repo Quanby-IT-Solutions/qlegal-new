@@ -4,7 +4,10 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 import { cn } from "@/core/lib/utils"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 
 /** Horizontal lockup (icon + wordmark). Aspect ≈ 818∶305. */
 const horizontalSizeMap = {
@@ -22,6 +25,8 @@ const headerWidthMap = {
 	hero: 230,
 } as const
 
+const HEADER_ASPECT = brandAssets.headerCrop.aspect
+
 /** Stacked square lockup for the hero orbit. */
 const orbitSizeMap = {
 	sm: { width: 36, height: 36 },
@@ -30,17 +35,21 @@ const orbitSizeMap = {
 	hero: { width: 260, height: 260 },
 } as const
 
-const LOGO = "/partners/quanby-legal-logo.png"
-const LIGHT_LOGO = "/partners/quanby-legal-logo.png"
+/** Wordmark for dark surfaces. */
+const LOGO = brandAssets.wordmarkOnDark
+/** Wordmark for light surfaces. */
+const LIGHT_LOGO = brandAssets.wordmark
 /** Horizontal lockup for landing nav (icon + wordmark). */
-const HEADER_LOGO = "/partners/quanby-legal-logo.png"
+const HEADER_LOGO = brandAssets.header
+/** The same lockup for the header on dark surfaces. */
+const HEADER_LOGO_DARK = brandAssets.headerOnDark
 /** Primary stacked logo for hero orbit (light). */
-const PRIMARY_LOGO = "/partners/quanby-legal-logo.png"
-/** White outline primary logo for hero orbit (dark). */
-const PRIMARY_LOGO_DARK = "/partners/quanby-legal-logo.png"
+const PRIMARY_LOGO = brandAssets.primary
+/** Stacked logo for hero orbit on dark surfaces. */
+const PRIMARY_LOGO_DARK = brandAssets.primaryOnDark
 
 /**
- * NotarioPH mark. Pass `showWordmark` only when the image mark alone is too
+ * NotarioPH by QLegal mark. Pass `showWordmark` only when the image mark alone is too
  * small to read — the PNG lockup already includes “NotarioPH / BY QLEGAL”.
  * Light/dark variants are stacked in one box so theme toggles don’t shift layout.
  * Use `variant="orbit"` for the stacked square lockup inside the hero orbit.
@@ -64,22 +73,44 @@ export function NotarioPhLogo({
 	variant?: "horizontal" | "orbit" | "header"
 }) {
 	if (variant === "header") {
-		const w = headerWidthMap[size]
-		const h = Math.round(w * 0.36)
+		// Both PNGs share one canvas. We render at the target width and derive height from
+		// the true aspect ratio so both images occupy identical space, then show only the
+		// part of the canvas the lockup occupies.
+		// The box the nav reserves, and the lockup drawn inside it. A brand whose asset has
+		// no built-in padding draws smaller than the box, which is what keeps the first nav
+		// item clear of it.
+		const boxW = headerWidthMap[size]
+		const w = Math.round(boxW * brandAssets.headerCrop.scale)
+		const h = Math.round(w * HEADER_ASPECT)
+		const insetX = Math.round((boxW - w) / 2)
+
+		const visibleH = Math.round(h * brandAssets.headerCrop.visible)
 
 		const headerImage = (
 			<span
 				className="relative inline-block shrink-0 overflow-hidden"
-				style={{ width: w, height: h }}
+				style={{ width: boxW, height: visibleH }}
 			>
 				<Image
 					src={HEADER_LOGO}
-					alt={showWordmark ? "" : "Quanby Legal"}
+					alt={showWordmark ? "" : brand.name}
 					width={w}
 					height={h}
 					priority={priority}
 					unoptimized
-					className="h-full w-full object-contain object-left"
+					className="absolute max-w-none dark:hidden"
+					style={{ left: insetX, top: Math.round((visibleH - h) / 2) }}
+				/>
+				<Image
+					src={HEADER_LOGO_DARK}
+					alt=""
+					aria-hidden
+					width={w}
+					height={h}
+					priority={priority}
+					unoptimized
+					className="absolute hidden max-w-none dark:block"
+					style={{ left: insetX, top: -Math.round(h * brandAssets.headerCrop.darkOffset) }}
 				/>
 			</span>
 		)
@@ -97,7 +128,7 @@ export function NotarioPhLogo({
 					"inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-90",
 					className
 				)}
-				aria-label="Quanby Legal home"
+				aria-label={`${brand.name} home`}
 			>
 				{headerImage}
 			</Link>
@@ -108,40 +139,75 @@ export function NotarioPhLogo({
 	const lightSrc = variant === "orbit" ? PRIMARY_LOGO : LIGHT_LOGO
 	const darkSrc = variant === "orbit" ? PRIMARY_LOGO_DARK : LOGO
 
-	const image = (
-		<span
-			className={cn(
-				"relative inline-flex shrink-0 items-center justify-center",
-				variant === "orbit" && "size-full"
-			)}
-			style={variant === "orbit" ? undefined : { width: dims.width, height: dims.height }}
-		>
-			<Image
-				src={lightSrc}
-				alt={showWordmark ? "" : "Quanby Legal"}
-				width={dims.width}
-				height={dims.height}
-				priority={priority}
-				unoptimized
-				className="size-full object-contain object-center dark:hidden"
-			/>
-			<Image
-				src={darkSrc}
-				alt=""
-				aria-hidden
-				width={dims.width}
-				height={dims.height}
-				priority={priority}
-				unoptimized
-				className="absolute inset-0 hidden size-full object-contain object-center dark:block"
-			/>
-		</span>
-	)
+	const image =
+		variant === "orbit" ? (
+			<span className="relative block size-full min-h-0 min-w-0">
+				{/* Intrinsic width/height keeps layout even if the parent % box mis-resolves. */}
+				<Image
+					src={lightSrc}
+					alt={showWordmark ? "" : brand.name}
+					width={dims.width}
+					height={dims.height}
+					sizes="(max-width: 1024px) 180px, 260px"
+					priority={priority}
+					unoptimized
+					className={cn(
+						"size-full object-contain object-center dark:hidden",
+						brand.id === "notarioph" && "[clip-path:inset(0_0_21.5%_0)]"
+					)}
+				/>
+				<Image
+					src={darkSrc}
+					alt=""
+					aria-hidden
+					width={dims.width}
+					height={dims.height}
+					sizes="(max-width: 1024px) 180px, 260px"
+					priority={priority}
+					unoptimized
+					className={cn(
+						"absolute inset-0 hidden size-full object-contain object-center dark:block",
+						brand.id === "notarioph" && "brightness-0 invert [clip-path:inset(0_0_21.5%_0)]"
+					)}
+				/>
+				{brand.id === "notarioph" ? (
+					<QuanbyLegalAttribution className="absolute right-[9%] bottom-[10%] w-[30%]" />
+				) : null}
+			</span>
+		) : (
+			<span
+				className="relative inline-flex shrink-0 items-center justify-center"
+				style={{ width: dims.width, height: dims.height }}
+			>
+				<Image
+					src={lightSrc}
+					alt={showWordmark ? "" : brand.name}
+					width={dims.width}
+					height={dims.height}
+					priority={priority}
+					unoptimized
+					className="size-full object-contain object-center dark:hidden"
+				/>
+				<Image
+					src={darkSrc}
+					alt=""
+					aria-hidden
+					width={dims.width}
+					height={dims.height}
+					priority={priority}
+					unoptimized
+					className="absolute inset-0 hidden size-full object-contain object-center dark:block"
+				/>
+			</span>
+		)
 
 	const content = showWordmark ? (
 		<span className="inline-flex items-center gap-2.5">
 			{image}
-			<span className="text-foreground text-base font-semibold tracking-tight">Quanby Legal</span>
+			<span className="text-foreground text-base font-semibold tracking-tight">
+				Notario
+				<span className="text-[var(--brand-red)]">PH</span>
+			</span>
 		</span>
 	) : (
 		image
@@ -149,7 +215,15 @@ export function NotarioPhLogo({
 
 	if (!href) {
 		return (
-			<span className={cn("inline-flex items-center justify-center", className)}>{content}</span>
+			<span
+				className={cn(
+					"inline-flex items-center justify-center",
+					variant === "orbit" && "relative block size-full",
+					className
+				)}
+			>
+				{content}
+			</span>
 		)
 	}
 
@@ -158,9 +232,10 @@ export function NotarioPhLogo({
 			href={href}
 			className={cn(
 				"inline-flex items-center justify-center rounded-md transition-opacity hover:opacity-90",
+				variant === "orbit" && "relative block size-full",
 				className
 			)}
-			aria-label="Quanby Legal home"
+			aria-label={`${brand.name} home`}
 		>
 			{content}
 		</Link>

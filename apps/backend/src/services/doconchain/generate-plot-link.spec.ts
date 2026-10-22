@@ -207,17 +207,14 @@ describe("generateDoconchainPlotLink", () => {
 		expect(params.has("token")).toBe(true)
 	})
 
-	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
+	it("does not mint another token after a plot-link 401", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
-		const readyUrl =
-			"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&email=enp%40example.com&signer_role=Signer&user_type=ENTERPRISE_API&api=true"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
 			.fn()
 			.mockRejectedValueOnce(
 				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
-			.mockResolvedValueOnce(readyUrl)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
@@ -226,15 +223,16 @@ describe("generateDoconchainPlotLink", () => {
 			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
-		const link = await generateDoconchainPlotLink(dc as never, {
-			projectUuid: "project-uuid",
-			projectOwnerEmail: "enp@example.com",
-		})
+		await expect(
+			generateDoconchainPlotLink(dc as never, {
+				projectUuid: "project-uuid",
+				projectOwnerEmail: "enp@example.com",
+			})
+		).rejects.toThrow(/E_UNAUTHORIZED_ACCESS/)
 
-		expect(getAccessToken).toHaveBeenCalledTimes(2)
-		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith("enp@example.com")
-		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
-		expect(new URL(link).searchParams.get("rm")).toBe("true")
+		expect(getAccessToken).toHaveBeenCalledTimes(1)
+		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(1)
 	})
 })
 
@@ -296,15 +294,10 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		jest.dontMock("./generate-sign-link")
 	})
 
-	it("falls back to sign link when edit-draft returns 401 after plotting", async () => {
+	it("does not open a sign link when edit-draft returns 401", async () => {
 		jest.resetModules()
-		jest.doMock("./generate-sign-link", () => ({
-			generateDoconchainSignLink: jest
-				.fn()
-				.mockResolvedValue(
-					"https://sb-app.doconchain.com/signAbc?page=1&api=true&email=enp%40example.com"
-				),
-		}))
+		const generateDoconchainSignLink = jest.fn()
+		jest.doMock("./generate-sign-link", () => ({ generateDoconchainSignLink }))
 		const { mintPresignedDoconchainAccessLink } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
@@ -319,13 +312,15 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
-		const link = await mintPresignedDoconchainAccessLink(dc as never, {
-			projectUuid: "project-uuid",
-			enpEmail: "enp@example.com",
-		})
+		await expect(
+			mintPresignedDoconchainAccessLink(dc as never, {
+				projectUuid: "project-uuid",
+				enpEmail: "enp@example.com",
+			})
+		).rejects.toThrow(/E_UNAUTHORIZED_ACCESS/)
 
-		expect(dc.clearTokenCacheForEmail).toHaveBeenCalled()
-		expect(link).toContain("api=true")
+		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+		expect(generateDoconchainSignLink).not.toHaveBeenCalled()
 		jest.dontMock("./generate-sign-link")
 	})
 

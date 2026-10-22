@@ -1,6 +1,6 @@
 export type PendingIdentityRefreshResult = "updated" | "unchanged" | "throttled" | "none"
 
-export const PENDING_IDENTITY_REFRESH_INTERVAL_MS = 15_000
+export const PENDING_IDENTITY_REFRESH_INTERVAL_MS = 60_000
 export const PENDING_IDENTITY_REFRESH_MAX_MS = 15 * 60_000
 /**
  * After `updated`, promotion to verified runs in the background on the server (a short wait plus
@@ -23,10 +23,10 @@ function documentVisible(): boolean {
 }
 
 /**
- * Ask the server to re-check a pending HyperVerge identity every 15s while the tab is visible,
- * for up to 15 minutes (re-armed when the tab becomes visible again). The server throttles the
- * real HyperVerge rate, so a `throttled` result never speeds the client up. Only one loop runs
- * per page; returns `null` when another one already owns polling.
+ * Ask the server to re-check a pending identity every 60s while the tab is visible, for up to
+ * 15 minutes (re-armed when the tab becomes visible again). The server only reads results it
+ * already stored from HyperVerge; the `identity:updated` push is the main update path. Only one
+ * loop runs per page; returns `null` when another one already owns polling.
  */
 export function startPendingIdentityRefreshLoop(
 	opts: PendingIdentityRefreshLoopOptions

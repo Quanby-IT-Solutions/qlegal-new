@@ -1,50 +1,36 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { Hero } from "./hero"
-
-vi.mock("@/features/home/components/hero-visual-stage", () => ({
-	HeroVisualStage: () => <div data-testid="hero-visual-stage" />,
-}))
-
-vi.mock("@/features/home/components/landing-notarize-button", () => ({
-	LandingNotarizeButton: () => <button type="button">Notarize now</button>,
-}))
+import { startEnotarizationHref } from "./lib/landing-cta-urls"
 
 describe("Hero", () => {
-	it("shows the digital economy message and links to Why QLegal", () => {
+	it("keeps first-viewport headline and primary CTA server-visible", () => {
 		render(<Hero />)
 
-		const heading = screen.getByRole("heading", {
-			name: "Electronic Notarial Facility Built for the Digital Economy",
-		})
-		expect(heading).toBeInTheDocument()
-		expect(heading).toHaveClass("text-[2.5rem]", "sm:text-5xl", "md:text-6xl", "2xl:text-7xl")
-		expect(heading.nextElementSibling).toHaveClass(
-			"text-xs",
-			"sm:text-base",
-			"lg:text-base",
-			"xl:text-lg"
+		expect(
+			screen.getByRole("heading", { name: /get your document\s*notarized online/i })
+		).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
+			"href",
+			startEnotarizationHref()
 		)
-		expect(
-			screen.getByText("Not just a place to ENotarize. A facility that connects trust.")
-		).toBeInTheDocument()
-		expect(
-			screen.getByText(
-				"QLegal connects businesses, clients, and Electronic Notaries Public through a secure electronic notarization ecosystem supporting IEN, REN, identity verification, signing, records, compliance, and enterprise integration."
-			)
-		).toBeInTheDocument()
-		expect(
-			screen.getByText("One facility. One ecosystem. Digital trust at scale.")
-		).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: /notarize now/i })).toBeInTheDocument()
-		const talkToSalesLink = screen.getByRole("link", { name: "Talk to sales" })
-		const whyQLegalLink = screen.getByRole("link", { name: "Why QLegal" })
-		expect(whyQLegalLink).toHaveAttribute("href", "#why-qlegal")
-		expect(talkToSalesLink.compareDocumentPosition(whyQLegalLink)).toBe(
-			Node.DOCUMENT_POSITION_FOLLOWING
+		expect(screen.getByRole("link", { name: /find a notary/i })).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation?purpose=notarization"
 		)
-		expect(screen.getByRole("link", { name: /scan qr code/i })).toHaveAttribute("href", "/login")
-		expect(screen.getByText(/supreme court accredited enf/i)).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Book Consultation" })).toHaveAttribute(
+			"href",
+			"https://notario.ph/consultation"
+		)
+	})
+
+	it("sends signed-in users to their dashboard from the hero CTA", () => {
+		render(<Hero isLoggedIn homeHref="/dashboard" />)
+
+		expect(screen.getByRole("link", { name: /go to dashboard/i })).toHaveAttribute(
+			"href",
+			"/dashboard"
+		)
 	})
 })

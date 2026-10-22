@@ -62,8 +62,9 @@ export const enpProfileTour: Tour = {
 		{
 			...fieldStepOptions,
 			icon: tourIcon.calendar,
-			title: "Roll date",
-			content: "The date you were admitted to the Bar and signed the Roll of Attorneys.",
+			title: "Commission start date",
+			content:
+				"The date your current notarial commission began. This date is used for your Electronic Notarial Book (ENB).",
 			selector: `#${tourAnchors.profileNcRollDate}`,
 		},
 		{
@@ -135,8 +136,8 @@ export const enpProfileTour: Tour = {
 		{
 			...fieldStepOptions,
 			icon: tourIcon.notes,
-			title: "MCLE date",
-			content: "The date of your MCLE compliance.",
+			title: "Date of MCLE Compliance",
+			content: "The date of your MCLE compliance, or your admission date if newly admitted.",
 			selector: `#${tourAnchors.profileNcMcleDate}`,
 		},
 		{
@@ -161,7 +162,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Schedule & Availability",
 			content:
-				"Tap times to open or block them (or Block day for the whole day), then Save schedule so clients see the update on Find a Lawyer.",
+				"Use the Notarization and Consultation tabs to set each schedule, then Save schedule. Clients see the matching hours when they book.",
 			selector: `#${tourAnchors.profileScheduleAvailability}`,
 		},
 		{

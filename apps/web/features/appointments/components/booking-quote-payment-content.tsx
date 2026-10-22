@@ -31,8 +31,6 @@ export interface BookingQuotePaymentContentProps {
 	hideFeeBreakdown?: boolean
 	/** Notarial + Platform fee ₱ (unused for MDR; kept for call-site compatibility). */
 	quoteFeeBasePhp?: number
-	/** Client total shown on the Pay now button before payment status loads. */
-	expectedAmountDuePhp?: number
 	/**
 	 * @deprecated Quote settlement is e-invoice only; always cleared to null.
 	 */
@@ -48,16 +46,16 @@ export function BookingQuotePaymentContent({
 	onAcceptCash,
 	idPrefix = "quote-pay",
 	hideFeeBreakdown = false,
-	expectedAmountDuePhp,
 	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
+	const cashQuote = appointment.quotePaymentChannel === "cash"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
 	const paidHandledRef = React.useRef(false)
 
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
-	const showOnlineFlow = !isInPerson || paymentMethod === "online"
+	const showOnlineFlow = !cashQuote && (!isInPerson || paymentMethod === "online")
 	const appointmentConfirmed =
 		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
@@ -67,7 +65,7 @@ export function BookingQuotePaymentContent({
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
 	const einvoiceMode =
-		!externalMode && Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice)
+		!externalMode && Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice?.paymentUrl)
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -114,7 +112,7 @@ export function BookingQuotePaymentContent({
 
 	return (
 		<div className="space-y-4">
-			{isInPerson ? (
+			{isInPerson && !cashQuote ? (
 				<div className="space-y-2">
 					<Label className="text-xs">Payment method</Label>
 					<RadioGroup
@@ -125,7 +123,11 @@ export function BookingQuotePaymentContent({
 						<div className="flex items-center gap-2 rounded-lg border p-3">
 							<RadioGroupItem value="online" id={`${idPrefix}-online`} />
 							<Label htmlFor={`${idPrefix}-online`} className="cursor-pointer font-normal">
-								{externalMode ? "Pay your notary directly online" : "Pay online through the e-invoice"}
+								{externalMode
+									? "Pay your notary directly online"
+									: einvoiceMode
+										? "Pay online through the e-invoice"
+										: "Pay online"}
 							</Label>
 						</div>
 						<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -138,19 +140,30 @@ export function BookingQuotePaymentContent({
 				</div>
 			) : null}
 
-			{showOnlineFlow ? (
+			{cashQuote ? (
+				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
+					<p className="text-muted-foreground text-xs">
+						{isInPerson
+							? "You will pay your notary in cash at the session. No online payment is required now."
+							: "You will pay your notary in cash. No online payment is required now."}
+					</p>
+					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
+						<p className="font-semibold">
+							Amount due in cash: ₱{appointment.quoteTotalPhp.toLocaleString("en-PH")}
+						</p>
+					) : null}
+				</div>
+			) : showOnlineFlow ? (
 				<BookingQuotePaymentPanel
 					appointmentId={appointment.id}
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
-					expectedAmountDuePhp={expectedAmountDuePhp ?? appointment.quoteTotalPhp ?? 0}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 					<p className="text-muted-foreground text-xs">
-						You will pay your notary in cash at the in-person session. No online payment is required
-						now
+						You will pay your notary in cash at the session. No online payment is required now
 						{einvoiceMode ? " — you do not need to pay the emailed e-invoice" : ""}.
 					</p>
 					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
@@ -169,7 +182,7 @@ export function BookingQuotePaymentContent({
 				) : (
 					<span />
 				)}
-				{isInPerson && paymentMethod === "cash" ? (
+				{cashQuote || (isInPerson && paymentMethod === "cash") ? (
 					<Button
 						type="button"
 						onClick={handleAcceptCash}
@@ -181,7 +194,7 @@ export function BookingQuotePaymentContent({
 					<Button type="button" onClick={() => onConfirmed?.()}>
 						Done
 					</Button>
-				) : showOnlineFlow ? (
+				) : showOnlineFlow && (externalMode || einvoiceMode) ? (
 					<p className="text-muted-foreground self-center text-xs">
 						{externalMode
 							? "Upload your proof of payment so your notary can confirm"

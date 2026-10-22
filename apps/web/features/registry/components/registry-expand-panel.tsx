@@ -88,7 +88,7 @@ function DetailRow({
 	return (
 		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="break-words text-sm font-medium leading-relaxed">{value}</p>
+			<p className="text-sm leading-relaxed font-medium break-words">{value}</p>
 		</div>
 	)
 }
@@ -98,7 +98,7 @@ function IdRow({ label, value }: { label: string; value: string }) {
 		<div className="min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs">{label}</p>
 			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<code className="bg-muted wrap-break-word max-w-full rounded px-2 py-1 font-mono text-xs">
+				<code className="bg-muted max-w-full rounded px-2 py-1 font-mono text-xs wrap-break-word">
 					{value}
 				</code>
 				<Button
@@ -320,7 +320,7 @@ export function RegistryExpandPanel({
 						) : null}
 						<RegistryStorageStatusBadge act={act} />
 					</div>
-					<h3 className="wrap-break-word text-base font-semibold leading-snug">
+					<h3 className="text-base leading-snug font-semibold wrap-break-word">
 						{act.documentTitle}
 					</h3>
 				</div>
@@ -413,7 +413,7 @@ export function RegistryExpandPanel({
 							</AlertDialogHeader>
 							{hasPendingVoidRequest ? (
 								<div className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
-									<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Client reason
 									</p>
 									<p className="mt-1">{act.voidRequestReason}</p>
@@ -468,6 +468,7 @@ export function RegistryExpandPanel({
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+				<DetailRow label="Remarks" value={act.feeRemarks?.trim() || "—"} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
 						className="sm:col-span-2 lg:col-span-3"
@@ -481,7 +482,7 @@ export function RegistryExpandPanel({
 				<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">{scMode} notarial acknowledgments</p>
-						<p className="text-muted-foreground wrap-break-word text-xs">
+						<p className="text-muted-foreground text-xs wrap-break-word">
 							Attestations each party confirmed before notarization.
 						</p>
 					</div>
@@ -492,13 +493,13 @@ export function RegistryExpandPanel({
 								className="bg-muted/30 space-y-2 rounded-md border p-3"
 							>
 								<div className="space-y-0.5">
-									<p className="wrap-break-word text-sm font-medium">{att.signerName}</p>
+									<p className="text-sm font-medium wrap-break-word">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
 										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
 									</p>
 								</div>
-								<div className="bg-background max-h-32 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
-									<p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
+								<div className="bg-background max-h-32 overflow-x-hidden overflow-y-auto rounded-md border px-3 py-2">
+									<p className="text-xs leading-relaxed break-words whitespace-pre-wrap">
 										{att.acknowledgmentText}
 									</p>
 								</div>
@@ -512,7 +513,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<div className="min-w-0 space-y-1">
 					<p className="text-sm font-medium">ENB electronic signatures</p>
-					<p className="text-muted-foreground wrap-break-word text-xs">
+					<p className="text-muted-foreground text-xs wrap-break-word">
 						Rule §4 · live session · principal and witness e-signatures (ENP acknowledgment is
 						recorded above)
 					</p>
@@ -534,7 +535,7 @@ export function RegistryExpandPanel({
 									/>
 								) : null}
 								<div className="min-w-0 flex-1 space-y-0.5">
-									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
+									<p className="text-sm font-medium wrap-break-word">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
 										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
 									</p>
@@ -574,7 +575,7 @@ export function RegistryExpandPanel({
 										) : null}
 										{accessOutcomeBadge(request.outcome)}
 									</div>
-									<p className="text-muted-foreground wrap-break-word text-xs">
+									<p className="text-muted-foreground text-xs wrap-break-word">
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
@@ -602,7 +603,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<p className="text-sm font-medium">Notarized document</p>
 				{documentCode ? (
-					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
+					<p className="text-muted-foreground font-mono text-xs wrap-break-word">
 						Verification: {documentCode}
 					</p>
 				) : null}
@@ -668,7 +669,7 @@ export function RegistryExpandPanel({
 
 			{/* Registry identifiers */}
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					Supreme Court registry identifiers
 				</p>
 				<div className="grid min-w-0 gap-3">
@@ -699,8 +700,9 @@ export function RegistryExpandPanel({
 							</span>
 						) : null}
 					</div>
-					<p className="text-destructive mt-2 break-words text-sm leading-relaxed">
-						{act.scFailureReason}
+					<p className="text-destructive mt-2 text-sm leading-relaxed break-words">
+						We couldn&apos;t sync this act with the Supreme Court registry. Please try again later
+						or contact support if the problem persists.
 					</p>
 				</div>
 			) : null}

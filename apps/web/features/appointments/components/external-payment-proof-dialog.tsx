@@ -11,13 +11,14 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useExternalQuotePaymentProofUrlMutation } from "@/features/appointments/api/appointments.hooks"
+import { fetchQuotePaymentProof } from "@/features/appointments/lib/export-session-charges"
 
 interface ExternalPaymentProofDialogProps {
 	appointmentId: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	referenceNo?: string | null
+	intentId?: string | null
 }
 
 /** Shows the client's proof of a direct-to-ENP payment inline (image, or PDF in an iframe). */
@@ -26,22 +27,64 @@ export function ExternalPaymentProofDialog({
 	open,
 	onOpenChange,
 	referenceNo,
+	intentId,
 }: ExternalPaymentProofDialogProps) {
-	const proofUrl = useExternalQuotePaymentProofUrlMutation()
-	const { mutate } = proofUrl
+	const [proof, setProof] = React.useState<{ url: string; mimeType: string } | null>(null)
+	const [loading, setLoading] = React.useState(false)
+	const objectUrlRef = React.useRef<string | null>(null)
+	const onOpenChangeRef = React.useRef(onOpenChange)
+	onOpenChangeRef.current = onOpenChange
+
+	const clearProof = React.useCallback(() => {
+		if (objectUrlRef.current) {
+			URL.revokeObjectURL(objectUrlRef.current)
+			objectUrlRef.current = null
+		}
+		setProof(null)
+	}, [])
 
 	React.useEffect(() => {
-		if (!open) return
-		mutate(appointmentId, {
-			onError: err => {
-				onOpenChange(false)
-				toast.error(getOrpcMutationErrorMessage(err, "Could not open the proof of payment"))
-			},
-		})
-	}, [appointmentId, mutate, onOpenChange, open])
+		if (!open) {
+			clearProof()
+			return
+		}
 
-	const proof = proofUrl.data
-	const proofIsImage = Boolean(proof?.mimeType?.startsWith("image/"))
+		let cancelled = false
+		setLoading(true)
+		clearProof()
+
+		void fetchQuotePaymentProof(appointmentId, intentId ?? undefined)
+			.then(file => {
+				if (cancelled) return
+				const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: file.mimeType }))
+				if (cancelled) {
+					URL.revokeObjectURL(url)
+					return
+				}
+				objectUrlRef.current = url
+				setProof({ url, mimeType: file.mimeType })
+			})
+			.catch(err => {
+				if (cancelled) return
+				onOpenChangeRef.current(false)
+				toast.error(getOrpcMutationErrorMessage(err, "Could not open the proof of payment"))
+			})
+			.finally(() => {
+				if (!cancelled) setLoading(false)
+			})
+
+		return () => {
+			cancelled = true
+		}
+	}, [appointmentId, clearProof, intentId, open])
+
+	React.useEffect(() => {
+		return () => {
+			if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+		}
+	}, [])
+
+	const proofIsImage = Boolean(proof?.mimeType.startsWith("image/"))
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -53,10 +96,10 @@ export function ExternalPaymentProofDialog({
 					</DialogDescription>
 				</DialogHeader>
 				<div className="bg-muted/40 min-h-0 flex-1 overflow-auto rounded-md border">
-					{proofUrl.isPending || !proof ? (
+					{loading || !proof ? (
 						<p className="text-muted-foreground p-4 text-sm">Loading proof…</p>
 					) : proofIsImage ? (
-						// eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimizable
+						// eslint-disable-next-line @next/next/no-img-element -- session-scoped blob, not a static asset
 						<img
 							src={proof.url}
 							alt="Proof of payment"

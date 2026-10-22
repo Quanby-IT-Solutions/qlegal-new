@@ -240,6 +240,7 @@ export function AppointmentRow({
 					appointmentId={a.id}
 					appointmentTitle={a.title}
 					status={a.status}
+					billingArrangementFeePhp={a.quoteExternalPaidFeePhp}
 				/>
 			</CardContent>
 		</Card>

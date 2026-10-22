@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -67,6 +67,17 @@ export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string 
 	return null
 }
 
+/** Firm membership: `firmSubOrgId` (current) or legacy firm id in `subOrgId`. */
+export function enpInFirm(firmId: string) {
+	return or(eq(enpProfiles.firmSubOrgId, firmId), eq(enpProfiles.subOrgId, firmId))!
+}
+
+/** Same as {@link enpInFirm} for a list of firm ids. */
+export function enpInAnyFirm(firmIds: string[]) {
+	if (firmIds.length === 0) return sql`false`
+	return or(inArray(enpProfiles.firmSubOrgId, firmIds), inArray(enpProfiles.subOrgId, firmIds))!
+}
+
 export async function firmSubOrgIdForClientUser(clientUserId: string): Promise<string | null> {
 	const id = clientUserId.trim()
 	if (!id) return null
@@ -91,6 +102,7 @@ export async function firmSubOrgIdForOwner(userId: string): Promise<string | nul
 		.select({ id: subOrgs.id })
 		.from(subOrgs)
 		.where(and(eq(subOrgs.ownerId, id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+		.orderBy(sql`char_length(coalesce(${subOrgs.path}, '/' || ${subOrgs.id}))`)
 		.limit(1)
 	return row?.id ?? null
 }

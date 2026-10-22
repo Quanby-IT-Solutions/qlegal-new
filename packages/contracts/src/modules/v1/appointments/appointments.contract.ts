@@ -4,11 +4,19 @@ import { z } from "zod"
 import {
 	ListAppointmentIenAttestationsSchema,
 	ListIenAttestationsResponseSchema,
+	PreviewAppointmentIenAttestationResponseSchema,
+	PreviewAppointmentIenAttestationSchema,
 	RecordAppointmentIenAttestationSchema,
 	ResolveIenSignUrlResponseSchema,
 	ResolveIenSignUrlSchema,
 } from "../ien-attestation/ien-attestation.schema.js"
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
+import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "./edst.schema.js"
 import {
 	AcceptBookingQuoteSchema,
 	AcknowledgeSigningScreenShareSchema,
@@ -21,6 +29,7 @@ import {
 	CancelAppointmentSchema,
 	CompleteVisaSrcPaymentInputSchema,
 	CompleteVisaSrcPaymentResultSchema,
+	ConfirmExternalQuotePaymentSchema,
 	CreateAppointmentSchema,
 	CreateBookingQuotePaymentInputSchema,
 	CreateBookingQuotePaymentResultSchema,
@@ -31,15 +40,12 @@ import {
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
-	ConfirmExternalQuotePaymentSchema,
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
 	ExternalQuotePaymentProofUrlSchema,
-	GetExternalQuotePaymentProofUrlSchema,
-	RejectExternalQuotePaymentSchema,
-	SubmitExternalQuotePaymentSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
+	GetExternalQuotePaymentProofUrlSchema,
 	GetMeetingPaymentStatusInputSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
@@ -55,6 +61,7 @@ import {
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RejectExternalQuotePaymentSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
@@ -62,6 +69,7 @@ import {
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
 	SigningScreenShareStatusSchema,
+	SubmitExternalQuotePaymentSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	UpdateMyEnpAvailabilityResultSchema,
@@ -380,6 +388,26 @@ export const appointmentsContract = {
 		.input(RescheduleRenSignerSlotsSchema)
 		.output(AppointmentSchema),
 
+	listEdstDocuments: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/edst-documents",
+			summary: "ENP lists instruments with eDST stamps and their BIR receipt details",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentEdstDocumentsSchema)
+		.output(AppointmentEdstDocumentsResponseSchema),
+
+	updateDocumentEdst: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/edst-documents/{fileObjectId}",
+			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			tags: ["Appointments"],
+		})
+		.input(UpdateAppointmentDocumentEdstSchema)
+		.output(AppointmentEdstDocumentSchema),
+
 	sendBookingQuote: oc
 		.route({
 			method: "POST",
@@ -449,6 +477,56 @@ export const appointmentsContract = {
 		})
 		.input(ConfirmExternalQuotePaymentSchema)
 		.output(BookingQuotePaymentStatusSchema),
+
+	createRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment",
+			summary: "Client chooses to pay the extra ₱50 in cash",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	createRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment",
+			summary: "Client starts a direct ₱50 payment for another 30 minutes",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	submitRenExtensionExternalProof: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/proof",
+			summary: "Client submits proof of the ₱50 direct payment",
+			tags: ["Appointments"],
+		})
+		.input(SubmitExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	confirmRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/confirm",
+			summary: "ENP confirms the ₱50 direct payment and the next 30 minutes start",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	rejectRenExtensionExternalPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-external-payment/reject",
+			summary: "ENP rejects proof of the ₱50 direct payment",
+			tags: ["Appointments"],
+		})
+		.input(RejectExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
 
 	rejectExternalQuotePayment: oc
 		.route({
@@ -631,6 +709,16 @@ export const appointmentsContract = {
 		})
 		.input(RecordAppointmentIenAttestationSchema)
 		.output(ListIenAttestationsResponseSchema),
+
+	previewIenAttestation: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestation-preview",
+			summary: "IEN: preview the resolved notarial statement before acknowledgment",
+			tags: ["Appointments"],
+		})
+		.input(PreviewAppointmentIenAttestationSchema)
+		.output(PreviewAppointmentIenAttestationResponseSchema),
 
 	listIenAttestations: oc
 		.route({

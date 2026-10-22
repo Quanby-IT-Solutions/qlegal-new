@@ -1,11 +1,11 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { VerifyCertificateContent } from "@/features/certificate-verification/components/verify-certificate-content"
 
 export const metadata: Metadata = {
 	title: "Verify Certificate",
-	description:
-		"Verify a Quanby Legal certificate or notarized document record using its certificate ID.",
+	description: `Verify a ${brand.shortName} certificate or notarized document record using its certificate ID.`,
 	robots: { index: false, follow: false },
 }
 

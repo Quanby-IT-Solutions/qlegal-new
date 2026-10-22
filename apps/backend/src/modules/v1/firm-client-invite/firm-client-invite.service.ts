@@ -222,7 +222,10 @@ export class FirmClientInviteService {
 		]
 		const enpNames = await this.enpDisplayNames(invitedByIds)
 
-		const byEmail = new Map<string, ReturnType<typeof toInviteDto>>()
+		type FirmClientInviteListItem = Omit<ReturnType<typeof toInviteDto>, "expiresAt"> & {
+			expiresAt: string | null
+		}
+		const byEmail = new Map<string, FirmClientInviteListItem>()
 		for (const row of inviteRows) {
 			byEmail.set(
 				row.email.trim().toLowerCase(),

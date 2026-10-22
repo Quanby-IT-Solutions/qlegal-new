@@ -28,9 +28,12 @@ const VALID_PRODUCTION_ENV: Record<string, string> = {
 
 /** Boots `env.config` in a real subprocess under the given (fully-replaced) env — no mocking. */
 function bootEnvConfig(env: Record<string, string | undefined>): { ok: boolean; stderr: string } {
+	// Node 26 warns about tsx's module.register() loader. This contract tests our
+	// env schema, so suppress only that dependency warning and retain all other stderr.
+	// tsx launches another Node process; NODE_OPTIONS also applies to that child.
 	const result = spawnSync(process.execPath, [TSX_CLI, LOAD_ENV_CONFIG_SCRIPT], {
 		cwd: BACKEND_ROOT,
-		env: env as NodeJS.ProcessEnv,
+		env: { ...env, NODE_OPTIONS: "--disable-warning=DEP0205" },
 		encoding: "utf8",
 	})
 	return { ok: result.status === 0, stderr: result.stderr ?? "" }

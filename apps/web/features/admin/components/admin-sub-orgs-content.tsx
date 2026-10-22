@@ -11,6 +11,7 @@ import type {
 	AdminDoconchainSubOrgMember,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -510,7 +511,7 @@ export function AdminSubOrgsContent() {
 		const label = member.email || member.name
 		if (
 			!window.confirm(
-				`Delete member ${label} from ${membersTarget.name}? They will lose this firm's access in QLegal and be moved back to the parent organization.`
+				`Delete member ${label} from ${membersTarget.name}? They will lose this firm's access in ${brand.shortName} and be moved back to the parent organization.`
 			)
 		) {
 			return
@@ -906,7 +907,7 @@ export function AdminSubOrgsContent() {
 							placeholder="user@gmail.com"
 						/>
 						<p className="text-muted-foreground text-xs">
-							The email must already belong to a Quanby Legal Electronic Notary. New emails and
+							The email must already belong to a {brand.shortName} Electronic Notary. New emails and
 							client accounts are not allowed — only a firm notary can invite a client.
 						</p>
 					</div>
@@ -1086,7 +1087,7 @@ export function AdminSubOrgsContent() {
 												<TableHead className="w-[28%] px-3">Email</TableHead>
 												<TableHead className="w-[12%] px-3">Role</TableHead>
 												<TableHead className="w-[12%] px-3">Status</TableHead>
-												<TableHead className="w-[12%] px-3">QLegal</TableHead>
+												<TableHead className="w-[12%] px-3">{brand.shortName}</TableHead>
 												<TableHead className="w-[18%] px-3 text-right">Actions</TableHead>
 											</TableRow>
 										</TableHeader>

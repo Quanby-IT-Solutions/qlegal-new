@@ -10,6 +10,8 @@ import { setAuthLifecycleHandlers } from "@repo/auth"
 
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
+import { brandForUser } from "@/common/brand/brand-account"
+import { createBrandContextMiddleware } from "@/common/brand/brand.middleware"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -18,8 +20,12 @@ import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
+import { EmailMfaService } from "@/modules/v1/email-mfa/email-mfa.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { DmsUserProvisioningService } from "@/modules/v1/partner/dms-user-provisioning.service"
+import {
+	dmsProvisioningConfigured,
+	DmsUserProvisioningService,
+} from "@/modules/v1/partner/dms-user-provisioning.service"
 import { createPartnerDelegationMiddleware } from "@/modules/v1/partner/partner-delegation.middleware"
 
 const logger = new Logger("Bootstrap")
@@ -27,7 +33,13 @@ const logger = new Logger("Bootstrap")
 function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
+	const emailMfa = app.get(EmailMfaService)
 	const dmsProvisioning = app.get(DmsUserProvisioningService)
+	if (dmsProvisioningConfigured()) {
+		logger.log(`DMS signup provisioning enabled: ${env.DMS_API_BASE_URL}`)
+	} else {
+		logger.warn("DMS signup provisioning disabled: configure DMS_API_BASE_URL and DMS_API_KEY")
+	}
 	setAuthLifecycleHandlers({
 		onEmailSignUp: async payload => {
 			try {
@@ -36,6 +48,13 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				logger.error(
 					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
 				)
+			}
+		},
+		onGoogleSignUp: async payload => {
+			try {
+				await dmsProvisioning.provisionOnSignUp(payload)
+			} catch {
+				logger.error(`DMS Google provisioning failed for user ${payload.user.id}`)
 			}
 		},
 		/**
@@ -47,12 +66,42 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			try {
 				const claimed = await messages.postWelcomeSystemMessage(user.id)
 				if (!claimed) return
-				await email.sendTransactional(user.email, "welcome", {
-					name: user.name,
-				})
+				// The same brand the welcome message was written in (`SET-3`): the two arrive
+				// within a second of each other, and one saying NotarioPH while the other says
+				// Quanby Legal is how a white label reads as a mistake.
+				const brand = await brandForUser(user.id)
+				await email.sendTransactional(
+					user.email,
+					"welcome",
+					{
+						name: user.name,
+						brandName: brand.name,
+						brandShortName: brand.shortName,
+						brandOperator: brand.operator,
+						appUrl: brand.appUrl,
+						logoPath: brand.emailLogoPath,
+					},
+					{ fromName: brand.emailFromName }
+				)
 			} catch (error) {
 				logger.error(
 					`Welcome delivery failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+		/**
+		 * The sign-in's own code. Reported from staging: no email arrived until "Resend code"
+		 * was pressed — the session was marked as needing MFA and nothing sent one, because
+		 * only the OAuth callback asked for it. The request is implicit, so a live code is
+		 * reused rather than a second one sent, and a failure here leaves the user on a
+		 * screen whose Resend still works.
+		 */
+		onMfaChallengeRequired: async ({ sessionId, userId }) => {
+			try {
+				await emailMfa.requestOtp({ requestIp: null, sessionId, userId })
+			} catch (error) {
+				logger.error(
+					`MFA code delivery failed for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
 		},
@@ -249,6 +298,14 @@ function registerProcessShutdown(port: number): void {
 /**
  * Configure URI-based API versioning (e.g., /api/v1/*, /api/v2/*)
  */
+/** The request's brand (QLegal / NotarioPH), in scope for everything it leads to (`SET-3`). */
+function setupBrandContext(app: INestApplication): void {
+	const httpServer = app.getHttpAdapter().getInstance() as {
+		use: (handler: ReturnType<typeof createBrandContextMiddleware>) => void
+	}
+	httpServer.use(createBrandContextMiddleware())
+}
+
 /** Partner key + user token → injected session cookie; must run before Nest session middleware. */
 function setupPartnerDelegation(app: INestApplication): void {
 	const httpServer = app.getHttpAdapter().getInstance() as {
@@ -283,6 +340,11 @@ async function createApplication(): Promise<INestApplication> {
 
 	configureCors(app)
 	configureSecurityHeaders(app)
+
+	// **Before Better Auth**, because the welcome message and the welcome email are raised
+	// from a Better Auth session hook: a brand resolved after it would arrive too late for
+	// the one surface where getting it wrong is permanent (`SET-3`).
+	setupBrandContext(app)
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
 	// Better Auth's toNodeHandler reads the raw request stream for body parsing.

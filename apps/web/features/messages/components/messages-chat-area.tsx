@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -48,6 +49,7 @@ import { DmMessageAttachment } from "@/features/messages/components/dm-message-a
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
@@ -58,6 +60,14 @@ import {
 } from "@/features/messages/lib/quanby-legal-messages"
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
+
+const QCHAT_SUGGESTED_QUESTIONS = [
+	"What happens if an ENP's commission expires, is suspended, or revoked?",
+	"What factors can cause delays in the processing time of a notarization?",
+	"Are consumed QRedits refundable if a session is cancelled?",
+	"What should a user do if they encounter identity verification or liveness check issues?",
+	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?",
+] as const
 
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -80,6 +90,7 @@ function formatShortTime(iso: string | Date | null): string {
 }
 
 const GROUP_GAP_MS = 10 * 60 * 1000
+const SUGGESTIONS_IDLE_DELAY_MS = 5 * 1000
 
 function formatGroupSeparator(previous: Message | undefined, current: Message): string {
 	try {
@@ -137,6 +148,7 @@ export function MessagesChatArea() {
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
+	const [showSuggestedQuestions, setShowSuggestedQuestions] = React.useState(true)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -179,6 +191,24 @@ export function MessagesChatArea() {
 		}
 	}, [draft, selectedConversation, setTyping])
 
+	React.useEffect(() => {
+		setShowSuggestedQuestions(true)
+	}, [selectedId])
+
+	React.useEffect(() => {
+		if (draft.trim()) {
+			setShowSuggestedQuestions(false)
+			return
+		}
+
+		if (showSuggestedQuestions) return
+		const timeout = window.setTimeout(
+			() => setShowSuggestedQuestions(true),
+			SUGGESTIONS_IDLE_DELAY_MS
+		)
+		return () => window.clearTimeout(timeout)
+	}, [draft, showSuggestedQuestions])
+
 	function handleLoadOlderMessages() {
 		const container = scrollRef.current
 		if (container) {
@@ -188,11 +218,17 @@ export function MessagesChatArea() {
 	}
 
 	function handleSubmit() {
+		setShowSuggestedQuestions(false)
 		setTyping(false)
 		const file = pendingFile
 		sendMessage({ file })
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
+	function handleSuggestedQuestion(question: string) {
+		setShowSuggestedQuestions(false)
+		sendMessage({ content: question })
 	}
 
 	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -202,6 +238,25 @@ export function MessagesChatArea() {
 		if (error) {
 			toast.error(error)
 			event.target.value = ""
+			return
+		}
+		setPendingFile(file)
+	}
+
+	/**
+	 * Paste a screenshot straight into the thread, the way every chat app works.
+	 *
+	 * Attaching one otherwise means saving it to disk first, finding it in a file picker,
+	 * and leaving behind a file nobody wanted.
+	 */
+	function handlePasteAttachment(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+		const file = pastedImageFile(event.clipboardData, new Date())
+		if (!file) return
+
+		event.preventDefault()
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
 			return
 		}
 		setPendingFile(file)
@@ -243,6 +298,7 @@ export function MessagesChatArea() {
 	const isQuanbyLegalChat = selectedConversation
 		? isQuanbyLegalConversation(selectedConversation, userId)
 		: false
+	const isQChatAssistant = peerSupportTag === "Tech issues"
 	const canPrepareEnterpriseForm =
 		Boolean(selectedConversation) &&
 		!isQuanbyLegalChat &&
@@ -286,13 +342,15 @@ export function MessagesChatArea() {
 						) : null}
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
-						{isQuanbyLegalChat
-							? "Automated notices from Quanby Legal"
-							: peerSupportTag
-								? peerSupportTag
-								: isPeerTyping
-									? `${typingParticipantName ?? peerName} is typing…`
-									: "Direct message"}
+						{isQChatAssistant
+							? `Automated answers from ${brand.shortName}`
+							: isQuanbyLegalChat
+								? `Automated notices from ${brand.shortName}`
+								: peerSupportTag
+									? peerSupportTag
+									: isPeerTyping
+										? `${typingParticipantName ?? peerName} is typing…`
+										: "Direct message"}
 					</p>
 				</div>
 				{canPrepareEnterpriseForm && selectedConversation ? (
@@ -378,6 +436,27 @@ export function MessagesChatArea() {
 								</React.Fragment>
 							)
 						})}
+						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
+							<React.Fragment>
+								<p className="text-muted-foreground mt-3 mb-1 text-center text-[11px] font-semibold">
+									Suggested questions
+								</p>
+								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
+									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
+										<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
+											<button
+												type="button"
+												disabled={isSending}
+												onClick={() => handleSuggestedQuestion(question)}
+												className="block px-3.5 py-2 text-left text-sm leading-relaxed disabled:cursor-not-allowed disabled:opacity-50"
+											>
+												{question}
+											</button>
+										</Chat.BubbleMessage>
+									</Chat.Bubble>
+								))}
+							</React.Fragment>
+						) : null}
 						{isPeerTyping ? (
 							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
@@ -398,7 +477,7 @@ export function MessagesChatArea() {
 			</div>
 
 			<Separator className="shrink-0" />
-			{isQuanbyLegalChat ? (
+			{isQuanbyLegalChat && !isQChatAssistant ? (
 				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
 					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords and
 					commission hearing invites are delivered here automatically.
@@ -471,6 +550,7 @@ export function MessagesChatArea() {
 							<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
 						</Button>
 						<Textarea
+							onPaste={handlePasteAttachment}
 							placeholder="Type a message…"
 							value={draft}
 							maxLength={DM_MESSAGE_MAX_LENGTH}

@@ -12,6 +12,7 @@ import {
 } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
+import { EnpServicesSchema } from "./enp-services.js"
 import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
@@ -39,6 +40,10 @@ export const UserProfileSchema = z.object({
 	position: z.string().nullable(),
 	/** ENP name prefix (Atty., etc.); null for clients */
 	namePrefix: z.string().nullable(),
+	/** Generational suffix (III, Jr.); null when the profile has none */
+	nameSuffix: z.string().nullable().optional(),
+	/** Name printed on the electronic notarial seal. Null uses first name and surname. */
+	sealDisplayName: z.string().nullable().optional(),
 	/** IBP roll number (ENP onboarding) */
 	rollNumber: z.string().nullable(),
 	/** Roll of Attorneys admission date (`YYYY-MM-DD`) for notarial seal */
@@ -83,6 +88,10 @@ export const UserProfileSchema = z.object({
 	mcleDate: z.string().nullable(),
 	/** ULAS compliance printed on the notarial certificate (`N/A` when none yet) */
 	ulasCompliance: z.string().nullable().optional(),
+	/** ULAS compliance note — an exemption, or the period the compliance covers. */
+	ulasNote: z.string().nullable().optional(),
+	/** Date the ULAS compliance was certified (`YYYY-MM-DD`). */
+	ulasDate: z.string().nullable().optional(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
@@ -115,7 +124,11 @@ export const UserProfileSchema = z.object({
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
+	/** Services this ENP / lawyer offers; see `ENP_SERVICES`. */
+	servicesProvided: z.array(z.string()).default([]),
 	legalSpecializations: z.array(z.string()).optional(),
+	/** Short biography shown on the profile and on Book a Consultation. */
+	bionote: z.string().nullable().optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
 	/** BIR VAT registration; VAT is added to client quotes only when `vat`. ENP-only. */
@@ -317,11 +330,18 @@ export const UpdateProfileSchema = z
 		firstName: OptionalNameSchema,
 		middleName: OptionalNameSchema,
 		lastName: OptionalNameSchema,
+		suffix: OptionalNameSchema,
 		phone: OptionalPhoneSchema.optional(),
 		avatarUrl: z.string().url().optional(),
 		organization: z.string().max(500).optional(),
 		position: z.string().max(255).optional(),
 		namePrefix: z.string().max(64).optional(),
+		sealDisplayName: z
+			.string()
+			.max(120)
+			.regex(NAME_PATTERN, "Only letters are allowed")
+			.optional()
+			.or(z.literal("")),
 		rollNumber: z.string().max(128).optional(),
 		rollDate: CalendarYmdStringSchema.optional(),
 		commissionNumber: z.string().max(128).optional(),
@@ -343,8 +363,12 @@ export const UpdateProfileSchema = z
 		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
 		ulasCompliance: z.string().max(255).optional(),
+		ulasNote: z.string().max(500).optional(),
+		ulasDate: z.string().max(40).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
+		bionote: z.string().max(2000).optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
 		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 		tin: EnpTinInputSchema.optional(),

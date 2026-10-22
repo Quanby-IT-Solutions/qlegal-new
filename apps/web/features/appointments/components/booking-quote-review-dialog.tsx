@@ -30,6 +30,12 @@ import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-qu
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "./external-paid-quote-statement"
+import { QuoteClientNotice } from "./quote-client-notice"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -84,12 +90,15 @@ export function BookingQuoteReviewDialog({
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
-		attachments?.filter(
-			(att: AppointmentAttachment) => typeof att.feePhp === "number" && att.feePhp > 0
-		) ?? []
+		attachments?.filter((att: AppointmentAttachment) => typeof att.feePhp === "number") ?? []
 
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const externalPaidFeePhp =
+		typeof liveAppointment?.quoteExternalPaidFeePhp === "number" &&
+		liveAppointment.quoteExternalPaidFeePhp > 0
+			? liveAppointment.quoteExternalPaidFeePhp
+			: null
 	const quotation = liveAppointment
 		? buildClientQuoteQuotation({
 				notarialFeePhp: quoteTotalPhp,
@@ -146,7 +155,7 @@ export function BookingQuoteReviewDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
@@ -206,6 +215,33 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel === "waived" ? (
+						<WaivedNotarialFeeNotice
+							remarks={quotedLines.map(line => line.feeRemarks ?? "").filter(Boolean)}
+						/>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel !== "waived" ? (
+						<QuoteStatementOnlyNotice />
+					) : null}
+
+					{!feeRequired && externalPaidFeePhp !== null ? (
+						<ExternalPaidQuoteStatement
+							lines={quotedLines.map(line => ({
+								label: line.documentName ?? line.documentType ?? "Document",
+							}))}
+							externalPaidFeePhp={externalPaidFeePhp}
+							reference={liveAppointment?.id ?? appointment?.id ?? "quote"}
+							clientName={liveAppointment?.clientName}
+							enpName={liveAppointment?.enpName}
+							issuedAt={liveAppointment?.quoteSentAt}
+						/>
+					) : null}
+
 					{quotation?.show && feeRequired ? (
 						<SessionQuotationBreakdown
 							audience="client"
@@ -223,19 +259,30 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
-					{feeRequired && paymentAppointment && !paymentsDisabled ? (
+					{quoteTotalPhp > 0 ? (
+						<QuoteClientNotice
+							secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
+							secretaryPhone={
+								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
+							}
+							feeRequired={feeRequired}
+						/>
+					) : null}
+
+					{feeRequired &&
+					paymentAppointment &&
+					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
 							hideFeeBreakdown
 							quoteFeeBasePhp={quoteFeeBasePhp}
-							expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 							onConfirmed={handlePaymentConfirmed}
 							idPrefix="booking-quote-review"
 						/>
 					) : null}
 
-					{feeRequired && paymentsDisabled ? (
+					{feeRequired && paymentsDisabled && paymentAppointment?.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.

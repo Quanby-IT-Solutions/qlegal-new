@@ -2,7 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
-import type { PlatformModuleStatus, SetPlatformModuleInput } from "@repo/contracts"
+import type {
+	PlatformModuleStatus,
+	PostpaidDefaultCreditLimit,
+	SetPlatformModuleInput,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -21,9 +25,18 @@ type PlatformModulesClient = {
 		setTokenPurchase: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPayments: () => Promise<PlatformModuleStatus>
 		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getAltPayNet: () => Promise<PlatformModuleStatus>
+		setAltPayNet: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getPostpaidBilling: () => Promise<PlatformModuleStatus>
+		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+	}
+	tokens: {
+		adminSetPostpaidDefaultCreditLimit: (
+			input: PostpaidDefaultCreditLimit
+		) => Promise<PostpaidDefaultCreditLimit>
 	}
 }
 
@@ -120,6 +133,60 @@ export function useSetPaymentsModuleMutation() {
 			modulesClient.platformModules.setPayments(input),
 		onSuccess: async () =>
 			invalidateModule(queryClient, () => api.platformModules.getPayments.key()),
+	})
+}
+
+export function useAltPayNetModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getAltPayNet.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetAltPayNetModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setAltPayNet(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getAltPayNet.key()),
+	})
+}
+
+export function usePostpaidBillingModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getPostpaidBilling.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetPostpaidBillingModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setPostpaidBilling(input),
+		onSuccess: async () => {
+			await Promise.all([
+				invalidateModule(queryClient, () => api.platformModules.getPostpaidBilling.key()),
+				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
+			])
+		},
+	})
+}
+
+export function usePostpaidDefaultCreditLimitQuery(enabled = true) {
+	return useQuery<PostpaidDefaultCreditLimit>({
+		...api.tokens.adminGetPostpaidDefaultCreditLimit.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSetPostpaidDefaultCreditLimitMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (creditLimitTokens: number) =>
+			modulesClient.tokens.adminSetPostpaidDefaultCreditLimit({ creditLimitTokens }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.tokens.key() })
+		},
 	})
 }
 

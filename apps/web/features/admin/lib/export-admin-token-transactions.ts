@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminTokenTransaction } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 const EXPORT_EMPTY = "—"
 
 export type AdminTokenTransactionsExportMeta = {
@@ -52,6 +54,8 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
 	if (row.entryType === "billeroo_sync") return "Billeroo sync"
+	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"
+	if (row.entryType === "signup_bonus_forfeit") return "Signup bonus removed (postpaid)"
 	return row.entryType
 }
 
@@ -115,7 +119,7 @@ export function downloadAdminTokenTransactionsCsv(
 	const headers = ["When", "User", "Email", "Type", "Amount", "Balance after", "Reference"]
 
 	const lines = [
-		`# Quanby Legal — Token transactions export`,
+		`# ${brand.shortName} — Token transactions export`,
 		`# Generated: ${new Date().toISOString()}`,
 		`# Filters: ${filterSummary(meta)}`,
 		`# Rows: ${rows.length}`,
@@ -175,7 +179,7 @@ export async function downloadAdminTokenTransactionsPdf(
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Token transactions export", {
+		page.drawText(`${brand.shortName} — Token transactions export`, {
 			x: marginX,
 			y,
 			size: titleSize,

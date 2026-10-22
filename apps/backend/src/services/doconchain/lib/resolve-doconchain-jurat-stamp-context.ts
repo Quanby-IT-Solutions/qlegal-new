@@ -53,6 +53,10 @@ export type DoconchainJuratStampContext = {
 	signers: DoconchainStampSigner[]
 	electronicNotary: DoconchainElectronicNotaryFields
 	edst: DoconchainEdstStampFields | null
+	/** Instrument name used to pick the DocOnChain notarial certificate template. */
+	documentType: string | null
+	/** Notarial act (`jurat`, `acknowledgment`, …) when the ENP has classified the file. */
+	notarizationType: string | null
 }
 
 type SignerCandidate = {
@@ -85,9 +89,9 @@ function flattenKycOcrJson(ocrJson: unknown): Record<string, unknown> | null {
 	return Object.keys(out).length ? out : null
 }
 
+/** Same string as Personal information on the profile page: full middle name, not an initial. */
 function formatSignerName(first: string, middle: string, last: string): string {
-	const middleInitial = middle ? `${middle.charAt(0).toUpperCase()}.` : ""
-	return [first, middleInitial, last].filter(Boolean).join(" ")
+	return [first, middle, last].filter(Boolean).join(" ")
 }
 
 /** `Street, Brgy, Mandaue City, Cebu, Philippines` → `Mandaue City, Cebu, Philippines`. */
@@ -104,11 +108,12 @@ async function loadDocumentContext(args: {
 	fileObjectId: string
 	appointmentId: string | null
 }) {
-	const [apptDoc, reviewDoc, quicksign] = await Promise.all([
+	const [apptDoc, reviewDoc, quicksign, apptEdstReceipt, reviewEdstReceipt] = await Promise.all([
 		args.appointmentId
 			? db
 					.select({
 						documentType: appointmentDocuments.documentType,
+						notarizationType: appointmentDocuments.notarizationType,
 						edstCount: appointmentDocuments.edstCount,
 					})
 					.from(appointmentDocuments)
@@ -124,6 +129,7 @@ async function loadDocumentContext(args: {
 		db
 			.select({
 				documentType: documentReviewRequestFiles.documentType,
+				notarizationType: documentReviewRequestFiles.notarizationType,
 				edstCount: documentReviewRequestFiles.edstCount,
 			})
 			.from(documentReviewRequestFiles)
@@ -145,7 +151,42 @@ async function loadDocumentContext(args: {
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(1)
 			.then(rows => rows[0]),
+		/** By file, not appointment: QuickSign and split REN children sign the parent's instrument. */
+		db
+			.select({
+				transactionNo: appointmentDocuments.edstTransactionNo,
+				paidAt: appointmentDocuments.edstPaidAt,
+				amountCentavos: appointmentDocuments.edstAmountCentavos,
+			})
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId),
+					isNotNull(appointmentDocuments.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(appointmentDocuments.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
+		/** IEN uploads have no appointment row until signing; the receipt lives on the upload file. */
+		db
+			.select({
+				transactionNo: documentReviewRequestFiles.edstTransactionNo,
+				paidAt: documentReviewRequestFiles.edstPaidAt,
+				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.fileObjectId, args.fileObjectId),
+					isNotNull(documentReviewRequestFiles.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(documentReviewRequestFiles.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
 	])
+	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
 
 	const quicksignDocType = quicksign
 		? await db
@@ -164,11 +205,13 @@ async function loadDocumentContext(args: {
 		quicksignProjectId: quicksign?.id ?? null,
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
-			trimmed(apptDoc?.documentType) ||
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
+		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
+		edstReceipt: edstReceipt ?? null,
 	}
 }
 
@@ -259,7 +302,7 @@ async function loadSignerIdentity(
 ): Promise<DoconchainStampSigner[]> {
 	const userIds = [...new Set(candidates.map(c => c.userId).filter((id): id is string => !!id))]
 
-	const [clientRows, enpRows, txns] = userIds.length
+	const [clientRows, enpRows, txns, accountRows] = userIds.length
 		? await Promise.all([
 				db
 					.select({
@@ -275,6 +318,9 @@ async function loadSignerIdentity(
 				db
 					.select({
 						userId: enpProfiles.userId,
+						firstName: enpProfiles.firstName,
+						middleName: enpProfiles.middleName,
+						lastName: enpProfiles.lastName,
 						governmentIdType: enpProfiles.governmentIdType,
 						txnId: enpProfiles.latestHypervergeTxnId,
 					})
@@ -296,12 +342,17 @@ async function loadSignerIdentity(
 						)
 					)
 					.orderBy(desc(hypervergeTransactions.updatedAt)),
+				db
+					.select({ id: users.id, platformRole: users.platformRole })
+					.from(users)
+					.where(inArray(users.id, userIds)),
 			])
-		: [[], [], []]
+		: [[], [], [], []]
 
 	type KycTxn = (typeof txns)[number]
 	const clientByUser = new Map(clientRows.map(row => [row.userId, row]))
 	const enpByUser = new Map(enpRows.map(row => [row.userId, row]))
+	const roleByUser = new Map(accountRows.map(row => [row.id, row.platformRole]))
 	const idTxns = txns.filter(
 		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
 	)
@@ -329,16 +380,24 @@ async function loadSignerIdentity(
 				(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ??
 				governmentIdIssuingAuthority(validIdType)
 
-			const profileName = client
+			const clientName = client
 				? formatSignerName(
 						trimmed(client.firstName),
 						trimmed(client.middleName),
 						trimmed(client.lastName)
 					)
 				: ""
+			const enpName = enp
+				? formatSignerName(trimmed(enp.firstName), trimmed(enp.middleName), trimmed(enp.lastName))
+				: ""
+			// Profile page shows the ENP record for notaries and the client record for everyone else.
+			const profileName =
+				candidate.userId && roleByUser.get(candidate.userId) === "enp" && enpName
+					? enpName
+					: clientName
 
 			return {
-				name: titleCaseIfLower(profileName || candidate.name || candidate.email),
+				name: profileName || titleCaseIfLower(candidate.name || candidate.email),
 				email: candidate.email,
 				validIdType,
 				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,
@@ -493,8 +552,11 @@ export async function resolveDoconchainJuratStampContext(args: {
 			pendingAffiants: args.pendingAffiants ?? [],
 		}),
 		loadEnpSessionLocation(args.enpUserId, doc.appointmentId),
-		doc.edstCount > 0 ? loadSessionPaidAt(doc.appointmentId) : Promise.resolve(null),
+		doc.edstCount > 0 && !doc.edstReceipt?.paidAt
+			? loadSessionPaidAt(doc.appointmentId)
+			: Promise.resolve(null),
 	])
+	const receipt = doc.edstReceipt
 
 	const signers = await loadSignerIdentity(candidates, args.kycLogs)
 
@@ -504,15 +566,20 @@ export async function resolveDoconchainJuratStampContext(args: {
 			signedAt: args.signedAt ?? new Date(),
 			ipLocation,
 		},
+		documentType: doc.documentType,
+		notarizationType: doc.notarizationType,
 		edst:
 			doc.edstCount > 0
 				? {
 						header: EDST_HEADER,
-						amountPhp: edstInclusiveFeePhp(doc.edstCount),
+						amountPhp:
+							typeof receipt?.amountCentavos === "number"
+								? receipt.amountCentavos / 100
+								: edstInclusiveFeePhp(doc.edstCount),
 						atcCode: EDST_ATC_CODE,
 						documentType: doc.documentType || trimmed(args.documentName),
-						transactionNo: null,
-						paidAt,
+						transactionNo: receipt?.transactionNo ?? null,
+						paidAt: receipt?.paidAt ?? paidAt,
 					}
 				: null,
 	}

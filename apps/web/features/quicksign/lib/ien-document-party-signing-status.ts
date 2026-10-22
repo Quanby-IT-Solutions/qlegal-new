@@ -65,6 +65,59 @@ export function resolveEffectiveIenDocumentLinksSent(args: {
 	return Boolean(args.meetingSigners?.some(s => s.status === "signed" || Boolean(s.signedAt)))
 }
 
+export type IenSessionHeadlinePhase = "plotting" | "client_signing" | "enp_signing" | "complete"
+
+const HEADLINE_PHASE_RANK: Record<IenSessionHeadlinePhase, number> = {
+	plotting: 0,
+	client_signing: 1,
+	enp_signing: 2,
+	complete: 3,
+}
+
+/** Earliest unfinished stage on one document. Session completion is decided separately. */
+export function resolveIenDocumentHeadlinePhase(args: {
+	plotDone: boolean
+	clientDone: boolean
+	enpSigned: boolean
+}): IenSessionHeadlinePhase {
+	if (!args.plotDone) return "plotting"
+	if (!args.clientDone) return "client_signing"
+	if (!args.enpSigned) return "enp_signing"
+	return "complete"
+}
+
+/**
+ * Session title follows the earliest document still in progress.
+ * Congratulations waits for the session-level "IEN notarization complete" state,
+ * including pre-signed ENB signing after every document is sealed.
+ */
+export function aggregateIenSessionHeadlinePhase(
+	phases: readonly IenSessionHeadlinePhase[],
+	notarizationComplete: boolean
+): IenSessionHeadlinePhase {
+	if (notarizationComplete) return "complete"
+	if (phases.length === 0) return "plotting"
+
+	let earliest: IenSessionHeadlinePhase = "complete"
+	for (const phase of phases) {
+		if (HEADLINE_PHASE_RANK[phase] < HEADLINE_PHASE_RANK[earliest]) earliest = phase
+	}
+	return earliest === "complete" ? "enp_signing" : earliest
+}
+
+export function ienSessionHeadlineTitle(phase: IenSessionHeadlinePhase): string {
+	switch (phase) {
+		case "plotting":
+			return "Plot signature"
+		case "client_signing":
+			return "Client Signing"
+		case "enp_signing":
+			return "Sign as ENP"
+		case "complete":
+			return "Congratulations!"
+	}
+}
+
 export function shouldShowIenLiveSigningPanel(args: {
 	isPreSigned: boolean
 	effectiveLinksSent: boolean

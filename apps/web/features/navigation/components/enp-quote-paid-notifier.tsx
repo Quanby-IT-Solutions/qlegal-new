@@ -9,8 +9,8 @@ import { toast } from "sonner"
 import type { Appointment } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	ensureNotificationServiceWorker,
 	showDocumentUploadDesktopNotification,

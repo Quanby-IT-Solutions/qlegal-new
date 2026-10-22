@@ -7,9 +7,12 @@ import type {
 	CommissionHearingChatMessage,
 	MeetingEnbSigningWsEvent,
 	MeetingSigningWsEvent,
+	PostpaidReloadRequest,
+	PostpaidStatement,
 	SessionChatMessage,
 	SessionMeetingTimeBlockWsEvent,
 	SessionRecordingNotice,
+	TokenPostpaidState,
 } from "@repo/contracts"
 
 import { env } from "@/env"
@@ -56,7 +59,21 @@ export type QlegalServerToClientEvents = {
 		availableTokens: number
 		tokenDebt?: number
 		paymentIntentId?: string
+		postpaid?: TokenPostpaidState
 	}) => void
+	/** ENP: monthly postpaid statement lifecycle */
+	"postpaid:statement-issued": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:statement-reminder": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:suspended": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:statement-settled": (payload: { statement: PostpaidStatement }) => void
+	/** ENP: owed postpaid Qredits crossed 80% of the credit limit (sent once per crossing) */
+	"postpaid:limit-warning": (payload: {
+		creditLimitTokens: number
+		outstandingTokens: number
+		remainingTokens: number
+	}) => void
+	/** ENP: a super admin approved or rejected their postpaid reload request */
+	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
@@ -316,6 +333,12 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
 	forward("tokens:balance-updated")
+	forward("postpaid:statement-issued")
+	forward("postpaid:statement-reminder")
+	forward("postpaid:suspended")
+	forward("postpaid:statement-settled")
+	forward("postpaid:limit-warning")
+	forward("postpaid:reload-decided")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
@@ -392,6 +415,13 @@ function whenSocketConnected(): Promise<void> {
 
 const joinedSessionRooms = new Set<string>()
 
+/** `ws:error` codes the server sends in reply to `join-session`. */
+const JOIN_SESSION_ERROR_CODES = new Set([
+	"session_forbidden",
+	"unauthenticated",
+	"invalid_payload",
+])
+
 /** Join a LiveKit session room for real-time events (chat, recording notices). */
 export async function joinSessionRoom(roomId: string): Promise<void> {
 	ensureQlegalSocketConnected()
@@ -419,8 +449,9 @@ export async function joinSessionRoom(roomId: string): Promise<void> {
 			resolve()
 		}
 
+		// Any refusal of this join ends the wait at once; otherwise it only times out 10s later.
 		const onError = (payload: { code: string; message: string }) => {
-			if (payload.code !== "session_forbidden") {
+			if (!JOIN_SESSION_ERROR_CODES.has(payload.code)) {
 				return
 			}
 			window.clearTimeout(timeout)

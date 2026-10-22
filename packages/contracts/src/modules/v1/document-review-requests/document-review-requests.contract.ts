@@ -2,27 +2,47 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "../appointments/edst.schema.js"
+import {
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
+	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
 	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
+	EnpClientSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
+	ListEnpClientsInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
+	UploadDocumentReviewFileVersionSchema,
+	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
+	getByDmsBatch: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/by-dms-batch/{batchId}",
+			summary: "Recover the authenticated client’s DMS batch",
+			tags: ["Document Review Requests"],
+		})
+		.input(z.object({ batchId: z.string().uuid() }))
+		.output(DocumentReviewRequestSchema),
 	list: oc
 		.route({
 			method: "GET",
@@ -42,6 +62,26 @@ export const documentReviewRequestsContract = {
 		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
 
+	listEdstDocuments: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/edst-documents",
+			summary: "ENP lists uploaded instruments with eDST stamps and their BIR receipt details",
+			tags: ["Document Review Requests"],
+		})
+		.input(ListAppointmentEdstDocumentsSchema)
+		.output(AppointmentEdstDocumentsResponseSchema),
+
+	updateDocumentEdst: oc
+		.route({
+			method: "PUT",
+			path: "/document-review-requests/{id}/edst-documents/{fileObjectId}",
+			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			tags: ["Document Review Requests"],
+		})
+		.input(UpdateAppointmentDocumentEdstSchema)
+		.output(AppointmentEdstDocumentSchema),
+
 	create: oc
 		.route({
 			method: "POST",
@@ -50,6 +90,28 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(CreateDocumentReviewRequestSchema)
+		.output(DocumentReviewRequestSchema),
+
+	listEnpClients: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/enp/clients",
+			summary:
+				"ENP lists clients they may upload documents for (past requests/appointments, or same firm)",
+			tags: ["Document Review Requests"],
+		})
+		.input(ListEnpClientsInputSchema)
+		.output(z.array(EnpClientSchema)),
+
+	createByEnpWithQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/enp/upload-with-quote",
+			summary:
+				"ENP uploads prepared documents for a client and sends the quote in one step (client lands on pay)",
+			tags: ["Document Review Requests"],
+		})
+		.input(CreateEnpInitiatedDocumentReviewSchema)
 		.output(DocumentReviewRequestSchema),
 
 	approve: oc
@@ -82,6 +144,16 @@ export const documentReviewRequestsContract = {
 		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
 
+	saveHybridParticipants: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/hybrid-participants",
+			summary: "Save hybrid additional principals/witnesses and their IEN/REN setup",
+			tags: ["Document Review Requests"],
+		})
+		.input(SaveHybridParticipantsSchema)
+		.output(DocumentReviewRequestSchema),
+
 	selectOffer: oc
 		.route({
 			method: "POST",
@@ -108,7 +180,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/decline-quote",
 			summary:
-				"Client declines the ENP quote and releases the upload back to the open pool for other ENPs",
+				"Client declines the ENP quote and releases the upload back to the open pool for other ENPs (ENP-initiated uploads are closed instead)",
 			tags: ["Document Review Requests"],
 		})
 		.input(DeclineDocumentReviewQuoteSchema)
@@ -167,6 +239,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(ReplaceDocumentReviewFileSchema)
+		.output(DocumentReviewRequestSchema),
+
+	uploadFileVersion: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/upload-file-version",
+			summary:
+				"Client or assigned ENP uploads a new version of one document; only the newest version is signed",
+			tags: ["Document Review Requests"],
+		})
+		.input(UploadDocumentReviewFileVersionSchema)
 		.output(DocumentReviewRequestSchema),
 
 	claim: oc

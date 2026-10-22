@@ -14,7 +14,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { defaultSignerAppearance } from "@repo/contracts"
+import { defaultSignerAppearance, HYBRID_MODE_LABEL } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
@@ -47,15 +47,14 @@ import {
 	type SignerParticipant,
 	type SignerRole,
 } from "./meeting-signer-types"
+import {
+	buildSigningOrder,
+	moveSigningOrder,
+	pinnedFirstSignerId,
+	type SigningOrderOptions,
+} from "./signing-order"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
-
-/** Non-ENP signers first (selection order), then notary last. Always includes ENP when known. */
-function buildSigningOrder(selectedIds: string[], enpUserId?: string): string[] {
-	if (!enpUserId) return [...selectedIds]
-	const nonEnp = selectedIds.filter(id => id !== enpUserId)
-	return [...nonEnp, enpUserId]
-}
 
 function defaultRoleForParticipant(
 	p: SignerParticipant | undefined,
@@ -150,6 +149,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		[participants]
 	)
 	const atSessionInviteCap = participants.length >= sessionSignerCap
+	const orderOptions = React.useMemo<SigningOrderOptions>(
+		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
+		[enpUserId, clientUserId, sessionMode]
+	)
 
 	React.useEffect(() => {
 		if (!isOpen) {
@@ -202,13 +205,14 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setSelectedUserIds(initialSelected)
 		setRoles(seedRoles(signerRoles))
 		setAppearances(seedAppearances(signerAppearances))
-		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
+		setOrderedUserIds(buildSigningOrder(initialSelected, orderOptions))
 	}, [
 		isOpen,
 		signerUserIds,
 		signerRoles,
 		signerAppearances,
 		enpUserId,
+		orderOptions,
 		participants,
 		queryClient,
 		atSessionInviteCap,
@@ -274,9 +278,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			nextRoles[id] = defaultRoleForParticipant(p, nextRoles[id])
 		}
 		setRoles(nextRoles)
-		setOrderedUserIds(buildSigningOrder(withEnp, enpUserId))
+		setOrderedUserIds(buildSigningOrder(withEnp, orderOptions))
 		setStep("roles")
-	}, [selectedUserIds, roles, enpUserId, participants])
+	}, [selectedUserIds, roles, enpUserId, participants, orderOptions])
 
 	const goNextFromRoles = React.useCallback(() => {
 		setStep("order")
@@ -284,26 +288,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 	const moveOrder = React.useCallback(
 		(index: number, direction: -1 | 1) => {
-			setOrderedUserIds(prev => {
-				if (enpUserId && prev[index] === enpUserId) return prev
-				const next = [...prev]
-				const target = index + direction
-				if (target < 0 || target >= next.length) return prev
-				// Never move anyone into/out of the notary's last slot.
-				if (enpUserId && (next[target] === enpUserId || index === next.length - 1)) {
-					return prev
-				}
-				const tmp = next[index]!
-				next[index] = next[target]!
-				next[target] = tmp
-				return buildSigningOrder(next, enpUserId)
-			})
+			setOrderedUserIds(prev => moveSigningOrder(prev, index, direction, orderOptions))
 		},
-		[enpUserId]
+		[orderOptions]
 	)
 
 	const handleSave = React.useCallback(async () => {
-		const ordered = buildSigningOrder(orderedUserIds, enpUserId)
+		const ordered = buildSigningOrder(orderedUserIds, orderOptions)
 		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return
@@ -344,6 +335,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		}
 	}, [
 		orderedUserIds,
+		orderOptions,
 		roles,
 		appearances,
 		enpUserId,
@@ -362,6 +354,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	}, [orderedUserIds, participants])
 
 	const isHybrid = sessionMode === "hybrid"
+	const pinnedFirstId = React.useMemo(
+		() => pinnedFirstSignerId(orderedUserIds, orderOptions),
+		[orderedUserIds, orderOptions]
+	)
 
 	const stepTitle =
 		step === "invite"
@@ -383,7 +379,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					? isHybrid
 						? "Confirm Principal or Witness, and assign each signer IEN (signing link) or REN (meeting link)."
 						: "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
-					: "Order determines signing sequence. The notary always signs last."
+					: pinnedFirstId
+						? "Order determines signing sequence. The uploader always signs first and the notary always signs last."
+						: "Order determines signing sequence. The notary always signs last."
 
 	return (
 		<>
@@ -393,6 +391,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					if (!open) setInviteDialogOpen(false)
 					onOpenChange(open)
 				}}
+				disablePointerDismissal
 			>
 				<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
 					<DialogHeader>
@@ -501,6 +500,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 												<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 											</div>
+											{isHybrid && !isEnpParticipant ? (
+												<span className="bg-muted text-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
+													{
+														HYBRID_MODE_LABEL[
+															resolveAppearanceForParticipant(p, {
+																existing: appearances[p.userId],
+																sessionMode,
+																clientUserId,
+																clientAppearanceMode,
+															})
+														]
+													}
+												</span>
+											) : null}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
 											) : pending ? (
@@ -585,6 +598,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
 							{orderRows.map((p, index) => {
 								const isNotary = Boolean(enpUserId && p.userId === enpUserId)
+								const isPinnedFirst = p.userId === pinnedFirstId
 								const roleLabel = isNotary
 									? "notary"
 									: (roles[p.userId] ?? defaultRoleForParticipant(p))
@@ -604,16 +618,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<p className="text-muted-foreground truncate text-xs">
 												{p.email} · {roleLabel}
 												{isNotary ? " · always last" : ""}
+												{isPinnedFirst ? " · uploader · always first" : ""}
 											</p>
 										</div>
-										{isEnp && !isNotary ? (
+										{isEnp && !isNotary && !isPinnedFirst ? (
 											<div className="flex shrink-0 flex-col">
 												<Button
 													type="button"
 													variant="ghost"
 													size="icon"
 													className="size-8"
-													disabled={index === 0}
+													disabled={index === 0 || (Boolean(pinnedFirstId) && index === 1)}
 													onClick={() => moveOrder(index, -1)}
 													aria-label="Move up"
 												>
@@ -635,7 +650,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 													/>
 												</Button>
 											</div>
-										) : isNotary ? (
+										) : isNotary || isPinnedFirst ? (
 											<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
 												Fixed
 											</span>

@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import { auditEvents, hypervergeTransactions, type enpProfiles } from "@repo/db/schema"
 
 import {
 	extractDedupeOutcome,
@@ -25,6 +25,8 @@ import {
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+
+import { loadKycProfilePair, persistDisplayedKycIdentity } from "./displayed-kyc-identity"
 
 const log = new Logger("ApplyDedupeOutcomeFromKyc")
 
@@ -103,37 +105,22 @@ export function dedupeMatchedUidFromTxnRaw(raw: unknown): string | null {
 /** Webhook replays can re-mark a blocked transaction verified; put the block back. */
 async function reassertRejectedDedupe(userId: string, txnId: string): Promise<void> {
 	const now = new Date()
-	const rejectedSet = {
-		identityStatus: "failed" as const,
-		identityVerifiedAt: null,
-		identityReviewReason: "dedupe_match" as const,
-		updatedAt: now,
-	}
-	const [enp] = await db
-		.select({
-			latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
-			identityStatus: enpProfiles.identityStatus,
-		})
-		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, userId))
-		.limit(1)
-	if (enp) {
-		if (enp.latestHypervergeTxnId === txnId && enp.identityStatus !== "failed") {
-			await db.update(enpProfiles).set(rejectedSet).where(eq(enpProfiles.userId, userId))
-		}
+	const { enp, client, target } = await loadKycProfilePair(userId)
+	if (!target || target.row.latestHypervergeTxnId !== txnId || target.row.identityStatus === "failed") {
 		return
 	}
-	const [client] = await db
-		.select({
-			latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
-			identityStatus: clientProfiles.identityStatus,
-		})
-		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
-		.limit(1)
-	if (client?.latestHypervergeTxnId === txnId && client.identityStatus !== "failed") {
-		await db.update(clientProfiles).set(rejectedSet).where(eq(clientProfiles.userId, userId))
-	}
+	await persistDisplayedKycIdentity(
+		target,
+		userId,
+		txnId,
+		{
+			identityStatus: "failed",
+			identityVerifiedAt: null,
+			identityReviewReason: "dedupe_match",
+			updatedAt: now,
+		},
+		target.kind === "enp" ? client : enp
+	)
 }
 
 async function fetchDedupeOutcome(
@@ -257,34 +244,19 @@ export async function applyDedupeOutcomeFromKyc(
 		const unidentifiedForeign = outcome.unidentifiedMatchCount > ownPriorKycCount
 		const now = new Date()
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, args.userId))
-			.limit(1)
-		const [client] = enp
-			? [undefined]
-			: await db
-					.select()
-					.from(clientProfiles)
-					.where(eq(clientProfiles.userId, args.userId))
-					.limit(1)
-		const profile = enp ?? client
-		if (!profile) return { kind: "none", reason: "no_record" }
+		const { enp, client, target } = await loadKycProfilePair(args.userId)
+		const profile = target?.row
+		if (!profile || !target) return { kind: "none", reason: "no_record" }
 		const subOrgId = profile.subOrgId ?? null
 
 		const updateProfile = async (patch: DedupeProfilePatch) => {
-			if (enp) {
-				await db
-					.update(enpProfiles)
-					.set({ ...patch, updatedAt: now })
-					.where(eq(enpProfiles.userId, args.userId))
-			} else {
-				await db
-					.update(clientProfiles)
-					.set({ ...patch, updatedAt: now })
-					.where(eq(clientProfiles.userId, args.userId))
-			}
+			await persistDisplayedKycIdentity(
+				target,
+				args.userId,
+				args.txnId,
+				{ ...patch, updatedAt: now },
+				target.kind === "enp" ? client : enp
+			)
 		}
 
 		const duplicate = foreign.length > 0 || outcome.blocklisted || unidentifiedForeign

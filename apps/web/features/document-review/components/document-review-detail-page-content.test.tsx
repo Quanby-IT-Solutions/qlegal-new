@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
 const requestFixture: DocumentReviewRequest = {
@@ -18,6 +20,9 @@ const requestFixture: DocumentReviewRequest = {
 	sessionMode: "remote",
 	signingMode: "live",
 	appointmentPurpose: "notarization",
+	hybridParticipants: [],
+	hybridSetupConfirmedAt: null,
+	hybridSetupLockedAt: null,
 	status: "quote_sent",
 	proposedSlots: [],
 	rejectionReason: null,
@@ -80,6 +85,7 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
@@ -125,7 +131,7 @@ vi.mock("@/features/appointments/components/appointment-enp-change-request-panel
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn() }),
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 	useSearchParams: () => new URLSearchParams(),
 }))
 
@@ -139,9 +145,25 @@ vi.mock("./document-review-offers-dialog", () => ({
 		open ? <div role="dialog">Offers dialog</div> : null,
 }))
 
+vi.mock("./enp-review-document-dialog", () => ({ EnpReviewDocumentDialog: () => null }))
+vi.mock("./upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: () => false,
+	UploadReviewFileVersionButton: () => null,
+}))
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
+vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
+	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
+		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
+	),
+}))
+
 vi.mock("./send-review-quote-dialog", () => ({
 	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Send quote dialog</div> : null,
+}))
+
+vi.mock("@/features/edst/components/edst-details-card", () => ({
+	EdstDetailsCard: () => null,
 }))
 
 vi.mock("./split-ren-child-meeting-actions", () => ({
@@ -173,6 +195,61 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByTestId("document-review-detail-skeleton")).toBeVisible()
+	})
+
+	it("shows the hybrid signing setup read-only for the client while the quote is open", () => {
+		requestData = {
+			...requestFixture,
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			hybridParticipants: [
+				{ role: "witness", email: "wit@example.com", appearanceMode: "remote", modeEdited: false },
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("region", { name: "Signing setup" })).toBeVisible()
+		expect(screen.getByText("wit@example.com")).toBeVisible()
+		expect(screen.getAllByText("Hybrid - REN").length).toBeGreaterThan(0)
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+	})
+
+	it("shows a secretary the ENP-side read-only hybrid setup", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "quote_sent",
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			hybridParticipants: [
+				{ role: "witness", email: "wit@example.com", appearanceMode: "remote", modeEdited: false },
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/changes need the client's confirmation/i)).toBeVisible()
+		expect(screen.getByText("wit@example.com")).toBeVisible()
+		expect(screen.queryByRole("button", { name: /save setup/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+	})
+
+	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			sessionMode: "hybrid",
+			clientAppearanceMode: "in_person",
+			hybridParticipants: [
+				{ role: "witness", email: "wit@example.com", appearanceMode: "remote", modeEdited: false },
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByLabelText(/participant 1 email/i)).toHaveValue("wit@example.com")
+		expect(screen.getByRole("button", { name: /save setup/i })).toBeDisabled()
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
@@ -378,6 +455,48 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 
+	/**
+	 * A consultation inherited the notarization's words: an upload under review, a principal
+	 * paying, a notary opening a room. None of those are what a client booked — they booked
+	 * a meeting with a lawyer — and the page said so on every line of the timeline.
+	 */
+	it("describes a consultation in a consultation's words", () => {
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		// Partial matchers: the timeline truncates long lines, so the DOM holds "…quo…".
+		expect(screen.getByText("Every step of this consultation.")).toBeVisible()
+		expect(screen.getAllByText(/reviewing this booking/).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/ENP \/ Lawyer/).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/client to accept and pay/).length).toBeGreaterThan(0)
+		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
+	})
+
+	it("still describes a notarization as one", () => {
+		// `files: []` keeps the replace-file control (and its hook) out of this render.
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "notarization",
+			status: "pending",
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Every step of this notarization, in order.")).toBeVisible()
+		expect(screen.getAllByText(/reviewing this upload/).length).toBeGreaterThan(0)
+		// The consultation's vocabulary must not leak into the service it was written against.
+		expect(screen.queryByText(/ENP \/ Lawyer/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/reviewing this booking/)).not.toBeInTheDocument()
+	})
+
 	it("shows consultation duration as 30 minutes when quoted", () => {
 		requestData = {
 			...requestFixture,
@@ -430,6 +549,75 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.queryByText("Duration")).not.toBeInTheDocument()
+	})
+
+	it("shows the meeting address for an in-person quote", () => {
+		requestData = {
+			...requestFixture,
+			sessionMode: "in_person",
+			quoteMeetingAddress: "123 Ayala Ave, Makati City",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Meeting address")).toBeVisible()
+		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeVisible()
+	})
+
+	it("shows the billing arrangement statement on the details page", () => {
+		requestData = {
+			...requestFixture,
+			quoteTotalPhp: 0,
+			quoteExternalPaidFeePhp: 300,
+			files: requestFixture.files.map(file => ({ ...file, feePhp: 0 })),
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Billing arrangement · ₱300")).toBeVisible()
+		expect(screen.getByLabelText("Billing arrangement receipt")).toBeVisible()
+		expect(screen.getByText("₱300")).toBeVisible()
+		expect(screen.getByText(`Amount due on ${brand.shortName}`)).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as CSV" })
+		).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Download billing arrangement as PDF" })
+		).not.toBeInTheDocument()
+	})
+
+	it("offers billing arrangement downloads after the notarization ends", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			quoteTotalPhp: 0,
+			quoteExternalPaidFeePhp: 300,
+			files: requestFixture.files.map(file => ({ ...file, feePhp: 0 })),
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "ended",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Download billing arrangement as CSV" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Download billing arrangement as PDF" })).toBeVisible()
+	})
+
+	it("labels a sent quote without fees instead of calling it unquoted", () => {
+		requestData = {
+			...requestFixture,
+			quoteTotalPhp: null,
+			files: requestFixture.files.map(f => ({ ...f, feePhp: 0 })),
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("No notarial fee")).toBeVisible()
+		expect(screen.queryByText("Not quoted yet")).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {
@@ -563,5 +751,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		} as never)
 
 		expect(refetchMock).toHaveBeenCalledTimes(1)
+	})
+
+	it("badges the client's QChat button with unread messages from the assigned ENP", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const button = screen.getByRole("button", { name: "QChat" })
+		const badge = screen.getByTestId("dm-peer-unread-badge")
+		expect(button).toContainElement(badge)
+		expect(badge).toHaveAttribute("data-peer", "enp_123")
+	})
+
+	it("badges the ENP's QChat button with unread messages from the client", () => {
+		profileData = { id: "enp_123", role: "enp" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const button = screen.getByRole("button", { name: "QChat" })
+		expect(button).toContainElement(screen.getByTestId("dm-peer-unread-badge"))
+		expect(screen.getByTestId("dm-peer-unread-badge")).toHaveAttribute("data-peer", "client_123")
 	})
 })

@@ -4,7 +4,10 @@ import { join } from "node:path"
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import * as expireIdentity from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import * as kycBypass from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
+import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
 import { SessionsService } from "./sessions.service"
 
 jest.mock("@orpc/server", () => ({
@@ -89,6 +92,14 @@ jest.mock("@repo/contracts", () => ({
 		}
 	),
 	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
+	nonEnpSessionSignerSlots: (slots: unknown[]) => slots,
+	areSignerSchedulesShared: () => true,
+}))
+
+jest.mock("./lib/is-review-managed-appointment", () => ({
+	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
+		"Participants are set on the quote and can no longer be changed.",
+	loadReviewManagedParticipants: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -105,10 +116,11 @@ const mockDb = db as unknown as {
 
 function mockSelectLimitOnce(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ limit })
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit, orderBy })
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })
-	return { from, where, limit }
+	return { from, where, limit, orderBy }
 }
 
 function mockInsertReturningOnce(rows: unknown[]) {
@@ -345,6 +357,8 @@ describe("SessionsService inviteSessionGuest", () => {
 		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-1", endedAt: null }])
 		// hasGuestInviteForEmail → no existing invite
 		mockSelectLimitOnce([])
+		// resolveGuestSlotScheduledAt → no prior invite for this guest
+		mockSelectLimitOnce([])
 		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
 			.fn()
 			.mockResolvedValue(2)
@@ -357,6 +371,11 @@ describe("SessionsService inviteSessionGuest", () => {
 		;(
 			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
+		;(
+			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
+		).resolveGuestSlotScheduledAt = jest
+			.fn()
+			.mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-1",
@@ -403,6 +422,8 @@ describe("SessionsService inviteSessionGuest", () => {
 			.mockResolvedValue(undefined)
 		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-hybrid", endedAt: null }])
 		mockSelectLimitOnce([])
+		// resolveGuestSlotScheduledAt → no prior invite for this guest
+		mockSelectLimitOnce([])
 		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
 			.fn()
 			.mockResolvedValue(2)
@@ -419,6 +440,11 @@ describe("SessionsService inviteSessionGuest", () => {
 		;(
 			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
+		;(
+			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
+		).resolveGuestSlotScheduledAt = jest
+			.fn()
+			.mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-hybrid",
@@ -431,6 +457,11 @@ describe("SessionsService inviteSessionGuest", () => {
 		expect(result.inviteKind).toBe("signing")
 		expect(result.joinMeetingUrl).toContain("/ien-sign")
 		expect(result.joinMeetingUrl).not.toContain("guest=")
+		// IEN signers use a fixed URL; minting would overwrite the room's shared meeting token.
+		expect(
+			(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken
+		).not.toHaveBeenCalled()
+		expect(result.guestInviteToken).toBe("")
 		expect(
 			(service as unknown as { buildHybridInPersonSigningInviteUrl: jest.Mock })
 				.buildHybridInPersonSigningInviteUrl
@@ -557,6 +588,455 @@ describe("SessionsService inviteSessionGuest", () => {
 			code: "BAD_REQUEST",
 			message: expect.stringContaining("confirmed"),
 		})
+	})
+})
+
+describe("SessionsService inviteSessionGuest on review-managed hybrid bookings", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+	const hybridApt = {
+		id: "apt-hybrid",
+		enpUserId: "enp-1",
+		status: "confirmed",
+		sessionMode: "hybrid",
+		appointmentPurpose: "notarization",
+		expectedSessionSignerCount: 4,
+		sessionSignerRoles: ["enp", "principal", "witness"],
+		clientUserId: "client-1",
+		title: "Hybrid Affidavit",
+	}
+	const mockQuoteParticipants = loadReviewManagedParticipants as jest.Mock
+	const quoteParticipants = [
+		{ role: "witness", email: "witness@example.com", appearanceMode: "remote", modeEdited: false },
+	]
+
+	let service: SessionsService
+	let deliver: jest.Mock
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockQuoteParticipants.mockResolvedValue(quoteParticipants)
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1", appointmentId: "apt-hybrid", endedAt: null })
+		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
+			.fn()
+			.mockResolvedValue(2)
+		deliver = jest.fn().mockResolvedValue({
+			guestInviteToken: "guest-token",
+			expiresAt: "2030-01-01T00:00:00.000Z",
+			joinMeetingUrl: "http://localhost:3000/appointments/apt-hybrid/meeting?guest=guest-token",
+			inviteKind: "meeting",
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+	})
+
+	afterAll(() => mockQuoteParticipants.mockResolvedValue(null))
+
+	it("rejects adding a new guest once the quote set the participants", async () => {
+		mockSelectLimitOnce([hybridApt])
+		// No invite yet for this email.
+		mockSelectLimitOnce([])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "new@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Participants are set on the quote and can no longer be changed.",
+		})
+		expect(mockQuoteParticipants).toHaveBeenCalledWith("apt-hybrid")
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects re-inviting a quote participant with a different role", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "Witness@Example.com",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects re-inviting a quote participant with a different IEN/REN mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects a re-invite that leaves the mode out", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("still resends the link to a quote participant with the same role and mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+
+		expect(result.guestInviteToken).toBe("guest-token")
+		expect(deliver).toHaveBeenCalledWith(
+			hybridApt,
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ recipientEmail: "witness@example.com", appearanceMode: "remote" })
+		)
+	})
+
+	it("sends a quote participant whose invite failed at payment their first link", async () => {
+		mockSelectLimitOnce([hybridApt])
+		// Provisioning removed the failed invite row, so there is no invite for this email.
+		mockSelectLimitOnce([])
+
+		const result = await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: " Witness@Example.com ",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+
+		expect(result.guestInviteToken).toBe("guest-token")
+		expect(deliver).toHaveBeenCalledWith(
+			hybridApt,
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ appearanceMode: "remote", intendedRole: "witness" })
+		)
+	})
+
+	it("rejects a quote participant re-sent with a mode the quote did not set, even with no invite yet", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				appearanceMode: "in_person",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("rejects an existing invite that is not on the quote, even with an unchanged role and mode", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ intendedRole: "witness", appearanceMode: "remote" }])
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-hybrid",
+				recipientEmail: "someone-else@example.com",
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				sendEmail: true,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("leaves non-review-managed hybrid bookings on the legacy invite path", async () => {
+		mockQuoteParticipants.mockResolvedValue(null)
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([])
+
+		await service.inviteSessionGuest(ctx, {
+			appointmentId: "apt-hybrid",
+			recipientEmail: "new@example.com",
+			intendedRole: "witness",
+			appearanceMode: "in_person",
+			sendEmail: true,
+		})
+
+		expect(deliver).toHaveBeenCalled()
+	})
+})
+
+describe("SessionsService hybrid guest lobby check", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "guest-1",
+		sessionId: "session-1",
+		role: "client",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+
+	let service: SessionsService
+	let internals: {
+		verifyGuestInvite: jest.Mock
+		hasHybridInPersonInviteForUser: jest.Mock
+		hasMeetingInviteForUser: jest.Mock
+		loadLobbyAppointmentMeta: jest.Mock
+		assertAppointmentLivenessOk: jest.Mock
+		loadDisplayName: jest.Mock
+	}
+	let mockKycBypassed: jest.SpyInstance
+	let mockExpireIdentity: jest.SpyInstance
+
+	afterEach(() => {
+		mockKycBypassed.mockRestore()
+		mockExpireIdentity.mockRestore()
+	})
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+		internals = service as unknown as typeof internals
+		internals.verifyGuestInvite = jest.fn().mockResolvedValue("ok")
+		internals.hasHybridInPersonInviteForUser = jest.fn().mockResolvedValue(false)
+		internals.hasMeetingInviteForUser = jest.fn().mockResolvedValue(true)
+		internals.loadLobbyAppointmentMeta = jest.fn().mockResolvedValue({
+			appointmentTitle: "Hybrid",
+			enpName: "ENP",
+		})
+		mockKycBypassed = jest.spyOn(kycBypass, "isKycBypassed").mockResolvedValue(false)
+		mockExpireIdentity = jest
+			.spyOn(expireIdentity, "expireIdentityIfNeeded")
+			.mockResolvedValue(false)
+		internals.assertAppointmentLivenessOk = jest.fn().mockResolvedValue({ ok: true })
+		internals.loadDisplayName = jest.fn().mockResolvedValue("Guest")
+	})
+
+	function mockHybridInSession() {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				status: "in_session",
+				sessionMode: "hybrid",
+				kind: "standard",
+				enpUserId: "enp-1",
+				clientUserId: "client-1",
+				scheduledAt: new Date("2030-01-01T00:00:00.000Z"),
+			},
+		])
+		mockSelectLimitOnce([
+			{ id: "room-1", livekitRoomName: "room", endedAt: null, guestInviteIntendedRole: "witness" },
+		])
+	}
+
+	it("refuses a guest with a valid room token once the ENP moved them to in-person", async () => {
+		mockHybridInSession()
+		internals.hasHybridInPersonInviteForUser.mockResolvedValue(true)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toEqual({ kind: "guest_invite_invalid" })
+		expect(internals.hasHybridInPersonInviteForUser).toHaveBeenCalledWith("room-1", "guest-1")
+	})
+
+	it("admits a remote hybrid guest holding the valid room token", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([{ id: "hv-1" }])
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result.kind).toBe("ok")
+		expect(internals.hasHybridInPersonInviteForUser).toHaveBeenCalledTimes(1)
+	})
+
+	it("admits a guest whose account has kyc_bypass but no HyperVerge row", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockKycBypassed.mockResolvedValue(true)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+	})
+
+	it("admits a guest with a verified profile but no HyperVerge row", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([{ identityStatus: "verified" }])
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toMatchObject({ kind: "ok", guestKycComplete: true })
+	})
+
+	it("refuses a guest with no HyperVerge row, no bypass and an unverified profile", async () => {
+		mockHybridInSession()
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([])
+		mockSelectLimitOnce([{ identityStatus: "unverified" }])
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result.kind).toBe("identity_required")
+	})
+
+	it("still refuses an in-person guest whose older token no longer matches", async () => {
+		mockHybridInSession()
+		internals.verifyGuestInvite.mockResolvedValue("invalid")
+		internals.hasMeetingInviteForUser.mockResolvedValue(false)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "old-token",
+		})
+
+		expect(result).toEqual({ kind: "guest_invite_invalid" })
+	})
+})
+
+describe("SessionsService assignUnsetHybridGuestsToRemote", () => {
+	let service: SessionsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+	})
+
+	function mockUnsetInvites(rows: unknown[]) {
+		const where = jest.fn().mockResolvedValue(rows)
+		const from = jest.fn().mockReturnValue({ where })
+		mockDb.select.mockReturnValueOnce({ from })
+	}
+
+	const hybridApt = { id: "apt-hybrid", enpUserId: "enp-1", sessionMode: "hybrid" } as never
+
+	it("emails the meeting link to guests the ENP never gave a mode", async () => {
+		mockSelectLimitOnce([{ id: "room-1", endedAt: null }])
+		mockUnsetInvites([{ inviteeEmail: "witness@example.com", intendedRole: "witness" }])
+		const deliver = jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(service.assignUnsetHybridGuestsToRemote(hybridApt)).resolves.toBe(1)
+		expect(deliver).toHaveBeenCalledWith(hybridApt, "room-1", "enp-1", {
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+	})
+
+	it("does nothing for non-hybrid appointments", async () => {
+		const deliver = jest.fn()
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(
+			service.assignUnsetHybridGuestsToRemote({ id: "a", sessionMode: "remote" } as never)
+		).resolves.toBe(0)
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("keeps going when one guest's invite fails", async () => {
+		mockSelectLimitOnce([{ id: "room-1", endedAt: null }])
+		mockUnsetInvites([
+			{ inviteeEmail: "a@example.com", intendedRole: "witness" },
+			{ inviteeEmail: "b@example.com", intendedRole: "principal" },
+		])
+		const deliver = jest
+			.fn()
+			.mockRejectedValueOnce(new Error("smtp"))
+			.mockResolvedValueOnce(undefined)
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(service.assignUnsetHybridGuestsToRemote(hybridApt)).resolves.toBe(1)
+		expect(deliver).toHaveBeenCalledTimes(2)
 	})
 })
 

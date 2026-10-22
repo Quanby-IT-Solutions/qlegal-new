@@ -29,14 +29,20 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
+import {
+	buildDoconchainNotarialCertificate,
+	doconchainCertificatePageCount,
+	resolveDoconchainNotarialTemplate,
+} from "@/utils/doconchain-notarial-template"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
 import {
 	ensureDoconchainEnpMembershipForProjectCreate,
-	isDoconchainGenerateTokenUserNotFoundError,
+	isDoconchainGenerateTokenUnauthorizedError,
 	isDoconchainUnauthorizedError,
+	shouldRejoinEnpAfterDoconchainTokenFailure,
 } from "./lib/ensure-doconchain-enp-project-access"
 import {
 	resolveDoconchainJuratStampContext,
@@ -89,6 +95,7 @@ export class DoconchainProjectProvisionService {
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				suffix: enpProfiles.suffix,
+				sealDisplayName: enpProfiles.sealDisplayName,
 				email: users.email,
 				rollNo: enpProfiles.rollNo,
 				rollDate: enpProfiles.rollDate,
@@ -155,11 +162,16 @@ export class DoconchainProjectProvisionService {
 		/** Session Personal vs Firm — firm DocOnChain branding only when `"firm"`. */
 		activeContext?: "personal" | "firm" | null
 	}): Promise<DoconchainProjectCreateResult> {
-		const [fileRow] = await db
-			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
-			.from(fileObjects)
-			.where(eq(fileObjects.id, args.fileObjectId))
-			.limit(1)
+		const [[fileRow], enp, govId, commission] = await Promise.all([
+			db
+				.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, args.fileObjectId))
+				.limit(1),
+			this.loadEnpForDoconchain(args.enpUserId),
+			assertGovernmentIdAllowsNotarialActs(args.enpUserId),
+			assertEnpCommissionAllowsNotarialActs(args.enpUserId),
+		])
 		const mime = (fileRow?.mime ?? "").toLowerCase()
 		if (mime !== "application/pdf") {
 			throw new Error(
@@ -167,15 +179,12 @@ export class DoconchainProjectProvisionService {
 			)
 		}
 
-		const enp = await this.loadEnpForDoconchain(args.enpUserId)
 		if (!enp?.email?.trim()) {
 			throw new Error("ENP profile email is required for document signing")
 		}
-		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
 		if (!govId.ok) {
 			throw new Error(govId.detail)
 		}
-		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
 		if (!commission.ok) {
 			throw new Error(commission.detail)
 		}
@@ -212,12 +221,11 @@ export class DoconchainProjectProvisionService {
 			})
 		}
 
-		const { stream } = await this.files.openDownloadStreamForTenant(
-			args.fileObjectId,
-			args.subOrgIds
-		)
-		const pdf = await readableToBuffer(stream)
-		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const pdfPromise = this.files
+			.openDownloadStreamForTenant(args.fileObjectId, args.subOrgIds)
+			.then(({ stream }) => readableToBuffer(stream))
+		// Settled here so a failed download is not an unhandled rejection while the jurat stamp resolves.
+		void pdfPromise.catch(() => undefined)
 		const jurat = await resolveDoconchainJuratStampContext({
 			enpUserId: args.enpUserId,
 			fileObjectId: args.fileObjectId,
@@ -239,15 +247,38 @@ export class DoconchainProjectProvisionService {
 				`DC jurat stamp ${args.logContext} signers=${jurat.signers.length} missingIdNumber=${missingId} edst=${jurat.edst ? "yes" : "no"} ipLocation=${jurat.electronicNotary.ipLocation ? "set" : "—"}`
 			)
 		}
+		const stampLayout = args.stampLayout ?? "presigned"
+		const notarialTemplate = resolveDoconchainNotarialTemplate({
+			documentType: jurat?.documentType || args.documentName,
+			notarizationType: jurat?.notarizationType,
+		})
+		const pdf = await pdfPromise
+		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const certificatePageCount =
+			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
+		const certificate =
+			notarialTemplate === 0 || certificatePageCount === null
+				? null
+				: buildDoconchainNotarialCertificate({
+						template: notarialTemplate,
+						signedAt: jurat?.electronicNotary.signedAt ?? new Date(),
+						pageCount: certificatePageCount,
+					})
+		if (notarialTemplate) {
+			this.log.log(
+				`DC notarial template ${args.logContext} template=${notarialTemplate} documentType=${jurat?.documentType || args.documentName} notarizationType=${jurat?.notarizationType ?? "—"} pages=${certificatePageCount ?? "—"}`
+			)
+		}
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
-			layout: args.stampLayout ?? "presigned",
+			layout: stampLayout,
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
 			signers: jurat?.signers,
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
+			certificate,
 		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {
@@ -281,30 +312,51 @@ export class DoconchainProjectProvisionService {
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
 			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
-		const maxCreateAttempts = 2
+		const maxCreateAttempts = 1
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 
 		const ensureMembership = async (force = false) => {
 			if (membershipEnsured && !force) return
-			await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
-				enpUserId: args.enpUserId,
-				email: enp.email.trim(),
-				firstName: enp.firstName?.trim() ?? "",
-				lastName: enp.lastName?.trim() ?? "",
-				force,
-				activeContext: args.activeContext,
-			})
-			membershipEnsured = true
+			try {
+				await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
+					enpUserId: args.enpUserId,
+					email: enp.email.trim(),
+					firstName: enp.firstName?.trim() ?? "",
+					lastName: enp.lastName?.trim() ?? "",
+					force,
+					activeContext: args.activeContext,
+				})
+				membershipEnsured = true
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err)
+				// Org-admin mint (qlegal@) is not the create-project bearer. A failure there
+				// must not surface as "Could not create DocOnChain project".
+				if (/could not obtain doconchain token/i.test(message)) {
+					this.log.warn(
+						`DC org token unavailable before create ${args.logContext} enp=${enp.email}; continuing with ENP token: ${message.slice(0, 180)}`
+					)
+					membershipEnsured = true
+					return
+				}
+				throw err
+			}
 		}
 
-		await ensureMembership()
+		// Create-project uses the ENP JWT only. Do not mint the parent org email first.
 
+		// Firm sub-org keys are stored per onboarding. A key created on stg-api2 returns 401
+		// when this process is pointed at sb-api2 (and the reverse). After that 401, mint with
+		// this server's parent client instead.
+		let mintWithParentCredentials = false
 		const obtainEnpToken = async (): Promise<string> => {
+			const mintOptions = mintWithParentCredentials
+				? { ...tokenOpts, forceParentCredentials: true }
+				: tokenOpts
 			if (remintForSigningSession) {
-				return this.dc.remintAccessTokenForSigningSession(enp.email, tokenOpts)
+				return this.dc.remintAccessTokenForSigningSession(enp.email, mintOptions)
 			}
-			return this.dc.getAccessToken(enp.email, tokenOpts)
+			return this.dc.getAccessToken(enp.email, mintOptions)
 		}
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
@@ -313,17 +365,21 @@ export class DoconchainProjectProvisionService {
 				token = await obtainEnpToken()
 			} catch (tokenErr) {
 				const tokenMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr)
-				if (
-					isDoconchainGenerateTokenUserNotFoundError(tokenMsg) &&
-					attempt < maxCreateAttempts - 1
-				) {
+				if (shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) && attempt < maxCreateAttempts - 1) {
+					const unauthorized = isDoconchainGenerateTokenUnauthorizedError(tokenMsg)
 					this.log.warn(
-						`DC token User not found ${args.logContext} email=${enp.email}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
+						`DC token ${unauthorized ? "401" : "User not found"} ${args.logContext} email=${enp.email} api=${env.DOCONCHAIN_API_URL ?? "unset"} org=${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
 					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
+					if (unauthorized) mintWithParentCredentials = true
 					continue
+				}
+				if (isDoconchainGenerateTokenUnauthorizedError(tokenMsg)) {
+					throw new Error(
+						`${tokenMsg} DocOnChain refused a token for ${enp.email.trim()} on ${env.DOCONCHAIN_API_URL ?? "the configured API"} (organization ${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}). This notary is registered under a different DocOnChain API client. QLegal staging (stg-api2) and Notario prelive (sb-api2) do not share users — onboard the notary on this deployment's organization, or run this environment with the DocOnChain URL and client credentials where the account was created.`
+					)
 				}
 				throw tokenErr
 			}
@@ -342,6 +398,7 @@ export class DoconchainProjectProvisionService {
 					userListEditable: false,
 					projectType: "DOCUMENT",
 					documentPassword,
+					notarialTemplate,
 					allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 				})
 				uuid = created.uuid
@@ -364,20 +421,22 @@ export class DoconchainProjectProvisionService {
 			}
 
 			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
-			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
-				token,
-				projectUuid: uuid,
-			})
-			if (apiIntegrated === false) {
-				this.log.warn(
-					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
-				)
-			}
+			// Diagnostic only, so it must not hold up the create response.
+			void this.dc
+				.readProjectApiIntegrationFlag({ token, projectUuid: uuid })
+				.then(apiIntegrated => {
+					if (apiIntegrated === false) {
+						this.log.warn(
+							`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
+						)
+					}
+				})
+				.catch(() => undefined)
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
 			} else {
 				this.log.debug(
-					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} password=set`
 				)
 			}
 			return { uuid, documentPassword }

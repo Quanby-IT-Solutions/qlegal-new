@@ -2,7 +2,11 @@
 
 import * as React from "react"
 
-import type { Appointment, AppointmentBookedDocumentType } from "@repo/contracts"
+import {
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	type Appointment,
+	type AppointmentBookedDocumentType,
+} from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -18,6 +22,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
+import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
 import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
@@ -41,7 +46,7 @@ function parseFeePhpInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
 	const n = Number.parseInt(trimmed, 10)
-	if (!Number.isFinite(n) || n <= 0) return null
+	if (!Number.isFinite(n) || n < 0) return null
 	return n
 }
 
@@ -65,6 +70,7 @@ interface UploadDocumentModalProps {
 		documentType: string
 		enpDocumentTypeId?: string
 		feePhp?: number
+		feeRemarks?: string
 	}) => void | Promise<void>
 }
 
@@ -84,6 +90,7 @@ export function UploadDocumentModal({
 	const [instrumentSelected, setInstrumentSelected] = React.useState("")
 	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [fees, setFees] = React.useState("")
+	const [feeRemarks, setFeeRemarks] = React.useState("")
 	const [feesError, setFeesError] = React.useState<string | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
@@ -99,6 +106,7 @@ export function UploadDocumentModal({
 		setInstrumentSelected("")
 		setInstrumentCustomTitle("")
 		setFees("")
+		setFeeRemarks("")
 		setFeesError(null)
 		setFileError(null)
 		setFormError(null)
@@ -211,8 +219,12 @@ export function UploadDocumentModal({
 			const parsed = parseFeePhpInput(fees)
 			if (parsed === null) {
 				setFeesError(
-					"Enter the notarization fee in PHP (greater than zero). This is required for the notarial book."
+					"Enter the notarization fee in PHP (zero or greater). This is required for the notarial book."
 				)
+				return
+			}
+			if (parsed === 0 && feeRemarks.trim().length === 0) {
+				setFeesError(FEE_REMARKS_REQUIRED_MESSAGE)
 				return
 			}
 			feePhp = parsed
@@ -226,11 +238,15 @@ export function UploadDocumentModal({
 			documentType: name,
 			enpDocumentTypeId: bookedDocumentType?.id,
 			feePhp,
+			...(feePhp === 0 && feeRemarks.trim() ? { feeRemarks: feeRemarks.trim() } : {}),
 		})
 	}
 
 	const requireFee = isEnp && !consultationMode
-	const feePhpValid = !requireFee || parseFeePhpInput(fees) !== null
+	const parsedFee = parseFeePhpInput(fees)
+	const feePhpValid =
+		!requireFee ||
+		(parsedFee !== null && (parsedFee > 0 || feeRemarks.trim().length > 0))
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0
@@ -238,7 +254,7 @@ export function UploadDocumentModal({
 		Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting && !isConverting
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="max-w-lg">
 				<DialogHeader>
 					<DialogTitle>
@@ -362,7 +378,7 @@ export function UploadDocumentModal({
 								id="meeting-doc-fees"
 								type="number"
 								step="1"
-								min={1}
+								min={0}
 								inputMode="numeric"
 								placeholder="e.g. 500"
 								value={fees}
@@ -372,14 +388,23 @@ export function UploadDocumentModal({
 								}}
 								aria-invalid={feesError ? true : undefined}
 							/>
+							{parsedFee === 0 ? (
+								<FeeRemarksField
+									id="meeting-doc-fee-remarks"
+									value={feeRemarks}
+									onChange={setFeeRemarks}
+									required
+									disabled={isSubmitting}
+								/>
+							) : null}
 							{feesError ? (
 								<p className="text-destructive text-xs" role="alert">
 									{feesError}
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									Required for the notarial book. Suggested from the booked document type when
-									available.
+									Required for the notarial book. Enter ₱0 only when you waive the fee and add
+									remarks.
 								</p>
 							)}
 						</div>

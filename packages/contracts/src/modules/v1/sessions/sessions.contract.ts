@@ -10,7 +10,6 @@ import {
 	SessionSignerQueueSnapshotSchema,
 } from "./session-signer-queue.schema.js"
 import {
-	ChooseMyHybridAppearanceInputSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
@@ -45,7 +44,6 @@ import {
 	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
-	MyHybridSignerChoiceSchema,
 	NotarialSessionSchema,
 	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
@@ -229,26 +227,6 @@ export const sessionsContract = {
 		.input(SaveHybridSignerSetupInputSchema)
 		.output(HybridSignerSetupSchema),
 
-	getMyHybridSignerChoice: oc
-		.route({
-			method: "GET",
-			path: "/sessions/hybrid-signer-choice/{appointmentId}",
-			summary: "Invited hybrid signer: current IEN/REN choice and link",
-			tags: ["Sessions"],
-		})
-		.input(HybridSignerSetupInputSchema)
-		.output(MyHybridSignerChoiceSchema),
-
-	chooseMyHybridAppearance: oc
-		.route({
-			method: "POST",
-			path: "/sessions/hybrid-signer-choice",
-			summary: "Invited hybrid signer picks IEN or REN; emails the matching link",
-			tags: ["Sessions"],
-		})
-		.input(ChooseMyHybridAppearanceInputSchema)
-		.output(MyHybridSignerChoiceSchema),
-
 	listSessionChat: oc
 		.route({
 			method: "GET",
@@ -315,7 +293,7 @@ export const sessionsContract = {
 			method: "POST",
 			path: "/sessions/meeting-time-block/sync",
 			summary:
-				"Charge ENP 1 token per 30-minute REN meeting block and extend meetingEndsAt when needed",
+				"Read the REN meeting timer, or confirm another 30 minutes (1 Qredit and ₱50 on the client fee)",
 			tags: ["Sessions"],
 		})
 		.input(SyncMeetingTimeBlockInputSchema)

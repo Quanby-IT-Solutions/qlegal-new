@@ -1,10 +1,8 @@
-import { eq } from "drizzle-orm"
-
-import { clientProfiles, enpProfiles } from "@repo/db/schema"
-
-import { db } from "@/common/database/database.client"
-
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
+import {
+	loadKycProfilePair,
+	persistDisplayedKycIdentity,
+} from "./displayed-kyc-identity"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -23,18 +21,9 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	if (input.workflowKind === "liveness" || input.workflowKind === "faceauth") return false
 
 	const now = input.now ?? new Date()
-	const [enp] = await db
-		.select()
-		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, input.userId))
-		.limit(1)
-	const [client] = await db
-		.select()
-		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, input.userId))
-		.limit(1)
-	const profile = enp ?? client
-	if (!profile) return false
+	const { enp, client, target } = await loadKycProfilePair(input.userId)
+	const profile = target?.row
+	if (!profile || !target) return false
 	// Replays never lift a duplicate block; only a fresh KYC attempt can.
 	if (profile.identityReviewReason === "dedupe_match") return false
 	// Dedupe already promoted this attempt; a replay must not send it back to pending.
@@ -58,16 +47,15 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	if (!profileUpdate.apply) return false
 	if (profile.identityStatus === profileUpdate.identityStatus) return false
 
-	const patch = {
-		...identityProfileSetFromUpdate(profileUpdate, now),
-		latestHypervergeTxnId: input.txnId,
-	}
-
-	if (enp) {
-		await db.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, input.userId))
-		return true
-	}
-
-	await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, input.userId))
+	await persistDisplayedKycIdentity(
+		target,
+		input.userId,
+		input.txnId,
+		{
+			...identityProfileSetFromUpdate(profileUpdate, now),
+			latestHypervergeTxnId: input.txnId,
+		},
+		target.kind === "enp" ? client : enp
+	)
 	return true
 }

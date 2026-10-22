@@ -104,6 +104,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getAltPayNet: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/altpaynet",
+			summary: "Get AltPayNet checkout enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setAltPayNet: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/altpaynet",
+			summary: "Toggle AltPayNet checkout (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getEnpApproveLimit: oc
 		.route({
 			method: "GET",
@@ -119,6 +139,26 @@ export const platformModulesContract = {
 			method: "POST",
 			path: "/admin/platform-modules/enp-approve-limit",
 			summary: "Toggle ENP concurrent open-pool approve limit of 3 (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
+	getPostpaidBilling: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/postpaid-billing",
+			summary: "Get ENP postpaid Qredit billing enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setPostpaidBilling: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/postpaid-billing",
+			summary: "Toggle ENP postpaid Qredit billing (super_admin)",
 			tags: ["PlatformModules"],
 		})
 		.input(SetPlatformModuleSchema)

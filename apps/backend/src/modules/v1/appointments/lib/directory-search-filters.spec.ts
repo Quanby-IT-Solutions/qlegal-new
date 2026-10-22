@@ -115,15 +115,33 @@ describe("directory search filters", () => {
 		expect(notaries.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
 	})
 
-	it("limits the consultation listing to enterprise-tier accounts", () => {
+	it("does not limit the consultation listing to enterprise-tier accounts", () => {
 		const consultation = render(buildDirectorySearchWhereClause({ purpose: "consultation" }))
-		expect(consultation.inlined).toContain('"users"."account_tier" = \'enterprise\'')
+		expect(consultation.inlined).not.toContain("account_tier")
 
 		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
 		expect(notarization.inlined).not.toContain("account_tier")
 
 		const unspecified = render(buildDirectorySearchWhereClause({}))
 		expect(unspecified.inlined).not.toContain("account_tier")
+	})
+
+	/**
+	 * `services_provided` is a question nobody was asked until recently. An ENP who has not
+	 * answered must keep appearing exactly where they do today — otherwise shipping this
+	 * empties the directory — and an ENP who has answered is taken at their word.
+	 */
+	it("lists an ENP for a service unless they have said otherwise", () => {
+		const consultation = render(buildDirectorySearchWhereClause({ purpose: "consultation" }))
+		expect(consultation.inlined).toContain("jsonb_array_length")
+		expect(consultation.inlined).toContain('["consultation"]')
+
+		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(notarization.inlined).toContain('["notarization"]')
+
+		// No purpose asked, no service filter: the plain directory is unchanged.
+		const unspecified = render(buildDirectorySearchWhereClause({}))
+		expect(unspecified.inlined).not.toContain("services_provided")
 	})
 })
 

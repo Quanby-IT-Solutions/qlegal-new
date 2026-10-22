@@ -5,6 +5,7 @@ import { Copy01Icon, Mail01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -94,7 +95,7 @@ export function CommissionHearingInviteDialog({
 				<DialogHeader>
 					<DialogTitle>Invite applicant</DialogTitle>
 					<DialogDescription>
-						Email the applicant and post the hearing lobby link to their Quanby Legal Messages
+						Email the applicant and post the hearing lobby link to their {brand.shortName} Messages
 						inbox. You can also copy the link manually.
 					</DialogDescription>
 				</DialogHeader>

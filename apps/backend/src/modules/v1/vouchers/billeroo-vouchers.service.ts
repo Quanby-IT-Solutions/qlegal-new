@@ -14,6 +14,7 @@ import { paymentIntents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { PostpaidService } from "@/modules/v1/postpaid/postpaid.service"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
@@ -26,7 +27,11 @@ function authorizationMatches(actual: string | undefined, expected: string): boo
 	)
 }
 
-const QREDIT_PURCHASE_PURPOSES = ["token_purchase", "sub_org_token_allocation"] as const
+const QREDIT_PURCHASE_PURPOSES = [
+	"token_purchase",
+	"sub_org_token_allocation",
+	"postpaid_statement",
+] as const
 
 type GenerateSettlement = {
 	invoiceReference: string
@@ -48,7 +53,9 @@ export class BillerooVouchersService implements OnModuleInit {
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => SubOrgTokensService))
-		private readonly subOrgTokens: SubOrgTokensService
+		private readonly subOrgTokens: SubOrgTokensService,
+		@Inject(forwardRef(() => PostpaidService))
+		private readonly postpaid: PostpaidService
 	) {}
 
 	onModuleInit(): void {
@@ -76,7 +83,7 @@ export class BillerooVouchersService implements OnModuleInit {
 
 	/**
 	 * Generate notification = payment success for Billeroo-backed Qredit purchases
-	 * (personal ENP buy or firm admin restock).
+	 * (personal ENP buy, postpaid statement, or firm admin restock).
 	 */
 	async handleGenerateWebhook(payload: BillerooVoucherGenerateWebhook): Promise<{ ok: true }> {
 		this.log.log(
@@ -99,6 +106,9 @@ export class BillerooVouchersService implements OnModuleInit {
 		}
 
 		let result = await this.tokens.settleTokenPurchaseFromBillerooGenerate(settlePayload)
+		if (!result.matched) {
+			result = await this.postpaid.settleStatementFromBillerooGenerate(settlePayload)
+		}
 		if (!result.matched) {
 			result = await this.subOrgTokens.settleRestockFromBillerooGenerate(settlePayload)
 		}

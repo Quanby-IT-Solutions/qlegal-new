@@ -2,6 +2,7 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 
 const EXPORT_EMPTY = "—"
@@ -154,7 +155,7 @@ export function downloadAdminUsersCsv(users: AdminUser[], meta: AdminUsersExport
 	]
 
 	const lines = [
-		`# Quanby Legal — Users export`,
+		`# ${brand.shortName} — Users export`,
 		`# Generated: ${new Date().toISOString()}`,
 		`# Filters: ${filterSummary(meta)}`,
 		`# Rows: ${rows.length}`,
@@ -219,7 +220,7 @@ export async function downloadAdminUsersPdf(
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Users export", {
+		page.drawText(`${brand.shortName} — Users export`, {
 			x: marginX,
 			y,
 			size: titleSize,

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { LogoIcon } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -112,7 +113,7 @@ export function AdminFirmBrandingContent() {
 			setLogoPreview(null)
 			setPrimaryColor(PLATFORM_PRIMARY)
 			setAccentColor(PLATFORM_ACCENT)
-			toast.success("Branding reset to Quanby Legal defaults")
+			toast.success(`Branding reset to ${brand.shortName} defaults`)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Could not reset branding"))
 		}
@@ -131,8 +132,8 @@ export function AdminFirmBrandingContent() {
 				<CardContent className="space-y-5">
 					{brandingUnsaved ? (
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							No custom colors or logo are saved yet. Members still see NotarioPH until you choose
-							colors and click Save branding.
+							No custom colors or logo are saved yet. Members still see {brand.name} until you
+							choose colors and click Save branding.
 						</p>
 					) : null}
 					<div className="grid gap-4 sm:grid-cols-2">

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -31,7 +32,7 @@ export default async function AdminLayout({
 	const auth = await resolveProtectedSession()
 
 	if (auth.kind === "unauthenticated") {
-		redirect("/admin/signin")
+		redirect("/login")
 	}
 
 	if (auth.kind === "recoverable") {
@@ -50,18 +51,23 @@ export default async function AdminLayout({
 		redirect("/mfa")
 	}
 
+	// Bootstrap null = timeout/unreachable API — never treat as Access Denied.
+	if (!profile) {
+		return <BootstrapUnavailable message="Restoring admin session…" />
+	}
+
 	if (
-		profile?.role !== "admin" &&
-		profile?.role !== "super_admin" &&
-		profile?.role !== "sub_org_admin"
+		profile.role !== "admin" &&
+		profile.role !== "super_admin" &&
+		profile.role !== "sub_org_admin"
 	) {
-		if (profile?.role === "warehouse") {
+		if (profile.role === "warehouse") {
 			redirect("/warehouse")
 		}
-		if (profile?.role === "accounting") {
+		if (profile.role === "accounting") {
 			redirect("/accounting")
 		}
-		if (profile?.role === "sales") {
+		if (profile.role === "sales") {
 			redirect("/sales")
 		}
 		return <AdminForbidden />

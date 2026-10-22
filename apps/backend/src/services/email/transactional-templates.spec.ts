@@ -1,3 +1,6 @@
+import { brandById } from "@/common/brand/brand"
+import { runWithBrand } from "@/common/brand/brand-context"
+
 import { renderTransactionalEmail } from "./transactional-templates"
 
 jest.mock("@/config/env.config", () => ({
@@ -14,7 +17,7 @@ describe("password_reset transactional email", () => {
 				"https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
 		})
 
-		expect(mail.subject).toBe("Reset your QLegal password")
+		expect(mail.subject).toBe("Reset your Quanby Legal password")
 		expect(mail.text).toContain("Elena")
 		expect(mail.text).toContain("email or Google")
 		expect(mail.text).toContain(
@@ -77,5 +80,240 @@ describe("ticket status updated transactional email", () => {
 		expect(html).toContain("Payment &amp; refunds")
 		expect(html).toContain("Received &lt;script&gt;alert(1)&lt;/script&gt;")
 		expect(html).toContain("In &quot;progress&quot;")
+	})
+})
+
+describe("deliverability signals in transactional emails", () => {
+	// Outlook/SmartScreen scores content after authentication passes. These were all live
+	// signals that put MFA codes in Junk: an image hot-linked from an unrelated third-party
+	// bucket, a support address on a domain with no DNS, a placeholder phone number, and
+	// footer links pointing off to an unrelated site.
+	const templates = [
+		"login_mfa_otp",
+		"email_verification_otp",
+		"welcome",
+		"password_reset",
+	] as const
+
+	it.each(templates)("keeps every reference on our own domain (%s)", template => {
+		const mail = renderTransactionalEmail(template, {
+			otp: "123456",
+			expiresMinutes: "5",
+			name: "Ada",
+			resetUrl: "https://app.example.test/reset",
+		})
+		const body = `${mail.text}\n${mail.html ?? ""}`
+
+		expect(body).not.toContain("amazonaws.com")
+		expect(body).not.toContain("support@quanby.legal")
+		expect(body).not.toContain("8000-0000")
+		expect(body).not.toContain("privacy.gov.ph")
+	})
+
+	it("serves the logo from the app's own origin so it aligns with the sender domain", () => {
+		const mail = renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+
+		expect(mail.html).toContain('src="http://localhost:3001/qlegal_long.png"')
+		// Outlook blocks remote images by default, so alt text must carry the wordmark.
+		// The product's name, which `SET-3` separates from the company's: the white label
+		// changes "QLegal" to "NotarioPH" and leaves "Quanby Legal" on the legal lines.
+		// The lockup, which is what the wordmark says.
+		expect(mail.html).toContain('alt="Quanby Legal"')
+	})
+})
+
+describe("appointment lifecycle and void emails", () => {
+	const VARS = {
+		appointmentTitle: "Deed of Absolute Sale",
+		scheduledAt: "2026-10-20T06:30:00.000Z",
+		enpName: "Atty. M. Reyes",
+		location: "Unit 1203, Tower A, Makati City",
+		appointmentUrl: "https://app.test/appointments/abc",
+	}
+
+	const lifecycle = [
+		"appointment_requested",
+		"appointment_confirmed",
+		"appointment_declined",
+		"appointment_cancelled",
+		"appointment_signing_slot_rescheduled",
+	] as const
+
+	it.each(lifecycle)("renders %s as a real email, not a variable dump", template => {
+		const mail = renderTransactionalEmail(template, VARS)
+
+		// Regression: these templates used to fall through to the default fallback, which emitted
+		// the template slug followed by `key: value` lines and no HTML at all.
+		expect(mail.text).not.toContain(template)
+		expect(mail.text).not.toContain("appointmentTitle:")
+		expect(mail.html).toBeTruthy()
+		expect(mail.text).toContain("Deed of Absolute Sale")
+	})
+
+	it("formats the appointment time for humans in Philippine time", () => {
+		const mail = renderTransactionalEmail("appointment_confirmed", VARS)
+
+		// 06:30 UTC is 14:30 in Asia/Manila. The zone is pinned, not taken from the host.
+		expect(mail.text).toContain("Tuesday, October 20, 2026 at 2:30 PM (PHT)")
+		expect(mail.text).not.toContain("2026-10-20T06:30:00.000Z")
+	})
+
+	it("falls back to the raw value rather than printing Invalid Date", () => {
+		const mail = renderTransactionalEmail("appointment_confirmed", {
+			...VARS,
+			scheduledAt: "not-a-date",
+		})
+
+		expect(mail.text).toContain("not-a-date")
+		expect(mail.text).not.toContain("Invalid Date")
+	})
+
+	it("omits empty detail rows instead of printing a bare label", () => {
+		const mail = renderTransactionalEmail("appointment_confirmed", {
+			appointmentTitle: "Deed of Absolute Sale",
+			scheduledAt: "2026-10-20T06:30:00.000Z",
+			enpName: "",
+			location: "",
+		})
+
+		// The old output ended with a dangling "declineReason:" line.
+		expect(mail.text).not.toMatch(/^\w[\w ]*:\s*$/m)
+		expect(mail.text).not.toContain("Location:")
+		expect(mail.text).not.toContain("Notary public:")
+	})
+
+	it("shows a reason only on the templates that have one", () => {
+		const declined = renderTransactionalEmail("appointment_declined", {
+			...VARS,
+			declineReason: "Fully booked that week",
+		})
+		expect(declined.text).toContain("Reason given: Fully booked that week")
+
+		const cancelled = renderTransactionalEmail("appointment_cancelled", {
+			...VARS,
+			reason: "Client requested a different date",
+		})
+		expect(cancelled.text).toContain("Reason given: Client requested a different date")
+
+		// A confirmation has no reason to show, even if one is passed through.
+		const confirmed = renderTransactionalEmail("appointment_confirmed", {
+			...VARS,
+			reason: "ignored",
+		})
+		expect(confirmed.text).not.toContain("Reason given")
+	})
+
+	it("mentions the attached calendar file only on the confirmation", () => {
+		expect(renderTransactionalEmail("appointment_confirmed", VARS).text).toContain("calendar")
+		expect(renderTransactionalEmail("appointment_cancelled", VARS).text).not.toContain(
+			"calendar file is attached"
+		)
+	})
+
+	it("renders the void notice with its reason and a validity warning", () => {
+		const mail = renderTransactionalEmail("document_voided", {
+			documentTitle: "Deed of Absolute Sale",
+			voidedAt: "2026-10-21T02:00:00.000Z",
+			reason: "Incorrect party details",
+		})
+
+		expect(mail.html).toBeTruthy()
+		expect(mail.text).toContain("no longer valid")
+		expect(mail.text).toContain("Wednesday, October 21, 2026 at 10:00 AM (PHT)")
+		expect(mail.text).toContain("Reason given: Incorrect party details")
+	})
+
+	it("is drawn in the brand's own colours, not one fixed palette (SET-3)", () => {
+		// The templates shipped with QLegal's purple and pink hard-coded, so a NotarioPH user
+		// got the white label's name and wordmark inside the other brand's colours — which
+		// reads as a page that half-loaded.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+		)
+		const qlegal = renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+
+		// NotarioPH's own kit — the navy, royal blue and red `notarioph-theme.css` sets as
+		// CSS variables, so the mail and the page it links to are drawn in one palette.
+		expect(notario.html).toContain("#2F6BFF")
+		expect(notario.html).toContain("#0B2A68")
+		expect(notario.html).toContain("#D71920")
+		expect(notario.html).not.toContain("#8B30EC")
+		// And Quanby Legal keeps its violet and magenta.
+		expect(qlegal.html).toContain("#8B30EC")
+		expect(qlegal.html).toContain("#D91F8C")
+		expect(qlegal.html).not.toContain("#0B2A68")
+	})
+
+	it("wears the brand of the request it was sent from, with no caller changes (SET-3)", () => {
+		// The OTP mails take no brand argument and never will: every sender in the codebase
+		// would have had to learn about brands for the wordmark to be right. Rendered inside
+		// the request, the template reads the door the user came through.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+		)
+
+		expect(notario.html).toContain("https://notario.ph/notarioph-logo-header.png")
+		expect(notario.html).toContain('alt="NotarioPH by Qlegal"')
+		expect(notario.html).not.toContain("qlegal_long.png")
+		// The company behind the white label is unchanged, and the legal line still says so.
+		expect(notario.html).toContain("Quanby Legal. All rights reserved.")
+	})
+
+	it("serves the white label's wordmark from the white label's own origin", () => {
+		// Not `PUBLIC_APP_URL`: one backend, one env, two front doors — the process's own
+		// public URL is whichever brand it was configured with, and a logo served from the
+		// wrong origin is both off-brand and worse for deliverability.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("welcome", { name: "Maria" })
+		)
+
+		expect(notario.subject).toBe("Welcome to NotarioPH by Qlegal")
+		expect(notario.text).toContain("Get started: https://notario.ph")
+	})
+
+	it("welcomes a user in the brand they signed up through (SET-3)", () => {
+		// One backend serves both front doors, so the template's fixed "Quanby Legal", its
+		// `publicAppUrl()` link and the QLegal wordmark were reaching people who had only
+		// ever seen NotarioPH.
+		const mail = renderTransactionalEmail("welcome", {
+			name: "Maria",
+			brandName: "NotarioPH",
+			brandOperator: "Quanby Legal",
+			appUrl: "https://notario.ph",
+			logoPath: "/notarioph_long.png",
+		})
+
+		expect(mail.subject).toBe("Welcome to NotarioPH")
+		expect(mail.text).toContain("Thanks for joining NotarioPH")
+		expect(mail.text).toContain("https://notario.ph")
+		expect(mail.text).not.toContain("Welcome to Quanby Legal")
+		expect(mail.html).toContain("https://notario.ph/notarioph_long.png")
+		// The company behind the white label does not change — legal lines still name it.
+		expect(mail.text).toContain("Quanby Legal. All rights reserved.")
+	})
+
+	it("falls back to QLegal when the caller names no brand", () => {
+		// Every other sender passes no brand: outside a request there is nothing to read, and
+		// the default brand is what the product shipped as.
+		const mail = renderTransactionalEmail("welcome", { name: "Maria" })
+
+		// Unchanged for the brand the product shipped as: its name and its operator are the
+		// same company. The split only shows under the white label, where "NotarioPH by
+		// Qlegal" is the name and "Quanby Legal" stays on the legal lines.
+		expect(mail.subject).toBe("Welcome to Quanby Legal")
+		expect(mail.text).toContain("Quanby Legal. All rights reserved.")
+		expect(mail.html).toContain("/qlegal_long.png")
+	})
+
+	it("escapes HTML in values that reach the markup", () => {
+		const mail = renderTransactionalEmail("appointment_cancelled", {
+			...VARS,
+			appointmentTitle: '<script>alert("x")</script>',
+			reason: "a & b",
+		})
+
+		expect(mail.html).not.toContain("<script>")
+		expect(mail.html).toContain("&lt;script&gt;")
+		expect(mail.html).toContain("a &amp; b")
 	})
 })

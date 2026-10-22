@@ -6,11 +6,24 @@ import {
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+	normalizeFeeRemarks,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
+import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
+import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
 import {
 	ExternalPaymentDetailsSchema,
 	QuotePaymentChannelEnum,
@@ -20,6 +33,7 @@ import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
@@ -79,9 +93,14 @@ export const DocumentReviewOfferSchema = z.object({
 	enpName: z.string(),
 	status: DocumentReviewOfferStatusEnum,
 	quoteNotes: z.string().nullable(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().default(null),
+	quoteSecretaryPhone: z.string().nullable().default(null),
 	quoteProposedSlots: z.array(z.string()).default([]),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative(),
+	/** Fee already paid outside QLegal when this offer's platform total is ₱0. */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().default(null),
 	enpRecordingRequested: z.boolean().default(false),
 	createdAt: z.string(),
 	updatedAt: z.string(),
@@ -101,9 +120,195 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 
 export const DocumentReviewApprovalPathEnum = z.enum(["meeting", "quicksign"])
 
+export const DocumentReviewInitiatedByEnum = z.enum(["client", "enp"])
+
 export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPathEnum>
 
+/** DMS correlation metadata, never authorization to modify a DMS record. */
+export const DmsDocumentReferenceSchema = z
+	.object({
+		recordId: z.string().trim().min(1).max(200),
+		documentId: z.string().trim().min(1).max(200),
+		requestId: z.string().uuid(),
+	})
+	.strict()
+
+/** DMS-selected hints only; the ENP determines the final instrument and notarial act. */
+export const DmsDocumentMetadataSchema = z
+	.object({
+		category: z.string().trim().min(1).max(180),
+		subtype: z.string().trim().min(1).max(180),
+		notarialAct: z.string().trim().min(1).max(80),
+	})
+	.strict()
+
+export const DmsNotarizedResultSchema = z
+	.object({
+		status: z.enum(["pending", "completed"]),
+		completedAt: z.string().nullable(),
+		fileId: z.string().nullable(),
+		appointmentId: z.string().nullable(),
+		checksumSha256: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.nullable(),
+		sizeBytes: z.number().int().positive().nullable(),
+	})
+	.superRefine((value, ctx) => {
+		if (
+			value.status === "completed" &&
+			(!value.completedAt ||
+				!value.fileId ||
+				!value.appointmentId ||
+				!value.checksumSha256 ||
+				!value.sizeBytes)
+		)
+			ctx.addIssue({ code: "custom", message: "Completed results require all artifact fields" })
+	})
+
+export const DocumentReviewFileVersionSchema = z.object({
+	version: z.number().int().positive(),
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	uploadedByRole: z.enum(["client", "enp"]),
+	createdAt: z.string(),
+})
+
+export const DocumentSigningPartyDetailSchema = z.object({
+	partyIndex: z.number().int().min(0),
+	name: z.string().trim().min(1).max(255),
+	signedAt: z.string().trim().nullable(),
+	signedLocation: z.string().trim().nullable(),
+})
+
+export const DocumentSigningDetailsSchema = z
+	.object({
+		mode: SigningModeEnum,
+		partyStructure: z.enum(["individual", "multiple"]),
+		principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+		parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	})
+	.superRefine((value, ctx) => {
+		if (value.partyStructure === "individual" && value.parties.length !== 1) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties"],
+				message: "Individual signing requires one party",
+			})
+		}
+		value.parties.forEach((party, index) => {
+			if (!party.name) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "name"],
+					message: "Party name is required",
+				})
+			}
+			if (value.mode === "pre_signed") {
+				if (!party.signedAt) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedAt"],
+						message: "Signing date is required",
+					})
+				}
+				if (!party.signedLocation) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedLocation"],
+						message: "Signing location is required",
+					})
+				}
+			}
+		})
+	})
+
+export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
+export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
+
+export type CreatedFileSigning = {
+	signingMode: "live" | "pre_signed"
+	clientSigningMode: "live" | "pre_signed"
+	expectedSessionSignerCount: number
+	clientSigningDetails: DocumentSigningDetails | null
+}
+
+/**
+ * Per-file signing choices win. A request-level answer is copied onto every file
+ * only when no document carries its own details.
+ * The request summary is pre-signed when any file is, and the signer count is the max.
+ */
+export function resolveCreateFileSigning(input: {
+	signingMode?: "live" | "pre_signed"
+	documentSigningDetails?: DocumentSigningDetails
+	expectedSessionSignerCount?: number
+	documents: readonly { signingDetails?: DocumentSigningDetails }[]
+}): {
+	requestSigningMode: "live" | "pre_signed"
+	requestExpectedSessionSignerCount: number
+	files: CreatedFileSigning[]
+} {
+	const fallbackDetails = input.documentSigningDetails
+	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
+	const fallbackCount =
+		input.expectedSessionSignerCount ??
+		(fallbackDetails ? expectedSessionSignerCountForDocumentSigning(fallbackDetails) : 2)
+	const hasPerDocument = input.documents.some(doc => doc.signingDetails)
+	if (!hasPerDocument) {
+		const files: CreatedFileSigning[] = input.documents.map(() => ({
+			signingMode: fallbackMode,
+			clientSigningMode: fallbackMode,
+			expectedSessionSignerCount: fallbackCount,
+			clientSigningDetails: fallbackDetails ?? null,
+		}))
+		return {
+			requestSigningMode: fallbackMode,
+			requestExpectedSessionSignerCount: fallbackCount,
+			files,
+		}
+	}
+
+	const files: CreatedFileSigning[] = input.documents.map(doc => {
+		const details = doc.signingDetails ?? fallbackDetails
+		if (!details) {
+			return {
+				signingMode: fallbackMode,
+				clientSigningMode: fallbackMode,
+				expectedSessionSignerCount: fallbackCount,
+				clientSigningDetails: null,
+			}
+		}
+		const signingMode = details.mode === "pre_signed" ? "pre_signed" : "live"
+		return {
+			signingMode,
+			clientSigningMode: signingMode,
+			expectedSessionSignerCount: expectedSessionSignerCountForDocumentSigning(details),
+			clientSigningDetails: details,
+		}
+	})
+	return {
+		requestSigningMode: files.some(file => file.signingMode === "pre_signed")
+			? "pre_signed"
+			: "live",
+		requestExpectedSessionSignerCount: Math.max(
+			...files.map(file => file.expectedSessionSignerCount)
+		),
+		files,
+	}
+}
+
 export const DocumentReviewRequestFileSchema = z.object({
+	/** Stable id of the document across versions (falls back to the first file id). */
+	documentKey: z.string().nullable().optional().default(null),
+	/** Newest version number; `fileObjectId` is always this version. */
+	version: z.number().int().positive().optional().default(1),
+	/** True once the latest version is with the signing provider, so it can no longer be replaced. */
+	signingLocked: z.boolean().optional().default(false),
+	/** Every uploaded version, newest first. Empty until the document is re-uploaded. */
+	versions: z.array(DocumentReviewFileVersionSchema).optional().default([]),
+	notarizedResult: DmsNotarizedResultSchema.optional(),
+	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
+	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -113,6 +318,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	sortOrder: z.number().int().nonnegative(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	feePhp: z.number().int().nonnegative().nullable(),
+	/** ENP note copied onto the notarial book row. */
+	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
@@ -126,6 +333,16 @@ export const DocumentReviewRequestFileSchema = z.object({
 	/** Per-signer role + schedule set when sending the quote. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	enpDocumentTypeId: z.string().nullable(),
+	/** Original client proposal, retained when the reviewer changes the quote value. */
+	clientDocumentType: z.string().nullable().optional().default(null),
+	/** Why the client needs this file notarized. */
+	purposeOfNotarization: z.string().nullable().optional().default(null),
+	/** Original client signing status, retained when the reviewer changes the quote value. */
+	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
+	/** Client's per-document status, parties, and pre-signed facts. */
+	clientSigningDetails: DocumentSigningDetailsSchema.nullable().optional().default(null),
+	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
+	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
 })
@@ -158,25 +375,55 @@ export const DocumentReviewRequestSchema = z.object({
 	 * Null for remote / in-person sessions.
 	 */
 	clientAppearanceMode: SignerAppearanceModeEnum.nullable().optional().default(null),
+	/** Hybrid only: additional principals/witnesses and how each appears. */
+	hybridParticipants: HybridParticipantsSchema.default([]),
+	hybridSetupConfirmedAt: z.string().nullable().default(null),
+	hybridSetupLockedAt: z.string().nullable().default(null),
 	clientRecordingRequested: z.boolean().default(false),
 	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	/**
+	 * Consultation only — the fields of law the client says their concern falls under.
+	 *
+	 * The same vocabulary a lawyer lists on their profile, so a lawyer reading the open pool
+	 * can tell at a glance whether a request is theirs to take.
+	 */
+	legalSpecializations: z.array(z.string()).default([]),
+	/** When the client accepted the Online Consultation Disclaimer (consultations only). */
+	clientDisclaimerAcceptedAt: z.string().nullable().default(null),
+	/** When the lawyer accepted the Professional Acknowledgment, sending the quote. */
+	lawyerAcknowledgmentAcceptedAt: z.string().nullable().default(null),
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.default("no_client_time"),
+	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().default(null),
+	quoteSecretaryPhone: z.string().nullable().default(null),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
 	/** Firm / sub-org notarization quotes require five ENP availability times. */
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
+	/** In-person (IEN) quotes: where the ENP and client meet. */
+	quoteMeetingAddress: z.string().nullable().default(null),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
+	/** Consultation-only remarks. Required when that fee is ₱0. */
+	quoteFeeRemarks: z.string().nullable().optional().default(null),
+	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
@@ -228,6 +475,8 @@ export const DocumentReviewRequestSchema = z.object({
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
 	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
+	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
+	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -237,6 +486,7 @@ export const DocumentReviewRequestSchema = z.object({
 
 export const CreateDocumentReviewRequestSchema = z
 	.object({
+		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
 		title: z.string().min(1).max(255),
@@ -245,6 +495,10 @@ export const CreateDocumentReviewRequestSchema = z
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
 		signingMode: SigningModeEnum.default("live").optional(),
+		documentSigningDetails: DocumentSigningDetailsSchema.optional(),
+		purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+		documentType: z.string().trim().min(1).max(255).optional(),
+		scheduledNotarizationAt: z.string().datetime().optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 		/**
@@ -252,6 +506,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Ignored for remote / in-person; server defaults hybrid to in_person when omitted.
 		 */
 		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+		/** Hybrid only: additional principals/witnesses with their IEN/REN setup. */
+		hybridParticipants: HybridParticipantsSchema.optional().default([]),
 		/** Client opt-in for REN room recording (ignored for in-person). */
 		clientRecordingRequested: z.boolean().default(false).optional(),
 		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
@@ -261,18 +517,23 @@ export const CreateDocumentReviewRequestSchema = z
 			.array(
 				z.object({
 					fileObjectId: z.string().min(1),
+					dmsReference: DmsDocumentReferenceSchema.optional(),
+					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 					displayName: z.string().min(1).max(255).optional(),
-					/** Instrument / document type — set by the ENP when sending a quote. */
+					/** Instrument name for this file. Falls back to the request-level documentType. */
 					documentType: z.string().min(1).max(255).optional(),
+					/** Why the client needs this file notarized. */
+					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+					/** Status and parties for this file. Omitted callers keep the request-level answer. */
+					signingDetails: DocumentSigningDetailsSchema.optional(),
 				})
 			)
 			.max(100)
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
-		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
-			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-		).optional(),
+		/** Optional legacy override; when omitted the server derives it from documentSigningDetails. */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 		/** Aggregate upload cap; 50MB adds the upload-limit fee to the ENP's quote. */
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		/**
@@ -280,16 +541,50 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
 		 */
 		durationMinutes: z.number().int().positive().optional(),
+		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
+		legalSpecializations: LegalSpecializationsSchema.optional(),
+		/**
+		 * Consultation only — the client ticked the Online Consultation Disclaimer.
+		 *
+		 * Required, and recorded with the time the server accepted it. A screen that blocks
+		 * the button proves nothing six months later; a timestamp on the row does.
+		 */
+		disclaimerAccepted: z.boolean().optional(),
 		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
+		if (value.dmsBatchId) {
+			const refs = value.documents.map(doc => doc.dmsReference)
+			const documentIds = refs.map(ref => ref?.documentId)
+			const requestIds = refs.map(ref => ref?.requestId)
+			if (
+				refs.some(ref => !ref) ||
+				new Set(refs.map(ref => ref?.recordId)).size !== 1 ||
+				new Set(documentIds).size !== refs.length ||
+				new Set(requestIds).size !== refs.length ||
+				new Set(value.documents.map(doc => doc.fileObjectId)).size !== refs.length
+			)
+				ctx.addIssue({
+					code: "custom",
+					path: ["documents"],
+					message:
+						"A DMS batch requires distinct documents, request IDs and uploads from one record",
+				})
+		}
 		const purpose = value.appointmentPurpose ?? "notarization"
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
+			})
+		}
+		if (purpose === "consultation" && value.disclaimerAccepted !== true) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["disclaimerAccepted"],
+				message: "Accept the Online Consultation Disclaimer to request a consultation.",
 			})
 		}
 		if (purpose === "consultation") {
@@ -358,16 +653,29 @@ export const RejectDocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().min(1).max(2000),
 })
 
-export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/**
 	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
 	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
+	/** How the reviewer handled the client's suggested appointment time. */
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.optional()
+		.default("no_client_time"),
+	/** Required when the reviewer rejects a client-proposed time. */
+	reviewerProposedSlot: z.string().datetime().optional(),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryName: z.string().trim().max(120).default(""),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryPhone: z.string().trim().max(40).default(""),
+	/** Required for in-person notarization quotes — where the ENP and client meet. */
+	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
@@ -380,12 +688,132 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
+	/** Required when a consultation with no documents is quoted at ₱0. */
+	quoteFeeRemarks: z.string().trim().max(500).optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
+	/**
+	 * Consultation only — the lawyer ticked the Professional Acknowledgment.
+	 *
+	 * Required for a consultation quote, and recorded with the time it was received. This is
+	 * the undertaking about independent judgment, confidentiality and not recording the
+	 * session, so whether it was given has to survive the click.
+	 */
+	professionalAcknowledgmentAccepted: z.boolean().optional(),
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+	/**
+	 * Required when the platform fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
+})
+
+function refineSendDocumentReviewQuote(
+	value: z.infer<typeof SendDocumentReviewQuoteBaseSchema>,
+	ctx: z.RefinementCtx
+) {
+	value.lineItems.forEach((lineItem, index) => {
+		if (lineItem.documentTypeConfirmed !== true) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["lineItems", index, "documentTypeConfirmed"],
+				message: "Confirm the document type before sending the quote.",
+			})
+		}
+		// Consultations omit signingMode: there is no live vs pre-signed choice to confirm.
+		if (lineItem.signingMode && lineItem.signingStatusConfirmed !== true) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["lineItems", index, "signingStatusConfirmed"],
+				message: "Confirm the signing status before sending the quote.",
+			})
+		}
+	})
+	if (
+		value.lineItems.length === 0 &&
+		value.consultationFeePhp === 0 &&
+		!normalizeFeeRemarks(value.quoteFeeRemarks)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["quoteFeeRemarks"],
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+	}
+	if (value.clientTimeDecision === "propose_another_time" && !value.reviewerProposedSlot) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["reviewerProposedSlot"],
+			message: "Provide another time when rejecting the client's suggested time.",
+		})
+	}
+}
+
+export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.superRefine(
+	refineSendDocumentReviewQuote
+)
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
+
+/** A client the ENP may upload documents for (past requests/appointments, or same firm). */
+export const EnpClientSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string(),
+})
+
+export const ListEnpClientsInputSchema = z.object({
+	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/**
+ * ENP uploads already-prepared documents for a client and sends the quote in the same step.
+ * The request lands on the client as `quote_sent`, ready to pay.
+ */
+export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBaseSchema.omit({
+	id: true,
+	consultationFeePhp: true,
+	consultationScheduledAt: true,
+})
+	.extend({
+		clientUserId: z.string().min(1),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+				})
+			)
+			.min(1, "Attach at least one document for notarization.")
+			.max(10),
+		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	})
+	.superRefine((val, ctx) => {
+		refineQuotePaymentChannel(val, ctx)
+		refineExternalPaidFeeForQuote(val, ctx)
+		refineBillingArrangementPlatformFee(val, ctx)
+		refineWaivedNotarialFee(val, ctx)
+		const docIds = new Set(val.documents.map(d => d.fileObjectId))
+		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
+		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Quote must include exactly one line item per uploaded document",
+				path: ["lineItems"],
+			})
+		}
+	})
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
@@ -393,7 +821,17 @@ export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ext
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
+	/** Hybrid: client confirms the signing setup before accepting or paying. */
+	confirmHybridSetup: z.boolean().optional(),
 })
+
+/** ENP / secretary only: the client reviews the setup and confirms on accept or pay. */
+export const SaveHybridParticipantsSchema = DocumentReviewRequestIdSchema.extend({
+	/** Booking client's own mode; participants without `modeEdited` follow it. */
+	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+	participants: HybridParticipantsSchema,
+})
+export type SaveHybridParticipants = z.infer<typeof SaveHybridParticipantsSchema>
 
 /** Client picks one marketplace offer → assigns ENP and materializes quote_sent for pay/accept. */
 export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.extend({
@@ -411,9 +849,19 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	displayName: z.string().max(255).optional(),
 })
 
+/** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
+export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSchema.extend({
+	/** Any file id of the document being versioned (its current id, or the key). */
+	documentKey: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
+})
+
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
+	/** Hybrid: client confirms the signing setup before paying. */
+	confirmHybridSetup: z.boolean().optional(),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
@@ -470,10 +918,17 @@ export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewReq
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
+export type EnpClient = z.infer<typeof EnpClientSchema>
+export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type CreateEnpInitiatedDocumentReview = z.infer<
+	typeof CreateEnpInitiatedDocumentReviewSchema
+>
+export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedByEnum>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
+export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

@@ -140,6 +140,18 @@ vi.mock("./hybrid-signer-setup-card", () => ({
 	HybridSignerSetupCard: () => <div data-testid="hybrid-signer-setup" />,
 }))
 
+vi.mock("./appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: () => null,
+}))
+
+vi.mock("@/features/edst/components/edst-details-card", () => ({
+	EdstDetailsCard: () => null,
+}))
+
+vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
+	SessionQreditsConsumedCard: () => <div data-testid="session-qredits-consumed" />,
+}))
+
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
 		appointmentData = appointmentFixture
@@ -456,7 +468,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
-	it("shows the 1 Qredit fee notice on schedule editor while in session", () => {
+	it("keeps a single live meeting open when rescheduling, so no Qredit fee notice", () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -477,8 +489,7 @@ describe("AppointmentDetailPageContent", () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
-		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
-		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.queryByTestId("ren-schedule-live-fee-notice")).not.toBeInTheDocument()
 	})
 
 	it("does not show reassignment decisions to the assigned ENP", () => {
@@ -561,6 +572,37 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.getByText("Duration")).toBeVisible()
 		expect(screen.getByText("1 hour")).toBeVisible()
+	})
+
+	it("shows Qredits consumed to the ENP once the notarization has ended", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "ended",
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByTestId("session-qredits-consumed")).toBeInTheDocument()
+	})
+
+	it("hides Qredits consumed from the client and before the session ends", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "ended",
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+		}
+		const { unmount } = render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+		expect(screen.queryByTestId("session-qredits-consumed")).not.toBeInTheDocument()
+		unmount()
+
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = { ...appointmentFixture, status: "confirmed" }
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+		expect(screen.queryByTestId("session-qredits-consumed")).not.toBeInTheDocument()
 	})
 
 	it("shows 30 minutes for shorter consultation appointments", () => {

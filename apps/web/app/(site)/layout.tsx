@@ -2,7 +2,6 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
-import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { needsPlatformEntryModal } from "@/features/auth/lib/terms-platform-entry-gate"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -38,17 +37,24 @@ export default async function SiteLayout({
 	const needsPlatformEntry =
 		auth.kind === "authenticated" && bootstrap ? needsPlatformEntryModal(bootstrap) : false
 
+	/**
+	 * Platform entry is a redirect, not an overlay (SEC: devtools bypass).
+	 *
+	 * Rendering the modal beside `children` shipped the whole authenticated app
+	 * in the RSC payload — sidebar, page markup and server-fetched data — so
+	 * deleting the dialog node in devtools exposed a live app. Redirecting means
+	 * no gated page segment renders at all, for full loads and client-side RSC
+	 * navigations alike, matching the `/mfa` gate above. `PlatformEntryGuard`
+	 * enforces the same rule on the API.
+	 */
+	if (needsPlatformEntry) {
+		redirect("/platform-entry")
+	}
+
 	const shell = (
 		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
 			<PartnerReferralFlush />
-			{needsPlatformEntry && bootstrap ? (
-				<TermsAcceptanceModal
-					initialTermsAcceptedAt={bootstrap.termsAcceptedAt}
-					initialIdentityStatus={bootstrap.identityStatus}
-					role={bootstrap.role}
-				/>
-			) : null}
 		</SiteChrome>
 	)
 

@@ -3,5 +3,6 @@ export default function PublicLayout({
 }: Readonly<{
 	children: React.ReactNode
 }>) {
-	return <main className="min-h-screen">{children}</main>
+	// Do not wrap in <main> — public pages own their landmark (avoids nested mains).
+	return <div className="min-h-screen">{children}</div>
 }

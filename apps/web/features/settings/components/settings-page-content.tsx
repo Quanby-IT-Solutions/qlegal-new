@@ -11,7 +11,6 @@ import {
 	Notification03FreeIcons,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
-	SidebarLeftIcon,
 	Sun01Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
@@ -21,6 +20,7 @@ import { toast } from "sonner"
 import { getPasswordPolicyError } from "@repo/auth/password-policy"
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -43,7 +43,6 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
@@ -83,7 +82,13 @@ type SettingsSection =
 	| "practice"
 	| "support"
 
-type SettingsAccountField = "name" | "phone" | "organization" | "position" | "namePrefix"
+type SettingsAccountField =
+	| "firstName"
+	| "lastName"
+	| "phone"
+	| "organization"
+	| "position"
+	| "namePrefix"
 
 type SettingsAccountErrors = Partial<Record<SettingsAccountField, string>>
 
@@ -96,7 +101,8 @@ const BASE_SECTIONS: { id: SettingsSection; label: string; icon: typeof UserCirc
 ]
 
 const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
-	name: "settings-name",
+	firstName: "settings-first-name",
+	lastName: "settings-last-name",
 	phone: "settings-phone",
 	organization: "settings-organization",
 	position: "settings-position",
@@ -107,12 +113,26 @@ function getAccountFieldErrorId(field: SettingsAccountField) {
 	return `${ACCOUNT_FIELD_IDS[field]}-error`
 }
 
-function validateAccountForm({ name, phone }: { name: string; phone: string }) {
-	const errors: SettingsAccountErrors = {}
-	const trimmedName = name.trim()
+function sanitizeAccountName(value: string) {
+	return value.replace(/[^\p{L}\s'.-]/gu, "")
+}
 
-	if (!trimmedName) {
-		errors.name = "Name is required."
+function validateAccountForm({
+	firstName,
+	lastName,
+	phone,
+}: {
+	firstName: string
+	lastName: string
+	phone: string
+}) {
+	const errors: SettingsAccountErrors = {}
+
+	if (!firstName.trim()) {
+		errors.firstName = "First name is required."
+	}
+	if (!lastName.trim()) {
+		errors.lastName = "Last name is required."
 	}
 
 	if (!isValidPhoneInput(phone)) {
@@ -222,7 +242,6 @@ export function SettingsPageContent() {
 
 	const profile = profileQuery.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
-	const isClient = profile?.role === "client"
 
 	const sections = React.useMemo(() => {
 		if (!isEnp) return BASE_SECTIONS
@@ -238,7 +257,9 @@ export function SettingsPageContent() {
 		sections.some(s => s.id === initialSection) ? initialSection : "account"
 	)
 
-	const [name, setName] = React.useState("")
+	const [firstName, setFirstName] = React.useState("")
+	const [middleName, setMiddleName] = React.useState("")
+	const [lastName, setLastName] = React.useState("")
 	const [phone, setPhone] = React.useState("")
 	const [organization, setOrganization] = React.useState("")
 	const [position, setPosition] = React.useState("")
@@ -270,7 +291,9 @@ export function SettingsPageContent() {
 
 	React.useEffect(() => {
 		if (!profile) return
-		setName(profile.name)
+		setFirstName(profile.firstName?.trim() ?? "")
+		setMiddleName(profile.middleName?.trim() ?? "")
+		setLastName(profile.lastName?.trim() ?? "")
 		setPhone(sanitizePhoneInput(profile.phone ?? ""))
 		setOrganization(profile.organization ?? "")
 		setPosition(profile.position ?? "")
@@ -363,9 +386,9 @@ export function SettingsPageContent() {
 	}
 
 	async function handleSaveAccount() {
-		const nameLocked = profile?.identityStatus === "verified"
 		const nextErrors = validateAccountForm({
-			name: nameLocked ? (profile?.name ?? name) : name,
+			firstName,
+			lastName,
 			phone,
 		})
 		setAccountErrors(nextErrors)
@@ -378,7 +401,9 @@ export function SettingsPageContent() {
 		}
 		try {
 			await updateProfile.mutateAsync({
-				...(nameLocked ? {} : { name: name.trim() }),
+				firstName: firstName.trim(),
+				middleName: middleName.trim(),
+				lastName: lastName.trim(),
 				phone: phone.trim(),
 				...(profile?.role === "client"
 					? {
@@ -460,7 +485,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Account</CardTitle>
 							<CardDescription>
-								Update how your name and contact details appear across Quanby Legal.
+								Update how your name and contact details appear across {brand.shortName}.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -469,34 +494,64 @@ export function SettingsPageContent() {
 								digits only.
 							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
-								<div className="space-y-2 sm:col-span-2">
-									<Label htmlFor="settings-name">Full name</Label>
-									{profile.identityStatus === "verified" ? (
-										<p className="text-muted-foreground text-xs">
-											Name is locked to your verified government ID and cannot be edited.
-										</p>
-									) : null}
-									<Input
-										id="settings-name"
-										value={name}
-										disabled={profile.identityStatus === "verified"}
-										readOnly={profile.identityStatus === "verified"}
-										onChange={e => {
-											if (profile.identityStatus === "verified") return
-											setName(e.target.value)
-											clearAccountError("name")
-										}}
-										autoComplete="name"
-										aria-invalid={accountErrors.name ? true : undefined}
-										aria-describedby={
-											accountErrors.name ? getAccountFieldErrorId("name") : undefined
-										}
-									/>
-									{accountErrors.name ? (
-										<p id={getAccountFieldErrorId("name")} className="text-destructive text-xs">
-											{accountErrors.name}
-										</p>
-									) : null}
+								<div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+									<div className="space-y-2">
+										<Label htmlFor="settings-first-name">First name</Label>
+										<Input
+											id="settings-first-name"
+											value={firstName}
+											onChange={e => {
+												setFirstName(sanitizeAccountName(e.target.value))
+												clearAccountError("firstName")
+											}}
+											autoComplete="given-name"
+											aria-invalid={accountErrors.firstName ? true : undefined}
+											aria-describedby={
+												accountErrors.firstName ? getAccountFieldErrorId("firstName") : undefined
+											}
+										/>
+										{accountErrors.firstName ? (
+											<p
+												id={getAccountFieldErrorId("firstName")}
+												className="text-destructive text-xs"
+											>
+												{accountErrors.firstName}
+											</p>
+										) : null}
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="settings-middle-name">Middle name</Label>
+										<Input
+											id="settings-middle-name"
+											value={middleName}
+											onChange={e => setMiddleName(sanitizeAccountName(e.target.value))}
+											autoComplete="additional-name"
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="settings-last-name">Last name</Label>
+										<Input
+											id="settings-last-name"
+											value={lastName}
+											onChange={e => {
+												setLastName(sanitizeAccountName(e.target.value))
+												clearAccountError("lastName")
+											}}
+											autoComplete="family-name"
+											aria-invalid={accountErrors.lastName ? true : undefined}
+											aria-describedby={
+												accountErrors.lastName ? getAccountFieldErrorId("lastName") : undefined
+											}
+										/>
+										{accountErrors.lastName ? (
+											<p
+												id={getAccountFieldErrorId("lastName")}
+												className="text-destructive text-xs"
+											>
+												{accountErrors.lastName}
+											</p>
+										) : null}
+									</div>
 								</div>
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-email">Email</Label>
@@ -836,7 +891,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how Quanby Legal looks on this device. Your preference is saved locally.
+								Choose how {brand.shortName} looks on this device. Your preference is saved locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -856,26 +911,6 @@ export function SettingsPageContent() {
 									<ThemeSwitcher />
 								</div>
 							</div>
-
-							{isEnp || isClient ? (
-								<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-									<div className="flex items-center gap-3">
-										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
-											<HugeiconsIcon icon={SidebarLeftIcon} className="size-5" strokeWidth={2} />
-										</div>
-										<div>
-											<p className="text-sm font-medium">Navigation layout</p>
-											<p className="text-muted-foreground text-xs">
-												Sidebar on the left or a top navigation bar. Hidden during live meeting
-												sessions.
-											</p>
-										</div>
-									</div>
-									<div className="self-start sm:self-auto">
-										<NavigationLayoutSwitcher />
-									</div>
-								</div>
-							) : null}
 						</CardContent>
 					</Card>
 				)}

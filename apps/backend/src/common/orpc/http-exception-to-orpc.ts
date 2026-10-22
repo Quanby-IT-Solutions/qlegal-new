@@ -27,6 +27,18 @@ export function httpExceptionToOrpc(error: HttpException): never {
 	throw new ORPCError(code, { message })
 }
 
+/**
+ * REST controllers only catch `HttpException`. An `ORPCError` thrown from a
+ * shared helper otherwise becomes Nest's generic 500 "Internal server error".
+ */
+export function rethrowOrpcAsHttpException(error: unknown): never {
+	if (error instanceof ORPCError) {
+		const status = error.status
+		throw new HttpException(error.message, status >= 400 && status <= 599 ? status : 500)
+	}
+	throw error
+}
+
 export async function runOrpcHandler<T>(fn: () => Promise<T>): Promise<T> {
 	try {
 		return await fn()

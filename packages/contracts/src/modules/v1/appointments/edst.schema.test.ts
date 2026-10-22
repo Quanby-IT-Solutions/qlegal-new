@@ -83,13 +83,33 @@ describe("notarialBookFeePhp", () => {
 })
 
 describe("BookingQuoteLineItemSchema edstCount", () => {
-	it("accepts a zero PHP fee", () => {
+	it("accepts a zero PHP fee when remarks explain it", () => {
 		const result = BookingQuoteLineItemSchema.parse({
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 0,
+			feeRemarks: "  Paid outside the platform  ",
 		})
 		expect(result.feePhp).toBe(0)
+		expect(result.feeRemarks).toBe("Paid outside the platform")
+	})
+
+	it("requires remarks when the fee is ₱0", () => {
+		const result = BookingQuoteLineItemSchema.safeParse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 0,
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("accepts a positive fee without remarks", () => {
+		const result = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 500,
+		})
+		expect(result.feeRemarks).toBeUndefined()
 	})
 
 	it("defaults omitted stamp count to 0", () => {

@@ -32,6 +32,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { quoteAppointmentAwaitingHybridConfirmation } from "@/modules/v1/document-review-requests/lib/hybrid-setup-payment-gate"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import {
@@ -47,8 +48,12 @@ import {
 import {
 	allocateNoShowFeeFromPaymentPhp,
 	CLIENT_NO_SHOW_FEE_TRIGGER,
+	clientNoShowFeeApplies,
 } from "./lib/client-no-show-fee"
-import { enpLedgerEntryTypeForDebtReason } from "./lib/deferred-cancellation-fee"
+import {
+	deferredCancellationFeePhp,
+	enpLedgerEntryTypeForDebtReason,
+} from "./lib/deferred-cancellation-fee"
 
 const getDocumentReviewRequestsService = () =>
 	require("../document-review-requests/document-review-requests.service")
@@ -561,9 +566,11 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 			input.appointmentId
 		)
 		const paidPhp = Math.floor(input.intent.amount)
+		const sessionMode = await this.loadAppointmentSessionMode(input.appointmentId)
+		/** Hybrid: no client no-show fee — the whole held payment is credited back. */
 		const { feePhp, creditPhp } = allocateNoShowFeeFromPaymentPhp(
 			paidPhp,
-			CLIENT_CANCELLATION_FEE_PHP
+			clientNoShowFeeApplies({ sessionMode }) ? CLIENT_CANCELLATION_FEE_PHP : 0
 		)
 		const graceMinutes = input.graceMinutes ?? env.CLIENT_NO_SHOW_GRACE_MINUTES
 
@@ -824,6 +831,15 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 		return Math.max(0, Math.floor(row?.count ?? 0))
 	}
 
+	private async loadAppointmentSessionMode(appointmentId: string): Promise<string | null> {
+		const [row] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return row?.sessionMode ?? null
+	}
+
 	async hasCancellationFeeDebtForAppointment(sourceAppointmentId: string): Promise<boolean> {
 		const [row] = await db
 			.select({ id: clientCancellationFeeDebts.id })
@@ -844,6 +860,13 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 		reason: ClientCancellationFeeDebtReason
 		amountPhp?: number
 	}): Promise<{ recorded: boolean; amountPhp: number }> {
+		if (input.reason === "client_no_show") {
+			/** Server-side guard: hybrid sessions never defer a client no-show fee. */
+			const sessionMode = await this.loadAppointmentSessionMode(input.sourceAppointmentId)
+			if (deferredCancellationFeePhp({ event: "client_no_show", sessionMode }) <= 0) {
+				return { recorded: false, amountPhp: 0 }
+			}
+		}
 		const amountPhp = Math.max(0, Math.floor(input.amountPhp ?? CLIENT_CANCELLATION_FEE_PHP))
 		if (amountPhp <= 0) return { recorded: false, amountPhp: 0 }
 
@@ -1000,6 +1023,8 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!row || row.status !== "quote_sent") return
+		// Hybrid review quotes: never settle with credit before the client confirms the setup.
+		if (await quoteAppointmentAwaitingHybridConfirmation(row.id)) return
 
 		await db
 			.update(paymentIntents)

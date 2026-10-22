@@ -40,8 +40,8 @@ export function EnpProfileReminder({ profile }: { profile: UserProfile }) {
 					<div className="min-w-0 flex-1">
 						<CardTitle className="text-base">ENP Profile already set up</CardTitle>
 						<CardDescription className="text-muted-foreground mt-1 leading-relaxed">
-							Your notarial credentials are on file and ready for Supreme Court sync of notarial
-							acts.
+							Every field your notarial certificate prints is on file, so you can notarize and your
+							acts sync to the Supreme Court registry.
 						</CardDescription>
 					</div>
 				</CardHeader>
@@ -56,10 +56,16 @@ export function EnpProfileReminder({ profile }: { profile: UserProfile }) {
 					<HugeiconsIcon icon={AlertCircleFreeIcons} className="size-5" strokeWidth={2} />
 				</span>
 				<div className="min-w-0 flex-1">
-					<CardTitle className="text-base">Complete your ENP Profile for SC sync</CardTitle>
+					<CardTitle className="text-base">You cannot notarize until these are filled in</CardTitle>
 					<CardDescription className="text-muted-foreground mt-1 leading-relaxed">
-						Complete these fields for your electronic notarial seal on signed documents and for
-						Supreme Court eNotarization registry sync.
+						{/*
+						 * The server refuses a notarial act while any of these is blank. Saying
+						 * "complete your profile for SC sync" described a filing chore and let an ENP
+						 * discover the refusal mid-session instead.
+						 */}
+						Every one of these prints on your notarial certificate, so a notarial act is refused
+						while any is missing. Filling them in also completes your Supreme Court eNotarization
+						registry sync.
 					</CardDescription>
 				</div>
 			</CardHeader>

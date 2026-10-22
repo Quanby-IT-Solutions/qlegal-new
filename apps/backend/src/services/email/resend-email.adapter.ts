@@ -1,48 +1,68 @@
 import { Injectable, Logger } from "@nestjs/common"
 
+import { currentBrandOrNull } from "@/common/brand/brand-context"
 import { env } from "@/config/env.config"
 
-import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import {
+	transactionalSubject,
+	type EmailAdapter,
+	type EmailAttachment,
+	type TransactionalEmailTemplate,
+} from "./email-adapter"
 import { renderTransactionalEmail } from "./transactional-templates"
 
-const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to Quanby Legal",
-	password_reset: "Reset your QLegal password",
-	login_mfa_otp: "Your QLegal Login Code",
-	email_verification_otp: "Verify your email — QLegal Code",
-	exam_pass: "Congratulations — you passed the certification exam",
-	exam_fail: "Certification exam results",
-	certificate_issued: "Your ENP certificate is ready",
-	exam_retake_instructions: "Exam retake payment confirmed",
-	appointment_confirmed: "Your appointment was confirmed",
-	appointment_declined: "Your appointment request was declined",
-	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
-	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
-	secretary_invite: "Create your Quanby Legal secretary account",
-	firm_client_invite: "Join your law firm on Quanby Legal",
-	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
-	enp_token_grant_approved: "Your token request was approved",
-	enp_token_grant_rejected: "Your token request was not approved",
-	ticket_status_updated: "Your support ticket status was updated",
+/**
+ * `"Name" <address>` with the brand's name in front of the verified sender (`SET-3`).
+ *
+ * The address must stay whatever Resend has verified; only the display name changes, and
+ * only when a caller knows which brand the message is for.
+ */
+function brandedFrom(from: string, fromName?: string): string {
+	// The caller's brand, else the request's: only the welcome ever passed one, so every
+	// other NotarioPH mail arrived from "Quanby Legal" (`SET-3`).
+	const name = fromName?.trim() || currentBrandOrNull()?.emailFromName
+	if (!name) return from
+	const address = from.match(/<([^>]+)>/)?.[1]?.trim() ?? from.trim()
+	return `"${name}" <${address}>`
 }
 
 @Injectable()
 export class ResendEmailAdapter implements EmailAdapter {
 	private readonly log = new Logger(ResendEmailAdapter.name)
 
+	/**
+	 * Verified sender for this Resend account.
+	 *
+	 * There is deliberately no fallback. Resend's shared `onboarding@resend.dev` sandbox sender
+	 * only delivers to the Resend account owner's own address, so defaulting to it silently
+	 * breaks every other recipient — which is exactly the outage this guard exists to prevent.
+	 */
+	private fromAddress(): string {
+		const from = env.RESEND_FROM_EMAIL?.trim()
+		if (!from) {
+			throw new Error(
+				"RESEND_FROM_EMAIL is not set. Set it to a sender on a Resend-verified domain, " +
+					'for example "Quanby Legal <noreply@quanbyit.com>".'
+			)
+		}
+		return from
+	}
+
 	async sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		// The verified sender stays; only the name in front of it is the brand's (`SET-3`).
+		const from = brandedFrom(this.fromAddress(), opts?.fromName)
 		const rendered = renderTransactionalEmail(template, vars, {
-			subjectFallback: SUBJECTS[template],
+			subjectFallback: transactionalSubject(template),
 		})
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
@@ -53,6 +73,17 @@ export class ResendEmailAdapter implements EmailAdapter {
 				subject: rendered.subject,
 				text: rendered.text,
 				...(rendered.html ? { html: rendered.html } : {}),
+				...(opts?.attachments?.length
+					? {
+							attachments: opts.attachments.map(a => ({
+								filename: a.filename,
+								content: a.content.toString("base64"),
+								// Resend infers from the extension; set it explicitly so a calendar
+								// file is not delivered as application/octet-stream.
+								...(a.contentType ? { content_type: a.contentType } : {}),
+							})),
+						}
+					: {}),
 			}),
 		})
 		if (!res.ok) {
@@ -83,7 +114,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			this.log.warn(`RESEND_API_KEY missing; skipping ${label} email`)
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const from = this.fromAddress()
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
@@ -117,7 +148,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			this.log.warn("RESEND_API_KEY missing; skipping notarized PDF email")
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const from = this.fromAddress()
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },

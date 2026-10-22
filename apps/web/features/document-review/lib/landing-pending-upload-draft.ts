@@ -1,3 +1,5 @@
+import type { HybridParticipant } from "@repo/contracts"
+
 import type {
 	WizardAppointmentPurpose,
 	WizardClientAppearanceMode,
@@ -17,11 +19,17 @@ export interface LandingPendingUploadDraftMeta {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	/** Hybrid only: extra principals/witnesses with their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
 	/** Consultation length in minutes (30-minute steps). */
 	durationMinutes?: number
 	/** Consultation only — client-requested meeting time (ISO). */
 	scheduledAtIso?: string
+	/** Consultation only — fields of law the concern falls under. */
+	legalSpecializations?: string[]
+	/** Consultation only — the client accepted the Online Consultation Disclaimer. */
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{
 		id: string
@@ -105,9 +113,12 @@ export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
 	scheduledAtIso?: string
+	legalSpecializations?: string[]
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -126,6 +137,10 @@ export async function saveLandingPendingUploadDraft(args: {
 					? "remote"
 					: "in_person"
 				: undefined,
+		hybridParticipants:
+			args.sessionMode === "hybrid" && args.hybridParticipants?.length
+				? args.hybridParticipants
+				: undefined,
 		clientRecordingRequested:
 			args.sessionMode === "remote" || args.sessionMode === "hybrid"
 				? Boolean(args.clientRecordingRequested)
@@ -134,6 +149,10 @@ export async function saveLandingPendingUploadDraft(args: {
 			args.appointmentPurpose === "consultation" && typeof args.durationMinutes === "number"
 				? args.durationMinutes
 				: undefined,
+		legalSpecializations:
+			args.appointmentPurpose === "consultation" ? args.legalSpecializations : undefined,
+		disclaimerAccepted:
+			args.appointmentPurpose === "consultation" ? args.disclaimerAccepted : undefined,
 		scheduledAtIso:
 			args.appointmentPurpose === "consultation" && args.scheduledAtIso?.trim()
 				? args.scheduledAtIso.trim()
