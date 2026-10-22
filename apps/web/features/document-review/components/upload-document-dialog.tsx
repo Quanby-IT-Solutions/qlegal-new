@@ -12,6 +12,16 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
@@ -162,9 +172,28 @@ function UploadDocumentDialogShell({
 }) {
 	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+	const [confirmClose, setConfirmClose] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!open) setConfirmClose(false)
+	}, [open])
+
+	function requestClose() {
+		setConfirmClose(true)
+	}
+
+	function closeUpload() {
+		setConfirmClose(false)
+		onOpenChange(false)
+	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+		<>
+			<Dialog
+				open={open}
+				onOpenChange={nextOpen => (nextOpen ? onOpenChange(true) : requestClose())}
+				disablePointerDismissal
+			>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
 					<div
@@ -239,7 +268,7 @@ function UploadDocumentDialogShell({
 				<div className="flex min-h-0 flex-1 flex-col">
 					{guestMode ? (
 						<GuestUploadDocumentForm
-							onCancel={() => onOpenChange(false)}
+							onCancel={requestClose}
 							onSubmitted={() => onOpenChange(false)}
 						/>
 					) : (
@@ -250,13 +279,32 @@ function UploadDocumentDialogShell({
 							lockedPurpose={lockedPurpose}
 							lockNotarizationRen={lockNotarizationRen}
 							initialDurationMinutes={initialDurationMinutes}
-							onCancel={() => onOpenChange(false)}
+							onCancel={requestClose}
 							onSubmitted={() => onOpenChange(false)}
 						/>
 					)}
 				</div>
 			</DialogContent>
-		</Dialog>
+			</Dialog>
+			<AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Cancel this upload?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{lockedEnp
+								? `To keep this upload assigned to ${lockedEnp.displayName}, reopen it from their invite link. Your current progress will be lost.`
+								: "Your current upload progress will be lost."}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Continue upload</AlertDialogCancel>
+						<AlertDialogAction variant="destructive" onClick={closeUpload}>
+							Exit upload
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
 	)
 }
 
