@@ -28,7 +28,12 @@ import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
+import 'package:mobile/features/payment/domain/external_payment.dart';
+import 'package:mobile/features/payment/presentation/screens/external_payment_route.dart';
+import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -401,7 +406,53 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onSignOut: _noop,
     ),
   ),
+  // Paying the notary directly (registered in FR-NAV-07 for MQA, 2026-10-22). Appended
+  // rather than placed beside the checkout so the numbering of every earlier file holds.
+  _entry(
+    'request_external_payment',
+    '77-payment-external-final.png',
+    (_) => ProviderScope(
+      overrides: [
+        requestClientProvider.overrideWithValue(_ExternalPaymentStatus()),
+      ],
+      child: ExternalPaymentRoute(
+        appointmentId: 'appointment-1',
+        onBack: _noop,
+      ),
+    ),
+  ),
 ];
+
+/// Answers the pay-direct screen's status read with a GCash quote awaiting proof.
+class _ExternalPaymentStatus extends UnavailableRequestClient {
+  @override
+  Future<QuotePayment> quotePaymentStatus(String appointmentId) async =>
+      QuotePayment(
+        appointmentId: appointmentId,
+        isPaid: false,
+        totalFeePhp: 1120,
+        externalPayment: ExternalQuotePayment.fromJson(<String, Object?>{
+          'details': <String, Object?>{
+            'method': 'gcash',
+            'accountName': 'Atty. Maria Reyes',
+            'accountNumber': '09171234567',
+            'instructions': 'Put your booking name in the reference',
+          },
+          'proofStatus': 'awaiting_proof',
+          'referenceNo': null,
+          'proofSubmittedAt': null,
+          'rejectionReason': null,
+          'hasProof': false,
+        }),
+        breakdown: const FeeBreakdown(
+          notarialFeePhp: 1120,
+          convenienceFeePhp: 0,
+          processingFeePhp: 0,
+          vatPhp: 0,
+          totalPhp: 1120,
+        ),
+      );
+}
 
 void _ignoreBookSign(String _, QSignature? _) {}
 Future<void> _ignoreAsync() async {}

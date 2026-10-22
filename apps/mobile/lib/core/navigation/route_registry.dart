@@ -283,6 +283,16 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'request_external_payment',
+      path: AppRoutes.requestExternalPayment,
+      gate: RouteGate.session,
+      // Paying the notary directly is still a payment question, so it gets the same help
+      // as the checkout it stands in for.
+      helpTopic: 'payment',
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'invitation',
       path: AppRoutes.invitationWithToken,
       // **Open.** FR-INV-03 is explicit that an unauthenticated invitee opens the link and
