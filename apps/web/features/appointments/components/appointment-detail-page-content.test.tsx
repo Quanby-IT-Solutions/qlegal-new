@@ -73,6 +73,19 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useBookingQuotePaymentStatusQuery: () => ({
+		data: undefined,
+		isPending: false,
+		refetch: vi.fn(),
+	}),
+	useConfirmExternalQuotePaymentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRejectExternalQuotePaymentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
