@@ -250,7 +250,7 @@ function UploadDocumentDialogShell({
 								{trustPoints.map(point => (
 									<li
 										key={point.label}
-										className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
+										className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium backdrop-blur-sm"
 									>
 										<HugeiconsIcon
 											icon={point.icon}

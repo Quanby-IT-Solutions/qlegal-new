@@ -30,15 +30,15 @@ import { EnbAccessRequestDialog } from "./enb-access-request-dialog"
 import { EnbGrantedViewDialog } from "./enb-granted-view-dialog"
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
-	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
+	if (outcome === "granted") return <Badge className="text-[0.625rem]">Granted</Badge>
 	if (outcome === "refused")
 		return (
-			<Badge variant="destructive" className="text-[10px]">
+			<Badge variant="destructive" className="text-[0.625rem]">
 				Refused
 			</Badge>
 		)
 	return (
-		<Badge variant="outline" className="text-[10px]">
+		<Badge variant="outline" className="text-[0.625rem]">
 			Pending
 		</Badge>
 	)
@@ -223,7 +223,7 @@ export function EnbAccessRequestContent() {
 											<div className="space-y-1">
 												{outcomeBadge(row.outcome)}
 												{row.outcome === "refused" && row.refusalReason ? (
-													<p className="text-muted-foreground text-[10px] leading-snug">
+													<p className="text-muted-foreground text-[0.625rem] leading-snug">
 														{row.refusalReason}
 													</p>
 												) : null}
@@ -243,9 +243,9 @@ export function EnbAccessRequestContent() {
 													View entries
 												</Button>
 											) : row.outcome === "pending" ? (
-												<span className="text-muted-foreground text-[10px]">Awaiting notary</span>
+												<span className="text-muted-foreground text-[0.625rem]">Awaiting notary</span>
 											) : (
-												<span className="text-muted-foreground text-[10px]">—</span>
+												<span className="text-muted-foreground text-[0.625rem]">—</span>
 											)}
 										</TableCell>
 									</TableRow>

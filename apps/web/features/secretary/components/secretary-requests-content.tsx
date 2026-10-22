@@ -368,7 +368,7 @@ export function SecretaryRequestsContent() {
 								{typeof count === "number" ? (
 									<span
 										className={cn(
-											"rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none",
+											"rounded-full px-1.5 py-0.5 text-[0.6875rem] tabular-nums leading-none",
 											selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
 										)}
 									>
@@ -491,7 +491,7 @@ function QueueSummary({
 	return (
 		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
 			<CardContent className="p-4 sm:p-5">
-				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-[0.6875rem] font-medium uppercase tracking-wide">
 					{label}
 				</p>
 				<div className="mt-1 flex items-baseline gap-2">
@@ -1132,7 +1132,7 @@ function RequestCardList({
 													key={detailIndex}
 													className="flex min-w-0 items-center gap-1.5 text-sm"
 												>
-													<dt className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+													<dt className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 														{headers[detailIndex + 1]}
 													</dt>
 													<dd className="text-foreground/90 min-w-0">{cell}</dd>

@@ -152,7 +152,7 @@ export function SignerQueueEnpPanel({ appointmentId }: { appointmentId: string }
 											: ""}
 									</p>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{statusLabel(entry.status)}
 								</Badge>
 							</div>

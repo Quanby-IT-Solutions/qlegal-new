@@ -266,13 +266,13 @@ export function SidebarAccountMenu({
 									<p className="truncate text-sm font-semibold">{accountName}</p>
 									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 									<div className="mt-2 flex flex-wrap gap-1.5">
-										<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
+										<Badge className="bg-primary text-primary-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 											{accountBadgeLabel}
 										</Badge>
 										<Badge
 											variant={isKycVerified ? "secondary" : "outline"}
 											className={cn(
-												"text-[10px] font-semibold",
+												"text-[0.625rem] font-semibold",
 												isKycVerified
 													? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 													: "text-muted-foreground"
@@ -283,7 +283,7 @@ export function SidebarAccountMenu({
 										{showWorkspaceSwitcher ? (
 											<Badge
 												variant="outline"
-												className="text-muted-foreground text-[10px] font-semibold"
+												className="text-muted-foreground text-[0.625rem] font-semibold"
 											>
 												{activeContext === "firm" ? (availableFirm?.name ?? "Firm") : "Personal"}
 											</Badge>
@@ -295,7 +295,7 @@ export function SidebarAccountMenu({
 						{showWorkspaceSwitcher ? (
 							<>
 								<DropdownMenuSeparator />
-								<div className="text-muted-foreground px-2 py-1.5 text-[10px] font-semibold tracking-wide uppercase">
+								<div className="text-muted-foreground px-2 py-1.5 text-[0.625rem] font-semibold tracking-wide uppercase">
 									Workspace
 								</div>
 								<DropdownMenuItem
@@ -305,7 +305,7 @@ export function SidebarAccountMenu({
 								>
 									Personal
 									{activeContext === "personal" ? (
-										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+										<span className="text-muted-foreground ml-auto text-[0.625rem]">Active</span>
 									) : null}
 								</DropdownMenuItem>
 								<DropdownMenuItem
@@ -315,7 +315,7 @@ export function SidebarAccountMenu({
 								>
 									<span className="truncate">{availableFirm?.name ?? "Firm"}</span>
 									{activeContext === "firm" ? (
-										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+										<span className="text-muted-foreground ml-auto text-[0.625rem]">Active</span>
 									) : null}
 								</DropdownMenuItem>
 							</>

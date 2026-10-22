@@ -62,7 +62,7 @@ function OnboardingFrame({
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
 			<div className="space-y-6">
 				<div className="space-y-3 text-center">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-[0.14em] uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 						{stepCountLabel}
 					</p>
 					<h2 className="text-foreground text-2xl font-semibold tracking-tight md:text-3xl">

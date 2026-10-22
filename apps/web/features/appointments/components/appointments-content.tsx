@@ -170,7 +170,7 @@ function AppointmentStatusMobileFilter({
 									/>
 									<span className="text-sm font-medium">{status.label}</span>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{counts[status.key]}
 								</Badge>
 							</label>
@@ -523,7 +523,7 @@ export function AppointmentsContent({
 						{TAB_ORDER.map(t => (
 							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 								{t.label}
-								<Badge variant="secondary" className="ml-1.5 text-[10px]">
+								<Badge variant="secondary" className="ml-1.5 text-[0.625rem]">
 									{counts[t.key]}
 								</Badge>
 							</TabsTrigger>

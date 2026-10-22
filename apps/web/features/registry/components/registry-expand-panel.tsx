@@ -117,15 +117,15 @@ function IdRow({ label, value }: { label: string; value: string }) {
 }
 
 function accessOutcomeBadge(outcome: EnbAccessRequest["outcome"]) {
-	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
+	if (outcome === "granted") return <Badge className="text-[0.625rem]">Granted</Badge>
 	if (outcome === "refused")
 		return (
-			<Badge variant="destructive" className="text-[10px]">
+			<Badge variant="destructive" className="text-[0.625rem]">
 				Refused
 			</Badge>
 		)
 	return (
-		<Badge variant="outline" className="text-[10px]">
+		<Badge variant="outline" className="text-[0.625rem]">
 			Pending
 		</Badge>
 	)
@@ -569,7 +569,7 @@ export function RegistryExpandPanel({
 									<div className="flex flex-wrap items-center gap-2">
 										<p className="text-sm font-medium">{request.requesterName}</p>
 										{request.certifiedTrueCopy ? (
-											<Badge variant="secondary" className="text-[9px]">
+											<Badge variant="secondary" className="text-[0.5625rem]">
 												CTC
 											</Badge>
 										) : null}
@@ -691,7 +691,7 @@ export function RegistryExpandPanel({
 			{act.scSync === "failed" && act.scFailureReason ? (
 				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
 					<div className="flex flex-wrap items-center gap-2">
-						<Badge variant="destructive" className="text-[10px]">
+						<Badge variant="destructive" className="text-[0.625rem]">
 							SC sync failed
 						</Badge>
 						{act.scFailureTimestamp ? (

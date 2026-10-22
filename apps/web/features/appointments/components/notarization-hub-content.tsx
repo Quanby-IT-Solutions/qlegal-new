@@ -263,7 +263,7 @@ export function NotarizationHubContent() {
 							<TabsTrigger value="quicksign" className={cn(HUB_TAB_TRIGGER_CLASS, "gap-1.5")}>
 								In-Person Session
 								{resumableQuicksignCount > 0 ? (
-									<Badge variant="secondary" className="px-1.5 text-[10px]">
+									<Badge variant="secondary" className="px-1.5 text-[0.625rem]">
 										{resumableQuicksignCount}
 									</Badge>
 								) : null}

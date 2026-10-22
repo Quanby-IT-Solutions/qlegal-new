@@ -43,7 +43,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 			return (
 				<Badge
 					variant="outline"
-					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+					className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] font-medium text-amber-800 dark:text-amber-200"
 				>
 					CTC · awaiting quote
 				</Badge>
@@ -53,7 +53,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 			return (
 				<Badge
 					variant="outline"
-					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+					className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] font-medium text-amber-800 dark:text-amber-200"
 				>
 					CTC · payment due
 				</Badge>
@@ -62,7 +62,7 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 		return (
 			<Badge
 				variant="outline"
-				className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+				className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] font-medium text-amber-800 dark:text-amber-200"
 			>
 				CTC pending
 			</Badge>
@@ -73,20 +73,20 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 			return (
 				<Badge
 					variant="outline"
-					className="border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-800 dark:text-amber-200"
+					className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] font-medium text-amber-800 dark:text-amber-200"
 				>
 					CTC approved · payment due
 				</Badge>
 			)
 		}
 		return (
-			<Badge className="text-[10px] font-medium" title="Certified true copy request approved">
+			<Badge className="text-[0.625rem] font-medium" title="Certified true copy request approved">
 				Request approved
 			</Badge>
 		)
 	}
 	return (
-		<Badge variant="destructive" className="text-[10px]" title={ctc.refusalReason ?? undefined}>
+		<Badge variant="destructive" className="text-[0.625rem]" title={ctc.refusalReason ?? undefined}>
 			CTC refused
 		</Badge>
 	)
@@ -101,7 +101,7 @@ export function VoidRequestStatusBadge({
 		return (
 			<Badge
 				variant="outline"
-				className="border-destructive/40 bg-destructive/5 text-destructive text-[10px] font-medium"
+				className="border-destructive/40 bg-destructive/5 text-destructive text-[0.625rem] font-medium"
 				title={voidRequest.reason}
 			>
 				Void request pending
@@ -111,7 +111,7 @@ export function VoidRequestStatusBadge({
 	return (
 		<Badge
 			variant="outline"
-			className="border-destructive/40 bg-destructive/5 text-destructive text-[10px] font-medium"
+			className="border-destructive/40 bg-destructive/5 text-destructive text-[0.625rem] font-medium"
 			title={voidRequest.voidReason ?? voidRequest.reason}
 		>
 			Voided
@@ -121,7 +121,7 @@ export function VoidRequestStatusBadge({
 
 function StatusNote({ children }: { children: React.ReactNode }) {
 	return (
-		<p className="text-muted-foreground max-w-xl text-[11px] leading-relaxed lg:text-right">
+		<p className="text-muted-foreground max-w-xl text-[0.6875rem] leading-relaxed lg:text-right">
 			{children}
 		</p>
 	)

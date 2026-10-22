@@ -187,7 +187,7 @@ function roleLabel(role: SiteRole | null): string {
 
 function AdminSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -234,7 +234,7 @@ function AdminNavLink({
 					{item.href === "/admin/messages" && unreadCount > 0 ? (
 						<Badge
 							variant="secondary"
-							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[10px]"
+							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[0.625rem]"
 						>
 							{unreadCount > 9 ? "9+" : unreadCount}
 						</Badge>
@@ -333,14 +333,14 @@ function AdminAccountMenu({
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
-					<p className="text-muted-foreground truncate text-[11px] leading-tight">{accountEmail}</p>
+					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{accountEmail}</p>
 				</div>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="right" align="end" className="w-64">
 				<div className="px-2 py-2">
 					<p className="truncate text-sm font-medium">{accountName}</p>
 					<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
-					<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+					<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
 						{roleLabel(role)}
 					</Badge>
 				</div>

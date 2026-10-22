@@ -356,15 +356,15 @@ export function AdminPaymentsContent() {
 															{p.status}
 														</Badge>
 														{p.paidViaAdminOverride && (
-															<span className="text-muted-foreground text-[10px]">(admin)</span>
+															<span className="text-muted-foreground text-[0.625rem]">(admin)</span>
 														)}
 														{p.openRefundRequestStatus === "pending_approval" && (
-															<Badge variant="secondary" className="text-[10px]">
+															<Badge variant="secondary" className="text-[0.625rem]">
 																refund pending
 															</Badge>
 														)}
 														{p.openRefundRequestStatus === "processing" && (
-															<Badge variant="secondary" className="text-[10px]">
+															<Badge variant="secondary" className="text-[0.625rem]">
 																refund processing
 															</Badge>
 														)}
@@ -374,7 +374,7 @@ export function AdminPaymentsContent() {
 													{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
 														<Badge
 															variant={p.settlementStatus === "settled" ? "default" : "secondary"}
-															className="text-[10px] capitalize"
+															className="text-[0.625rem] capitalize"
 														>
 															{p.settlementStatus}
 														</Badge>

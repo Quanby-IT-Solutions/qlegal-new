@@ -99,7 +99,7 @@ export function EnpProfileBento({
 				/>
 				<div className="relative space-y-4">
 					<div className="space-y-1">
-						<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+						<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 							ENP portal · Profile
 						</p>
 						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">

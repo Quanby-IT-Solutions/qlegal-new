@@ -332,7 +332,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 						</div>
 						<div className="grid grid-cols-2 gap-6">
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+								<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 									Priority
 								</p>
 								<Badge
@@ -342,7 +342,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								</Badge>
 							</div>
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+								<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 									Category
 								</p>
 								<p className="mt-2 text-sm font-medium">
@@ -350,7 +350,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								</p>
 							</div>
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+								<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 									Submitted
 								</p>
 								<p className="mt-2 text-sm font-medium">{submitted.date}</p>

@@ -43,7 +43,7 @@ export interface SignupLegalConsentProps {
 
 function PolicyBullets({ items }: { items: string[] }) {
 	return (
-		<ul className="text-muted-foreground list-disc space-y-1 pl-4 text-[11px] leading-snug">
+		<ul className="text-muted-foreground list-disc space-y-1 pl-4 text-[0.6875rem] leading-snug">
 			{items.map(item => (
 				<li key={item}>{item}</li>
 			))}
@@ -55,18 +55,18 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 	return (
 		<div className="space-y-1.5">
 			{section.paragraphs?.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[11px] leading-snug">
+				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
 					{paragraph}
 				</p>
 			))}
 			{section.bullets ? <PolicyBullets items={section.bullets} /> : null}
 			{section.subsections?.map(subsection => (
 				<div key={subsection.title} className="space-y-1 pt-0.5">
-					<h5 className="text-foreground text-[11px] font-semibold">{subsection.title}</h5>
+					<h5 className="text-foreground text-[0.6875rem] font-semibold">{subsection.title}</h5>
 					{subsection.paragraphs?.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
-							className="text-muted-foreground text-[11px] leading-snug"
+							className="text-muted-foreground text-[0.6875rem] leading-snug"
 						>
 							{paragraph}
 						</p>
@@ -81,17 +81,17 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 function LegalPolicyCompactBody({ document }: { document: LegalPolicyDocument }) {
 	return (
 		<div className="space-y-2.5">
-			<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[11px] leading-snug">
+				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
 					{paragraph}
 				</p>
 			))}
 			{document.sections.map(section => (
 				<div key={section.title} className="space-y-1.5">
-					<h4 className="text-foreground text-[11px] font-semibold tracking-tight">
+					<h4 className="text-foreground text-[0.6875rem] font-semibold tracking-tight">
 						{section.title}
 					</h4>
 					<SectionBody section={section} />
@@ -151,11 +151,11 @@ function DocumentTabPanel({
 function LegalPolicyBody({ document }: { document: LegalPolicyDocument }) {
 	return (
 		<div className="space-y-4 px-4 pb-6">
-			<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 				Effective {document.effectiveDate}
 			</p>
 			{document.intro.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[11px] leading-snug">
+				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-[0.6875rem] leading-snug">
 					{paragraph}
 				</p>
 			))}
@@ -191,7 +191,7 @@ function PolicyLink({
 			<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
 				<SheetHeader>
 					<SheetTitle>{document.title}</SheetTitle>
-					<SheetDescription className="text-[11px] leading-snug">
+					<SheetDescription className="text-[0.6875rem] leading-snug">
 						Effective {document.effectiveDate}
 					</SheetDescription>
 				</SheetHeader>

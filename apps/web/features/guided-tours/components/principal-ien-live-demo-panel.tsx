@@ -54,7 +54,7 @@ export function PrincipalIenLiveDemoPanel() {
 								<h3 className="text-sm font-semibold wrap-break-word">
 									{ienLiveDemo.upload.title}
 								</h3>
-								<Badge variant="secondary" className="text-[10px]">
+								<Badge variant="secondary" className="text-[0.625rem]">
 									Quote sent
 								</Badge>
 							</div>
@@ -103,7 +103,7 @@ export function PrincipalIenLiveDemoPanel() {
 								<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 									<span>{ienLiveDemo.upload.fileSizeLabel}</span>
 									<span aria-hidden>·</span>
-									<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+									<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
 										{ienLiveDemo.quote.notarialActLabel}
 									</Badge>
 									<span aria-hidden>·</span>

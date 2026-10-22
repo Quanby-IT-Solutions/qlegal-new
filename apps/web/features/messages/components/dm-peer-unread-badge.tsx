@@ -24,7 +24,7 @@ export function DmPeerUnreadBadge({
 		<span
 			data-testid="dm-peer-unread-badge"
 			className={cn(
-				"bg-primary text-primary-foreground ring-background pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold tabular-nums ring-2",
+				"bg-primary text-primary-foreground ring-background pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.5625rem] font-semibold tabular-nums ring-2",
 				className
 			)}
 		>

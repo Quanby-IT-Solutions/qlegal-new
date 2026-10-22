@@ -95,7 +95,7 @@ export function LegalPolicyDocumentSheet({
 				className="z-[60] w-full gap-0 overflow-hidden p-0 sm:max-w-lg"
 			>
 				<SheetHeader className="border-border/60 shrink-0 border-b pb-3">
-					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 						Effective {document.effectiveDate}
 					</p>
 					<SheetTitle className="text-base leading-snug text-balance">{document.title}</SheetTitle>
@@ -108,7 +108,7 @@ export function LegalPolicyDocumentSheet({
 					{document.intro.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
-							className="text-muted-foreground text-justify text-[11px] leading-snug"
+							className="text-muted-foreground text-justify text-[0.6875rem] leading-snug"
 						>
 							{paragraph}
 						</p>
