@@ -185,8 +185,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Token transactions",
-		shortLabel: "Tokens",
+		label: "Qredit consumption",
+		shortLabel: "Qredits",
 		href: "/admin/token-transactions" as Route,
 		roles: ["super_admin"],
 	},

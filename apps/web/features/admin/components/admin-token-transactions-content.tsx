@@ -210,7 +210,7 @@ export function AdminTokenTransactionsContent() {
 				<CardHeader className="gap-4">
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 						<div>
-							<CardTitle>Token transactions</CardTitle>
+							<CardTitle>Qredit consumption</CardTitle>
 							<p className="text-muted-foreground mt-1 text-sm">
 								Ledger credits and debits across client and ENP wallets. Session charges appear as
 								liveness, LiveKit, and document rows per user.
