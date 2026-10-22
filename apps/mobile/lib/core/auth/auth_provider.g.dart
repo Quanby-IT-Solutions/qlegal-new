@@ -217,7 +217,7 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'70edab45d2eeab74099dd87a1a3e158545cedd0b';
+String _$signOutPurgeHash() => r'3416b9e66f430509cce09d1430766cf8c6b4904b';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///

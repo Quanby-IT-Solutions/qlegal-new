@@ -36,6 +36,7 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onGetHelp,
     this.onView,
     this.onDownload,
+    this.isDownloaded,
     this.onCopyPassword,
     this.lifecycle,
     this.fileLockedReason,
@@ -81,6 +82,12 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// the password, because a saved copy opened in a reader will ask for one.
   final Future<String?> Function()? onDownload;
 
+  /// Whether Download already kept this document on the phone (MQA-6 F1).
+  ///
+  /// Asked once on arrival. "Saved to this phone" used to live only in this screen's state,
+  /// so leaving and coming back offered Download again for a file already there.
+  final Future<bool> Function()? isDownloaded;
+
   /// Puts the password back on the clipboard. A seam for the same reason
   /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
   final Future<void> Function(String password)? onCopyPassword;
@@ -124,6 +131,18 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _viewing = false;
   bool _downloading = false;
   bool _downloaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final Future<bool> Function()? isDownloaded = widget.isDownloaded;
+    if (isDownloaded != null) {
+      isDownloaded().then((bool saved) {
+        if (saved && mounted) setState(() => _downloaded = true);
+      }, onError: (Object _) {});
+    }
+  }
+
   String? _openFailure;
 
   /// The password this screen has learnt, if Read or Download answered with one.

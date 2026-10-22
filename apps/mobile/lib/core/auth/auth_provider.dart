@@ -135,6 +135,11 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // the next user must not read the last one's documents. This is the list the finding
     // caught on screen: `DocumentListController.build` answers from the cache before any
     // request goes out, so it is what a brand-new account sees first.
+    // MQA-6 F1's saved documents: each record holds a sealed PDF's password, and the
+    // files it names are notarized deeds. Records and files both go (SEC-05), as DEL-1's
+    // store does below. **Before the list cache:** its prefix sits inside `documents_`,
+    // so the list's clear would take these records first and leave the files unnamed.
+    () => ref.read(savedDocumentStoreProvider).clearAll(),
     () => ref.read(documentListCacheProvider).clearAll(),
     // NOT-1's push registration and stored messages (FR-NOT-01, FR-AU-05). The device
     // token is retired with the backend *and* deleted locally; a live token surviving

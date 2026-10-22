@@ -343,6 +343,62 @@ final class DocumentListCacheProvider
 
 String _$documentListCacheHash() => r'b48f5b9cbe3b8643bfd16851a242198d9b6942f7';
 
+/// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
+/// vault drawer as the list, under its own prefix.
+
+@ProviderFor(savedDocumentStore)
+const savedDocumentStoreProvider = SavedDocumentStoreProvider._();
+
+/// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
+/// vault drawer as the list, under its own prefix.
+
+final class SavedDocumentStoreProvider
+    extends
+        $FunctionalProvider<
+          SavedDocumentStore,
+          SavedDocumentStore,
+          SavedDocumentStore
+        >
+    with $Provider<SavedDocumentStore> {
+  /// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
+  /// vault drawer as the list, under its own prefix.
+  const SavedDocumentStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'savedDocumentStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$savedDocumentStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<SavedDocumentStore> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  SavedDocumentStore create(Ref ref) {
+    return savedDocumentStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SavedDocumentStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SavedDocumentStore>(value),
+    );
+  }
+}
+
+String _$savedDocumentStoreHash() =>
+    r'cccebae8785b8128329487eb27ca43d9e05766a7';
+
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).
 ///

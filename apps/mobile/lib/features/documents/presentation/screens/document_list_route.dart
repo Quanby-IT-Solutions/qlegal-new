@@ -8,7 +8,6 @@ import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_view
 import 'package:mobile/features/documents/presentation/widgets/appointment_documents_sheet.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
-import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'dart:async';
 
@@ -24,6 +23,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
+import 'package:mobile/features/documents/data/saved_document_store.dart';
 import 'package:mobile/features/documents/domain/document_file_name.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -99,6 +99,12 @@ UploadManager uploadManager(Ref ref) {
 @Riverpod(keepAlive: true)
 DocumentListCache documentListCache(Ref ref) =>
     DocumentListCache(ref.watch(documentCacheStorageProvider));
+
+/// Which documents are already on the phone, so they open offline (MQA-6 F1). The same
+/// vault drawer as the list, under its own prefix.
+@Riverpod(keepAlive: true)
+SavedDocumentStore savedDocumentStore(Ref ref) =>
+    SavedDocumentStore(ref.watch(documentCacheStorageProvider));
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).
@@ -446,6 +452,19 @@ class DocumentListRoute extends ConsumerWidget {
           fileName: fetched.file.path.split(Platform.pathSeparator).last,
           bytes: await fetched.file.readAsBytes(),
         );
+    // What lets the page say "Saved" on its next visit, and the document open offline.
+    await ref
+        .read(savedDocumentStoreProvider)
+        .remember(
+          document.id,
+          documentFileId,
+          SavedDocument(
+            fileName: fetched.file.path.split(Platform.pathSeparator).last,
+            sealed: fetched.sealed,
+            password: fetched.password,
+            downloaded: true,
+          ),
+        );
     return fetched.password;
   }
 
@@ -477,6 +496,26 @@ class DocumentListRoute extends ConsumerWidget {
               : null,
         );
 
+    // **A sealed copy already on the phone is opened without asking** (MQA-6 F1,
+    // NFR-OFF-04). The page promised "Already saved... even without a connection", and every
+    // read still went to the server, so offline it failed. Only a sealed copy is final;
+    // an unsealed one may have been notarized since, so that still asks.
+    final SavedDocumentStore saved = ref.read(savedDocumentStoreProvider);
+    final ({File file, String? password})? onPhone = await saved.openable(
+      document.id,
+      documentFileId,
+    );
+    if (onPhone != null) {
+      if (onPhone.password case final String password?) {
+        await ref.read(clipboardWriterProvider).copy(password);
+      }
+      return _FetchedDocument(
+        file: onPhone.file,
+        password: onPhone.password,
+        sealed: true,
+      );
+    }
+
     // **A quicksign project is asked for directly.** Its row id *is* the project id, and
     // the notarized route resolves the sealed PDF from the vault itself — including the
     // `425` wait while DocOnChain is still publishing it. Routing it through the
@@ -489,10 +528,18 @@ class DocumentListRoute extends ConsumerWidget {
         nameFor(sealed: true, id: document.id),
         sealed,
       );
+      await saved.remember(
+        document.id,
+        documentFileId,
+        SavedDocument(
+          fileName: file.path.split(Platform.pathSeparator).last,
+          sealed: true,
+        ),
+      );
       // No password here: the roster that carries one is an appointment's, and a quicksign
       // project has no such row. Claiming otherwise would put an empty string on the
       // clipboard and send the user to a prompt with nothing to type.
-      return _FetchedDocument(file: file, password: null);
+      return _FetchedDocument(file: file, password: null, sealed: true);
     }
 
     final String? fileId =
@@ -543,7 +590,17 @@ class DocumentListRoute extends ConsumerWidget {
       await ref.read(clipboardWriterProvider).copy(password);
     }
 
-    return _FetchedDocument(file: file, password: password);
+    await saved.remember(
+      document.id,
+      documentFileId,
+      SavedDocument(
+        fileName: file.path.split(Platform.pathSeparator).last,
+        sealed: sealed,
+        password: password,
+      ),
+    );
+
+    return _FetchedDocument(file: file, password: password, sealed: sealed);
   }
 
   /// Writes document bytes where the person who downloaded them can find them.
@@ -562,17 +619,8 @@ class DocumentListRoute extends ConsumerWidget {
   /// Android has no equivalent flag: its app storage stays private, and putting a file in
   /// the system Downloads folder needs `MediaStore`, which is a separate piece of work.
   static Future<File> _writeDocumentFile(String name, List<int> bytes) async {
-    final Directory root = await getApplicationDocumentsDirectory();
-    // Not a `Documents` subfolder: `getApplicationDocumentsDirectory()` already *is*
-    // `<container>/Documents` on iOS, so that nested one inside the other and read as
-    // "NotarioPH → Documents → Documents" in Files. Named for what is in it instead.
-    //
-    // l10n-exempt-start: a folder name on disk, not display copy. The user does read it
-    // in Files, but translating it would orphan every file already saved under the old
-    // name the moment they changed language.
-    final Directory folder = Directory('${root.path}/Notarized documents');
-    // l10n-exempt-end
-    if (!folder.existsSync()) folder.createSync(recursive: true);
+    // Shared with [SavedDocumentStore], which has to find the same files again.
+    final Directory folder = await notarizedDocumentsFolder();
     final File file = File('${folder.path}/$name.pdf');
     await file.writeAsBytes(bytes, flush: true);
     return file;
@@ -797,6 +845,11 @@ class DocumentListRoute extends ConsumerWidget {
                   title: title,
                 )
               : null,
+          isDownloaded: hasFile
+              ? () => ref
+                    .read(savedDocumentStoreProvider)
+                    .isDownloaded(document.id, documentFileId)
+              : null,
           fileLockedReason: locked ? context.l10n.docFileVoided : null,
           documentPassword: documentPassword,
           onCopyPassword: (String password) =>
@@ -910,8 +963,13 @@ class _AppointmentPreviewState extends ConsumerState<_AppointmentPreview> {
 
 /// A fetched document and the password that opens it, if it has one.
 class _FetchedDocument {
-  const _FetchedDocument({required this.file, required this.password});
+  const _FetchedDocument({
+    required this.file,
+    required this.password,
+    required this.sealed,
+  });
 
   final File file;
   final String? password;
+  final bool sealed;
 }
