@@ -130,9 +130,10 @@ export function useResolveDmPeerByEmailMutation() {
 
 export function useSearchDmPeersQuery(query: string) {
 	const normalized = query.trim()
+	const isCompleteEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)
 	return useQuery({
 		...api.message.searchPeers.queryOptions({ input: { query: normalized } }),
-		enabled: normalized.length >= 2,
+		enabled: isCompleteEmail,
 		staleTime: 20 * 1000,
 	})
 }

@@ -3958,6 +3958,7 @@ export class AppointmentsService {
 			.returning()
 
 		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+		await this.messages.ensureDirectContact(ctx.userId, input.enpId)
 
 		await db.insert(appointmentDocuments).values(
 			uniqueBookingDocs.map(doc => ({
@@ -4814,6 +4815,7 @@ export class AppointmentsService {
 					message: "Could not create replacement appointment",
 				})
 			}
+			await this.messages.ensureDirectContact(source.clientUserId, proposal.proposedEnpUserId)
 
 			const [reviewRequest] = await tx
 				.select({ id: documentReviewRequests.id })
