@@ -255,8 +255,8 @@ export function SendBookingQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
-		if (secretaryName.trim().length === 0 || secretaryPhone.trim().length === 0) {
-			toast.error("Enter your secretary's name and contact number.")
+		if (totalPhp > 0 && secretaryPhone.trim().length === 0) {
+			toast.error("Enter your secretary's contact number.")
 			return
 		}
 		const booking = appointment
@@ -308,8 +308,8 @@ export function SendBookingQuoteDialog({
 						? { externalPaidFeePhp: payment.externalPaidFeePhp }
 						: {}),
 					notes: notes.trim() || undefined,
-					secretaryName: secretaryName.trim(),
-					secretaryPhone: secretaryPhone.trim(),
+					secretaryName: totalPhp > 0 ? secretaryName.trim() : "",
+					secretaryPhone: totalPhp > 0 ? secretaryPhone.trim() : "",
 					enpRecordingRequested: sessionUsesVideoMeeting(booking.sessionMode)
 						? enpRecordingRequested
 						: false,
@@ -588,36 +588,39 @@ export function SendBookingQuoteDialog({
 								})}
 							</div>
 
-							<div className="space-y-1.5">
-								<Label htmlFor="quote-secretary-name">Secretary name</Label>
-								<Input
-									id="quote-secretary-name"
-									value={secretaryName}
-									onChange={e => setSecretaryName(e.target.value)}
-									maxLength={120}
-									required
-									placeholder="Name the client should contact"
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="quote-secretary-phone">Contact number</Label>
-								<Input
-									id="quote-secretary-phone"
-									value={secretaryPhone}
-									onChange={e => setSecretaryPhone(e.target.value)}
-									maxLength={40}
-									required
-									placeholder="Phone number"
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-xs">What the client will see</p>
-								<QuoteClientNotice
-									secretaryName={secretaryName.trim() || "Name"}
-									secretaryPhone={secretaryPhone.trim() || "Contact number"}
-									feeRequired={totalPhp > 0}
-								/>
-							</div>
+							{totalPhp > 0 ? (
+								<>
+									<div className="space-y-1.5">
+										<Label htmlFor="quote-secretary-name">Secretary name (optional)</Label>
+										<Input
+											id="quote-secretary-name"
+											value={secretaryName}
+											onChange={e => setSecretaryName(e.target.value)}
+											maxLength={120}
+											placeholder="Name the client should contact"
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="quote-secretary-phone">Contact number</Label>
+										<Input
+											id="quote-secretary-phone"
+											value={secretaryPhone}
+											onChange={e => setSecretaryPhone(e.target.value)}
+											maxLength={40}
+											required
+											placeholder="Phone number"
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<p className="text-muted-foreground text-xs">What the client will see</p>
+										<QuoteClientNotice
+											secretaryName={secretaryName.trim()}
+											secretaryPhone={secretaryPhone.trim() || "Contact number"}
+											feeRequired
+										/>
+									</div>
+								</>
+							) : null}
 							<div className="space-y-1.5">
 								<Label htmlFor="quote-notes">Notes for client (optional)</Label>
 								<Textarea
