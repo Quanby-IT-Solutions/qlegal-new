@@ -869,6 +869,12 @@ export type {
 	NotarizationUploadStage,
 } from "./modules/v1/notarization-logs/notarization-logs.schema.js"
 export type {
+	ConsultationLogRow,
+	ConsultationLogsQuery,
+	ConsultationLogsResult,
+	ConsultationLogStage,
+} from "./modules/v1/consultation-logs/consultation-logs.schema.js"
+export type {
 	AccessLogEntry,
 	AvRecording,
 	ChainVerifyResult,
