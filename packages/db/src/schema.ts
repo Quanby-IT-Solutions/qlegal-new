@@ -3075,6 +3075,7 @@ export type ClientTokenLedgerEntryType =
 	| "billeroo_sync"
 	| "postpaid_settlement"
 	| "signup_bonus_forfeit"
+	| "admin_grant"
 
 export type PostpaidStatementStatus =
 	| "pending_issue"

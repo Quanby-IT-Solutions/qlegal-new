@@ -60,6 +60,8 @@ import {
 	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
+	AdminGrantQreditsToEnpInputSchema,
+	AdminGrantQreditsToEnpResultSchema,
 	AdminIdentityAuditSchema,
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
@@ -1050,4 +1052,14 @@ export const adminContract = {
 		})
 		.input(GetIntegrationEnpInputSchema)
 		.output(IntegrationEnpProfileSchema),
+
+	grantQreditsToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/grant-qredits",
+			summary: "Grant Qredits directly to an ENP (super admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminGrantQreditsToEnpInputSchema)
+		.output(AdminGrantQreditsToEnpResultSchema),
 }

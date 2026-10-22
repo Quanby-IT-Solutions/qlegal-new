@@ -1172,6 +1172,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"billeroo_sync",
 	"postpaid_settlement",
 	"signup_bonus_forfeit",
+	"admin_grant",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1198,6 +1199,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"billeroo_sync",
 	"postpaid_settlement",
 	"signup_bonus_forfeit",
+	"admin_grant",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -1440,3 +1442,18 @@ export type AdminUpdateIntegrationApiKeyInput = z.infer<
 export type AdminRotateIntegrationWebhookSecretResult = z.infer<
 	typeof AdminRotateIntegrationWebhookSecretResultSchema
 >
+
+export const AdminGrantQreditsToEnpInputSchema = z.object({
+	enpUserId: z.string().min(1),
+	tokens: z.coerce.number().int().positive().max(100_000),
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const AdminGrantQreditsToEnpResultSchema = z.object({
+	ok: z.literal(true),
+	enpAvailableTokens: z.number().int(),
+	ledgerEntryId: z.string(),
+})
+
+export type AdminGrantQreditsToEnpInput = z.infer<typeof AdminGrantQreditsToEnpInputSchema>
+export type AdminGrantQreditsToEnpResult = z.infer<typeof AdminGrantQreditsToEnpResultSchema>

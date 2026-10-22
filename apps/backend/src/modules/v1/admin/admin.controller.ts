@@ -947,4 +947,14 @@ export class AdminController {
 			return runOrpcHandler(() => this.externalApi.getEnp(input))
 		})
 	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.grantQreditsToEnp)
+	async grantQreditsToEnp(@Session() session: UserSession) {
+		return implement(v1.admin.grantQreditsToEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.grantQreditsToEnp(input, actorId)
+		})
+	}
 }

@@ -595,6 +595,8 @@ export type {
 	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminGrantQreditsToEnpInput,
+	AdminGrantQreditsToEnpResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
 	AdminListCtcRequestsInput,
