@@ -3730,6 +3730,10 @@
   "@reqQuoteTitle": {
     "description": "WIR-14 / FR-REQ-06 — the quote screen, verbatim from the approved reference."
   },
+  "reqQuoteTitleAccepted": "Quote accepted",
+  "@reqQuoteTitleAccepted": {
+    "description": "MQA-4 (PAL-179) — the quote screen's heading once the client has accepted. \"Review your quote\" read as still waiting on the client; the accepted card below carries the next step, so the intro line is hidden in this state."
+  },
   "reqQuoteIntro": "The notary has reviewed your request and provided the available quote.",
   "@reqQuoteIntro": {
     "description": "WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference."

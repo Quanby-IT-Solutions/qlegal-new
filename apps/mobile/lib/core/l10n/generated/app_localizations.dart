@@ -4932,6 +4932,12 @@ abstract class AppL10n {
   /// **'Review your quote'**
   String get reqQuoteTitle;
 
+  /// MQA-4 (PAL-179) — the quote screen's heading once the client has accepted. "Review your quote" read as still waiting on the client; the accepted card below carries the next step, so the intro line is hidden in this state.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote accepted'**
+  String get reqQuoteTitleAccepted;
+
   /// WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference.
   ///
   /// In en, this message translates to:

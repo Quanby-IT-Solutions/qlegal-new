@@ -2915,6 +2915,9 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteTitle => 'Review your quote';
 
   @override
+  String get reqQuoteTitleAccepted => 'Quote accepted';
+
+  @override
   String get reqQuoteIntro =>
       'The notary has reviewed your request and provided the available quote.';
 
@@ -12689,6 +12692,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteTitle => '«Řévîéŵ ÿôûř qûôţé ng ang»';
+
+  @override
+  String get reqQuoteTitleAccepted => '«Qûôţé áççépţéð ng ang»';
 
   @override
   String get reqQuoteIntro =>

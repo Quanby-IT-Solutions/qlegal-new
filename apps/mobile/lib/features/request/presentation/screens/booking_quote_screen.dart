@@ -249,19 +249,25 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   Semantics(
                     header: true,
                     child: Text(
-                      l10n.reqQuoteTitle,
+                      widget.isAccepted
+                          ? l10n.reqQuoteTitleAccepted
+                          : l10n.reqQuoteTitle,
                       style: theme.textTheme.displaySmall,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    consultation
-                        ? l10n.reqQuoteIntroConsultation
-                        : l10n.reqQuoteIntro,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  // MQA-4: once accepted, "has reviewed your request" reads as still
+                  // waiting on the client; the accepted card says what happens next.
+                  if (!widget.isAccepted) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      consultation
+                          ? l10n.reqQuoteIntroConsultation
+                          : l10n.reqQuoteIntro,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   BookingQuoteContent(
                     quote: value,
