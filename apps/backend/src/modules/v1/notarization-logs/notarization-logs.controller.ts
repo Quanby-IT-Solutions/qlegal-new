@@ -13,16 +13,6 @@ function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
 }
 
-function assertSuperAdmin(req: Request, session: UserSession, context: unknown): void {
-	if (!session.user?.id) {
-		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-	}
-	const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
-	if (qlegal?.role !== "super_admin") {
-		throw new ORPCError("FORBIDDEN", { message: "Super admin access required" })
-	}
-}
-
 @Controller()
 export class NotarizationLogsController {
 	constructor(private readonly service: NotarizationLogsService) {}
@@ -30,16 +20,14 @@ export class NotarizationLogsController {
 	@Implement(v1.notarizationLogs.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.notarizationLogs.list).handler(async ({ input, context }) => {
-			assertSuperAdmin(req, session, context)
+			if (!session.user?.id) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+			if (qlegal?.role !== "super_admin") {
+				throw new ORPCError("FORBIDDEN", { message: "Super admin access required" })
+			}
 			return this.service.list(input)
-		})
-	}
-
-	@Implement(v1.notarizationLogs.uploads)
-	async uploads(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.notarizationLogs.uploads).handler(async ({ input, context }) => {
-			assertSuperAdmin(req, session, context)
-			return this.service.listUploads(input)
 		})
 	}
 }

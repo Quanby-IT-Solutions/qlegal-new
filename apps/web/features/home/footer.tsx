@@ -26,7 +26,6 @@ import { BrandWave } from "@/features/home/brand-wave"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
 
@@ -41,7 +40,7 @@ const OFFICE_ADDRESS = {
 	line3: "1605 Pasig City, Philippines",
 } as const
 
-const CONTACT_EMAIL = "inquiries@notario.ph"
+const CONTACT_EMAIL = "inquiries@quanbyit.com"
 
 const navLinks = landingNavItemsForSubpage()
 
@@ -191,10 +190,7 @@ export function Footer() {
 				>
 					{/* Brand + address */}
 					<div className="space-y-5">
-						<div className="flex items-center gap-2 sm:gap-3">
-							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
-							<QuanbyLegalAttribution className="w-24 sm:w-28" />
-						</div>
+						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
 						<p className="max-w-sm text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 							Digital. Secure. Trusted. Electronic notarization for the Philippines.
 						</p>
@@ -215,24 +211,6 @@ export function Footer() {
 									{OFFICE_ADDRESS.line2}
 									<br />
 									{OFFICE_ADDRESS.line3}
-								</span>
-							</p>
-							<p className="flex gap-2.5">
-								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon
-										icon={Location01Icon}
-										strokeWidth={2}
-										className="size-4"
-										aria-hidden
-									/>
-								</span>
-								<span className="text-muted-foreground leading-relaxed">
-									<span className="sr-only">Office address: </span>
-									<span className="text-foreground font-medium">4F DOSC Bldg</span>
-									<br />
-									Landco Business Park Kapantawan
-									<br />
-									Legazpi City, Albay 4500
 								</span>
 							</p>
 							<a

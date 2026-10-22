@@ -1,22 +1,9 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, sql, type SQL } from "drizzle-orm"
-import { alias } from "drizzle-orm/pg-core"
 
-import type {
-	NotarizationLogsQuery,
-	NotarizationLogsResult,
-	NotarizationUploadsQuery,
-	NotarizationUploadsResult,
-} from "@repo/contracts"
-import {
-	appointments,
-	documentReviewRequests,
-	enpProfiles,
-	quicksignProjects,
-	registryActs,
-	users,
-} from "@repo/db/schema"
+import type { NotarizationLogsQuery, NotarizationLogsResult } from "@repo/contracts"
+import { enpProfiles, registryActs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -35,7 +22,6 @@ type LogRow = NotarizationLogsResult["rows"][number]
 type ActType = LogRow["actType"]
 type CompletionStatus = LogRow["completionStatus"]
 type ScStatus = LogRow["scStatus"]
-type UploadStage = NotarizationUploadsResult["rows"][number]["stage"]
 
 type ResolvedQuery = {
 	from: string
@@ -52,22 +38,6 @@ type ResolvedQuery = {
 function num(value: unknown): number {
 	const parsed = Number(value)
 	return Number.isFinite(parsed) ? parsed : 0
-}
-
-/**
- * Timestamp columns arrive as Dates; computed SQL timestamps (greatest/coalesce) arrive as the
- * raw `timestamp without time zone` text, which holds the UTC clock time.
- */
-function toIso(value: Date | string): string {
-	if (value instanceof Date) return value.toISOString()
-	const text = String(value).trim()
-	const withZone = /([zZ]|[+-]\d{2}(:?\d{2})?)$/.test(text) ? text : `${text.replace(" ", "T")}Z`
-	const parsed = new Date(withZone)
-	return Number.isNaN(parsed.getTime()) ? text : parsed.toISOString()
-}
-
-function toIsoOrNull(value: Date | string | null): string | null {
-	return value === null ? null : toIso(value)
 }
 
 function likePattern(value: string): string {
@@ -116,142 +86,13 @@ export class NotarizationLogsService {
 		}
 	}
 
-	/** Uploaded documents with activity in the range, and how far each is toward notarization. */
-	async listUploads(input: NotarizationUploadsQuery): Promise<NotarizationUploadsResult> {
-		const { from, to } = this.resolveRange(input.from, input.to)
-		const endExclusive = addIsoDays(to, 1)
-		const client = alias(users, "upload_client")
-		const enp = alias(users, "upload_enp")
-
-		// The upload's own status stops at `approved`; after that the appointment and the
-		// QuickSign project say whether it is being notarized or done.
-		const stage = sql<UploadStage>`case
-			when ${documentReviewRequests.status} in ('cancelled', 'declined', 'rejected') then 'cancelled'
-			when ${documentReviewRequests.status} = 'open' then 'awaiting_notary'
-			when ${documentReviewRequests.status} = 'pending' then 'under_review'
-			when ${documentReviewRequests.status} = 'quote_sent' then 'quote_sent'
-			when ${appointments.status} = 'ended' or ${quicksignProjects.status} = 'completed' then 'notarized'
-			when ${appointments.status} = 'in_session'
-				or ${appointments.enbSigningStatus} = 'active'
-				or ${quicksignProjects.status} = 'partially_signed' then 'in_session'
-			else 'approved'
-		end`
-		const lastActivity = sql<Date>`greatest(
-			${documentReviewRequests.updatedAt},
-			coalesce(${appointments.updatedAt}, ${documentReviewRequests.updatedAt}),
-			coalesce(${quicksignProjects.updatedAt}, ${documentReviewRequests.updatedAt})
-		)`
-
-		// Timestamps are timestamp without time zone holding the UTC clock time (see `conditions`).
-		const conditions: SQL[] = [
-			sql`${lastActivity} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
-			sql`${documentReviewRequests.createdAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
-		]
-		if (input.q) {
-			const pattern = likePattern(input.q)
-			conditions.push(
-				sql`(
-					${documentReviewRequests.title} ilike ${pattern}
-					or coalesce(${client.name}, '') ilike ${pattern}
-					or coalesce(${client.email}, '') ilike ${pattern}
-					or coalesce(${enp.name}, '') ilike ${pattern}
-					or coalesce(${enp.email}, '') ilike ${pattern}
-				)`
-			)
-		}
-
-		const base = () =>
-			db
-				.select({
-					id: documentReviewRequests.id,
-					title: documentReviewRequests.title,
-					stage,
-					appointmentPurpose: documentReviewRequests.appointmentPurpose,
-					sessionMode: documentReviewRequests.sessionMode,
-					clientName: client.name,
-					clientEmail: client.email,
-					enpName: enp.name,
-					scheduledAt: sql<Date | null>`coalesce(${appointments.scheduledAt}, ${documentReviewRequests.quoteScheduledAt})`,
-					createdAt: documentReviewRequests.createdAt,
-					lastActivityAt: lastActivity,
-				})
-				.from(documentReviewRequests)
-				.innerJoin(client, eq(client.id, documentReviewRequests.clientUserId))
-				.leftJoin(enp, eq(enp.id, documentReviewRequests.enpUserId))
-				.leftJoin(appointments, eq(appointments.id, documentReviewRequests.approvedAppointmentId))
-				.leftJoin(
-					quicksignProjects,
-					eq(quicksignProjects.id, documentReviewRequests.activeQuicksignProjectId)
-				)
-
-		const [countRows, rows] = await Promise.all([
-			db
-				.select({ stage, count: count() })
-				.from(documentReviewRequests)
-				.innerJoin(client, eq(client.id, documentReviewRequests.clientUserId))
-				.leftJoin(enp, eq(enp.id, documentReviewRequests.enpUserId))
-				.leftJoin(appointments, eq(appointments.id, documentReviewRequests.approvedAppointmentId))
-				.leftJoin(
-					quicksignProjects,
-					eq(quicksignProjects.id, documentReviewRequests.activeQuicksignProjectId)
-				)
-				.where(and(...conditions))
-				.groupBy(stage),
-			base()
-				.where(and(...conditions, ...(input.stage ? [sql`${stage} = ${input.stage}`] : [])))
-				.orderBy(desc(lastActivity))
-				.limit(input.limit)
-				.offset(input.offset),
-		])
-
-		const stageCounts: NotarizationUploadsResult["stageCounts"] = {
-			awaiting_notary: 0,
-			under_review: 0,
-			quote_sent: 0,
-			approved: 0,
-			in_session: 0,
-			notarized: 0,
-			cancelled: 0,
-		}
-		for (const row of countRows) {
-			if (row.stage in stageCounts) stageCounts[row.stage] = num(row.count)
-		}
-		const total = input.stage
-			? stageCounts[input.stage]
-			: Object.values(stageCounts).reduce((sum, value) => sum + value, 0)
-
-		return {
-			timeZone: NOTARIZATION_LOG_TIME_ZONE,
-			from,
-			to,
-			generatedAt: new Date().toISOString(),
-			stageCounts,
-			total,
-			limit: input.limit,
-			offset: input.offset,
-			rows: rows.map(row => ({
-				id: row.id,
-				title: row.title,
-				stage: row.stage,
-				appointmentPurpose: row.appointmentPurpose,
-				sessionMode: row.sessionMode,
-				clientName: row.clientName?.trim() || row.clientEmail,
-				clientEmail: row.clientEmail,
-				enpName: row.enpName?.trim() || null,
-				scheduledAt: toIsoOrNull(row.scheduledAt),
-				createdAt: toIso(row.createdAt),
-				lastActivityAt: toIso(row.lastActivityAt),
-			})),
-		}
-	}
-
-	private resolveRange(fromInput?: string, toInput?: string): { from: string; to: string } {
+	private resolveQuery(input: NotarizationLogsQuery): ResolvedQuery {
 		const today = manilaToday()
 		let from: string
 		let to: string
 		try {
-			from = assertIsoDate(fromInput ?? today)
-			to = assertIsoDate(toInput ?? today)
+			from = assertIsoDate(input.from ?? today)
+			to = assertIsoDate(input.to ?? today)
 		} catch {
 			throw new ORPCError("BAD_REQUEST", { message: "Use a real calendar date (YYYY-MM-DD)." })
 		}
@@ -265,11 +106,6 @@ export class NotarizationLogsService {
 				message: `Choose a range of ${NOTARIZATION_LOG_MAX_DAYS} days or fewer.`,
 			})
 		}
-		return { from, to }
-	}
-
-	private resolveQuery(input: NotarizationLogsQuery): ResolvedQuery {
-		const { from, to } = this.resolveRange(input.from, input.to)
 		return {
 			from,
 			to,
@@ -290,11 +126,9 @@ export class NotarizationLogsService {
 		>
 	): SQL[] {
 		const endExclusive = addIsoDays(query.to, 1)
-		// executed_at is timestamp without time zone and stores the UTC clock time.
-		// Convert Manila midnight to that same UTC clock time so the session TimeZone cannot shift the day.
 		const conditions: SQL[] = [
-			sql`${registryActs.executedAt} >= ((${query.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
-			sql`${registryActs.executedAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			sql`${registryActs.executedAt} >= (${query.from}::date AT TIME ZONE 'Asia/Manila')`,
+			sql`${registryActs.executedAt} < (${endExclusive}::date AT TIME ZONE 'Asia/Manila')`,
 		]
 		if (query.enpUserId) conditions.push(eq(registryActs.enpUserId, query.enpUserId))
 		if (query.actType) conditions.push(eq(registryActs.actType, query.actType))
@@ -355,7 +189,7 @@ export class NotarizationLogsService {
 	}
 
 	private async countByHour(query: ResolvedQuery): Promise<{ hour: number; count: number }[]> {
-		const hour = sql<number>`extract(hour from (${registryActs.executedAt} at time zone 'UTC') at time zone 'Asia/Manila')::int`
+		const hour = sql<number>`extract(hour from ${registryActs.executedAt} at time zone 'Asia/Manila')::int`
 		const rows = await db
 			.select({ hour, count: count() })
 			.from(registryActs)

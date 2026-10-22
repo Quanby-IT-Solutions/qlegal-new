@@ -5,9 +5,8 @@ import Image from "next/image"
 import Link from "next/link"
 
 import { brand } from "@/core/brand/brand"
-import { brandAssets } from "@/core/brand/brand-assets"
 import { cn } from "@/core/lib/utils"
-import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 /** Horizontal lockup (icon + wordmark). Aspect ≈ 818∶305. */
 const horizontalSizeMap = {
@@ -151,10 +150,7 @@ export function NotarioPhLogo({
 					sizes="(max-width: 1024px) 180px, 260px"
 					priority={priority}
 					unoptimized
-					className={cn(
-						"size-full object-contain object-center dark:hidden",
-						brand.id === "notarioph" && "[clip-path:inset(0_0_21.5%_0)]"
-					)}
+					className="size-full object-contain object-center dark:hidden"
 				/>
 				<Image
 					src={darkSrc}
@@ -165,14 +161,8 @@ export function NotarioPhLogo({
 					sizes="(max-width: 1024px) 180px, 260px"
 					priority={priority}
 					unoptimized
-					className={cn(
-						"absolute inset-0 hidden size-full object-contain object-center dark:block",
-						brand.id === "notarioph" && "brightness-0 invert [clip-path:inset(0_0_21.5%_0)]"
-					)}
+					className="absolute inset-0 hidden size-full object-contain object-center dark:block"
 				/>
-				{brand.id === "notarioph" ? (
-					<QuanbyLegalAttribution className="absolute right-[9%] bottom-[10%] w-[30%]" />
-				) : null}
 			</span>
 		) : (
 			<span

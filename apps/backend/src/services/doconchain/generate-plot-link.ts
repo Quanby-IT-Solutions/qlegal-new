@@ -1,3 +1,5 @@
+import { doconchainOrgEmailFallback, env } from "@/config/env.config"
+
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 import { generateDoconchainSignLink } from "./generate-sign-link"
 
@@ -47,7 +49,7 @@ function plotLinkHasPathSession(url: URL): boolean {
 	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
-const PLOT_LINK_MAX_ATTEMPTS = 1
+const PLOT_LINK_MAX_ATTEMPTS = 3
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
@@ -366,26 +368,53 @@ export async function mintPresignedDoconchainAccessLink(
 		})
 
 	const mintEditDraftLink = async (): Promise<string> => {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		const tokenCandidates = [ownerEmail, orgEmail].filter(
+			(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
+		)
+
 		let lastError: unknown
-		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
-			try {
-				const token = await dc.getAccessToken(ownerEmail, {
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				const raw = await dc.getEditDraftProjectLink({
-					token,
-					projectUuid: args.projectUuid,
-				})
-				return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
-			} catch (e) {
-				lastError = e
-				const msg = e instanceof Error ? e.message : String(e)
-				if (isDoconchainProjectAlreadySentError(msg)) {
+		for (const tokenEmail of tokenCandidates) {
+			for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
+				try {
+					if (attempt > 0) {
+						await dc.clearTokenCacheForEmail(tokenEmail)
+					}
+					const token = await dc.getAccessToken(tokenEmail, {
+						allowOrgFallback: false,
+						preferGenerated: true,
+					})
+					const raw = await dc.getEditDraftProjectLink({
+						token,
+						projectUuid: args.projectUuid,
+					})
+					return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
+				} catch (e) {
+					lastError = e
+					const msg = e instanceof Error ? e.message : String(e)
+					if (isDoconchainProjectAlreadySentError(msg)) {
+						throw e instanceof Error ? e : new Error(String(e))
+					}
+					if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+						continue
+					}
+					if (shouldRefreshTokenAndRetryPlot(msg)) {
+						await dc.clearTokenCacheForEmail(tokenEmail)
+						break
+					}
 					throw e instanceof Error ? e : new Error(String(e))
 				}
-				throw e instanceof Error ? e : new Error(String(e))
 			}
+		}
+
+		const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
+		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
+		if (staticToken && !forceGenerated) {
+			const raw = await dc.getEditDraftProjectLink({
+				token: staticToken,
+				projectUuid: args.projectUuid,
+			})
+			return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
 		}
 
 		throw lastError instanceof Error ? lastError : new Error(String(lastError))
@@ -399,7 +428,7 @@ export async function mintPresignedDoconchainAccessLink(
 		return await mintEditDraftLink()
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
-		if (isDoconchainProjectAlreadySentError(msg)) {
+		if (isDoconchainProjectAlreadySentError(msg) || isDoconchainUnauthorizedError(msg)) {
 			return mintSignLink()
 		}
 		throw e instanceof Error ? e : new Error(String(e))

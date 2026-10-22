@@ -1,11 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 
-import type {
-	NotarizationLogRow,
-	NotarizationLogsResult,
-	NotarizationUploadsResult,
-	NotarizationUploadStage,
-} from "@repo/contracts"
+import type { NotarizationLogRow, NotarizationLogsResult } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -34,33 +29,5 @@ export function notarizationLogsListOptions(input: NotarizationLogsListInput) {
 export function useNotarizationLogsQuery(input: NotarizationLogsListInput) {
 	return useQuery<NotarizationLogsResult>({
 		...notarizationLogsListOptions(input),
-	})
-}
-
-/** Every notarization-logs query (entries and upload progress), for a combined refresh. */
-export function notarizationLogsQueryKey() {
-	return api.notarizationLogs.key()
-}
-
-export type NotarizationUploadsInput = {
-	from?: string
-	to?: string
-	q?: string
-	stage?: NotarizationUploadStage
-	limit?: number
-	offset?: number
-}
-
-/** Upload progress refreshes on its own while the tab is visible. */
-export const NOTARIZATION_UPLOADS_REFRESH_MS = 15 * 1000
-
-export function useNotarizationUploadsQuery(input: NotarizationUploadsInput) {
-	return useQuery<NotarizationUploadsResult>({
-		...api.notarizationLogs.uploads.queryOptions({ input, staleTime: 10 * 1000 }),
-		placeholderData: keepPreviousData,
-		refetchInterval: (query: { state: { error: unknown } }) =>
-			query.state.error ? false : NOTARIZATION_UPLOADS_REFRESH_MS,
-		refetchIntervalInBackground: false,
-		refetchOnWindowFocus: true,
 	})
 }

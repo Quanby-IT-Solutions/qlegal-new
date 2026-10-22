@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import config from "./next.config"
 
@@ -45,33 +45,6 @@ describe("next API rewrites", () => {
 			expect(sources).toContain(deniedSource)
 			expect(sources.indexOf(deniedSource)).toBeLessThan(sources.indexOf("/api/:path*"))
 		}
-	})
-})
-
-describe("auth redirects", () => {
-	afterEach(() => {
-		delete process.env.AUTH_REDIRECT_ORIGIN
-	})
-
-	it("adds no auth redirects when AUTH_REDIRECT_ORIGIN is unset", async () => {
-		delete process.env.AUTH_REDIRECT_ORIGIN
-		const redirects = await config.redirects!()
-		expect(redirects.map(redirect => redirect.source)).not.toContain("/login")
-	})
-
-	it("sends customer auth entry pages to AUTH_REDIRECT_ORIGIN with a temporary redirect", async () => {
-		process.env.AUTH_REDIRECT_ORIGIN = "https://notario.ph/"
-		const redirects = await config.redirects!()
-		const bySource = new Map(redirects.map(redirect => [redirect.source, redirect]))
-
-		expect(bySource.get("/login")).toMatchObject({
-			destination: "https://notario.ph/login",
-			permanent: false,
-		})
-		expect(bySource.get("/register/:path*")?.destination).toBe("https://notario.ph/register/:path*")
-		expect(bySource.get("/reset-password")?.destination).toBe("https://notario.ph/reset-password")
-		expect(bySource.has("/mfa")).toBe(false)
-		expect(bySource.has("/oauth/callback")).toBe(false)
 	})
 })
 

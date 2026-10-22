@@ -89,9 +89,9 @@ function flattenKycOcrJson(ocrJson: unknown): Record<string, unknown> | null {
 	return Object.keys(out).length ? out : null
 }
 
-/** Same string as Personal information on the profile page: full middle name, not an initial. */
 function formatSignerName(first: string, middle: string, last: string): string {
-	return [first, middle, last].filter(Boolean).join(" ")
+	const middleInitial = middle ? `${middle.charAt(0).toUpperCase()}.` : ""
+	return [first, middleInitial, last].filter(Boolean).join(" ")
 }
 
 /** `Street, Brgy, Mandaue City, Cebu, Philippines` → `Mandaue City, Cebu, Philippines`. */
@@ -302,7 +302,7 @@ async function loadSignerIdentity(
 ): Promise<DoconchainStampSigner[]> {
 	const userIds = [...new Set(candidates.map(c => c.userId).filter((id): id is string => !!id))]
 
-	const [clientRows, enpRows, txns, accountRows] = userIds.length
+	const [clientRows, enpRows, txns] = userIds.length
 		? await Promise.all([
 				db
 					.select({
@@ -318,9 +318,6 @@ async function loadSignerIdentity(
 				db
 					.select({
 						userId: enpProfiles.userId,
-						firstName: enpProfiles.firstName,
-						middleName: enpProfiles.middleName,
-						lastName: enpProfiles.lastName,
 						governmentIdType: enpProfiles.governmentIdType,
 						txnId: enpProfiles.latestHypervergeTxnId,
 					})
@@ -342,17 +339,12 @@ async function loadSignerIdentity(
 						)
 					)
 					.orderBy(desc(hypervergeTransactions.updatedAt)),
-				db
-					.select({ id: users.id, platformRole: users.platformRole })
-					.from(users)
-					.where(inArray(users.id, userIds)),
 			])
-		: [[], [], [], []]
+		: [[], [], []]
 
 	type KycTxn = (typeof txns)[number]
 	const clientByUser = new Map(clientRows.map(row => [row.userId, row]))
 	const enpByUser = new Map(enpRows.map(row => [row.userId, row]))
-	const roleByUser = new Map(accountRows.map(row => [row.id, row.platformRole]))
 	const idTxns = txns.filter(
 		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
 	)
@@ -380,24 +372,16 @@ async function loadSignerIdentity(
 				(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ??
 				governmentIdIssuingAuthority(validIdType)
 
-			const clientName = client
+			const profileName = client
 				? formatSignerName(
 						trimmed(client.firstName),
 						trimmed(client.middleName),
 						trimmed(client.lastName)
 					)
 				: ""
-			const enpName = enp
-				? formatSignerName(trimmed(enp.firstName), trimmed(enp.middleName), trimmed(enp.lastName))
-				: ""
-			// Profile page shows the ENP record for notaries and the client record for everyone else.
-			const profileName =
-				candidate.userId && roleByUser.get(candidate.userId) === "enp" && enpName
-					? enpName
-					: clientName
 
 			return {
-				name: profileName || titleCaseIfLower(candidate.name || candidate.email),
+				name: titleCaseIfLower(profileName || candidate.name || candidate.email),
 				email: candidate.email,
 				validIdType,
 				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,

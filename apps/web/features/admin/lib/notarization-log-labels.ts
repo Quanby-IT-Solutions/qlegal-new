@@ -1,8 +1,4 @@
-import type {
-	NotarizationLogRow,
-	NotarizationUploadRow,
-	NotarizationUploadStage,
-} from "@repo/contracts"
+import type { NotarizationLogRow } from "@repo/contracts"
 
 const ACT_TYPE_LABELS: Record<NotarizationLogRow["actType"], string> = {
 	deed_of_sale: "Deed of sale",
@@ -84,47 +80,5 @@ export const COMPLETION_OPTIONS = Object.entries(COMPLETION_LABELS) as [
 
 export const SC_STATUS_OPTIONS = Object.entries(SC_STATUS_LABELS) as [
 	NotarizationLogRow["scStatus"],
-	string,
-][]
-
-/** The six steps an upload moves through on its way to a notarial book entry, in order. */
-export const UPLOAD_PROGRESS_STEPS: Exclude<NotarizationUploadStage, "cancelled">[] = [
-	"awaiting_notary",
-	"under_review",
-	"quote_sent",
-	"approved",
-	"in_session",
-	"notarized",
-]
-
-const UPLOAD_STAGE_LABELS: Record<NotarizationUploadStage, string> = {
-	awaiting_notary: "Awaiting notary",
-	under_review: "Under review",
-	quote_sent: "Quote sent",
-	approved: "Approved",
-	in_session: "Being notarized",
-	notarized: "Notarized",
-	cancelled: "Cancelled",
-}
-
-export function uploadStageLabel(
-	stage: NotarizationUploadStage,
-	purpose: NotarizationUploadRow["appointmentPurpose"] = "notarization"
-): string {
-	if (purpose === "consultation") {
-		if (stage === "in_session") return "In consultation"
-		if (stage === "notarized") return "Consultation done"
-		if (stage === "awaiting_notary") return "Awaiting lawyer"
-	}
-	return UPLOAD_STAGE_LABELS[stage]
-}
-
-/** 1-based step number for the progress bar; 0 for cancelled uploads. */
-export function uploadStageStep(stage: NotarizationUploadStage): number {
-	return stage === "cancelled" ? 0 : UPLOAD_PROGRESS_STEPS.indexOf(stage) + 1
-}
-
-export const UPLOAD_STAGE_OPTIONS = Object.entries(UPLOAD_STAGE_LABELS) as [
-	NotarizationUploadStage,
 	string,
 ][]

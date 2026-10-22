@@ -55,11 +55,6 @@ import {
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
 import {
-	DoconchainRateLimitedError,
-	isDoconchainThrottleResponse,
-	parseRetryAfterSec,
-} from "./lib/doconchain-rate-limited-error.js"
-import {
 	DoconchainEmailInForeignOrganizationError,
 	isDoconchainExistingOrganizationEmailError,
 } from "./lib/is-doconchain-existing-org-email-error.js"
@@ -215,7 +210,7 @@ export type DoconchainVaultPdfOutcome =
 
 /** DocOnChain “Get Projects In Vault”: `GET /vault/items` with these query params (see DC API docs). */
 const VAULT_LIST_PER_PAGE = 50
-const VAULT_LIST_MAX_PAGES = 3
+const VAULT_LIST_MAX_PAGES = 20
 /** Same value as `VAULT_LIST_MAX_PAGES`; used with `Math.min(..., VAULT_LIST_MAX_PAGES)` for vault list remap scans. */
 const VAULT_LIST_PROJECT_UUID_LOOKUP_MAX_PAGES = VAULT_LIST_MAX_PAGES
 /** Vault list pages for in-meeting notarized PDF (balance latency vs finding sealed row). */
@@ -300,8 +295,6 @@ const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
 /** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
 const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
 const ORGANIZATION_MEMBER_ROSTER_MAX_PAGES = 200
-/** Member-id lookup for a transfer stays well inside DocOnChain's 10-request window. */
-const PARENT_MEMBER_ID_LOOKUP_MAX_PAGES = 5
 /** Resolved parent-org membership for auto-join skip (GET /profile/me). */
 const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
 /** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
@@ -350,11 +343,6 @@ export class DoconchainAdapterService {
 	private readonly tokenRateLimitUntil = new Map<string, number>()
 	/** Fail-fast after DocOnChain/Cloudflare 5xx so concurrent callers do not each wait for another 504. */
 	private readonly tokenOutageUntil = new Map<string, number>()
-	/**
-	 * 401 on /generate/token for this email+client. Cache clears do not remove it, so a
-	 * plot or sign retry cannot mint again inside the production rate-limit window.
-	 */
-	private readonly tokenUnauthorizedUntil = new Map<string, number>()
 	/** Coalesce concurrent /generate/token mints for the same email+client. */
 	private readonly tokenMintInflight = new Map<
 		string,
@@ -421,8 +409,6 @@ export class DoconchainAdapterService {
 		string,
 		{ expiresAt: number; row: Record<string, unknown> | null }
 	>()
-	/** Email → parent-org membership id (the `{memberId}` in `PUT …/members/{memberId}/move`). */
-	private readonly parentOrganizationMemberIdByEmail = new Map<string, string>()
 	private sensitiveLoggingWarned = false
 
 	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
@@ -550,21 +536,8 @@ export class DoconchainAdapterService {
 		return new Promise(resolve => setTimeout(resolve, ms))
 	}
 
-	private parseRetryAfterHeaderMs(header: string | null): number | undefined {
-		if (!header) return undefined
-		const seconds = Number(header)
-		if (Number.isFinite(seconds) && seconds > 0) {
-			return Math.min(Math.ceil(seconds * 1000), 60_000)
-		}
-		const at = Date.parse(header)
-		if (Number.isFinite(at)) {
-			return Math.min(Math.max(1000, at - Date.now()), 60_000)
-		}
-		return undefined
-	}
-
 	private parseDoconchainRetryAfterMs(status: number, json: unknown): number {
-		if (status !== 429) return 60_000
+		if (status !== 429) return 10_000
 		if (json && typeof json === "object") {
 			const root = json as { errors?: { retryAfter?: number }[]; retryAfter?: number }
 			const fromError = root.errors?.[0]?.retryAfter
@@ -575,7 +548,7 @@ export class DoconchainAdapterService {
 				return Math.min(Math.ceil(root.retryAfter * 1000), 60_000)
 			}
 		}
-		return 60_000
+		return 10_000
 	}
 
 	private async requestGenerateToken(
@@ -585,7 +558,7 @@ export class DoconchainAdapterService {
 		email: string
 	): Promise<
 		| { ok: true; token: string; userId: string | null; json: unknown }
-		| { ok: false; status: number; raw: string; json: unknown | null; retryAfterMs?: number }
+		| { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const multipartBody = buildDoconchainMultipartBody(boundary, {
@@ -608,18 +581,12 @@ export class DoconchainAdapterService {
 		}
 
 		if (res.status === 429) {
-			return {
-				ok: false,
-				status: 429,
-				raw,
-				json,
-				retryAfterMs: this.parseRetryAfterHeaderMs(res.headers.get("retry-after")),
-			}
+			return { ok: false, status: 429, raw, json }
 		}
 
 		if (!res.ok) {
 			// Do not double-fetch on 5xx/504 — Cloudflare gateway timeouts already take ~15–30s each.
-			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status, raw)) {
+			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
 				return { ok: false, status: res.status, raw, json }
 			}
 			res = await fetch(endpoint, {
@@ -638,13 +605,7 @@ export class DoconchainAdapterService {
 				json = null
 			}
 			if (res.status === 429) {
-				return {
-					ok: false,
-					status: 429,
-					raw,
-					json,
-					retryAfterMs: this.parseRetryAfterHeaderMs(res.headers.get("retry-after")),
-				}
+				return { ok: false, status: 429, raw, json }
 			}
 			if (!res.ok) {
 				return { ok: false, status: res.status, raw, json }
@@ -805,16 +766,6 @@ export class DoconchainAdapterService {
 				failure: `${email}: DocOnChain /generate/token recently timed out or returned 5xx; retry in ~${waitSec}s`,
 			}
 		}
-		const unauthorizedUntil = this.tokenUnauthorizedUntil.get(cacheKey) ?? 0
-		if (now < unauthorizedUntil) {
-			const waitSec = Math.ceil((unauthorizedUntil - now) / 1000)
-			this.log.warn(
-				`DC token 401 cooldown for ${email}; not calling /generate/token again for ${waitSec}s`
-			)
-			return {
-				failure: `${email}: 401 DocOnChain refused /generate/token; retry in ~${waitSec}s`,
-			}
-		}
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
@@ -859,17 +810,17 @@ export class DoconchainAdapterService {
 		}
 
 		if (rateLimited && !cached) {
-			const waitSec = Math.max(1, Math.ceil((rateLimitUntil - now) / 1000))
-			this.log.warn(
-				`DC token rate limited for ${email}; not calling /generate/token again for ${waitSec}s`
-			)
-			return {
-				failure: `${email}: 429 DocOnChain rate limit; retry in ~${waitSec}s`,
+			const waitMs = Math.min(rateLimitUntil - now, 60_000)
+			if (waitMs > 0) {
+				this.logDcVerbose(`DC token waiting ${waitMs}ms for rate-limit cooldown (${email})`)
+				await this.sleepMs(waitMs)
 			}
 		}
 
-		this.logTokenDecision(`DC token minting via /generate/token email=${email}`)
-		{
+		for (let attempt = 0; attempt < 2; attempt++) {
+			this.logTokenDecision(
+				`DC token minting via /generate/token email=${email} attempt=${attempt + 1}`
+			)
 			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
 			if (result.ok) {
 				const jwtExp = parseJwtExpMs(result.token)
@@ -877,7 +828,6 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 				this.tokenOutageUntil.delete(cacheKey)
-				this.tokenUnauthorizedUntil.delete(cacheKey)
 				await persistDoconchainApiToken({
 					email,
 					clientKey,
@@ -899,8 +849,7 @@ export class DoconchainAdapterService {
 			}
 
 			if (result.status === 429) {
-				const retryMs =
-					result.retryAfterMs ?? this.parseDoconchainRetryAfterMs(429, result.json)
+				const retryMs = this.parseDoconchainRetryAfterMs(429, result.json)
 				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
 				const cachedAfter429 = this.tokenCache.get(cacheKey)
 				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
@@ -909,23 +858,16 @@ export class DoconchainAdapterService {
 					)
 					return { token: cachedAfter429.token }
 				}
-				this.log.warn(
-					`DC token rate limited for ${email}; stopping (Retry-After ${Math.ceil(retryMs / 1000)}s)`
-				)
+				if (attempt === 0) {
+					this.log.warn(
+						`DC token rate limited for ${email}; waiting ${Math.ceil(retryMs / 1000)}s before retry`
+					)
+					await this.sleepMs(retryMs)
+					continue
+				}
 				return {
 					failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
 				}
-			}
-
-			if (
-				result.status === 401 ||
-				/E_UNAUTHORIZED_ACCESS/i.test(result.raw) ||
-				/api client not found/i.test(result.raw)
-			) {
-				this.tokenUnauthorizedUntil.set(cacheKey, Date.now() + 60_000)
-				this.log.warn(
-					`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`
-				)
 			}
 
 			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
@@ -939,6 +881,8 @@ export class DoconchainAdapterService {
 				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
 			}
 		}
+
+		return { failure: `${email}: token mint failed after rate-limit retry` }
 	}
 
 	/**
@@ -989,6 +933,7 @@ export class DoconchainAdapterService {
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
+		const allowOrgFallback = options?.allowOrgFallback ?? true
 		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
@@ -1022,44 +967,31 @@ export class DoconchainAdapterService {
 		}
 
 		const emailPrimary = enpEmail.trim()
+		const emailFallback =
+			allowOrgFallback && !useSubOrgCredentials
+				? (doconchainOrgEmailFallback()?.trim() ?? emailPrimary)
+				: emailPrimary
+		const tryEmails =
+			emailFallback === emailPrimary ? [emailPrimary] : [emailPrimary, emailFallback]
 
 		let lastTokenFailure: string | undefined
 
-		const minted = await this.mintAndCacheTokenForEmail(
-			emailPrimary,
-			baseUrl,
-			clientKey,
-			clientSecret
-		)
-		if ("token" in minted) {
-			if (useSubOrgCredentials) {
-				this.logDcVerbose(
-					`DC token used sub-org credentials uuid=${credentials?.subOrganizationUuid?.slice(0, 8) ?? "unknown"}… email=${emailPrimary}`
-				)
+		for (const email of tryEmails) {
+			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
+			if ("token" in minted) {
+				if (useSubOrgCredentials) {
+					this.logDcVerbose(
+						`DC token used sub-org credentials uuid=${credentials?.subOrganizationUuid?.slice(0, 8) ?? "unknown"}… email=${email}`
+					)
+				}
+				return minted.token
 			}
-			return minted.token
-		}
-		lastTokenFailure = minted.failure
-		this.log.warn(
-			`DC token failed for ${emailPrimary}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`
-		)
-
-		// A firm sub-org client key from another DocOnChain host (stg-api2 / sb-api2) is
-		// rejected by production api2 as 401 E_UNAUTHORIZED_ACCESS. The parent key for this
-		// process can still mint the same email.
-		if (
-			useSubOrgCredentials &&
-			!options?.forceParentCredentials &&
-			lastTokenFailure != null &&
-			/401|E_UNAUTHORIZED_ACCESS/i.test(lastTokenFailure)
-		) {
-			this.log.warn(
-				`DC sub-org generate/token 401 for ${emailPrimary}; minting with parent credentials`
-			)
-			return this.getAccessToken(enpEmail, {
-				...options,
-				forceParentCredentials: true,
-			})
+			lastTokenFailure = minted.failure
+			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
+			// Same DocOnChain outage — do not cascade org-email fallback into another 504 wait.
+			if (isDoconchainTokenUpstreamOutage(0, minted.failure) || /\b5\d\d\b/.test(minted.failure)) {
+				break
+			}
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -1110,12 +1042,7 @@ export class DoconchainAdapterService {
 		}
 		const now = Date.now()
 		const lastAt = this.signingSessionRemintAtByEmail.get(key) ?? 0
-		// A firm sub-org key can 401 on this host. The parent retry must mint again;
-		// folding it into the 90s window kept the rejected key's failure.
-		if (
-			!options?.forceParentCredentials &&
-			now - lastAt < DoconchainAdapterService.SIGNING_SESSION_REMINT_COALESCE_MS
-		) {
+		if (now - lastAt < DoconchainAdapterService.SIGNING_SESSION_REMINT_COALESCE_MS) {
 			this.logTokenDecision(
 				`DC signing-session remint coalesced email=${enpEmail.trim()} (multi-doc initiate)`
 			)
@@ -1126,16 +1053,11 @@ export class DoconchainAdapterService {
 			})
 		}
 		this.signingSessionRemintAtByEmail.set(key, now)
-		try {
-			return await this.getAccessToken(enpEmail, {
-				...options,
-				preferGenerated: options?.preferGenerated ?? true,
-				forceRemint: true,
-			})
-		} catch (err) {
-			this.signingSessionRemintAtByEmail.delete(key)
-			throw err
-		}
+		return this.getAccessToken(enpEmail, {
+			...options,
+			preferGenerated: options?.preferGenerated ?? true,
+			forceRemint: true,
+		})
 	}
 
 	/**
@@ -1215,25 +1137,18 @@ export class DoconchainAdapterService {
 			pdf: args.pdf,
 		})
 
-		const createUrl = `${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`
-		const res = await fetch(createUrl, {
-			method: "POST",
-			headers: {
-				Authorization: `Bearer ${args.token}`,
-				"Content-Type": `multipart/form-data; boundary=${boundary}`,
-			},
-			body,
-		})
+		const res = await fetch(
+			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${args.token}`,
+					"Content-Type": `multipart/form-data; boundary=${boundary}`,
+				},
+				body,
+			}
+		)
 		const raw = await res.text()
-		if (res.status === 429 || /E_TOO_MANY_REQUESTS|too many requests/i.test(raw)) {
-			const retryAfter = res.headers.get("retry-after")
-			this.log.warn(
-				`DC create project rate limited notarialTemplate=${fields.notarial_template ?? "—"} retryAfter=${retryAfter ?? "—"}`
-			)
-			throw new Error(
-				`DC create project 429: DocOnChain rate limit${retryAfter ? ` (retry after ${retryAfter}s)` : ""}. Wait before trying again.`
-			)
-		}
 		let json: unknown
 		try {
 			json = JSON.parse(raw) as Record<string, unknown>
@@ -1382,9 +1297,6 @@ export class DoconchainAdapterService {
 		)
 
 		const raw = await res.text()
-		if (isDoconchainThrottleResponse(res.status, raw)) {
-			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
-		}
 		const alreadyInAnotherOrganization = isDoconchainExistingOrganizationEmailError(raw)
 		const alreadyMember =
 			!alreadyInAnotherOrganization &&
@@ -1426,12 +1338,11 @@ export class DoconchainAdapterService {
 					const mapped = this.mapOrganizationMemberRow(searched)
 					return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
 				}
-				// Production allows 10 requests per window. Paging the whole roster here
-				// is what trips E_TOO_MANY_REQUESTS. A search miss falls through to one auto-join.
-				this.log.warn(
-					`DC parent roster search missed ${normalized}; skipping full roster scan`
-				)
-				return false
+				const rows = await this.fetchOrganizationMemberRowsWithToken(token)
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+				if (!match) return false
+				const mapped = this.mapOrganizationMemberRow(match)
+				return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
 			})
 			this.parentOrgMembershipCache.set(normalized, {
 				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_CACHE_MS,
@@ -1484,13 +1395,8 @@ export class DoconchainAdapterService {
 	}
 
 	private async fetchOrganizationMemberRowsWithToken(
-		token: string,
-		maxPages = ORGANIZATION_MEMBER_ROSTER_MAX_PAGES
+		token: string
 	): Promise<Array<Record<string, unknown>>> {
-		if (maxPages <= 1) {
-			const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
-			return first.rows
-		}
 		const now = Date.now()
 		const cached = this.organizationMemberRowsCache.get(token)
 		if (cached && now < cached.expiresAt) {
@@ -1562,9 +1468,6 @@ export class DoconchainAdapterService {
 			},
 		})
 		const raw = await res.text()
-		if (isDoconchainThrottleResponse(res.status, raw)) {
-			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
-		}
 		if (!res.ok) {
 			throw new Error(`DC organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
 		}
@@ -1666,9 +1569,6 @@ export class DoconchainAdapterService {
 				},
 			})
 			const text = await res.text()
-			if (isDoconchainThrottleResponse(res.status, text)) {
-				throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
-			}
 			if (!res.ok) {
 				throw new Error(`DC sub-organization members HTTP ${res.status}: ${text.slice(0, 200)}`)
 			}
@@ -1818,9 +1718,6 @@ export class DoconchainAdapterService {
 			body,
 		})
 		const raw = await res.text()
-		if (isDoconchainThrottleResponse(res.status, raw)) {
-			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
-		}
 		if (!res.ok) {
 			let detail = raw.slice(0, 400)
 			try {
@@ -1899,9 +1796,6 @@ export class DoconchainAdapterService {
 			body,
 		})
 		const raw = await res.text()
-		if (isDoconchainThrottleResponse(res.status, raw)) {
-			throw new DoconchainRateLimitedError(parseRetryAfterSec(res.headers.get("retry-after")))
-		}
 		const alreadyExists = res.status === 409 || /already (exists|a member|joined)/i.test(raw)
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
@@ -2001,57 +1895,16 @@ export class DoconchainAdapterService {
 
 		if (!args.force && (await inTargetOrg())) return
 
-		// A parent-org member cannot be POSTed into a sub-org ("already exist in another
-		// organization"). Find their parent membership id and transfer them in one PUT …/move.
-		const parentLookup = knownMemberId
-			? { memberId: knownMemberId, scannedWholeRoster: false }
-			: await this.withParentOrgAuthRetry(token =>
-					this.findParentOrganizationMemberId(token, email)
-				).catch((err: unknown) => {
-					if (err instanceof DoconchainRateLimitedError) throw err
-					this.log.warn(
-						`DC parent member id lookup failed for ${email}: ${
-							err instanceof Error ? err.message : String(err)
-						}`
-					)
-					return { memberId: null, scannedWholeRoster: false }
-				})
-		const parentMemberId = parentLookup.memberId
-		// The whole parent roster was read and the email is not on it: later recovery must not
-		// re-read the parent roster (DocOnChain allows 10 requests per window).
-		const skipParentRosterLookups = parentLookup.scannedWholeRoster
-		if (parentMemberId) {
-			try {
-				await this.withParentOrgAuthRetry(token =>
-					this.moveOrganizationMemberWithToken(token, {
-						memberId: parentMemberId,
-						organizationId: numericOrgId,
-						role,
-					})
-				)
-				this.log.log(
-					`DC moved ${email} memberId=${parentMemberId} into sub-org organization_id=${numericOrgId}`
-				)
-				return
-			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
-				// Stale id or member already moved elsewhere — fall through to add/move recovery.
-				this.parentOrganizationMemberIdByEmail.delete(email)
-				this.log.warn(
-					`DC move memberId=${parentMemberId} for ${email} failed; trying add/move fallbacks: ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			}
-		}
-
 		const waitUntilInTargetOrg = async (): Promise<boolean> => {
-			return inTargetOrg()
+			for (const delayMs of [0, 500, 1200, 2500]) {
+				if (delayMs > 0) await sleep(delayMs)
+				if (await inTargetOrg()) return true
+			}
+			return false
 		}
 
 		const moveKnownMember = async (): Promise<boolean> => {
-			// The direct transfer above already tried this id.
-			if (!knownMemberId || knownMemberId === parentMemberId) return false
+			if (!knownMemberId) return false
 			try {
 				await this.withParentOrgAuthRetry(parentToken =>
 					this.moveOrganizationMemberWithToken(parentToken, {
@@ -2062,7 +1915,6 @@ export class DoconchainAdapterService {
 				)
 				return true
 			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC move known member id=${knownMemberId} for ${email} failed: ${
 						err instanceof Error ? err.message : String(err)
@@ -2097,7 +1949,6 @@ export class DoconchainAdapterService {
 						)
 						return true
 					} catch (err) {
-						if (err instanceof DoconchainRateLimitedError) throw err
 						this.log.warn(
 							`DC move after target auto-join id=${joinedId} for ${email} failed: ${
 								err instanceof Error ? err.message : String(err)
@@ -2107,7 +1958,6 @@ export class DoconchainAdapterService {
 				}
 				return joined.alreadyMember || Boolean(joinedId)
 			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC auto-join into target org ${numericOrgId} for ${email} failed: ${
 						err instanceof Error ? err.message : String(err)
@@ -2155,8 +2005,7 @@ export class DoconchainAdapterService {
 						email,
 						numericOrgId,
 						role,
-						knownMemberId,
-						skipParentRosterLookups
+						knownMemberId
 					)
 				)
 				if (moved) return
@@ -2183,15 +2032,9 @@ export class DoconchainAdapterService {
 		email: string,
 		organizationId: string,
 		role: string,
-		knownMemberId?: string | null,
-		skipParentRosterLookups = false
+		knownMemberId?: string | null
 	): Promise<boolean> {
-		const { ids } = await this.collectMemberIdsForMove(
-			token,
-			email,
-			knownMemberId ?? null,
-			skipParentRosterLookups
-		)
+		const { ids } = await this.collectMemberIdsForMove(token, email, knownMemberId ?? null)
 		if (ids.length === 0) {
 			this.log.warn(
 				`DC duplicate email ${email} was not found in the parent roster or via member-token lookup`
@@ -2208,7 +2051,6 @@ export class DoconchainAdapterService {
 				})
 				return true
 			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
 				lastErr = err
 				this.log.warn(
 					`DC move member id=${memberId} for ${email} failed: ${
@@ -2225,72 +2067,10 @@ export class DoconchainAdapterService {
 		return false
 	}
 
-	/**
-	 * Parent-org membership id for `email` from `GET /organization/members?keyword=<email>`.
-	 * Falls back to paging (stopping at the page that lists the email) when an environment
-	 * ignores `keyword`. Either way a transfer is usually one list request plus the move.
-	 */
-	private async findParentOrganizationMemberId(
-		token: string,
-		email: string
-	): Promise<{ memberId: string | null; scannedWholeRoster: boolean }> {
-		const normalized = email.trim().toLowerCase()
-		const cached = this.parentOrganizationMemberIdByEmail.get(normalized)
-		if (cached) return { memberId: cached, scannedWholeRoster: false }
-
-		// `keyword` filters the member list by email (confirmed by DocOnChain) — one request.
-		const filtered = await this.fetchOrganizationMembersPageWithToken(token, 1, {
-			keyword: normalized,
-		})
-		const keywordMatch = filtered.rows.find(row => this.recordMentionsEmail(row, normalized))
-		const keywordMemberId = keywordMatch
-			? this.extractMoveMemberIdsFromRow(keywordMatch)[0]
-			: undefined
-		if (keywordMemberId) {
-			this.parentOrganizationMemberIdByEmail.set(normalized, keywordMemberId)
-			this.log.log(`DC parent member ${normalized} memberId=${keywordMemberId} (keyword search)`)
-			return { memberId: keywordMemberId, scannedWholeRoster: false }
-		}
-		// An empty filtered list means the filter works and the email is not in the parent org.
-		if (filtered.rows.length === 0) return { memberId: null, scannedWholeRoster: true }
-		// Rows that do not match suggest this environment ignores `keyword`: page through instead.
-		this.log.warn(`DC member keyword search returned unrelated rows for ${normalized}; paging`)
-
-		let firstRowId: string | null = null
-		let pageSize = 0
-		for (let page = 1; page <= PARENT_MEMBER_ID_LOOKUP_MAX_PAGES; page++) {
-			const { rows } = await this.fetchOrganizationMembersPageWithToken(token, page)
-			if (rows.length === 0) return { memberId: null, scannedWholeRoster: true }
-			const pageFirstId = this.mapOrganizationMemberRow(rows[0]!).id
-			if (page === 1) {
-				firstRowId = pageFirstId
-				pageSize = rows.length
-			} else if (pageFirstId === firstRowId) {
-				// The API ignored `page` and returned page 1 again.
-				return { memberId: null, scannedWholeRoster: true }
-			}
-
-			const match = rows.find(row => this.recordMentionsEmail(row, normalized))
-			const memberId = match ? this.extractMoveMemberIdsFromRow(match)[0] : undefined
-			if (memberId) {
-				this.parentOrganizationMemberIdByEmail.set(normalized, memberId)
-				this.log.log(`DC parent member ${normalized} memberId=${memberId} (page ${page})`)
-				return { memberId, scannedWholeRoster: false }
-			}
-			if (rows.length < pageSize) return { memberId: null, scannedWholeRoster: true }
-		}
-		this.log.warn(
-			`DC ${normalized} not on the first ${PARENT_MEMBER_ID_LOOKUP_MAX_PAGES} parent member page(s)`
-		)
-		return { memberId: null, scannedWholeRoster: false }
-	}
-
 	private async collectMemberIdsForMove(
 		token: string,
 		email: string,
-		joinedMemberId: string | null,
-		/** The caller already read the whole parent roster without finding `email`. */
-		skipParentRosterLookups = false
+		joinedMemberId: string | null
 	): Promise<{ ids: string[]; foundInRoster: boolean }> {
 		const ids: string[] = []
 		const add = (value: string | null | undefined) => {
@@ -2301,35 +2081,39 @@ export class DoconchainAdapterService {
 		add(joinedMemberId)
 
 		// Prefer parent roster when the email is still listed there (parent / searchable).
-		const row = skipParentRosterLookups
-			? null
-			: await this.findOrganizationMemberRowByEmailWithRetry(token, email)
+		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
 		if (row) {
 			for (const id of this.extractMoveMemberIdsFromRow(row)) add(id)
 		}
 
 		// A parent-org token cannot list a user who currently belongs to another
 		// organization. Mint their token and resolve the movable membership id.
-		if (ids.length === 0 && !skipParentRosterLookups) {
-			try {
-				const memberToken = await this.getAccessToken(email, {
-					allowMock: false,
-					allowOrgFallback: false,
-					preferGenerated: true,
-					forceParentCredentials: true,
-				})
-				const memberRows = await this.fetchOrganizationMemberRowsWithToken(memberToken, 1)
-				const memberRow = memberRows.find(row => this.recordMentionsEmail(row, email))
-				if (memberRow) {
-					for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
+		if (ids.length === 0) {
+			const mintAttempts: Array<{ forceParentCredentials?: boolean }> = [
+				{},
+				{ forceParentCredentials: true },
+			]
+			for (const mintOpts of mintAttempts) {
+				try {
+					const memberToken = await this.getAccessToken(email, {
+						allowMock: false,
+						allowOrgFallback: false,
+						preferGenerated: true,
+						...mintOpts,
+					})
+					const memberRows = await this.fetchOrganizationMemberRowsWithToken(memberToken)
+					const memberRow = memberRows.find(row => this.recordMentionsEmail(row, email))
+					if (memberRow) {
+						for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
+					}
+					if (ids.length > 0) break
+				} catch (err) {
+					this.log.warn(
+						`DC member-token lookup failed for ${email}${
+							mintOpts.forceParentCredentials ? " (parent credentials)" : ""
+						}: ${err instanceof Error ? err.message : String(err)}`
+					)
 				}
-			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
-				this.log.warn(
-					`DC member-token lookup failed for ${email}: ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
 			}
 		}
 
@@ -2350,13 +2134,11 @@ export class DoconchainAdapterService {
 							)
 							break
 						}
-					} catch (err) {
-						if (err instanceof DoconchainRateLimitedError) throw err
+					} catch {
 						// skip unreachable sibling lists
 					}
 				}
 			} catch (err) {
-				if (err instanceof DoconchainRateLimitedError) throw err
 				this.log.warn(
 					`DC sibling sub-org scan failed for ${email}: ${
 						err instanceof Error ? err.message : String(err)
@@ -2423,7 +2205,20 @@ export class DoconchainAdapterService {
 		token: string,
 		email: string
 	): Promise<Record<string, unknown> | null> {
-		return this.searchOrganizationMemberRowByEmail(token, email)
+		const delaysMs = [0, 800, 2500]
+		for (const delay of delaysMs) {
+			if (delay > 0) await sleep(delay)
+			const searched = await this.searchOrganizationMemberRowByEmail(token, email)
+			if (searched) return searched
+			const rows = await this.fetchOrganizationMemberRowsWithToken(token)
+			const match = rows.find(row => this.recordMentionsEmail(row, email))
+			if (match) {
+				this.log.log(`DC parent roster listed ${email} after ${delay}ms (${rows.length} members)`)
+				return match
+			}
+			this.log.warn(`DC parent roster has ${rows.length} members; ${email} not listed yet`)
+		}
+		return null
 	}
 
 	private async searchOrganizationMemberRowByEmail(
@@ -2436,25 +2231,27 @@ export class DoconchainAdapterService {
 			return cached.row
 		}
 
-		try {
-			const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, {
-				keyword: normalized,
-			})
-			const match = rows.find(row => this.recordMentionsEmail(row, normalized))
-			if (match) {
-				this.log.log(`DC parent roster search listed ${normalized}`)
-				this.organizationMemberSearchCache.set(normalized, {
-					expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS,
-					row: match,
-				})
-				return match
+		for (const query of [{ search: normalized }, { email: normalized }, { q: normalized }] as Array<
+			Record<string, string>
+		>) {
+			try {
+				const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, query)
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+				if (match) {
+					this.log.log(`DC parent roster search listed ${normalized}`)
+					this.organizationMemberSearchCache.set(normalized, {
+						expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS,
+						row: match,
+					})
+					return match
+				}
+			} catch (err) {
+				this.log.warn(
+					`DC parent roster search ${Object.keys(query)[0]} failed: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
 			}
-		} catch (err) {
-			// Throttled is not "not a member" — do not cache it as a miss.
-			if (err instanceof DoconchainRateLimitedError) throw err
-			this.log.warn(
-				`DC parent roster search failed: ${err instanceof Error ? err.message : String(err)}`
-			)
 		}
 		this.organizationMemberSearchCache.set(normalized, {
 			expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS,
@@ -4291,12 +4088,6 @@ export class DoconchainAdapterService {
 					const r = await fetchDoconchainNoProjectDownload(listUrl, {
 						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 					})
-					if (r.status === 429) {
-						this.log.warn(
-							`DC vault list rate limited page=${page} project=…${projectUuid.slice(-12)}; stopping`
-						)
-						break listScan
-					}
 					if (r.status === 401 || r.status === 403) {
 						const t = await r.text().catch(() => "")
 						listUnauthorized = {
@@ -4307,8 +4098,11 @@ export class DoconchainAdapterService {
 						res = r
 						break
 					}
+					if (r.ok) {
+						res = r
+						break
+					}
 					res = r
-					if (r.ok || r.status !== 404) break
 				}
 				if (listUnauthorized) break listScan
 				if (!res?.ok) break
@@ -5902,9 +5696,6 @@ export class DoconchainAdapterService {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
-			// generate/token already failed. Retrying mints again and feeds DocOnChain's
-			// 10-request limit. Retry only when a later API call rejected a bearer we held.
-			if (/could not obtain doconchain token/i.test(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())

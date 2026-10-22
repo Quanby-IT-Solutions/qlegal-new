@@ -35,12 +35,12 @@ export function buildLandingJsonLd(baseUrl: string) {
 			"@type": "ImageObject",
 			"url": `${base}${LANDING_BRAND.markSrc}`,
 		},
-		"email": "inquiries@notario.ph",
+		"email": "inquiries@quanbyit.com",
 		"contactPoint": [
 			{
 				"@type": "ContactPoint",
 				"contactType": "sales",
-				"email": "inquiries@notario.ph",
+				"email": "inquiries@quanbyit.com",
 				"areaServed": "PH",
 				"availableLanguage": ["en", "fil"],
 			},

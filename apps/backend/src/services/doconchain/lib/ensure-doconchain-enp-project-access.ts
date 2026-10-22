@@ -133,12 +133,6 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 			return joined.memberId?.trim() || null
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
-			if (/could not obtain doconchain token/i.test(message)) {
-				log.warn(
-					`DC parent org token unavailable; continuing create for ${email}: ${message.slice(0, 180)}`
-				)
-				return null
-			}
 			if (!isDoconchainExistingOrganizationEmailError(err)) {
 				throw err
 			}
@@ -173,27 +167,16 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 	if (credentials?.source === "sub-org" && subOrgTarget) {
 		const knownMemberId = await ensureParentOrgMembership()
 		log.log(`DC ensure sub-org membership before create for ${email}`)
-		try {
-			await dc.joinMemberToDoconchainSubOrganization({
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role,
-				doconchainOrganizationId: subOrgTarget.doconchainOrganizationId,
-				subOrganizationUuid: subOrgTarget.subOrganizationUuid,
-				force: args.force,
-				knownMemberId: knownMemberId ?? undefined,
-			})
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err)
-			if (/could not obtain doconchain token/i.test(message)) {
-				log.warn(
-					`DC org token unavailable for sub-org join; continuing create for ${email}: ${message.slice(0, 180)}`
-				)
-				return
-			}
-			throw err
-		}
+		await dc.joinMemberToDoconchainSubOrganization({
+			email: args.email.trim(),
+			firstName: args.firstName.trim(),
+			lastName: args.lastName.trim(),
+			role,
+			doconchainOrganizationId: subOrgTarget.doconchainOrganizationId,
+			subOrganizationUuid: subOrgTarget.subOrganizationUuid,
+			force: args.force,
+			knownMemberId: knownMemberId ?? undefined,
+		})
 		return
 	}
 

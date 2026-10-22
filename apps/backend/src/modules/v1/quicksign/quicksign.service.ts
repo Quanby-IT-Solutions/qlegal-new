@@ -46,7 +46,6 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	doconchainProjectPlotLinkNeedsRecreate,
 	generateDoconchainPlotLink,
@@ -1494,10 +1493,9 @@ export class QuicksignService {
 					{ projectId: inserted.id }
 				)
 			}
-			const throttled = toDoconchainThrottleUserMessage(msg)
 			throwQuicksign(
 				"DC_PROJECT_CREATE_FAILED",
-				throttled ?? `Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`,
+				`Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`,
 				{ projectId: inserted.id }
 			)
 		}
@@ -1729,11 +1727,7 @@ export class QuicksignService {
 			return this.shapeProject(updated!, signers)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			const throttled = toDoconchainThrottleUserMessage(msg)
-			throwQuicksign(
-				"DC_PROJECT_CREATE_FAILED",
-				throttled ?? `Retry failed: ${msg.slice(0, 280)}`
-			)
+			throwQuicksign("DC_PROJECT_CREATE_FAILED", `Retry failed: ${msg.slice(0, 280)}`)
 		}
 	}
 
@@ -1802,10 +1796,9 @@ export class QuicksignService {
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				const throttled = toDoconchainThrottleUserMessage(msg)
 				throwQuicksign(
 					"DC_PROJECT_CREATE_FAILED",
-					throttled ?? `Could not apply notarial seal: ${msg.slice(0, 280)}`
+					`Could not apply notarial seal: ${msg.slice(0, 280)}`
 				)
 			}
 
@@ -2374,10 +2367,9 @@ export class QuicksignService {
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
-			const throttled = toDoconchainThrottleUserMessage(msg)
 			throwQuicksign(
 				"DC_PROJECT_CREATE_FAILED",
-				throttled ?? `Could not initiate signing project: ${msg.slice(0, 240)}`
+				`Could not initiate signing project: ${msg.slice(0, 240)}`
 			)
 		}
 	}

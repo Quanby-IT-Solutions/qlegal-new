@@ -14,7 +14,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
 
-import { brand } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -168,10 +167,9 @@ function HeroOrbit({
 				scale: orbitScale,
 			}}
 			className={cn(
-				// Phone: smaller stage and a tighter radius so chips stay outside the logo.
-				// sm and up keep the larger orbit.
-				"relative mx-auto w-full max-w-[22rem] sm:w-[30rem] sm:max-w-none lg:w-[34rem] xl:w-[38rem] 2xl:w-[42rem]",
-				"[--orbit-r:7.15rem] sm:[--orbit-r:10.5rem] lg:[--orbit-r:12rem] xl:[--orbit-r:13.5rem] 2xl:[--orbit-r:14.75rem]",
+				// Larger orbit radius for ring clearance; logo stays full-size via lower inset.
+				"relative mx-auto w-[26rem] max-w-full sm:w-[30rem] lg:w-[34rem] xl:w-[38rem] 2xl:w-[42rem]",
+				"[--orbit-r:9rem] sm:[--orbit-r:10.5rem] lg:[--orbit-r:12rem] xl:[--orbit-r:13.5rem] 2xl:[--orbit-r:14.75rem]",
 				className
 			)}
 			aria-hidden
@@ -198,7 +196,7 @@ function HeroOrbit({
 
 				{/* Center logo — gentle float; rings stay fixed */}
 				<motion.div
-					className="pointer-events-none absolute inset-[36%] z-10 sm:inset-[28%] lg:inset-[27%]"
+					className="pointer-events-none absolute inset-[24%] z-10 sm:inset-[22%] lg:inset-[20%]"
 					animate={shouldReduceMotion ? undefined : { y: [0, -10, 0] }}
 					transition={
 						shouldReduceMotion
@@ -218,7 +216,7 @@ function HeroOrbit({
 						<motion.div
 							key={item.label}
 							className={cn(
-								"bg-background/95 absolute top-1/2 left-1/2 flex max-w-[5.25rem] items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6rem] font-medium shadow-md backdrop-blur transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
+								"bg-background/95 absolute top-1/2 left-1/2 flex max-w-[6.25rem] items-center gap-1 rounded-full border px-2 py-1 text-[0.65rem] font-medium shadow-md backdrop-blur transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
 								item.className
 							)}
 							initial={{ transform: orbitTransform(item.angle) }}
@@ -341,9 +339,8 @@ export function Hero({
 						</h1>
 
 						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
-							Connect with a Supreme Court accredited Electronic Notaries Public (ENP) through{" "}
-							<strong>{brand.operator} Facility</strong> via a secure online or in-person electronic
-							notarization, anywhere in the Philippines.
+							Notaries Public (ENP) through secure online or in-person electronic notarization,
+							anywhere in the Philippines.
 						</p>
 
 						<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">

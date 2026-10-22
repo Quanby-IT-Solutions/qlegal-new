@@ -229,8 +229,6 @@ export function FindNotaryContent() {
 		writeEnpClientInviteTarget(target)
 
 		const params = new URLSearchParams({
-			service: "consultation",
-			view: "uploads",
 			enpId: target.enpId,
 			enpName: target.enpDisplayName,
 			upload: "1",

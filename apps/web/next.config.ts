@@ -8,31 +8,6 @@ import "./env"
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
 
-/**
- * Customer sign-in/sign-up entry pages sent to `AUTH_REDIRECT_ORIGIN` when it is set, so one
- * deployment (e.g. quanbylegal.com) hands authentication to the other (notario.ph).
- * Mid-flow routes (`/mfa`, `/oauth/*`, `/verify-email`) and staff sign-ins stay local: they
- * depend on cookies set on this origin.
- */
-const AUTH_REDIRECT_SOURCES = [
-	"/login",
-	"/register",
-	"/register/:path*",
-	"/forgot-password",
-	"/reset-password",
-] as const
-
-function authRedirects() {
-	const origin = process.env.AUTH_REDIRECT_ORIGIN?.trim().replace(/\/$/, "")
-	if (!origin) return []
-	// Temporary (307) so browsers do not cache it; the query string is carried over by Next.
-	return AUTH_REDIRECT_SOURCES.map(source => ({
-		source,
-		destination: `${origin}${source}`,
-		permanent: false,
-	}))
-}
-
 const contentSecurityPolicyReportOnly = [
 	"default-src 'self'",
 	"base-uri 'self'",
@@ -100,7 +75,6 @@ const config: NextConfig = {
 		return [
 			{ source: "/sessions", destination: "/appointments", permanent: false },
 			{ source: "/sessions/:path*", destination: "/appointments", permanent: false },
-			...authRedirects(),
 		]
 	},
 

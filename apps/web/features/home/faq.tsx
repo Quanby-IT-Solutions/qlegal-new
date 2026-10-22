@@ -336,10 +336,10 @@ export function FAQ() {
 						</p>
 						<div className="flex flex-wrap items-center gap-4">
 							<a
-								href="mailto:inquiries@notario.ph"
+								href="mailto:inquiries@quanbyit.com"
 								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold transition-opacity hover:opacity-90"
 							>
-								inquiries@notario.ph
+								inquiries@quanbyit.com
 								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
 							</a>
 							<Link

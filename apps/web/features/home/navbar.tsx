@@ -22,7 +22,6 @@ import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 import { defaultNavItems, type NavbarItem } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
 
 export function Navbar({
 	user,
@@ -70,13 +69,12 @@ export function Navbar({
 					size="sm"
 					variant="header"
 					priority
-					className="origin-left max-[380px]:-mr-5 max-[380px]:scale-85 sm:scale-105"
+					className="origin-left sm:scale-105"
 				/>
 
-				{/* Keep the full navigation for widths that can fit the links and account actions. */}
-				<div className="hidden min-w-max flex-1 items-center justify-center gap-0.5 2xl:flex">
+				<div className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 xl:flex">
 					{items.map(item =>
-						item.external || item.href.startsWith("#") ? (
+						item.href.startsWith("#") ? (
 							<a
 								key={`${item.label}-${item.href}`}
 								href={item.href}
@@ -103,7 +101,6 @@ export function Navbar({
 				</div>
 
 				<div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-					<QuanbyLegalAttribution className="w-16 sm:w-24 xl:w-28" />
 					<ThemeSwitcher />
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />
@@ -114,7 +111,7 @@ export function Navbar({
 								href={"/login" as Route}
 								className={cn(
 									buttonVariants({ variant: "outline", size: "sm" }),
-									"hidden border-[var(--brand-navy)]/25 font-medium 2xl:inline-flex"
+									"hidden border-[var(--brand-navy)]/25 font-medium xl:inline-flex"
 								)}
 							>
 								Sign In
@@ -123,7 +120,7 @@ export function Navbar({
 								href={"/register" as Route}
 								className={cn(
 									buttonVariants({ size: "sm" }),
-									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 2xl:inline-flex"
+									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 xl:inline-flex"
 								)}
 							>
 								Create Free Account
@@ -138,7 +135,7 @@ export function Navbar({
 								<Button
 									variant="ghost"
 									size="icon-sm"
-									className="2xl:hidden"
+									className="xl:hidden"
 									aria-label="Open menu"
 								/>
 							}
@@ -151,7 +148,7 @@ export function Navbar({
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
 								{items.map(item =>
-									item.external || item.href.startsWith("#") ? (
+									item.href.startsWith("#") ? (
 										<SheetClose
 											key={`${item.label}-${item.href}`}
 											nativeButton={false}

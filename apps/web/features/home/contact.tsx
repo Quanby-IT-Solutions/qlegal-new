@@ -15,8 +15,8 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const email = {
-	title: "inquiries@notario.ph",
-	href: "mailto:inquiries@notario.ph",
+	title: "inquiries@quanbyit.com",
+	href: "mailto:inquiries@quanbyit.com",
 }
 
 const socialChannels = [

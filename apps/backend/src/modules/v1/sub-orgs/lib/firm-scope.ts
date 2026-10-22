@@ -102,7 +102,6 @@ export async function firmSubOrgIdForOwner(userId: string): Promise<string | nul
 		.select({ id: subOrgs.id })
 		.from(subOrgs)
 		.where(and(eq(subOrgs.ownerId, id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
-		.orderBy(sql`char_length(coalesce(${subOrgs.path}, '/' || ${subOrgs.id}))`)
 		.limit(1)
 	return row?.id ?? null
 }

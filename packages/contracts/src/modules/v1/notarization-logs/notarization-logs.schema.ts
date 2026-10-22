@@ -115,82 +115,9 @@ export const NotarizationLogsResultSchema = z.object({
 	rows: z.array(NotarizationLogRowSchema),
 })
 
-/**
- * Where an uploaded document is on its way to a notarial book entry. Derived from the upload
- * status, then (once approved) from its appointment and QuickSign project.
- */
-export const NotarizationUploadStageSchema = z.enum([
-	"awaiting_notary",
-	"under_review",
-	"quote_sent",
-	"approved",
-	"in_session",
-	"notarized",
-	"cancelled",
-])
-
-export const NotarizationUploadsQuerySchema = z.object({
-	/** Inclusive Manila calendar date. Defaults to today. */
-	from: IsoDateSchema.optional(),
-	/** Inclusive Manila calendar date. Defaults to today. */
-	to: IsoDateSchema.optional(),
-	q: z
-		.string()
-		.trim()
-		.max(200)
-		.optional()
-		.transform(value => (value ? value : undefined)),
-	stage: NotarizationUploadStageSchema.optional(),
-	limit: z.coerce.number().int().min(1).max(200).default(25),
-	offset: z.coerce.number().int().min(0).default(0),
-})
-
-export const NotarizationUploadRowSchema = z.object({
-	id: z.string(),
-	title: z.string(),
-	stage: NotarizationUploadStageSchema,
-	appointmentPurpose: z.enum(["notarization", "consultation"]),
-	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
-	clientName: z.string(),
-	clientEmail: z.string(),
-	enpName: z.string().nullable(),
-	/** Appointment or quoted time, when one is set. */
-	scheduledAt: z.string().nullable(),
-	createdAt: z.string(),
-	/** Latest change on the upload, its appointment, or its QuickSign project. */
-	lastActivityAt: z.string(),
-})
-
-export const NotarizationUploadStageCountsSchema = z.object({
-	awaiting_notary: z.number().int().nonnegative(),
-	under_review: z.number().int().nonnegative(),
-	quote_sent: z.number().int().nonnegative(),
-	approved: z.number().int().nonnegative(),
-	in_session: z.number().int().nonnegative(),
-	notarized: z.number().int().nonnegative(),
-	cancelled: z.number().int().nonnegative(),
-})
-
-export const NotarizationUploadsResultSchema = z.object({
-	timeZone: z.literal(NOTARIZATION_LOG_TIME_ZONE),
-	from: IsoDateSchema,
-	to: IsoDateSchema,
-	generatedAt: z.string(),
-	/** Uploads with activity in the range, per stage (ignores the `stage` filter). */
-	stageCounts: NotarizationUploadStageCountsSchema,
-	total: z.number().int().nonnegative(),
-	limit: z.number().int().positive(),
-	offset: z.number().int().nonnegative(),
-	rows: z.array(NotarizationUploadRowSchema),
-})
-
 export type NotarizationLogsQuery = z.infer<typeof NotarizationLogsQuerySchema>
 export type NotarizationLogRow = z.infer<typeof NotarizationLogRowSchema>
 export type NotarizationLogsResult = z.infer<typeof NotarizationLogsResultSchema>
-export type NotarizationUploadStage = z.infer<typeof NotarizationUploadStageSchema>
-export type NotarizationUploadsQuery = z.infer<typeof NotarizationUploadsQuerySchema>
-export type NotarizationUploadRow = z.infer<typeof NotarizationUploadRowSchema>
-export type NotarizationUploadsResult = z.infer<typeof NotarizationUploadsResultSchema>
 
 export const notarizationLogsContract = {
 	list: oc
@@ -202,13 +129,4 @@ export const notarizationLogsContract = {
 		})
 		.input(NotarizationLogsQuerySchema)
 		.output(NotarizationLogsResultSchema),
-	uploads: oc
-		.route({
-			method: "GET",
-			path: "/notarization-logs/uploads",
-			summary: "Super admin view of uploaded documents and their progress toward notarization",
-			tags: ["Notarization Logs"],
-		})
-		.input(NotarizationUploadsQuerySchema)
-		.output(NotarizationUploadsResultSchema),
 }

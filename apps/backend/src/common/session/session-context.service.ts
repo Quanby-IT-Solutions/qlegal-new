@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { fromNodeHeaders } from "better-auth/node"
-import { and, eq, isNull, or, sql } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import { getAuth } from "@repo/auth"
@@ -95,14 +95,14 @@ export class SessionContextService {
 
 		let enpRows: Array<typeof enpProfiles.$inferSelect> = []
 		let clientRows: Array<typeof clientProfiles.$inferSelect> = []
-		let ownedRows: Array<{ id: string; path: string | null }> = []
+		let ownedRows: Array<{ id: string }> = []
 		let secretaryMembershipRows: Array<{ subOrgId: string }> = []
 		try {
 			;[enpRows, clientRows, ownedRows, secretaryMembershipRows] = await Promise.all([
 				db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 				db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
 				db
-					.select({ id: subOrgs.id, path: subOrgs.path })
+					.select({ id: subOrgs.id })
 					.from(subOrgs)
 					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
 				userRow.platformRole === "secretary"
@@ -144,21 +144,6 @@ export class SessionContextService {
 		// Active workspace + owned/secretary orgs, plus ENP practice org for qs_original tenancy.
 		const scopedSubOrgIds = new Set<string>()
 		for (const r of ownedRows) scopedSubOrgIds.add(r.id)
-		const ownedPaths = ownedRows
-			.map(row => row.path?.trim())
-			.filter((path): path is string => Boolean(path))
-		if (ownedPaths.length > 0) {
-			const descendants = await db
-				.select({ id: subOrgs.id })
-				.from(subOrgs)
-				.where(
-					and(
-						isNull(subOrgs.deletedAt),
-						or(...ownedPaths.map(path => sql`${subOrgs.path} like ${`${path}/%`}`))
-					)
-				)
-			for (const row of descendants) scopedSubOrgIds.add(row.id)
-		}
 		for (const r of secretaryMembershipRows) scopedSubOrgIds.add(r.subOrgId)
 		if (workspace.activeSubOrgId) scopedSubOrgIds.add(workspace.activeSubOrgId)
 		if (enpRow?.subOrgId) scopedSubOrgIds.add(enpRow.subOrgId)
