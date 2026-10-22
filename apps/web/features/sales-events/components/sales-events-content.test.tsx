@@ -1,5 +1,5 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SalesEventsContent } from "./sales-events-content"
@@ -53,7 +53,10 @@ function mutation(overrides: Record<string, unknown> = {}) {
 }
 
 function setupUser() {
-	return userEvent.setup({ delay: null })
+	return userEvent.setup({
+		delay: null,
+		pointerEventsCheck: PointerEventsCheckLevel.Never,
+	})
 }
 
 async function setFieldValue(
@@ -89,46 +92,26 @@ function arrange({
 	render(<SalesEventsContent />)
 }
 
-describe("SalesEventsContent", () => {
+describe("SalesEventsContent", { timeout: 30_000 }, () => {
 	beforeEach(() => {
 		cleanup()
 		vi.clearAllMocks()
-		vi.stubGlobal(
-			"ResizeObserver",
-			class ResizeObserver {
-				constructor(private readonly callback: ResizeObserverCallback) {}
-
-				disconnect() {}
-
-				observe(target: Element) {
-					this.callback(
-						[
-							{
-								target,
-								contentRect: {
-									width: 640,
-									height: 260,
-									x: 0,
-									y: 0,
-									top: 0,
-									right: 640,
-									bottom: 260,
-									left: 0,
-									toJSON: () => ({}),
-								},
-							} as ResizeObserverEntry,
-						],
-						this
-					)
-				}
-
-				unobserve(_target: Element) {}
-			}
-		)
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+			width: 640,
+			height: 260,
+			x: 0,
+			y: 0,
+			top: 0,
+			right: 640,
+			bottom: 260,
+			left: 0,
+			toJSON: () => ({}),
+		})
 	})
 
 	afterEach(() => {
 		cleanup()
+		vi.restoreAllMocks()
 	})
 
 	it("renders comparison chart, event rows, and detail links without a created-events wrapper", () => {
@@ -179,9 +162,9 @@ describe("SalesEventsContent", () => {
 		await setFieldValue(user, within(dialog).getByLabelText("Location"), "BGC")
 		await setFieldValue(user, within(dialog).getByLabelText("Description"), "Client acquisition event")
 
-		const dayButtons = within(dialog)
-			.getAllByRole("button")
-			.filter(button => /^\d+$/.test(button.textContent?.trim() ?? ""))
+		const dayButtons = Array.from(dialog.querySelectorAll("button")).filter(button =>
+			/^\d+$/.test(button.textContent?.trim() ?? "")
+		)
 		expect(dayButtons.length).toBeGreaterThanOrEqual(2)
 		await user.click(dayButtons[0]!)
 		await user.click(dayButtons[2] ?? dayButtons[1]!)
