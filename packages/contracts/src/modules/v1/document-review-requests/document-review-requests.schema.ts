@@ -22,7 +22,6 @@ import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
-	refineQuoteSecretaryContact,
 	refineWaivedNotarialFee,
 } from "../shared/external-paid-fee.js"
 import {
@@ -671,9 +670,9 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
-	/** Optional. Shown with the secretary phone when the client still owes a fee. */
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryName: z.string().trim().max(120).default(""),
-	/** Required when the quoted fee is above ₱0. */
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryPhone: z.string().trim().max(40).default(""),
 	/** Required for in-person notarization quotes — where the ENP and client meet. */
 	meetingAddress: MeetingAddressSchema.optional(),
@@ -759,7 +758,6 @@ export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.s
 	.superRefine(refineExternalPaidFeeForQuote)
 	.superRefine(refineBillingArrangementPlatformFee)
 	.superRefine(refineWaivedNotarialFee)
-	.superRefine(refineQuoteSecretaryContact)
 
 /** A client the ENP may upload documents for (past requests/appointments, or same firm). */
 export const EnpClientSchema = z.object({
@@ -802,7 +800,6 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
 	})
 	.superRefine((val, ctx) => {
-		refineQuoteSecretaryContact(val, ctx)
 		refineQuotePaymentChannel(val, ctx)
 		refineExternalPaidFeeForQuote(val, ctx)
 		refineBillingArrangementPlatformFee(val, ctx)

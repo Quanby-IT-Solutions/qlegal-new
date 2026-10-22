@@ -17,8 +17,6 @@ export const WAIVED_FEE_PLATFORM_BALANCE_MESSAGE =
 export const WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE =
 	"Remove the outside fee when the notarial fee is waived."
 
-export const SECRETARY_PHONE_REQUIRED_MESSAGE = "Enter your secretary's contact number."
-
 export function platformFeePhpFromQuoteLines(
 	lineItems: { feePhp: number; edstCount?: number }[]
 ): number {
@@ -164,25 +162,6 @@ export function refineExternalPaidFeeForQuote(
 		code: "custom",
 		message: issue.message,
 		path: [issue.path],
-	})
-}
-
-/** A quote that still charges a fee needs a secretary phone. The name stays optional. */
-export function refineQuoteSecretaryContact(
-	value: {
-		lineItems: { feePhp: number; edstCount?: number }[]
-		consultationFeePhp?: number | null
-		secretaryPhone?: string | null
-	},
-	ctx: z.RefinementCtx
-) {
-	const platformTotalPhp = platformFeePhpFromQuoteInput(value)
-	if (platformTotalPhp === 0) return
-	if (value.secretaryPhone?.trim()) return
-	ctx.addIssue({
-		code: "custom",
-		message: SECRETARY_PHONE_REQUIRED_MESSAGE,
-		path: ["secretaryPhone"],
 	})
 }
 

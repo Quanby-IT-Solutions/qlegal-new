@@ -9,7 +9,6 @@ import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
-	refineQuoteSecretaryContact,
 	refineWaivedNotarialFee,
 } from "../shared/external-paid-fee.js"
 import {
@@ -774,9 +773,9 @@ export const BookingQuoteLineItemSchema = z
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
-	/** Optional. Shown with the secretary phone when the client still owes a fee. */
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryName: z.string().trim().max(120).default(""),
-	/** Required when the quoted fee is above ₱0. */
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryPhone: z.string().trim().max(40).default(""),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
@@ -794,7 +793,6 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	.superRefine(refineExternalPaidFeeForQuote)
 	.superRefine(refineBillingArrangementPlatformFee)
 	.superRefine(refineWaivedNotarialFee)
-	.superRefine(refineQuoteSecretaryContact)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),

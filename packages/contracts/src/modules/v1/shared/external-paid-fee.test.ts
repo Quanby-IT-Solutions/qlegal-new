@@ -12,7 +12,6 @@ import {
 	EXTERNAL_PAID_FEE_REQUIRED_MESSAGE,
 	resolveConsultationPlatformFeePhp,
 	resolveQuoteExternalPaidFeePhp,
-	SECRETARY_PHONE_REQUIRED_MESSAGE,
 	WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 } from "./external-paid-fee.js"
@@ -322,14 +321,14 @@ describe("quote secretary contact", () => {
 		expect(result.success).toBe(true)
 	})
 
-	it("requires a phone when the quoted fee is above ₱0", () => {
+	it("accepts a paid quote with no secretary name or phone", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
+			secretaryName: "",
 			secretaryPhone: "",
 			lineItems: [PAID_LINE],
 		})
-		expect(result.success).toBe(false)
-		expect(messages(result)).toContain(SECRETARY_PHONE_REQUIRED_MESSAGE)
+		expect(result.success).toBe(true)
 	})
 
 	it("accepts a ₱0 quote without a secretary phone", () => {
