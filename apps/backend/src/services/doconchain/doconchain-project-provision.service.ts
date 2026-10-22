@@ -80,6 +80,7 @@ export class DoconchainProjectProvisionService {
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				suffix: enpProfiles.suffix,
+				sealDisplayName: enpProfiles.sealDisplayName,
 				email: users.email,
 				rollNo: enpProfiles.rollNo,
 				rollDate: enpProfiles.rollDate,
