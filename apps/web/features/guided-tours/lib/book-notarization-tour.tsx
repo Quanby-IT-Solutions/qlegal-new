@@ -46,15 +46,6 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.note,
-			title: "Notes (optional)",
-			content:
-				"Add context for the notary — deadlines, parties involved, or anything they should know before contacting you.",
-			selector: `#${tourAnchors.notesOptional}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
