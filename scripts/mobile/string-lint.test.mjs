@@ -1032,6 +1032,34 @@ test("OPS-1 — a comment inside the builder does not hide the mounted wrapper",
 	)
 })
 
+test("NPH-OB-8 — a wrapper added around the router does not push the mount out of the window", async () => {
+	const { isWrapperMounted } = await import("./support-coverage.mjs")
+
+	// The builder as it stands since NPH-OB-8 added the launch orbit: five widgets deep
+	// before `SupportScope(`, which a 400-character window cut in half.
+	const withOrbit = `
+      builder: (BuildContext context, Widget? child) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: TextScaleScope(
+          child: AnalyticsScope(
+            service: analytics,
+            child: LaunchOrbitGate(
+              child: AppShell(
+                child: SupportScope(
+                  child: OperationalGate(
+                    child: DailyLivenessGate(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),`
+	assert.equal(isWrapperMounted(withOrbit), true)
+})
+
 test("QA-1 — the conformance pack pairs an approved screen with its evidence", async () => {
 	const { renderPack, audit } = await import("./conformance-pack.mjs")
 

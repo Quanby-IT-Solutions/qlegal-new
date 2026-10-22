@@ -156,8 +156,13 @@ export function findRegistryDrift(routes, registry) {
  * first time `dart format` changes its mind. The window is generous enough for any
  * plausible builder and short enough that a `SupportScope` mounted elsewhere in the file
  * cannot satisfy it.
+ *
+ * Was 400, which NPH-OB-8 outgrew on 2026-09-25: one more wrapper (`LaunchOrbitGate`) put
+ * `SupportScope(` at character 394, so its last letters fell outside the window and the
+ * audit reported the wrapper missing while it was mounted (MQA gate write-up, 2026-10-22).
+ * 800 leaves room for several more gates around the router.
  */
-export const BUILDER_WINDOW = 400
+export const BUILDER_WINDOW = 800
 
 /**
  * Registry help topics with no entry in SUP-1's catalogue, and entries no route points at.
