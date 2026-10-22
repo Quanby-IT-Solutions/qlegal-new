@@ -229,7 +229,7 @@ export function TransactionsCalendar({
 												<span
 													key={t.appointment.id}
 													className={cn(
-														"block truncate rounded-md px-1.5 py-1 text-[11px] leading-tight",
+														"block truncate rounded-md px-1.5 py-1 text-[0.6875rem] leading-tight",
 														STATUS_STYLES[t.status].chip
 													)}
 												>
@@ -248,7 +248,7 @@ export function TransactionsCalendar({
 												</span>
 											))}
 											{extra > 0 ? (
-												<span className="text-muted-foreground px-1.5 text-[11px] font-medium">
+												<span className="text-muted-foreground px-1.5 text-[0.6875rem] font-medium">
 													+{extra} more
 												</span>
 											) : null}

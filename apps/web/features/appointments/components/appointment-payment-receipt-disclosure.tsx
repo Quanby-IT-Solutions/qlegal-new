@@ -73,16 +73,16 @@ function ReceiptTrigger({
 			<div className="min-w-0 flex-1">
 				<p className={cn("font-medium", compact ? "text-xs" : "text-xs")}>Payment receipt</p>
 				{!compact ? (
-					<p className="text-muted-foreground mt-0.5 text-[11px]">
+					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">
 						View breakdown and download PDF or CSV
 						{methodNote}
 					</p>
 				) : (
-					<p className="text-muted-foreground mt-0.5 text-[11px]">View breakdown{methodNote}</p>
+					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">View breakdown{methodNote}</p>
 				)}
 			</div>
 			<span
-				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[11px]" : "text-xs")}
+				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[0.6875rem]" : "text-xs")}
 			>
 				{formatFeePhp(totalPhp)}
 			</span>

@@ -3,6 +3,7 @@ import localFont from "next/font/local"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
+import { fontSizeInitScript } from "@/core/lib/font-size-preference"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
 
@@ -112,6 +113,8 @@ export default function RootLayout({
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning
 			>
+				{/* Before any content paints, so a saved text size never causes a visible resize. */}
+				<script dangerouslySetInnerHTML={{ __html: fontSizeInitScript }} />
 				<GoogleAnalytics
 					adsConversionId={env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID}
 					measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID}

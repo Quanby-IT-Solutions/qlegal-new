@@ -796,7 +796,7 @@ export function AdminIntegrationApiKeysContent() {
 									<TableCell>
 										<code className="text-xs">{key.keyPrefix}…</code>
 										{!key.hasRevealableKey && !key.revokedAt ? (
-											<p className="text-muted-foreground mt-1 text-[11px]">
+											<p className="text-muted-foreground mt-1 text-[0.6875rem]">
 												Not recoverable — create a new key
 											</p>
 										) : null}
@@ -804,7 +804,7 @@ export function AdminIntegrationApiKeysContent() {
 									<TableCell className="text-muted-foreground text-xs">
 										{key.scopes.join(", ")}
 										{key.scopes.includes("notarization") ? (
-											<p className="mt-1 text-[11px]">
+											<p className="mt-1 text-[0.6875rem]">
 												{key.redirectUris.length} redirect URI
 												{key.redirectUris.length === 1 ? "" : "s"} ·{" "}
 												{key.webhookUrl ? "webhook on" : "no webhook"}

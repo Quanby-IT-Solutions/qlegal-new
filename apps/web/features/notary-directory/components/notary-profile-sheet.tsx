@@ -114,7 +114,7 @@ export function NotaryProfileSheet({
 							<h4 className="text-xs font-medium tracking-wide uppercase">Legal Specializations</h4>
 							<div className="flex flex-wrap gap-1">
 								{notary.legalSpecializations.map(s => (
-									<Badge key={s} variant="outline" className="text-[10px] font-normal">
+									<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 										{s}
 									</Badge>
 								))}
@@ -127,7 +127,7 @@ export function NotaryProfileSheet({
 						<h4 className="text-xs font-medium tracking-wide uppercase">Notarial Acts</h4>
 						<div className="flex flex-wrap gap-1">
 							{notary.specializations.map(s => (
-								<Badge key={s} variant="outline" className="text-[10px] font-normal">
+								<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 									{label(s, NOTARIZATION_TYPES)}
 								</Badge>
 							))}
@@ -139,7 +139,7 @@ export function NotaryProfileSheet({
 						<h4 className="text-xs font-medium tracking-wide uppercase">Available Modes</h4>
 						<div className="flex flex-wrap gap-1">
 							{notary.availableModes.map(m => (
-								<Badge key={m} variant="secondary" className="text-[10px] font-normal">
+								<Badge key={m} variant="secondary" className="text-[0.625rem] font-normal">
 									{label(m, SESSION_MODES)}
 								</Badge>
 							))}

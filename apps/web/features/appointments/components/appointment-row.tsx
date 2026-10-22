@@ -104,13 +104,13 @@ export function AppointmentRow({
 								{a.clientName}
 							</span>
 							{isConsultation ? (
-								<Badge variant="outline" className={isCalendar ? "text-xs" : "text-[10px]"}>
+								<Badge variant="outline" className={isCalendar ? "text-xs" : "text-[0.625rem]"}>
 									Consultation
 								</Badge>
 							) : null}
 							<Badge
 								variant={STATUS_VARIANT[a.status]}
-								className={isCalendar ? "text-xs" : "text-[10px]"}
+								className={isCalendar ? "text-xs" : "text-[0.625rem]"}
 							>
 								{STATUS_LABELS[a.status]}
 							</Badge>

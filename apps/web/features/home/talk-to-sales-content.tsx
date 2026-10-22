@@ -529,7 +529,7 @@ export function TalkToSalesContent() {
 															/>
 															<label
 																htmlFor={field.name}
-																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none"
+																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[0.6875rem] leading-relaxed select-none"
 															>
 																By submitting this form you agree to our{" "}
 																<Link

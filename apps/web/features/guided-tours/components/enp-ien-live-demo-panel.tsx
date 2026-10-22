@@ -72,7 +72,7 @@ export function EnpIenLiveDemoPanel() {
 							<div className="flex flex-wrap items-center gap-2">
 								<h3 className="text-sm font-semibold">{ienLiveDemo.upload.title}</h3>
 
-								<Badge variant="secondary" className="text-[10px]">
+								<Badge variant="secondary" className="text-[0.625rem]">
 									{showApprove ? "Awaiting notary" : "Awaiting review"}
 								</Badge>
 							</div>

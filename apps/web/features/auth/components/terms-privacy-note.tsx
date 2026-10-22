@@ -68,7 +68,7 @@ export function TermsPrivacyNote({
 		<FieldDescription
 			className={cn(
 				"px-0 text-left",
-				compact ? "text-[11px] leading-snug" : "text-xs leading-relaxed"
+				compact ? "text-[0.6875rem] leading-snug" : "text-xs leading-relaxed"
 			)}
 		>
 			{showConsent ? (

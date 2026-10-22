@@ -66,7 +66,7 @@ export function EdstGraphicStamp({
 			style={{ borderColor: STAMP_NAVY }}
 		>
 			<div
-				className="px-2 py-1 text-center text-[10px] font-bold tracking-wide text-white uppercase"
+				className="px-2 py-1 text-center text-[0.625rem] font-bold tracking-wide text-white uppercase"
 				style={{ backgroundColor: STAMP_NAVY }}
 			>
 				{EDST_STAMP_TITLE}
@@ -75,7 +75,7 @@ export function EdstGraphicStamp({
 				<div className="size-14 shrink-0 border border-neutral-300 p-0.5">
 					<QrPlaceholder seed={index + 17} />
 				</div>
-				<div className="min-w-0 text-[10px] leading-snug text-neutral-900">
+				<div className="min-w-0 text-[0.625rem] leading-snug text-neutral-900">
 					<p className="text-xs font-bold" style={{ color: STAMP_NAVY }}>
 						PHP {amountPhp.toFixed(2)}
 					</p>
@@ -85,7 +85,7 @@ export function EdstGraphicStamp({
 				</div>
 			</div>
 			<p
-				className="border-t px-2 py-1 text-center text-[8px] leading-tight tracking-wide uppercase"
+				className="border-t px-2 py-1 text-center text-[0.5rem] leading-tight tracking-wide uppercase"
 				style={{ borderColor: STAMP_NAVY, color: STAMP_NAVY }}
 			>
 				{EDST_CERTIFICATE_FOOTER}

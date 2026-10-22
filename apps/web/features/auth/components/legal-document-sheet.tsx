@@ -183,7 +183,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 							<div className="mb-1 flex items-center gap-2">
 								<Badge
 									variant="outline"
-									className="border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[9px] text-[var(--primary)]"
+									className="border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[0.5625rem] text-[var(--primary)]"
 								>
 									{meta.badge}
 								</Badge>
@@ -210,7 +210,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 				<Separator />
 
 				<SheetFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-					<p className="font-montserrat text-[10px] leading-snug text-[var(--muted-foreground)]">
+					<p className="font-montserrat text-[0.625rem] leading-snug text-[var(--muted-foreground)]">
 						This is a summary. View the official document for complete provisions.
 					</p>
 					<a href={officialHref} target="_blank" rel="noreferrer noopener" className="shrink-0">

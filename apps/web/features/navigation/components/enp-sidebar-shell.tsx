@@ -150,7 +150,7 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 
 function EnpSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -196,7 +196,7 @@ function EnpNavLink({
 				<span>{item.label}</span>
 			</SidebarMenuButton>
 			{item.href === "/messages" && unreadMsgCount > 0 ? (
-				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[10px]">
+				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[0.625rem]">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>
 			) : null}
@@ -278,7 +278,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
-						<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
+						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{user.email}</p>
 					</div>
 					<HugeiconsIcon
 						icon={UnfoldMoreIcon}
@@ -294,7 +294,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					<div className="px-2 py-1.5">
 						<p className="text-sm font-medium">{user.name}</p>
 						<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-						<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+						<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
 							ENP
 						</Badge>
 					</div>

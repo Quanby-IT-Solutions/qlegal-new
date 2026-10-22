@@ -28,6 +28,7 @@ export function MeetingPaymentStatusStrip({
 			? paymentStatus.amountDuePhp
 			: paymentStatus.totalFeePhp
 	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
+	const cashDue = !paid && paymentStatus.bookingPaymentMethod === "cash"
 
 	return (
 		<div
@@ -57,6 +58,17 @@ export function MeetingPaymentStatusStrip({
 					) : (
 						<>Payment complete.</>
 					)}
+				</p>
+			) : cashDue && role === "enp" ? (
+				<p>
+					<span className="font-medium">Cash payment</span>
+					{" — "}
+					{formatPhp(amountDuePhp)}. The client pays you in cash. No online payment.
+				</p>
+			) : cashDue ? (
+				<p>
+					<span className="font-medium">Pay {formatPhp(amountDuePhp)} in cash</span> to your notary.
+					No online payment.
 				</p>
 			) : role === "enp" ? (
 				<p>

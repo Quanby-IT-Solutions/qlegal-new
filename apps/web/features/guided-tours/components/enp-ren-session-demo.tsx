@@ -70,7 +70,7 @@ function AppointmentsScreen() {
 						<div className="min-w-0 flex-1 space-y-0.5">
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="truncate text-sm font-medium">{REN.clientName}</span>
-								<Badge className="text-[10px]">Confirmed</Badge>
+								<Badge className="text-[0.625rem]">Confirmed</Badge>
 							</div>
 							<p className="text-muted-foreground text-xs">
 								{REN.title} · Remote (Online) · {REN.scheduledLabel}
@@ -131,10 +131,10 @@ function LobbyScreen() {
 							holder before the encrypted meeting opens.
 						</p>
 						<div className="flex items-center gap-2">
-							<span className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+							<span className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 								Liveness
 							</span>
-							<Badge variant="outline" className="text-[10px]">
+							<Badge variant="outline" className="text-[0.625rem]">
 								Complete
 							</Badge>
 						</div>
@@ -202,20 +202,20 @@ function DemoDocSigner({
 		<div className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
 			<div className="min-w-0">
 				<p className="truncate text-xs font-medium">{name}</p>
-				<p className="text-muted-foreground truncate text-[10px]">
+				<p className="text-muted-foreground truncate text-[0.625rem]">
 					#{order} · {role}
 				</p>
 			</div>
 			{status === "signed" ? (
-				<Badge className="border-transparent bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
+				<Badge className="border-transparent bg-emerald-600 text-[0.625rem] text-white hover:bg-emerald-600">
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[10px]">
+				<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[0.625rem]">
 					Current
 				</Badge>
 			) : (
-				<span className="text-muted-foreground text-[10px]">Waiting</span>
+				<span className="text-muted-foreground text-[0.625rem]">Waiting</span>
 			)}
 		</div>
 	)
@@ -266,7 +266,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 									Save
 								</Button>
 							</div>
-							<p className="text-muted-foreground text-[11px]">Saved: ₱{REN.feePhp}</p>
+							<p className="text-muted-foreground text-[0.6875rem]">Saved: ₱{REN.feePhp}</p>
 						</div>
 					)}
 
@@ -313,7 +313,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 					{showSigners ? (
 						<div className="space-y-2.5">
 							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 									Signers
 								</p>
 								<DemoDocSigner
@@ -396,9 +396,9 @@ function MeetingScreen({ step }: { step: number }) {
 					<span className="text-muted-foreground text-xs">← Appointments</span>
 					<div className="leading-tight">
 						<p className="text-sm font-semibold">Live session</p>
-						<p className="text-muted-foreground text-[11px]">{REN.title}</p>
+						<p className="text-muted-foreground text-[0.6875rem]">{REN.title}</p>
 					</div>
-					<Badge className="text-[10px]">ENP</Badge>
+					<Badge className="text-[0.625rem]">ENP</Badge>
 					<span className="text-muted-foreground text-xs">{REN.enpName}</span>
 				</div>
 				<div className="flex flex-wrap items-center gap-1.5">
@@ -429,10 +429,10 @@ function MeetingScreen({ step }: { step: number }) {
 
 			<div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1.6fr_1fr]">
 				<div className="relative min-h-[16rem] rounded-lg bg-black p-3">
-					<span className="absolute top-3 left-3 z-10 rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/70">
+					<span className="absolute top-3 left-3 z-10 rounded bg-white/10 px-1.5 py-0.5 text-[0.6875rem] text-white/70">
 						Conference view
 					</span>
-					<span className="absolute top-3 right-3 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-medium text-white">
+					<span className="absolute top-3 right-3 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[0.6875rem] font-medium text-white">
 						Time left 24:33
 					</span>
 					<div className="grid h-full grid-cols-2 gap-3 pt-8">
@@ -702,7 +702,7 @@ export function EnpRenSessionDemo() {
 				<div className="mb-3 flex flex-wrap items-center gap-2">
 					<Badge
 						variant="outline"
-						className="border-primary/40 text-[10px] tracking-wide uppercase"
+						className="border-primary/40 text-[0.625rem] tracking-wide uppercase"
 					>
 						Guide preview
 					</Badge>

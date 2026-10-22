@@ -158,7 +158,7 @@ export function NotarizedDocumentsContent({
 										<TableCell>
 											<Badge
 												variant={scStatusBadgeVariant(doc.scStatus)}
-												className="text-[10px] capitalize"
+												className="text-[0.625rem] capitalize"
 											>
 												{doc.scStatus}
 											</Badge>

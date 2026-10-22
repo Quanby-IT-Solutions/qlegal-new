@@ -58,7 +58,7 @@ export function EnpIenSessionApprovedCard() {
 							<div className="flex flex-wrap items-center gap-2">
 								<h3 className="text-sm font-semibold">{upload.title}</h3>
 
-								<Badge variant="default" className="text-[10px]">
+								<Badge variant="default" className="text-[0.625rem]">
 									Approved
 								</Badge>
 							</div>
@@ -109,7 +109,7 @@ export function EnpIenSessionApprovedCard() {
 
 										<span aria-hidden>·</span>
 
-										<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+										<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
 											{file.notarialActLabel}
 										</Badge>
 

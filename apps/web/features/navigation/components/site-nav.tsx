@@ -277,13 +277,13 @@ function DesktopNavLink({
 		<Link
 			href={item.href as Route}
 			className={cn(
-				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 				isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 			)}
 		>
 			{navItemDisplayLabel(item, true)}
 			{item.href === "/messages" && unreadMsgCount > 0 && (
-				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm">
+				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white shadow-sm">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</span>
 			)}
@@ -553,7 +553,7 @@ export function SiteNav({
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										className={cn(
-											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 											overflowActive
 												? "text-foreground"
 												: "text-muted-foreground hover:text-foreground"
@@ -633,7 +633,7 @@ export function SiteNav({
 											transition={{ duration: 0.15 }}
 											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
 										>
-											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
+											<div className="text-muted-foreground px-2.5 pb-2 text-[0.625rem] font-bold tracking-wider uppercase">
 												Quick Actions
 											</div>
 											<div className="space-y-1">
@@ -758,7 +758,7 @@ export function SiteNav({
 													<div className="mt-2 flex flex-wrap gap-1.5">
 														<Badge
 															className={cn(
-																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
+																"bg-gradient-to-tr text-[0.625rem] font-semibold tracking-wide text-white uppercase shadow-sm",
 																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
@@ -767,7 +767,7 @@ export function SiteNav({
 														<Badge
 															variant={isKycVerified ? "secondary" : "outline"}
 															className={cn(
-																"text-[10px] font-semibold",
+																"text-[0.625rem] font-semibold",
 																isKycVerified
 																	? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 																	: "text-muted-foreground"
@@ -878,7 +878,7 @@ export function SiteNav({
 							))}
 							{overflowNavItems.length > 0 ? (
 								<>
-									<p className="text-muted-foreground mt-4 px-2 text-[11px] font-semibold tracking-wider uppercase">
+									<p className="text-muted-foreground mt-4 px-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
 										More
 									</p>
 									{overflowNavItems.map(item => (

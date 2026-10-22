@@ -193,7 +193,7 @@ export function HeaderExpiryWarningIndicator() {
 						>
 							<HugeiconsIcon icon={Alert02FreeIcons} className="size-4" strokeWidth={2} />
 							{items.length > 1 ? (
-								<span className="bg-destructive absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white">
+								<span className="bg-destructive absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-[0.625rem] font-bold text-white">
 									{items.length}
 								</span>
 							) : null}
