@@ -127,7 +127,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/platform fee is strictly non-refundable/i)).toBeVisible()
+		expect(screen.queryByText(/platform fee is strictly non-refundable/i)).not.toBeInTheDocument()
 	})
 
 	describe("hybrid signing setup", () => {

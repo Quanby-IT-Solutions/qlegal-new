@@ -12,12 +12,17 @@ import {
 	EXTERNAL_PAID_FEE_REQUIRED_MESSAGE,
 	resolveConsultationPlatformFeePhp,
 	resolveQuoteExternalPaidFeePhp,
+	SECRETARY_PHONE_REQUIRED_MESSAGE,
 	WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 } from "./external-paid-fee.js"
 
 const SECRETARY = { secretaryName: "Ana Reyes", secretaryPhone: "09170000000" }
-const PAID_LINE = { fileObjectId: "file-1", notarizationType: "acknowledgment" as const, feePhp: 1500 }
+const PAID_LINE = {
+	fileObjectId: "file-1",
+	notarizationType: "acknowledgment" as const,
+	feePhp: 1500,
+}
 const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
 
@@ -50,9 +55,9 @@ describe("resolveQuoteExternalPaidFeePhp", () => {
 		expect(() =>
 			resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: undefined })
 		).toThrow(EXTERNAL_PAID_FEE_REQUIRED_MESSAGE)
-		expect(
-			resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: 1500 })
-		).toBe(1500)
+		expect(resolveQuoteExternalPaidFeePhp({ platformTotalPhp: 0, externalPaidFeePhp: 1500 })).toBe(
+			1500
+		)
 	})
 
 	it("returns null for a retainer-backed billing arrangement without an outside amount", () => {
@@ -303,5 +308,35 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 			expect(result.data.paymentChannel).toBe("altpaynet")
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
 		}
+	})
+})
+
+describe("quote secretary contact", () => {
+	it("accepts a paid quote with a phone and no secretary name", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			secretaryName: "",
+			secretaryPhone: "09170000000",
+			lineItems: [PAID_LINE],
+		})
+		expect(result.success).toBe(true)
+	})
+
+	it("requires a phone when the quoted fee is above ₱0", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			secretaryPhone: "",
+			lineItems: [PAID_LINE],
+		})
+		expect(result.success).toBe(false)
+		expect(messages(result)).toContain(SECRETARY_PHONE_REQUIRED_MESSAGE)
+	})
+
+	it("accepts a ₱0 quote without a secretary phone", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			lineItems: [ZERO_LINE],
+		})
+		expect(result.success).toBe(true)
 	})
 })

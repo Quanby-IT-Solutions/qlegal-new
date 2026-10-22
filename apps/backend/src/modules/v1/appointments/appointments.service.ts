@@ -4155,8 +4155,8 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName,
-				quoteSecretaryPhone: input.secretaryPhone,
+				quoteSecretaryName: input.secretaryName.trim() || null,
+				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
 				quoteExternalPaidFeePhp,
 				quotePaymentChannel: isBillingArrangement
 					? "billing_arrangement"
