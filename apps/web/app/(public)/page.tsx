@@ -86,8 +86,8 @@ export default async function Page() {
 				</main>
 				{/* <ChatbotWidgetLoader /> */}
 				<iframe
-					src="https://support.notario.ph/"
-					title="Notie support"
+					src="https://support.notario.ph/embed/notie"
+					title="Notie"
 					allow="microphone; camera"
 					className="fixed right-4 bottom-4 z-50 h-[600px] max-h-[calc(100dvh-2rem)] w-[400px] max-w-[calc(100vw-2rem)] border-0"
 				/>
