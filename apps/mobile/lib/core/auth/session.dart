@@ -13,6 +13,7 @@ class Session {
     required this.refreshToken,
     required this.expiresAt,
     required this.accountReference,
+    this.sessionCookie = '',
   }) : assert(
          accessToken != '',
          'A session without an access token is not a session.',
@@ -20,6 +21,25 @@ class Session {
 
   /// Short-lived. Attached to requests as `Authorization: Bearer`.
   final String accessToken;
+
+  /// The session cookie, as a ready-to-send `name=value` pair, or `''`.
+  ///
+  /// **Present only when the backend does not speak bearer** (`WN-301`). BEN-1 registered
+  /// Better Auth's `bearer()` plugin so a phone would never need this, and against a
+  /// deployment that has it this field stays empty and nothing below changes. The
+  /// deployed staging backend does **not** have it: `POST /sign-in/email` answers `200`
+  /// with a `set-cookie` and no `set-auth-token`, and every bearer form of the token it
+  /// does return — body `token`, signed cookie value — is refused with a `401`. Verified
+  /// against stg-qlegal on 2026-10-22.
+  ///
+  /// So the cookie is the only credential such a server will accept, and an app that
+  /// refuses to hold one cannot sign in at all. It is kept in the same Keychain/Keystore
+  /// record as the tokens and travels as a `Cookie` header — never a disk jar, which is
+  /// what SEC-04 actually prohibits.
+  final String sessionCookie;
+
+  /// Whether this session carries a cookie credential.
+  bool get hasSessionCookie => sessionCookie.isNotEmpty;
 
   /// Long-lived, rotated on use. The one thing on the device worth stealing, which is
   /// why it lives only in Keychain/Keystore (SEC-02).
@@ -54,11 +74,13 @@ class Session {
     String? refreshToken,
     DateTime? expiresAt,
     String? accountReference,
+    String? sessionCookie,
   }) => Session(
     accessToken: accessToken ?? this.accessToken,
     refreshToken: refreshToken ?? this.refreshToken,
     expiresAt: expiresAt ?? this.expiresAt,
     accountReference: accountReference ?? this.accountReference,
+    sessionCookie: sessionCookie ?? this.sessionCookie,
   );
 
   Map<String, String> toJson() => <String, String>{
@@ -66,6 +88,7 @@ class Session {
     'refreshToken': refreshToken,
     'expiresAt': expiresAt.toIso8601String(),
     'accountReference': accountReference,
+    'sessionCookie': sessionCookie,
   };
 
   static Session? fromJson(Map<String, Object?> json) {
@@ -73,6 +96,11 @@ class Session {
     final Object? refresh = json['refreshToken'];
     final Object? expires = json['expiresAt'];
     final Object? reference = json['accountReference'];
+    // Absent in records written before `WN-301`. Those sessions were issued by a bearer
+    // backend and need no cookie, so an older record reads as "no cookie" rather than
+    // being discarded — a migration that signed everybody out would be a worse bug than
+    // the one it migrates past.
+    final Object? cookie = json['sessionCookie'];
     if (access is! String || access.isEmpty) return null;
     if (refresh is! String) return null;
     if (expires is! String) return null;
@@ -83,6 +111,7 @@ class Session {
       refreshToken: refresh,
       expiresAt: parsed,
       accountReference: reference is String ? reference : '',
+      sessionCookie: cookie is String ? cookie : '',
     );
   }
 
@@ -101,9 +130,15 @@ class Session {
       other.accessToken == accessToken &&
       other.refreshToken == refreshToken &&
       other.expiresAt == expiresAt &&
-      other.accountReference == accountReference;
+      other.accountReference == accountReference &&
+      other.sessionCookie == sessionCookie;
 
   @override
-  int get hashCode =>
-      Object.hash(accessToken, refreshToken, expiresAt, accountReference);
+  int get hashCode => Object.hash(
+    accessToken,
+    refreshToken,
+    expiresAt,
+    accountReference,
+    sessionCookie,
+  );
 }

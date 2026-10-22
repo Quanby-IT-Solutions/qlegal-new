@@ -95,6 +95,10 @@ void main() {
         final Map<String, String> complete = sessionAt(now).toJson();
         for (final String field in complete.keys) {
           if (field == 'accountReference') continue;
+          // `WN-301` — optional by design, and asserted as such below. Records written
+          // before the cookie existed must still read, or upgrading the app would sign
+          // out everyone holding a bearer session that is working perfectly well.
+          if (field == 'sessionCookie') continue;
           final Map<String, Object?> broken = Map<String, Object?>.of(complete)
             ..remove(field);
           expect(
@@ -105,6 +109,17 @@ void main() {
         }
       },
     );
+
+    test('a record predating the cookie reads as a session without one', () {
+      final Map<String, Object?> older = Map<String, Object?>.of(
+        sessionAt(now).toJson(),
+      )..remove('sessionCookie');
+
+      final Session? read = Session.fromJson(older);
+
+      expect(read, isNotNull);
+      expect(read!.hasSessionCookie, isFalse);
+    });
 
     test('an unparseable expiry is refused', () {
       final Map<String, Object?> broken = Map<String, Object?>.of(

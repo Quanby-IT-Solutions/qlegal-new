@@ -69,6 +69,16 @@ void main() {
   final String signInBody =
       '{"redirect":false,"token":"issued-token","user":{"id":"user-1"}}';
 
+  /// A sign-in answer carrying **no credential in any form** — no `set-auth-token`, no
+  /// `set-cookie`, and no `token` in the body.
+  ///
+  /// `WN-301` made the body `token` a fallback, because the deployed backend sends no
+  /// header and the app must still sign in. That is a narrower guard than "no header
+  /// means refuse", so the refusal is asserted against a body that genuinely offers
+  /// nothing rather than one that merely withholds the header.
+  final String credentiallessSignInBody =
+      '{"redirect":false,"user":{"id":"user-1"}}';
+
   HttpAuthClient clientWith(_Adapter a) =>
       HttpAuthClient(Dio()..httpClientAdapter = a);
 
@@ -96,14 +106,31 @@ void main() {
       expect(a.sent.last.path, ApiConstants.getSession);
     });
 
-    test('a 2xx with no token is not a session', () async {
+    test('a 2xx with no credential at all is not a session', () async {
       // Reporting it as one leaves the app believing it is signed in and every subsequent
       // request failing with no explanation.
       await expectLater(
         clientWith(
-          _Adapter(body: okBody, signInBody: signInBody),
+          _Adapter(body: okBody, signInBody: credentiallessSignInBody),
         ).issue(email: 'maria@example.ph', password: 'secret'),
         throwsA(isA<Object>()),
+      );
+    });
+
+    test('the body token carries the session when no header does', () async {
+      // `WN-301`. The deployed backend answers sign-in with `{redirect, token, user}` and
+      // no `set-auth-token`; refusing that is what put `QL20` on the sign-in form.
+      final _Adapter adapter = _Adapter(body: okBody, signInBody: signInBody);
+
+      final Session s = await clientWith(
+        adapter,
+      ).issue(email: 'maria@example.ph', password: 'secret');
+
+      expect(s.accessToken, 'issued-token');
+      expect(
+        adapter.sent.last.headers['Authorization'],
+        'Bearer issued-token',
+        reason: 'get-session must be asked with the credential just issued',
       );
     });
 
@@ -348,10 +375,10 @@ void main() {
       );
     });
 
-    test('a 2xx with no token is not a session', () async {
+    test('a 2xx with no credential at all is not a session', () async {
       await expectLater(
         clientWith(
-          _Adapter(body: okBody, signInBody: signInBody),
+          _Adapter(body: okBody, signInBody: credentiallessSignInBody),
         ).exchangeGoogleIdToken('google-id-token'),
         throwsA(isA<QFailure>()),
       );

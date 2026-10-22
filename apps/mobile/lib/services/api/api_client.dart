@@ -91,29 +91,50 @@ Future<Dio> createDio(
   // refresh and revoke, and the access token must not overwrite it.
   dio.interceptors.add(
     InterceptorsWrapper(
-      onRequest:
-          (RequestOptions options, RequestInterceptorHandler handler) async {
-            if (!options.headers.containsKey('Authorization')) {
-              final Session? session = await tokens.read();
-              if (session != null && session.accessToken.isNotEmpty) {
-                options.headers['Authorization'] =
-                    'Bearer ${session.accessToken}';
-              }
+      onRequest: (RequestOptions options, RequestInterceptorHandler handler) async {
+        final bool needsBearer = !options.headers.containsKey('Authorization');
+        final bool needsCookie = !options.headers.containsKey('Cookie');
+        if (needsBearer || needsCookie) {
+          final Session? session = await tokens.read();
+          if (session != null) {
+            if (needsBearer && session.accessToken.isNotEmpty) {
+              options.headers['Authorization'] =
+                  'Bearer ${session.accessToken}';
             }
-            handler.next(options);
-          },
+            // **The cookie, for a backend that speaks nothing else** (`WN-301`).
+            //
+            // Empty against a BEN-1 deployment, so that path is byte-for-byte what it
+            // was. Against the deployed staging backend it is the only credential the
+            // server accepts, and attaching it here — rather than in each caller — is
+            // what makes `refresh` and `revoke` work without widening `AuthClient`.
+            if (needsCookie && session.hasSessionCookie) {
+              options.headers['Cookie'] = session.sessionCookie;
+            }
+          }
+        }
+        handler.next(options);
+      },
     ),
   );
 
-  // **No cookies.** A jar and a `set-cookie` round-trip used to live here, and they made
-  // Better Auth treat this client as a browser: its CSRF check fires on any request
-  // carrying a cookie, and then rejects the only origin a native app can offer. Verified
-  // against the running server — with a cookie, sign-out and sign-in answer `403`
-  // (`MISSING_OR_NULL_ORIGIN` without an `Origin`, `INVALID_ORIGIN` with the API's own);
-  // without one, the whole cycle answers `200`.
+  // **Still no cookie jar** — the cookie above is a stored credential, not a jar
+  // (`WN-301`).
   //
-  // Removing them also retires the cookie that `WN-106` found surviving sign-out, because
-  // there is no longer one to survive.
+  // `WN-102` removed a `CookieJar` and its `set-cookie` round-trip because Better Auth's
+  // CSRF check fires on any request carrying a cookie and then rejected the origin a
+  // native app offered. The first half holds; the second no longer does. Re-verified
+  // against stg-qlegal on 2026-10-22, with the `Origin` header this client already sends:
+  //
+  //     cookie, no Origin                 ->  403 MISSING_OR_NULL_ORIGIN
+  //     cookie + Origin (the API's own)   ->  200
+  //
+  // `WN-108` had already restored that header for exactly this reason, which is what
+  // makes a cookie viable now and did not then.
+  //
+  // What stays retired is the **jar**: nothing is persisted to disk, nothing is replayed
+  // automatically, and the one cookie the app holds lives in the Keychain/Keystore record
+  // `TokenStore` owns and is cleared by the same purge (SEC-02, SEC-04). So the cookie
+  // `WN-106` found surviving sign-out still cannot survive one.
 
   // HRD-1 / SEC-01 — pinning, applied at the adapter rather than as an interceptor.
   //

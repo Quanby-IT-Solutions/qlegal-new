@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/session.dart';
@@ -71,26 +72,58 @@ class HttpAuthClient implements AuthClient {
     // The expiry comes from `get-session`, exactly as `refresh` above already asks for it.
     // FR-AU-04 and SF-23 warn *before* a session ends, and a warning timed from a guessed
     // expiry is worse than none.
-    final String? token = _header(response, tokenHeader);
-    if (token == null || token.isEmpty) {
-      throw FailureMapper.of(FailureKind.server);
-    }
-    return _sessionForToken(token);
+    return _sessionForCredential(_credentialFrom(response));
   }
 
-  /// Reads the full session for a token the server has just issued.
+  /// The credential a freshly issued response carries, in whichever form it arrived.
   ///
-  /// Shared by sign-in and by the email-verification exchange, which need the same thing:
-  /// a token in hand and no expiry to go with it.
-  Future<Session> _sessionForToken(String token) async {
+  /// **Two forms, because two backends** (`WN-301`). A deployment with BEN-1's `bearer()`
+  /// plugin answers with `set-auth-token` and the phone needs nothing else. The deployed
+  /// staging backend has no such plugin: it answers `200` with a `set-cookie` and no
+  /// `set-auth-token`, and refuses every bearer form of the token it returns in the body.
+  /// Reading only the header there threw [FailureKind.server] on a sign-in that had
+  /// entirely succeeded — `QL20` on the form and, because the throw is built here rather
+  /// than by Dio, not one line in the network log.
+  ///
+  /// The body `token` is taken as the bearer value when no header is offered. A
+  /// cookie-only server ignores it; a server that later gains the plugin sends the header
+  /// and this never reads the body at all.
+  _IssuedCredential _credentialFrom(Response<Object?> response) {
+    final Object? body = response.data;
+    final Map<String, Object?> json = body is Map<String, Object?>
+        ? body
+        : const <String, Object?>{};
+    final Object? bodyToken = json['token'];
+    return _IssuedCredential(
+      token:
+          _header(response, tokenHeader) ??
+          (bodyToken is String ? bodyToken : null),
+      cookie: _sessionCookie(response),
+    );
+  }
+
+  /// Reads the full session for a credential the server has just issued.
+  ///
+  /// Shared by sign-in, the Google exchange and the email-verification exchange, which
+  /// need the same thing: a credential in hand and no expiry to go with it.
+  Future<Session> _sessionForCredential(_IssuedCredential credential) async {
+    if (!credential.isPresent) {
+      // A 2xx that hands back no credential in any form is not a session.
+      throw FailureMapper.of(FailureKind.server);
+    }
     final Response<Object?> response = await _dio.get<Object?>(
       ApiConstants.getSession,
-      options: Options(
-        headers: <String, Object?>{'Authorization': 'Bearer $token'},
-      ),
+      options: Options(headers: credential.headers),
     );
-    return _sessionFrom(response, fallbackToken: token);
+    return _sessionFrom(
+      response,
+      fallbackToken: credential.token,
+      fallbackCookie: credential.cookie,
+    );
   }
+
+  Future<Session> _sessionForToken(String token) =>
+      _sessionForCredential(_IssuedCredential(token: token));
 
   @override
   Future<Session> refresh(String refreshToken) async {
@@ -149,11 +182,7 @@ class HttpAuthClient implements AuthClient {
     // Sign-in and the email-verification exchange both learned this already; this path was
     // written from the shape of `refresh`, which reads a real session, rather than from the
     // shape of its two siblings, which read a freshly issued token.
-    final String? token = _header(response, tokenHeader);
-    if (token == null || token.isEmpty) {
-      throw FailureMapper.of(FailureKind.server);
-    }
-    return _sessionForToken(token);
+    return _sessionForCredential(_credentialFrom(response));
   }
 
   /// Builds a [Session] from a response, or throws a typed failure.
@@ -161,8 +190,14 @@ class HttpAuthClient implements AuthClient {
   /// The token comes from the **header**, not the body: that is where the bearer plugin
   /// puts it, and a client reading the body would work in tests and silently fail against
   /// the real server.
-  Session _sessionFrom(Response<Object?> response, {String? fallbackToken}) {
+  Session _sessionFrom(
+    Response<Object?> response, {
+    String? fallbackToken,
+    String? fallbackCookie,
+  }) {
     final String? issued = _header(response, tokenHeader) ?? fallbackToken;
+    // A rotated cookie wins over the one presented, exactly as a rotated token does.
+    final String cookie = _sessionCookie(response) ?? fallbackCookie ?? '';
     if (issued == null || issued.isEmpty) {
       // A 2xx with no token is not a session. Reporting it as one would leave the app
       // believing it is signed in and every subsequent request failing with no explanation.
@@ -182,8 +217,40 @@ class HttpAuthClient implements AuthClient {
       refreshToken: issued,
       expiresAt: _expiry(json),
       accountReference: _accountReference(json),
+      sessionCookie: cookie,
     );
   }
+
+  /// The Better Auth session cookie from a `set-cookie`, as a `name=value` pair.
+  ///
+  /// Returns the pair rather than the value so it can be sent back verbatim: the value is
+  /// signed (`<token>.<signature>`) and the name varies with the deployment — `Secure`
+  /// cookies gain a `__Secure-` prefix, which a hard-coded name would miss on exactly the
+  /// production-shaped servers that matter.
+  ///
+  /// Deletion cookies are ignored. Sign-out answers with the same cookie name and an
+  /// empty value, and storing that would replace a live credential with a dead one.
+  static String? _sessionCookie(Response<Object?> response) {
+    final List<String>? raw = response.headers.map['set-cookie'];
+    if (raw == null) return null;
+    for (final String line in raw) {
+      final String pair = line.split(';').first.trim();
+      final int equals = pair.indexOf('=');
+      if (equals <= 0) continue;
+      final String name = pair.substring(0, equals);
+      final String value = pair.substring(equals + 1);
+      if (!name.endsWith(sessionCookieName) || value.isEmpty) continue;
+      return pair;
+    }
+    return null;
+  }
+
+  /// The unprefixed name Better Auth gives its session cookie.
+  ///
+  /// Matched as a suffix: the same cookie is `__Secure-better-auth.session_token` over
+  /// HTTPS and `better-auth.session_token` over plain HTTP, and a dev build talking to a
+  /// local backend must keep working.
+  static const String sessionCookieName = 'better-auth.session_token';
 
   static String? _header(Response<Object?> response, String name) {
     final List<String>? values = response.headers.map[name.toLowerCase()];
@@ -250,4 +317,34 @@ bool isSocialProviderUnavailable(Object error) {
   // the paths that build one without going through the interceptor.
   final Object? failure = error is DioException ? error.error : error;
   return failure is QFailure && failure.kind == FailureKind.notFound;
+}
+
+/// A credential a server has just issued, in whichever form it chose to issue it.
+///
+/// Carries both because the two backends in play differ (`WN-301`): one sends a bearer
+/// token in `set-auth-token`, the other a signed `set-cookie` and nothing else. Sending
+/// whichever is present costs one header and removes the need for the app to know which
+/// kind of server it is talking to.
+@immutable
+class _IssuedCredential {
+  const _IssuedCredential({this.token, this.cookie});
+
+  final String? token;
+  final String? cookie;
+
+  bool get _hasToken => token != null && token!.isNotEmpty;
+  bool get _hasCookie => cookie != null && cookie!.isNotEmpty;
+
+  /// Whether the server handed back anything usable at all.
+  bool get isPresent => _hasToken || _hasCookie;
+
+  /// Both forms, when both are known.
+  ///
+  /// Harmless together: a cookie-only server ignores the `Authorization` header — verified
+  /// against stg-qlegal, where a cookie request carrying a bearer the server does not
+  /// honour still answers `200` — and a bearer server is sent a cookie it issued itself.
+  Map<String, Object?> get headers => <String, Object?>{
+    if (_hasToken) 'Authorization': 'Bearer $token',
+    if (_hasCookie) 'Cookie': cookie,
+  };
 }

@@ -188,7 +188,18 @@ class SessionController extends ChangeNotifier {
     if (current == null) return false;
     try {
       final Session renewed = await _client.refresh(current.refreshToken);
-      await adopt(renewed);
+      // **A renewal that rotates no cookie keeps the one we hold** (`WN-301`).
+      //
+      // `AuthClient.refresh` takes a token, so a cookie-only backend's renewal comes back
+      // with no cookie on it — and adopting that verbatim would replace a working
+      // credential with an empty one, signing the user out on the first renewal instead
+      // of the expiry it exists to prevent. A rotated cookie, when the server sends one,
+      // is already on `renewed` and wins.
+      await adopt(
+        renewed.hasSessionCookie
+            ? renewed
+            : renewed.copyWith(sessionCookie: current.sessionCookie),
+      );
       return true;
     } on Object {
       _set(SessionStatus.expired);

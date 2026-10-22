@@ -75,6 +75,11 @@ void main() {
         'refreshToken',
         'expiresAt',
         'accountReference',
+        // `WN-301`. A credential the **server** issued and can revoke, exactly like the
+        // two tokens above — not a password and nothing derived from one, which is what
+        // FR-AU-08 forbids. The list stays exhaustive so a field added without thought
+        // still fails here.
+        'sessionCookie',
       });
     });
   });
