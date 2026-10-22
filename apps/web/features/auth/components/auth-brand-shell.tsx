@@ -13,14 +13,14 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
-import { brand as siteBrand } from "@/core/brand/brand"
+import { isNotarioPh, brand as siteBrand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
 import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 const AUTH_HOME_HREF = "/" as Route
 const WORDMARK_ON_DARK = brandAssets.wordmarkOnDark
@@ -67,6 +67,8 @@ const QUANBY_PILLARS = [
 	},
 ] as const
 
+type AuthBrand = "notarioph" | "qlegal" | "quanby"
+
 interface AuthBrandShellProps {
 	children: React.ReactNode
 	footer?: React.ReactNode
@@ -78,8 +80,8 @@ interface AuthBrandShellProps {
 	 * `plain` — no dialog card (e.g. account-type chooser before auth).
 	 */
 	contentVariant?: "card" | "plain"
-	/** NotarioPH by QLegal by default. Warehouse sign-in uses Quanby Legal. */
-	brand?: "notarioph" | "quanby"
+	/** Defaults to the configured portal brand; warehouse sign-in uses the explicit `quanby` variant. */
+	brand?: AuthBrand
 }
 
 const fadeUp = {
@@ -105,7 +107,7 @@ const stagger = {
 	visible: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
 }
 
-function BackToHomeLink({ brand }: { brand: "notarioph" | "quanby" }) {
+function BackToHomeLink({ brand }: { brand: AuthBrand }) {
 	if (brand === "quanby") {
 		return (
 			<a
@@ -131,16 +133,18 @@ function BackToHomeLink({ brand }: { brand: "notarioph" | "quanby" }) {
 	)
 }
 
-function BrandBackdrop({ brand }: { brand: "notarioph" | "quanby" }) {
+function BrandBackdrop({ brand }: { brand: AuthBrand }) {
 	const quanby = brand === "quanby"
+	const qlegal = brand === "qlegal"
 	return (
 		<>
 			<div
 				className="pointer-events-none absolute inset-0"
 				style={{
-					background: quanby
-						? "linear-gradient(135deg, #2a0142 0%, #4a0173 42%, #8b30ec 72%, #d91f8c 100%)"
-						: "linear-gradient(135deg, #0B2A68 0%, #163f8f 42%, #2F6BFF 72%, #6B93FF 100%)",
+					background:
+						quanby || qlegal
+							? "linear-gradient(135deg, #2a0142 0%, #4a0173 42%, #8b30ec 72%, #d91f8c 100%)"
+							: "linear-gradient(135deg, #0B2A68 0%, #163f8f 42%, #2F6BFF 72%, #6B93FF 100%)",
 				}}
 			/>
 			<div
@@ -170,12 +174,14 @@ function BrandBackdrop({ brand }: { brand: "notarioph" | "quanby" }) {
 					"pointer-events-none absolute inset-x-0 bottom-0 h-[min(20vh,150px)] bg-linear-to-t to-transparent sm:h-[min(28vh,220px)] lg:h-[min(36vh,280px)]",
 					quanby
 						? "from-[#13091f]/45 sm:from-[#13091f]/50 lg:from-[#13091f]/55"
-						: "from-[#061530]/45 sm:from-[#061530]/50 lg:from-[#061530]/55"
+						: qlegal
+							? "from-[#13091f]/45 sm:from-[#13091f]/50 lg:from-[#13091f]/55"
+							: "from-[#061530]/45 sm:from-[#061530]/50 lg:from-[#061530]/55"
 				)}
 			/>
 			<BrandWave
 				tone="onDark"
-				brand={brand}
+				brand={brand === "notarioph" ? "notarioph" : "quanby"}
 				idPrefix={quanby ? "auth-wave-quanby" : "auth-wave"}
 				className="h-[min(14vh,105px)] opacity-80 sm:h-[min(18vh,140px)] sm:opacity-85 lg:h-[min(22vh,180px)] lg:opacity-90"
 			/>
@@ -188,10 +194,10 @@ function BrandPillars({
 	brand = "notarioph",
 }: {
 	compact?: boolean
-	brand?: "notarioph" | "quanby"
+	brand?: AuthBrand
 }) {
 	const pillars = brand === "quanby" ? QUANBY_PILLARS : BRAND_PILLARS
-	const accent = brand === "quanby" ? "bg-[#d7ad4b]" : "bg-[#d71920]"
+	const accent = brand === "notarioph" ? "bg-[#d71920]" : "bg-[#d7ad4b]"
 	return (
 		<ul
 			className={cn(
@@ -235,13 +241,7 @@ function BrandPillars({
 	)
 }
 
-function BrandAside({
-	reduceMotion,
-	brand,
-}: {
-	reduceMotion: boolean | null
-	brand: "notarioph" | "quanby"
-}) {
+function BrandAside({ reduceMotion, brand }: { reduceMotion: boolean | null; brand: AuthBrand }) {
 	const motionProps = reduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
@@ -283,7 +283,7 @@ function BrandAside({
 	)
 }
 
-function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
+function AuthBrandMark({ brand }: { brand: AuthBrand }) {
 	if (brand === "quanby") {
 		return (
 			<div className="flex items-center gap-2.5">
@@ -343,7 +343,7 @@ export function AuthBrandShell({
 	footer,
 	formWidth = "narrow",
 	contentVariant = "card",
-	brand = "notarioph",
+	brand = isNotarioPh ? "notarioph" : "qlegal",
 }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
@@ -419,7 +419,7 @@ export function AuthBrandShell({
 								variants={shouldReduceMotion ? undefined : fadeUp}
 								className={cn(
 									"relative rounded-2xl border border-white/25 bg-white",
-									quanby
+									quanby || brand === "qlegal"
 										? "shadow-[0_24px_70px_-20px_rgba(74,1,115,0.55)] dark:border-white/10 dark:bg-[#1d0d2e]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 										: "shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)] dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 								)}
