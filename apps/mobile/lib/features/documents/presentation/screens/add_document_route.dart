@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -309,16 +310,26 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
   ///
   /// [title] is what the user named a capture. Null for the file routes, where the name
   /// the user gave the file in some other app is the better one and the intake keeps it.
+  /// The step SF-29 counts failures of.
+  static const String _step = 'document_upload';
+
   Future<void> _finish(List<ChosenDocument> files, {String? title}) async {
     setState(() => _busy = true);
     final IntakeOutcome outcome = await _intake.take(files, title: title);
     if (!mounted) return;
     setState(() => _busy = false);
 
+    // SF-29 (MQA-8 F4): a second refused or failed upload brings help unasked. A cancel
+    // is a decision, not a failure, so it is not counted.
+    final SupportContextController support = ref.read(
+      supportContextControllerProvider.notifier,
+    );
     switch (outcome) {
       case IntakeCompleted():
+        support.recordSuccess(_step);
         widget.onAdded(outcome);
       case IntakeRejected(:final UploadRejection reason):
+        support.recordFailure(_step);
         // Back to the choices with the reason still on screen (FR-DOC-03).
         setState(() {
           _rejection = reason;
@@ -335,6 +346,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
       case IntakeCancelled():
         break;
       case IntakeFailed():
+        support.recordFailure(_step);
         // The picker worked and the send did not — a different sentence, because "try
         // another way to add it" is wrong advice for a file that was accepted.
         _report(context.l10n.docUploadFailedLabel);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/payment/data/http_payment_client.dart';
@@ -72,6 +73,7 @@ class _PaymentRouteState extends ConsumerState<PaymentRoute> {
         setState(() => _attempt = attempt);
       }
       guard.end(id, succeeded: attempt.outcome.isPaid);
+      _countForHelp(paid: attempt.outcome.isPaid);
     } on Object {
       // The gateway is not configured (INT-06). Not an error surface: the screen says
       // what is true and routes to support, rather than offering a retry that cannot
@@ -79,9 +81,18 @@ class _PaymentRouteState extends ConsumerState<PaymentRoute> {
       if (!mounted) return;
       setState(() => _available = false);
       guard.end(id, succeeded: false);
+      _countForHelp(paid: false);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// SF-29 (MQA-8 F4): a second payment that does not go through brings help unasked.
+  void _countForHelp({required bool paid}) {
+    final SupportContextController support = ref.read(
+      supportContextControllerProvider.notifier,
+    );
+    paid ? support.recordSuccess('payment') : support.recordFailure('payment');
   }
 
   Future<void> _checkAgain() async {

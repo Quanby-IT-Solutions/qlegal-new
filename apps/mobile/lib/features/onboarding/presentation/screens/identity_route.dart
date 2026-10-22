@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/onboarding/data/http_id_capture.dart';
@@ -206,6 +207,10 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
     setState(() => _permission = status);
   }
 
+  /// The step SF-29 counts failures of. The selfie is inside it: the onboarding workflow
+  /// performs liveness itself.
+  static const String _step = 'id_capture';
+
   Future<void> _verify() async {
     if (_busy) return;
     setState(() {
@@ -247,6 +252,11 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
       _busy = false;
       if (failed != null) _failure = FailureMapper.map(failed);
     });
+    // SF-29 (MQA-8 F4): the second failure of this step brings help unasked.
+    final SupportContextController support = ref.read(
+      supportContextControllerProvider.notifier,
+    );
+    if (failed != null) support.recordFailure(_step);
     if (outcome == null) return;
 
     switch (outcome) {
@@ -255,6 +265,7 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
       // VID-1 uses — so sending the user to screen 9 would ask for a second selfie the
       // provider never needed. Screen 9 keeps its route for the assisted alternative.
       case IdCaptureAccepted():
+        support.recordSuccess(_step);
         context.go(AppRoutes.onboardingSuccess);
       // A human will look, and blocking here would strand the user with nothing to do
       // while they wait. The server holds the verdict, and the transaction gate reads it —
@@ -265,8 +276,10 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
       // gone to a person "Your identity has been successfully verified". The pending
       // outcome and its copy existed; nothing sent anyone to it.
       case IdCaptureNeedsReview():
+        support.recordSuccess(_step);
         context.go(_pendingReviewRoute);
       case IdCaptureRejected(:final IdRejectionReason reason):
+        support.recordFailure(_step);
         setState(() {
           _rejection = reason;
           _attempts++;

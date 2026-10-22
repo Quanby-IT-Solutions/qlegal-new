@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/security/diagnostics.dart';
@@ -122,6 +123,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _failureTitle;
   String? _failureBody;
 
+  /// The step SF-29 counts failures of (MQA-8 F4).
+  static const String _step = 'sign_in';
+
   Future<void> _handleSignIn() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -200,7 +204,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _failureTitle = title;
         _failureBody = message;
       });
+      // SF-29: the second failure of the same step brings help without being asked for.
+      ref.read(supportContextControllerProvider.notifier).recordFailure(_step);
     } else {
+      ref.read(supportContextControllerProvider.notifier).recordSuccess(_step);
       showSignedInBanner(context);
     }
   }
