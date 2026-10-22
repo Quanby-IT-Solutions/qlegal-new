@@ -1221,8 +1221,29 @@ class IenSignController extends Notifier<IenSignState> {
       unawaited(_readBook());
     } on Object catch (error) {
       if (!_alive) return;
+      // **Asked before it is reported** (2026-10-14, session 8f825f73). A sign that timed
+      // out on the phone can still land on the server, and every retry is then refused
+      // with a 400 the shell words as "Please check the details you entered". The status
+      // says whether the entry is still owed; if not, the signature is recorded.
+      final EnbSigningStatus? now = await _enbStatusOrNull();
+      if (!_alive) return;
+      if (now != null && !now.owes(requestId)) {
+        state = state.copyWith(bookBusy: false, bookSigned: true);
+        _applyBook(enb: now, ended: state.ended, roster: state.roster);
+        unawaited(_readBook());
+        return;
+      }
       state = state.copyWith(bookBusy: false, bookFailure: error);
       await _gateStillOpen();
+    }
+  }
+
+  /// The book's status, or null when it cannot be read; the refusal on screen stands then.
+  Future<EnbSigningStatus?> _enbStatusOrNull() async {
+    try {
+      return await _enbClient.status(args.appointmentId);
+    } on Object {
+      return null;
     }
   }
 

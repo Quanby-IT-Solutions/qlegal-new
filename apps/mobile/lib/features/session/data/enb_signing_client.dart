@@ -138,6 +138,14 @@ class EnbSigningStatus {
 
   bool get hasWork => myPending.isNotEmpty;
 
+  /// Whether [requestId] still waits on this signer.
+  ///
+  /// False once a sign call for it has landed. That is how a sign that timed out on the
+  /// phone but reached the server is told apart from one that genuinely failed: its retry
+  /// is refused ("Session is no longer active"), and only the status says why.
+  bool owes(String requestId) =>
+      myPending.any((EnbSignatureRequest request) => request.id == requestId);
+
   /// Signing one entry signs every entry this user owes.
   ///
   /// The server loops over the signer's whole pending set, so one acknowledgement covers

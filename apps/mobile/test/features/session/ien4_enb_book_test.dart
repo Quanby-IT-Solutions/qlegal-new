@@ -215,6 +215,36 @@ void main() {
       container = null;
     });
 
+    testWidgets(
+      'a sign that landed but whose answer failed reads recorded, not refused',
+      (WidgetTester tester) async {
+        server.enbStatus = 'active';
+        server.pending = true;
+        server.signLandsThenFails = true;
+        await pumpBook(tester);
+        final ProviderContainer c = container!;
+        final IenSignArgs args = const IenSignArgs(
+          appointmentId: 'appt-1',
+          bookOnly: true,
+        );
+        await tester.runAsync(
+          () => c
+              .read(ienSignControllerProvider(args).notifier)
+              .signBook('req-1', null),
+        );
+        await settle(tester);
+
+        expect(server.signPosts, hasLength(1));
+        expect(c.read(ienSignControllerProvider(args)).bookFailure, isNull);
+        expect(find.byKey(const Key('ien-book-sheet')), findsNothing);
+        expect(find.byKey(const Key('ien-book-recorded')), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+        container = null;
+      },
+    );
+
     pageTest('a refusal keeps the pad open with the shell\'s words', (
       WidgetTester tester,
     ) async {
@@ -417,6 +447,10 @@ class _Server implements HttpClientAdapter {
   bool requiresPresence = false;
   bool gateOpen = true;
   bool signFails = false;
+
+  /// The sign is recorded, but the phone never gets the answer: a 400, as a retry after a
+  /// client-side timeout receives ("Session is no longer active").
+  bool signLandsThenFails = false;
   String apptStatus = 'confirmed';
   bool sealed = false;
 
@@ -463,6 +497,10 @@ class _Server implements HttpClientAdapter {
       signPosts.add(Map<String, Object?>.from(options.data as Map));
       if (signFails) {
         status = 500;
+      } else if (signLandsThenFails) {
+        pending = false;
+        status = 400;
+        body = <String, Object?>{'message': 'Session is no longer active'};
       } else {
         pending = false;
         body = <String, Object?>{'ok': true, 'status': _enb()};

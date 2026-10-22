@@ -1889,6 +1889,27 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       });
       await _refreshSigning();
     } on Object catch (error) {
+      // **Asked before it is reported** (2026-10-14, session 8f825f73). A sign that timed
+      // out on the phone can still land on the server, and every retry is then refused
+      // with a 400 the shell words as "Please check the details you entered". If the
+      // status no longer owes this entry, the signature is recorded.
+      EnbSigningStatus? now;
+      try {
+        now = await ref.read(enbSigningClientProvider).status(id);
+      } on Object {
+        now = null;
+      }
+      if (!mounted) return;
+      if (now != null && !now.owes(requestId)) {
+        setState(() {
+          _enb = now!;
+          _bookOpen = false;
+          _signingNotice = l10n.enbSigned;
+          _signingNoticeIsError = false;
+        });
+        await _refreshSigning();
+        return;
+      }
       // Approved copy, and the sheet stays open (FND-6). Closing it on a failure would
       // throw away an acknowledgement the user has already given and a mark they have
       // already drawn.
