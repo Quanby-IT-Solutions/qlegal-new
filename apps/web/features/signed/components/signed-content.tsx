@@ -305,11 +305,11 @@ function SignedSessionCard({
 						<div className="flex flex-wrap items-center gap-2">
 							<p className="text-sm font-semibold tracking-tight">{typeLabel}</p>
 							{group.appointmentKind === "quicksign" ? (
-								<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-medium">
+								<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-medium">
 									QuickSign
 								</Badge>
 							) : null}
-							<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+							<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-medium">
 								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
 							</Badge>
 						</div>
@@ -355,7 +355,7 @@ function SignedSessionCard({
 												<p className="text-muted-foreground text-xs">{doc.documentType}</p>
 											) : null}
 											{doc.registryEntryHint ? (
-												<p className="text-muted-foreground font-mono text-[11px]">
+												<p className="text-muted-foreground font-mono text-[0.6875rem]">
 													{doc.registryEntryHint}
 												</p>
 											) : null}

@@ -187,7 +187,7 @@ export function SecretaryDocumentShareCard({
 						<p className="truncate text-sm font-semibold">{share.displayName}</p>
 						<p
 							className={cn(
-								"truncate text-[11px]",
+								"truncate text-[0.6875rem]",
 								sent ? "text-primary-foreground/80" : "text-muted-foreground"
 							)}
 						>
@@ -213,13 +213,13 @@ export function SecretaryDocumentShareCard({
 						<div key={detail.label} className="flex items-start justify-between gap-3">
 							<dt
 								className={cn(
-									"shrink-0 text-[10px] tracking-wide uppercase",
+									"shrink-0 text-[0.625rem] tracking-wide uppercase",
 									sent ? "text-primary-foreground/70" : "text-muted-foreground"
 								)}
 							>
 								{detail.label}
 							</dt>
-							<dd className="text-right text-[11px] leading-4 font-medium wrap-break-word">
+							<dd className="text-right text-[0.6875rem] leading-4 font-medium wrap-break-word">
 								{detail.value}
 							</dd>
 						</div>
@@ -234,13 +234,13 @@ export function SecretaryDocumentShareCard({
 				>
 					<p
 						className={cn(
-							"text-[10px] tracking-wide uppercase",
+							"text-[0.625rem] tracking-wide uppercase",
 							sent ? "text-primary-foreground/70" : "text-muted-foreground"
 						)}
 					>
 						File link
 					</p>
-					<p className="mt-0.5 font-mono text-[10px] leading-4 break-all">{resolvedFileUrl}</p>
+					<p className="mt-0.5 font-mono text-[0.625rem] leading-4 break-all">{resolvedFileUrl}</p>
 				</div>
 
 				<div className="flex items-center gap-1.5">
@@ -248,7 +248,7 @@ export function SecretaryDocumentShareCard({
 						type="button"
 						size="sm"
 						variant={sent ? "secondary" : "outline"}
-						className="h-7 flex-1 px-2 text-[11px]"
+						className="h-7 flex-1 px-2 text-[0.6875rem]"
 						onClick={() => void handleOpen()}
 						disabled={opening}
 					>
@@ -263,7 +263,7 @@ export function SecretaryDocumentShareCard({
 						type="button"
 						size="sm"
 						variant="ghost"
-						className="h-7 px-2 text-[11px]"
+						className="h-7 px-2 text-[0.6875rem]"
 						onClick={() => void handleCopyLink()}
 					>
 						<HugeiconsIcon icon={Copy01Icon} className="size-3.5" />

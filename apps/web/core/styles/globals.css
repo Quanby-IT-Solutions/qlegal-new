@@ -169,6 +169,13 @@
 	html.light {
 		color-scheme: light;
 	}
+	/* Settings → Appearance → Text size (core/lib/font-size-preference.ts). */
+	html[data-font-size="small"] {
+		font-size: 87.5%;
+	}
+	html[data-font-size="large"] {
+		font-size: 112.5%;
+	}
 	body {
 		@apply bg-background text-foreground;
 	}

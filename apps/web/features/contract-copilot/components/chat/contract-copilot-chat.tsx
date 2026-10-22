@@ -605,7 +605,7 @@ export function ContractCopilotChat() {
 					<div className="relative flex-1">
 						{showPicker && (
 							<div className="bg-background border-border absolute bottom-full left-0 z-50 mb-1 w-full min-w-56 overflow-hidden rounded-lg border shadow-lg">
-								<p className="text-muted-foreground px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground px-3 pt-2 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase">
 									Commands
 								</p>
 								{pickerCommands.map((cmd, i) => (

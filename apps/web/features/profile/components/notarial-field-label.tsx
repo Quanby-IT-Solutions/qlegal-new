@@ -30,7 +30,7 @@ export function NotarialFieldLabel({
 					render={
 						<button
 							type="button"
-							className="text-muted-foreground hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center rounded-full border text-[10px] leading-none font-semibold"
+							className="text-muted-foreground hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center rounded-full border text-[0.625rem] leading-none font-semibold"
 							aria-label={`Example for ${label}`}
 						>
 							?
@@ -38,7 +38,7 @@ export function NotarialFieldLabel({
 					}
 				/>
 				<TooltipContent className="max-w-xs text-left">
-					<span className="text-background/80 block text-[10px] font-medium tracking-wide uppercase">
+					<span className="text-background/80 block text-[0.625rem] font-medium tracking-wide uppercase">
 						Example
 					</span>
 					{sample}

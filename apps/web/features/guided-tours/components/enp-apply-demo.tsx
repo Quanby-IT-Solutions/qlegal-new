@@ -66,7 +66,7 @@ function OnboardingFrame({
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
 			<div className="space-y-6">
 				<div className="space-y-3 text-center">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-[0.14em] uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 						{stepCountLabel}
 					</p>
 					<h2 className="text-foreground text-2xl font-semibold tracking-tight md:text-3xl">
@@ -241,7 +241,7 @@ export function EnpApplyDemo() {
 	return (
 		<div className="bg-background fixed inset-0 z-[1150] overflow-y-auto p-4 sm:p-6">
 			<div className="mb-3 flex flex-wrap items-center gap-2">
-				<Badge variant="outline" className="border-primary/40 text-[10px] tracking-wide uppercase">
+				<Badge variant="outline" className="border-primary/40 text-[0.625rem] tracking-wide uppercase">
 					Guide preview
 				</Badge>
 				<p className="text-muted-foreground text-xs">

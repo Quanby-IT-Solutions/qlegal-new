@@ -66,7 +66,7 @@ function PeerRow({
 					<p className="truncate text-sm font-medium">{peer.name}</p>
 					<SupportPeerTag tag={peer.supportTag} />
 					{peer.isVerified ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 							Verified
 						</Badge>
 					) : null}
@@ -94,9 +94,9 @@ function PeerRow({
 				)}
 			</div>
 			{peer.existingConversationId ? (
-				<span className="text-muted-foreground text-[10px]">Open</span>
+				<span className="text-muted-foreground text-[0.625rem]">Open</span>
 			) : (
-				<span className="text-muted-foreground text-[10px]">Start</span>
+				<span className="text-muted-foreground text-[0.625rem]">Start</span>
 			)}
 		</button>
 	)
@@ -119,7 +119,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-[0.6875rem] font-medium uppercase tracking-wide">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
@@ -140,6 +140,7 @@ export function MessagesNewChatDialog() {
 	const [open, setOpen] = React.useState(false)
 	const [query, setQuery] = React.useState("")
 	const trimmed = query.trim()
+	const isCompleteEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
 	const peerSearch = useSearchDmPeersQuery(trimmed)
 	const supportPeers = useSupportPeersQuery(open)
 	const peers = (peerSearch.data as DmPeer[] | undefined) ?? []
@@ -183,7 +184,7 @@ export function MessagesNewChatDialog() {
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
 					<DialogDescription>
-						Pick a support contact by issue type, or search for someone by name or email.
+						Pick a support contact by issue type, or enter a complete email for a connected contact.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
@@ -193,20 +194,24 @@ export function MessagesNewChatDialog() {
 					/>
 					<Input
 						autoFocus
-						placeholder="Type a name or email…"
+						placeholder="Type a complete email…"
 						className="pl-8"
 						value={query}
 						onChange={event => setQuery(event.target.value)}
 					/>
 				</div>
 				<div className="max-h-72 overflow-y-auto">
-					{trimmed.length < 2 ? (
+					{trimmed && !isCompleteEmail ? (
+						<p className="text-muted-foreground px-1 py-2 text-xs">
+							Enter the complete email address to look up a connected contact.
+						</p>
+					) : !trimmed ? (
 						supportList.length === 0 ? (
 							supportPeers.isLoading ? (
 								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
 							) : (
 								<p className="text-muted-foreground px-1 py-2 text-xs">
-									No support contacts available. Search by name or email (at least 2 characters).
+									No support contacts available. Enter a complete email to look up a connected contact.
 								</p>
 							)
 						) : (
@@ -247,7 +252,7 @@ export function MessagesNewChatDialog() {
 									onPick={peer => void handlePick(peer)}
 								/>
 								<p className="text-muted-foreground px-1 pt-1 text-xs">
-									Or search by name or email above.
+									Or enter a complete email above for a connected contact.
 								</p>
 							</div>
 						)
@@ -256,7 +261,7 @@ export function MessagesNewChatDialog() {
 					) : peerSearch.isError ? (
 						<p className="text-destructive px-1 py-2 text-xs">Search failed. Please try again.</p>
 					) : peers.length === 0 ? (
-						<p className="text-muted-foreground px-1 py-2 text-xs">No people found.</p>
+						<p className="text-muted-foreground px-1 py-2 text-xs">No connected contact found.</p>
 					) : (
 						<ul className="space-y-1">
 							{peers.map(peer => (

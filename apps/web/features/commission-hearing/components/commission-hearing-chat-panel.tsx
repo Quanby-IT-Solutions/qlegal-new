@@ -66,7 +66,7 @@ export function CommissionHearingChatPanel({
 											? "You"
 											: message.senderName}
 									</span>
-									<span title={message.createdAt} className="font-mono text-[10px]">
+									<span title={message.createdAt} className="font-mono text-[0.625rem]">
 										{format(parseISO(message.createdAt), "h:mm a")}
 									</span>
 								</div>

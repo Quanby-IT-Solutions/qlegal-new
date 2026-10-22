@@ -115,11 +115,11 @@ export function EnbComplianceRequestFields({
 					placeholder={entryPlaceholder}
 				/>
 				{lockEntryRequested ? (
-					<p className="text-muted-foreground text-[11px]">
+					<p className="text-muted-foreground text-[0.6875rem]">
 						Prefilled from the signed document&apos;s registry entry.
 					</p>
 				) : (
-					<p className="text-muted-foreground text-[11px]">
+					<p className="text-muted-foreground text-[0.6875rem]">
 						Enter book no. only to request access to the whole book.
 					</p>
 				)}
@@ -140,7 +140,7 @@ export function EnbComplianceRequestFields({
 					</SelectContent>
 				</Select>
 				{lockPaymentToCash ? (
-					<p className="text-muted-foreground text-[11px]">
+					<p className="text-muted-foreground text-[0.6875rem]">
 						Physical requests are recorded as cash payment per ENB guidelines.
 					</p>
 				) : null}

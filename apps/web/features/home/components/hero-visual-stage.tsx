@@ -156,7 +156,7 @@ function HeroMobileOnboardingCarousel() {
 						<CarouselItem key={card.step}>
 							<div className="border-primary/35 bg-card shadow-primary/10 ring-primary/15 overflow-hidden rounded-xl border-2 shadow-lg ring-1">
 								<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-4 py-3">
-									<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
+									<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[0.6875rem] font-bold text-white">
 										{card.step}
 									</span>
 									<HugeiconsIcon icon={card.icon} strokeWidth={2} className="text-primary size-4" />

@@ -69,7 +69,7 @@ export function CustomTemplateCard({
 				<div className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-lg">
 					<HugeiconsIcon icon={File01Icon} className="size-6" />
 				</div>
-				<span className="bg-primary/10 text-primary shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
+				<span className="bg-primary/10 text-primary shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-medium">
 					{badgeLabel}
 				</span>
 			</div>

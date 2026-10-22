@@ -103,7 +103,7 @@ export function ReviewDocumentVersionsCard({
 								<li
 									key={row.fileObjectId}
 									className={cn(
-										"flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+										"flex min-w-0 items-start gap-3 rounded-lg border p-3 text-sm",
 										row.latest
 											? "border-primary bg-primary/10 ring-primary/40 ring-1"
 											: "bg-muted/30 opacity-70"
@@ -112,34 +112,39 @@ export function ReviewDocumentVersionsCard({
 									<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
 										PDF
 									</div>
-									<div className="min-w-0 flex-1">
-										<div className="flex flex-wrap items-center gap-2">
-											<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
-											{row.latest ? <Badge>Used for signing</Badge> : null}
-										</div>
+									{/* Name on its own line so it truncates instead of pushing the price and View button out. */}
+									<div className="min-w-0 flex-1 space-y-1">
+										<p className="truncate font-medium" title={row.displayName ?? undefined}>
+											{row.displayName ?? "Document"}
+										</p>
 										{row.latest ? (
-											<p className="text-muted-foreground text-xs">
-												{formatBytes(file.sizeBytes)} · Latest version
-											</p>
+											<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+												<Badge>Used for signing</Badge>
+												<span className="text-muted-foreground text-xs">
+													{formatBytes(file.sizeBytes)} · Latest version
+												</span>
+											</div>
 										) : null}
 									</div>
-									{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
-										<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
-									) : null}
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										className="h-7 shrink-0 px-2.5 text-xs"
-										onClick={() =>
-											setViewTarget({
-												fileObjectId: row.fileObjectId,
-												displayName: row.displayName,
-											})
-										}
-									>
-										View
-									</Button>
+									<div className="flex shrink-0 flex-col items-end gap-1.5">
+										{row.latest && typeof file.feePhp === "number" && file.feePhp > 0 ? (
+											<p className="font-semibold tabular-nums">{formatPhp(file.feePhp)}</p>
+										) : null}
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
+											onClick={() =>
+												setViewTarget({
+													fileObjectId: row.fileObjectId,
+													displayName: row.displayName,
+												})
+											}
+										>
+											View
+										</Button>
+									</div>
 								</li>
 							))
 						})}

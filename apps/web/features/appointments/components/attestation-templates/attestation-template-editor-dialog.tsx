@@ -412,7 +412,7 @@ export function AttestationTemplateEditorDialog({
 										)
 									})}
 								</RadioGroup>
-								<p className="text-muted-foreground text-[11px]">
+								<p className="text-muted-foreground text-[0.6875rem]">
 									Representative capacity is available for IEN / in-person sessions only.
 								</p>
 							</div>
@@ -422,11 +422,11 @@ export function AttestationTemplateEditorDialog({
 							<div className="min-w-0 space-y-1.5">
 								<div className="flex items-center justify-between gap-2">
 									<Label htmlFor="attestation-template-content">Statement text</Label>
-									<span className="text-muted-foreground text-[11px]">
+									<span className="text-muted-foreground text-[0.6875rem]">
 										Click a field to insert at cursor
 									</span>
 								</div>
-								<div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+								<div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[0.6875rem]">
 									<span>
 										<span className="mr-1 inline-block size-2 rounded-full bg-sky-400 align-middle" />
 										Prefilled
@@ -453,7 +453,7 @@ export function AttestationTemplateEditorDialog({
 								<div className="space-y-2">
 									<div>
 										<p className="text-sm font-semibold">Prefilled fields</p>
-										<p className="text-muted-foreground text-[11px] leading-relaxed">
+										<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
 											Filled automatically from the notarization session.
 										</p>
 									</div>
@@ -472,7 +472,7 @@ export function AttestationTemplateEditorDialog({
 									<div className="space-y-2">
 										<div>
 											<p className="text-sm font-semibold">Editable placeholders</p>
-											<p className="text-muted-foreground text-[11px] leading-relaxed">
+											<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
 												Add values that will be requested when preparing the act.
 											</p>
 										</div>
@@ -570,7 +570,7 @@ function PlaceholderButton({
 			<span className="bg-primary/10 text-primary mt-0.5 size-2 shrink-0 rounded-full" />
 			<span className="min-w-0">
 				<span className="block truncate text-xs font-medium">{placeholder.label}</span>
-				<span className="text-muted-foreground block truncate text-[10px]">
+				<span className="text-muted-foreground block truncate text-[0.625rem]">
 					Click to insert at cursor
 				</span>
 			</span>
@@ -715,7 +715,7 @@ const AttestationRichTextEditor = React.forwardRef<
 			}}
 			onBlur={rememberSelection}
 			className={cn(
-				"border-input bg-background focus-visible:ring-ring min-h-72 w-full rounded-md border px-3 py-2 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2",
+				"border-input bg-background focus-visible:ring-ring min-h-72 w-full rounded-md border px-3 py-2 font-mono text-[0.8125rem] leading-relaxed outline-none focus-visible:ring-2",
 				disabled && "cursor-not-allowed opacity-50"
 			)}
 			role="textbox"

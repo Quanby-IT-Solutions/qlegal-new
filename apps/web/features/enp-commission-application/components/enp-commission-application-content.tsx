@@ -349,7 +349,7 @@ export function EnpCommissionApplicationContent({
 								key={item}
 								className="bg-background/60 border-border/50 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
 							>
-								<span className="bg-primary/10 text-primary inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
+								<span className="bg-primary/10 text-primary inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-semibold">
 									{index + 1}
 								</span>
 								<span className="text-muted-foreground leading-snug">{item}</span>

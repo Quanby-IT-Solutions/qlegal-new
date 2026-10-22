@@ -125,7 +125,7 @@ export function NotaryPickerStep({
 												<Badge
 													variant="outline"
 													className={cn(
-														"text-[10px] font-medium",
+														"text-[0.625rem] font-medium",
 														online
 															? "border-emerald-600/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/40 dark:text-emerald-300"
 															: "text-muted-foreground"
@@ -148,12 +148,12 @@ export function NotaryPickerStep({
 										</div>
 										<div className="mt-1.5 flex flex-wrap gap-1">
 											{n.specializations.slice(0, 3).map(s => (
-												<Badge key={s} variant="outline" className="text-[10px] font-normal">
+												<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 													{notarizationLabel(s)}
 												</Badge>
 											))}
 											{n.specializations.length > 3 && (
-												<Badge variant="outline" className="text-[10px] font-normal">
+												<Badge variant="outline" className="text-[0.625rem] font-normal">
 													+{n.specializations.length - 3}
 												</Badge>
 											)}

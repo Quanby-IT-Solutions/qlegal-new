@@ -206,7 +206,7 @@ export function ChatbotWidget() {
 									/>
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
-									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
+									<p className="text-primary-foreground/70 text-[0.6875rem] font-bold tracking-[0.18em] uppercase">
 										{brand.name} Assistant
 									</p>
 									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about {brand.name}</h2>

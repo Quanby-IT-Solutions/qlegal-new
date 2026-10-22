@@ -135,7 +135,7 @@ export function SalesEventDetailContent({ eventId }: { eventId: string }) {
 									strokeWidth={2}
 								/>
 								<div className="min-w-0">
-									<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+									<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 										Location
 									</p>
 									<p className="text-sm font-medium break-words">
@@ -150,7 +150,7 @@ export function SalesEventDetailContent({ eventId }: { eventId: string }) {
 									strokeWidth={2}
 								/>
 								<div className="min-w-0">
-									<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+									<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 										Dates
 									</p>
 									<p className="text-sm font-medium break-words">

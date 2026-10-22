@@ -145,6 +145,41 @@ export const NotarizationUploadsQuerySchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 })
 
+export const NotarizationUploadDrrStatusSchema = z.enum([
+	"open",
+	"pending",
+	"quote_sent",
+	"approved",
+	"rejected",
+	"declined",
+	"cancelled",
+])
+
+export const NotarizationUploadAppointmentStatusSchema = z.enum([
+	"pending",
+	"quote_sent",
+	"confirmed",
+	"in_session",
+	"ended",
+	"declined",
+	"cancelled",
+])
+
+export const NotarizationUploadSigningStatusSchema = z.enum([
+	"not_started",
+	"active",
+	"completed",
+])
+
+export const NotarizationUploadQuicksignStatusSchema = z.enum([
+	"draft",
+	"pending_signatures",
+	"partially_signed",
+	"completed",
+	"expired",
+	"cancelled",
+])
+
 export const NotarizationUploadRowSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -159,6 +194,31 @@ export const NotarizationUploadRowSchema = z.object({
 	createdAt: z.string(),
 	/** Latest change on the upload, its appointment, or its QuickSign project. */
 	lastActivityAt: z.string(),
+
+	/** Raw document review request status. */
+	drrStatus: NotarizationUploadDrrStatusSchema,
+	/** Raw appointment status, null when no appointment exists yet. */
+	appointmentStatus: NotarizationUploadAppointmentStatusSchema.nullable(),
+	/** ENB e-signing phase status on the appointment. */
+	signingStatus: NotarizationUploadSigningStatusSchema.nullable(),
+	/** QuickSign (IEN) project status, null when path is meeting or no project exists. */
+	quicksignStatus: NotarizationUploadQuicksignStatusSchema.nullable(),
+	/** `meeting` = REN video session; `quicksign` = IEN in-person e-sign. */
+	approvedPath: z.enum(["meeting", "quicksign"]).nullable(),
+	/** Appointment ID for cross-referencing with the notarial book. */
+	appointmentId: z.string().nullable(),
+
+	/** Who cancelled the appointment (client or enp), null if not cancelled. */
+	cancelledBy: z.enum(["client", "enp"]).nullable(),
+	/** Human-readable cancellation or decline reason. */
+	cancelReason: z.string().nullable(),
+
+	/** When the ENP sent a quote to the client. */
+	quoteSentAt: z.string().nullable(),
+	/** When the client responded to the quote (approved/rejected/declined). */
+	respondedAt: z.string().nullable(),
+	/** Payment channel used for the quote fees. */
+	paymentChannel: z.string().nullable(),
 })
 
 export const NotarizationUploadStageCountsSchema = z.object({

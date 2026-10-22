@@ -7,7 +7,7 @@ import { isAccountingOperator } from "@/features/auth/lib/operator-portal-roles"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "Token transactions",
+	title: "Qredit consumption",
 }
 
 export default async function AdminTokenTransactionsPage() {
@@ -18,8 +18,8 @@ export default async function AdminTokenTransactionsPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Token transactions"
-				description="Purchases, KYC, liveness, LiveKit, documents, and debt repayments across all wallets."
+				title="Qredit consumption"
+				description="Track Qredit usage across all ENPs — purchases, KYC, liveness, sessions, documents, and debt repayments."
 			/>
 			<AdminTokenTransactionsContent />
 		</div>

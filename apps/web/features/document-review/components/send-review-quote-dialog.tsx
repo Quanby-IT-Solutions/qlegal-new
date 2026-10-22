@@ -163,7 +163,7 @@ function ConfirmationTooltip({
 						render={
 							<span
 								aria-label="Why is this confirmation unavailable?"
-								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[11px]"
+								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[0.6875rem]"
 								tabIndex={0}
 							>
 								?
@@ -635,10 +635,6 @@ export function SendReviewQuoteDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!request || sendPending || esnappedBlocked) return
-		if (totalPhp > 0 && secretaryPhone.trim().length === 0) {
-			toast.error("Enter your secretary's contact number.")
-			return
-		}
 		if (hybridSetupBlocksSend) {
 			toast.error(
 				!hybridDraft.valid
@@ -1382,13 +1378,12 @@ export function SendReviewQuoteDialog({
 											/>
 										</section>
 										<section className="space-y-2">
-											<Label htmlFor="rq-secretary-phone">Contact number</Label>
+											<Label htmlFor="rq-secretary-phone">Contact number (optional)</Label>
 											<Input
 												id="rq-secretary-phone"
 												value={secretaryPhone}
 												onChange={e => setSecretaryPhone(e.target.value)}
 												maxLength={40}
-												required
 												placeholder="Phone number"
 											/>
 										</section>
@@ -1396,7 +1391,7 @@ export function SendReviewQuoteDialog({
 											<p className="text-muted-foreground text-xs">What the client will see</p>
 											<QuoteClientNotice
 												secretaryName={secretaryName.trim()}
-												secretaryPhone={secretaryPhone.trim() || "Contact number"}
+												secretaryPhone={secretaryPhone.trim()}
 												feeRequired={paymentChannel.channel !== "cash"}
 											/>
 										</section>

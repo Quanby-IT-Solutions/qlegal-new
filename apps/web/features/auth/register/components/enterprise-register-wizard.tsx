@@ -85,7 +85,7 @@ function EnterpriseFlatStepper({
 									onClick={() => isClickable && onStepClick?.(i)}
 									aria-current={isCurrent ? "step" : undefined}
 									className={cn(
-										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-semibold tabular-nums",
 										isComplete && "bg-primary text-primary-foreground",
 										isCurrent && "bg-primary text-primary-foreground",
 										!isComplete && !isCurrent && "bg-muted text-muted-foreground",
@@ -124,7 +124,7 @@ function EnterpriseFlatStepper({
 							</div>
 							<span
 								className={cn(
-									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									"max-w-full truncate px-0.5 text-center text-[0.6875rem] font-medium",
 									isCurrent ? "text-foreground" : "text-muted-foreground"
 								)}
 							>
@@ -621,7 +621,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 												placeholder="@yourcompany.com (only if whitelisting is needed)"
 												aria-invalid={showError || undefined}
 											/>
-											<p className="text-muted-foreground text-[11px] leading-snug">
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Leave blank for public email addresses like @gmail.com or @yahoo.com. If
 												provided, use corporate domains only.
 											</p>

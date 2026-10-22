@@ -93,7 +93,7 @@ function NotificationRow({
 					<span className={cn("truncate text-sm", unread ? "font-semibold" : "font-medium")}>
 						{item.title}
 					</span>
-					<span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+					<span className="text-muted-foreground shrink-0 text-[0.6875rem] tabular-nums">
 						{item.time}
 					</span>
 				</span>
@@ -103,7 +103,7 @@ function NotificationRow({
 					</span>
 				) : null}
 				{needsAction ? (
-					<span className="text-destructive mt-1 inline-flex items-center gap-1 text-[11px] font-medium">
+					<span className="text-destructive mt-1 inline-flex items-center gap-1 text-[0.6875rem] font-medium">
 						<span className="bg-destructive size-1.5 rounded-full" aria-hidden />
 						Needs your action
 					</span>
@@ -127,7 +127,7 @@ function NotificationGroup({
 	if (items.length === 0) return null
 	return (
 		<section aria-label={label} className="space-y-0.5">
-			<h3 className="text-muted-foreground px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+			<h3 className="text-muted-foreground px-3 pt-2 pb-1 text-[0.6875rem] font-semibold tracking-wide uppercase">
 				{label}
 			</h3>
 			{items.map(item => (
@@ -208,7 +208,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 			>
 				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
 				{unreadCount > 0 ? (
-					<span className="bg-primary text-primary-foreground ring-background absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold tabular-nums ring-2">
+					<span className="bg-primary text-primary-foreground ring-background absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.5625rem] font-semibold tabular-nums ring-2">
 						{unreadCount > 9 ? "9+" : unreadCount}
 					</span>
 				) : null}
@@ -223,7 +223,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 					<div className="flex items-center gap-2">
 						<h2 className="text-sm font-semibold">Notifications</h2>
 						{unreadCount > 0 ? (
-							<span className="bg-primary/10 text-primary rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
+							<span className="bg-primary/10 text-primary rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums">
 								{unreadCount} new
 							</span>
 						) : null}
