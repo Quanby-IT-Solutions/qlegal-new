@@ -254,32 +254,26 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					/>
 				) : null}
 
-				<section className="space-y-3">
-					<SectionHeading
-						icon={NoteIcon}
-						title="Description"
-						description={
-							isConsultation
-								? "Anything the lawyer should know when they contact you."
-								: "Anything the notary or lawyer should know when they review your upload."
-						}
-					/>
-					<div id={tourAnchors.notesOptional} className="space-y-1.5">
-						<Label htmlFor="guest-upload-note">Description (optional)</Label>
-						<Textarea
-							id="guest-upload-note"
-							placeholder={
-								isConsultation
-									? "What would you like to discuss with the lawyer…"
-									: "Anything the notary should know when they contact you…"
-							}
-							value={note}
-							onChange={e => setNote(e.target.value)}
-							rows={3}
-							className="min-h-20 resize-y"
+				{isConsultation ? (
+					<section className="space-y-3">
+						<SectionHeading
+							icon={NoteIcon}
+							title="Description"
+							description="Anything the lawyer should know when they contact you."
 						/>
-					</div>
-				</section>
+						<div id={tourAnchors.notesOptional} className="space-y-1.5">
+							<Label htmlFor="guest-upload-note">Description (optional)</Label>
+							<Textarea
+								id="guest-upload-note"
+								placeholder="What would you like to discuss with the lawyer…"
+								value={note}
+								onChange={e => setNote(e.target.value)}
+								rows={3}
+								className="min-h-20 resize-y"
+							/>
+						</div>
+					</section>
+				) : null}
 
 				{/* After the description: which fields of law the concern falls under. */}
 				{isConsultation ? (
