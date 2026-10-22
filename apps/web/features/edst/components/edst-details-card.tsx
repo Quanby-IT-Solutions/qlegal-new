@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Copy01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { EDST_ATC_CODE, EDST_HEADER, type AppointmentEdstDocument } from "@repo/contracts"
@@ -70,6 +72,7 @@ function EdstReceiptForm({
 
 	const amountPhp = Number(amount)
 	const saved = Boolean(doc.transactionNo && doc.paidAt)
+	const entryNumber = doc.entryNumber?.trim() ?? ""
 	const canSave =
 		editable &&
 		transactionNo.trim().length > 0 &&
@@ -78,17 +81,31 @@ function EdstReceiptForm({
 		amountPhp > 0
 	const idPrefix = `edst-${doc.fileObjectId}`
 
+	async function copyEntryNumber() {
+		if (!entryNumber) return
+		try {
+			await navigator.clipboard.writeText(entryNumber)
+			toast.success("Entry no. copied.")
+		} catch {
+			toast.error("Could not copy the entry number.")
+		}
+	}
+
 	async function save() {
 		if (!canSave) return
 		try {
-			await updateMut.mutateAsync({
+			const savedDoc = await updateMut.mutateAsync({
 				id: ownerId,
 				fileObjectId: doc.fileObjectId,
 				transactionNo: transactionNo.trim(),
 				paidAt: `${paidAt.date}T${paidAt.time}:00+08:00`,
 				amountPhp,
 			})
-			toast.success(`eDST details saved for ${label}.`)
+			toast.success(
+				savedDoc.entryNumber
+					? `eDST details saved for ${label}. Entry no. ${savedDoc.entryNumber}.`
+					: `eDST details saved for ${label}.`
+			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not save eDST details."))
 		}
@@ -107,6 +124,37 @@ function EdstReceiptForm({
 					</p>
 				</div>
 				<Badge variant={saved ? "default" : "outline"}>{saved ? "Saved" : "Needs details"}</Badge>
+			</div>
+
+			<div className="space-y-2">
+				<Label htmlFor={`${idPrefix}-entry`}>Entry no.</Label>
+				<div className="flex gap-2">
+					<Input
+						id={`${idPrefix}-entry`}
+						readOnly
+						value={entryNumber || "—"}
+						className="font-mono"
+					/>
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						aria-label="Copy entry number"
+						disabled={!entryNumber}
+						onClick={() => void copyEntryNumber()}
+					>
+						<HugeiconsIcon icon={Copy01Icon} className="size-4" />
+					</Button>
+				</div>
+				<p className="text-muted-foreground text-xs">
+					{doc.entryNumberLocked
+						? editable
+							? "Locked for this document. Saving again keeps this entry number."
+							: "Locked for this document."
+						: editable
+							? "Next entry in your notarial book. Locks when you save eDST details."
+							: "Next entry in your notarial book."}
+				</p>
 			</div>
 
 			<div className="grid gap-4 sm:grid-cols-2">
@@ -158,8 +206,16 @@ function EdstReceiptForm({
 
 			{editable ? (
 				<div className="flex justify-end">
-					<Button type="button" onClick={() => void save()} disabled={!canSave || updateMut.isPending}>
-						{updateMut.isPending ? "Saving..." : saved ? "Update eDST details" : "Save eDST details"}
+					<Button
+						type="button"
+						onClick={() => void save()}
+						disabled={!canSave || updateMut.isPending}
+					>
+						{updateMut.isPending
+							? "Saving..."
+							: saved
+								? "Update eDST details"
+								: "Save eDST details"}
 					</Button>
 				</div>
 			) : null}
@@ -192,7 +248,7 @@ export function EdstDetailsCard({ source, id }: { source: EdstDocumentsSource; i
 			<CardContent className="space-y-4">
 				{documents.map((doc, index) => (
 					<EdstReceiptForm
-						key={`${doc.fileObjectId}:${doc.transactionNo ?? ""}:${doc.paidAt ?? ""}:${doc.amountPhp ?? ""}`}
+						key={`${doc.fileObjectId}:${doc.transactionNo ?? ""}:${doc.paidAt ?? ""}:${doc.amountPhp ?? ""}:${doc.entryNumber ?? ""}:${doc.entryNumberLocked}`}
 						source={source}
 						ownerId={id}
 						doc={doc}

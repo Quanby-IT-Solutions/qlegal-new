@@ -30,7 +30,7 @@ import {
 	QuoteStatementOnlyNotice,
 	WaivedNotarialFeeNotice,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
+import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -43,7 +43,7 @@ import {
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
-import { HybridSetupPanel, hybridSetupNeedsConfirmation } from "./hybrid-setup-panel"
+import { hybridSetupNeedsConfirmation, HybridSetupPanel } from "./hybrid-setup-panel"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -94,10 +94,10 @@ export function DocumentReviewQuoteDialog({
 	// Hybrid: the client confirms the signing setup before accepting or paying.
 	const showHybridSetup = Boolean(
 		request &&
-			request.sessionMode === "hybrid" &&
-			request.status === "quote_sent" &&
-			!request.hybridSetupLockedAt &&
-			(request.appointmentPurpose ?? "notarization") !== "consultation"
+		request.sessionMode === "hybrid" &&
+		request.status === "quote_sent" &&
+		!request.hybridSetupLockedAt &&
+		(request.appointmentPurpose ?? "notarization") !== "consultation"
 	)
 	const serverNeedsHybridConfirm = hybridSetupNeedsConfirmation(request)
 	const [hybridSetupConfirmed, setHybridSetupConfirmed] = React.useState(
@@ -170,20 +170,20 @@ export function DocumentReviewQuoteDialog({
 				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
 	const reviewDescription =
 		enpInitiated && !requiresSlot
-		? feeRequired
-			? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
-			: `Your notary prepared this document for you. ${alreadyPaidCopy} Accept to confirm your session.`
-		: requiresSlot
-		? feeRequired
-			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
-			: `Your notary reviewed your document and offered meeting times. ${alreadyPaidCopy} Choose a time, then accept.`
-		: isVideoMeeting
 			? feeRequired
-				? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
-				: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to start the meeting immediately.`
-			: feeRequired
-				? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
-				: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to confirm your visit.`
+				? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
+				: `Your notary prepared this document for you. ${alreadyPaidCopy} Accept to confirm your session.`
+			: requiresSlot
+				? feeRequired
+					? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
+					: `Your notary reviewed your document and offered meeting times. ${alreadyPaidCopy} Choose a time, then accept.`
+				: isVideoMeeting
+					? feeRequired
+						? "Your notary reviewed your document and proposed fees. Pay below to start the meeting immediately."
+						: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to start the meeting immediately.`
+					: feeRequired
+						? "Your notary reviewed your document and proposed fees. Pay below to confirm your visit."
+						: `Your notary reviewed your document. ${alreadyPaidCopy} Accept to confirm your visit.`
 	const meetingCardBody = requiresSlot
 		? feeRequired
 			? "Pick one of the times below. Your session is scheduled for that slot after payment."
@@ -390,7 +390,7 @@ export function DocumentReviewQuoteDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="shrink-0 space-y-1.5 border-b px-4 pb-3 pr-12 pt-4">
+				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
 						<DialogTitle>
 							{mode === "decline" ? "Decline quote" : "Review notary quote"}
@@ -405,7 +405,7 @@ export function DocumentReviewQuoteDialog({
 
 				{mode === "review" ? (
 					<>
-						<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4">
+						<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
 							<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 								<p className="text-muted-foreground text-xs font-medium">
 									{isVideoMeeting ? "Meeting" : "Visit"}
@@ -569,6 +569,12 @@ export function DocumentReviewQuoteDialog({
 								</p>
 							)}
 
+							<QuoteClientNotice
+								secretaryName={request?.quoteSecretaryName}
+								secretaryPhone={request?.quoteSecretaryPhone}
+								feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
+							/>
+
 							{request && showHybridSetup ? (
 								<HybridSetupPanel
 									key={hybridPanelKey}
@@ -593,11 +599,7 @@ export function DocumentReviewQuoteDialog({
 							) : null}
 
 							{feeRequired && canPreparePayment && !(paymentApt && hybridPaymentReady) ? (
-								<EinvoicePaymentStatus
-									einvoice={null}
-									amountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
-									checking
-								/>
+								<p className="text-muted-foreground text-sm">Preparing payment…</p>
 							) : null}
 
 							{feeRequired && paymentApt && hybridPaymentReady ? (
@@ -607,11 +609,12 @@ export function DocumentReviewQuoteDialog({
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
 									quoteFeeBasePhp={quoteFeeBasePhp}
-									expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
 									onAcceptCash={
-										!isVideoMeeting
+										!isVideoMeeting ||
+										request?.quotePaymentChannel === "cash" ||
+										paymentApt.quotePaymentChannel === "cash"
 											? () => {
 													if (!request) return
 													acceptQuote.mutate(
@@ -624,7 +627,9 @@ export function DocumentReviewQuoteDialog({
 														{
 															onSuccess: () => {
 																toast.success(
-																	"Quote accepted — pay your notary in person at the session"
+																	isVideoMeeting
+																		? "Quote accepted — pay your notary in cash"
+																		: "Quote accepted — pay your notary in cash at the session"
 																)
 																onOpenChange(false)
 																onResponded?.()

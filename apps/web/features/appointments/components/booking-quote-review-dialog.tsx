@@ -35,6 +35,7 @@ import {
 	QuoteStatementOnlyNotice,
 	WaivedNotarialFeeNotice,
 } from "./external-paid-quote-statement"
+import { QuoteClientNotice } from "./quote-client-notice"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -261,6 +262,14 @@ export function BookingQuoteReviewDialog({
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 					)}
 
+					<QuoteClientNotice
+						secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
+						secretaryPhone={
+							liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
+						}
+						feeRequired={feeRequired}
+					/>
+
 					{canAcceptQuote &&
 					feeRequired &&
 					paymentAppointment &&
@@ -270,7 +279,6 @@ export function BookingQuoteReviewDialog({
 							enabled={open}
 							hideFeeBreakdown
 							quoteFeeBasePhp={quoteFeeBasePhp}
-							expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 							onConfirmed={handlePaymentConfirmed}
 							idPrefix="booking-quote-review"
 						/>

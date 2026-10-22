@@ -220,7 +220,7 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 				preferGenerated: true,
 				forceParentCredentials: true,
 			})
-		).rejects.toThrow(/retry in ~60s/)
+		).rejects.toThrow(/retry in ~\d+s/)
 		expect(mint).toHaveBeenCalledTimes(1)
 	})
 

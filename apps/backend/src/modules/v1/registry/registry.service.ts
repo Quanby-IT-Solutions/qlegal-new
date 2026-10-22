@@ -30,7 +30,6 @@ import {
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
 	manilaBookYearKey,
-	manilaMonthBounds,
 	manilaYearMonth,
 	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
@@ -129,6 +128,11 @@ import {
 } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
+import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
+import {
+	loadAllocationCursor,
+	lookupLockedEdstEntryNumber,
+} from "./lib/enb-entry-allocation.db"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -1385,15 +1389,10 @@ export class RegistryService {
 					continue
 				}
 
-				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
-				const bookNo = this.resolveEnbBookNo(candidate.executedAt)
-				const pageNo = this.formatEnbPageNo(
-					await this.nextEnbPageNo(args.enpUserId, candidate.executedAt)
-				)
-				const enbFields = this.registryEnbFields({
-					actNumber,
-					pageNo,
+				const identity = await this.fieldsForDocumentAct({
+					enpUserId: args.enpUserId,
+					fileObjectId: candidate.link.fileObjectId,
 					executedAt: candidate.executedAt,
 					completionStatus: publishToNotarialBook ? "completed" : "incomplete",
 					incompleteReason: publishToNotarialBook ? null : midSessionIncompleteReason,
@@ -1403,14 +1402,14 @@ export class RegistryService {
 					.values({
 						enpUserId: args.enpUserId,
 						appointmentId: args.appointmentId,
-						actNumber,
+						actNumber: identity.actNumber,
 						actType: candidate.actType,
 						title: candidate.titleBase,
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
 						documentUrl: null,
-						bookNo,
-						pageNo,
+						bookNo: identity.bookNo,
+						pageNo: identity.pageNo,
 						feePhp: candidate.feePhp,
 						feeRemarks: candidate.feeRemarks,
 						description: candidate.description,
@@ -1421,7 +1420,10 @@ export class RegistryService {
 						scExternalRef: null,
 						scEnvironment: null,
 						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
-						...enbFields,
+						entryNumber: identity.entryNumber,
+						completionStatus: identity.completionStatus,
+						incompleteReason: identity.incompleteReason,
+						incompleteCircumstances: identity.incompleteCircumstances,
 						createdAt: now,
 						updatedAt: now,
 					})
@@ -2630,32 +2632,57 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Entry, act, book, and page for a new registry act.
+	 * A number locked on the document's eDST receipt is used as-is so the notarial book
+	 * matches what the ENP copied. Otherwise the next free book entry is allocated.
+	 */
+	private async fieldsForDocumentAct(args: {
+		enpUserId: string
+		fileObjectId: string
+		executedAt: Date
+		completionStatus?: "completed" | "incomplete" | "void"
+		incompleteReason?: string | null
+	}) {
+		const locked = await lookupLockedEdstEntryNumber(args.enpUserId, args.fileObjectId)
+		const fromLock = locked ? registryFieldsFromEntryNumber(locked) : null
+		if (fromLock) {
+			return {
+				...fromLock,
+				completionStatus: args.completionStatus ?? ("completed" as const),
+				incompleteReason: args.incompleteReason ?? null,
+				incompleteCircumstances: null,
+			}
+		}
+
+		const actNumber = await this.nextActNumber(args.enpUserId)
+		const bookNo = this.resolveEnbBookNo(args.executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, args.executedAt))
+		return {
+			actNumber,
+			bookNo,
+			pageNo,
+			...this.registryEnbFields({
+				actNumber,
+				pageNo,
+				executedAt: args.executedAt,
+				completionStatus: args.completionStatus,
+				incompleteReason: args.incompleteReason,
+			}),
+		}
+	}
+
 	private async nextActNumber(enpUserId: string): Promise<string> {
-		const { year } = manilaYearMonth(new Date())
-		const start = manilaMonthBounds(year, 1).start
-		const end = manilaMonthBounds(year + 1, 1).start
-		const [r] = await db
-			.select({ c: count() })
-			.from(registryActs)
-			.where(
-				and(
-					eq(registryActs.enpUserId, enpUserId),
-					gte(registryActs.createdAt, start),
-					lt(registryActs.createdAt, end)
-				)
-			)
-		const n = (r?.c ?? 0) + 1
-		return `ACT-${year}-${String(n).padStart(3, "0")}`
+		const now = new Date()
+		const cursor = await loadAllocationCursor(enpUserId, now)
+		const [slot] = allocateEnbEntries(cursor, 1, now)
+		const { year } = manilaYearMonth(now)
+		return slot?.actNumber ?? `ACT-${year}-001`
 	}
 
 	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
 	private resolveEnbBookNo(referenceDate: Date): string {
 		return String(manilaYearMonth(referenceDate).month)
-	}
-
-	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
-		const { year, month } = manilaYearMonth(referenceDate)
-		return manilaMonthBounds(year, month)
 	}
 
 	private parsePageNumber(pageNo: string | null | undefined): number {
@@ -2664,30 +2691,14 @@ export class RegistryService {
 		return Number.isFinite(n) && n > 0 ? n : 0
 	}
 
-	/** Next page in the ENP's monthly book (chronological 1-based count within calendar month). */
+	/** Next page in the ENP's monthly book, skipping pages locked on unsaved-to-act eDST receipts. */
 	private async nextEnbPageNo(
 		enpUserId: string,
 		referenceDate: Date,
 		reserveCount = 1
 	): Promise<number> {
-		const { start, end } = this.monthBounds(referenceDate)
-		const rows = await db
-			.select({ pageNo: registryActs.pageNo })
-			.from(registryActs)
-			.where(
-				and(
-					eq(registryActs.enpUserId, enpUserId),
-					gte(registryActs.executedAt, start),
-					lt(registryActs.executedAt, end),
-					isNotNull(registryActs.pageNo)
-				)
-			)
-
-		let maxPage = 0
-		for (const row of rows) {
-			maxPage = Math.max(maxPage, this.parsePageNumber(row.pageNo))
-		}
-		return maxPage + reserveCount
+		const cursor = await loadAllocationCursor(enpUserId, referenceDate)
+		return cursor.maxPage + reserveCount
 	}
 
 	private formatEnbPageNo(page: number): string {
@@ -3996,12 +4007,12 @@ export class RegistryService {
 		if (!commission.ok) return null
 
 		const executedAt = new Date()
-		const actNumber = await this.nextActNumber(args.enpUserId)
-		const bookNo = this.resolveEnbBookNo(executedAt)
-		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, executedAt))
-		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
+		const identity = await this.fieldsForDocumentAct({
+			enpUserId: args.enpUserId,
+			fileObjectId,
+			executedAt,
+		})
 		const appointmentId = args.appointmentId?.trim() || null
-		const now = new Date()
 
 		let reservedFeePhp: number | null = null
 		let reservedFeeRemarks: string | null = null
@@ -4056,14 +4067,14 @@ export class RegistryService {
 			.values({
 				enpUserId: args.enpUserId,
 				appointmentId,
-				actNumber,
+				actNumber: identity.actNumber,
 				actType: "acknowledgment",
 				title: args.documentTitle?.trim() || "Document pending notarization",
 				parties: [{ name: "Pending", role: "principal" }],
 				executedAt,
 				documentUrl: null,
-				bookNo,
-				pageNo,
+				bookNo: identity.bookNo,
+				pageNo: identity.pageNo,
 				feePhp: reservedFeePhp,
 				feeRemarks: reservedFeeRemarks,
 				description: `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
@@ -4074,9 +4085,12 @@ export class RegistryService {
 				scExternalRef: null,
 				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
-				...enbFields,
-				createdAt: now,
-				updatedAt: now,
+				entryNumber: identity.entryNumber,
+				completionStatus: identity.completionStatus,
+				incompleteReason: identity.incompleteReason,
+				incompleteCircumstances: identity.incompleteCircumstances,
+				createdAt: executedAt,
+				updatedAt: executedAt,
 			})
 			.returning()
 		if (!row) return null
