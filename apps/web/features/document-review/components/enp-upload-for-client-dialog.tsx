@@ -80,6 +80,7 @@ function buildDraftRequest(args: {
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,
+		quoteExpiresAt: null,
 		quoteVatApplied: false,
 		quoteNotes: null,
 		quoteSecretaryName: null,
@@ -141,7 +142,7 @@ function buildDraftRequest(args: {
 		})),
 		createdAt: now,
 		updatedAt: now,
-	}
+	} as DocumentReviewRequest
 }
 
 export function EnpUploadForClientDialog() {
