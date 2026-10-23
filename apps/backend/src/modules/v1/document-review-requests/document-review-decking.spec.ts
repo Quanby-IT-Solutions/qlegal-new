@@ -22,7 +22,10 @@ describe("decking source contract", () => {
 		// The deck gate must live INSIDE the atomic claim UPDATE, not as a pre-check.
 		expect(claimFn).toContain("isNull(documentReviewRequests.deckOfferedEnpUserId)")
 		expect(claimFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
-		expect(claimFn).toContain("lte(documentReviewRequests.deckOfferExpiresAt, now)")
+		// A lapsed-but-unadvanced offer must NOT be claimable by anyone — that gap
+		// briefly revived fastest-click-wins and made the card flicker for every
+		// ENP between windows. Only the sweep moves the deck forward.
+		expect(claimFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt, now)")
 		// A successful claim clears the reservation and records the accepted turn.
 		expect(claimFn).toContain("deckOfferedEnpUserId: null")
 		expect(claimFn).toContain('this.settleDeckTurn(updated.id, ctx.userId, "accepted")')
@@ -59,6 +62,16 @@ describe("decking source contract", () => {
 		expect(passFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
 		expect(passFn).toContain('this.settleDeckTurn(id, ctx.userId, "passed")')
 		expect(passFn).toContain("this.advanceDeck(id)")
+	})
+
+	it("the pool list hides lapsed offers and nudges the sweep as a liveness backstop", () => {
+		const listFn = section("async list(", "async listEdstDocuments(")
+		// Visibility must not leak a lapsed offer to non-holders…
+		expect(listFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt")
+		expect(listFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
+		// …so reads must keep the deck alive if the cron dies.
+		expect(listFn).toContain("sweepExpiredDeckOffers")
+		expect(listFn).toContain("lazyDeckSweepAtMs")
 	})
 
 	it("the sweep clears each lapsed offer with a guarded CAS before advancing", () => {

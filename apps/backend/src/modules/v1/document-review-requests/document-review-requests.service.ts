@@ -354,6 +354,8 @@ const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 @Injectable()
 export class DocumentReviewRequestsService {
 	private readonly log = new Logger(DocumentReviewRequestsService.name)
+	/** Last lazy deck sweep (ms since epoch); throttles the list-read backstop. */
+	private lazyDeckSweepAtMs = 0
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -535,16 +537,32 @@ export class DocumentReviewRequestsService {
 					and(
 						isNull(documentReviewRequests.enpUserId),
 						eq(documentReviewRequests.status, "open"),
-						// Decking: an upload reserved for another ENP's live window is
-						// invisible to everyone else — no card to race for.
+						// Decking: an upload reserved for another ENP is invisible to
+						// everyone else — including while the window is lapsed but not
+						// yet advanced. Leaking it in that gap made the card flicker
+						// into every ENP's list for up to 30s per rotation hop and
+						// briefly revived fastest-click-wins. Only the system (sweep
+						// cron, or the lazy sweep below) moves the deck forward; a
+						// null offer covers both unoffered and exhausted uploads.
 						or(
 							isNull(documentReviewRequests.deckOfferedEnpUserId),
-							eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
-							lte(documentReviewRequests.deckOfferExpiresAt, new Date())
+							eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)
 						)
 					)
 				)
 			: ownedVisibility
+
+		// Liveness backstop: lapsed offers are hidden from everyone except their
+		// holder, so if the decking cron ever dies nothing would surface them.
+		// Any pool browser's poll nudges the sweep instead (throttled; the cron
+		// remains the primary advancer and concurrent sweeps converge via CAS).
+		if (canBrowseOpenPool && this.deckingEnabled()) {
+			const nowMs = Date.now()
+			if (nowMs - this.lazyDeckSweepAtMs > 10_000) {
+				this.lazyDeckSweepAtMs = nowMs
+				void this.sweepExpiredDeckOffers().catch(() => {})
+			}
+		}
 
 		const rows = await db
 			.select()
@@ -1655,15 +1673,15 @@ export class DocumentReviewRequestsService {
 					eq(documentReviewRequests.id, id),
 					eq(documentReviewRequests.status, "open"),
 					isNull(documentReviewRequests.enpUserId),
-					// Decking: while another ENP holds a live exclusive window, only
-					// they may claim. An expired window is claimable by anyone until
-					// the sweep advances the deck. A claim carrying the client's
+					// Decking: while another ENP holds the offer — live or lapsed but
+					// not yet advanced — only they may claim; the lapse is handled by
+					// the sweep, never by a race. A claim carrying the client's
 					// share-link token is the client's direct choice of notary and
-					// takes precedence over the rotation.
+					// takes precedence over the rotation. A null offer covers both
+					// unoffered and exhausted uploads.
 					or(
 						isNull(documentReviewRequests.deckOfferedEnpUserId),
 						eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
-						lte(documentReviewRequests.deckOfferExpiresAt, now),
 						...(claimToken ? [eq(documentReviewRequests.claimToken, claimToken)] : [])
 					)
 				)
@@ -1699,7 +1717,7 @@ export class DocumentReviewRequestsService {
 		await this.settleDeckTurn(updated.id, ctx.userId, "accepted")
 		// A token claim can land while another ENP's window is live; close out any
 		// still-"offered" turn so the ledger never shows two open turns.
-		await db
+		const displacedTurns = await db
 			.update(documentReviewDeckTurns)
 			.set({ outcome: "superseded", respondedAt: new Date() })
 			.where(
@@ -1709,6 +1727,15 @@ export class DocumentReviewRequestsService {
 					ne(documentReviewDeckTurns.enpUserId, ctx.userId)
 				)
 			)
+			.returning({ enpUserId: documentReviewDeckTurns.enpUserId })
+		for (const displaced of displacedTurns) {
+			// A token claim can land mid-window; the displaced holder's card must
+			// leave their screen now, not on the next poll.
+			this.events.emitToUser(displaced.enpUserId, "document-review:updated", {
+				reviewRequestId: updated.id,
+				status: "pending",
+			})
+		}
 
 		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
 			reviewRequestId: updated.id,
@@ -5403,6 +5430,10 @@ export class DocumentReviewRequestsService {
 		// the ledger stays truthful before the columns are reset below.
 		if (row.deckOfferedEnpUserId) {
 			await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId, "superseded")
+			this.events.emitToUser(row.deckOfferedEnpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
+			})
 		}
 
 		const [updated] = await db
@@ -5901,6 +5932,12 @@ export class DocumentReviewRequestsService {
 				if (!cleared) continue
 
 				await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId!, "expired")
+				// The former holder's screen otherwise learns only on its next poll —
+				// the card lingered past the countdown until a manual refresh.
+				this.events.emitToUser(row.deckOfferedEnpUserId!, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "open",
+				})
 				await this.advanceDeck(row.id)
 				advanced += 1
 			} catch (error) {
