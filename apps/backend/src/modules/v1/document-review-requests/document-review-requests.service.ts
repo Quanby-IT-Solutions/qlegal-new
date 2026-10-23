@@ -368,6 +368,38 @@ export class DocumentReviewRequestsService {
 		private readonly messages: MessagesService
 	) {}
 
+	/** Close a document-review quote whose linked payment shell expired. */
+	async expireQuoteForAppointment(appointmentId: string, reason: string): Promise<boolean> {
+		const now = new Date()
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({ status: "cancelled", rejectionReason: reason, respondedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
+					eq(documentReviewRequests.status, "quote_sent")
+				)
+			)
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+
+		if (!updated) return false
+		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
+			reviewRequestId: updated.id,
+			status: "cancelled",
+		})
+		if (updated.enpUserId) {
+			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", {
+				reviewRequestId: updated.id,
+				status: "cancelled",
+			})
+		}
+		return true
+	}
+
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
