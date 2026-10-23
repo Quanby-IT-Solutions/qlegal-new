@@ -80,6 +80,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Lawyer Verifications",
+		shortLabel: "Lawyers",
+		href: "/admin/lawyer-verifications" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Users & Roles",
 		shortLabel: "Users",
 		href: "/admin/users" as Route,

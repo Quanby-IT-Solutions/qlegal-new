@@ -13,6 +13,12 @@ import {
 	AdminListEnpCommissionCertificatesInputSchema,
 	AdminRejectEnpCommissionCertificateSchema,
 } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
+import {
+	AdminApproveLawyerVerificationSchema,
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminRejectLawyerVerificationSchema,
+} from "../lawyer-verification/lawyer-verification.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
@@ -422,6 +428,36 @@ export const adminContract = {
 		})
 		.input(AdminRejectEnpCommissionCertificateSchema)
 		.output(AdminEnpCommissionCertificateSchema),
+
+	listLawyerVerifications: oc
+		.route({
+			method: "GET",
+			path: "/admin/lawyer-verifications",
+			summary: "List lawyer credential verifications submitted by applicants",
+			tags: ["Admin"],
+		})
+		.input(AdminListLawyerVerificationsInputSchema)
+		.output(z.array(AdminLawyerVerificationSchema)),
+
+	approveLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/approve",
+			summary: "Approve a lawyer's credential verification",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
+
+	rejectLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/reject",
+			summary: "Reject a lawyer's credential verification with a reason",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
 
 	identityAudits: oc
 		.route({

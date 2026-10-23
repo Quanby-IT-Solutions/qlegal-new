@@ -600,7 +600,10 @@ function DocumentInstrumentCard({
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
 	const viewPreparing =
-		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
+		(isPreSigned || sealedPdfStored) &&
+		notarizedPdfExpected &&
+		!notarizedPdfViewable &&
+		!notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
@@ -1506,7 +1509,13 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
-		() => (isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation)),
+		() =>
+			isConsultationViewOnly
+				? []
+				: items.filter(
+						att =>
+							attachmentNeedsSigningProjectInitiation(att) && att.signingMode !== "pre_signed"
+					),
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0

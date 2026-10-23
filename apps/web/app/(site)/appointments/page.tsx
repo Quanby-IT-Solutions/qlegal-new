@@ -1,7 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
-import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { PageHeader } from "@/core/components/page-header"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
@@ -26,7 +25,6 @@ export default async function AppointmentsPage() {
 
 	return (
 		<div className="w-full space-y-4">
-			<EnotarizationPhNotice />
 			<PageHeader
 				title="Appointments"
 				titleClassName="text-3xl font-bold"

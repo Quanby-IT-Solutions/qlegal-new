@@ -143,7 +143,7 @@ export class VerifyService {
 			this.log.warn(
 				`Verify: DocOnChain /my/profile 401 for ${tokenEmail}; clearing token cache and reminting once`
 			)
-			await this.dc.clearTokenCacheForEmail(tokenEmail)
+			await this.dc.softClearTokenCacheForEmail(tokenEmail)
 			try {
 				token = await this.dc.getAccessToken(tokenEmail, tokenOpts)
 			} catch (e) {

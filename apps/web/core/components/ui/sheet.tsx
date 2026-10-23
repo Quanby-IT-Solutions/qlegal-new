@@ -8,8 +8,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-	return <SheetPrimitive.Root data-slot="sheet" {...props} />
+function Sheet({ disablePointerDismissal = true, ...props }: SheetPrimitive.Root.Props) {
+	return <SheetPrimitive.Root data-slot="sheet" disablePointerDismissal={disablePointerDismissal} {...props} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

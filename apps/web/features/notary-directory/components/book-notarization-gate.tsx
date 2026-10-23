@@ -6,7 +6,6 @@ import Link from "next/link"
 
 import type { SessionBootstrap } from "@repo/contracts"
 
-import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { PageHeader } from "@/core/components/page-header"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -42,7 +41,6 @@ export function BookNotarizationGate({
 	if (bootstrap?.notarizeModuleEnabled === true) {
 		return (
 			<div className="space-y-6">
-				<EnotarizationPhNotice />
 				<PageHeader
 					title="Transactions"
 					description={bootstrap.role === "enp" ? ENP_ENABLED_DESCRIPTION : ENABLED_DESCRIPTION}

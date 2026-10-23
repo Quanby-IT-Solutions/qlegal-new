@@ -360,12 +360,7 @@ export class DoconchainAdapterService {
 		string,
 		Promise<{ token: string } | { failure: string }>
 	>()
-	/**
-	 * Coalesce Initiate All multi-doc remints for the same ENP (one mint per signing session start).
-	 * Keyed by lowercased email → last remint timestamp.
-	 */
-	private readonly signingSessionRemintAtByEmail = new Map<string, number>()
-	private static readonly SIGNING_SESSION_REMINT_COALESCE_MS = 90_000
+	private static readonly JUST_MINTED_GRACE_MS = 30_000
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -542,6 +537,27 @@ export class DoconchainAdapterService {
 		await invalidatePersistedDoconchainApiTokensForEmail(prefix)
 		this.logTokenDecision(
 			`DC token cache cleared email=${email} memoryEntries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`,
+			"warn"
+		)
+	}
+
+	/**
+	 * Clear only the in-memory token cache for this email, preserving the DB row.
+	 * The next `getAccessToken()` will load from DB, verify via `/auth/verify`,
+	 * and only mint fresh if verification returns "invalid".
+	 */
+	async softClearTokenCacheForEmail(email: string): Promise<void> {
+		const prefix = email.toLowerCase().trim()
+		if (!prefix) return
+		let removed = 0
+		for (const key of this.tokenCache.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) {
+				this.tokenCache.delete(key)
+				removed++
+			}
+		}
+		this.logTokenDecision(
+			`DC token in-memory cache cleared email=${email} memoryEntries=${removed} (DB row preserved; next getAccessToken will verify)`,
 			"warn"
 		)
 	}
@@ -832,6 +848,21 @@ export class DoconchainAdapterService {
 		if (!rateLimited) {
 			const persisted = await loadPersistedDoconchainApiToken({ email, clientKey })
 			if (persisted && this.cachedTokenStillValid(persisted, now, { rateLimited: false })) {
+				// Skip verification for tokens minted very recently — they cannot have been revoked yet.
+				if (
+					persisted.updatedAtMs &&
+					now - persisted.updatedAtMs < DoconchainAdapterService.JUST_MINTED_GRACE_MS
+				) {
+					this.tokenCache.set(cacheKey, {
+						token: persisted.token,
+						expiresAtMs: persisted.expiresAtMs,
+					})
+					const expiresInSec = Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))
+					this.logTokenDecision(
+						`DC token DB cache hit (just-minted grace) email=${email} expiresInSec=${expiresInSec} token=${this.formatBearerForLogs(persisted.token)}`
+					)
+					return { token: persisted.token }
+				}
 				const verify = await this.verifyEnterpriseApiToken(persisted.token)
 				if (verify === "invalid") {
 					this.logTokenDecision(
@@ -1088,8 +1119,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Mint once at Initiate Signing / new booking project create, upsert DB, reuse for plot→finish.
-	 * Coalesces multi-doc "Initiate All" so doc 2 does not remint and kill doc 1's session.
+	 * Obtain a DocOnChain token for a signing session, reusing the DB-stored token when valid.
+	 * Does NOT force-remint — kept for backward compatibility; delegates to {@link getAccessToken}.
 	 */
 	async remintAccessTokenForSigningSession(
 		enpEmail: string,
@@ -1103,36 +1134,13 @@ export class DoconchainAdapterService {
 	): Promise<string> {
 		const key = enpEmail.trim().toLowerCase()
 		if (!key) {
-			throw new Error("ENP email is required to remint a DocOnChain signing-session token")
+			throw new Error("ENP email is required to obtain a DocOnChain signing-session token")
 		}
-		const now = Date.now()
-		const lastAt = this.signingSessionRemintAtByEmail.get(key) ?? 0
-		// A firm sub-org key can 401 on this host. The parent retry must mint again;
-		// folding it into the 90s window kept the rejected key's failure.
-		if (
-			!options?.forceParentCredentials &&
-			now - lastAt < DoconchainAdapterService.SIGNING_SESSION_REMINT_COALESCE_MS
-		) {
-			this.logTokenDecision(
-				`DC signing-session remint coalesced email=${enpEmail.trim()} (multi-doc initiate)`
-			)
-			return this.getAccessToken(enpEmail, {
-				...options,
-				preferGenerated: options?.preferGenerated ?? true,
-				forceRemint: false,
-			})
-		}
-		this.signingSessionRemintAtByEmail.set(key, now)
-		try {
-			return await this.getAccessToken(enpEmail, {
-				...options,
-				preferGenerated: options?.preferGenerated ?? true,
-				forceRemint: true,
-			})
-		} catch (err) {
-			this.signingSessionRemintAtByEmail.delete(key)
-			throw err
-		}
+		return this.getAccessToken(enpEmail, {
+			...options,
+			preferGenerated: options?.preferGenerated ?? true,
+			forceRemint: false,
+		})
 	}
 
 	/**
@@ -5769,7 +5777,7 @@ export class DoconchainAdapterService {
 			let refreshToken = false
 			for (let attempt = 0; attempt < 2; attempt++) {
 				if (refreshToken) {
-					await this.clearTokenCacheForEmail(orgEmail)
+					await this.softClearTokenCacheForEmail(orgEmail)
 				}
 				const token = await this.getAccessToken(orgEmail, {
 					allowMock: false,
@@ -5903,7 +5911,7 @@ export class DoconchainAdapterService {
 			// 10-request limit. Retry only when a later API call rejected a bearer we held.
 			if (/could not obtain doconchain token/i.test(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
-			await this.clearTokenCacheForEmail(orgEmail)
+			await this.softClearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())
 		}
 	}
@@ -5925,7 +5933,7 @@ export class DoconchainAdapterService {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC sub-org API returned 401; clearing org token cache and retrying once")
-			await this.clearTokenCacheForEmail(orgEmail)
+			await this.softClearTokenCacheForEmail(orgEmail)
 			return operation(
 				await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId)
 			)

@@ -334,7 +334,7 @@ export class DoconchainProjectProvisionService {
 					this.log.warn(
 						`DC token ${unauthorized ? "401" : "User not found"} ${args.logContext} email=${enp.email} api=${env.DOCONCHAIN_API_URL ?? "unset"} org=${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
-					await this.dc.clearTokenCacheForEmail(enp.email)
+					await this.dc.softClearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
 					if (unauthorized) mintWithParentCredentials = true
@@ -372,7 +372,7 @@ export class DoconchainProjectProvisionService {
 					this.log.warn(
 						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
-					await this.dc.clearTokenCacheForEmail(enp.email)
+					await this.dc.softClearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
 					continue

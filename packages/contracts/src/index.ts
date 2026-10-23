@@ -1044,6 +1044,21 @@ export type {
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export {
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminApproveLawyerVerificationSchema,
+	AdminRejectLawyerVerificationSchema,
+	LawyerVerificationSchema,
+	LawyerVerificationStatusEnum,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
+export type {
+	AdminApproveLawyerVerificationInput,
+	AdminLawyerVerification,
+	AdminListLawyerVerificationsInput,
+	AdminRejectLawyerVerificationInput,
+	LawyerVerification,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,

@@ -151,50 +151,41 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 		expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("DC token memory cache hit"))
 	})
 
-	it("force-remints on signing-session start and coalesces multi-doc Initiate All", async () => {
+	it("reuses DB token on signing-session start without force-reminting", async () => {
+		const token = "existing-session-token"
 		loadPersistedMock.mockResolvedValue({
-			token: "old-session-token",
+			token,
 			expiresAtMs: Date.now() + 60 * 60 * 1000,
-		})
-		invalidateMock.mockImplementation(async () => {
-			loadPersistedMock.mockResolvedValue(null)
+			updatedAtMs: Date.now() - 5_000, // within just-minted grace
 		})
 		fetchSpy.mockResolvedValue({
 			ok: true,
 			status: 200,
-			text: async () => "{}",
+			text: async () => JSON.stringify({ message: "Token is valid." }),
 		} as Response)
 
 		const service = new DoconchainAdapterService()
-		jest.spyOn(service as never, "requestGenerateToken" as never).mockResolvedValue({
-			ok: true,
-			token: "session-mint-1",
-			userId: null,
-			json: {},
-		} as never)
+		const mintSpy = jest.spyOn(service as never, "requestGenerateToken" as never)
 
 		const first = await service.remintAccessTokenForSigningSession(email, {
 			preferGenerated: true,
 		})
-		expect(first).toBe("session-mint-1")
-		expect(invalidateMock).toHaveBeenCalledWith(email)
-		expect(persistMock).toHaveBeenCalledWith(
-			expect.objectContaining({ email, token: "session-mint-1" })
-		)
+		expect(first).toBe(token)
+		expect(invalidateMock).not.toHaveBeenCalled()
+		expect(mintSpy).not.toHaveBeenCalled()
 
-		invalidateMock.mockClear()
-		persistMock.mockClear()
-		const mintSpy = jest.spyOn(service as never, "requestGenerateToken" as never)
-
+		// Second call also reuses (now from memory cache)
 		const second = await service.remintAccessTokenForSigningSession(email, {
 			preferGenerated: true,
 		})
-		expect(second).toBe("session-mint-1")
-		expect(invalidateMock).not.toHaveBeenCalled()
-		expect(mintSpy).toHaveBeenCalledTimes(1)
+		expect(second).toBe(token)
+		expect(mintSpy).not.toHaveBeenCalled()
+		expect(consoleSpy).toHaveBeenCalledWith(
+			expect.stringContaining("DC token DB cache hit (just-minted grace)")
+		)
 	})
 
-	it("does not call /generate/token again after a parent 401, even with forceParentCredentials", async () => {
+	it("does not call /generate/token again after a 401, rate limits subsequent signing-session calls", async () => {
 		loadPersistedMock.mockResolvedValue(null)
 		fetchSpy.mockResolvedValue({
 			ok: true,

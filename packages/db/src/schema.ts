@@ -1440,6 +1440,9 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "lawyer_ibp_card"
+				| "lawyer_mcle_certificate"
+				| "lawyer_ptr_receipt"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1913,6 +1916,26 @@ export const enpProfiles = createTable(
 		subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
 		/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		lawyerVerificationStatus: t
+			.text("lawyer_verification_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "pending" | "approved" | "rejected">(),
+		lawyerVerificationSubmittedAt: t.timestamp("lawyer_verification_submitted_at"),
+		lawyerVerificationReviewedAt: t.timestamp("lawyer_verification_reviewed_at"),
+		lawyerVerificationReviewedByUserId: t
+			.text("lawyer_verification_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		lawyerVerificationRejectionReason: t.text("lawyer_verification_rejection_reason"),
+		ibpCardFileObjectId: t
+			.text("ibp_card_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		mcleCardFileObjectId: t
+			.text("mcle_card_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		ptrReceiptFileObjectId: t
+			.text("ptr_receipt_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** ENP certification course (read-through modules) marked complete. */
 		courseCompletedAt: t.timestamp("course_completed_at"),
 		/**

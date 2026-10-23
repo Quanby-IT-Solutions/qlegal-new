@@ -999,6 +999,18 @@ export class AuthProfileService {
 								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
 							}
 						: null,
+				lawyerVerification:
+					hasEnpProfile && enpRow
+						? {
+								status: enpRow.lawyerVerificationStatus,
+								ibpCardFileObjectId: enpRow.ibpCardFileObjectId ?? null,
+								mcleCardFileObjectId: enpRow.mcleCardFileObjectId ?? null,
+								ptrReceiptFileObjectId: enpRow.ptrReceiptFileObjectId ?? null,
+								submittedAt: dateToIsoOrNull(enpRow.lawyerVerificationSubmittedAt ?? undefined),
+								reviewedAt: dateToIsoOrNull(enpRow.lawyerVerificationReviewedAt ?? undefined),
+								rejectionReason: enpRow.lawyerVerificationRejectionReason ?? null,
+							}
+						: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,

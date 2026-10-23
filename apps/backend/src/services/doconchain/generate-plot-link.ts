@@ -290,7 +290,7 @@ export async function generateDoconchainPlotLink(
 
 	const mintPlotLink = async (refreshToken: boolean): Promise<string> => {
 		if (refreshToken) {
-			await dc.clearTokenCacheForEmail(ownerEmail)
+			await dc.softClearTokenCacheForEmail(ownerEmail)
 		}
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
@@ -322,7 +322,7 @@ export async function generateDoconchainPlotLink(
 				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-				await dc.clearTokenCacheForEmail(ownerEmail)
+				await dc.softClearTokenCacheForEmail(ownerEmail)
 				continue
 			}
 			throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
