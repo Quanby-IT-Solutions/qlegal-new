@@ -96,7 +96,7 @@ export function ClientUploadPhoneFields({ onSaved }: { onSaved: () => void }) {
 	)
 }
 
-/** Hides the file step until the profile has a Philippine mobile number. */
+/** Shows a required mobile field above the file step until the profile has one. */
 export function ClientUploadPhoneGate({
 	phone,
 	onSaved,
@@ -109,12 +109,15 @@ export function ClientUploadPhoneGate({
 	const [saved, setSaved] = React.useState(false)
 	if (saved || hasProfileMobile(phone)) return <>{children}</>
 	return (
-		<ClientUploadPhoneFields
-			onSaved={() => {
-				setSaved(true)
-				onSaved?.()
-			}}
-		/>
+		<div className="space-y-4">
+			<ClientUploadPhoneFields
+				onSaved={() => {
+					setSaved(true)
+					onSaved?.()
+				}}
+			/>
+			{children}
+		</div>
 	)
 }
 

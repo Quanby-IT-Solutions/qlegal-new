@@ -370,7 +370,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<CardContent className="space-y-5">
 						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
 							<DetailItem label="Notary" value={appointment.enpName} />
-							<DetailItem label="Client" value={appointment.clientName} />
+							<DetailItem
+								label="Client"
+								value={
+									<span className="block">
+										{appointment.clientName}
+										{appointment.clientPhone ? (
+											<span className="text-muted-foreground mt-0.5 block font-normal">
+												{appointment.clientPhone}
+											</span>
+										) : null}
+									</span>
+								}
+							/>
 							<DetailItem
 								label="Session"
 								value={sessionModeDisplayLabel(
