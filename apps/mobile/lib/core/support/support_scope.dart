@@ -195,7 +195,12 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
           ),
 
         // The persistent affordance. Bottom-right, above everything, never scrolled away.
-        if (!_isSheetOpen && !helpIsATab)
+        //
+        // **Except while the SF-29 banner is up** (MQA-8, 2026-10-23). The banner is itself
+        // a Get help control, so help stays one tap away (SF-27). The pill used to be lifted
+        // by a fixed guess at the banner's height and landed on the banner's own Get help
+        // button; dismissing the banner brings it back.
+        if (!_isSheetOpen && !helpIsATab && !proactive)
           Positioned(
             right: AppSpacing.md,
             // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
@@ -204,8 +209,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
             // `Scaffold.bottomNavigationBar` sits outside the body and outside the
             // `SafeArea` the gutter reservation works through. The shell reports its height
             // upwards; this is zero on every screen that has no such bar.
-            bottom:
-                (proactive ? AppSpacing.huge * 2 : AppSpacing.md) + obstruction,
+            bottom: AppSpacing.md + obstruction,
             child: _SupportButton(onPressed: () => _open('persistent_button')),
           ),
 

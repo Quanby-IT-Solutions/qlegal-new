@@ -282,11 +282,25 @@ void main() {
       controller.recordFailure('id-capture');
       await tester.pumpAndSettle();
       expect(find.textContaining('Having trouble'), findsOneWidget);
+      // **One way to help, not two stacked** (MQA-8, 2026-10-23). The pill was lifted by a
+      // fixed guess at the banner's height and landed on the banner's own Get help button
+      // (Android, sign-in offline). The banner is a help control, so the pill steps aside.
+      expect(
+        find.text('Get help'),
+        findsOneWidget,
+        reason: "the floating pill covers the banner's own Get help button",
+      );
 
       // Dismissible: proactive help that cannot be waved away becomes an obstacle.
       await tester.tap(find.textContaining('keep trying'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Having trouble'), findsNothing);
+      expect(
+        find.text('Get help'),
+        findsOneWidget,
+        reason:
+            'help is on every screen (SF-27): the pill returns with the banner gone',
+      );
     });
   });
 
