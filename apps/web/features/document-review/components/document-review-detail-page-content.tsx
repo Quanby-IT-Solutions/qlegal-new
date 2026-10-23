@@ -27,6 +27,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -738,9 +739,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</Button>
 					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
-						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
-							Review quote
-						</Button>
+						<>
+							<QuoteExpiryCountdown expiresAt={request.quoteExpiresAt} />
+							<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
+								Review quote
+							</Button>
+						</>
 					) : null}
 					{isEnp && request.status === "open" ? (
 						<Button

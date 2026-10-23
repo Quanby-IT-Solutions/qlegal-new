@@ -9,6 +9,7 @@ import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { orpc } from "@/services/orpc/client"
 import {
@@ -107,6 +108,7 @@ export function BookNotarizationBookingQuotes() {
 										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
 									</p>
 								)}
+								<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
 							</div>
 							<Button
 								size="sm"

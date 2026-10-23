@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm"
 
 import {
 	alignSlotsWithParticipants,
@@ -2397,6 +2397,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				quoteExpiresAt: new Date(now.getTime() + 30 * 60_000),
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
@@ -2531,6 +2532,12 @@ export class DocumentReviewRequestsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Quote payment is only available while a quote is open",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		const stampHybridConfirmed = this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)
@@ -2941,6 +2948,12 @@ export class DocumentReviewRequestsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only review requests with a sent quote can be accepted",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		if (stampHybridConfirmed) {
@@ -5288,6 +5301,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: opts.clientNotice,
 				declineReason: null,
 				quoteSentAt: null,
+				quoteExpiresAt: null,
 				quoteNotes: null,
 				quoteSecretaryName: null,
 				quoteSecretaryPhone: null,
@@ -5323,6 +5337,33 @@ export class DocumentReviewRequestsService {
 		}).catch(() => {})
 
 		return updated
+	}
+
+	async expireQuotedRequests(): Promise<number> {
+		const now = new Date()
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "quote_sent"),
+					isNotNull(documentReviewRequests.quoteExpiresAt),
+					lt(documentReviewRequests.quoteExpiresAt, now)
+				)
+			)
+		let expired = 0
+		for (const row of rows) {
+			try {
+				await this.releaseUploadToOpenPool(row, {
+					previousEnpUserId: row.enpUserId,
+					clientNotice: "The quote expired because it was not paid within 30 minutes.",
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire quoted request ${row.id}`, error as Error)
+			}
+		}
+		return expired
 	}
 
 	/**
@@ -5668,6 +5709,7 @@ export class DocumentReviewRequestsService {
 									notes: row.quoteNotes ?? null,
 									location: row.quoteMeetingAddress ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+									...(row.quoteExpiresAt ? { quoteExpiresAt: row.quoteExpiresAt } : {}),
 									quoteVatApplied: row.quoteVatApplied,
 								}
 							: {}),
@@ -5798,6 +5840,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
+				quoteExpiresAt: row.quoteExpiresAt ?? new Date(now.getTime() + 30 * 60_000),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
@@ -6688,6 +6731,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
+				quoteExpiresAt: dateToIsoOrNull(row.quoteExpiresAt),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

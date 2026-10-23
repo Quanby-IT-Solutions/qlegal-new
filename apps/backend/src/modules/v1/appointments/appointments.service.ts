@@ -4148,12 +4148,14 @@ export class AppointmentsService {
 
 		const primaryAct = input.lineItems[0]!.notarizationType
 		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
+		const quoteExpiresAt = new Date(now.getTime() + 30 * 60_000)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "quote_sent",
 				notarizationType: primaryAct,
 				quoteSentAt: now,
+				quoteExpiresAt,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
 				quoteSecretaryName: input.secretaryName.trim() || null,
@@ -4214,6 +4216,12 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only appointments with a sent quote can be accepted",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
@@ -5196,6 +5204,63 @@ export class AppointmentsService {
 			notifyEnp: true,
 		})
 		return shaped
+	}
+
+	async expireQuotedDirectBookings(): Promise<number> {
+		const now = new Date()
+		const linkedAppointmentIds = db
+			.select({ id: documentReviewRequests.quoteAppointmentId })
+			.from(documentReviewRequests)
+			.where(isNotNull(documentReviewRequests.quoteAppointmentId))
+
+		const rows = await db
+			.select()
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "quote_sent"),
+					isNotNull(appointments.quoteExpiresAt),
+					lt(appointments.quoteExpiresAt, now),
+					notInArray(appointments.id, linkedAppointmentIds)
+				)
+			)
+
+		let expired = 0
+		for (const row of rows) {
+			try {
+				await this.quoteEinvoice.supersedeOpen(
+					{ appointmentId: row.id },
+					"Quote expired (30-minute window)"
+				)
+				await this.wallet.restoreQuoteApplyOnCancel({
+					userId: row.clientUserId,
+					appointmentId: row.id,
+					cancelledBy: "client",
+				})
+				const [updated] = await db
+					.update(appointments)
+					.set({
+						status: "cancelled",
+						declineReason: "Quote expired — the 30-minute payment window has closed.",
+						cancelledBy: "system",
+						canStart: false,
+						canRejoin: false,
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, row.id))
+					.returning()
+				if (updated) {
+					const payload = { appointmentId: row.id, status: "cancelled" as const }
+					this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+					this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+					this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+					expired++
+				}
+			} catch (error) {
+				this.log.error(`Failed to expire direct-booking quote ${row.id}`, error as Error)
+			}
+		}
+		return expired
 	}
 
 	/**
@@ -9290,6 +9355,7 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+				quoteExpiresAt: row.quoteExpiresAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
