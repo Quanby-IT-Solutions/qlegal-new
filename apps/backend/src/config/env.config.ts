@@ -269,6 +269,13 @@ export const env = createEnv({
 		EMAIL_FROM: z.string().optional(),
 		EMAIL_FROM_NAME: z.string().optional(),
 
+		/**
+		 * Decking for the open upload pool: offer each upload to one ENP at a time
+		 * in rotation instead of broadcasting to all. "false" restores the legacy
+		 * first-click-wins broadcast.
+		 */
+		DOCUMENT_REVIEW_DECKING_ENABLED: z.enum(["true", "false"]).default("true"),
+
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
 		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
 			.number()

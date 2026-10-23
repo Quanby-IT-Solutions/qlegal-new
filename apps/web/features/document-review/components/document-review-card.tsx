@@ -66,6 +66,8 @@ interface DocumentReviewCardProps {
 	cancelPending?: boolean
 	onApprove?: (id: string) => void
 	approvePending?: boolean
+	onPassDeckOffer?: (id: string) => void
+	passPending?: boolean
 	onReviewQuote?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
@@ -274,7 +276,10 @@ function ReviewRequestFilesList({
 											{isPreSigned ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-normal">
+													<Badge
+														variant="secondary"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
 														Pre-signed
 													</Badge>
 												</>
@@ -282,7 +287,10 @@ function ReviewRequestFilesList({
 											{showQuote && f.notarizationType ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
+													<Badge
+														variant="outline"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
 														{notarizationLabel(f.notarizationType)}
 													</Badge>
 													<span aria-hidden>·</span>
@@ -340,6 +348,39 @@ function ReviewRequestFilesList({
 	)
 }
 
+/** Live "mm:ss left" for the viewer's exclusive deck window. */
+function useDeckCountdown(expiresAtIso: string | null | undefined): string | null {
+	const [label, setLabel] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		if (!expiresAtIso) {
+			setLabel(null)
+			return
+		}
+		const expiresAt = new Date(expiresAtIso).getTime()
+		if (Number.isNaN(expiresAt)) {
+			setLabel(null)
+			return
+		}
+		const tick = () => {
+			const remainingMs = expiresAt - Date.now()
+			if (remainingMs <= 0) {
+				setLabel(null)
+				return
+			}
+			const totalSeconds = Math.floor(remainingMs / 1000)
+			const minutes = Math.floor(totalSeconds / 60)
+			const seconds = totalSeconds % 60
+			setLabel(`${minutes}:${String(seconds).padStart(2, "0")}`)
+		}
+		tick()
+		const timer = window.setInterval(tick, 1_000)
+		return () => window.clearInterval(timer)
+	}, [expiresAtIso])
+
+	return label
+}
+
 export function DocumentReviewCard({
 	request: r,
 	isEnp,
@@ -347,6 +388,8 @@ export function DocumentReviewCard({
 	onCancel,
 	cancelPending,
 	onApprove,
+	onPassDeckOffer,
+	passPending,
 	approvePending,
 	onReviewQuote,
 	onSendQuote,
@@ -464,6 +507,9 @@ export function DocumentReviewCard({
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
 
+	const deckCountdown = useDeckCountdown(isEnp ? r.deckOfferExpiresAt : null)
+	const showDeckReservedBanner = isEnp && r.status === "open" && Boolean(r.deckOfferedToViewer)
+
 	const viewDetailsLink = detailHref ? (
 		<Link href={detailHref} className={cn(buttonVariants({ size: "default", variant: "outline" }))}>
 			<ActionIcon icon={ViewIcon} />
@@ -473,6 +519,14 @@ export function DocumentReviewCard({
 
 	const actionButtons = (
 		<>
+			{showDeckReservedBanner && (
+				<span
+					className="text-primary inline-flex items-center gap-1 self-center text-xs font-medium"
+					title="This upload is reserved for you — no other notary can approve it until your window ends"
+				>
+					Your turn{deckCountdown ? ` — ${deckCountdown} left` : ""}
+				</span>
+			)}
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button
 					size="default"
@@ -515,6 +569,17 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{viewDetailsLink}
+					{r.deckOfferedToViewer && onPassDeckOffer ? (
+						<Button
+							size="default"
+							variant="outline"
+							disabled={passPending}
+							title="Decline your turn; the upload moves to the next notary in rotation"
+							onClick={() => onPassDeckOffer(r.id)}
+						>
+							{passPending ? "Passing…" : "Pass"}
+						</Button>
+					) : null}
 					<Button
 						size="default"
 						onClick={() => onApprove?.(r.id)}
@@ -660,7 +725,11 @@ export function DocumentReviewCard({
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (
-								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+								<DocumentReviewClaimShare
+									reviewRequestId={r.id}
+									claimToken={r.claimToken}
+									variant="compact"
+								/>
 							) : null}
 						</ReviewCallout>
 					)}
@@ -683,8 +752,7 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{(typeof r.quoteExternalPaidFeePhp === "number" &&
-									r.quoteExternalPaidFeePhp > 0) ||
+								{(typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0) ||
 								r.quotePaymentChannel === "waived" ||
 								r.quotePaymentChannel === "billing_arrangement" ||
 								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)

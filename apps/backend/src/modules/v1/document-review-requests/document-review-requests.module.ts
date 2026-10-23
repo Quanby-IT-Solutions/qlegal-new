@@ -14,6 +14,7 @@ import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
+import { DocumentReviewDeckingCron } from "./document-review-decking.cron"
 import {
 	DmsNotarizedResultsController,
 	DocumentReviewRequestsController,
@@ -37,7 +38,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		WalletModule,
 	],
 	controllers: [DocumentReviewRequestsController, DmsNotarizedResultsController],
-	providers: [DocumentReviewRequestsService, emailAdapterProvider],
+	providers: [DocumentReviewRequestsService, DocumentReviewDeckingCron, emailAdapterProvider],
 	exports: [DocumentReviewRequestsService],
 })
 export class DocumentReviewRequestsModule {}
