@@ -1717,7 +1717,7 @@ export class DocumentReviewRequestsService {
 		await this.settleDeckTurn(updated.id, ctx.userId, "accepted")
 		// A token claim can land while another ENP's window is live; close out any
 		// still-"offered" turn so the ledger never shows two open turns.
-		await db
+		const displacedTurns = await db
 			.update(documentReviewDeckTurns)
 			.set({ outcome: "superseded", respondedAt: new Date() })
 			.where(
@@ -1727,6 +1727,15 @@ export class DocumentReviewRequestsService {
 					ne(documentReviewDeckTurns.enpUserId, ctx.userId)
 				)
 			)
+			.returning({ enpUserId: documentReviewDeckTurns.enpUserId })
+		for (const displaced of displacedTurns) {
+			// A token claim can land mid-window; the displaced holder's card must
+			// leave their screen now, not on the next poll.
+			this.events.emitToUser(displaced.enpUserId, "document-review:updated", {
+				reviewRequestId: updated.id,
+				status: "pending",
+			})
+		}
 
 		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
 			reviewRequestId: updated.id,
@@ -5408,6 +5417,10 @@ export class DocumentReviewRequestsService {
 		// the ledger stays truthful before the columns are reset below.
 		if (row.deckOfferedEnpUserId) {
 			await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId, "superseded")
+			this.events.emitToUser(row.deckOfferedEnpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
+			})
 		}
 
 		const [updated] = await db
@@ -5878,6 +5891,12 @@ export class DocumentReviewRequestsService {
 				if (!cleared) continue
 
 				await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId!, "expired")
+				// The former holder's screen otherwise learns only on its next poll —
+				// the card lingered past the countdown until a manual refresh.
+				this.events.emitToUser(row.deckOfferedEnpUserId!, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "open",
+				})
 				await this.advanceDeck(row.id)
 				advanced += 1
 			} catch (error) {
