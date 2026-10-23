@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
+import { LawyerVerificationSchema } from "../lawyer-verification/lawyer-verification.schema.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -121,6 +122,8 @@ export const UserProfileSchema = z.object({
 	hasEnpProfile: z.boolean(),
 	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
 	enpCommissionCertificate: EnpCommissionCertificateSchema.nullable().optional(),
+	/** Lawyer credential verification (IBP card, MCLE cert, PTR receipt); null when not applying. */
+	lawyerVerification: LawyerVerificationSchema.nullable().optional(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */

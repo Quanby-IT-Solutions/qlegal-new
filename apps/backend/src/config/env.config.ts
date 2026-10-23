@@ -269,6 +269,13 @@ export const env = createEnv({
 		EMAIL_FROM: z.string().optional(),
 		EMAIL_FROM_NAME: z.string().optional(),
 
+		/**
+		 * Decking for the open upload pool: offer each upload to one ENP at a time
+		 * in rotation instead of broadcasting to all. "false" restores the legacy
+		 * first-click-wins broadcast.
+		 */
+		DOCUMENT_REVIEW_DECKING_ENABLED: z.enum(["true", "false"]).default("true"),
+
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
 		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
 			.number()
@@ -595,7 +602,11 @@ export const env = createEnv({
 		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
-		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
+		/**
+		 * Strongly recommended. Without it only ip-api's `proxy` flag can block, which
+		 * misses most commercial VPN exits; `hosting` deliberately does not block (it
+		 * labels carrier NAT pools too). Warned in prod.
+		 */
 		PROXYCHECK_API_KEY: z.string().optional(),
 		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),

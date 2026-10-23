@@ -206,6 +206,15 @@ describe("AppointmentDetailPageContent", () => {
 		}
 	})
 
+	it("shows the client's mobile number under their name", () => {
+		appointmentData = { ...appointmentFixture, clientPhone: "+639171234567" }
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Maya Cruz")).toBeVisible()
+		expect(screen.getByText("+639171234567")).toBeVisible()
+	})
+
 	it("renders a focused appointment page with the current quote action", async () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 

@@ -188,6 +188,7 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_WAIVER_REASONS,
@@ -321,6 +322,8 @@ export type {
 export type {
 	CheckVpnInput,
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	EmbassyLocation,
 	LobbyLocationStatusInput,
 	LobbyLocationStatusResult,
@@ -465,6 +468,7 @@ export {
 	SessionSignerSlotsSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
+	normalizePhilippineMobile,
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 } from "./modules/v1/shared/schemas.js"
@@ -999,6 +1003,7 @@ export {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
@@ -1042,6 +1047,21 @@ export type {
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export {
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminApproveLawyerVerificationSchema,
+	AdminRejectLawyerVerificationSchema,
+	LawyerVerificationSchema,
+	LawyerVerificationStatusEnum,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
+export type {
+	AdminApproveLawyerVerificationInput,
+	AdminLawyerVerification,
+	AdminListLawyerVerificationsInput,
+	AdminRejectLawyerVerificationInput,
+	LawyerVerification,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,

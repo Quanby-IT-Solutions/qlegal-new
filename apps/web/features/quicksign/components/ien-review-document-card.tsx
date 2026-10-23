@@ -1724,6 +1724,7 @@ export function IenReviewDocumentCard({
 				documentName={documentTitle}
 				isConfirming={enpSignCompletion.isConfirmingSign}
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
 
 			<PlotConfirmDialog

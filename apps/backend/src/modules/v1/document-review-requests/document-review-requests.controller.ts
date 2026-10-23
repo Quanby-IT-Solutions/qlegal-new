@@ -273,7 +273,16 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.claim(qlegal, input.id)
+			return this.service.claim(qlegal, input.id, input.claimToken)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.passDeckOffer)
+	async passDeckOffer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.passDeckOffer).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.passDeckOffer(qlegal, input.id)
 		})
 	}
 

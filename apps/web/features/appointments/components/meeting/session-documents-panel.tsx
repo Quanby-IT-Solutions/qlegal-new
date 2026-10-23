@@ -600,9 +600,14 @@ function DocumentInstrumentCard({
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
 	const viewPreparing =
-		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
+		(isPreSigned || sealedPdfStored) &&
+		notarizedPdfExpected &&
+		!notarizedPdfViewable &&
+		!notarizedPdfPrefetchError
+	/** Signing done but the completed-webhook copy is not saved yet — a click would 425. */
+	const waitingForSealedPdf = notarizedPdfExpected && !isPreSigned && !sealedPdfStored
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
-	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
+	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing || waitingForSealedPdf
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -1036,6 +1041,11 @@ function DocumentInstrumentCard({
 														<Spinner className="mr-1.5 size-3.5" />
 														Preparing seal…
 													</>
+												) : waitingForSealedPdf ? (
+													<>
+														<Spinner className="mr-1.5 size-3.5" />
+														Waiting for seal…
+													</>
 												) : (
 													"View"
 												)}
@@ -1056,6 +1066,8 @@ function DocumentInstrumentCard({
 													</>
 												) : viewPreparing ? (
 													"Preparing seal…"
+												) : waitingForSealedPdf ? (
+													"Waiting for seal…"
 												) : (
 													"Download"
 												)}
@@ -1130,6 +1142,11 @@ function DocumentInstrumentCard({
 														<Spinner className="mr-1.5 size-3.5" />
 														Preparing seal…
 													</>
+												) : waitingForSealedPdf ? (
+													<>
+														<Spinner className="mr-1.5 size-3.5" />
+														Waiting for seal…
+													</>
 												) : (
 													"View"
 												)}
@@ -1150,6 +1167,8 @@ function DocumentInstrumentCard({
 													</>
 												) : viewPreparing ? (
 													"Preparing seal…"
+												) : waitingForSealedPdf ? (
+													"Waiting for seal…"
 												) : (
 													"Download"
 												)}
@@ -1506,7 +1525,13 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
-		() => (isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation)),
+		() =>
+			isConsultationViewOnly
+				? []
+				: items.filter(
+						att =>
+							attachmentNeedsSigningProjectInitiation(att) && att.signingMode !== "pre_signed"
+					),
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0

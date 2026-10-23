@@ -161,6 +161,13 @@ export class MeetingEnbSigningService {
 						: "Complete notarization and collect ENB signatures before ending the session",
 			})
 		}
+
+		if (!(await this.areSealedNotarizedPdfsStored(appointmentId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"The sealed notarized PDF is still being saved. Wait a moment, then end the session once View is available.",
+			})
+		}
 	}
 
 	async startEnbSigning(
@@ -1260,7 +1267,9 @@ export class MeetingEnbSigningService {
 			workingApt.enpUserId,
 			principalProgress
 		)
-		const canEndSession = await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)
+		const canEndSession =
+			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) &&
+			(await this.areSealedNotarizedPdfsStored(workingApt.id))
 		const ienLiveUsesDoconchainPrincipalSignature =
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
 		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
@@ -1616,6 +1625,28 @@ export class MeetingEnbSigningService {
 		if (room) {
 			this.events.emitToSession(room.id, "session:enb-signing", payload)
 		}
+	}
+
+	/**
+	 * Completed live-signed documents must have the sealed notarized PDF stored (webhook copy)
+	 * before the session can end — View/Download right after the room closes breaks otherwise.
+	 * Pre-signed projects serve the uploaded PDF, so they never block.
+	 */
+	private async areSealedNotarizedPdfsStored(appointmentId: string): Promise<boolean> {
+		const rows = await db
+			.select({
+				status: quicksignProjects.status,
+				signingMode: quicksignProjects.signingMode,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.appointmentId, appointmentId))
+		return rows.every(
+			r =>
+				r.signingMode === "pre_signed" ||
+				r.status !== "completed" ||
+				Boolean(r.notarizedFileObjectId?.trim())
+		)
 	}
 
 	/** ENB completes only when every assigned principal finished document + notarial book signing. */

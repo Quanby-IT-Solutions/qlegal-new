@@ -3,6 +3,7 @@ import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from "prom
 
 import { dbPool } from "@/common/database/database.client"
 
+import { bindLocationMetrics } from "./observe-location-verdict"
 import { bindProviderMetrics } from "./observe-provider-call"
 
 @Injectable()
@@ -21,6 +22,8 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 	readonly dbPoolTotal: Gauge
 	readonly dbPoolIdle: Gauge
 	readonly dbPoolWaiting: Gauge
+	readonly sessionLocationVerdictsTotal: Counter<"reason" | "error_code" | "allowed">
+	readonly sessionLocationAdvisorySignalsTotal: Counter<"signal">
 
 	private poolStatsTimer: ReturnType<typeof setInterval> | undefined
 	private activeWebsocketConnections = 0
@@ -110,6 +113,23 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 			registers: [this.registry],
 		})
 
+		this.sessionLocationVerdictsTotal = new Counter({
+			name: "qlegal_session_location_verdicts_total",
+			help: "Lobby location verification outcomes, by reason",
+			labelNames: ["reason", "error_code", "allowed"],
+			registers: [this.registry],
+		})
+
+		this.sessionLocationAdvisorySignalsTotal = new Counter({
+			name: "qlegal_session_location_advisory_signals_total",
+			help:
+				"Weak IP-reputation signals seen but deliberately not blocked. A sustained " +
+				"rise means a provider reclassified address space and the tolerance is now " +
+				"load-bearing — check it before the next gate change.",
+			labelNames: ["signal"],
+			registers: [this.registry],
+		})
+
 		this.refreshPoolStats()
 		this.poolStatsTimer = setInterval(() => this.refreshPoolStats(), 5_000)
 		this.poolStatsTimer.unref?.()
@@ -117,11 +137,30 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
 
 	onModuleInit(): void {
 		bindProviderMetrics(this)
+		bindLocationMetrics(this)
 	}
 
 	onModuleDestroy(): void {
 		if (this.poolStatsTimer) clearInterval(this.poolStatsTimer)
 		this.registry.clear()
+	}
+
+	/** Record one lobby location outcome. Labels stay low-cardinality by design. */
+	observeLocationVerdict(args: {
+		reason: string
+		allowed: boolean
+		errorCode?: string | null
+	}): void {
+		this.sessionLocationVerdictsTotal.inc({
+			reason: args.reason,
+			error_code: args.errorCode ?? "none",
+			allowed: String(args.allowed),
+		})
+	}
+
+	/** Record a weak reputation signal that was observed but not acted on. */
+	observeLocationAdvisorySignal(signal: string): void {
+		this.sessionLocationAdvisorySignalsTotal.inc({ signal })
 	}
 
 	observeHttpRequest(args: {

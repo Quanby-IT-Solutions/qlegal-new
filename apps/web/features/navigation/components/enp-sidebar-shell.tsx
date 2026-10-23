@@ -28,6 +28,7 @@ import { motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -442,6 +443,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
+							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
+								<EnotarizationPhNotice />
+							</div>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

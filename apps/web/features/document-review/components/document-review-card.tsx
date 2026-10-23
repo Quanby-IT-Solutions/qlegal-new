@@ -22,6 +22,7 @@ import { sessionUsesVideoMeeting } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
@@ -66,6 +67,10 @@ interface DocumentReviewCardProps {
 	cancelPending?: boolean
 	onApprove?: (id: string) => void
 	approvePending?: boolean
+	onPassDeckOffer?: (id: string) => void
+	passPending?: boolean
+	/** Fired once when the viewer's deck window hits 0:00; refetch the list. */
+	onDeckOfferExpired?: () => void
 	onReviewQuote?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
@@ -236,7 +241,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -274,7 +279,10 @@ function ReviewRequestFilesList({
 											{isPreSigned ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-normal">
+													<Badge
+														variant="secondary"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
 														Pre-signed
 													</Badge>
 												</>
@@ -282,7 +290,10 @@ function ReviewRequestFilesList({
 											{showQuote && f.notarizationType ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
+													<Badge
+														variant="outline"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
 														{notarizationLabel(f.notarizationType)}
 													</Badge>
 													<span aria-hidden>·</span>
@@ -340,6 +351,60 @@ function ReviewRequestFilesList({
 	)
 }
 
+/**
+ * Live "mm:ss left" for the viewer's exclusive deck window.
+ *
+ * `expired` flips the instant the window lapses so the "Your turn" affordances
+ * leave the screen at 0:00 instead of lingering until the next poll, and
+ * `onExpired` fires once so the caller can refetch the row's real state.
+ */
+function useDeckCountdown(
+	expiresAtIso: string | null | undefined,
+	onExpired?: () => void
+): { label: string | null; expired: boolean } {
+	const [label, setLabel] = React.useState<string | null>(null)
+	const [expired, setExpired] = React.useState(false)
+	const onExpiredRef = React.useRef(onExpired)
+	onExpiredRef.current = onExpired
+
+	React.useEffect(() => {
+		if (!expiresAtIso) {
+			setLabel(null)
+			setExpired(false)
+			return
+		}
+		const expiresAt = new Date(expiresAtIso).getTime()
+		if (Number.isNaN(expiresAt)) {
+			setLabel(null)
+			setExpired(false)
+			return
+		}
+		let fired = false
+		const tick = () => {
+			const remainingMs = expiresAt - Date.now()
+			if (remainingMs <= 0) {
+				setLabel(null)
+				setExpired(true)
+				if (!fired) {
+					fired = true
+					onExpiredRef.current?.()
+				}
+				return
+			}
+			setExpired(false)
+			const totalSeconds = Math.floor(remainingMs / 1000)
+			const minutes = Math.floor(totalSeconds / 60)
+			const seconds = totalSeconds % 60
+			setLabel(`${minutes}:${String(seconds).padStart(2, "0")}`)
+		}
+		tick()
+		const timer = window.setInterval(tick, 1_000)
+		return () => window.clearInterval(timer)
+	}, [expiresAtIso])
+
+	return { label, expired }
+}
+
 export function DocumentReviewCard({
 	request: r,
 	isEnp,
@@ -347,6 +412,9 @@ export function DocumentReviewCard({
 	onCancel,
 	cancelPending,
 	onApprove,
+	onPassDeckOffer,
+	passPending,
+	onDeckOfferExpired,
 	approvePending,
 	onReviewQuote,
 	onSendQuote,
@@ -464,6 +532,13 @@ export function DocumentReviewCard({
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
 
+	const deck = useDeckCountdown(isEnp ? r.deckOfferExpiresAt : null, onDeckOfferExpired)
+	const deckCountdown = deck.label
+	// Client-side expiry gate: the server flag is only as fresh as the last
+	// fetch, so without this the badge and Pass button outlived the window.
+	const showDeckReservedBanner =
+		isEnp && r.status === "open" && Boolean(r.deckOfferedToViewer) && !deck.expired
+
 	const viewDetailsLink = detailHref ? (
 		<Link href={detailHref} className={cn(buttonVariants({ size: "default", variant: "outline" }))}>
 			<ActionIcon icon={ViewIcon} />
@@ -473,6 +548,14 @@ export function DocumentReviewCard({
 
 	const actionButtons = (
 		<>
+			{showDeckReservedBanner && (
+				<span
+					className="text-primary inline-flex items-center gap-1 self-center text-xs font-medium"
+					title="This upload is reserved for you — no other notary can approve it until your window ends"
+				>
+					Your turn{deckCountdown ? ` — ${deckCountdown} left` : ""}
+				</span>
+			)}
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button
 					size="default"
@@ -515,6 +598,17 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{viewDetailsLink}
+					{showDeckReservedBanner && onPassDeckOffer ? (
+						<Button
+							size="default"
+							variant="outline"
+							disabled={passPending}
+							title="Decline your turn; the upload moves to the next notary in rotation"
+							onClick={() => onPassDeckOffer(r.id)}
+						>
+							{passPending ? "Passing…" : "Pass"}
+						</Button>
+					) : null}
 					<Button
 						size="default"
 						onClick={() => onApprove?.(r.id)}
@@ -591,7 +685,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -600,14 +694,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
+								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
+						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -660,7 +754,11 @@ export function DocumentReviewCard({
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (
-								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+								<DocumentReviewClaimShare
+									reviewRequestId={r.id}
+									claimToken={r.claimToken}
+									variant="compact"
+								/>
 							) : null}
 						</ReviewCallout>
 					)}
@@ -683,8 +781,7 @@ export function DocumentReviewCard({
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
 							<p className="font-medium">
-								{(typeof r.quoteExternalPaidFeePhp === "number" &&
-									r.quoteExternalPaidFeePhp > 0) ||
+								{(typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0) ||
 								r.quotePaymentChannel === "waived" ||
 								r.quotePaymentChannel === "billing_arrangement" ||
 								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
@@ -718,6 +815,7 @@ export function DocumentReviewCard({
 							{r.quoteNotes ? (
 								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 							) : null}
+							<QuoteExpiryCountdown expiresAt={r.quoteExpiresAt} className="mt-2" />
 						</ReviewCallout>
 					)}
 

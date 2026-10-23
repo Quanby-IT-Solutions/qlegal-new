@@ -27,6 +27,9 @@ const api = orpc as any
 function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
 	if (!request) return false
 	if (request.status === "quote_sent") return true
+	// A deck offer reserved for this viewer is on a short clock; keep its
+	// countdown and expiry honest instead of up to 20s stale.
+	if (request.status === "open" && request.deckOfferedToViewer) return true
 	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
 	const slots = request.sessionSignerSlots ?? []
 	if (!shouldSplitRenIntoChildMeetings(slots)) return false
@@ -284,11 +287,26 @@ export function useDeclineDocumentReviewQuoteMutation() {
 	})
 }
 
-export function useClaimDocumentReviewRequestMutation() {
+export function usePassDeckOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (id: string) =>
-			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.passDeckOffer({
+				id,
+			}) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useClaimDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: string | { id: string; claimToken?: string }) =>
+			(orpcClient as any).documentReviewRequest.claim(
+				typeof input === "string" ? { id: input } : input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

@@ -833,6 +833,7 @@ export function StepCreateMeeting({
 					documentName={documentTitle}
 					isConfirming={enpSignCompletion.isConfirmingSign}
 					onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+					onCancel={() => void enpSignCompletion.handleCancelSign()}
 				/>
 			</Card>
 		)

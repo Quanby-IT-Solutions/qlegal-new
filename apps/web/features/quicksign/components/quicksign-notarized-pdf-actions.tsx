@@ -104,8 +104,10 @@ export function QuicksignNotarizedPdfActions({
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
 	const viewPreparing =
 		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	/** Signing done but the completed-webhook copy is not saved yet — a click would 425. */
+	const waitingForSealedPdf = notarizedPdfExpected && !sealedPdfStored
 
-	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
+	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading || waitingForSealedPdf
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -189,6 +191,11 @@ export function QuicksignNotarizedPdfActions({
 									<Spinner className="mr-1.5 size-3.5" />
 									Preparing seal…
 								</>
+							) : waitingForSealedPdf ? (
+								<>
+									<Spinner className="mr-1.5 size-3.5" />
+									Waiting for seal…
+								</>
 							) : (
 								"View"
 							)}
@@ -202,7 +209,13 @@ export function QuicksignNotarizedPdfActions({
 							disabled={isPreSigned ? opening : notarizedActionsBusy}
 							onClick={() => void handleDownloadNotarizedPdf()}
 						>
-							{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
+							{opening
+								? "Downloading…"
+								: viewPreparing
+									? "Preparing seal…"
+									: waitingForSealedPdf
+										? "Waiting for seal…"
+										: "Download"}
 						</Button>
 
 						{registrySynced ? (

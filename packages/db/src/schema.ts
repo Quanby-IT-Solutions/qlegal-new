@@ -1440,6 +1440,9 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "lawyer_ibp_card"
+				| "lawyer_mcle_certificate"
+				| "lawyer_ptr_receipt"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1913,6 +1916,26 @@ export const enpProfiles = createTable(
 		subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
 		/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		lawyerVerificationStatus: t
+			.text("lawyer_verification_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "pending" | "approved" | "rejected">(),
+		lawyerVerificationSubmittedAt: t.timestamp("lawyer_verification_submitted_at"),
+		lawyerVerificationReviewedAt: t.timestamp("lawyer_verification_reviewed_at"),
+		lawyerVerificationReviewedByUserId: t
+			.text("lawyer_verification_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		lawyerVerificationRejectionReason: t.text("lawyer_verification_rejection_reason"),
+		ibpCardFileObjectId: t
+			.text("ibp_card_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		mcleCardFileObjectId: t
+			.text("mcle_card_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		ptrReceiptFileObjectId: t
+			.text("ptr_receipt_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** ENP certification course (read-through modules) marked complete. */
 		courseCompletedAt: t.timestamp("course_completed_at"),
 		/**
@@ -3714,6 +3737,8 @@ export const appointments = createTable(
 		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** Deadline for the client to pay; quote auto-expires after this time. */
+		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
@@ -4719,6 +4744,8 @@ export const documentReviewRequests = createTable(
 			.text("client_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
+		/** Client mobile copied from their profile when they uploaded the document. */
+		clientPhoneE164: t.text("client_phone_e164"),
 		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "restrict" }),
 		/** Personal or firm workspace this upload belongs to (client active context at create). */
 		workspaceSubOrgId: t
@@ -4820,6 +4847,8 @@ export const documentReviewRequests = createTable(
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** Deadline for the client to pay; quote auto-expires after this time. */
+		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
@@ -4885,6 +4914,29 @@ export const documentReviewRequests = createTable(
 		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
+		/**
+		 * Secret the client's QR / share link carries. A claim presenting it
+		 * expresses the client's direct choice of notary, so it bypasses the deck
+		 * reservation — and without it, knowing an upload's id is no longer enough
+		 * to claim a client who was being handed to a specific notary.
+		 */
+		claimToken: t.text("claim_token"),
+		/**
+		 * Decking: the one ENP currently holding the exclusive offer window. While
+		 * set (and unexpired), only this ENP may claim — replacing the former
+		 * broadcast free-for-all where the fastest click won.
+		 */
+		deckOfferedEnpUserId: t
+			.text("deck_offered_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Decking: when the current exclusive offer lapses and the deck advances. */
+		deckOfferExpiresAt: t.timestamp("deck_offer_expires_at"),
+		/**
+		 * Decking: set once every eligible ENP has had a turn without accepting.
+		 * From then on the upload is open to any certified ENP (legacy behavior)
+		 * so a client is never stranded by an exhausted deck.
+		 */
+		deckExhaustedAt: t.timestamp("deck_exhausted_at"),
 		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -4909,6 +4961,47 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
+		index("document_review_requests_deck_offer_expires_at_idx").on(t.deckOfferExpiresAt),
+	]
+)
+
+/**
+ * Decking turn ledger: one row per (upload, ENP) exclusive-offer turn.
+ *
+ * The unique index is the deck's memory — an ENP who passed or let a turn lapse
+ * is never offered the same upload again (mirrors the one-approval rule on
+ * `document_review_enp_approvals`). `max(offered_at)` per ENP across all rows is
+ * the fairness key: the ENP who has waited longest since their last turn is next.
+ */
+export const documentReviewDeckTurns = createTable(
+	"document_review_deck_turns",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		offeredAt: t.timestamp("offered_at").notNull().defaultNow(),
+		respondedAt: t.timestamp("responded_at"),
+		/** `offered` = window still live; terminal states record how the turn ended. */
+		outcome: t
+			.text("outcome")
+			.notNull()
+			.default("offered")
+			.$type<"offered" | "accepted" | "passed" | "expired" | "superseded">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("document_review_deck_turns_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
+		index("document_review_deck_turns_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_deck_turns_enp_offered_idx").on(t.enpUserId, t.offeredAt),
 	]
 )
 

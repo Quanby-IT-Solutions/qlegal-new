@@ -594,6 +594,8 @@ export class RegistryService {
 
 		const [reviewRow] = await db
 			.select({
+				fileSigningMode: documentReviewRequestFiles.signingMode,
+				fileNotarizationType: documentReviewRequestFiles.notarizationType,
 				reviewSigningMode: documentReviewRequests.signingMode,
 				notarizationType: documentReviewRequests.notarizationType,
 			})
@@ -608,8 +610,8 @@ export class RegistryService {
 		if (!reviewRow) return project
 
 		const effectiveMode = resolveQuicksignSigningModeFromReview(
-			reviewRow.reviewSigningMode,
-			reviewRow.notarizationType ?? "acknowledgment"
+			reviewRow.fileSigningMode ?? reviewRow.reviewSigningMode,
+			reviewRow.fileNotarizationType ?? reviewRow.notarizationType ?? "acknowledgment"
 		)
 
 		if (effectiveMode === project.signingMode) return project

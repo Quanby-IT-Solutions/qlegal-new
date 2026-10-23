@@ -187,6 +187,11 @@ import {
 	listEnpCommissionCertificates,
 	rejectEnpCommissionCertificate,
 } from "./lib/enp-commission-certificates"
+import {
+	approveLawyerVerification,
+	listLawyerVerifications,
+	rejectLawyerVerification,
+} from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
@@ -2145,6 +2150,34 @@ export class AdminService {
 			"enp_profiles",
 			userId,
 			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
+		)
+		return result
+	}
+
+	listLawyerVerifications(status: "pending" | "approved" | "rejected" | "all") {
+		return listLawyerVerifications(status)
+	}
+
+	async approveLawyerVerification(userId: string, actorUserId: string) {
+		const result = await approveLawyerVerification(userId, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_lawyer_verification_approved",
+			"enp_profiles",
+			userId,
+			{ actorId: actorUserId }
+		)
+		return result
+	}
+
+	async rejectLawyerVerification(userId: string, reason: string, actorUserId: string) {
+		const result = await rejectLawyerVerification(userId, reason, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_lawyer_verification_rejected",
+			"enp_profiles",
+			userId,
+			{ reason, actorId: actorUserId }
 		)
 		return result
 	}
