@@ -17,6 +17,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
@@ -336,6 +337,9 @@ export function ClientAppointmentCard({
 									{statusHint}
 								</p>
 							) : null}
+							{a.status === "quote_sent" ? (
+								<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
+							) : null}
 						</div>
 
 						<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
@@ -376,6 +380,9 @@ export function ClientAppointmentCard({
 										{statusHint}
 									</p>
 								) : null}
+								{a.status === "quote_sent" ? (
+									<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
+								) : null}
 							</div>
 							<div className="flex flex-wrap items-center gap-2.5">{actionControls}</div>
 						</div>
@@ -401,6 +408,9 @@ export function ClientAppointmentCard({
 									<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
 										{statusHint}
 									</p>
+								) : null}
+								{a.status === "quote_sent" ? (
+									<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
 								) : null}
 							</div>
 

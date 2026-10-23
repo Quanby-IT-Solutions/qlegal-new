@@ -22,6 +22,7 @@ import { sessionUsesVideoMeeting } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
@@ -718,6 +719,7 @@ export function DocumentReviewCard({
 							{r.quoteNotes ? (
 								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 							) : null}
+							<QuoteExpiryCountdown expiresAt={r.quoteExpiresAt} className="mt-2" />
 						</ReviewCallout>
 					)}
 
