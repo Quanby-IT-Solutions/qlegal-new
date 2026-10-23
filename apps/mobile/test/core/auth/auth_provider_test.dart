@@ -259,11 +259,54 @@ void main() {
       ]) {
         expect(
           source,
-          contains('ref.invalidate($provider)'),
+          contains('.invalidate($provider)'),
           reason:
               '$provider holds the last session in memory across a sign-out',
         );
       }
+    });
+
+    test('the purge invalidates the caches even while they depend on it (MQA-9)', () async {
+      // **Debug builds only, and every device check runs one.** `currentProfile` watches
+      // the session, the session controller watches this purge, so the purge is an
+      // ancestor of what it invalidates. `Ref.invalidate` asserts against exactly that
+      // in `kDebugMode` and throws `CircularDependencyError` before invalidating, so the
+      // first line of the step threw, none of the caches were refreshed, and every
+      // sign-out ended in "some information couldn't be removed" (Android, 2026-10-23,
+      // `[session] purge step 13/13 failed: CircularDependencyError`). Release skips
+      // the assert and was unaffected.
+      final ProviderContainer container = await makeContainer();
+      container.listen(currentProfileProvider, (_, _) {});
+      await container.read(currentProfileProvider.future);
+      // The last provider the step names: if the step stopped early, it is this one that
+      // is never touched. A listened provider that is invalidated rebuilds and notifies.
+      int notified = 0;
+      container.listen(
+        notificationPrePromptStateProvider,
+        (_, _) => notified++,
+      );
+      await container
+          .read(notificationPrePromptStateProvider.future)
+          .then((_) {}, onError: (Object _) {});
+      await Future<void>.delayed(Duration.zero);
+      final int before = notified;
+
+      // Throws for the template's secure-storage step, as in AUTH1-T21; `run` rethrows
+      // the first failure, so the subject is the effect below, not the error.
+      await expectLater(
+        container.read(signOutPurgeProvider).run(),
+        throwsA(isA<Object>()),
+      );
+
+      container.read(notificationPrePromptStateProvider);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        notified,
+        greaterThan(before),
+        reason:
+            'the last invalidation in the step never ran, so the last account '
+            'stays in memory on a debug build',
+      );
     });
   });
 

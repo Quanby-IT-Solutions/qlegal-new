@@ -154,19 +154,26 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     () => ref.read(deliveryStoreProvider).clear(),
     // The kept-alive providers holding the two surfaces the finding names, invalidated
     // after the storage they read has been emptied.
+    //
+    // **Through the container, not this provider's `ref`** (MQA-9). These depend on the
+    // session, which depends on this purge, so `ref.invalidate` reads as a circular
+    // dependency and, in debug builds only, throws before invalidating: nothing below
+    // ran and every sign-out reported "some information couldn't be removed". Release
+    // `ref.invalidate` is exactly `container.invalidate`, so this changes debug only.
     () async {
+      final ProviderContainer container = ref.container;
       // SET-1's account card and NAV-1's greeting. The reported symptom of `QA-AUTH-2`.
-      ref.invalidate(currentProfileProvider);
+      container.invalidate(currentProfileProvider);
       // DOC-2's list. The cache is cleared above; without this the previous user's titles
       // and reference numbers stay on screen until a fetch happens to replace them.
-      ref.invalidate(documentListControllerProvider);
+      container.invalidate(documentListControllerProvider);
       // NOT-1's inbox, preferences and pre-prompt answer (found on the NTF-19 device
       // pass, row 26). `deregister` empties their drawer above, but all three are kept
       // alive, so the next account saw the last one's notifications (read state and all)
       // until the app was restarted; NTF-10's badge put that inbox on every tab.
-      ref.invalidate(notificationCentreProvider);
-      ref.invalidate(notificationPreferencesControllerProvider);
-      ref.invalidate(notificationPrePromptStateProvider);
+      container.invalidate(notificationCentreProvider);
+      container.invalidate(notificationPreferencesControllerProvider);
+      container.invalidate(notificationPrePromptStateProvider);
     },
   ],
 );
