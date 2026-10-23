@@ -13,6 +13,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
@@ -171,7 +172,7 @@ export function ConsultationLawyerCard({
 								/>
 								{lawyer.reviewCount > 0
 									? `${lawyer.rating.toFixed(2)} · ${lawyer.reviewCount} reviews`
-									: "New to NotarioPH"}
+									: `New to ${brand.shortName}`}
 							</span>
 						</div>
 					</div>
