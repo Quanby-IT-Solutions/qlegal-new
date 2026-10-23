@@ -13,6 +13,7 @@ import {
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
+	ClaimDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
@@ -27,10 +28,10 @@ import {
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
-	UploadDocumentReviewFileVersionSchema,
 	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
+	UploadDocumentReviewFileVersionSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
@@ -257,7 +258,18 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once",
+				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation.",
+			tags: ["Document Review Requests"],
+		})
+		.input(ClaimDocumentReviewRequestSchema)
+		.output(DocumentReviewRequestSchema),
+
+	passDeckOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/pass-deck-offer",
+			summary:
+				"ENP passes on their exclusive decking offer for an open upload; the deck advances to the next ENP immediately",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)

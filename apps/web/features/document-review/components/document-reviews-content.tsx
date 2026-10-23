@@ -39,6 +39,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -69,6 +70,7 @@ import { BookNotarizationPageActions } from "@/features/notary-directory/compone
 import {
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
+	usePassDeckOfferMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
 import { useScopedDocumentReviewRequests } from "../api/scoped-document-review-requests"
@@ -226,6 +228,7 @@ export function DocumentReviewsContent({
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const passDeckMutation = usePassDeckOfferMutation()
 
 	const [ownActiveTab, setOwnActiveTab] = React.useState<StatusTab>("all")
 	const activeTab = statusTab ?? ownActiveTab
@@ -527,7 +530,18 @@ export function DocumentReviewsContent({
 			setActiveTab("pending")
 			setQuoteTarget(updated)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not approve upload")
+			// oRPC fetch errors bury the server message (e.g. "another notary's
+			// turn") under data.body; raw e.message rendered as a generic failure.
+			toast.error(getOrpcMutationErrorMessage(e, "Could not approve upload"))
+		}
+	}
+
+	async function passDeckOffer(id: string) {
+		try {
+			await passDeckMutation.mutateAsync(id)
+			toast.success("Passed — the upload moved to the next notary in rotation")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not pass this upload"))
 		}
 	}
 
@@ -738,6 +752,8 @@ export function DocumentReviewsContent({
 										cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
 										onApprove={id => void approveRequest(id)}
 										approvePending={claimMutation.isPending && claimMutation.variables === r.id}
+										onPassDeckOffer={id => void passDeckOffer(id)}
+										passPending={passDeckMutation.isPending && passDeckMutation.variables === r.id}
 										onReviewQuote={setReviewQuoteTarget}
 										onSendQuote={setQuoteTarget}
 										onReject={setRejectTarget}

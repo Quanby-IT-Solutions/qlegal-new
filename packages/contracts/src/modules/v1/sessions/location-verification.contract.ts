@@ -3,6 +3,8 @@ import { oc } from "@orpc/contract"
 import {
 	CheckVpnInputSchema,
 	CheckVpnResultSchema,
+	DisputeVpnBlockInputSchema,
+	DisputeVpnBlockResultSchema,
 	LobbyLocationStatusInputSchema,
 	LobbyLocationStatusResultSchema,
 	VerifyLocationInputSchema,
@@ -37,6 +39,16 @@ export const locationVerificationContract = {
 		})
 		.input(CheckVpnInputSchema)
 		.output(CheckVpnResultSchema),
+
+	disputeVpnBlock: oc
+		.route({
+			method: "POST",
+			path: "/sessions/location/vpn-dispute",
+			summary: "Report a VPN/proxy block the caller believes is a false positive",
+			tags: ["Sessions"],
+		})
+		.input(DisputeVpnBlockInputSchema)
+		.output(DisputeVpnBlockResultSchema),
 
 	getLobbyStatus: oc
 		.route({

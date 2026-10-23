@@ -4767,6 +4767,34 @@ export class AppointmentsService {
 			}
 
 			const now = new Date()
+
+			// Claim the proposal atomically before creating anything. The status check
+			// above is a plain read, so without this two concurrent accepts (or an
+			// accept racing a deny) both pass it and each inserts a replacement
+			// appointment — the proposal row is only written at the end, so neither
+			// transaction blocks the other. The guarded UPDATE makes the second
+			// decider match zero rows and fail cleanly instead.
+			const [claimedProposal] = await tx
+				.update(appointmentReassignmentProposals)
+				.set({
+					status: "accepted",
+					decidedByUserId: ctx.userId,
+					decidedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointmentReassignmentProposals.id, proposal.id),
+						eq(appointmentReassignmentProposals.status, "pending")
+					)
+				)
+				.returning({ id: appointmentReassignmentProposals.id })
+			if (!claimedProposal) {
+				throw new ORPCError("CONFLICT", {
+					message: "This ENP change request was already decided",
+				})
+			}
+
 			const [succeeded] = await tx
 				.select()
 				.from(paymentIntents)
@@ -5058,24 +5086,13 @@ export class AppointmentsService {
 			})
 		}
 
-		const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
-		if (succeeded) {
-			await this.wallet.creditFromCancelledMeeting({
-				userId: row.clientUserId,
-				appointmentId: row.id,
-				intent: succeeded,
-				reason: input.reason?.trim() || row.declineReason || "Client denied ENP change",
-				cancelledBy: "enp",
-			})
-		}
-		await this.wallet.restoreQuoteApplyOnCancel({
-			userId: row.clientUserId,
-			appointmentId: row.id,
-			cancelledBy: "enp",
-		})
-
+		// Claim the denial before any money moves. The old order (wallet credit
+		// first, unguarded status flip last) let a deny racing an accept refund the
+		// client while the accept's replacement appointment went live — and let a
+		// double-submitted deny credit twice. The guarded flip means exactly one
+		// decision wins; a racing accept's own guarded claim then matches zero rows.
 		const now = new Date()
-		await db
+		const [claimedDenial] = await db
 			.update(appointmentReassignmentProposals)
 			.set({
 				status: "denied",
@@ -5084,7 +5101,50 @@ export class AppointmentsService {
 				decidedAt: now,
 				updatedAt: now,
 			})
-			.where(eq(appointmentReassignmentProposals.id, proposal.id))
+			.where(
+				and(
+					eq(appointmentReassignmentProposals.id, proposal.id),
+					eq(appointmentReassignmentProposals.status, "pending")
+				)
+			)
+			.returning({ id: appointmentReassignmentProposals.id })
+		if (!claimedDenial) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This ENP change request is no longer pending",
+			})
+		}
+
+		try {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+			if (succeeded) {
+				await this.wallet.creditFromCancelledMeeting({
+					userId: row.clientUserId,
+					appointmentId: row.id,
+					intent: succeeded,
+					reason: input.reason?.trim() || row.declineReason || "Client denied ENP change",
+					cancelledBy: "enp",
+				})
+			}
+			await this.wallet.restoreQuoteApplyOnCancel({
+				userId: row.clientUserId,
+				appointmentId: row.id,
+				cancelledBy: "enp",
+			})
+		} catch (error) {
+			// Reopen the proposal so the client can retry the denial; without this a
+			// wallet failure would leave the proposal denied with no refund issued.
+			await db
+				.update(appointmentReassignmentProposals)
+				.set({
+					status: "pending",
+					clientDecisionReason: null,
+					decidedByUserId: null,
+					decidedAt: null,
+					updatedAt: new Date(),
+				})
+				.where(eq(appointmentReassignmentProposals.id, proposal.id))
+			throw error
+		}
 
 		const payload = { appointmentId: row.id, status: row.status }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)

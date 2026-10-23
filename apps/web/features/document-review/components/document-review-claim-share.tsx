@@ -18,20 +18,23 @@ type DocumentReviewClaimShareVariant = "panel" | "compact"
  */
 export function DocumentReviewClaimShare({
 	reviewRequestId,
+	claimToken,
 	variant = "panel",
 	className,
 }: {
 	reviewRequestId: string
+	/** From the shaped request (owner-only); lets the scanned notary skip the deck. */
+	claimToken?: string | null
 	variant?: DocumentReviewClaimShareVariant
 	className?: string
 }) {
 	const [shareUrl, setShareUrl] = React.useState(() =>
-		buildDocumentReviewClaimAndQuoteUrl(reviewRequestId)
+		buildDocumentReviewClaimAndQuoteUrl(reviewRequestId, null, claimToken)
 	)
 
 	React.useEffect(() => {
-		setShareUrl(buildDocumentReviewClaimAndQuoteUrl(reviewRequestId))
-	}, [reviewRequestId])
+		setShareUrl(buildDocumentReviewClaimAndQuoteUrl(reviewRequestId, null, claimToken))
+	}, [reviewRequestId, claimToken])
 
 	async function copyLink() {
 		try {

@@ -28,6 +28,8 @@ vi.mock("@/core/hooks/use-webrtc-leak-detection", () => ({
 vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
 	useLocationVerification: vi.fn(),
 	useQuickVpnCheck: vi.fn(),
+	// Used by VpnDetectedDialog's report action; needs no query client here.
+	useDisputeVpnBlock: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 const mockUseGeolocation = vi.mocked(useGeolocation)
