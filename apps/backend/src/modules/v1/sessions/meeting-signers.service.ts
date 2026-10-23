@@ -77,7 +77,10 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
-import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
+import {
+	ensureReviewFileQuicksignLink,
+	syncProjectSigningModeFromReviewFile,
+} from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
@@ -2044,6 +2047,14 @@ export class MeetingSignersService {
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
+		let signingModeCorrected = false
+		if (qs?.id && !qs.plotCompletedAt) {
+			const alignedSigningMode = await syncProjectSigningModeFromReviewFile(qs.id)
+			if (alignedSigningMode?.corrected) {
+				qs.signingMode = alignedSigningMode.signingMode
+				signingModeCorrected = true
+			}
+		}
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
 
@@ -2138,7 +2149,7 @@ export class MeetingSignersService {
 
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).
 			if (qs && !qs.plotCompletedAt && qs.id) {
-				let needsRecreate = qs.status === "pending_signatures"
+				let needsRecreate = signingModeCorrected || qs.status === "pending_signatures"
 				if (!needsRecreate) {
 					try {
 						needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(

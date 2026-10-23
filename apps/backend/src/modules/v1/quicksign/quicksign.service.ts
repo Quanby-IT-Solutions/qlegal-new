@@ -101,6 +101,7 @@ import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-docu
 import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
+	syncProjectSigningModeFromReviewFile,
 } from "./lib/ensure-review-quicksign-link"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
@@ -2493,7 +2494,12 @@ export class QuicksignService {
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
+		const alignedSigningMode = await syncProjectSigningModeFromReviewFile(row.id)
+		if (alignedSigningMode?.corrected) {
+			row.signingMode = alignedSigningMode.signingMode
+		}
 		const isPreSigned = row.signingMode === "pre_signed"
+		const signingModeCorrected = alignedSigningMode?.corrected === true
 		if (row.appointmentId && !isPreSigned) {
 			throwQuicksign("INVALID_STATE", "Plotting is only available before signing links are sent")
 		}
@@ -2574,7 +2580,9 @@ export class QuicksignService {
 			// generateDoconchainPlotLink remints only after 401.
 
 			if (!row.plotCompletedAt) {
-				let needsRecreate = row.status === "pending_signatures"
+				// A Signed document that was stored as live already has the parties as Signers.
+				// Recreate the unsent draft so they are added again as Viewers.
+				let needsRecreate = signingModeCorrected || row.status === "pending_signatures"
 				try {
 					if (!needsRecreate) {
 						needsRecreate = await doconchainProjectPlotLinkNeedsRecreate(this.dc, {

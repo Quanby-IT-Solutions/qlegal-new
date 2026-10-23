@@ -391,6 +391,8 @@ export class NotarizedPdfArchiveService {
 
 		const [reviewLink] = await db
 			.select({
+				fileSigningMode: documentReviewRequestFiles.signingMode,
+				fileNotarizationType: documentReviewRequestFiles.notarizationType,
 				reviewSigningMode: documentReviewRequests.signingMode,
 				notarizationType: documentReviewRequests.notarizationType,
 			})
@@ -404,8 +406,8 @@ export class NotarizedPdfArchiveService {
 
 		const effectiveSigningMode = reviewLink
 			? resolveQuicksignSigningModeFromReview(
-					reviewLink.reviewSigningMode,
-					reviewLink.notarizationType ?? "acknowledgment"
+					reviewLink.fileSigningMode ?? reviewLink.reviewSigningMode,
+					reviewLink.fileNotarizationType ?? reviewLink.notarizationType ?? "acknowledgment"
 				)
 			: row.signingMode
 
