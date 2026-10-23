@@ -47,7 +47,7 @@ function plotLinkHasPathSession(url: URL): boolean {
 	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
-const PLOT_LINK_MAX_ATTEMPTS = 1
+const PLOT_LINK_MAX_ATTEMPTS = 2
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
@@ -288,8 +288,10 @@ export async function generateDoconchainPlotLink(
 		throw new Error("ENP email is required to mint DocOnChain plot links")
 	}
 
-	const mintPlotLink = async (refreshToken: boolean): Promise<string> => {
-		if (refreshToken) {
+	const mintPlotLink = async (clearMode: "none" | "soft" | "hard"): Promise<string> => {
+		if (clearMode === "hard") {
+			await dc.clearTokenCacheForEmail(ownerEmail)
+		} else if (clearMode === "soft") {
 			await dc.softClearTokenCacheForEmail(ownerEmail)
 		}
 		const token = await dc.getAccessToken(ownerEmail, {
@@ -314,15 +316,15 @@ export async function generateDoconchainPlotLink(
 	}
 
 	let lastError: unknown
+	let nextClear: "none" | "soft" | "hard" = "none"
 	for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
-		const refreshToken = attempt > 0
 		try {
-			const link = await mintPlotLink(refreshToken)
+			const link = await mintPlotLink(nextClear)
 			if (isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
 				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-				await dc.softClearTokenCacheForEmail(ownerEmail)
+				nextClear = "soft"
 				continue
 			}
 			throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
@@ -330,6 +332,10 @@ export async function generateDoconchainPlotLink(
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+				// NPE = dead workspace session on DocOnChain → hard clear forces fresh mint
+				// with a new session. The plotter tab isn't open yet so revoking is safe.
+				// 401 = stale/revoked bearer → soft clear lets verify-then-remint handle it.
+				nextClear = isDoconchainPlotLinkServerTokenNpeError(msg) ? "hard" : "soft"
 				continue
 			}
 			throw e instanceof Error ? e : new Error(String(e))
@@ -369,6 +375,9 @@ export async function mintPresignedDoconchainAccessLink(
 		let lastError: unknown
 		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 			try {
+				if (attempt > 0) {
+					await dc.clearTokenCacheForEmail(ownerEmail)
+				}
 				const token = await dc.getAccessToken(ownerEmail, {
 					allowOrgFallback: false,
 					preferGenerated: true,
@@ -383,6 +392,9 @@ export async function mintPresignedDoconchainAccessLink(
 				const msg = e instanceof Error ? e.message : String(e)
 				if (isDoconchainProjectAlreadySentError(msg)) {
 					throw e instanceof Error ? e : new Error(String(e))
+				}
+				if (isDoconchainPlotLinkServerTokenNpeError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+					continue
 				}
 				throw e instanceof Error ? e : new Error(String(e))
 			}
