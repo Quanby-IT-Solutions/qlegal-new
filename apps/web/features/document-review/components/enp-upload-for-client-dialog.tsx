@@ -80,6 +80,7 @@ function buildDraftRequest(args: {
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,
+		quoteExpiresAt: null,
 		quoteVatApplied: false,
 		quoteNotes: null,
 		quoteSecretaryName: null,
