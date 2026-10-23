@@ -101,7 +101,6 @@ import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-docu
 import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
-	syncProjectSigningModeFromReviewFile,
 } from "./lib/ensure-review-quicksign-link"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
@@ -1177,17 +1176,15 @@ export class QuicksignService {
 			seen.add(row.id)
 
 			const signers = await this.loadSigners(row.id)
-			const appointment = {
+			const resumable = await this.isInPersonSessionResumableFromDb(row, signers, {
 				kind: candidate.aptKind,
 				sessionMode: candidate.aptSessionMode,
 				enbSigningStatus: candidate.aptEnbSigningStatus,
 				status: candidate.aptStatus,
-			}
-			const resumable = await this.isInPersonSessionResumableFromDb(row, signers, appointment)
+			})
 			if (!resumable) continue
 
-			const signingComplete = await this.isInPersonSessionFinished(row, signers, appointment)
-			result.push(await this.shapeProject(row, signers, { signingComplete }))
+			result.push(await this.shapeProject(row, signers))
 			if (result.length >= MAX_IN_PERSON_SESSION_LIST) break
 		}
 
@@ -1226,95 +1223,6 @@ export class QuicksignService {
 		if (principal?.signedAt && notary?.signedAt) return false
 
 		return true
-	}
-
-	/**
-	 * Same finish line as the IEN session: the notary has sealed the document.
-	 * Unfinished sessions stay deletable; a sealed one does not.
-	 */
-	private async isInPersonSessionFinished(
-		row: ProjectRow,
-		signers: SignerRow[],
-		apt: InPersonAppointmentSnapshot
-	): Promise<boolean> {
-		if (row.status === "completed" || row.completedAt || row.notarizedFileObjectId) return true
-		if (apt.status === "ended") return true
-
-		const principal = signers.find(signer => signer.role === "principal")
-		const notary = signers.find(signer => signer.role === "notary")
-		const witnesses = signers.filter(signer => signer.role === "witness")
-		if (
-			principal?.signedAt &&
-			notary?.signedAt &&
-			witnesses.every(signer => signer.signedAt)
-		) {
-			return true
-		}
-
-		if (row.documentFileObjectId) {
-			const inNotarialBook = await this.hasRegistryActForMeetingDocument(
-				row.enpUserId,
-				row.documentFileObjectId,
-				row.appointmentId
-			)
-			if (inNotarialBook) return true
-		}
-
-		if (!row.appointmentId || !row.documentFileObjectId) return false
-		const sigRows = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, row.appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
-				)
-			)
-		return sigRows.length > 0 && sigRows.every(sig => sig.status === "signed")
-	}
-
-	/** Remove an in-person session that has not been notarized yet. */
-	async cancelInPersonSession(ctx: QlegalSessionContext | null, id: string) {
-		ctx = await this.assertEnp(ctx)
-		const row = await this.loadProjectForEnp(id, ctx.userId)
-		const signers = await this.loadSigners(row.id)
-		const apt = row.appointmentId
-			? await db
-					.select({
-						kind: appointments.kind,
-						sessionMode: appointments.sessionMode,
-						enbSigningStatus: appointments.enbSigningStatus,
-						status: appointments.status,
-					})
-					.from(appointments)
-					.where(eq(appointments.id, row.appointmentId))
-					.limit(1)
-					.then(rows => rows[0] ?? null)
-			: null
-		if (
-			await this.isInPersonSessionFinished(row, signers, {
-				kind: apt?.kind ?? null,
-				sessionMode: apt?.sessionMode ?? null,
-				enbSigningStatus: apt?.enbSigningStatus ?? null,
-				status: apt?.status ?? null,
-			})
-		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "A finished in-person session cannot be deleted",
-			})
-		}
-
-		const now = new Date()
-		await db
-			.update(quicksignProjects)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(eq(quicksignProjects.id, row.id))
-		await db
-			.update(documentReviewRequestFiles)
-			.set({ quicksignProjectId: null })
-			.where(eq(documentReviewRequestFiles.quicksignProjectId, row.id))
-
-		return { id: row.id, status: "cancelled" as const }
 	}
 
 	async getOne(ctx: QlegalSessionContext | null, id: string) {
@@ -2494,12 +2402,7 @@ export class QuicksignService {
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
-		const alignedSigningMode = await syncProjectSigningModeFromReviewFile(row.id)
-		if (alignedSigningMode?.corrected) {
-			row.signingMode = alignedSigningMode.signingMode
-		}
 		const isPreSigned = row.signingMode === "pre_signed"
-		const signingModeCorrected = alignedSigningMode?.corrected === true
 		if (row.appointmentId && !isPreSigned) {
 			throwQuicksign("INVALID_STATE", "Plotting is only available before signing links are sent")
 		}
@@ -2580,9 +2483,7 @@ export class QuicksignService {
 			// generateDoconchainPlotLink remints only after 401.
 
 			if (!row.plotCompletedAt) {
-				// A Signed document that was stored as live already has the parties as Signers.
-				// Recreate the unsent draft so they are added again as Viewers.
-				let needsRecreate = signingModeCorrected || row.status === "pending_signatures"
+				let needsRecreate = row.status === "pending_signatures"
 				try {
 					if (!needsRecreate) {
 						needsRecreate = await doconchainProjectPlotLinkNeedsRecreate(this.dc, {

@@ -46,7 +46,6 @@ function encryptTokenForStorage(token: string): string {
 export type PersistedDoconchainApiToken = {
 	token: string
 	expiresAtMs: number
-	updatedAtMs?: number
 }
 
 /**
@@ -69,7 +68,6 @@ export async function loadPersistedDoconchainApiToken(args: {
 			.select({
 				tokenEncrypted: doconchainApiTokens.tokenEncrypted,
 				expiresAt: doconchainApiTokens.expiresAt,
-				updatedAt: doconchainApiTokens.updatedAt,
 			})
 			.from(doconchainApiTokens)
 			.where(
@@ -89,7 +87,7 @@ export async function loadPersistedDoconchainApiToken(args: {
 		const token = decryptStoredToken(row.tokenEncrypted)
 		if (!token) return null
 
-		return { token, expiresAtMs, updatedAtMs: row.updatedAt.getTime() }
+		return { token, expiresAtMs }
 	} catch (err) {
 		log.warn(
 			`loadPersistedDoconchainApiToken failed email=${email}: ${

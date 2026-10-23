@@ -142,7 +142,6 @@ describe("generateDoconchainPlotLink", () => {
 		const expandDoconchainShortPlotLinkOnce = jest.fn()
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce,
@@ -169,7 +168,6 @@ describe("generateDoconchainPlotLink", () => {
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
@@ -192,7 +190,6 @@ describe("generateDoconchainPlotLink", () => {
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(signerShell)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
@@ -210,17 +207,16 @@ describe("generateDoconchainPlotLink", () => {
 		expect(params.has("token")).toBe(true)
 	})
 
-	it("retries with soft clear on 401, then throws if still failing", async () => {
+	it("does not mint another token after a plot-link 401", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
 			.fn()
-			.mockRejectedValue(
+			.mockRejectedValueOnce(
 				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
@@ -234,43 +230,9 @@ describe("generateDoconchainPlotLink", () => {
 			})
 		).rejects.toThrow(/E_UNAUTHORIZED_ACCESS/)
 
-		expect(getAccessToken).toHaveBeenCalledTimes(2)
-		expect(dc.softClearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(getAccessToken).toHaveBeenCalledTimes(1)
 		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
-		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
-	})
-
-	it("recovers from NPE with hard clear and fresh mint", async () => {
-		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
-		const shortLink = "https://link.doconchain.com/V43fF7KG"
-		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
-		const getEditDraftProjectLink = jest
-			.fn()
-			.mockRejectedValueOnce(
-				new Error(
-					'DC plot link 500: {"message":"Failed to generate project link.","error":"Cannot read properties of null (reading \'token\')"}'
-				)
-			)
-			.mockResolvedValueOnce(shortLink)
-		const dc = {
-			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
-			getAccessToken,
-			getEditDraftProjectLink,
-			expandDoconchainShortPlotLinkOnce: jest.fn(),
-			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
-		}
-
-		const link = await generateDoconchainPlotLink(dc as never, {
-			projectUuid: "project-uuid",
-			projectOwnerEmail: "enp@example.com",
-		})
-
-		expect(link).toBe(shortLink)
-		expect(getAccessToken).toHaveBeenCalledTimes(2)
-		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
-		expect(dc.softClearTokenCacheForEmail).not.toHaveBeenCalled()
-		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
+		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(1)
 	})
 })
 
@@ -282,7 +244,6 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
@@ -318,7 +279,6 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
@@ -347,7 +307,6 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
@@ -377,7 +336,6 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		const getEditDraftProjectLink = jest.fn()
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken: jest.fn(),
 			getEditDraftProjectLink,
 			readProjectApiIntegrationFlag: jest.fn(),

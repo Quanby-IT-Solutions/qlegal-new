@@ -66,7 +66,6 @@ describe("generateDoconchainSignLink", () => {
 	function readyDc(overrides: Record<string, unknown> = {}) {
 		return {
 			clearTokenCacheForEmail: jest.fn(),
-			softClearTokenCacheForEmail: jest.fn(),
 			getAccessToken: jest.fn().mockResolvedValue("enp-token"),
 			getProjectDetails: jest.fn().mockResolvedValue({
 				projectStatus: "SENT",
