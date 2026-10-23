@@ -63,6 +63,14 @@ class EnpRecord {
       status == 'open' &&
       !flag('alreadyApprovedByViewer') &&
       !flag('viewerBusyWithExclusiveUpload');
+
+  /// Decking: the pool offers each upload to one notary at a time. True while
+  /// this upload is reserved exclusively for the viewer; everyone else cannot
+  /// see or approve it until the window ends or they pass.
+  bool get deckOfferedToViewer => flag('deckOfferedToViewer');
+
+  /// When the viewer's exclusive window lapses and the deck moves on.
+  DateTime? get deckOfferExpiresAt => date('deckOfferExpiresAt');
   bool ownedBy(String id) => text('enpId') == id;
   DateTime? date(String key) => DateTime.tryParse(text(key))?.toLocal();
   String get modeLabel => switch (text('sessionMode')) {
@@ -277,6 +285,10 @@ class EnpAppointmentsClient {
     ),
   );
   Future<EnpRecord> claim(String id) => reviewAction(id, 'claim', {});
+
+  /// Decline the viewer's exclusive deck turn; the server advances the rotation.
+  Future<EnpRecord> passDeckOffer(String id) =>
+      reviewAction(id, 'pass-deck-offer', {});
   Future<EnpRecord> reviewAction(
     String id,
     String action,

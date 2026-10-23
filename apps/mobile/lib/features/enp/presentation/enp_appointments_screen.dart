@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mobile/features/enp/presentation/deck_turn_countdown.dart';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
@@ -272,6 +273,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     );
     if (mounted) await _load();
   }
+
+  /// Decline this notary's exclusive deck turn; the pool rotates immediately.
+  Future<void> _pass(EnpRecord row) => _act(row.id, () async {
+    await _api.passDeckOffer(row.id);
+    await _load();
+    _say((l10n) => l10n.enpApptsPassedToNext);
+  });
 
   Future<void> _claim(EnpRecord row) => _act(row.id, () async {
     final fresh = await _api.review(row.id);
@@ -1165,6 +1173,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
               _badge(row.statusLabel),
+              if (row.deckOfferedToViewer)
+                _badge(context.l10n.enpApptsYourTurn, outlined: true),
               if (_proofBadge(row, review: true) case final Widget w) w,
             ],
           ),
@@ -1196,6 +1206,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
+          // Decking (WN-pool): this upload is reserved for this notary alone until
+          // the countdown ends; the deck then advances, so the clock is the ask.
+          if (row.deckOfferedToViewer &&
+              row.deckOfferExpiresAt != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            DeckTurnCountdown(
+              key: Key('enp-deck-countdown-${row.id}'),
+              expiresAt: row.deckOfferExpiresAt!,
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,
@@ -1211,6 +1231,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 child: Text(context.l10n.enpApptsViewDetails),
               ),
 
+              if (row.status == 'open' && row.deckOfferedToViewer)
+                OutlinedButton(
+                  onPressed: busy ? null : () => _pass(row),
+                  child: Text(context.l10n.enpApptsPass),
+                ),
               if (row.status == 'open')
                 FilledButton(
                   onPressed: disabled || !row.canClaim

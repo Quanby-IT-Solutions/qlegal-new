@@ -2704,8 +2704,14 @@
   "@reqQuoteHybridPerson": {
     "description": "SHIP-17 — one signer in the read-only hybrid setup on the client's quote: their role, then their email.",
     "placeholders": {
-      "role": {"type": "String", "example": "Witness"},
-      "email": {"type": "String", "example": "ana@example.com"}
+      "role": {
+        "type": "String",
+        "example": "Witness"
+      },
+      "email": {
+        "type": "String",
+        "example": "ana@example.com"
+      }
     }
   },
   "reqQuoteHybridInPerson": "Appears in person",
@@ -6822,7 +6828,7 @@
   },
   "docPreviewDownloaded": "Saved to this phone",
   "@docPreviewDownloaded": {
-    "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. True on both platforms now: Files → On My iPhone → NotarioPH, or the phone\u2019s Downloads folder on Android. `delDownloadedAt` says the same with a date on the delivery screen."
+    "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. True on both platforms now: Files → On My iPhone → NotarioPH, or the phone’s Downloads folder on Android. `delDownloadedAt` says the same with a date on the delivery screen."
   },
   "docPreviewDownloadedReason": "Already saved. You can read it here any time, even without a connection.",
   "@docPreviewDownloadedReason": {
@@ -12005,6 +12011,28 @@
     "description": "Review row naming the fields of law the client picked for a consultation."
   },
   "enpApptsLegalFields": "Fields of law: {fields}",
+  "enpApptsYourTurn": "Your turn",
+  "@enpApptsYourTurn": {
+    "description": "ENP appointments screen: badge on an open upload the deck has reserved exclusively for this notary."
+  },
+  "enpApptsYourTurnLeft": "Your turn · {time} left",
+  "@enpApptsYourTurnLeft": {
+    "description": "ENP appointments screen: countdown under a deck-reserved upload; the window advances to the next notary when it ends.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "1:45"
+      }
+    }
+  },
+  "enpApptsPass": "Pass",
+  "@enpApptsPass": {
+    "description": "ENP appointments screen: button that declines this notary's exclusive turn so the upload moves to the next notary in rotation."
+  },
+  "enpApptsPassedToNext": "Passed — the upload moved to the next notary in rotation.",
+  "@enpApptsPassedToNext": {
+    "description": "ENP appointments screen: confirmation after passing a deck turn."
+  },
   "@enpApptsLegalFields": {
     "description": "Line on a lawyer's consultation request card listing the client's picks, comma-separated.",
     "placeholders": {

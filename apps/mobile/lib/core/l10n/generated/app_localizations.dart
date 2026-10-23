@@ -15858,6 +15858,30 @@ abstract class AppL10n {
   /// **'Fields of law: {fields}'**
   String enpApptsLegalFields(String fields);
 
+  /// ENP appointments screen: badge on an open upload the deck has reserved exclusively for this notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Your turn'**
+  String get enpApptsYourTurn;
+
+  /// ENP appointments screen: countdown under a deck-reserved upload; the window advances to the next notary when it ends.
+  ///
+  /// In en, this message translates to:
+  /// **'Your turn · {time} left'**
+  String enpApptsYourTurnLeft(String time);
+
+  /// ENP appointments screen: button that declines this notary's exclusive turn so the upload moves to the next notary in rotation.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass'**
+  String get enpApptsPass;
+
+  /// ENP appointments screen: confirmation after passing a deck turn.
+  ///
+  /// In en, this message translates to:
+  /// **'Passed — the upload moved to the next notary in rotation.'**
+  String get enpApptsPassedToNext;
+
   /// Send quote form, direct payment: heading of the choice between AltPayNet e-invoice and paying the lawyer directly. Web copy.
   ///
   /// In en, this message translates to:

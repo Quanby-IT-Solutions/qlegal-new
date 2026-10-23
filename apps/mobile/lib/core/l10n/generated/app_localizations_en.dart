@@ -9330,6 +9330,21 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get enpApptsYourTurn => 'Your turn';
+
+  @override
+  String enpApptsYourTurnLeft(String time) {
+    return 'Your turn · $time left';
+  }
+
+  @override
+  String get enpApptsPass => 'Pass';
+
+  @override
+  String get enpApptsPassedToNext =>
+      'Passed — the upload moved to the next notary in rotation.';
+
+  @override
   String get enpExtPayChannel => 'How will the client pay?';
 
   @override
@@ -19335,6 +19350,21 @@ class AppL10nEnXa extends AppL10nEn {
   String enpApptsLegalFields(String fields) {
     return '«Fîéļðš ôf ļáŵ: $fields ng ang»';
   }
+
+  @override
+  String get enpApptsYourTurn => '«Ÿôûř ţûřñ ng ang»';
+
+  @override
+  String enpApptsYourTurnLeft(String time) {
+    return '«Ÿôûř ţûřñ · $time ļéfţ ng ang»';
+  }
+
+  @override
+  String get enpApptsPass => '«Pášš ng»';
+
+  @override
+  String get enpApptsPassedToNext =>
+      '«Páššéð — ţĥé ûpļôáð môvéð ţô ţĥé ñéxţ ñôţářÿ îñ řôţáţîôñ. ng ang mga sa ay at ito»';
 
   @override
   String get enpExtPayChannel => '«Ĥôŵ ŵîļļ ţĥé çļîéñţ páÿ? ng ang mga»';
