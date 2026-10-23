@@ -31,7 +31,7 @@ describe("ClientUploadPhoneGate", () => {
 		expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument()
 	})
 
-	it("blocks the file step until a valid mobile number is saved", async () => {
+	it("keeps the file step visible until a valid mobile number is saved", async () => {
 		const user = userEvent.setup()
 		const onSaved = vi.fn()
 		render(
@@ -40,7 +40,7 @@ describe("ClientUploadPhoneGate", () => {
 			</ClientUploadPhoneGate>
 		)
 
-		expect(screen.queryByText("Attach documents")).not.toBeInTheDocument()
+		expect(screen.getByText("Attach documents")).toBeInTheDocument()
 		expect(screen.getByLabelText("Mobile number")).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: "Save mobile number" }))
@@ -63,5 +63,6 @@ describe("ClientUploadPhoneGate", () => {
 		expect(mutateAsync).toHaveBeenCalledWith({ phone: "+639171234567" })
 		expect(onSaved).toHaveBeenCalledOnce()
 		expect(screen.getByText("Attach documents")).toBeInTheDocument()
+		expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument()
 	})
 })
