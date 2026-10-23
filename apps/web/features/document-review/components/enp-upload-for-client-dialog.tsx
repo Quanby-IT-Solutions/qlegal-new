@@ -142,7 +142,7 @@ function buildDraftRequest(args: {
 		})),
 		createdAt: now,
 		updatedAt: now,
-	}
+	} as DocumentReviewRequest
 }
 
 export function EnpUploadForClientDialog() {
