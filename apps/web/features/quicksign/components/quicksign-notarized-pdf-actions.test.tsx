@@ -51,11 +51,14 @@ describe("QuicksignNotarizedPdfActions", () => {
 		expect(screen.getByText(/Sealed notarized PDF is ready/)).toBeInTheDocument()
 	})
 
-	it("shows View and Download while the completed webhook is still saving the file", () => {
+	it("disables View and Download while the completed webhook is still saving the file", () => {
 		renderActions(false)
 
-		expect(screen.getByRole("button", { name: "View" })).toBeEnabled()
-		expect(screen.getByRole("button", { name: "Download" })).toBeEnabled()
+		const waitingButtons = screen.getAllByRole("button", { name: /Waiting for seal…/ })
+		expect(waitingButtons).toHaveLength(2)
+		for (const button of waitingButtons) {
+			expect(button).toBeDisabled()
+		}
 		expect(screen.getByText(/Waiting for the sealed PDF/)).toBeInTheDocument()
 		expect(
 			screen.getByText(/The sealed PDF is saved once from the completed webhook/)
