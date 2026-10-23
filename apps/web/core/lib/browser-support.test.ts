@@ -21,7 +21,8 @@ describe("detectUnsupportedBrowser", () => {
 			engine: "chromium",
 			name: "Google Chrome",
 			version: "103",
-			macOsVersion: "10.11",
+			platform: "macos",
+			osVersion: "10.11",
 			// Chrome 104 dropped macOS 10.11, so "update Chrome" is a dead end here.
 			osIsBlocker: true,
 		})
@@ -131,5 +132,90 @@ describe("macOS cutoff", () => {
 		)
 		expect(info?.engine).toBe("safari")
 		expect(info?.osIsBlocker).toBe(false)
+	})
+})
+
+describe("phones", () => {
+	const iphone = (iosVersion: string, tail = "Version/15.0 Mobile/15E148 Safari/604.1") =>
+		`Mozilla/5.0 (iPhone; CPU iPhone OS ${iosVersion} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${tail}`
+
+	const androidChrome = (chrome: string, androidVersion = "9") =>
+		`Mozilla/5.0 (Linux; Android ${androidVersion}; SM-G960F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chrome}.0.0.0 Mobile Safari/537.36`
+
+	it("blocks an old iPhone and always names iOS as the blocker", () => {
+		const info = detectUnsupportedBrowser(iphone("14_6", "Version/14.1 Mobile/15E148 Safari/604.1"))
+
+		expect(info).toEqual({
+			engine: "safari",
+			name: "Safari",
+			version: "14.6",
+			platform: "ios",
+			osVersion: "14.6",
+			// Every browser on iOS is WebKit, so no install can route around it.
+			osIsBlocker: true,
+		})
+	})
+
+	it("blocks an old iPhone even when the UA carries no Version token", () => {
+		// Chrome for iOS, and the in-app browsers inside Facebook and Instagram, omit
+		// `Version/` entirely. Reading WebKit alone would wave these straight through.
+		expect(
+			shouldBlockUnsupportedBrowser(iphone("14_6", "CriOS/120.0.0.0 Mobile/15E148 Safari/604.1"))
+		).toBe(true)
+		expect(
+			shouldBlockUnsupportedBrowser(
+				iphone("13_7", "Mobile/15E148 Safari/604.1 [FBAN/FBIOS;FBDV/iPhone10,4]")
+			)
+		).toBe(true)
+	})
+
+	it("names the iOS browser brand without implying a different engine", () => {
+		expect(detectUnsupportedBrowser(iphone("14_6", "CriOS/120.0.0.0 Mobile/15E148"))?.name).toBe(
+			"Chrome"
+		)
+		expect(detectUnsupportedBrowser(iphone("14_6", "FxiOS/120.0 Mobile/15E148"))?.name).toBe(
+			"Firefox"
+		)
+	})
+
+	it("allows iOS at and above the floor", () => {
+		expect(shouldBlockUnsupportedBrowser(iphone("15_1"))).toBe(false)
+		expect(shouldBlockUnsupportedBrowser(iphone("17_4"))).toBe(false)
+		// 15.0 is below the browserslist floor of 15.1.
+		expect(shouldBlockUnsupportedBrowser(iphone("15_0"))).toBe(true)
+	})
+
+	it("reads an iPad, which reports `CPU OS` rather than `CPU iPhone OS`", () => {
+		const ua =
+			"Mozilla/5.0 (iPad; CPU OS 14_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.1 Mobile/15E148 Safari/604.1"
+
+		expect(detectUnsupportedBrowser(ua)?.osVersion).toBe("14.6")
+		expect(detectUnsupportedBrowser(ua)?.platform).toBe("ios")
+	})
+
+	it("blocks old Chrome on Android without blaming the phone", () => {
+		const info = detectUnsupportedBrowser(androidChrome("103"))
+
+		expect(info).toEqual({
+			engine: "chromium",
+			name: "Google Chrome",
+			version: "103",
+			platform: "android",
+			osVersion: "9",
+			// Chrome updates from the Play Store independently of the OS version.
+			osIsBlocker: false,
+		})
+	})
+
+	it("allows a current Chrome on an old Android, which is the common case", () => {
+		expect(shouldBlockUnsupportedBrowser(androidChrome("131", "8.0"))).toBe(false)
+	})
+
+	it("names Samsung Internet, which carries its own token alongside Chrome", () => {
+		expect(
+			detectUnsupportedBrowser(
+				"Mozilla/5.0 (Linux; Android 9; SM-G960F) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/10.1 Chrome/71.0.3578.99 Mobile Safari/537.36"
+			)?.name
+		).toBe("Samsung Internet")
 	})
 })
