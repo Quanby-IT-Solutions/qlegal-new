@@ -61,6 +61,7 @@ import {
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
+import { ClientUploadPhoneGate, hasProfileMobile } from "./client-upload-phone-gate"
 import {
 	ConsultationDurationPicker,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
@@ -139,6 +140,8 @@ export function PrincipalUploadDocumentForm({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const [phoneReady, setPhoneReady] = React.useState(false)
+	const hasPhone = phoneReady || hasProfileMobile(profile?.phone)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
@@ -327,7 +330,7 @@ export function PrincipalUploadDocumentForm({
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	function advanceFromRequestStep() {
-		if (!isValid) return
+		if (!hasPhone || !isValid) return
 		if (hybridParticipantsForSubmit() === null) return
 		setWizardStep("signing")
 	}
@@ -364,6 +367,7 @@ export function PrincipalUploadDocumentForm({
 		e.preventDefault()
 		if (
 			!kycVerified ||
+			!hasPhone ||
 			!isValid ||
 			!sessionMode ||
 			!title ||
@@ -690,22 +694,27 @@ export function PrincipalUploadDocumentForm({
 										: undefined
 								}
 							/>
-							{requiresNotaryPick && !notary ? (
-								<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-									Select one of your firm’s notaries above before attaching files.
-								</p>
-							) : (
-								<DocumentsUploadStep
-									notaryId={targetEnpId}
-									uploaded={uploadedDocs}
-									onChange={setUploadedDocs}
-									onUploadingChange={setDocsUploading}
-									skipTotalUploadLimit={isConsultation}
-									uploadLimitMb={uploadLimitMb}
-									allowUploadLimitChoice={!isConsultation}
-									onUploadLimitChange={setUploadLimitMb}
-								/>
-							)}
+							<ClientUploadPhoneGate
+								phone={profile?.phone}
+								onSaved={() => setPhoneReady(true)}
+							>
+								{requiresNotaryPick && !notary ? (
+									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+										Select one of your firm’s notaries above before attaching files.
+									</p>
+								) : (
+									<DocumentsUploadStep
+										notaryId={targetEnpId}
+										uploaded={uploadedDocs}
+										onChange={setUploadedDocs}
+										onUploadingChange={setDocsUploading}
+										skipTotalUploadLimit={isConsultation}
+										uploadLimitMb={uploadLimitMb}
+										allowUploadLimitChoice={!isConsultation}
+										onUploadLimitChange={setUploadLimitMb}
+									/>
+								)}
+							</ClientUploadPhoneGate>
 						</section>
 					</>
 				) : wizardStep === "signing" ? (
@@ -782,6 +791,7 @@ export function PrincipalUploadDocumentForm({
 					}
 					disabled={
 						!kycVerified ||
+						!hasPhone ||
 						(isConsultation && wizardStep === "request" ? !isValid : false) ||
 						(wizardStep === "request" && !isConsultation ? !isValid : false) ||
 						(wizardStep === "signing" && !signingDetailsValid) ||
