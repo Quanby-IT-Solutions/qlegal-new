@@ -62,7 +62,10 @@ const ProxyCheckIpDataSchema = z
 		status: z.enum(["ok", "error"]).optional(),
 		proxy: z.enum(["yes", "no"]).optional(),
 		type: z.string().optional(),
+		/** Full country name ("Philippines") — display only. */
 		country: z.string().optional(),
+		/** ISO-3166-1 alpha-2 ("PH") — the only field comparable to a geocoded code. */
+		isocode: z.string().optional(),
 		asn: z.string().optional(),
 		provider: z.string().optional(),
 		organisation: z.string().optional(),
@@ -125,6 +128,28 @@ export const CheckVpnResultSchema = z.object({
 		.optional(),
 })
 
+/**
+ * Report a VPN block the user believes is wrong.
+ *
+ * Detection runs on third-party reputation data about shared carrier NAT
+ * addresses, so a false positive is always possible. Without this the block is a
+ * dead end: the dialog offers only "try again" and "go back".
+ */
+export const DisputeVpnBlockInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	/** Optional free-text context from the user, e.g. "on Smart mobile data". */
+	note: z.string().trim().max(1000).optional(),
+})
+
+export const DisputeVpnBlockResultSchema = z.object({
+	recorded: z.boolean(),
+	/** Support ticket opened for the dispute, when one could be created. */
+	ticketId: z.number().int().nullable(),
+	/** Request id of the blocking verification this dispute refers to. */
+	requestId: z.string().nullable(),
+	message: z.string(),
+})
+
 /** Restore lobby UI after HyperVerge redirect without re-prompting GPS. */
 export const LobbyLocationStatusInputSchema = z.object({
 	appointmentId: z.string().uuid(),
@@ -144,5 +169,7 @@ export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
 export type CheckVpnInput = z.infer<typeof CheckVpnInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
+export type DisputeVpnBlockInput = z.infer<typeof DisputeVpnBlockInputSchema>
+export type DisputeVpnBlockResult = z.infer<typeof DisputeVpnBlockResultSchema>
 export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>
 export type LobbyLocationStatusResult = z.infer<typeof LobbyLocationStatusResultSchema>

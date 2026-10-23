@@ -6,6 +6,8 @@ import { useMutation } from "@tanstack/react-query"
 import type {
 	CheckVpnInput,
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	VerifyLocationInput,
 	VerifyLocationResult,
 } from "@repo/contracts"
@@ -19,6 +21,7 @@ interface LocationVerificationClient {
 		locationVerification: {
 			verifyLocation: (p: VerifyLocationInput) => Promise<VerifyLocationResult>
 			checkVpn: (p: CheckVpnInput) => Promise<CheckVpnResult>
+			disputeVpnBlock: (p: DisputeVpnBlockInput) => Promise<DisputeVpnBlockResult>
 		}
 	}
 }
@@ -105,4 +108,21 @@ export function useQuickVpnCheck() {
 		performVpnCheck,
 		resetVpnCheck,
 	}
+}
+
+/**
+ * Report a VPN block the user believes is wrong.
+ *
+ * Detection runs on third-party reputation data about shared carrier NAT
+ * addresses, so a false positive is always possible — on PH mobile data a block
+ * can land on someone with nothing to turn off. This turns the dialog's dead-end
+ * "contact support" line into an action that carries the network evidence with it.
+ */
+export function useDisputeVpnBlock() {
+	return useMutation({
+		mutationFn: async (input: DisputeVpnBlockInput) =>
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.disputeVpnBlock(input),
+	})
 }

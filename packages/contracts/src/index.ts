@@ -322,6 +322,8 @@ export type {
 export type {
 	CheckVpnInput,
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	EmbassyLocation,
 	LobbyLocationStatusInput,
 	LobbyLocationStatusResult,
