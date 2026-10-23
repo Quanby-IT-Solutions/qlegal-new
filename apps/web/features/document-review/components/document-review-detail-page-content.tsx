@@ -914,6 +914,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Client
 								</p>
 								<p className="text-sm font-medium">{request.clientName}</p>
+								{request.clientPhone ? (
+									<p className="text-muted-foreground text-sm">{request.clientPhone}</p>
+								) : null}
 							</div>
 							<div className="space-y-1">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
