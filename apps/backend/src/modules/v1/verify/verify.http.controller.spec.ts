@@ -40,6 +40,12 @@ jest.mock("node:fs/promises", () => ({
 }))
 
 describe("VerifyHttpController upload lifecycle", () => {
+	// Real supertest round-trips through a Nest app; under the pre-push turbo
+	// gate every package's tests run in parallel and CPU starvation has pushed
+	// these past jest's 5s default, failing the gate on a pass-in-isolation
+	// suite. Budget for the loaded case, not the idle one.
+	jest.setTimeout(20_000)
+
 	let app: INestApplication
 	let uploadDir: string
 	const check = jest.fn()
