@@ -142,6 +142,7 @@ import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
+import { resolveClientUploadPhone } from "./lib/client-upload-phone"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
@@ -825,6 +826,8 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
 
+		const clientPhoneE164 = resolveClientUploadPhone(await this.loadClientUploadPhone(ctx))
+
 		const targetEnpId = input.enpId?.trim() || null
 		if (targetEnpId && targetEnpId === ctx.userId) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -972,6 +975,7 @@ export class DocumentReviewRequestsService {
 				.insert(documentReviewRequests)
 				.values({
 					clientUserId: ctx.userId,
+					clientPhoneE164,
 					dmsBatchId: input.dmsBatchId ?? null,
 					dmsSubmissionHash: submissionHash,
 					enpUserId: targetEnpId,
@@ -5606,6 +5610,25 @@ export class DocumentReviewRequestsService {
 		return map
 	}
 
+	/** Same phone GET /profile/me returns: ENP profile for ENPs, client profile otherwise. */
+	private async loadClientUploadPhone(ctx: QlegalSessionContext): Promise<string | null> {
+		if (!ctx.userId) return null
+		if (ctx.role === "enp") {
+			const [row] = await db
+				.select({ phoneE164: enpProfiles.phoneE164 })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, ctx.userId))
+				.limit(1)
+			return row?.phoneE164 ?? null
+		}
+		const [row] = await db
+			.select({ phoneE164: clientProfiles.phoneE164 })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, ctx.userId))
+			.limit(1)
+		return row?.phoneE164 ?? null
+	}
+
 	private async loadClientEmails(clientUserIds: string[]): Promise<Map<string, string>> {
 		const map = new Map<string, string>()
 		const unique = [...new Set(clientUserIds.filter(Boolean))]
@@ -6687,6 +6710,7 @@ export class DocumentReviewRequestsService {
 				clientId: row.clientUserId,
 				clientName: names.get(row.clientUserId) ?? "Client",
 				clientEmail: clientEmails.get(row.clientUserId),
+				clientPhone: row.clientPhoneE164 ?? null,
 				enpId: row.enpUserId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
 				title: row.title,

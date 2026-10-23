@@ -109,6 +109,8 @@ export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
+	/** Mobile from the document upload, or the client profile when the upload did not store one. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
 	title: z.string(),

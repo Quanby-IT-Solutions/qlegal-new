@@ -466,6 +466,7 @@ export {
 	SessionSignerSlotsSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
+	normalizePhilippineMobile,
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 } from "./modules/v1/shared/schemas.js"

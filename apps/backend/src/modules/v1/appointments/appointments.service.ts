@@ -9251,29 +9251,59 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
-		const reviewExternalFees =
-			ids.length === 0
-				? []
-				: await db
-						.select({
-							approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
-							quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
-							quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
-						})
-						.from(documentReviewRequests)
-						.where(
-							or(
-								inArray(documentReviewRequests.approvedAppointmentId, ids),
-								inArray(documentReviewRequests.quoteAppointmentId, ids)
-							)
-						)
+		const clientIds = [...new Set(rows.map(row => row.clientUserId))]
+		const [reviewExternalFees, clientPhoneRows, enpPhoneRows] = await Promise.all([
+			db
+				.select({
+					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+					quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+					clientPhoneE164: documentReviewRequests.clientPhoneE164,
+				})
+				.from(documentReviewRequests)
+				.where(
+					or(
+						inArray(documentReviewRequests.approvedAppointmentId, ids),
+						inArray(documentReviewRequests.quoteAppointmentId, ids)
+					)
+				),
+			db
+				.select({
+					userId: clientProfiles.userId,
+					phoneE164: clientProfiles.phoneE164,
+				})
+				.from(clientProfiles)
+				.where(inArray(clientProfiles.userId, clientIds)),
+			db
+				.select({
+					userId: enpProfiles.userId,
+					phoneE164: enpProfiles.phoneE164,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, clientIds)),
+		])
 		const reviewFeeByAppointmentId = new Map<string, number>()
+		const reviewPhoneByAppointmentId = new Map<string, string>()
 		for (const review of reviewExternalFees) {
 			const fee = review.quoteExternalPaidFeePhp
-			if (typeof fee !== "number" || fee <= 0) continue
-			if (review.approvedAppointmentId)
-				reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
-			if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+			if (typeof fee === "number" && fee > 0) {
+				if (review.approvedAppointmentId)
+					reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
+				if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+			}
+			const phone = review.clientPhoneE164?.trim()
+			if (!phone) continue
+			if (review.approvedAppointmentId) reviewPhoneByAppointmentId.set(review.approvedAppointmentId, phone)
+			if (review.quoteAppointmentId) reviewPhoneByAppointmentId.set(review.quoteAppointmentId, phone)
+		}
+		const profilePhoneByUserId = new Map<string, string>()
+		for (const row of enpPhoneRows) {
+			const phone = row.phoneE164?.trim()
+			if (phone) profilePhoneByUserId.set(row.userId, phone)
+		}
+		for (const row of clientPhoneRows) {
+			const phone = row.phoneE164?.trim()
+			if (phone) profilePhoneByUserId.set(row.userId, phone)
 		}
 
 		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
@@ -9326,6 +9356,10 @@ export class AppointmentsService {
 				id: row.id,
 				clientId: row.clientUserId,
 				clientName,
+				clientPhone:
+					reviewPhoneByAppointmentId.get(row.id) ??
+					profilePhoneByUserId.get(row.clientUserId) ??
+					null,
 				enpId: row.enpUserId,
 				enpName,
 				title: row.title,
