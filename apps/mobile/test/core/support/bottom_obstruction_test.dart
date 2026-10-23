@@ -77,6 +77,53 @@ void main() {
       expect(container.read(bottomObstructionProvider), 0);
     });
 
+    testWidgets('a route pushed over the bar clears it, and popping restores it', (
+      WidgetTester tester,
+    ) async {
+      // MQA-8, 2026-10-23. Settings, Scan and Messages are *pushed* over the shell, so the
+      // shell (and this reporter) stays mounted underneath and its bar's height stayed
+      // reported. `SupportScope` read that as "help is a tab" and drew no pill, on screens
+      // with no tab bar: no help control at all (Android, Scan and Settings).
+      final ProviderContainer container = ProviderContainer();
+      addTearDown(container.dispose);
+      final GlobalKey<NavigatorState> navigator = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            navigatorKey: navigator,
+            home: const Scaffold(
+              bottomNavigationBar: QBottomObstructionReporter(
+                child: SizedBox(height: 80, width: 100),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(bottomObstructionProvider), 80);
+
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        container.read(bottomObstructionProvider),
+        0,
+        reason:
+            'the bar is covered, so nothing obstructs the pill on this screen',
+      );
+
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(
+        container.read(bottomObstructionProvider),
+        80,
+        reason: 'back on the shell, the bar is there again',
+      );
+    });
+
     testWidgets('a container torn down first is not an error', (
       WidgetTester tester,
     ) async {

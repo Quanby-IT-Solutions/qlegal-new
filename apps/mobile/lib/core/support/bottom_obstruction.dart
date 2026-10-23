@@ -59,10 +59,17 @@ class _QBottomObstructionReporterState
   /// at app scope, so it outlives this widget and the reference stays valid.
   BottomObstruction? _notifier;
 
+  /// Whether the route holding the bar is the one on screen.
+  bool _routeIsCurrent = true;
+
   void _publish() {
     final RenderObject? box = _key.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
-    _notifier?.report(box.size.height);
+    // **A covered bar obstructs nothing** (MQA-8, 2026-10-23). Settings, Scan and Messages
+    // are pushed over the shell, so the shell stays mounted underneath and `dispose` never
+    // runs; the bar's height stayed reported, `SupportScope` read it as "help is a tab",
+    // and those screens had no help control at all.
+    _notifier?.report(_routeIsCurrent ? box.size.height : 0);
   }
 
   @override
@@ -104,6 +111,8 @@ class _QBottomObstructionReporterState
 
   @override
   Widget build(BuildContext context) {
+    // A dependency, so a route pushed over this one, or popped off it, rebuilds here.
+    _routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     WidgetsBinding.instance.addPostFrameCallback((Duration _) {
       if (mounted) _publish();
     });
