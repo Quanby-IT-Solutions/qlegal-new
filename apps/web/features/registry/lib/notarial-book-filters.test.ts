@@ -26,6 +26,7 @@ function act(
 		entryNumber: null,
 		appointmentId: null,
 		appointmentPurpose: null,
+		purposeOfNotarization: null,
 		sessionMode: null,
 		signingMode: null,
 		notarizationLocation: null,

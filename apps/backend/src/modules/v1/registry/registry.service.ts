@@ -143,6 +143,7 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { resolvePurposesOfNotarization } from "./lib/resolve-purpose-of-notarization.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import {
 	explicitFeePhp,
@@ -469,6 +470,7 @@ function rowToAct(
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
+		purposeOfNotarization: null,
 		sessionMode,
 		signingMode,
 		bookNo: row.bookNo ?? null,
@@ -1797,6 +1799,7 @@ export class RegistryService {
 			withSigningModes,
 			withPasswords,
 			withAccessRequests,
+			withPurposes,
 		] = await Promise.all([
 			this.attachPrincipalEnbSignatures(acts),
 			this.attachIenNotarialAttestations(acts),
@@ -1805,6 +1808,7 @@ export class RegistryService {
 			this.attachSigningModes(acts),
 			this.attachDocumentPasswords(acts),
 			this.attachEnbAccessRequests(enpUserId, acts),
+			this.attachPurposeOfNotarization(acts),
 		])
 
 		return acts.map((base, i) => ({
@@ -1819,6 +1823,7 @@ export class RegistryService {
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
+			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
 		}))
 	}
 
@@ -1894,6 +1899,100 @@ export class RegistryService {
 				pending: Number(pendingRow[0]?.n ?? 0),
 			},
 		}
+	}
+
+	private async attachPurposeOfNotarization(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = [
+			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
+		]
+		if (appointmentIds.length === 0) {
+			return acts.map(act => ({ ...act, purposeOfNotarization: null }))
+		}
+
+		const appointmentRows = await db
+			.select({
+				id: appointments.id,
+				parentAppointmentId: appointments.parentAppointmentId,
+			})
+			.from(appointments)
+			.where(inArray(appointments.id, appointmentIds))
+		const linkIds = [
+			...new Set([
+				...appointmentIds,
+				...appointmentRows
+					.map(row => row.parentAppointmentId)
+					.filter((id): id is string => Boolean(id)),
+			]),
+		]
+
+		const documentFileIds = [
+			...new Set(
+				acts.map(act => act.documentFileObjectId).filter((id): id is string => Boolean(id))
+			),
+		]
+		const [reviews, fileHashes, appointmentDocumentRows] = await Promise.all([
+			db
+				.select({
+					reviewRequestId: documentReviewRequests.id,
+					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+				})
+				.from(documentReviewRequests)
+				.where(
+					or(
+						inArray(documentReviewRequests.approvedAppointmentId, linkIds),
+						inArray(documentReviewRequests.quoteAppointmentId, linkIds)
+					)
+				),
+			documentFileIds.length === 0
+				? Promise.resolve([])
+				: db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, documentFileIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					displayName: appointmentDocuments.displayName,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, linkIds)),
+		])
+
+		const reviewIds = reviews.map(review => review.reviewRequestId)
+		const reviewFiles =
+			reviewIds.length === 0
+				? []
+				: await db
+						.select({
+							reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+							fileObjectId: documentReviewRequestFiles.fileObjectId,
+							displayName: documentReviewRequestFiles.displayName,
+							purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
+							sha256: fileObjects.sha256,
+						})
+						.from(documentReviewRequestFiles)
+						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
+						.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+
+		const purposes = resolvePurposesOfNotarization({
+			acts: acts.map(act => ({
+				id: act.id,
+				appointmentId: act.appointmentId,
+				documentFileObjectId: act.documentFileObjectId,
+			})),
+			appointments: appointmentRows,
+			reviews,
+			reviewFiles,
+			appointmentDocuments: appointmentDocumentRows,
+			fileHashes,
+		})
+
+		return acts.map(act => ({
+			...act,
+			purposeOfNotarization: purposes.get(act.id) ?? null,
+		}))
 	}
 
 	private async attachEnbAccessRequests(

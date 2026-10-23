@@ -189,6 +189,14 @@ describe("DocumentReviewDetailPageContent", () => {
 		socketHandlers.clear()
 	})
 
+	it("shows the client's mobile number on the upload details", () => {
+		requestData = { ...requestFixture, clientPhone: "+639171234567" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("+639171234567")).toBeVisible()
+	})
+
 	it("shows the upload detail skeleton while the request is loading", () => {
 		requestPending = true
 

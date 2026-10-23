@@ -9,6 +9,7 @@ import "@/features/home/landing-brand.css"
 
 import { brand } from "@/core/brand/brand"
 // import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
+import { NotieSupportWidget } from "@/features/home/chatbot/components/notie-support-widget"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -85,12 +86,7 @@ export default async function Page() {
 					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 				</main>
 				{/* <ChatbotWidgetLoader /> */}
-				<iframe
-					src="https://support.notario.ph/embed/notie"
-					title="Notie"
-					allow="microphone; camera"
-					className="fixed right-4 bottom-4 z-50 h-[600px] max-h-[calc(100dvh-2rem)] w-[400px] max-w-[calc(100vw-2rem)] border-0"
-				/>
+				<NotieSupportWidget />
 			</div>
 		</LandingSmoothScroll>
 	)

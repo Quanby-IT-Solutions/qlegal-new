@@ -26,6 +26,7 @@ import {
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
 import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
+import { ClientUploadPhoneDialog, hasProfileMobile } from "./client-upload-phone-gate"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -44,7 +45,9 @@ export function LandingUploadResumeHandler() {
 	const profileQ = useAuthProfileMeQuery()
 	const createMutation = useCreateDocumentReviewRequestMutation()
 	const [kycDialogOpen, setKycDialogOpen] = React.useState(false)
+	const [phoneDialogOpen, setPhoneDialogOpen] = React.useState(false)
 	const resumeAttemptedRef = React.useRef(false)
+	const phoneReadyRef = React.useRef(false)
 
 	const shouldResume =
 		searchParams.get("resumeLandingUpload") === "1" || hasLandingPendingUploadDraft()
@@ -194,6 +197,11 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 
+		if (!phoneReadyRef.current && !hasProfileMobile(profile.phone)) {
+			setPhoneDialogOpen(true)
+			return
+		}
+
 		void submitPendingDraft().catch(error => {
 			resumeAttemptedRef.current = false
 			toast.error(mutationErrorMessage(error))
@@ -208,17 +216,36 @@ export function LandingUploadResumeHandler() {
 		submitPendingDraft,
 	])
 
+	function submitAfterPhone() {
+		if (!phoneReadyRef.current && !hasProfileMobile(profile?.phone)) {
+			setPhoneDialogOpen(true)
+			return
+		}
+		void submitPendingDraft().catch(error => {
+			toast.error(mutationErrorMessage(error))
+		})
+	}
+
 	return profile ? (
-		<ProfileKycRequiredDialog
-			open={kycDialogOpen}
-			onOpenChange={setKycDialogOpen}
-			profile={profile}
-			context="booking"
-			onVerified={() => {
-				void submitPendingDraft().catch(error => {
-					toast.error(mutationErrorMessage(error))
-				})
-			}}
-		/>
+		<>
+			<ProfileKycRequiredDialog
+				open={kycDialogOpen}
+				onOpenChange={setKycDialogOpen}
+				profile={profile}
+				context="booking"
+				onVerified={submitAfterPhone}
+			/>
+			<ClientUploadPhoneDialog
+				open={phoneDialogOpen}
+				onOpenChange={setPhoneDialogOpen}
+				onSaved={() => {
+					phoneReadyRef.current = true
+					setPhoneDialogOpen(false)
+					void submitPendingDraft().catch(error => {
+						toast.error(mutationErrorMessage(error))
+					})
+				}}
+			/>
+		</>
 	) : null
 }

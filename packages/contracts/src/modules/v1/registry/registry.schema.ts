@@ -74,6 +74,8 @@ export const RegistryActSchema = z.object({
 	appointmentId: z.string().nullable(),
 	/** Client booking purpose / notes from the linked appointment, when any. */
 	appointmentPurpose: z.string().nullable(),
+	/** Why the client asked for this document to be notarized. Null when the upload did not record one. */
+	purposeOfNotarization: z.string().nullable().default(null),
 	/** Linked appointment session mode (IEN vs REN on export). */
 	sessionMode: AppointmentSessionModeEnum.nullable(),
 	/** Pre-signed upload: principal signed on the file before the live session. */

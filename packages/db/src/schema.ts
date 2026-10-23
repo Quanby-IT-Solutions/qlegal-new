@@ -4721,6 +4721,8 @@ export const documentReviewRequests = createTable(
 			.text("client_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
+		/** Client mobile copied from their profile when they uploaded the document. */
+		clientPhoneE164: t.text("client_phone_e164"),
 		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "restrict" }),
 		/** Personal or firm workspace this upload belongs to (client active context at create). */
 		workspaceSubOrgId: t
