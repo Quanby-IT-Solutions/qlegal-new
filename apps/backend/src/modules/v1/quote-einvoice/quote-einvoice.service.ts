@@ -75,6 +75,15 @@ export type EsnappedIntentMetadata = {
 	firmSubOrgId?: string | null
 	sentAt?: string | null
 	lastPolledAt?: string
+	/**
+	 * GET /invoices/{id}/status returned 404. That id will not be polled again
+	 * (another merchant's invoice, or one that does not exist).
+	 */
+	statusPollBlocked?: boolean
+	/** Consecutive transient status failures. Reset after a successful poll. */
+	statusPollFailures?: number
+	/** Earliest time to call status again after a transient failure. `force` does not skip this. */
+	nextStatusPollAt?: string | null
 	issueAttempts?: number
 	lastError?: string | null
 	supersededAt?: string
@@ -111,10 +120,32 @@ export type EsnappedPollResult = {
 }
 
 const POLL_MIN_INTERVAL_MS = 20_000
+const STATUS_POLL_BACKOFF_START_MS = 2 * 60_000
+const STATUS_POLL_BACKOFF_CAP_MS = 30 * 60_000
 const OPEN_STATUSES = ["pending", "processing"] as const
 /** POST /send is allowed for GENERATED and EMAIL_SENT. A 409 on these is not success. */
 const ESNAPPED_NOT_SENDABLE_STATUSES = new Set<string>(["PAID", "CANCELLED"])
 const ESNAPPED_CLOSED_STATUSES = new Set<string>(["PAID", "CANCELLED"])
+
+/** 2 minutes, then 4, 8, … capped at 30 minutes. */
+export function statusPollBackoffMs(failures: number): number {
+	const steps = Math.max(0, failures - 1)
+	const delay = STATUS_POLL_BACKOFF_START_MS * 2 ** steps
+	return Math.min(STATUS_POLL_BACKOFF_CAP_MS, delay)
+}
+
+function statusPollNotBefore(iso: string | null | undefined, now = Date.now()): boolean {
+	if (!iso) return false
+	const at = Date.parse(iso)
+	return Number.isFinite(at) && at > now
+}
+
+function cachedPoll(
+	meta: EsnappedIntentMetadata,
+	intent: PaymentIntentRow
+): EsnappedPollResult {
+	return { status: meta.esnappedStatus ?? null, paid: meta.esnappedStatus === "PAID", intent }
+}
 
 export function esnappedIntentMetadata(
 	intent: Pick<PaymentIntentRow, "metadata">
@@ -607,50 +638,92 @@ export class QuoteEinvoiceService {
 		const invoiceId =
 			meta.esnappedInvoiceId ?? (intent.externalId !== intent.id ? intent.externalId : null)
 		if (!invoiceId) return null
+		// A 404 is terminal for this invoice id. Transient failures wait out nextStatusPollAt.
+		// `force` skips only the short success throttle below.
+		if (meta.statusPollBlocked || statusPollNotBefore(meta.nextStatusPollAt)) {
+			return cachedPoll(meta, intent)
+		}
 		if (!opts?.force && meta.lastPolledAt) {
 			const age = Date.now() - Date.parse(meta.lastPolledAt)
 			if (Number.isFinite(age) && age < POLL_MIN_INTERVAL_MS) {
-				return { status: meta.esnappedStatus ?? null, paid: meta.esnappedStatus === "PAID", intent }
+				return cachedPoll(meta, intent)
 			}
 		}
 
 		const existing = this.inflightPolls.get(intent.id)
 		if (existing) return existing
 		const run = (async (): Promise<EsnappedPollResult | null> => {
-			const creds = meta.esnappedAccountId
-				? await this.accounts.credentialsFor(meta.esnappedAccountId)
-				: null
-			if (!creds) {
-				if (!meta.accountUnavailable) {
-					this.log.warn(
-						`e-Snapped poll skipped intent=${intent.id}: issuing account ${meta.esnappedAccountId ?? "(none)"} is unavailable — needs manual follow-up`
-					)
-				}
-				await this.patchIntent(intent.id, {
-					metadata: { accountUnavailable: true, lastPolledAt: new Date().toISOString() },
-				})
-				this.inflightPolls.delete(intent.id)
-				return null
-			}
 			try {
-				const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
-				const voidedAfterSupersede = remote.status === "CANCELLED" && intent.status === "cancelled"
-				const updated = await this.patchIntent(intent.id, {
-					metadata: {
-						...(voidedAfterSupersede ? { needsManualVoid: false } : {}),
-						esnappedStatus: remote.status,
-						esnappedPaymentDate: remote.paymentDate ?? null,
-						lastPolledAt: new Date().toISOString(),
-						...(remote.dueDate ? { esnappedDueDate: remote.dueDate } : {}),
-					},
-				})
-				return { status: remote.status, paid: remote.status === "PAID", intent: updated ?? intent }
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				await this.accounts.noteRequestFailure(creds.accountId, e)
-				this.log.warn(`e-Snapped status poll failed intent=${intent.id}: ${msg}`)
-				await this.patchIntent(intent.id, { metadata: { lastPolledAt: new Date().toISOString() } })
-				return null
+				const creds = meta.esnappedAccountId
+					? await this.accounts.connectedCredentialsFor(meta.esnappedAccountId)
+					: null
+				if (!creds) {
+					if (!meta.accountUnavailable) {
+						this.log.warn(
+							`e-Snapped poll skipped intent=${intent.id}: issuing account ${meta.esnappedAccountId ?? "(none)"} is unavailable — needs manual follow-up`
+						)
+						await this.patchIntent(intent.id, {
+							metadata: { accountUnavailable: true, lastPolledAt: new Date().toISOString() },
+						})
+					}
+					return null
+				}
+				try {
+					const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
+					const voidedAfterSupersede =
+						remote.status === "CANCELLED" && intent.status === "cancelled"
+					const updated = await this.patchIntent(intent.id, {
+						metadata: {
+							...(voidedAfterSupersede ? { needsManualVoid: false } : {}),
+							esnappedStatus: remote.status,
+							esnappedPaymentDate: remote.paymentDate ?? null,
+							lastPolledAt: new Date().toISOString(),
+							...(remote.dueDate ? { esnappedDueDate: remote.dueDate } : {}),
+							statusPollFailures: 0,
+							nextStatusPollAt: null,
+							lastError: null,
+							accountUnavailable: false,
+						},
+					})
+					return {
+						status: remote.status,
+						paid: remote.status === "PAID",
+						intent: updated ?? intent,
+					}
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					await this.accounts.noteRequestFailure(creds.accountId, e)
+					this.log.warn(`e-Snapped status poll failed intent=${intent.id}: ${msg}`)
+					const now = new Date().toISOString()
+					const lastError = msg.slice(0, 500)
+					if (e instanceof EsnappedApiError && e.status === 404) {
+						await this.patchIntent(intent.id, {
+							metadata: {
+								statusPollBlocked: true,
+								lastError,
+								lastPolledAt: now,
+								nextStatusPollAt: null,
+							},
+						})
+					} else if (e instanceof EsnappedApiError && e.credentialsRejected) {
+						await this.patchIntent(intent.id, {
+							metadata: { accountUnavailable: true, lastError, lastPolledAt: now },
+						})
+					} else {
+						const failures = (meta.statusPollFailures ?? 0) + 1
+						await this.patchIntent(intent.id, {
+							metadata: {
+								statusPollFailures: failures,
+								nextStatusPollAt: new Date(
+									Date.now() + statusPollBackoffMs(failures)
+								).toISOString(),
+								lastError,
+								lastPolledAt: now,
+							},
+						})
+					}
+					return null
+				}
 			} finally {
 				this.inflightPolls.delete(intent.id)
 			}
@@ -694,7 +767,10 @@ export class QuoteEinvoiceService {
 		return row ?? null
 	}
 
-	/** Intents the sync cron should look at: unsent pending, sent processing, unresolved superseded. */
+	/**
+	 * Intents the sync cron should look at: unsent pending, sent processing, unresolved superseded.
+	 * Skips invoices whose status call 404'd, and ones still inside a transient backoff.
+	 */
 	async listIntentsForSync(limit = 200): Promise<PaymentIntentRow[]> {
 		return db
 			.select()
@@ -704,14 +780,21 @@ export class QuoteEinvoiceService {
 					eq(paymentIntents.provider, "esnapped"),
 					sql`(
 						(
-							${paymentIntents.status} in ('pending', 'processing')
-							and coalesce(${paymentIntents.metadata} ->> 'esnappedStatus', '') <> 'CANCELLED'
+							(
+								${paymentIntents.status} in ('pending', 'processing')
+								and coalesce(${paymentIntents.metadata} ->> 'esnappedStatus', '') <> 'CANCELLED'
+							)
+							or (
+								${paymentIntents.status} = 'cancelled'
+								and coalesce((${paymentIntents.metadata} ->> 'needsManualVoid')::boolean, false)
+								and ${paymentIntents.metadata} ->> 'supersededPaidHandledAt' is null
+								and ${paymentIntents.updatedAt} > now() - interval '60 days'
+							)
 						)
-						or (
-							${paymentIntents.status} = 'cancelled'
-							and coalesce((${paymentIntents.metadata} ->> 'needsManualVoid')::boolean, false)
-							and ${paymentIntents.metadata} ->> 'supersededPaidHandledAt' is null
-							and ${paymentIntents.updatedAt} > now() - interval '60 days'
+						and coalesce((${paymentIntents.metadata} ->> 'statusPollBlocked')::boolean, false) = false
+						and (
+							${paymentIntents.metadata} ->> 'nextStatusPollAt' is null
+							or (${paymentIntents.metadata} ->> 'nextStatusPollAt')::timestamptz <= now()
 						)
 					)`
 				)

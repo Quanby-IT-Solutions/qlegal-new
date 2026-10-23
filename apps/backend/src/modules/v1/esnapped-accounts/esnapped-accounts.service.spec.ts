@@ -157,6 +157,10 @@ describe("EsnappedAccountsService account lifecycle", () => {
 
 		await expect(svc.status("enp-1")).resolves.toMatchObject({ status: "invalid" })
 		await expect(svc.isReadyForQuote("enp-1")).resolves.toBe(false)
+		await expect(svc.connectedCredentialsFor("acct-1")).resolves.toBeNull()
+		await expect(svc.credentialsFor("acct-1")).resolves.toEqual(
+			expect.objectContaining({ username: "notary@example.com" })
+		)
 	})
 
 	it("ignores non-credential request failures", async () => {

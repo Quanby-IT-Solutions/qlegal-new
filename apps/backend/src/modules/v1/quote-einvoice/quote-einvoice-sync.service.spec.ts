@@ -157,7 +157,7 @@ describe("QuoteEinvoiceSyncService", () => {
 
 			expect(quoteEinvoice.attemptIssue).toHaveBeenCalledTimes(1)
 			expect(quoteEinvoice.attemptIssue).toHaveBeenCalledWith("unsent")
-			expect(quoteEinvoice.pollIntent).toHaveBeenCalledWith(sent, { force: true })
+			expect(quoteEinvoice.pollIntent).toHaveBeenCalledWith(sent)
 			expect(result).toEqual({ issued: 1, confirmed: 1, refunded: 0 })
 		})
 

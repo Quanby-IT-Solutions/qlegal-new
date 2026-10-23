@@ -6279,13 +6279,14 @@ export class AppointmentsService {
 		)
 	}
 
-	/** Sync open booking-quote checkouts before list reads (mirrors ENB access list sync). */
+	/**
+	 * Finish quote payments the webhook already captured. Remote e-Snapped status
+	 * stays on the open payment page and the invoice sync cron — list reads must
+	 * not call GET /invoices/{id}/status.
+	 */
 	private async syncPendingOnlineBookingQuotePaymentsForClient(
 		clientUserId: string
 	): Promise<void> {
-		const esnappedOn = this.quoteEinvoice.isEnabled()
-		if (!this.tlpe.isConfigured() && !esnappedOn) return
-
 		const rows = await db
 			.select({
 				id: appointments.id,
@@ -6303,16 +6304,9 @@ export class AppointmentsService {
 
 		for (const row of rows) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
-			if (succeeded) {
-				// Intent may have been captured while confirm/finalize was skipped (webhook race).
-				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
-				continue
-			}
-			if (!esnappedOn) continue
-			const active = await this.findActiveMeetingPaymentIntent(row.id)
-			if (active?.provider === "esnapped") {
-				await this.trySyncMeetingPaymentFromRemote(active, row)
-			}
+			if (!succeeded) continue
+			// Intent may have been captured while confirm/finalize was skipped (webhook race).
+			await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
 		}
 	}
 

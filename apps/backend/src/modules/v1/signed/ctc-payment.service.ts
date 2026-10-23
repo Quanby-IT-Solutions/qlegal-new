@@ -357,9 +357,12 @@ export class CtcPaymentService {
 		return this.markSucceeded(intent, intent.userId, request.enpUserId)
 	}
 
+	/**
+	 * TLPE list sync only. e-Snapped status is polled from the CTC payment screen
+	 * and the invoice cron, not from the signed-documents list.
+	 */
 	async syncPendingOnlinePaymentsForClient(clientUserId: string): Promise<void> {
-		const esnappedOn = this.quoteEinvoice.isEnabled()
-		if (!this.tlpe.isConfigured() && !esnappedOn) return
+		if (!this.tlpe.isConfigured()) return
 
 		const rows = await db
 			.select({
@@ -370,7 +373,7 @@ export class CtcPaymentService {
 			.where(
 				and(
 					eq(enbAccessRequests.requesterUserId, clientUserId),
-					...(esnappedOn ? [] : [eq(enbAccessRequests.requesterPaymentMethod, "online")]),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
 					eq(enbAccessRequests.outcome, "pending"),
 					eq(enbAccessRequests.certifiedTrueCopy, true)
 				)
@@ -380,7 +383,7 @@ export class CtcPaymentService {
 			const succeeded = await this.findSucceededIntent(row.id)
 			if (succeeded) continue
 			const active = await this.findActiveIntent(row.id)
-			if (!active) continue
+			if (!active || active.provider === "esnapped") continue
 			await this.trySyncActiveIntent(active, clientUserId, row.enpUserId)
 		}
 	}

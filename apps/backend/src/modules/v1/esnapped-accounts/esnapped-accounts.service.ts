@@ -52,12 +52,18 @@ export class EsnappedAccountsService {
 
 	/** Decrypted credentials for an account id (any status); null when missing or unreadable. */
 	async credentialsFor(accountId: string): Promise<EsnappedCredentials | null> {
-		const [row] = await db
-			.select()
-			.from(esnappedAccounts)
-			.where(and(eq(esnappedAccounts.id, accountId), isNull(esnappedAccounts.deletedAt)))
-			.limit(1)
+		const row = await this.accountById(accountId)
 		return row ? this.decrypt(row) : null
+	}
+
+	/**
+	 * Credentials for invoice status polling. Null when the account is missing,
+	 * disconnected, or marked invalid after e-Snapped rejected the login or signature.
+	 */
+	async connectedCredentialsFor(accountId: string): Promise<EsnappedCredentials | null> {
+		const row = await this.accountById(accountId)
+		if (!row || row.status !== "connected") return null
+		return this.decrypt(row)
 	}
 
 	/** Connected account + credentials for the quoting ENP, or null when not usable. */
@@ -207,6 +213,15 @@ export class EsnappedAccountsService {
 		if (e instanceof EsnappedApiError && e.credentialsRejected) {
 			await this.markInvalid(accountId, e.message)
 		}
+	}
+
+	private async accountById(accountId: string): Promise<EsnappedAccountRow | null> {
+		const [row] = await db
+			.select()
+			.from(esnappedAccounts)
+			.where(and(eq(esnappedAccounts.id, accountId), isNull(esnappedAccounts.deletedAt)))
+			.limit(1)
+		return row ?? null
 	}
 
 	private decrypt(row: EsnappedAccountRow): EsnappedCredentials | null {

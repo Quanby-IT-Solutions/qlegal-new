@@ -105,7 +105,7 @@ export class QuoteEinvoiceSyncService {
 			return
 		}
 
-		const polled = await this.quoteEinvoice.pollIntent(intent, { force: true })
+		const polled = await this.quoteEinvoice.pollIntent(intent)
 		if (!polled?.paid) return
 		const outcome = await this.confirmPaidIntent(intent.id, "esnapped_poll")
 		if (outcome === "confirmed") result.confirmed += 1

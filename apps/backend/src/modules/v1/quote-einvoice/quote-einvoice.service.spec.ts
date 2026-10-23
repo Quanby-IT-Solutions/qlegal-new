@@ -1,7 +1,7 @@
 import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
 import { db } from "@/common/database/database.client"
 
-import { QuoteEinvoiceService } from "./quote-einvoice.service"
+import { QuoteEinvoiceService, statusPollBackoffMs } from "./quote-einvoice.service"
 
 jest.mock("@/config/env.config", () => ({ env: { ESNAPPED_ENABLED: "true" } }))
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
@@ -166,7 +166,7 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 		getInvoiceStatus: jest.fn(),
 	}
 	const accounts = {
-		credentialsFor: jest.fn(async (id: string) => (id === "acct-1" ? CREDS : null)),
+		connectedCredentialsFor: jest.fn(async (id: string) => (id === "acct-1" ? CREDS : null)),
 		noteRequestFailure: jest.fn(),
 	}
 	let service: QuoteEinvoiceService
@@ -174,6 +174,10 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		esnapped.isConfigured.mockReturnValue(true)
+		accounts.connectedCredentialsFor.mockImplementation(async (id: string) =>
+			id === "acct-1" ? CREDS : null
+		)
 		service = new QuoteEinvoiceService(esnapped as never, {} as never, accounts as never)
 		patchIntent = jest.spyOn(service as never, "patchIntent").mockImplementation((async (
 			id: string,
@@ -273,15 +277,115 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 		)
 	})
 
-	it("records the poll time and returns null when the status call fails", async () => {
-		const failure = new Error("timeout")
+	it("backs off after a transient status failure and ignores force until then", async () => {
+		const failure = new EsnappedApiError("timeout", 0, null, null)
+		esnapped.getInvoiceStatus.mockRejectedValue(failure)
+		const started = Date.now()
+
+		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
+
+		const metadata = patchIntent.mock.calls[0]?.[1].metadata as {
+			statusPollFailures: number
+			nextStatusPollAt: string
+			lastError: string
+			lastPolledAt: string
+		}
+		expect(metadata.statusPollFailures).toBe(1)
+		expect(metadata.lastError).toBe("timeout")
+		expect(Date.parse(metadata.lastPolledAt)).toBeGreaterThanOrEqual(started)
+		const wait = Date.parse(metadata.nextStatusPollAt) - started
+		expect(wait).toBeGreaterThanOrEqual(statusPollBackoffMs(1) - 50)
+		expect(wait).toBeLessThanOrEqual(statusPollBackoffMs(1) + 1_000)
+		expect(accounts.noteRequestFailure).toHaveBeenCalledWith("acct-1", failure)
+
+		jest.clearAllMocks()
+		const waiting = makeIntent({
+			nextStatusPollAt: new Date(Date.now() + 60_000).toISOString(),
+			esnappedStatus: "EMAIL_SENT",
+		})
+		await expect(service.pollIntent(waiting, { force: true })).resolves.toMatchObject({
+			status: "EMAIL_SENT",
+			paid: false,
+		})
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+	})
+
+	it("doubles the backoff and caps it at 30 minutes", async () => {
+		esnapped.getInvoiceStatus.mockRejectedValue(new EsnappedApiError("unavailable", 503, null, null))
+		const started = Date.now()
+
+		await service.pollIntent(makeIntent({ statusPollFailures: 1 }))
+		const second = patchIntent.mock.calls[0]?.[1].metadata as {
+			statusPollFailures: number
+			nextStatusPollAt: string
+		}
+		expect(second.statusPollFailures).toBe(2)
+		const doubled = Date.parse(second.nextStatusPollAt) - started
+		expect(doubled).toBeGreaterThanOrEqual(statusPollBackoffMs(2) - 50)
+		expect(doubled).toBeLessThanOrEqual(statusPollBackoffMs(2) + 1_000)
+
+		jest.clearAllMocks()
+		const cappedAt = Date.now()
+		await service.pollIntent(makeIntent({ statusPollFailures: 10 }))
+		const capped = patchIntent.mock.calls[0]?.[1].metadata as { nextStatusPollAt: string }
+		const cappedWait = Date.parse(capped.nextStatusPollAt) - cappedAt
+		expect(cappedWait).toBeGreaterThanOrEqual(statusPollBackoffMs(11) - 50)
+		expect(cappedWait).toBeLessThanOrEqual(statusPollBackoffMs(11) + 1_000)
+		expect(statusPollBackoffMs(11)).toBe(30 * 60_000)
+	})
+
+	it("stops polling an invoice id after a 404", async () => {
+		const failure = new EsnappedApiError(
+			"e-Snapped GET /api/v1/invoices/inv-1/status failed (404)",
+			404,
+			"NOT_FOUND",
+			null
+		)
 		esnapped.getInvoiceStatus.mockRejectedValue(failure)
 
 		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
-		expect(patchIntent).toHaveBeenCalledWith("intent-1", {
-			metadata: { lastPolledAt: expect.any(String) },
-		})
+		expect(patchIntent).toHaveBeenCalledWith(
+			"intent-1",
+			expect.objectContaining({
+				metadata: expect.objectContaining({
+					statusPollBlocked: true,
+					lastError: failure.message,
+				}),
+			})
+		)
+
+		jest.clearAllMocks()
+		await expect(
+			service.pollIntent(makeIntent({ statusPollBlocked: true }), { force: true })
+		).resolves.toMatchObject({ paid: false })
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+	})
+
+	it("does not call status again after the issuing account is rejected", async () => {
+		const failure = new EsnappedApiError(
+			"e-Snapped GET /api/v1/invoices/inv-1/status failed (401)",
+			401,
+			"INVALID_TOKEN",
+			null
+		)
+		esnapped.getInvoiceStatus.mockRejectedValue(failure)
+
+		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
 		expect(accounts.noteRequestFailure).toHaveBeenCalledWith("acct-1", failure)
+		expect(patchIntent).toHaveBeenCalledWith(
+			"intent-1",
+			expect.objectContaining({
+				metadata: expect.objectContaining({ accountUnavailable: true, lastError: failure.message }),
+			})
+		)
+		expect(patchIntent.mock.calls[0]?.[1].metadata.statusPollBlocked).toBeUndefined()
+
+		const statusCalls = esnapped.getInvoiceStatus.mock.calls.length
+		const patches = patchIntent.mock.calls.length
+		accounts.connectedCredentialsFor.mockResolvedValue(null)
+		await expect(service.pollIntent(makeIntent({ accountUnavailable: true }))).resolves.toBeNull()
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledTimes(statusCalls)
+		expect(patchIntent).toHaveBeenCalledTimes(patches)
 	})
 
 	it("flags the intent for follow-up when its issuing account is gone", async () => {
