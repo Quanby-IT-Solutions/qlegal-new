@@ -28,13 +28,13 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
-	FEE_REMARKS_REQUIRED_MESSAGE,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
-	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -43,6 +43,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
 	validateSessionSignerSlotsForReschedule,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
@@ -160,6 +161,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import {
@@ -179,7 +181,6 @@ import {
 } from "../payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
 import { PaymentRefundService } from "../payments/payment-refund.service"
-import { ClientBillingService } from "../client-billing/client-billing.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -264,13 +265,6 @@ import {
 	estimateAppointmentQreditsConsumed,
 } from "./lib/meeting-payment-breakdown"
 import {
-	applyRenMeetingExtensionFee,
-	isRenMeetingExtensionPayment,
-	REN_MEETING_EXTENSION_DECISION_MS,
-	REN_MEETING_EXTENSION_PHP,
-	withRenMeetingExtensionMetadata,
-} from "./lib/ren-meeting-extension"
-import {
 	intentPaidWithSavedPaymentCreditPhp,
 	loadAppliedSavedPaymentCreditsByAppointmentIds,
 	loadReleasedPaymentCreditsByAppointmentIds,
@@ -287,6 +281,13 @@ import {
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
+import {
+	applyRenMeetingExtensionFee,
+	isRenMeetingExtensionPayment,
+	REN_MEETING_EXTENSION_DECISION_MS,
+	REN_MEETING_EXTENSION_PHP,
+	withRenMeetingExtensionMetadata,
+} from "./lib/ren-meeting-extension"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
@@ -1229,7 +1230,9 @@ export class AppointmentsService {
 		const scopeWhere = this.appointmentsScopeWhere(ctx, input.asPrincipal === true)
 		const visibilityWhere = and(
 			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
+			input.includeDocumentReviewQuoteStaging
+				? undefined
+				: this.excludeDocumentReviewStagingAppointments(),
 			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		return input.status
@@ -1240,11 +1243,16 @@ export class AppointmentsService {
 	private async countAppointmentsByStatus(
 		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
 		ctx: QlegalSessionContext,
-		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign"> = {}
+		input: Pick<
+			ListAppointmentsInput,
+			"excludeInPersonQuicksign" | "includeDocumentReviewQuoteStaging"
+		> = {}
 	): Promise<AppointmentStatusCounts> {
 		const visibilityWhere = and(
 			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
+			input.includeDocumentReviewQuoteStaging
+				? undefined
+				: this.excludeDocumentReviewStagingAppointments(),
 			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		const grouped = await db
@@ -3335,7 +3343,12 @@ export class AppointmentsService {
 	async createMeetingDocumentProject(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; feePhp?: number; feeRemarks?: string | null; documentPassword?: string }
+		input: {
+			fileObjectId: string
+			feePhp?: number
+			feeRemarks?: string | null
+			documentPassword?: string
+		}
 	): Promise<AppointmentAttachment> {
 		const fileObjectId = input.fileObjectId
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -4090,7 +4103,8 @@ export class AppointmentsService {
 		const isCash = input.paymentChannel === "cash"
 		if (isCash) {
 			const isRen =
-				row.sessionMode === "remote" && (row.appointmentPurpose ?? "notarization") === "notarization"
+				row.sessionMode === "remote" &&
+				(row.appointmentPurpose ?? "notarization") === "notarization"
 			if (!isRen) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Cash quotes are available for remote notarization only",
@@ -4105,10 +4119,7 @@ export class AppointmentsService {
 			await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
 		}
 		const needsOnlinePayment =
-			quotedTotalPhp > 0 &&
-			row.bookingPaymentMethod !== "cash" &&
-			!isBillingArrangement &&
-			!isCash
+			quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash" && !isBillingArrangement && !isCash
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
@@ -5198,6 +5209,56 @@ export class AppointmentsService {
 		return shaped
 	}
 
+	/** Cancel unpaid platform quotes after the client payment window closes. */
+	async expireUnpaidQuotes(now = new Date()): Promise<number> {
+		const cutoff = new Date(now.getTime() - QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
+		const rows = await db
+			.select()
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "quote_sent"),
+					isNotNull(appointments.quoteSentAt),
+					lte(appointments.quoteSentAt, cutoff)
+				)
+			)
+
+		let expired = 0
+		for (const row of rows) {
+			const systemCtx: QlegalSessionContext = {
+				userId: row.enpUserId,
+				sessionId: "system:quote-expiry",
+				role: "enp",
+				subOrgIds: [],
+				complianceAuditAccess: false,
+				activeContext: "personal",
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
+			}
+
+			try {
+				await this.finalizeCancellation(
+					systemCtx,
+					row,
+					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`,
+					"enp",
+					{ skipWalletCredit: true, reasonCode: "other" }
+				)
+				await this.documentReviewRequests.expireQuoteForAppointment(
+					row.id,
+					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`
+				)
+				expired += 1
+			} catch (error) {
+				this.log.error(
+					`Failed to expire quote ${row.id}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		}
+
+		return expired
+	}
+
 	/**
 	 * ENP confirms client no-show after the grace window (no silent auto-cancel).
 	 * Deducts the fixed no-show fee from any held meeting payment and credits the remainder.
@@ -5599,7 +5660,9 @@ export class AppointmentsService {
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,
-				breakdown: withExtension(computeCashMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed)),
+				breakdown: withExtension(
+					computeCashMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed)
+				),
 			}
 		}
 		if (feeMode === "tokens") {
@@ -6535,8 +6598,7 @@ export class AppointmentsService {
 							reusableTokenCreditTokens: 0,
 							...extension,
 							collectedOnlinePhp:
-								extension.collectedOnlinePhp +
-								Math.max(0, Math.floor(Number(intent.amount) || 0)),
+								extension.collectedOnlinePhp + Math.max(0, Math.floor(Number(intent.amount) || 0)),
 						})
 					)
 				}
@@ -7716,8 +7778,7 @@ export class AppointmentsService {
 									}
 								: outstanding.outstandingCancellationFeePhp > 0
 									? {
-											quoteTotalPhp:
-												breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+											quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 											outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 										}
 									: null
@@ -9325,6 +9386,11 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+				quoteExpiresAt: row.quoteSentAt
+					? new Date(
+							row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
+						).toISOString()
+					: null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
