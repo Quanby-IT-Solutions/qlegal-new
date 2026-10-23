@@ -39,6 +39,7 @@ import {
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
+import { ClientUploadPhoneGate, hasProfileMobile } from "./client-upload-phone-gate"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
@@ -105,13 +106,16 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const [phoneReady, setPhoneReady] = React.useState(false)
+	const hasPhone = phoneReady || hasProfileMobile(profile?.phone)
 
 	const title = resolveUploadRequestTitle(uploadedDocs)
 	const isValid = hasUploadedDocuments(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !hasPhone || !isValid || !title || createMutation.isPending || docsUploading)
+			return
 
 		let participantsToSend: HybridParticipant[] = []
 		if (sessionMode === "hybrid") {
@@ -242,12 +246,14 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 					<div className="space-y-1.5">
 						<Label>Documents</Label>
-						<DocumentsUploadStep
-							notaryId={notary.id}
-							uploaded={uploadedDocs}
-							onChange={setUploadedDocs}
-							onUploadingChange={setDocsUploading}
-						/>
+						<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
+							<DocumentsUploadStep
+								notaryId={notary.id}
+								uploaded={uploadedDocs}
+								onChange={setUploadedDocs}
+								onUploadingChange={setDocsUploading}
+							/>
+						</ClientUploadPhoneGate>
 					</div>
 
 					<div className="flex justify-end gap-2 pt-2">
@@ -256,7 +262,9 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						</Button>
 						<Button
 							type="submit"
-							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+							disabled={
+								!kycVerified || !hasPhone || !isValid || createMutation.isPending || docsUploading
+							}
 						>
 							{createMutation.isPending
 								? "Sending…"
