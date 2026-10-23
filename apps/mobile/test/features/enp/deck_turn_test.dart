@@ -34,6 +34,22 @@ void main() {
     expect(plain.deckOfferExpiresAt, isNull);
   });
 
+  test('deckTurnActive is false once the window has lapsed', () {
+    final offered = EnpRecord(
+      review({
+        'deckOfferedToViewer': true,
+        'deckOfferExpiresAt': '2026-10-24T08:02:00Z',
+      }),
+    );
+    final before = DateTime.parse('2026-10-24T08:01:59Z');
+    final after = DateTime.parse('2026-10-24T08:02:01Z');
+    expect(offered.deckTurnActive(before), isTrue);
+    // The server still says "offered" until the sweep advances, but the UI must
+    // drop the badge, countdown, and Pass at 0:00 — not on the next refresh.
+    expect(offered.deckTurnActive(after), isFalse);
+    expect(EnpRecord(review()).deckTurnActive(before), isFalse);
+  });
+
   test('a reservation for the viewer never blocks claiming', () {
     final offered = EnpRecord(
       review({

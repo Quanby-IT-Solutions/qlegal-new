@@ -71,6 +71,18 @@ class EnpRecord {
 
   /// When the viewer's exclusive window lapses and the deck moves on.
   DateTime? get deckOfferExpiresAt => date('deckOfferExpiresAt');
+
+  /// True only while the viewer's window is actually live. The server flag is
+  /// as fresh as the last fetch, so gating the UI on it alone left the badge,
+  /// countdown, and Pass button on screen after the timer ended until a manual
+  /// refresh. [now] is injectable for tests.
+  bool deckTurnActive([DateTime? now]) {
+    if (!deckOfferedToViewer) return false;
+    final DateTime? expiresAt = deckOfferExpiresAt;
+    if (expiresAt == null) return false;
+    return expiresAt.isAfter(now ?? DateTime.now());
+  }
+
   bool ownedBy(String id) => text('enpId') == id;
   DateTime? date(String key) => DateTime.tryParse(text(key))?.toLocal();
   String get modeLabel => switch (text('sessionMode')) {

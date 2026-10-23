@@ -11,9 +11,12 @@ import 'package:mobile/core/l10n/l10n.dart';
 /// Self-contained one-second ticker — the list rebuilds on its own 20s poll,
 /// far too coarse for a two-minute window.
 class DeckTurnCountdown extends StatefulWidget {
-  const DeckTurnCountdown({required this.expiresAt, super.key});
+  const DeckTurnCountdown({required this.expiresAt, this.onExpired, super.key});
 
   final DateTime expiresAt;
+
+  /// Fired once when the window hits zero, so the owner can reload the list.
+  final VoidCallback? onExpired;
 
   @override
   State<DeckTurnCountdown> createState() => _DeckTurnCountdownState();
@@ -21,12 +24,18 @@ class DeckTurnCountdown extends StatefulWidget {
 
 class _DeckTurnCountdownState extends State<DeckTurnCountdown> {
   Timer? _ticker;
+  bool _expiredFired = false;
 
   @override
   void initState() {
     super.initState();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      if (!_expiredFired && !widget.expiresAt.isAfter(DateTime.now())) {
+        _expiredFired = true;
+        widget.onExpired?.call();
+      }
     });
   }
 

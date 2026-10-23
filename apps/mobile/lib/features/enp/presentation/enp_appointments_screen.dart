@@ -1173,7 +1173,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
               _badge(row.statusLabel),
-              if (row.deckOfferedToViewer)
+              if (row.deckTurnActive())
                 _badge(context.l10n.enpApptsYourTurn, outlined: true),
               if (_proofBadge(row, review: true) case final Widget w) w,
             ],
@@ -1208,12 +1208,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           ],
           // Decking (WN-pool): this upload is reserved for this notary alone until
           // the countdown ends; the deck then advances, so the clock is the ask.
-          if (row.deckOfferedToViewer &&
+          if (row.deckTurnActive() &&
               row.deckOfferExpiresAt != null) ...<Widget>[
             const SizedBox(height: AppSpacing.xxs),
             DeckTurnCountdown(
               key: Key('enp-deck-countdown-${row.id}'),
               expiresAt: row.deckOfferExpiresAt!,
+              // At 0:00 pull the real state so the card leaves (or reverts to a
+              // plain open card) without the user having to refresh by hand.
+              onExpired: _load,
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
@@ -1231,7 +1234,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 child: Text(context.l10n.enpApptsViewDetails),
               ),
 
-              if (row.status == 'open' && row.deckOfferedToViewer)
+              if (row.status == 'open' && row.deckTurnActive())
                 OutlinedButton(
                   onPressed: busy ? null : () => _pass(row),
                   child: Text(context.l10n.enpApptsPass),
