@@ -4,13 +4,18 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
-import { QUOTE_PAYMENT_WINDOW_MINUTES, type Appointment } from "@repo/contracts"
+import {
+	QUOTE_PAYMENT_WINDOW_MINUTES,
+	type Appointment,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
 import { Progress } from "@/core/components/ui/progress"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 
 const QUOTE_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60 * 1000
 
@@ -35,8 +40,27 @@ function formatRemaining(seconds: number): string {
 	return `${minutes}:${remainder.toString().padStart(2, "0")}`
 }
 
-function isPendingQuote(appointment: Appointment): boolean {
+type PendingQuote = Pick<
+	Appointment,
+	"id" | "title" | "status" | "scheduledAt" | "quoteSentAt" | "quoteExpiresAt" | "quoteTotalPhp"
+>
+
+function isPendingQuote(appointment: Pick<Appointment, "status" | "quoteSentAt">): boolean {
 	return appointment.status === "quote_sent" && Boolean(appointment.quoteSentAt)
+}
+
+function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote | null {
+	if (review.status !== "quote_sent" || !review.quoteSentAt || !review.quoteAppointmentId)
+		return null
+	return {
+		id: review.quoteAppointmentId,
+		title: review.title,
+		status: "quote_sent",
+		scheduledAt: review.quoteScheduledAt ?? review.proposedSlots[0] ?? review.quoteSentAt,
+		quoteSentAt: review.quoteSentAt,
+		quoteExpiresAt: null,
+		quoteTotalPhp: review.quoteTotalPhp,
+	}
 }
 
 export function ClientPendingQuoteCountdown() {
@@ -46,6 +70,7 @@ export function ClientPendingQuoteCountdown() {
 		limit: 50,
 		includeDocumentReviewQuoteStaging: true,
 	})
+	const reviewsQ = useDocumentReviewRequestsQuery()
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
 	React.useEffect(() => {
@@ -54,7 +79,14 @@ export function ClientPendingQuoteCountdown() {
 	}, [])
 
 	const appointment = React.useMemo(() => {
-		const items = selectAppointmentList(appointmentsQ.data)?.items ?? []
+		const appointmentItems = selectAppointmentList(appointmentsQ.data)?.items ?? []
+		const reviewItems = (reviewsQ.data ?? [])
+			.map(reviewQuoteAsPendingQuote)
+			.filter((review): review is PendingQuote => review !== null)
+		const items = [
+			...appointmentItems,
+			...reviewItems.filter(review => !appointmentItems.some(item => item.id === review.id)),
+		]
 		return (
 			items
 				.filter(isPendingQuote)
@@ -67,7 +99,7 @@ export function ClientPendingQuoteCountdown() {
 				.filter(entry => entry.expiresAt > nowMs)
 				.sort((left, right) => left.expiresAt - right.expiresAt)[0] ?? null
 		)
-	}, [appointmentsQ.data, nowMs])
+	}, [appointmentsQ.data, nowMs, reviewsQ.data])
 
 	if (!appointment) return null
 
@@ -79,11 +111,11 @@ export function ClientPendingQuoteCountdown() {
 	return (
 		<aside
 			aria-label="Pending quote payment"
-			className="bg-card text-card-foreground fixed bottom-4 right-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl ring-1 ring-black/5 dark:ring-white/10"
+			className="bg-card text-card-foreground fixed right-4 bottom-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl ring-1 ring-black/5 dark:ring-white/10"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
-					<p className="text-primary text-[0.65rem] font-semibold uppercase tracking-[0.16em]">
+					<p className="text-primary text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
 						Quote ready
 					</p>
 					<h2 className="mt-1 truncate text-sm font-semibold">{appointment.item.title}</h2>
