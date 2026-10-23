@@ -40,7 +40,12 @@ function isPendingQuote(appointment: Appointment): boolean {
 }
 
 export function ClientPendingQuoteCountdown() {
-	const appointmentsQ = useAppointmentsQuery({ status: "quote_sent", page: 1, limit: 50 })
+	const appointmentsQ = useAppointmentsQuery({
+		status: "quote_sent",
+		page: 1,
+		limit: 50,
+		includeDocumentReviewQuoteStaging: true,
+	})
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
 	React.useEffect(() => {

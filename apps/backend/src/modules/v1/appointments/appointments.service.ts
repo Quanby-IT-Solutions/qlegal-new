@@ -1230,7 +1230,9 @@ export class AppointmentsService {
 		const scopeWhere = this.appointmentsScopeWhere(ctx, input.asPrincipal === true)
 		const visibilityWhere = and(
 			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
+			input.includeDocumentReviewQuoteStaging
+				? undefined
+				: this.excludeDocumentReviewStagingAppointments(),
 			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		return input.status
@@ -1241,11 +1243,13 @@ export class AppointmentsService {
 	private async countAppointmentsByStatus(
 		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
 		ctx: QlegalSessionContext,
-		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign"> = {}
+		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign" | "includeDocumentReviewQuoteStaging"> = {}
 	): Promise<AppointmentStatusCounts> {
 		const visibilityWhere = and(
 			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
+			input.includeDocumentReviewQuoteStaging
+				? undefined
+				: this.excludeDocumentReviewStagingAppointments(),
 			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		const grouped = await db
