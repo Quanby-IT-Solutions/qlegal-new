@@ -1,4 +1,5 @@
 import 'package:mobile/core/auth/token_store.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/draft_store.dart';
 
 /// Everything sign-out has to remove (FR-AU-05, SEC-05).
@@ -78,10 +79,17 @@ class SignOutPurge {
     Object? firstError;
     StackTrace? firstStack;
 
-    for (final Future<void> Function() step in steps) {
+    for (int i = 0; i < steps.length; i++) {
       try {
-        await step();
+        await steps[i]();
       } on Object catch (error, stack) {
+        // **Which step, not only that one failed** (MQA-9). The caller can only say
+        // "some information couldn't be removed", and with every step behind one catch
+        // the device log could not say which. The type and position only, through the
+        // SEC-03 seam: an error's message can carry a path or a key.
+        QDiagnostics.debugPrint(
+          '[session] purge step ${i + 1}/${steps.length} failed: ${error.runtimeType}',
+        );
         firstError ??= error;
         firstStack ??= stack;
       }
