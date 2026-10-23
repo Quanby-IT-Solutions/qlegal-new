@@ -16,6 +16,7 @@ import {
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
+import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
 
 const QUOTE_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60 * 1000
 
@@ -43,7 +44,7 @@ function formatRemaining(seconds: number): string {
 type PendingQuote = Pick<
 	Appointment,
 	"id" | "title" | "status" | "scheduledAt" | "quoteSentAt" | "quoteExpiresAt" | "quoteTotalPhp"
->
+> & { reviewRequest?: DocumentReviewRequest }
 
 function isPendingQuote(appointment: Pick<Appointment, "status" | "quoteSentAt">): boolean {
 	return appointment.status === "quote_sent" && Boolean(appointment.quoteSentAt)
@@ -60,6 +61,7 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 		quoteSentAt: review.quoteSentAt,
 		quoteExpiresAt: null,
 		quoteTotalPhp: review.quoteTotalPhp ?? 0,
+		reviewRequest: review,
 	}
 }
 
@@ -71,6 +73,7 @@ export function ClientPendingQuoteCountdown() {
 		includeDocumentReviewQuoteStaging: true,
 	})
 	const reviewsQ = useDocumentReviewRequestsQuery()
+	const [reviewRequest, setReviewRequest] = React.useState<DocumentReviewRequest | null>(null)
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
 	React.useEffect(() => {
@@ -79,7 +82,17 @@ export function ClientPendingQuoteCountdown() {
 	}, [])
 
 	const appointment = React.useMemo(() => {
-		const appointmentItems = selectAppointmentList(appointmentsQ.data)?.items ?? []
+		const appointmentItems: PendingQuote[] = (
+			selectAppointmentList(appointmentsQ.data)?.items ?? []
+		).map(item => ({
+			id: item.id,
+			title: item.title,
+			status: item.status,
+			scheduledAt: item.scheduledAt,
+			quoteSentAt: item.quoteSentAt,
+			quoteExpiresAt: item.quoteExpiresAt,
+			quoteTotalPhp: item.quoteTotalPhp,
+		}))
 		const reviewItems = (reviewsQ.data ?? [])
 			.map(reviewQuoteAsPendingQuote)
 			.filter((review): review is PendingQuote => review !== null)
@@ -109,39 +122,61 @@ export function ClientPendingQuoteCountdown() {
 	const progress = Math.min(100, Math.max(0, (secondsLeft / quoteDurationSeconds) * 100))
 
 	return (
-		<aside
-			aria-label="Pending quote payment"
-			className="bg-card text-card-foreground fixed bottom-4 right-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl ring-1 ring-black/5 dark:ring-white/10"
-		>
-			<div className="flex items-start justify-between gap-3">
-				<div className="min-w-0">
-					<p className="text-primary text-[0.65rem] font-semibold uppercase tracking-[0.16em]">
-						Quote ready
-					</p>
-					<h2 className="mt-1 truncate text-sm font-semibold">{appointment.item.title}</h2>
-				</div>
-				<span className="text-destructive shrink-0 text-lg font-bold tabular-nums">
-					{formatRemaining(secondsLeft)}
-				</span>
-			</div>
-
-			<div className="mt-3 space-y-2">
-				<div className="flex items-center justify-between gap-3 text-sm">
-					<span className="text-muted-foreground">Amount due</span>
-					<span className="font-semibold">{formatPhp(appointment.item.quoteTotalPhp)}</span>
-				</div>
-				<p className="text-muted-foreground truncate text-xs">
-					Scheduled {formatSchedule(appointment.item.scheduledAt)}
-				</p>
-				<Progress value={progress} aria-label={`${formatRemaining(secondsLeft)} remaining`} />
-			</div>
-
-			<Link
-				href={`/appointments/${appointment.item.id}` as Route}
-				className="bg-primary text-primary-foreground mt-3 flex h-9 items-center justify-center rounded-lg px-3 text-sm font-medium transition-opacity hover:opacity-90"
+		<>
+			<aside
+				aria-label="Pending quote payment"
+				className="bg-card text-card-foreground fixed right-3 bottom-3 z-50 w-[min(19rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-lg ring-1 ring-black/5 dark:ring-white/10"
 			>
-				Review and pay
-			</Link>
-		</aside>
+				<div className="flex items-start justify-between gap-3">
+					<div className="min-w-0">
+						<p className="text-primary text-[0.6rem] font-semibold tracking-[0.14em] uppercase">
+							Quote ready
+						</p>
+						<h2 className="mt-0.5 truncate text-xs font-semibold">{appointment.item.title}</h2>
+					</div>
+					<span className="text-destructive shrink-0 text-base font-bold tabular-nums">
+						{formatRemaining(secondsLeft)}
+					</span>
+				</div>
+
+				<div className="mt-2 space-y-1.5">
+					<div className="flex items-center justify-between gap-3 text-xs">
+						<span className="text-muted-foreground">Amount due</span>
+						<span className="font-semibold">{formatPhp(appointment.item.quoteTotalPhp)}</span>
+					</div>
+					<p className="text-muted-foreground truncate text-[0.6875rem]">
+						Scheduled {formatSchedule(appointment.item.scheduledAt)}
+					</p>
+					<Progress value={progress} aria-label={`${formatRemaining(secondsLeft)} remaining`} />
+				</div>
+
+				{appointment.item.reviewRequest ? (
+					<button
+						type="button"
+						onClick={() => setReviewRequest(appointment.item.reviewRequest ?? null)}
+						className="bg-primary text-primary-foreground mt-2 flex h-8 w-full items-center justify-center rounded-md px-3 text-xs font-medium transition-opacity hover:opacity-90"
+					>
+						Review and pay
+					</button>
+				) : (
+					<Link
+						href={`/appointments/${appointment.item.id}` as Route}
+						className="bg-primary text-primary-foreground mt-2 flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium transition-opacity hover:opacity-90"
+					>
+						Review and pay
+					</Link>
+				)}
+			</aside>
+			{reviewRequest ? (
+				<DocumentReviewQuoteDialog
+					request={reviewRequest}
+					open
+					onOpenChange={open => {
+						if (!open) setReviewRequest(null)
+					}}
+					onResponded={() => setReviewRequest(null)}
+				/>
+			) : null}
+		</>
 	)
 }
