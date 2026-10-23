@@ -38,4 +38,12 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 		expect(row.fee).toBe(0)
 		expect(row.feeRemarks).toBeNull()
 	})
+
+	it("keeps the purpose the client entered at upload", () => {
+		const row = mapApiRegistryActToRow({
+			...apiAct(null),
+			purposeOfNotarization: "  Bank requirement  ",
+		})
+		expect(row.purposeOfNotarization).toBe("Bank requirement")
+	})
 })
