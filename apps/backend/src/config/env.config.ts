@@ -585,7 +585,11 @@ export const env = createEnv({
 		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
-		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
+		/**
+		 * Strongly recommended. Without it only ip-api's `proxy` flag can block, which
+		 * misses most commercial VPN exits; `hosting` deliberately does not block (it
+		 * labels carrier NAT pools too). Warned in prod.
+		 */
 		PROXYCHECK_API_KEY: z.string().optional(),
 		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),

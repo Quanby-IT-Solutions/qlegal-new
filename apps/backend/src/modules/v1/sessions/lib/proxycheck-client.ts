@@ -1,6 +1,12 @@
 import { Logger } from "@nestjs/common"
 
+import {
+	recordLocationAdvisorySignal,
+	withReputationMetrics,
+} from "@/common/metrics/observe-location-verdict"
 import { env } from "@/config/env.config"
+
+import { createIpReputationCache } from "./ip-reputation-cache"
 
 const log = new Logger("LocationProxyCheck")
 
@@ -8,7 +14,10 @@ export interface ProxyCheckIpData {
 	status?: "ok" | "error"
 	proxy?: "yes" | "no"
 	type?: string
+	/** Full country name ("Philippines") — display only, never a code comparison. */
 	country?: string
+	/** ISO-3166-1 alpha-2 code ("PH"). Only present when `asn=1` is requested. */
+	isocode?: string
 	asn?: string
 	provider?: string
 	organisation?: string
@@ -26,6 +35,15 @@ export interface VpnCheckResult {
 	isVpn: boolean
 	ipData: ProxyCheckIpData | null
 	message?: string
+}
+
+const cache = createIpReputationCache<VpnCheckResult>({
+	isCacheable: result => result.checked,
+})
+
+/** Drop cached verdicts — tests only. */
+export function clearVpnStatusCache(): void {
+	cache.clear()
 }
 
 /**
@@ -53,9 +71,22 @@ export async function checkVpnStatus(ip: string): Promise<VpnCheckResult> {
 		}
 	}
 
+	return cache.resolve(ip, () =>
+		withReputationMetrics(
+			"proxycheck",
+			"ip-check",
+			r => r.checked,
+			() => fetchVpnStatus(ip, key)
+		)
+	)
+}
+
+async function fetchVpnStatus(ip: string, key: string): Promise<VpnCheckResult> {
 	try {
-		const response = await fetch(`https://proxycheck.io/v2/${ip}?key=${key}&vpn=1`, {
-			headers: { Accept: "application/json" },
+		// `asn=1` is what populates `isocode` and `type`; the key travels as a header
+		// so it stays out of provider access logs and any proxy in between.
+		const response = await fetch(`https://proxycheck.io/v2/${ip}?vpn=1&asn=1`, {
+			headers: { Accept: "application/json", Key: key },
 		})
 
 		if (!response.ok) {
@@ -64,6 +95,21 @@ export async function checkVpnStatus(ip: string): Promise<VpnCheckResult> {
 		}
 
 		const data = (await response.json()) as ProxyCheckResponse
+
+		// Observed live: an unkeyed query (or one from an egress proxycheck distrusts)
+		// returns `status: "denied"` with no IP payload. Without this branch it fell
+		// through to the generic "missing IP payload" log, which sent you looking for
+		// a parsing bug instead of a credential problem.
+		if (data.status === "denied") {
+			log.error(`proxycheck.io denied the query: ${data.message ?? "no message"}`)
+			return {
+				checked: false,
+				isVpn: false,
+				ipData: null,
+				message: "VPN check access denied — check PROXYCHECK_API_KEY",
+			}
+		}
+
 		const ipPayload = data[ip]
 
 		if (!ipPayload || typeof ipPayload === "string") {
@@ -81,7 +127,16 @@ export async function checkVpnStatus(ip: string): Promise<VpnCheckResult> {
 			}
 		}
 
+		// Raw listing only. Whether it is strong enough to block is decided in
+		// `vpn-detection.ts` from `type` plus corroboration, so the whole policy
+		// lives in one readable place instead of half here and half there.
 		const isVpn = ipPayload.proxy === "yes"
+
+		if (isVpn) {
+			recordLocationAdvisorySignal("proxycheck_listing")
+			log.log(`PROXYCHECK_LISTING ip=${ip} type=${ipPayload.type} provider=${ipPayload.provider}`)
+		}
+
 		return { checked: true, isVpn, ipData: ipPayload }
 	} catch (error) {
 		log.error("Error checking VPN status", error)

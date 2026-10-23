@@ -20,6 +20,7 @@
 		"sc:smoke": "node scripts/sc-enfp-smoke.mjs",
 		"email:resend:domain": "node scripts/resend-domain.mjs",
 		"email:resend:probe": "node scripts/resend-probe.mjs",
+		"location:proxycheck:probe": "node scripts/proxycheck-probe.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
