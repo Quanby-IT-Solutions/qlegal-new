@@ -73,14 +73,14 @@ export function SidebarBrandLink({
 					) : (
 						<span
 							aria-hidden
-							className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold"
+							className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-[0.6875rem] font-semibold"
 						>
 							{firmInitials(name) || "F"}
 						</span>
 					)}
 					<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
 						<span className="truncate text-sm font-semibold tracking-tight">{name}</span>
-						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
+						<span className="text-primary truncate text-[0.6875rem] font-medium">{portalLabel}</span>
 					</div>
 				</>
 			) : quanby ? (
@@ -100,7 +100,7 @@ export function SidebarBrandLink({
 						<span className="truncate text-sm font-semibold tracking-tight">
 							{QUANBY_LEGAL_BRAND.name}
 						</span>
-						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
+						<span className="text-primary truncate text-[0.6875rem] font-medium">{portalLabel}</span>
 					</div>
 				</>
 			) : collapsed ? (
@@ -138,7 +138,7 @@ export function SidebarBrandLink({
 							className="absolute inset-0 hidden h-8 w-auto max-w-full object-contain object-left dark:block"
 						/>
 					</span>
-					<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
+					<span className="text-primary truncate text-[0.6875rem] font-medium">{portalLabel}</span>
 				</div>
 			)}
 		</Link>

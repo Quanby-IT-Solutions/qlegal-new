@@ -187,7 +187,7 @@ function SecretaryNavLink({
 					{item.href === "/secretary/messages" && unreadCount > 0 ? (
 						<Badge
 							variant="secondary"
-							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[10px]"
+							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[0.625rem]"
 						>
 							{unreadCount > 9 ? "9+" : unreadCount}
 						</Badge>
@@ -272,7 +272,7 @@ function SecretaryAccountMenu({
 				</Avatar>
 				<div className="hidden min-w-0 text-left sm:block">
 					<p className="max-w-32 truncate text-sm leading-tight font-medium">{user.name}</p>
-					<p className="text-muted-foreground max-w-40 truncate text-[11px] leading-tight">
+					<p className="text-muted-foreground max-w-40 truncate text-[0.6875rem] leading-tight">
 						{user.email}
 					</p>
 				</div>
@@ -286,7 +286,7 @@ function SecretaryAccountMenu({
 				<div className="px-2 py-1.5">
 					<p className="truncate text-sm font-medium">{user.name}</p>
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-					<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+					<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
 						{roleLabel}
 					</Badge>
 				</div>

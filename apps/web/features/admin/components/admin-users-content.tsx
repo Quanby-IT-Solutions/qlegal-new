@@ -925,10 +925,10 @@ function CertificateIssuanceChart({
 			>
 				<line x1="40" y1="105" x2="610" y2="105" className="stroke-border" strokeWidth="1" />
 				<line x1="40" y1="35" x2="610" y2="35" className="stroke-border/60" strokeWidth="1" />
-				<text x="12" y="39" className="fill-muted-foreground text-[10px]">
+				<text x="12" y="39" className="fill-muted-foreground text-[0.625rem]">
 					{max}
 				</text>
-				<text x="14" y="109" className="fill-muted-foreground text-[10px]">
+				<text x="14" y="109" className="fill-muted-foreground text-[0.625rem]">
 					0
 				</text>
 				{points.length > 0 ? (
@@ -972,7 +972,7 @@ function CertificateIssuanceChart({
 								x={point.x}
 								y="136"
 								textAnchor="middle"
-								className="fill-muted-foreground text-[10px]"
+								className="fill-muted-foreground text-[0.625rem]"
 							>
 								{point.label}
 							</text>
@@ -981,7 +981,7 @@ function CertificateIssuanceChart({
 					)
 				})}
 				<circle cx="280" cy="162" r="4" className="fill-primary" />
-				<text x="292" y="166" className="fill-muted-foreground text-[11px]">
+				<text x="292" y="166" className="fill-muted-foreground text-[0.6875rem]">
 					Certificates Issued
 				</text>
 			</svg>

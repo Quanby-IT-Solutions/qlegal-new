@@ -400,7 +400,7 @@ export function DmPeerChatSheet({
 								<SheetTitle className="truncate text-sm">{displayName}</SheetTitle>
 								<SupportPeerTag tag={peerSupportTag} />
 								{peerVerified ? (
-									<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+									<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 										Verified
 									</Badge>
 								) : null}
@@ -555,7 +555,7 @@ export function DmPeerChatSheet({
 						</div>
 					</form>
 
-					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[11px]">
+					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[0.6875rem]">
 						<Link
 							href="/messages"
 							className="hover:text-foreground underline-offset-4 hover:underline"

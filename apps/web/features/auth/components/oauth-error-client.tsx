@@ -108,7 +108,7 @@ export function OAuthErrorClient() {
 	return (
 		<AuthBrandShell>
 			<div className="mx-auto flex w-full max-w-md flex-col gap-5 text-center">
-				<p className="border-border/80 bg-muted/50 text-muted-foreground mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
+				<p className="border-border/80 bg-muted/50 text-muted-foreground mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[0.6875rem] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
 					Sign-in issue
 				</p>
 				<div className="space-y-2.5">

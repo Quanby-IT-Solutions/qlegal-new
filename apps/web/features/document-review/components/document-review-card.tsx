@@ -274,7 +274,7 @@ function ReviewRequestFilesList({
 											{isPreSigned ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+													<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-normal">
 														Pre-signed
 													</Badge>
 												</>
@@ -282,7 +282,7 @@ function ReviewRequestFilesList({
 											{showQuote && f.notarizationType ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+													<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
 														{notarizationLabel(f.notarizationType)}
 													</Badge>
 													<span aria-hidden>·</span>
@@ -848,7 +848,7 @@ export function DocumentReviewCard({
 						<div className="flex flex-wrap items-center gap-1.5">
 							<span className="text-muted-foreground text-xs">Fields of law:</span>
 							{(r.legalSpecializations ?? []).map(field => (
-								<Badge key={field} variant="secondary" className="text-[10px] font-normal">
+								<Badge key={field} variant="secondary" className="text-[0.625rem] font-normal">
 									{field}
 								</Badge>
 							))}
@@ -862,7 +862,7 @@ export function DocumentReviewCard({
 							<div className="flex flex-wrap items-center gap-1.5">
 								<span className="text-muted-foreground text-sm">Preferred times:</span>
 								{r.proposedSlots.map(s => (
-									<Badge key={s} variant="secondary" className="text-[10px] font-normal">
+									<Badge key={s} variant="secondary" className="text-[0.625rem] font-normal">
 										{formatSlotIso(s)}
 									</Badge>
 								))}

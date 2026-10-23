@@ -203,7 +203,10 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const reasons = formatNotCompletedReasons(act)
-	return reasons === "Act completed" ? EMPTY : text(reasons)
+	const note = reasons === "Act completed" ? "" : reasons
+	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const parts = [remark, note].filter(Boolean)
+	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
@@ -224,14 +227,15 @@ function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: stri
 }
 
 function purposeCell(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return EMPTY
-	return requests
-		.map(
-			req =>
-				`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
+	const chunks: string[] = []
+	const upload = act.purposeOfNotarization?.trim()
+	if (upload) chunks.push(`<div class="req">${text(upload)}</div>`)
+	for (const req of act.enbAccessRequests ?? []) {
+		chunks.push(
+			`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
 		)
-		.join("")
+	}
+	return chunks.length === 0 ? EMPTY : chunks.join("")
 }
 
 function requestedDocumentInfoCell(act: RegistryAct): string {

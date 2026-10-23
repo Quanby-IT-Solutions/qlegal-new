@@ -16,8 +16,10 @@ export default defineConfig({
 		// Threads retain per-file isolation without launching a Node process per file.
 		pool: process.platform === "win32" ? "threads" : "forks",
 		maxWorkers: 2,
-		// Interactive component tests routinely exceed 5s under full-suite load (pre-push).
-		testTimeout: 15_000,
+		// Component tests routinely exceed 5s under full-suite load (pre-push).
+		// The legal-templates hub render passed in isolation and still crossed 15s once
+		// while the rest of the suite was running.
+		testTimeout: 30_000,
 		passWithNoTests: true,
 		coverage: {
 			provider: "v8",

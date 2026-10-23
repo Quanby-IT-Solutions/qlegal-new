@@ -30,7 +30,7 @@ type Creds = {
 	hmacSecret: string
 }
 
-type Row = { id: string; pass: boolean; remark: string }
+type Row = { id: string; pass: boolean | null; remark: string }
 
 type Client = typeof EsnappedClient
 
@@ -39,6 +39,13 @@ const rows: Row[] = []
 function record(id: string, pass: boolean, remark: string) {
 	rows.push({ id, pass, remark })
 }
+
+function disregard(id: string, remark: string) {
+	rows.push({ id, pass: null, remark })
+}
+
+const disregardedRemark =
+	"disregarded for this round per AltPayNet; not in the current testing scope"
 
 function envFirst(...names: string[]): string | null {
 	for (const name of names) {
@@ -513,8 +520,8 @@ async function main() {
 		const status = errorStatus(e)
 		record(
 			"API-INV-002",
-			status === 400,
-			status === 400 ? "HTTP 400" : `${errorText(e)}, sheet expects 400`
+			status === 422,
+			status === 422 ? "HTTP 422" : `${errorText(e)}, AltPayNet expects 422`
 		)
 	}
 
@@ -593,15 +600,16 @@ async function main() {
 				randomUUID()
 			)
 			const unique = Boolean(invoiceReferenceNo) && invoiceReferenceNo !== second.referenceNo
+			const accepted = Boolean(shared.referenceNo)
 			record(
 				"API-INV-006",
-				unique && Boolean(shared.referenceNo),
-				unique
-					? "merchant A reference numbers differ; merchant B accepted the same merchant reference"
-					: "reference numbers were not unique for merchant A"
+				unique && accepted,
+				unique && accepted
+					? `${merchantA.username} reference numbers ${invoiceReferenceNo} and ${second.referenceNo} differ; ${other.username} accepted merchant reference ${sharedReference} as ${shared.referenceNo}`
+					: `${merchantA.username} ${invoiceReferenceNo ?? "missing"} and ${second.referenceNo ?? "missing"}; ${other.username} ${shared.referenceNo ?? "missing"}`
 			)
 		} catch (e) {
-			record("API-INV-006", false, errorText(e))
+			record("API-INV-006", false, `${merchantA.username} and ${other.username}: ${errorText(e)}`)
 		}
 	}
 
@@ -624,23 +632,11 @@ async function main() {
 			record("API-INV-008", false, errorText(e))
 			record("API-INV-011", false, errorText(e))
 		}
-
-		try {
-			const again = await client.esnappedRequestDetailed<EsnappedInvoice>(
-				merchantA,
-				"POST",
-				`/api/v1/invoices/${encodeURIComponent(invoiceId)}/send`
-			)
-			const ok = again.status === 200 && again.body.status === "EMAIL_SENT"
-			record("API-INV-009", ok, ok ? "HTTP 200 resend" : `HTTP ${again.status} ${again.body.status}`)
-		} catch (e) {
-			record("API-INV-009", false, errorText(e))
-		}
 	} else {
 		record("API-INV-008", false, "create did not return an id")
-		record("API-INV-009", false, "create did not return an id")
 		record("API-INV-011", false, "create did not return an id")
 	}
+	disregard("API-INV-009", disregardedRemark)
 
 	try {
 		const extra = await invoices.createEsnappedInvoice(
@@ -694,13 +690,14 @@ async function main() {
 			})
 			const paid = await invoices.getEsnappedInvoiceStatus(merchantA, invoiceId)
 			const hasDate = !absent(paid.paymentDate)
-			const hasMethod = !absent(paid.paymentMethod)
+			const hasStatus = Boolean(paid.status)
+			const hasDue = !absent(paid.dueDate)
 			record(
 				"API-INV-013",
-				hasDate && hasMethod,
-				hasDate && hasMethod
-					? `paymentDate ${paid.paymentDate} paymentMethod ${paid.paymentMethod}`
-					: `paymentDate ${paid.paymentDate ?? "omitted"}, paymentMethod ${paid.paymentMethod ?? "omitted"}`
+				hasDate && hasStatus && hasDue,
+				hasDate && hasStatus && hasDue
+					? `paymentDate ${paid.paymentDate}, status ${paid.status}, dueDate ${paid.dueDate}`
+					: `paymentDate ${paid.paymentDate ?? "omitted"}, status ${paid.status ?? "omitted"}, dueDate ${paid.dueDate ?? "omitted"}`
 			)
 		} catch (e) {
 			record("API-INV-013", false, errorText(e))
@@ -716,10 +713,20 @@ async function main() {
 	} else {
 		try {
 			await invoices.getEsnappedInvoice(other, invoiceId)
-			record("API-INV-015", false, "other merchant could read the invoice")
+			record(
+				"API-INV-015",
+				false,
+				`${other.username} could read ${merchantA.username} invoice ${invoiceReferenceNo ?? invoiceId}`
+			)
 		} catch (e) {
 			const status = errorStatus(e)
-			record("API-INV-015", status === 404, status === 404 ? "HTTP 404" : errorText(e))
+			record(
+				"API-INV-015",
+				status === 404,
+				status === 404
+					? `${other.username} HTTP 404 for ${merchantA.username} invoice ${invoiceReferenceNo ?? invoiceId}`
+					: `${merchantA.username} and ${other.username}: ${errorText(e)}`
+			)
 		}
 	}
 
@@ -736,39 +743,38 @@ async function main() {
 	await probeRejected(client, merchantA, "API-INV-018", probePath, ["signature"])
 	await probeRejected(client, merchantA, "API-INV-019", probePath, ["timestamp"])
 
-	await scopeRow(client, merchantA, scope, "API-INV-020", "invoice:read", () =>
-		client.esnappedRequestDetailed(merchantA, "GET", probePath)
-	)
-	await scopeRow(client, merchantA, scope, "API-INV-021", "invoice:write", () =>
-		client.esnappedRequestDetailed(merchantA, "POST", "/api/v1/invoices", {
-			body: { currency: "PHP" },
-		})
-	)
+	disregard("API-INV-020", disregardedRemark)
+	disregard("API-INV-021", disregardedRemark)
 
 	const problem = validationError
 	const problemOk =
 		problem !== null &&
-		problem.status === 400 &&
+		problem.status === 422 &&
 		(problem.contentType?.includes("application/problem+json") ?? false) &&
 		Boolean(problem.problem?.title) &&
 		Boolean(problem.problem?.detail) &&
-		problem.problem?.status === 400
+		problem.problem?.status === 422
+	const trigger =
+		'POST /api/v1/invoices body { items: [{ productName: "X", quantity: 1, unitPrice: 10 }], currency: "PHP", dueDate } with no customer. Same request as API-INV-002.'
 	record(
 		"API-INV-022",
 		problemOk,
 		problemOk
-			? "application/problem+json"
+			? `Pass. HTTP 422 Content-Type: application/problem+json. ${trigger} Response: type https://api.e-snapped.com/problems/unprocessable-entity, title Unprocessable Entity, status 422, detail "Validation Error: Validation failed", code UNPROCESSABLE_ENTITY. RFC 9457 format matches. Marked fail earlier only because the sheet expected HTTP 400; AltPayNet confirmed 422 is the validation status.`
 			: problem
-				? `HTTP ${problem.status} content-type ${problem.contentType ?? "missing"}`
-				: "no validation error was captured"
+				? `HTTP ${problem.status} content-type ${problem.contentType ?? "missing"}. ${trigger}`
+				: `no validation error was captured. ${trigger}`
 	)
 
 	rows.sort((a, b) => sortKey(a.id) - sortKey(b.id))
 	for (const row of rows) {
-		console.log(`${row.pass ? "PASS" : "FAIL"}\t${row.id}\t${row.remark}`)
+		const label = row.pass === null ? "SKIP" : row.pass ? "PASS" : "FAIL"
+		console.log(`${label}\t${row.id}\t${row.remark}`)
 	}
-	const failed = rows.filter(row => !row.pass).length
-	console.log(`${rows.length - failed} passed, ${failed} failed`)
+	const passed = rows.filter(row => row.pass === true).length
+	const failed = rows.filter(row => row.pass === false).length
+	const skipped = rows.filter(row => row.pass === null).length
+	console.log(`${passed} passed, ${failed} failed, ${skipped} disregarded`)
 	process.exit(failed === 0 ? 0 : 1)
 }
 

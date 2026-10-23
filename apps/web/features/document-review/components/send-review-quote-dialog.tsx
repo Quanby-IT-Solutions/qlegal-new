@@ -163,7 +163,7 @@ function ConfirmationTooltip({
 						render={
 							<span
 								aria-label="Why is this confirmation unavailable?"
-								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[11px]"
+								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[0.6875rem]"
 								tabIndex={0}
 							>
 								?

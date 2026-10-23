@@ -46,16 +46,16 @@ export function EnbComplianceFormSummary({ request }: { request: EnbAccessReques
 				<div className="flex flex-wrap items-center gap-2">
 					<p className="text-sm font-medium">Requester compliance form</p>
 					{request.certifiedTrueCopy ? (
-						<Badge variant="secondary" className="text-[10px]">
+						<Badge variant="secondary" className="text-[0.625rem]">
 							Certified true copy
 						</Badge>
 					) : (
-						<Badge variant="outline" className="text-[10px] capitalize">
+						<Badge variant="outline" className="text-[0.625rem] capitalize">
 							{request.requestType}
 						</Badge>
 					)}
 					{requestModeLabel(request.requestMode ?? null) ? (
-						<Badge variant="outline" className="text-[10px]">
+						<Badge variant="outline" className="text-[0.625rem]">
 							{requestModeLabel(request.requestMode ?? null)}
 						</Badge>
 					) : null}

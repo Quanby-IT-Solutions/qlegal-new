@@ -48,7 +48,7 @@ export function FaqDocumentModal({ faq, onOpenChange }: FaqDocumentModalProps) {
 
 				<div className="flex min-h-0 flex-1 flex-col lg:flex-row">
 					<aside className="border-border/60 shrink-0 border-b lg:w-56 lg:border-r lg:border-b-0 xl:w-64">
-						<p className="text-muted-foreground px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide uppercase lg:px-3">
+						<p className="text-muted-foreground px-4 pt-3 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase lg:px-3">
 							On this page
 						</p>
 						<nav

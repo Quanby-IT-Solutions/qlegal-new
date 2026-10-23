@@ -339,7 +339,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{showAddSigners ? (
 				<div className="space-y-1.5">
 					{canManageSigning ? (
-						<p className="text-muted-foreground text-[11px] leading-snug">
+						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 							Select who must sign from participants already in this session. Signer count was set
 							when the quote was sent.
 						</p>

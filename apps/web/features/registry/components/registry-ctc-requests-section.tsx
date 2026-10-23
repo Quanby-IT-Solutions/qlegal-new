@@ -155,20 +155,20 @@ export function RegistryCtcRequestsSection({
 											{quoteLabel ? (
 												<span className="text-sm font-medium">{quoteLabel}</span>
 											) : (
-												<Badge variant="outline" className="text-[9px]">
+												<Badge variant="outline" className="text-[0.5625rem]">
 													Awaiting quote
 												</Badge>
 											)}
 										</TableCell>
 										<TableCell>
 											{paid ? (
-												<Badge className="bg-emerald-600/90 text-[9px] hover:bg-emerald-600/90">
+												<Badge className="bg-emerald-600/90 text-[0.5625rem] hover:bg-emerald-600/90">
 													Paid
 												</Badge>
 											) : quoteReady ? (
 												<Badge
 													variant="outline"
-													className="border-amber-500/50 bg-amber-500/15 text-[9px]"
+													className="border-amber-500/50 bg-amber-500/15 text-[0.5625rem]"
 												>
 													Awaiting payment
 												</Badge>

@@ -193,7 +193,7 @@ function TemplateCard({
 				<div className="min-w-0">
 					<h3 className="text-sm leading-snug font-semibold">{title}</h3>
 					{sourceLabel === "My template" ? (
-						<span className="bg-primary/10 text-primary mt-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium">
+						<span className="bg-primary/10 text-primary mt-1 inline-block rounded-full px-1.5 py-0.5 text-[0.625rem] font-medium">
 							My template
 						</span>
 					) : null}

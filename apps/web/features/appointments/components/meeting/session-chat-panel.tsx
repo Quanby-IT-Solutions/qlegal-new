@@ -91,7 +91,7 @@ export function SessionChatPanel({
 									<span className="text-foreground font-medium">
 										{selfDisplayHint && m.senderName === selfDisplayHint ? "You" : m.senderName}
 									</span>
-									<span title={m.createdAt} className="font-mono text-[10px]">
+									<span title={m.createdAt} className="font-mono text-[0.625rem]">
 										{format(parseISO(m.createdAt), "h:mm a")}
 									</span>
 								</div>

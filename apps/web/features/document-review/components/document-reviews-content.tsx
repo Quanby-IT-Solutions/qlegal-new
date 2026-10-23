@@ -167,7 +167,7 @@ function DocumentReviewStatusMobileFilter({
 									/>
 									<span className="text-sm font-medium">{status.label}</span>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{counts[status.key]}
 								</Badge>
 							</label>
@@ -602,7 +602,7 @@ export function DocumentReviewsContent({
 							New today
 							<span
 								className={cn(
-									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums",
+									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] leading-5 font-semibold tabular-nums",
 									showingTodaysApprovals ? "bg-white/25 text-white" : "bg-amber-500 text-white"
 								)}
 							>
@@ -653,7 +653,7 @@ export function DocumentReviewsContent({
 									{t.label}
 									<span
 										className={cn(
-											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums",
+											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] leading-4 font-semibold tabular-nums",
 											t.key === "for_approval" && counts.for_approval > 0
 												? "bg-amber-500 text-white group-data-active/status:bg-white/25"
 												: "bg-muted text-muted-foreground group-data-active/status:bg-primary/15 group-data-active/status:text-primary"

@@ -66,7 +66,7 @@ function PeerRow({
 					<p className="truncate text-sm font-medium">{peer.name}</p>
 					<SupportPeerTag tag={peer.supportTag} />
 					{peer.isVerified ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 							Verified
 						</Badge>
 					) : null}
@@ -94,9 +94,9 @@ function PeerRow({
 				)}
 			</div>
 			{peer.existingConversationId ? (
-				<span className="text-muted-foreground text-[10px]">Open</span>
+				<span className="text-muted-foreground text-[0.625rem]">Open</span>
 			) : (
-				<span className="text-muted-foreground text-[10px]">Start</span>
+				<span className="text-muted-foreground text-[0.625rem]">Start</span>
 			)}
 		</button>
 	)
@@ -119,7 +119,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-[0.6875rem] font-medium uppercase tracking-wide">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>

@@ -120,7 +120,7 @@ export function TermsIdentityVerificationSection({
 						<p className="text-foreground font-poppins text-sm font-bold">Identity verification</p>
 						<span
 							className={cn(
-								"font-montserrat rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]",
+								"font-montserrat rounded-full border px-2 py-0.5 text-[0.625rem] font-semibold sm:text-[0.6875rem]",
 								statusBadgeClass(duplicateBlocked ? "rejected" : identityStatus)
 							)}
 						>
@@ -130,17 +130,17 @@ export function TermsIdentityVerificationSection({
 					{duplicateBlocked ? (
 						<IdentityDuplicateBlockedNotice
 							reference={profile?.identityBlockedReference}
-							className="font-montserrat text-[11px] sm:text-xs"
+							className="font-montserrat text-[0.6875rem] sm:text-xs"
 						/>
 					) : (
-						<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
+						<p className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
 							{KYC_VERIFICATION_TEMPORARILY_DISABLED
 								? KYC_VERIFICATION_COMING_SOON_MESSAGE
 								: statusDescription(identityStatus, role)}
 						</p>
 					)}
 					{hv.error && !kycVerified && !duplicateBlocked ? (
-						<p className="font-montserrat text-[11px] leading-relaxed text-red-600 dark:text-red-300">
+						<p className="font-montserrat text-[0.6875rem] leading-relaxed text-red-600 dark:text-red-300">
 							{hv.error}
 						</p>
 					) : null}

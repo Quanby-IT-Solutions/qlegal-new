@@ -89,7 +89,7 @@ export function TourCard({
 			className="client-tour-card border-primary/20 bg-popover/98 w-[min(16rem,calc(100vw-2.5rem))] max-w-[calc(100vw-2.5rem)] shadow-xl backdrop-blur-sm"
 		>
 			<CardHeader className="gap-1 pb-1">
-				<p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
+				<p className="text-muted-foreground text-[0.625rem] font-semibold tracking-widest uppercase">
 					Step {currentStep + 1} of {totalSteps}
 				</p>
 				<CardTitle className="flex items-start gap-2 text-sm leading-snug">
