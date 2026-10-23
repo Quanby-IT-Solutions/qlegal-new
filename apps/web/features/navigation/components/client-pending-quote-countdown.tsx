@@ -59,7 +59,7 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 		scheduledAt: review.quoteScheduledAt ?? review.proposedSlots[0] ?? review.quoteSentAt,
 		quoteSentAt: review.quoteSentAt,
 		quoteExpiresAt: null,
-		quoteTotalPhp: review.quoteTotalPhp,
+		quoteTotalPhp: review.quoteTotalPhp ?? 0,
 	}
 }
 
@@ -111,11 +111,11 @@ export function ClientPendingQuoteCountdown() {
 	return (
 		<aside
 			aria-label="Pending quote payment"
-			className="bg-card text-card-foreground fixed right-4 bottom-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl ring-1 ring-black/5 dark:ring-white/10"
+			className="bg-card text-card-foreground fixed bottom-4 right-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-xl ring-1 ring-black/5 dark:ring-white/10"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
-					<p className="text-primary text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
+					<p className="text-primary text-[0.65rem] font-semibold uppercase tracking-[0.16em]">
 						Quote ready
 					</p>
 					<h2 className="mt-1 truncate text-sm font-semibold">{appointment.item.title}</h2>

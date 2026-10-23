@@ -1243,7 +1243,10 @@ export class AppointmentsService {
 	private async countAppointmentsByStatus(
 		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
 		ctx: QlegalSessionContext,
-		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign" | "includeDocumentReviewQuoteStaging"> = {}
+		input: Pick<
+			ListAppointmentsInput,
+			"excludeInPersonQuicksign" | "includeDocumentReviewQuoteStaging"
+		> = {}
 	): Promise<AppointmentStatusCounts> {
 		const visibilityWhere = and(
 			scopeWhere,
@@ -5216,8 +5219,7 @@ export class AppointmentsService {
 				and(
 					eq(appointments.status, "quote_sent"),
 					isNotNull(appointments.quoteSentAt),
-					lte(appointments.quoteSentAt, cutoff),
-					notInArray(appointments.quotePaymentChannel, ["billing_arrangement", "waived"])
+					lte(appointments.quoteSentAt, cutoff)
 				)
 			)
 

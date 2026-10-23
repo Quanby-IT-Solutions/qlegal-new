@@ -2497,10 +2497,8 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * sendQuote's payment step. Payment appointment shells are only needed when the client owes
-	 * a fee; ₱0 quotes (including eDST attached but not charged) skip this, and acceptQuote
-	 * creates the meeting/QuickSign path without checkout. A hybrid quote whose setup awaits the
-	 * client's confirmation gets its shell but no payment link (issued on confirm).
+	 * sendQuote's payment step. Every quote gets an appointment shell so the client has a visible
+	 * review window, while only quotes with a positive total receive a payment link.
 	 */
 	private async prepareQuotePaymentAfterSend(
 		updated: DocumentReviewRequestRow,
@@ -2508,10 +2506,11 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
 		const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
+		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(updated, null, {
+			refreshFromQuote: true,
+			allowZeroFee: true,
+		})
 		if (quoteFeeTotal > 0) {
-			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(updated, null, {
-				refreshFromQuote: true,
-			})
 			const channel =
 				updated.quotePaymentChannel === "cash"
 					? "cash"
@@ -2532,15 +2531,12 @@ export class DocumentReviewRequestsService {
 			} else {
 				await this.issueQuotePayment(quoteAppointmentId, channel)
 			}
-		} else if (updated.quoteAppointmentId) {
+		} else {
 			await this.quoteEinvoice.supersedeOpen(
-				{ appointmentId: updated.quoteAppointmentId },
+				{ appointmentId: quoteAppointmentId },
 				"Quote revised to ₱0"
 			)
-			await this.quoteExternalPayment.supersedeOpen(
-				updated.quoteAppointmentId,
-				"Quote revised to ₱0"
-			)
+			await this.quoteExternalPayment.supersedeOpen(quoteAppointmentId, "Quote revised to ₱0")
 		}
 	}
 
@@ -5645,7 +5641,7 @@ export class DocumentReviewRequestsService {
 	private async ensureQuoteAppointmentForRow(
 		row: DocumentReviewRequestRow,
 		selectedSlot?: string | null,
-		opts?: { refreshFromQuote?: boolean }
+		opts?: { refreshFromQuote?: boolean; allowZeroFee?: boolean }
 	): Promise<string> {
 		const lockedScheduledAt = selectedSlot?.trim()
 			? resolveAcceptedQuoteSlot(row, selectedSlot)
@@ -5719,7 +5715,7 @@ export class DocumentReviewRequestsService {
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const feeTotal = this.resolveReviewQuoteFeeTotalPhp(row, fileLinks)
-		if (feeTotal <= 0) {
+		if (feeTotal <= 0 && !opts?.allowZeroFee) {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote has no fees to pay" })
 		}
 
