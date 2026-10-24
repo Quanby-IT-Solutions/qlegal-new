@@ -2,6 +2,7 @@ import {
 	applyRenMeetingExtensionFee,
 	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
+	renExtensionClientPhpPerBlock,
 } from "./ren-meeting-extension"
 
 describe("REN meeting extension fee", () => {
@@ -26,6 +27,29 @@ describe("REN meeting extension fee", () => {
 
 	it("charges the client ₱50 for each extension", () => {
 		expect(REN_MEETING_EXTENSION_PHP).toBe(50)
+	})
+
+	it("adds ₱50 per block when the quoted notarial total is positive", () => {
+		expect(renExtensionClientPhpPerBlock(500)).toBe(50)
+		expect(
+			applyRenMeetingExtensionFee(
+				{ qreditsConsumed: 2, qreditsFeePhp: 100, totalPhp: 600 },
+				2,
+				renExtensionClientPhpPerBlock(500)
+			)
+		).toEqual({
+			qreditsConsumed: 4,
+			qreditsFeePhp: 200,
+			totalPhp: 700,
+		})
+	})
+
+	it("leaves the client total unchanged when the quoted notarial total is ₱0", () => {
+		expect(renExtensionClientPhpPerBlock(0)).toBe(0)
+		const breakdown = { qreditsConsumed: 2, qreditsFeePhp: 0, totalPhp: 0 }
+		expect(applyRenMeetingExtensionFee(breakdown, 2, renExtensionClientPhpPerBlock(0))).toBe(
+			breakdown
+		)
 	})
 })
 
