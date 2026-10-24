@@ -67,7 +67,7 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.openConversation(userId, input.peerUserId)
+			return this.service.openConversation(userId, input.peerUserId, input.source)
 		})
 	}
 

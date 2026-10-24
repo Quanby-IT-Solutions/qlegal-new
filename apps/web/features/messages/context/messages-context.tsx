@@ -14,6 +14,7 @@ import {
 	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
+import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	flattenMessagePages,
@@ -93,6 +94,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const conversationParam = searchParams.get("conversation")
 	const draftParam = searchParams.get("draft")
 	const supportParam = searchParams.get("support")
+	const withParam = searchParams.get("with")?.trim() ?? ""
 	const ticketIdParam = searchParams.get("ticketId")
 	const statusTicketIdParam = searchParams.get("statusTicketId")
 	const ticketStatusParam = searchParams.get("ticketStatus")
@@ -131,6 +133,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const markReadRef = React.useRef(markRead)
 	const consumedDraftParamRef = React.useRef("")
 	const consumedSupportIntentRef = React.useRef("")
+	const consumedWithRef = React.useRef("")
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -405,12 +408,15 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const startConversationWithPeer = React.useCallback(
 		async (
 			peerUserId: string,
-			_existingConversationId?: string | null
+			_existingConversationId?: string | null,
+			source?: "profile_qr"
 		): Promise<{ ok: boolean; message?: string }> => {
 			if (!peerUserId) return { ok: false, message: "Invalid user selected." }
 
 			try {
-				const conversation = await openConversation.mutateAsync(peerUserId)
+				const conversation = await openConversation.mutateAsync(
+					source ? { peerUserId, source } : peerUserId
+				)
 				setSelectedId(conversation.id)
 				return { ok: true }
 			} catch {
@@ -419,6 +425,19 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		},
 		[openConversation]
 	)
+
+	React.useEffect(() => {
+		if (!withParam || !userId) return
+		if (consumedWithRef.current === withParam) return
+		consumedWithRef.current = withParam
+		void startConversationWithPeer(withParam, null, "profile_qr").then(result => {
+			if (result.ok) {
+				consumePostLoginRedirect()
+				return
+			}
+			consumedWithRef.current = ""
+		})
+	}, [withParam, userId, startConversationWithPeer])
 
 	React.useEffect(() => {
 		if (

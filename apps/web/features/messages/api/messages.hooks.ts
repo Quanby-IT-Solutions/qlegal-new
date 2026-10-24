@@ -103,8 +103,10 @@ export function useMarkConversationReadMutation() {
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (peerUserId: string) =>
-			(orpcClient as any).message.openConversation({ peerUserId }) as Promise<Conversation>,
+		mutationFn: async (input: string | { peerUserId: string; source?: "profile_qr" }) => {
+			const payload = typeof input === "string" ? { peerUserId: input } : input
+			return (orpcClient as any).message.openConversation(payload) as Promise<Conversation>
+		},
 		onSuccess: async conversation => {
 			queryClient.setQueryData(
 				api.message.listConversations.key(),

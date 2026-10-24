@@ -10,6 +10,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
+import { ConsultationProfileChatQr } from "./consultation-profile-chat-qr"
 import {
 	ConsultationScheduleGrid,
 	type ConsultationSlotSelection,
@@ -128,6 +129,7 @@ export function ConsultationLawyerCard({
 						</div>
 					</div>
 				</div>
+				<ConsultationProfileChatQr userId={lawyer.id} name={displayName} />
 				<div className="border-border/60 space-y-1.5 border-t pt-3">
 					<h3 className="text-foreground text-sm font-semibold">
 						About the {kind === "enp" ? "ENP" : "lawyer"}

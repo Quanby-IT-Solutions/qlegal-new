@@ -172,9 +172,7 @@ export class MessagesService {
 		if (existing) return
 
 		const [clientUserId, enpUserId] =
-			viewerKind === "client"
-				? [viewerUserId, peerUserId]
-				: [peerUserId, viewerUserId]
+			viewerKind === "client" ? [viewerUserId, peerUserId] : [peerUserId, viewerUserId]
 		const [review] = await db
 			.select({ id: documentReviewRequests.id })
 			.from(documentReviewRequests)
@@ -737,7 +735,29 @@ export class MessagesService {
 		}
 	}
 
-	async openConversation(viewerUserId: string, peerUserId: string) {
+	/**
+	 * A profile QR is a public invite to message that ENP or lawyer.
+	 * Creating the conversation first satisfies the later contact check.
+	 */
+	private async allowProfileQrConversation(
+		viewerUserId: string,
+		peerUserId: string
+	): Promise<void> {
+		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, peerUserId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This QR code is only for messaging a listed ENP or lawyer.",
+			})
+		}
+		await this.ensureConversationForUsers(viewerUserId, peerUserId)
+	}
+
+	async openConversation(viewerUserId: string, peerUserId: string, source?: "profile_qr") {
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
@@ -763,6 +783,9 @@ export class MessagesService {
 				verifiedByUserId,
 				supportTagsByUserId
 			)
+		}
+		if (source === "profile_qr") {
+			await this.allowProfileQrConversation(viewerUserId, peerUserId)
 		}
 		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 		const [peer] = await db

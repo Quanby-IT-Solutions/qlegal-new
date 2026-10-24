@@ -16,6 +16,10 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	peekPostLoginRedirect,
+	sanitizePostLoginRedirect,
+} from "@/features/auth/lib/post-login-redirect"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
@@ -176,7 +180,8 @@ export function RealOnboardingFlow() {
 	React.useEffect(() => {
 		if (!profile) return
 		if (!shouldRedirectToOnboarding(profile)) {
-			router.replace("/dashboard")
+			const returnPath = sanitizePostLoginRedirect(peekPostLoginRedirect())
+			router.replace((returnPath ?? "/dashboard") as Route)
 		}
 	}, [profile, router])
 

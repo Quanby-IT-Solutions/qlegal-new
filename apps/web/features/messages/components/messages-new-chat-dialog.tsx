@@ -169,14 +169,9 @@ export function MessagesNewChatDialog() {
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger
 				render={
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						className="size-7"
-						aria-label="New conversation"
-					>
-						<HugeiconsIcon icon={Add01Icon} className="size-4" />
+					<Button type="button" size="lg" className="h-10 shrink-0 rounded-xl">
+						<HugeiconsIcon icon={Add01Icon} className="mr-1.5 size-4" />
+						New Message
 					</Button>
 				}
 			/>
