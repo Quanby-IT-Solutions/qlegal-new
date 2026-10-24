@@ -293,7 +293,7 @@ export const sessionsContract = {
 			method: "POST",
 			path: "/sessions/meeting-time-block/sync",
 			summary:
-				"Read the REN meeting timer, or confirm another 30 minutes (1 Qredit and ₱50 on the client fee)",
+				"Read the REN meeting timer, or confirm another 30 minutes (1 Qredit; ₱50 on the client fee unless the quote is ₱0)",
 			tags: ["Sessions"],
 		})
 		.input(SyncMeetingTimeBlockInputSchema)
