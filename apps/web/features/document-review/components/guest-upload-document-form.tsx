@@ -303,6 +303,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						onLocalChange={setLocalDocs}
 						onUploadingChange={setDocsUploading}
 						skipTotalUploadLimit={isConsultation}
+						showJuratUploadNotice
 					/>
 				</section>
 			</div>

@@ -157,6 +157,7 @@ export function UploadDocumentWizard() {
 							uploaded={documents}
 							onChange={setDocuments}
 							onUploadingChange={setDocsUploading}
+							showJuratUploadNotice
 						/>
 					)}
 					{currentStep.key === "details" && <DetailsStep value={details} onChange={setDetails} />}

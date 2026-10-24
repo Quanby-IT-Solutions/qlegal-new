@@ -63,6 +63,8 @@ interface DocumentsUploadStepProps {
 	onUploadLimitChange?: (limitMb: DocumentUploadLimitMb) => void
 	/** Show the 25 MB / 50 MB choice (authenticated flow). */
 	allowUploadLimitChoice?: boolean
+	/** Client-facing reminder for jurat documents, which must be uploaded unsigned. */
+	showJuratUploadNotice?: boolean
 }
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.85
@@ -182,6 +184,7 @@ export function DocumentsUploadStep({
 	uploadLimitMb = DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	onUploadLimitChange,
 	allowUploadLimitChoice = false,
+	showJuratUploadNotice = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
@@ -332,6 +335,12 @@ export function DocumentsUploadStep({
 
 	return (
 		<div className="space-y-4">
+			{showJuratUploadNotice ? (
+				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					If this document will be notarized as a jurat, upload it unsigned. The principal must sign
+					during the notarization session; pre-signed jurats are not permitted.
+				</p>
+			) : null}
 			<section
 				className={cn(
 					"flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
