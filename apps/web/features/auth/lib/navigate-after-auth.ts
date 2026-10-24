@@ -8,7 +8,7 @@ import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { isAdminRole } from "./admin-role"
-import { consumePostLoginRedirect } from "./post-login-redirect"
+import { consumePostLoginRedirect, savePostLoginRedirect } from "./post-login-redirect"
 import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -57,6 +57,11 @@ export async function navigateToMfa(
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}
+	// prepareFreshAuthSignIn() wipes the sessionStorage copy saved by the login/register
+	// page, and /mfa cannot receive this in-memory path. Re-save it so MFA success
+	// (navigateAfterAuth with no path) still returns to e.g. the booking upload flow.
+	const pendingRedirect = safeAppPath(postAuthRedirectPath?.trim() ?? null)
+	if (pendingRedirect) savePostLoginRedirect(pendingRedirect)
 	replaceRoute(router, "/mfa", options)
 }
 

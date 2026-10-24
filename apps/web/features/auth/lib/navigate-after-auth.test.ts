@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime"
+
+import { POST_LOGIN_REDIRECT_KEY } from "@/features/auth/lib/post-login-redirect"
+
+import { navigateAfterAuth, navigateToMfa } from "./navigate-after-auth"
+
+const mocks = vi.hoisted(() => ({
+	emailMfaStatus: vi.fn(),
+	authProfileMe: vi.fn(),
+}))
+
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: { getSession: vi.fn() },
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpcClient: {
+		emailMfa: { status: mocks.emailMfaStatus },
+		authProfile: { me: mocks.authProfileMe },
+	},
+}))
+
+vi.mock("@/features/partner-connect/lib/partner-referral", () => ({
+	flushPartnerReferral: vi.fn(async () => undefined),
+}))
+
+function makeRouter() {
+	return { replace: vi.fn(), push: vi.fn() } as unknown as AppRouterInstance & {
+		replace: ReturnType<typeof vi.fn>
+	}
+}
+
+const BOOKING_PATH = "/book-appointments?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
+
+describe("navigateToMfa", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+		mocks.emailMfaStatus.mockReset()
+		mocks.authProfileMe.mockReset()
+	})
+
+	it("persists the post-auth redirect before detouring to /mfa", async () => {
+		// prepareFreshAuthSignIn() wiped the sessionStorage copy during sign-in; the /mfa
+		// page later calls navigateAfterAuth(router, null) and must still find this path.
+		mocks.emailMfaStatus.mockResolvedValue({ mfaVerified: false })
+		const router = makeRouter()
+
+		await navigateToMfa(router, BOOKING_PATH)
+
+		expect(router.replace).toHaveBeenCalledWith("/mfa")
+		expect(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)).toBe(BOOKING_PATH)
+	})
+
+	it("navigates straight to the redirect when MFA is already verified", async () => {
+		mocks.emailMfaStatus.mockResolvedValue({ mfaVerified: true })
+		mocks.authProfileMe.mockResolvedValue({ role: "client" })
+		const router = makeRouter()
+
+		await navigateToMfa(router, BOOKING_PATH)
+
+		expect(router.replace).toHaveBeenCalledWith(BOOKING_PATH)
+	})
+})
+
+describe("navigateAfterAuth", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+		mocks.emailMfaStatus.mockReset()
+		mocks.authProfileMe.mockReset()
+	})
+
+	it("consumes the stored redirect saved before the /mfa detour", async () => {
+		// MFA success path: EmailMfaClient calls navigateAfterAuth(router, null).
+		sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, BOOKING_PATH)
+		mocks.authProfileMe.mockResolvedValue({ role: "client" })
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith(BOOKING_PATH)
+		expect(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)).toBeNull()
+	})
+
+	it("falls back to the role route when nothing was stored", async () => {
+		mocks.authProfileMe.mockResolvedValue({ role: "client", hasEnpProfile: false })
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith("/dashboard")
+	})
+})
