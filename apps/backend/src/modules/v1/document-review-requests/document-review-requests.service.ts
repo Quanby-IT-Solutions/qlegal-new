@@ -1478,12 +1478,19 @@ export class DocumentReviewRequestsService {
 		try {
 			quoted = await this.sendQuote(ctx, {
 				id: inserted.id,
-				clientTimeDecision: "no_client_time",
+				clientTimeDecision: input.clientTimeDecision ?? "no_client_time",
+				reviewerProposedSlot: input.reviewerProposedSlot,
 				quoteProposedSlots: input.quoteProposedSlots,
 				durationMinutes: input.durationMinutes,
 				notarizationType: input.notarizationType,
 				signingMode: input.signingMode,
 				notes: input.notes,
+				// Zod defaults these on the HTTP parse. This call skips that parse, so
+				// an omitted name or phone must still be a string before sendQuote trims it.
+				secretaryName: input.secretaryName ?? "",
+				secretaryPhone: input.secretaryPhone ?? "",
+				meetingAddress: input.meetingAddress,
+				quoteFeeRemarks: input.quoteFeeRemarks,
 				enpRecordingRequested: input.enpRecordingRequested,
 				signerAdmissionMode: input.signerAdmissionMode,
 				lineItems: input.lineItems,
@@ -1909,8 +1916,8 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewOffers)
 				.set({
 					quoteNotes: input.notes?.trim() || null,
-					quoteSecretaryName: input.secretaryName.trim() || null,
-					quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+					quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+					quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 					quoteProposedSlots,
 					quoteDurationMinutes: resolvedDurationMinutes ?? null,
 					quoteFeePhp: consultationOnlyFee,
@@ -1926,8 +1933,8 @@ export class DocumentReviewRequestsService {
 				enpUserId: ctx.userId,
 				status: "active",
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
 				quoteDurationMinutes: resolvedDurationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
@@ -2541,8 +2548,8 @@ export class DocumentReviewRequestsService {
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
 				quoteClientTimeDecision: input.clientTimeDecision,
 				quoteReviewerProposedSlot: input.reviewerProposedSlot
