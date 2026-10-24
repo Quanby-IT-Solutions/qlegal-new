@@ -11,19 +11,29 @@ describe("resolveAccountRoleBadge", () => {
 		).toBe("client")
 	})
 
-	it("labels ENP applicants missing roll or NPN as Lawyer", () => {
+	it("keeps ENP applicants as Client until lawyer verification is approved", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
 				rollNumber: null,
 				npnCommissionNo: null,
+				lawyerVerificationStatus: "none",
 			})
-		).toBe("lawyer")
+		).toBe("client")
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
 				rollNumber: "12345",
 				npnCommissionNo: null,
+				lawyerVerificationStatus: "pending",
+			})
+		).toBe("client")
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				rollNumber: null,
+				npnCommissionNo: null,
+				lawyerVerificationStatus: "approved",
 			})
 		).toBe("lawyer")
 	})

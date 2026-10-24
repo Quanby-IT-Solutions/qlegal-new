@@ -37,10 +37,11 @@ function isCommissionBlockedForBadge(input: {
 /**
  * Derive the Client / Lawyer / ENP display badge.
  *
- * - Client — has not applied as ENP
- * - Lawyer — applied as ENP but cannot notarize yet (missing Roll Number / NPN,
- *   or commission expired / SC-blocked). Consultation-only accounts.
- * - ENP — applied as ENP with Roll Number + NPN and a non-blocked commission window
+ * - Client — has not applied as ENP, or has started ENP setup but is not a
+ *   verified lawyer and does not yet hold Roll Number + NPN.
+ * - Lawyer — admin-approved lawyer credentials, or a previously commissioned
+ *   notary whose commission is expired / SC-blocked. Consultation-only.
+ * - ENP — Roll Number + NPN and a non-blocked commission window.
  */
 export function resolveAccountRoleBadge(input: {
 	hasEnpProfile: boolean
@@ -50,23 +51,23 @@ export function resolveAccountRoleBadge(input: {
 	npnCommissionNo?: string | null
 	scCommissionStatus?: string | null
 	commissionValidUntil?: Date | string | null
+	/** `enp_profiles.lawyer_verification_status`. Starting ENP setup does not set this. */
+	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null
 	now?: Date
 }): AccountRoleBadge {
 	if (!input.hasEnpProfile) return "client"
 
 	const hasRoll = hasCredential(input.rollNumber)
 	const hasNpn = hasCredential(input.npnCommissionNo)
-	if (!hasRoll || !hasNpn) return "lawyer"
+	const commissionBlocked = isCommissionBlockedForBadge({
+		scCommissionStatus: input.scCommissionStatus,
+		commissionValidUntil: input.commissionValidUntil,
+		now: input.now,
+	})
 
-	if (
-		isCommissionBlockedForBadge({
-			scCommissionStatus: input.scCommissionStatus,
-			commissionValidUntil: input.commissionValidUntil,
-			now: input.now,
-		})
-	) {
-		return "lawyer"
-	}
+	if (hasRoll && hasNpn && !commissionBlocked) return "enp"
+	if (input.lawyerVerificationStatus === "approved") return "lawyer"
+	if (hasRoll && hasNpn) return "lawyer"
 
-	return "enp"
+	return "client"
 }

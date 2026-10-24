@@ -271,6 +271,15 @@ export function RealOnboardingFlow() {
 				<>
 					<LawyerVerificationCard profile={profile} />
 					<EnpCommissionCertificateCard profile={profile} />
+					{step === "professional_profile" ? (
+						<div className="flex justify-center pt-2">
+							<CancelEnpOnboardingButton
+								variant="outline"
+								size="lg"
+								className="min-h-11"
+							/>
+						</div>
+					) : null}
 				</>
 			)}
 

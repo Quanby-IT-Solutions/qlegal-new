@@ -26,7 +26,8 @@ export function accountRoleBadgeLongLabel(badge: AccountRoleBadge): string {
 
 /**
  * Prefer API `accountRoleBadge` when present; fall back for stale cached payloads.
- * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+ * Starting ENP setup stays Client. Lawyer requires an approved verification, or
+ * Roll Number + NPN with a blocked commission.
  */
 export function resolveProfileAccountRoleBadge(profile: {
 	accountRoleBadge?: AccountRoleBadge
@@ -36,14 +37,16 @@ export function resolveProfileAccountRoleBadge(profile: {
 	commissionNumber?: string | null
 	commissionValidation?: { blocked?: boolean } | null
 	commissionExpiry?: string | null
+	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null
 }): AccountRoleBadge {
 	if (profile.accountRoleBadge) return profile.accountRoleBadge
 	if (!profile.hasEnpProfile) return "client"
 	const hasRoll = Boolean(profile.rollNumber?.trim())
 	const hasNpn = Boolean(profile.commissionNumber?.trim())
-	if (!hasRoll || !hasNpn) return "lawyer"
-	if (profile.commissionValidation?.blocked) return "lawyer"
-	return "enp"
+	if (hasRoll && hasNpn && !profile.commissionValidation?.blocked) return "enp"
+	if (profile.lawyerVerificationStatus === "approved") return "lawyer"
+	if (hasRoll && hasNpn) return "lawyer"
+	return "client"
 }
 
 /** Lawyer accounts stay on the ENP shell but are consultation-only. */
