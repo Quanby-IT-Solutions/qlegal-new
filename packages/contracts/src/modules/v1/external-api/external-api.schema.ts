@@ -108,7 +108,133 @@ export const GetIntegrationEnpInputSchema = z.object({
 	id: z.string().min(1),
 })
 
+/** What a Qredit charge was for: IEN / REN / hybrid notarization, consultation, hearing, or other. */
+export const IntegrationQreditServiceEnum = z.enum([
+	"IEN",
+	"REN",
+	"HYBRID",
+	"CONSULTATION",
+	"COMMISSION_HEARING",
+	"OTHER",
+])
+
+const QreditUsagePeriodInputSchema = z.object({
+	/** Inclusive start of the period. */
+	from: IsoDateTimeSchema,
+	/** Exclusive end of the period. */
+	to: IsoDateTimeSchema,
+	/** Only this ENP (user id). */
+	enpId: z.string().min(1).optional(),
+	/** Only charges made in this workspace or any of its child enterprises. */
+	subOrgId: z.string().min(1).optional(),
+})
+
+const periodIsOrdered = (input: { from: string; to: string }) =>
+	new Date(input.from) < new Date(input.to)
+const PERIOD_ORDER_ERROR = { message: "`from` must be before `to`", path: ["to"] }
+
+export const IntegrationQreditUsageEnpSchema = z.object({
+	id: z.string().min(1),
+	name: z.string(),
+	email: z.string().email(),
+	rollNo: z.string().nullable(),
+})
+
+export const IntegrationQreditUsageAppointmentSchema = z.object({
+	id: z.string().min(1),
+	scheduledAt: IsoDateTimeSchema,
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
+	purpose: z.enum(["notarization", "consultation"]),
+	notarizationType: z.string(),
+})
+
+export const IntegrationQreditUsageItemSchema = z.object({
+	/** Ledger entry id; stable, use it as the reference in the billing system. */
+	id: z.string().min(1),
+	chargedAt: IsoDateTimeSchema,
+	enp: IntegrationQreditUsageEnpSchema,
+	workspace: z
+		.object({ id: z.string().min(1), name: z.string(), kind: IntegrationSubOrgKindEnum })
+		.nullable(),
+	service: IntegrationQreditServiceEnum,
+	/** Ledger entry type, e.g. `session_fee`, `session_livekit`, `kyc`. */
+	chargeType: z.string(),
+	chargeLabel: z.string(),
+	/** Qredits consumed (negative for a reversal). */
+	qredits: z.number().int(),
+	amountPhp: z.number().int(),
+	/** Part of `qredits` charged past the prepaid balance (billed on a postpaid statement). */
+	postpaidQredits: z.number().int().nonnegative(),
+	appointment: IntegrationQreditUsageAppointmentSchema.nullable(),
+})
+
+export const ListIntegrationQreditUsageInputSchema = QreditUsagePeriodInputSchema.extend({
+	service: IntegrationQreditServiceEnum.optional(),
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(500).optional().default(100),
+}).refine(periodIsOrdered, PERIOD_ORDER_ERROR)
+
+export const ListIntegrationQreditUsageResultSchema = z.object({
+	phpPerQredit: z.number().int().positive(),
+	items: z.array(IntegrationQreditUsageItemSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(500),
+})
+
+export const IntegrationQreditChargeTotalSchema = z.object({
+	chargeType: z.string(),
+	chargeLabel: z.string(),
+	count: z.number().int().nonnegative(),
+	qredits: z.number().int(),
+	amountPhp: z.number().int(),
+})
+
+export const IntegrationQreditServiceTotalSchema = z.object({
+	service: IntegrationQreditServiceEnum,
+	/** Distinct appointments charged under this service (0 for non-session charges). */
+	sessions: z.number().int().nonnegative(),
+	qredits: z.number().int(),
+	amountPhp: z.number().int(),
+	postpaidQredits: z.number().int().nonnegative(),
+	charges: z.array(IntegrationQreditChargeTotalSchema),
+})
+
+export const IntegrationEnpQreditUsageSummarySchema = z.object({
+	enp: IntegrationQreditUsageEnpSchema,
+	totals: z.object({
+		qredits: z.number().int(),
+		amountPhp: z.number().int(),
+		postpaidQredits: z.number().int().nonnegative(),
+		postpaidAmountPhp: z.number().int().nonnegative(),
+	}),
+	byService: z.array(IntegrationQreditServiceTotalSchema),
+})
+
+export const GetIntegrationQreditUsageSummaryInputSchema = QreditUsagePeriodInputSchema.refine(
+	periodIsOrdered,
+	PERIOD_ORDER_ERROR
+)
+
+export const IntegrationQreditUsageSummaryResultSchema = z.object({
+	period: z.object({ from: IsoDateTimeSchema, to: IsoDateTimeSchema }),
+	phpPerQredit: z.number().int().positive(),
+	items: z.array(IntegrationEnpQreditUsageSummarySchema),
+})
+
 export type IntegrationEnpProfile = z.infer<typeof IntegrationEnpProfileSchema>
 export type ListIntegrationEnpsInput = z.infer<typeof ListIntegrationEnpsInputSchema>
 export type ListIntegrationEnpsResult = z.infer<typeof ListIntegrationEnpsResultSchema>
 export type GetIntegrationEnpInput = z.infer<typeof GetIntegrationEnpInputSchema>
+export type IntegrationQreditService = z.infer<typeof IntegrationQreditServiceEnum>
+export type IntegrationQreditUsageEnp = z.infer<typeof IntegrationQreditUsageEnpSchema>
+export type IntegrationQreditUsageItem = z.infer<typeof IntegrationQreditUsageItemSchema>
+export type ListIntegrationQreditUsageInput = z.infer<typeof ListIntegrationQreditUsageInputSchema>
+export type ListIntegrationQreditUsageResult = z.infer<typeof ListIntegrationQreditUsageResultSchema>
+export type IntegrationEnpQreditUsageSummary = z.infer<typeof IntegrationEnpQreditUsageSummarySchema>
+export type GetIntegrationQreditUsageSummaryInput = z.infer<
+	typeof GetIntegrationQreditUsageSummaryInputSchema
+>
+export type IntegrationQreditUsageSummaryResult = z.infer<
+	typeof IntegrationQreditUsageSummaryResultSchema
+>

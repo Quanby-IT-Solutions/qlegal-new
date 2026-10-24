@@ -649,19 +649,34 @@ export {
 } from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
+	GetIntegrationQreditUsageSummaryInput,
 	IntegrationEnpProfile,
+	IntegrationEnpQreditUsageSummary,
+	IntegrationQreditService,
+	IntegrationQreditUsageEnp,
+	IntegrationQreditUsageItem,
+	IntegrationQreditUsageSummaryResult,
 	ListIntegrationEnpsInput,
 	ListIntegrationEnpsResult,
+	ListIntegrationQreditUsageInput,
+	ListIntegrationQreditUsageResult,
 } from "./modules/v1/external-api/external-api.schema.js"
 export {
 	GetIntegrationEnpInputSchema,
+	GetIntegrationQreditUsageSummaryInputSchema,
 	IntegrationEnpCertificateStatusEnum,
 	IntegrationEnpGovernmentIdExpiryKindEnum,
 	IntegrationEnpIdentityStatusEnum,
 	IntegrationEnpProfileSchema,
+	IntegrationEnpQreditUsageSummarySchema,
+	IntegrationQreditServiceEnum,
+	IntegrationQreditUsageItemSchema,
+	IntegrationQreditUsageSummaryResultSchema,
 	IntegrationSubOrgKindEnum,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationQreditUsageInputSchema,
+	ListIntegrationQreditUsageResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	PartnerConnectApproveInput,

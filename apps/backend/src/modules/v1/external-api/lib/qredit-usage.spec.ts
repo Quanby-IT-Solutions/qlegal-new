@@ -1,0 +1,208 @@
+import {
+	classifyQreditService,
+	formatEnpName,
+	mapQreditUsageItem,
+	summarizeQreditUsage,
+	type QreditUsageItemRow,
+} from "./qredit-usage"
+
+const session = (
+	sessionMode: "remote" | "in_person" | "hybrid",
+	appointmentPurpose: "notarization" | "consultation" = "notarization"
+) => ({ entryType: "session_fee", appointmentKind: "standard", appointmentPurpose, sessionMode })
+
+describe("classifyQreditService", () => {
+	it("tags notarization sessions by session mode", () => {
+		expect(classifyQreditService(session("in_person"))).toBe("IEN")
+		expect(classifyQreditService(session("remote"))).toBe("REN")
+		expect(classifyQreditService(session("hybrid"))).toBe("HYBRID")
+	})
+
+	it("tags consultations regardless of session mode", () => {
+		expect(classifyQreditService(session("remote", "consultation"))).toBe("CONSULTATION")
+		expect(classifyQreditService(session("in_person", "consultation"))).toBe("CONSULTATION")
+	})
+
+	it("tags commission hearings by entry type or appointment kind", () => {
+		expect(
+			classifyQreditService({
+				entryType: "hearing_apply",
+				appointmentKind: null,
+				appointmentPurpose: null,
+				sessionMode: null,
+			})
+		).toBe("COMMISSION_HEARING")
+		expect(
+			classifyQreditService({ ...session("remote"), appointmentKind: "commission_hearing" })
+		).toBe("COMMISSION_HEARING")
+	})
+
+	it("tags charges without an appointment as OTHER", () => {
+		expect(
+			classifyQreditService({
+				entryType: "kyc",
+				appointmentKind: null,
+				appointmentPurpose: null,
+				sessionMode: null,
+			})
+		).toBe("OTHER")
+	})
+})
+
+describe("formatEnpName", () => {
+	it("joins the non-empty name parts", () => {
+		expect(
+			formatEnpName({
+				prefix: "Atty.",
+				firstName: "Juan",
+				middleName: "",
+				lastName: "Cruz",
+				suffix: null,
+			})
+		).toBe("Atty. Juan Cruz")
+	})
+})
+
+describe("mapQreditUsageItem", () => {
+	const row: QreditUsageItemRow = {
+		id: "ledger-1",
+		createdAt: new Date("2026-10-05T03:00:00.000Z"),
+		entryType: "session_fee",
+		amountTokens: -3,
+		postpaidTokens: 1,
+		enpId: "enp-1",
+		enpEmail: "enp@example.com",
+		enpPrefix: "Atty.",
+		enpFirstName: "Juan",
+		enpMiddleName: "Dela",
+		enpLastName: "Cruz",
+		enpSuffix: null,
+		enpRollNo: "RN-1",
+		workspaceId: "sub-1",
+		workspaceName: "Acme Corp",
+		workspaceKind: "firm",
+		appointmentId: "appt-1",
+		appointmentScheduledAt: new Date("2026-10-05T02:00:00.000Z"),
+		appointmentKind: "standard",
+		appointmentPurpose: "notarization",
+		sessionMode: "remote",
+		notarizationType: "jurat",
+	}
+
+	it("reports debits as positive Qredits at ₱50 each", () => {
+		expect(mapQreditUsageItem(row)).toEqual({
+			id: "ledger-1",
+			chargedAt: "2026-10-05T03:00:00.000Z",
+			enp: { id: "enp-1", name: "Atty. Juan Dela Cruz", email: "enp@example.com", rollNo: "RN-1" },
+			workspace: { id: "sub-1", name: "Acme Corp", kind: "firm" },
+			service: "REN",
+			chargeType: "session_fee",
+			chargeLabel: "Session fee",
+			qredits: 3,
+			amountPhp: 150,
+			postpaidQredits: 1,
+			appointment: {
+				id: "appt-1",
+				scheduledAt: "2026-10-05T02:00:00.000Z",
+				sessionMode: "remote",
+				purpose: "notarization",
+				notarizationType: "jurat",
+			},
+		})
+	})
+
+	it("returns null appointment and workspace when not joined", () => {
+		const item = mapQreditUsageItem({
+			...row,
+			entryType: "kyc",
+			workspaceId: null,
+			workspaceName: null,
+			workspaceKind: null,
+			appointmentId: null,
+			appointmentScheduledAt: null,
+			appointmentKind: null,
+			appointmentPurpose: null,
+			sessionMode: null,
+			notarizationType: null,
+		})
+		expect(item.service).toBe("OTHER")
+		expect(item.appointment).toBeNull()
+		expect(item.workspace).toBeNull()
+	})
+})
+
+describe("summarizeQreditUsage", () => {
+	const enp = (id: string) => ({ id, name: id, email: `${id}@example.com`, rollNo: null })
+	const charge = (
+		enpId: string,
+		entryType: string,
+		amountTokens: number,
+		mode: "remote" | "in_person" | null,
+		purpose: "notarization" | "consultation" | null = mode ? "notarization" : null,
+		postpaidTokens = 0
+	) => ({
+		enpId,
+		entryType,
+		appointmentKind: mode ? "standard" : null,
+		appointmentPurpose: purpose,
+		sessionMode: mode,
+		count: 1,
+		amountTokens,
+		postpaidTokens,
+	})
+
+	it("totals each ENP by service and charge type", () => {
+		const [summary] = summarizeQreditUsage(
+			[enp("enp-1")],
+			[
+				charge("enp-1", "session_fee", -4, "remote", "notarization", 2),
+				charge("enp-1", "session_livekit", -1, "remote"),
+				charge("enp-1", "session_fee", -2, "in_person"),
+				charge("enp-1", "session_fee", -2, "remote", "consultation"),
+				charge("enp-1", "kyc", -1, null),
+			],
+			[
+				{
+					enpId: "enp-1",
+					appointmentKind: "standard",
+					appointmentPurpose: "notarization",
+					sessionMode: "remote",
+					sessions: 2,
+				},
+				{
+					enpId: "enp-1",
+					appointmentKind: "standard",
+					appointmentPurpose: "notarization",
+					sessionMode: "in_person",
+					sessions: 1,
+				},
+			]
+		)
+
+		expect(summary!.totals).toEqual({
+			qredits: 10,
+			amountPhp: 500,
+			postpaidQredits: 2,
+			postpaidAmountPhp: 100,
+		})
+		expect(summary!.byService.map(s => [s.service, s.sessions, s.qredits, s.amountPhp])).toEqual([
+			["IEN", 1, 2, 100],
+			["REN", 2, 5, 250],
+			["CONSULTATION", 0, 2, 100],
+			["OTHER", 0, 1, 50],
+		])
+		expect(summary!.byService[1]!.charges.map(c => [c.chargeType, c.qredits])).toEqual([
+			["session_fee", 4],
+			["session_livekit", 1],
+		])
+	})
+
+	it("omits ENPs with no charges and orders the rest by amount", () => {
+		const result = summarizeQreditUsage(
+			[enp("small"), enp("idle"), enp("big")],
+			[charge("small", "kyc", -1, null), charge("big", "session_fee", -5, "remote")],
+			[]
+		)
+		expect(result.map(r => r.enp.id)).toEqual(["big", "small"])
+	})
+})
