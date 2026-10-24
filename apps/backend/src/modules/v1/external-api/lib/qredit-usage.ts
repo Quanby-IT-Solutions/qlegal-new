@@ -1,0 +1,252 @@
+import {
+	TOKEN_PHP_PER_TOKEN,
+	type IntegrationEnpQreditUsageSummary,
+	type IntegrationQreditService,
+	type IntegrationQreditUsageEnp,
+	type IntegrationQreditUsageItem,
+} from "@repo/contracts"
+
+import { qreditChargeLabel } from "@/modules/v1/tokens/lib/qredit-charge-summary"
+
+/** Ledger entry types that are Qredits an ENP spent on platform services. */
+export const QREDIT_USAGE_ENTRY_TYPES = [
+	"session_fee",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"session_kyc",
+	"session_time",
+	"ren_reschedule",
+	"kyc",
+	"storage_upgrade",
+	"hearing_apply",
+] as const
+
+/** Display order for per-service totals. */
+const SERVICE_ORDER: IntegrationQreditService[] = [
+	"IEN",
+	"REN",
+	"HYBRID",
+	"CONSULTATION",
+	"COMMISSION_HEARING",
+	"OTHER",
+]
+
+export type QreditServiceSource = {
+	entryType: string
+	appointmentKind: string | null
+	appointmentPurpose: string | null
+	sessionMode: string | null
+}
+
+export function classifyQreditService(source: QreditServiceSource): IntegrationQreditService {
+	if (source.entryType === "hearing_apply" || source.appointmentKind === "commission_hearing") {
+		return "COMMISSION_HEARING"
+	}
+	if (source.appointmentPurpose === "consultation") return "CONSULTATION"
+	switch (source.sessionMode) {
+		case "in_person":
+			return "IEN"
+		case "remote":
+			return "REN"
+		case "hybrid":
+			return "HYBRID"
+		default:
+			return "OTHER"
+	}
+}
+
+/** Ledger debits are negative; usage reports them as positive Qredits consumed. */
+export function qreditsConsumed(amountTokens: number): number {
+	return -Math.trunc(Number(amountTokens) || 0)
+}
+
+export function qreditsToPhp(qredits: number): number {
+	return qredits * TOKEN_PHP_PER_TOKEN
+}
+
+export function formatEnpName(parts: {
+	prefix: string | null
+	firstName: string
+	middleName: string
+	lastName: string
+	suffix: string | null
+}): string {
+	return [parts.prefix, parts.firstName, parts.middleName, parts.lastName, parts.suffix]
+		.map(part => part?.trim())
+		.filter(Boolean)
+		.join(" ")
+}
+
+export type QreditChargeGroupRow = QreditServiceSource & {
+	enpId: string
+	count: number
+	amountTokens: number
+	postpaidTokens: number
+}
+
+export type QreditSessionGroupRow = Omit<QreditServiceSource, "entryType"> & {
+	enpId: string
+	sessions: number
+}
+
+type ServiceTotal = IntegrationEnpQreditUsageSummary["byService"][number]
+
+/** Folds grouped ledger rows into one summary per ENP, ENPs ordered by amount (largest first). */
+export function summarizeQreditUsage(
+	enps: IntegrationQreditUsageEnp[],
+	chargeRows: QreditChargeGroupRow[],
+	sessionRows: QreditSessionGroupRow[]
+): IntegrationEnpQreditUsageSummary[] {
+	const byEnp = new Map<string, Map<IntegrationQreditService, ServiceTotal>>()
+	const serviceTotal = (enpId: string, service: IntegrationQreditService): ServiceTotal => {
+		let services = byEnp.get(enpId)
+		if (!services) {
+			services = new Map()
+			byEnp.set(enpId, services)
+		}
+		let total = services.get(service)
+		if (!total) {
+			total = { service, sessions: 0, qredits: 0, amountPhp: 0, postpaidQredits: 0, charges: [] }
+			services.set(service, total)
+		}
+		return total
+	}
+
+	for (const row of chargeRows) {
+		const total = serviceTotal(row.enpId, classifyQreditService(row))
+		const qredits = qreditsConsumed(row.amountTokens)
+		const postpaid = Math.max(0, Math.trunc(Number(row.postpaidTokens) || 0))
+		total.qredits += qredits
+		total.amountPhp += qreditsToPhp(qredits)
+		total.postpaidQredits += postpaid
+
+		let charge = total.charges.find(c => c.chargeType === row.entryType)
+		if (!charge) {
+			charge = {
+				chargeType: row.entryType,
+				chargeLabel: qreditChargeLabel(row.entryType),
+				count: 0,
+				qredits: 0,
+				amountPhp: 0,
+			}
+			total.charges.push(charge)
+		}
+		charge.count += Number(row.count) || 0
+		charge.qredits += qredits
+		charge.amountPhp += qreditsToPhp(qredits)
+	}
+
+	for (const row of sessionRows) {
+		const service = classifyQreditService({ ...row, entryType: "" })
+		const services = byEnp.get(row.enpId)
+		const total = services?.get(service)
+		if (total) total.sessions += Number(row.sessions) || 0
+	}
+
+	return enps
+		.filter(enp => byEnp.has(enp.id))
+		.map(enp => {
+			const byService = [...byEnp.get(enp.id)!.values()]
+				.map(total => ({
+					...total,
+					charges: total.charges.toSorted((a, b) => b.qredits - a.qredits),
+				}))
+				.toSorted((a, b) => SERVICE_ORDER.indexOf(a.service) - SERVICE_ORDER.indexOf(b.service))
+			const qredits = byService.reduce((sum, s) => sum + s.qredits, 0)
+			const postpaidQredits = byService.reduce((sum, s) => sum + s.postpaidQredits, 0)
+			return {
+				enp,
+				totals: {
+					qredits,
+					amountPhp: qreditsToPhp(qredits),
+					postpaidQredits,
+					postpaidAmountPhp: qreditsToPhp(postpaidQredits),
+				},
+				byService,
+			}
+		})
+		.toSorted((a, b) => b.totals.amountPhp - a.totals.amountPhp)
+}
+
+export type QreditUsageItemRow = {
+	id: string
+	createdAt: Date
+	entryType: string
+	amountTokens: number
+	postpaidTokens: number
+	enpId: string
+	enpEmail: string
+	enpPrefix: string | null
+	enpFirstName: string
+	enpMiddleName: string
+	enpLastName: string
+	enpSuffix: string | null
+	enpRollNo: string | null
+	workspaceId: string | null
+	workspaceName: string | null
+	workspaceKind: "personal" | "firm" | null
+	appointmentId: string | null
+	appointmentScheduledAt: Date | null
+	appointmentKind: string | null
+	appointmentPurpose: "notarization" | "consultation" | null
+	sessionMode: "remote" | "in_person" | "hybrid" | null
+	notarizationType: string | null
+}
+
+export type QreditUsageEnpRow = Pick<
+	QreditUsageItemRow,
+	| "enpId"
+	| "enpEmail"
+	| "enpPrefix"
+	| "enpFirstName"
+	| "enpMiddleName"
+	| "enpLastName"
+	| "enpSuffix"
+	| "enpRollNo"
+>
+
+export function toQreditUsageEnp(row: QreditUsageEnpRow): IntegrationQreditUsageEnp {
+	return {
+		id: row.enpId,
+		name: formatEnpName({
+			prefix: row.enpPrefix,
+			firstName: row.enpFirstName,
+			middleName: row.enpMiddleName,
+			lastName: row.enpLastName,
+			suffix: row.enpSuffix,
+		}),
+		email: row.enpEmail,
+		rollNo: row.enpRollNo,
+	}
+}
+
+export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUsageItem {
+	const qredits = qreditsConsumed(row.amountTokens)
+	const hasAppointment =
+		row.appointmentId && row.appointmentScheduledAt && row.sessionMode && row.appointmentPurpose
+	return {
+		id: row.id,
+		chargedAt: row.createdAt.toISOString(),
+		enp: toQreditUsageEnp(row),
+		workspace:
+			row.workspaceId && row.workspaceName && row.workspaceKind
+				? { id: row.workspaceId, name: row.workspaceName, kind: row.workspaceKind }
+				: null,
+		service: classifyQreditService(row),
+		chargeType: row.entryType,
+		chargeLabel: qreditChargeLabel(row.entryType),
+		qredits,
+		amountPhp: qreditsToPhp(qredits),
+		postpaidQredits: Math.max(0, Math.trunc(Number(row.postpaidTokens) || 0)),
+		appointment: hasAppointment
+			? {
+					id: row.appointmentId!,
+					scheduledAt: row.appointmentScheduledAt!.toISOString(),
+					sessionMode: row.sessionMode!,
+					purpose: row.appointmentPurpose!,
+					notarizationType: row.notarizationType ?? "",
+				}
+			: null,
+	}
+}

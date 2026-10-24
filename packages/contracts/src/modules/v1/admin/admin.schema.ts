@@ -1302,7 +1302,7 @@ export type AdminApproveChatbotDocumentUploadInput = z.infer<
 >
 
 /** Integration API key scopes for external `/external/*` routes. */
-export const IntegrationApiKeyScopeEnum = z.enum(["enps:read", "notarization"])
+export const IntegrationApiKeyScopeEnum = z.enum(["enps:read", "notarization", "billing:read"])
 
 const PartnerRedirectUriSchema = z
 	.string()

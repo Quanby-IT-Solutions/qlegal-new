@@ -2,9 +2,13 @@ import { oc } from "@orpc/contract"
 
 import {
 	GetIntegrationEnpInputSchema,
+	GetIntegrationQreditUsageSummaryInputSchema,
 	IntegrationEnpProfileSchema,
+	IntegrationQreditUsageSummaryResultSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationQreditUsageInputSchema,
+	ListIntegrationQreditUsageResultSchema,
 } from "./external-api.schema.js"
 
 export const externalApiContract = {
@@ -27,4 +31,26 @@ export const externalApiContract = {
 		})
 		.input(GetIntegrationEnpInputSchema)
 		.output(IntegrationEnpProfileSchema),
+
+	listQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/external/billing/qredit-usage",
+			summary:
+				"List ENP Qredit charges in a period, tagged IEN / REN / consultation (API key auth, billing:read)",
+			tags: ["External API"],
+		})
+		.input(ListIntegrationQreditUsageInputSchema)
+		.output(ListIntegrationQreditUsageResultSchema),
+
+	getQreditUsageSummary: oc
+		.route({
+			method: "GET",
+			path: "/external/billing/qredit-usage/summary",
+			summary:
+				"Per-ENP Qredit usage totals by service and charge type for a period (API key auth, billing:read)",
+			tags: ["External API"],
+		})
+		.input(GetIntegrationQreditUsageSummaryInputSchema)
+		.output(IntegrationQreditUsageSummaryResultSchema),
 }

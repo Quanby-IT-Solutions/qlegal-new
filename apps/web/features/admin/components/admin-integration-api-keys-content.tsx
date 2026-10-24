@@ -96,6 +96,11 @@ const SCOPE_OPTIONS: { value: IntegrationScope; label: string; description: stri
 		label: "notarization",
 		description: `Link ${brand.shortName} users (/connect) and notarize on their behalf`,
 	},
+	{
+		value: "billing:read",
+		label: "billing:read",
+		description: "Read ENP Qredit usage (IEN, REN, consultation) for billing",
+	},
 ]
 
 type PartnerSettingsDraft = {
