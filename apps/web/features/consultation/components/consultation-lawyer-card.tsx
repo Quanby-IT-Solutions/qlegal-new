@@ -7,6 +7,7 @@ import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
+import { formatDirectoryLocation } from "@/core/lib/directory-location"
 import { cn } from "@/core/lib/utils"
 import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
@@ -24,7 +25,7 @@ export function lawyerDisplayName(entry: NotaryDirectoryEntry): string {
 }
 
 export function lawyerLocation(entry: NotaryDirectoryEntry): string {
-	return [entry.city, entry.province].filter(part => part?.trim()).join(", ") || "Philippines"
+	return formatDirectoryLocation(entry)
 }
 
 interface ConsultationLawyerCardProps {

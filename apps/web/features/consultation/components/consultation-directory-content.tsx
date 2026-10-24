@@ -18,6 +18,11 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import {
+	formatDirectoryLocation,
+	getDirectoryLocation,
+	getDirectoryLocationOptions,
+} from "@/core/lib/directory-location"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 
 import {
@@ -116,26 +121,30 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 		() => uniqueSorted(lawyers.flatMap(l => l.legalSpecializations ?? [])),
 		[lawyers]
 	)
-	const regionOptions = React.useMemo(
-		() => uniqueSorted(lawyers.flatMap(l => [l.province, l.city])),
-		[lawyers]
-	)
+	const regionOptions = React.useMemo(() => getDirectoryLocationOptions(lawyers), [lawyers])
+	const selectedRegionLabel =
+		regionOptions.find(option => option.value === region)?.label ?? "All locations"
 
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
+		const searchedLocation = getDirectoryLocation({ city: search })
 		return lawyers
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
 				if (kind !== ANY && lawyerKind !== kind) return false
 				if (!matchesSpecialization(lawyer, specialization)) return false
-				if (region !== ANY && lawyer.province !== region && lawyer.city !== region) {
+				if (region !== ANY && getDirectoryLocation(lawyer)?.value !== region) {
 					return false
 				}
 				if (!q) return true
+				if (searchedLocation && getDirectoryLocation(lawyer)?.value === searchedLocation.value) {
+					return true
+				}
 				return [
 					lawyerDisplayName(lawyer),
 					lawyer.city,
 					lawyer.province,
+					formatDirectoryLocation(lawyer),
 					...(lawyer.legalSpecializations ?? []),
 				].some(value => value?.toLowerCase().includes(q))
 			})
@@ -229,16 +238,18 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 
 					<FilterField id="consultation-region" label="Location">
 						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
-							<SelectTrigger id="consultation-region" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: string) => (value === ANY ? "All locations" : value)}
-								</SelectValue>
+							<SelectTrigger
+								id="consultation-region"
+								className={TRIGGER_CLASS}
+								title={selectedRegionLabel}
+							>
+								<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
 							</SelectTrigger>
 							<SelectContent alignItemWithTrigger={false} className="max-h-80">
 								<SelectItem value={ANY}>All locations</SelectItem>
 								{regionOptions.map(option => (
-									<SelectItem key={option} value={option}>
-										{option}
+									<SelectItem key={option.value} value={option.value}>
+										<span className="min-w-0 whitespace-normal">{option.label}</span>
 									</SelectItem>
 								))}
 							</SelectContent>

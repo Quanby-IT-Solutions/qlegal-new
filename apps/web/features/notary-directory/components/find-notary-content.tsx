@@ -18,6 +18,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { getDirectoryLocation, getDirectoryLocationOptions } from "@/core/lib/directory-location"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
@@ -123,30 +124,21 @@ export function FindNotaryContent() {
 		return map
 	}, [recentEnpIds, endedAppointments, ratingTick])
 
-	const areaOptions = React.useMemo(() => {
-		const areas = new Set<string>()
-		for (const notary of notaries) {
-			if (notary.commissionArea.trim()) areas.add(notary.commissionArea.trim())
-			if (notary.city.trim()) areas.add(notary.city.trim())
-			if (notary.province.trim()) areas.add(notary.province.trim())
-		}
-		return [...areas].toSorted((a, b) => a.localeCompare(b))
-	}, [notaries])
+	const areaOptions = React.useMemo(() => getDirectoryLocationOptions(notaries), [notaries])
+	const selectedAreaLabel =
+		areaOptions.find(option => option.value === areaFilter)?.label ?? "All locations"
 
 	const filteredNotaries = React.useMemo(() => {
 		const q = searchQuery.trim().toLowerCase()
+		const searchedLocation = getDirectoryLocation({ city: searchQuery })
 
 		return notaries.filter(notary => {
 			if (historyFilter === "recent" && !recentEnpIds.has(notary.id)) {
 				return false
 			}
 
-			if (areaFilter !== ANY_AREA) {
-				const matchesArea =
-					notary.commissionArea === areaFilter ||
-					notary.city === areaFilter ||
-					notary.province === areaFilter
-				if (!matchesArea) return false
+			if (areaFilter !== ANY_AREA && getDirectoryLocation(notary)?.value !== areaFilter) {
+				return false
 			}
 
 			if (modeFilter !== ANY_MODE && !notary.availableModes.includes(modeFilter)) {
@@ -154,6 +146,9 @@ export function FindNotaryContent() {
 			}
 
 			if (!q) return true
+			if (searchedLocation && getDirectoryLocation(notary)?.value === searchedLocation.value) {
+				return true
+			}
 
 			return (
 				notary.displayName.toLowerCase().includes(q) ||
@@ -293,17 +288,21 @@ export function FindNotaryContent() {
 				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
 					<div className="space-y-1.5">
 						<Label className="text-xs" htmlFor="find-notary-area-filter">
-							Area
+							Location
 						</Label>
 						<Select value={areaFilter} onValueChange={value => setAreaFilter(value ?? ANY_AREA)}>
-							<SelectTrigger id="find-notary-area-filter" className="bg-background w-full">
-								<SelectValue />
+							<SelectTrigger
+								id="find-notary-area-filter"
+								className="bg-background w-full min-w-0"
+								title={selectedAreaLabel}
+							>
+								<SelectValue className="min-w-0 truncate">{selectedAreaLabel}</SelectValue>
 							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value={ANY_AREA}>Any area</SelectItem>
+							<SelectContent alignItemWithTrigger={false} className="max-h-80">
+								<SelectItem value={ANY_AREA}>All locations</SelectItem>
 								{areaOptions.map(area => (
-									<SelectItem key={area} value={area}>
-										{area}
+									<SelectItem key={area.value} value={area.value}>
+										<span className="min-w-0 whitespace-normal">{area.label}</span>
 									</SelectItem>
 								))}
 							</SelectContent>
