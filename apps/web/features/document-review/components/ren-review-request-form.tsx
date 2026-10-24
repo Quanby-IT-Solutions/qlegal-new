@@ -252,6 +252,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 								uploaded={uploadedDocs}
 								onChange={setUploadedDocs}
 								onUploadingChange={setDocsUploading}
+								showJuratUploadNotice
 							/>
 						</ClientUploadPhoneGate>
 					</div>
