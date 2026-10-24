@@ -347,7 +347,7 @@ function MeetingDocumentsPosTotal({
 					aria-label="Toggle session charges"
 				>
 					<div className="min-w-0 flex-1">
-						<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+						<p className="text-[0.625rem] font-semibold tracking-[0.2em] uppercase">Session charges</p>
 						<p className="mt-0.5 text-sm font-semibold tabular-nums">
 							{formatFeePhp(headerTotalPhp)}
 							{paymentStatus?.paid ? (
@@ -458,14 +458,14 @@ function MeetingDocumentsPosTotal({
 						</div>
 					) : null}
 					{feeSummary.unpricedCount > 0 ? (
-						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[0.6875rem] leading-relaxed">
 							{isEnp
 								? "Total updates when every document has a notarization fee."
 								: "Total will update after the ENP sets fees on all documents."}
 						</p>
 					) : (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) > 0 &&
 					  !showPaymentStatus ? (
-						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[0.6875rem] leading-relaxed">
 							{isClient
 								? "Pay this total in the Payment tab via QRPH."
 								: "The client pays this total in their Payment tab."}
@@ -473,7 +473,7 @@ function MeetingDocumentsPosTotal({
 					) : feeSummary.pricedCount === items.length &&
 					  items.length > 0 &&
 					  (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) === 0 ? (
-						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[0.6875rem] leading-relaxed">
 							Billing arrangement. Nothing is due.
 						</p>
 					) : null}
@@ -951,7 +951,7 @@ function DocumentInstrumentCard({
 									{feeDraftError}
 								</p>
 							) : savedFeePhp !== null ? (
-								<p className="text-muted-foreground text-[11px]">
+								<p className="text-muted-foreground text-[0.6875rem]">
 									Saved: {formatFeePhp(savedFeePhp)}
 									{savedFeePhp === 0 && attachment.feeRemarks
 										? ` · ${attachment.feeRemarks}`

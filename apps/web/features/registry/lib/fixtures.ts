@@ -92,6 +92,8 @@ export interface RegistryAct {
 	appointmentId: string | null
 	/** Client purpose / notes from linked appointment booking. */
 	appointmentPurpose: string | null
+	/** Why the client asked for this document to be notarized. */
+	purposeOfNotarization: string | null
 	/** From linked appointment when available (IEN vs REN). */
 	sessionMode: "remote" | "in_person" | "hybrid" | null
 	/** Pre-signed upload: principal signed on the file before the live session. */

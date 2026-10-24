@@ -409,7 +409,7 @@ export function NotarizationTypeField({
 							<span className="text-sm font-semibold">{option.short}</span>
 							<span
 								className={cn(
-									"text-[11px] leading-tight",
+									"text-[0.6875rem] leading-tight",
 									isActive ? "text-primary-foreground/80" : "text-muted-foreground"
 								)}
 							>

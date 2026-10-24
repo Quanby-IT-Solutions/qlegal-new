@@ -119,7 +119,7 @@ export function LegalPolicyPage({
 
 			<div className="mx-auto grid max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 lg:px-8">
 				<aside className="lg:sticky lg:top-16 lg:self-start">
-					<p className="text-muted-foreground mb-2 text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground mb-2 text-[0.6875rem] font-medium tracking-wide uppercase">
 						On this page
 					</p>
 					<nav className="border-border/70 max-h-[70vh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">
@@ -140,7 +140,7 @@ export function LegalPolicyPage({
 						<p
 							className={cn(
 								"text-muted-foreground font-medium tracking-wide uppercase",
-								compactHeading ? "text-[11px]" : "text-xs"
+								compactHeading ? "text-[0.6875rem]" : "text-xs"
 							)}
 						>
 							Effective {document.effectiveDate}
@@ -164,7 +164,7 @@ export function LegalPolicyPage({
 								key={paragraph.slice(0, 48)}
 								className={cn(
 									"text-muted-foreground text-justify leading-snug",
-									compactHeading ? "text-[11px]" : "text-sm"
+									compactHeading ? "text-[0.6875rem]" : "text-sm"
 								)}
 							>
 								{paragraph}
@@ -182,7 +182,7 @@ export function LegalPolicyPage({
 												key={paragraph.slice(0, 48)}
 												className={cn(
 													"text-muted-foreground text-justify leading-snug",
-													compactHeading ? "text-[11px]" : "text-sm"
+													compactHeading ? "text-[0.6875rem]" : "text-sm"
 												)}
 											>
 												{paragraph}

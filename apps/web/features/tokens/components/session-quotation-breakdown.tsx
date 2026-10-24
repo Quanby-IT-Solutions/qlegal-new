@@ -40,7 +40,7 @@ function PesoRow({
 				)}
 			>
 				{label}
-				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
+				{hint ? <span className="mt-0.5 block text-[0.625rem]">{hint}</span> : null}
 			</span>
 			<span
 				className={cn("shrink-0 text-right tabular-nums", emphasize ? "font-semibold" : undefined)}

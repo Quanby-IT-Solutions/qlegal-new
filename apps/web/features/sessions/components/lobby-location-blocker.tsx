@@ -585,7 +585,7 @@ export function LobbyLocationBlocker({
 	return (
 		<>
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
-				<Card className="flex h-full flex-col shadow-xs">
+				<Card className="shadow-xs flex h-full flex-col">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
 						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
@@ -600,7 +600,7 @@ export function LobbyLocationBlocker({
 										: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
-					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
+					<CardContent className={cn(compact ? "mt-auto px-3 pb-3 pt-0" : undefined)}>
 						<div className="flex items-start gap-3">
 							<HugeiconsIcon
 								icon={statusIcon}
@@ -629,6 +629,7 @@ export function LobbyLocationBlocker({
 
 			<VpnDetectedDialog
 				open={showVpnDialog}
+				appointmentId={appointmentId}
 				verificationResult={verificationResult}
 				ipInfo={vpnInfo}
 				onRetry={() => void retryVpnCheck()}

@@ -80,6 +80,7 @@ function buildDraftRequest(args: {
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,
+		quoteExpiresAt: null,
 		quoteVatApplied: false,
 		quoteNotes: null,
 		quoteSecretaryName: null,
@@ -107,6 +108,9 @@ function buildDraftRequest(args: {
 		offers: [],
 		alreadyApprovedByViewer: false,
 		viewerBusyWithExclusiveUpload: false,
+		claimToken: null,
+		deckOfferedToViewer: false,
+		deckOfferExpiresAt: null,
 		signerAdmissionMode: "shared_room",
 		initiatedBy: "enp",
 		respondedAt: null,
@@ -141,7 +145,7 @@ function buildDraftRequest(args: {
 		})),
 		createdAt: now,
 		updatedAt: now,
-	}
+	} as DocumentReviewRequest
 }
 
 export function EnpUploadForClientDialog() {

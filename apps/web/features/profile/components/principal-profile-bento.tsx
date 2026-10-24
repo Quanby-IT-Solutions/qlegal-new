@@ -124,7 +124,7 @@ export function PrincipalProfileBento({
 						/>
 						<div className="min-w-0 space-y-3">
 							<div className="min-w-0">
-								<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+								<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 									Your profile
 								</p>
 								<h2 className="font-poppins text-foreground mt-1 text-2xl font-semibold [overflow-wrap:anywhere] md:text-3xl">

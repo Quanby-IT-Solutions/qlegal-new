@@ -163,7 +163,7 @@ function ConfirmationTooltip({
 						render={
 							<span
 								aria-label="Why is this confirmation unavailable?"
-								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[11px]"
+								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[0.6875rem]"
 								tabIndex={0}
 							>
 								?
@@ -365,7 +365,8 @@ export function SendReviewQuoteDialog({
 						: clientDocumentType
 							? DOCUMENT_INSTRUMENT_OTHER_VALUE
 							: "")
-				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+				const signingMode =
+					initialAct === "jurat" ? "live" : (f.clientSigningMode ?? f.signingMode ?? "live")
 				const signerCount = f.expectedSessionSignerCount ?? 2
 				const scheduledAt = seededAt ?? new Date().toISOString()
 				const savedSlots =
@@ -634,7 +635,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendPending || esnappedBlocked) return
+		if (!request || sendPending) return
 		if (hybridSetupBlocksSend) {
 			toast.error(
 				!hybridDraft.valid
@@ -647,7 +648,7 @@ export function SendReviewQuoteDialog({
 		}
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
-		// The button is disabled without it; this catches the Enter key, which is not.
+		// Keep the submit path defensive for keyboard submission and stale UI state.
 		if (isConsultation && !lawyerDisclaimerAccepted) {
 			toast.error("Read and accept the Professional Acknowledgment to send this quote.")
 			return
@@ -856,10 +857,6 @@ export function SendReviewQuoteDialog({
 			enabled: open && Boolean(request),
 		}
 	)
-	const qreditGateTitle =
-		qreditPreviewQ.insufficientQredits && qreditPreviewQ.shortfall > 0
-			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
-			: undefined
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
@@ -874,6 +871,105 @@ export function SendReviewQuoteDialog({
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		totalPhp > 0 && paymentChannel.channel === "altpaynet"
 	)
+	const quoteBlockers = React.useMemo(() => {
+		if (!request) return []
+
+		const blockers: string[] = []
+		if (hybridSetupBlocksSend) {
+			blockers.push(
+				!hybridDraft.valid
+					? "Enter a valid email for every hybrid-session participant."
+					: hybridDraft.dirty
+						? "Save the hybrid signing setup before sending the quote."
+						: "Confirm that the hybrid participant list is complete."
+			)
+		}
+		if (isConsultationQuote && !lawyerDisclaimerAccepted) {
+			blockers.push("Read and accept the Professional Acknowledgment.")
+		}
+		if (isConsultationQuote && !isFutureSlot(consultationMeetingIso)) {
+			blockers.push("Choose a future consultation meeting time.")
+		}
+		if (!isConsultationQuote && lines.length === 0) {
+			blockers.push("Add at least one document before sending the quote.")
+		}
+
+		const missingType = lines.filter(line => line.documentType.trim().length === 0)
+		if (missingType.length > 0) {
+			blockers.push(`Select a document type for ${missingType.map(line => line.label).join(", ")}.`)
+		}
+		const unconfirmedType = lines.filter(line => !line.documentTypeConfirmed)
+		if (unconfirmedType.length > 0) {
+			blockers.push(
+				`Confirm the document type for ${unconfirmedType.map(line => line.label).join(", ")}.`
+			)
+		}
+		if (!isConsultationQuote) {
+			const unconfirmedSigning = lines.filter(line => !line.signingStatusConfirmed)
+			if (unconfirmedSigning.length > 0) {
+				blockers.push(
+					`Confirm the signing status for ${unconfirmedSigning.map(line => line.label).join(", ")}.`
+				)
+			}
+		}
+
+		const missingRemarks = consultationOnlyQuote
+			? parseQuotedFeePhp(consultationFeePhp) === 0 && consultationFeeRemarks.trim().length === 0
+				? ["Consultation fee"]
+				: []
+			: lines
+					.filter(
+						line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+					)
+					.map(line => line.label)
+		if (missingRemarks.length > 0) {
+			blockers.push(
+				`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
+			)
+		}
+		if (
+			!isConsultationQuote &&
+			request.sessionMode === "in_person" &&
+			meetingAddress.trim().length < MEETING_ADDRESS_MIN_LENGTH
+		) {
+			blockers.push("Add the meeting address for this in-person session.")
+		}
+		if (needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) {
+			blockers.push("Complete the client's monthly retainer details.")
+		}
+		if (esnappedBlocked) {
+			blockers.push("Complete the required e-Snapped setup before using AltPayNet.")
+		}
+		if (
+			qreditPreviewQ.preview &&
+			qreditPreviewQ.insufficientQredits &&
+			qreditPreviewQ.shortfall > 0
+		) {
+			blockers.push(
+				`You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more to send this quote.`
+			)
+		}
+
+		return blockers
+	}, [
+		consultationFeePhp,
+		consultationFeeRemarks,
+		consultationOnlyQuote,
+		esnappedBlocked,
+		hybridDraft.dirty,
+		hybridDraft.valid,
+		hybridSetupBlocksSend,
+		isConsultationQuote,
+		lawyerDisclaimerAccepted,
+		lines,
+		meetingAddress,
+		needsNewRetainer,
+		paymentChannel.retainerDraft,
+		qreditPreviewQ.insufficientQredits,
+		qreditPreviewQ.preview,
+		qreditPreviewQ.shortfall,
+		request,
+	])
 
 	return (
 		<>
@@ -1136,9 +1232,25 @@ export function SendReviewQuoteDialog({
 																		value={line.notarizationType}
 																		onValueChange={v => {
 																			const act = v as NotarizationType
-																			const rate = notarialActRateFor(actRates, act)
+									const rate = notarialActRateFor(actRates, act)
+									const nextSigningMode: SigningMode = act === "jurat" ? "live" : line.signingMode
+									const scheduledAt =
+										line.sessionSignerSlots[0]?.scheduledAt || new Date().toISOString()
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
+										signingMode: nextSigningMode,
+										sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+											migrateSessionSignerSlotsToSigningMode(
+												line.sessionSignerSlots,
+												nextSigningMode,
+												scheduledAt
+											),
+										nextSigningMode,
+										hybridParticipants
+									),
+									...(nextSigningMode !== line.signingMode
+										? { signingStatusConfirmed: false }
+										: {}),
 																				...(rate !== null
 																					? {
 																							feePhp: String(
@@ -1208,6 +1320,7 @@ export function SendReviewQuoteDialog({
 																<QuoteSigningModeField
 																	idPrefix={`rq-signing-${line.fileObjectId}`}
 																	value={line.signingMode}
+							notarizationType={line.notarizationType}
 																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
 																			signingMode,
@@ -1533,38 +1646,35 @@ export function SendReviewQuoteDialog({
 							>
 								{draft?.onBack ? "Back" : "Cancel"}
 							</Button>
-							<Button
-								type="submit"
-								form="send-review-quote-form"
-								disabled={
-									sendPending ||
-									esnappedBlocked ||
-									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
-									(needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) ||
-									(consultationOnlyQuote &&
-										parseQuotedFeePhp(consultationFeePhp) === 0 &&
-										consultationFeeRemarks.trim().length === 0) ||
-									lines.some(
-										line =>
-											parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-									) ||
-									hybridSetupBlocksSend ||
-									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
-								}
-								title={
-									isConsultationQuote && !lawyerDisclaimerAccepted
-										? "Read and accept the Professional Acknowledgment to send this quote."
-										: hybridSetupBlocksSend
-											? !hybridDraft.valid
-												? "Enter a valid email for every participant."
-												: hybridDraft.dirty
-													? "Save the signing setup before sending the quote."
-													: "Confirm these are all the participants needed."
-											: qreditGateTitle
-								}
-							>
-								{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
-							</Button>
+							{quoteBlockers.length > 0 ? (
+								<TooltipProvider delay={200}>
+									<Tooltip>
+										<TooltipTrigger
+											render={<span className="inline-flex cursor-not-allowed" tabIndex={0} />}
+										>
+											<Button type="submit" form="send-review-quote-form" disabled>
+												{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
+											</Button>
+										</TooltipTrigger>
+										<TooltipContent
+											side="top"
+											align="end"
+											className="max-w-80 flex-col items-start gap-1 p-3"
+										>
+											<p className="font-semibold">Complete before sending</p>
+											<ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed">
+												{quoteBlockers.map(blocker => (
+													<li key={blocker}>{blocker}</li>
+												))}
+											</ul>
+										</TooltipContent>
+									</Tooltip>
+								</TooltipProvider>
+							) : (
+								<Button type="submit" form="send-review-quote-form" disabled={sendPending}>
+									{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
+								</Button>
+							)}
 						</div>
 					</div>
 				</DialogContent>

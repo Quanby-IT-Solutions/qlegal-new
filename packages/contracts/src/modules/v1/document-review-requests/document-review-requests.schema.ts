@@ -84,6 +84,12 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
 
+/**
+ * Decking: how long one ENP holds the exclusive right to approve a pool upload
+ * before the deck advances to the next ENP in rotation.
+ */
+export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 120_000
+
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
 export const DocumentReviewOfferSchema = z.object({
@@ -362,6 +368,8 @@ export const DocumentReviewRequestSchema = z.object({
 	clientName: z.string(),
 	/** Registered client email — used when QuickSign has no principal signatory (pre-signed IEN). */
 	clientEmail: z.string().email().optional(),
+	/** Client mobile copied from their profile when they uploaded the document. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
 	title: z.string(),
@@ -473,6 +481,19 @@ export const DocumentReviewRequestSchema = z.object({
 	 * Finishing or releasing one frees a slot to approve another open upload.
 	 */
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
+	/**
+	 * Share-link secret, present only when the viewer is the upload's client.
+	 * Embedded in the QR / claim link so the client's chosen notary can claim
+	 * through a live deck reservation.
+	 */
+	claimToken: z.string().nullable().optional().default(null),
+	/**
+	 * Decking: true when this open upload is currently reserved for the viewing
+	 * ENP. Only they may approve it until `deckOfferExpiresAt`.
+	 */
+	deckOfferedToViewer: z.boolean().optional().default(false),
+	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
+	deckOfferExpiresAt: z.string().nullable().optional().default(null),
 	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
@@ -573,6 +594,16 @@ export const CreateDocumentReviewRequestSchema = z
 				})
 		}
 		const purpose = value.appointmentPurpose ?? "notarization"
+		const hasPreSignedDocument =
+			value.signingMode === "pre_signed" ||
+			(value.documents ?? []).some(doc => doc.signingDetails?.mode === "pre_signed")
+		if (purpose === "notarization" && value.notarizationType === "jurat" && hasPreSignedDocument) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["signingMode"],
+				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+			})
+		}
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
@@ -621,6 +652,11 @@ export const CreateDocumentReviewRequestSchema = z
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+/** Claim an open upload; `claimToken` comes from the client's QR / share link. */
+export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	claimToken: z.string().trim().min(1).optional(),
 })
 
 export const ApproveDocumentReviewRequestSchema = z

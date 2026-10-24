@@ -162,7 +162,7 @@ export function EventQrCard({ event }: { event: SalesEventDetail }) {
 				<div className="space-y-2">
 					<Label
 						htmlFor="sales-event-qr-url"
-						className="text-muted-foreground text-[11px] tracking-wide uppercase"
+						className="text-muted-foreground text-[0.6875rem] tracking-wide uppercase"
 					>
 						Public event link
 					</Label>
@@ -210,7 +210,7 @@ export function EventQrCard({ event }: { event: SalesEventDetail }) {
 				<Separator />
 
 				<div className="space-y-2">
-					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 						Sensitive actions
 					</p>
 					{locked ? (

@@ -169,7 +169,7 @@ function IntakeFieldsEditor({
 								className="grid gap-3 border-b p-4 last:border-b-0 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"
 							>
 								<div className="space-y-1">
-									<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+									<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 										Placeholder
 									</p>
 									<p className="font-mono text-sm">{field.key}</p>

@@ -178,7 +178,7 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:px-10 xl:px-14">
 					<div className="mx-auto w-full max-w-[26rem] lg:mx-0 lg:max-w-[28rem]">
 						<div className="mb-6 space-y-1.5 lg:mb-7">
-							<p className="text-primary text-[11px] font-semibold tracking-[0.16em] uppercase dark:text-[var(--brand-royal-soft,#6b93ff)]">
+							<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.16em] uppercase dark:text-[var(--brand-royal-soft,#6b93ff)]">
 								Business
 							</p>
 							<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
@@ -388,7 +388,7 @@ export function BusinessRegisterForm() {
 
 									<div className="flex items-center gap-3">
 										<div className="via-border to-border/40 h-px flex-1 bg-linear-to-r from-transparent dark:via-white/12" />
-										<span className="text-muted-foreground text-[10px] tracking-wider uppercase dark:text-white/40">
+										<span className="text-muted-foreground text-[0.625rem] tracking-wider uppercase dark:text-white/40">
 											or
 										</span>
 										<div className="via-border to-border/40 h-px flex-1 bg-linear-to-l from-transparent dark:via-white/12" />
@@ -493,7 +493,7 @@ export function BusinessRegisterForm() {
 
 					<div className="max-w-md space-y-8">
 						<div className="space-y-3">
-							<p className="text-[11px] font-semibold tracking-[0.18em] text-white/55 uppercase">
+							<p className="text-[0.6875rem] font-semibold tracking-[0.18em] text-white/55 uppercase">
 								For teams that notarize at scale
 							</p>
 							<h2 className="text-3xl leading-tight font-semibold tracking-tight text-white xl:text-4xl">

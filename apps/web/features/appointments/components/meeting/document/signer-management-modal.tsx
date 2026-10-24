@@ -651,7 +651,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												</Button>
 											</div>
 										) : isNotary || isPinnedFirst ? (
-											<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
+											<span className="text-muted-foreground shrink-0 text-[0.625rem] font-medium tracking-wide uppercase">
 												Fixed
 											</span>
 										) : null}

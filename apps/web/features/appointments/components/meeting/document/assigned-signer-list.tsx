@@ -64,7 +64,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 						</span>
 						<Badge
 							variant={statusBadgeVariant(s.status)}
-							className={cn("shrink-0 text-[10px]", s.status === "signed" && "bg-green-600")}
+							className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
 						>
 							{statusLabel(s.status)}
 						</Badge>
@@ -76,7 +76,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 
 	return (
 		<div className="border-border bg-muted/30 space-y-2 rounded-md border p-2.5">
-			<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 				Signers
 			</p>
 			<ul className="space-y-1.5">
@@ -87,14 +87,14 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 					>
 						<div className="min-w-0 flex-1">
 							<p className="truncate text-xs font-medium">{s.displayName}</p>
-							<p className="text-muted-foreground truncate text-[10px]">
+							<p className="text-muted-foreground truncate text-[0.625rem]">
 								#{s.sequence} · {roleLabel(s.role)}
 								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
 							</p>
 						</div>
 						<Badge
 							variant={statusBadgeVariant(s.status)}
-							className={cn("shrink-0 text-[10px]", s.status === "signed" && "bg-green-600")}
+							className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
 						>
 							{statusLabel(s.status)}
 						</Badge>

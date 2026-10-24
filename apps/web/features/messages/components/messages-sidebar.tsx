@@ -147,21 +147,21 @@ function ConversationRow({
 					<div className="flex min-w-0 items-center gap-1">
 						<span className="truncate text-sm font-medium">{peer}</span>
 						{isQuanbyLegal ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 								System
 							</Badge>
 						) : (
 							<SupportPeerTag tag={peerSupportTag} />
 						)}
 						{!isQuanbyLegal && !peerSupportTag && peerVerified ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 								Verified
 							</Badge>
 						) : null}
 					</div>
 					<span
 						className={cn(
-							"shrink-0 text-[10px]",
+							"shrink-0 text-[0.625rem]",
 							isActive ? "text-accent-foreground/70" : "text-muted-foreground"
 						)}
 					>
@@ -178,7 +178,7 @@ function ConversationRow({
 						{conversation.lastMessagePreview ?? "No messages yet"}
 					</p>
 					{conversation.unreadCount > 0 && (
-						<Badge variant="default" className="shrink-0 text-[10px]">
+						<Badge variant="default" className="shrink-0 text-[0.625rem]">
 							{conversation.unreadCount}
 						</Badge>
 					)}

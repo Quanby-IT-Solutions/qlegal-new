@@ -47,10 +47,13 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(listFn).toContain("isVisibleInPersonalWorkspace")
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
-		// Marketplace open rows still allowed without personal workspace equality
-		expect(listFn).toContain(
-			'and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))'
-		)
+		// Marketplace open rows still allowed without personal workspace equality,
+		// now gated so a deck reservation — live OR lapsed — hides the row from
+		// everyone but its holder; the sweep alone advances the deck.
+		expect(listFn).toContain("isNull(documentReviewRequests.enpUserId)")
+		expect(listFn).toContain('eq(documentReviewRequests.status, "open")')
+		expect(listFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
+		expect(listFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt, new Date())")
 		expect(listFn).toContain("loadAlreadyApprovedReviewIds")
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})

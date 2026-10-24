@@ -44,11 +44,11 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 						</p>
 					</div>
 					{notary.isAvailable ? (
-						<Badge variant="secondary" className="shrink-0 text-[10px]">
+						<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 							Available
 						</Badge>
 					) : (
-						<Badge variant="outline" className="shrink-0 text-[10px]">
+						<Badge variant="outline" className="shrink-0 text-[0.625rem]">
 							Unavailable
 						</Badge>
 					)}
@@ -68,12 +68,12 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 				</div>
 				<div className="flex flex-wrap gap-1">
 					{notary.specializations.slice(0, 3).map(s => (
-						<Badge key={s} variant="outline" className="text-[10px] font-normal">
+						<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 							{getSpecLabel(s)}
 						</Badge>
 					))}
 					{notary.specializations.length > 3 && (
-						<Badge variant="outline" className="text-[10px] font-normal">
+						<Badge variant="outline" className="text-[0.625rem] font-normal">
 							+{notary.specializations.length - 3}
 						</Badge>
 					)}

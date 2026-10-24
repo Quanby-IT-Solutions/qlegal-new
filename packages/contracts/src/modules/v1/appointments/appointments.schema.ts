@@ -51,6 +51,9 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
+/** A client has this long to settle a quote after the ENP sends it. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
+
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
 
@@ -106,6 +109,8 @@ export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
+	/** Mobile from the document upload, or the client profile when the upload did not store one. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
 	title: z.string(),
@@ -139,6 +144,8 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** Absolute deadline for client payment after the quote was sent. */
+	quoteExpiresAt: z.string().nullable().optional(),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
@@ -256,6 +263,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** Client quote countdowns need to see unpaid document-review appointment shells. */
+	includeDocumentReviewQuoteStaging: BooleanQueryParamSchema.optional(),
 	/** List appointments where the caller is the principal, even when the caller is an ENP. */
 	asPrincipal: BooleanQueryParamSchema.optional(),
 })
@@ -701,6 +710,13 @@ export const BookingQuoteLineItemSchema = z
 		edstCount: EdstCountSchema.optional().default(0),
 	})
 	.superRefine((data, ctx) => {
+		if (data.notarizationType === "jurat" && data.signingMode === "pre_signed") {
+			ctx.addIssue({
+				code: "custom",
+				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+				path: ["signingMode"],
+			})
+		}
 		const signingMode = data.signingMode ?? "live"
 		const slots = data.sessionSignerSlots
 		if (slots && slots.length > 0) {

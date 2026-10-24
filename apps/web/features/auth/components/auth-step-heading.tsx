@@ -16,7 +16,7 @@ interface AuthStepHeadingProps {
 export function AuthStepHeading({ badge, title, subtitle }: AuthStepHeadingProps) {
 	return (
 		<div className="space-y-1.5 text-left sm:space-y-2">
-			<span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)]/60 px-2 py-0.5 font-mono text-[10px] tracking-wide text-[var(--muted-foreground)] uppercase backdrop-blur sm:text-[11px]">
+			<span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)]/60 px-2 py-0.5 font-mono text-[0.625rem] tracking-wide text-[var(--muted-foreground)] uppercase backdrop-blur sm:text-[0.6875rem]">
 				<span
 					className="inline-flex size-1.5 animate-pulse rounded-full bg-[#f3b11c]"
 					aria-hidden="true"

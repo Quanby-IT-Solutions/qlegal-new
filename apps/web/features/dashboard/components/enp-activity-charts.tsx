@@ -122,7 +122,7 @@ function CenterMetric({
 		>
 			<span className="text-foreground text-2xl font-bold tabular-nums">{value}</span>
 			{caption ? (
-				<span className="text-muted-foreground mt-0.5 text-[10px] font-medium tracking-wide uppercase">
+				<span className="text-muted-foreground mt-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
 					{caption}
 				</span>
 			) : null}
@@ -273,7 +273,7 @@ export function MonthlyEarningsBarChart({
 						<LabelList
 							dataKey="amount"
 							position="top"
-							className="fill-foreground text-[10px] font-semibold"
+							className="fill-foreground text-[0.625rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? `₱${Math.round(value / 1000)}k` : ""
 							}
@@ -523,7 +523,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="awaiting"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -533,7 +533,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="active"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -543,7 +543,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="completed"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -553,7 +553,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="closed"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -622,7 +622,7 @@ export function AppointmentStatusBarChart({
 						<LabelList
 							dataKey="count"
 							position="top"
-							className="fill-foreground text-[11px] font-semibold"
+							className="fill-foreground text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}

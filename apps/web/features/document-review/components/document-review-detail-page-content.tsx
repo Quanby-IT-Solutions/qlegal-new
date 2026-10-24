@@ -27,6 +27,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -64,6 +65,7 @@ import { formatConsultationDurationLabel } from "../lib/consultation-duration"
 import {
 	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
 	documentReviewClaimAndQuoteRequested,
+	documentReviewClaimTokenFrom,
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import {
@@ -340,6 +342,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
+	const claimTokenFromLink = documentReviewClaimTokenFrom(searchParams)
 
 	React.useEffect(() => {
 		return subscribeQlegalEvent("document-review:updated", payload => {
@@ -407,14 +410,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (request.status === "open") {
 			claimAndQuoteHandledRef.current = true
 			void claimMutation
-				.mutateAsync(request.id)
+				.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
 				.then(() => {
 					toast.success("Upload approved — send your quote")
 					setSendQuoteOpen(true)
 					void requestQ.refetch()
 				})
 				.catch(error => {
-					toast.error(error instanceof Error ? error.message : "Could not approve upload")
+					// Surfaces the server's reason (e.g. reserved for another notary's
+					// turn) instead of a generic failure that reads like a bug.
+					toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 				})
 				.finally(() => {
 					clearClaimAndQuoteParam()
@@ -638,12 +643,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			await claimMutation.mutateAsync(request.id)
+			await claimMutation.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
 			toast.success("Upload approved — send your quote next")
 			await requestQ.refetch()
 			setSendQuoteOpen(true)
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not approve upload")
+			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
 	}
 
@@ -914,6 +919,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Client
 								</p>
 								<p className="text-sm font-medium">{request.clientName}</p>
+								{request.clientPhone ? (
+									<p className="text-muted-foreground text-sm">{request.clientPhone}</p>
+								) : null}
 							</div>
 							<div className="space-y-1">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -1146,7 +1154,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
 							) : null}
 							{showClientClaimShare ? (
-								<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
+								<DocumentReviewClaimShare
+									reviewRequestId={request.id}
+									claimToken={request.claimToken}
+									variant="panel"
+								/>
 							) : null}
 						</CardContent>
 					</Card>

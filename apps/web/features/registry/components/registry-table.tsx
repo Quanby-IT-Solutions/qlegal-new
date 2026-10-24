@@ -224,14 +224,14 @@ export function RegistryTable({
 												{displayEntryNumber(act)}
 											</span>
 											{act.completionStatus === "incomplete" ? (
-												<Badge variant="outline" className="mt-1 text-[9px]">
+												<Badge variant="outline" className="mt-1 text-[0.5625rem]">
 													Incomplete
 												</Badge>
 											) : null}
 											{act.completionStatus === "void" ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 												>
 													Void
 												</Badge>
@@ -239,27 +239,27 @@ export function RegistryTable({
 											{pendingVoidRequest ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 													title={act.voidRequestReason ?? undefined}
 												>
 													Void request
 												</Badge>
 											) : null}
 											{act.signingMode === "pre_signed" ? (
-												<Badge variant="secondary" className="mt-1 text-[9px]">
+												<Badge variant="secondary" className="mt-1 text-[0.5625rem]">
 													Pre-signed
 												</Badge>
 											) : null}
 											{storageExpired ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 												>
 													Storage expired
 												</Badge>
 											) : null}
 											{pendingCtc ? (
-												<Badge variant="secondary" className="mt-1 text-[9px]">
+												<Badge variant="secondary" className="mt-1 text-[0.5625rem]">
 													CTC pending
 												</Badge>
 											) : null}
@@ -296,7 +296,7 @@ export function RegistryTable({
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge
 												variant={SC_VARIANT[act.scSync]}
-												className={cn("text-[10px]", storageExpired && "opacity-70")}
+												className={cn("text-[0.625rem]", storageExpired && "opacity-70")}
 											>
 												{SC_SYNC_LABELS[act.scSync]}
 											</Badge>

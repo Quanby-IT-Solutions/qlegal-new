@@ -21,7 +21,7 @@ export function DocumentPasswordCopy({
 		<div className={className}>
 			<div className="bg-muted/40 flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5">
 				<div className="min-w-0 flex-1">
-					<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 						Document password
 					</p>
 					<p className="truncate font-mono text-xs" title={value}>

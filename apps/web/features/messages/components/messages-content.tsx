@@ -257,7 +257,7 @@ function ConversationRow({
 						{conversation.lastMessagePreview}
 					</p>
 					{conversation.unreadCount > 0 && (
-						<Badge variant="default" className="ml-2 shrink-0 text-[10px]">
+						<Badge variant="default" className="ml-2 shrink-0 text-[0.625rem]">
 							{conversation.unreadCount}
 						</Badge>
 					)}
@@ -286,7 +286,7 @@ function MessageBubble({ message, currentUserId }: { message: Message; currentUs
 				/>
 				<div
 					className={cn(
-						"mt-1 flex items-center gap-1 text-[10px]",
+						"mt-1 flex items-center gap-1 text-[0.625rem]",
 						isMe ? "text-primary-foreground/70 justify-end" : "text-muted-foreground"
 					)}
 				>

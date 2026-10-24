@@ -40,7 +40,7 @@ function enbPaymentBadge(row: EnbAccessRequest) {
 	if (row.requesterPaymentMethod !== "online") {
 		if (row.certifiedTrueCopy || row.enbComplianceForm) {
 			return (
-				<Badge variant="outline" className="text-[9px]">
+				<Badge variant="outline" className="text-[0.5625rem]">
 					Cash
 				</Badge>
 			)
@@ -51,14 +51,14 @@ function enbPaymentBadge(row: EnbAccessRequest) {
 	const status = row.ctcPaymentStatus
 	if (status === "succeeded") {
 		return (
-			<Badge className="bg-emerald-600/90 text-[9px] hover:bg-emerald-600/90">Paid online</Badge>
+			<Badge className="bg-emerald-600/90 text-[0.5625rem] hover:bg-emerald-600/90">Paid online</Badge>
 		)
 	}
 	if (status === "processing" || status === "pending") {
 		return (
 			<Badge
 				variant="outline"
-				className="border-amber-500/50 bg-amber-500/15 text-[9px] text-amber-100"
+				className="border-amber-500/50 bg-amber-500/15 text-[0.5625rem] text-amber-100"
 			>
 				Payment pending
 			</Badge>
@@ -66,14 +66,14 @@ function enbPaymentBadge(row: EnbAccessRequest) {
 	}
 	if (status === "failed") {
 		return (
-			<Badge variant="destructive" className="text-[9px]">
+			<Badge variant="destructive" className="text-[0.5625rem]">
 				Payment failed
 			</Badge>
 		)
 	}
 	if (status === "cancelled") {
 		return (
-			<Badge variant="outline" className="text-[9px]">
+			<Badge variant="outline" className="text-[0.5625rem]">
 				Payment cancelled
 			</Badge>
 		)
@@ -82,7 +82,7 @@ function enbPaymentBadge(row: EnbAccessRequest) {
 	return (
 		<Badge
 			variant="outline"
-			className="border-amber-500/50 bg-amber-500/15 text-[9px] text-amber-100"
+			className="border-amber-500/50 bg-amber-500/15 text-[0.5625rem] text-amber-100"
 		>
 			Unpaid
 		</Badge>
@@ -204,19 +204,19 @@ export function EnbAccessRequestsPanel({
 									<div className="flex flex-wrap items-center gap-1">
 										<span className="capitalize">{row.requestType}</span>
 										{row.certifiedTrueCopy ? (
-											<Badge variant="secondary" className="text-[9px]">
+											<Badge variant="secondary" className="text-[0.5625rem]">
 												CTC
 											</Badge>
 										) : row.requestMode === "physical" ? (
-											<Badge variant="outline" className="text-[9px]">
+											<Badge variant="outline" className="text-[0.5625rem]">
 												Physical
 											</Badge>
 										) : row.requesterUserId ? (
-											<Badge variant="outline" className="text-[9px]">
+											<Badge variant="outline" className="text-[0.5625rem]">
 												Virtual
 											</Badge>
 										) : (
-											<Badge variant="outline" className="text-[9px]">
+											<Badge variant="outline" className="text-[0.5625rem]">
 												In person
 											</Badge>
 										)}
