@@ -20,6 +20,7 @@ import { formatDirectoryLocation } from "@/core/lib/directory-location"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
+import { ConsultationProfileChatQr } from "./consultation-profile-chat-qr"
 import {
 	ConsultationScheduleGrid,
 	type ConsultationSlotSelection,
@@ -178,7 +179,6 @@ export function ConsultationLawyerCard({
 						</div>
 					</div>
 				</div>
-
 				<div className="border-border/60 flex items-start gap-4 border-y py-4">
 					<span className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl">
 						<HugeiconsIcon icon={Video01Icon} strokeWidth={1.8} className="size-5" aria-hidden />
@@ -194,6 +194,8 @@ export function ConsultationLawyerCard({
 						</p>
 					</div>
 				</div>
+
+				<ConsultationProfileChatQr userId={lawyer.id} name={displayName} />
 
 				<div className="space-y-2">
 					<h3 className="text-primary text-base font-semibold">

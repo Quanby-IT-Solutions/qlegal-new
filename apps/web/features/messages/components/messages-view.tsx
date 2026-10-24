@@ -3,8 +3,23 @@
 import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
+import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { MessagesSidebar } from "@/features/messages/components/messages-sidebar"
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
+
+function MessagesPageHeader() {
+	return (
+		<div className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
+			<div className="min-w-0">
+				<h1 className="text-primary text-2xl font-semibold tracking-tight">QChat</h1>
+				<p className="text-muted-foreground text-sm">
+					Message your ENP, lawyers, and support team.
+				</p>
+			</div>
+			<MessagesNewChatDialog />
+		</div>
+	)
+}
 
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
@@ -12,6 +27,7 @@ function MessagesContent() {
 	if (loadingConversations) {
 		return (
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+				<MessagesPageHeader />
 				<div className="flex min-h-0 flex-1">
 					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex lg:w-80">
 						<div className="bg-muted mb-4 h-9 w-2/3 animate-pulse rounded-md" />
@@ -39,6 +55,7 @@ function MessagesContent() {
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+			<MessagesPageHeader />
 			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
 				<div
 					className={cn(

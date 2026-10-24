@@ -451,7 +451,7 @@ export function AdminTokenTransactionsContent() {
 
 	return (
 		<div className="space-y-4">
-			<Card>
+			<Card className="min-w-0">
 				<CardHeader className="gap-4">
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 						<div>
@@ -543,7 +543,7 @@ export function AdminTokenTransactionsContent() {
 						</div>
 					</div>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="min-w-0">
 					{listQ.isLoading ? (
 						<div className="space-y-2">
 							<Skeleton className="h-10 w-full" />
@@ -558,7 +558,7 @@ export function AdminTokenTransactionsContent() {
 						<p className="text-muted-foreground text-sm">No token transactions found.</p>
 					) : (
 						<>
-							<Table>
+							<Table className="min-w-[48rem]">
 								<TableHeader>
 									<TableRow>
 										<TableHead>When</TableHead>

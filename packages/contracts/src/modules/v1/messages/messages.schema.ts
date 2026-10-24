@@ -84,6 +84,8 @@ export const PublicMessageFilterTermSchema = z.object({
 
 export const OpenDmConversationSchema = z.object({
 	peerUserId: z.string().min(1),
+	/** Profile QR: allow a first chat with a listed ENP or lawyer without a prior booking. */
+	source: z.enum(["profile_qr"]).optional(),
 })
 
 export const SearchDmPeersSchema = z.object({
