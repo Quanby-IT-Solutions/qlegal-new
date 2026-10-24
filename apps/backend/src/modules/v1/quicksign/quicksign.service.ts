@@ -3829,6 +3829,26 @@ export class QuicksignService {
 		return new Set(rows.map(r => r.userId))
 	}
 
+	/**
+	 * Finalize paths only: the fresh DocOnChain status sync is a nice-to-have refresh.
+	 * A DocOnChain hiccup here (token 401, timeout) must not abort finalize, or the
+	 * signing links for this document are never sent and the ENP has no way to recover.
+	 */
+	private async syncSigningProgressForFinalize(
+		row: ProjectRow,
+		enpEmail: string
+	): Promise<{ signingComplete: boolean; registrySynced: boolean }> {
+		try {
+			return await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`Finalize signing-progress sync failed project=${row.id}: ${msg.slice(0, 280)} — continuing so signing links still go out`
+			)
+			return { signingComplete: row.status === "completed", registrySynced: false }
+		}
+	}
+
 	private async syncSigningProgressForProject(
 		row: ProjectRow,
 		enpEmail: string,
@@ -4766,9 +4786,7 @@ export class QuicksignService {
 		}
 
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
-		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, {
-			freshSync: true,
-		})
+		const progress = await this.syncSigningProgressForFinalize(linkedRow, enpEmail)
 		const signersAfterSync = await this.loadSigners(row.id)
 
 		const appBase = publicAppUrl()
@@ -4859,7 +4877,7 @@ export class QuicksignService {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
 		const enpEmail = enpRow.email.trim()
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForFinalize(row, enpEmail)
 		const signersAfterSync = await this.loadSigners(row.id)
 		const appBase = publicAppUrl()
 		const lobbyPath = `/appointments/${appointmentId}/lobby`
@@ -5232,10 +5250,9 @@ export class QuicksignService {
 			const enpRow = enpRowForFinalize
 			const enpEmail = enpEmailForFinalize
 
-			const progress = await this.syncSigningProgressForProject(
+			const progress = await this.syncSigningProgressForFinalize(
 				{ ...row, appointmentId: apt.id },
-				enpEmail,
-				{ freshSync: true }
+				enpEmail
 			)
 			const signersAfterSync = await this.loadSigners(row.id)
 

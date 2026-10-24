@@ -8,11 +8,20 @@ jest.mock("@/common/database/database.client", () => ({
 
 const mockDb = db as unknown as { select: jest.Mock }
 
-function mockProjects(rows: unknown[]) {
+/** First query: review files inner-joined to their quicksign projects, in document order. */
+function mockLinkedProjects(rows: unknown[]) {
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const innerJoin = jest.fn().mockReturnValue({ where })
+	const from = jest.fn().mockReturnValue({ innerJoin })
+	mockDb.select.mockReturnValueOnce({ from })
+}
+
+/** Second query: activeQuicksignProjectId fallback for reviews without file-linked projects. */
+function mockFallbackProjects(rows: unknown[]) {
 	const where = jest.fn().mockResolvedValue(rows)
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })
-	return { from, where }
 }
 
 type ReviewRow = Parameters<typeof loadActiveIenSigningByReviewId>[0][number]
@@ -33,9 +42,9 @@ describe("loadActiveIenSigningByReviewId", () => {
 	})
 
 	it("exposes the active document sign session once principal links were sent", async () => {
-		mockProjects([
+		mockLinkedProjects([
 			{
-				id: "qs-1",
+				reviewRequestId: "review-1",
 				appointmentId: "apt-1",
 				documentFileObjectId: "file-1",
 				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
@@ -52,8 +61,44 @@ describe("loadActiveIenSigningByReviewId", () => {
 		})
 	})
 
+	it("moves to the next document once an earlier one completes (multi-document review)", async () => {
+		mockLinkedProjects([
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-1",
+				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
+				status: "completed",
+			},
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-2",
+				principalSigningInviteSentAt: new Date("2026-10-10T02:00:00.000Z"),
+				status: "pending_signatures",
+			},
+		])
+
+		const result = await loadActiveIenSigningByReviewId([reviewRow()])
+
+		expect(result.get("review-1")).toEqual({
+			appointmentId: "apt-1",
+			documentFileId: "file-2",
+			linksSentAt: "2026-10-10T02:00:00.000Z",
+		})
+	})
+
 	it("stays empty before the ENP sends signing links", async () => {
-		mockProjects([
+		mockLinkedProjects([
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-1",
+				principalSigningInviteSentAt: null,
+				status: "pending_signatures",
+			},
+		])
+		mockFallbackProjects([
 			{
 				id: "qs-1",
 				appointmentId: "apt-1",
@@ -68,8 +113,17 @@ describe("loadActiveIenSigningByReviewId", () => {
 		expect(result.has("review-1")).toBe(false)
 	})
 
-	it("stays empty once the active document is completed", async () => {
-		mockProjects([
+	it("stays empty once every document is completed", async () => {
+		mockLinkedProjects([
+			{
+				reviewRequestId: "review-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-1",
+				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
+				status: "completed",
+			},
+		])
+		mockFallbackProjects([
 			{
 				id: "qs-1",
 				appointmentId: "apt-1",
@@ -82,6 +136,27 @@ describe("loadActiveIenSigningByReviewId", () => {
 		const result = await loadActiveIenSigningByReviewId([reviewRow()])
 
 		expect(result.has("review-1")).toBe(false)
+	})
+
+	it("falls back to activeQuicksignProjectId when no projects are file-linked", async () => {
+		mockLinkedProjects([])
+		mockFallbackProjects([
+			{
+				id: "qs-1",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-1",
+				principalSigningInviteSentAt: new Date("2026-10-10T01:00:00.000Z"),
+				status: "pending_signatures",
+			},
+		])
+
+		const result = await loadActiveIenSigningByReviewId([reviewRow()])
+
+		expect(result.get("review-1")).toEqual({
+			appointmentId: "apt-1",
+			documentFileId: "file-1",
+			linksSentAt: "2026-10-10T01:00:00.000Z",
+		})
 	})
 
 	it("skips the query for reviews that are not on the IEN QuickSign path", async () => {

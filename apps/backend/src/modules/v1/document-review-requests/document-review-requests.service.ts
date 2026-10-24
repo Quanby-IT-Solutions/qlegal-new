@@ -2152,8 +2152,9 @@ export class DocumentReviewRequestsService {
 
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
 		// updated status before a later step failed (e.g. zero-fee payment shell).
+		// ENP Secretaries send quotes on the ENP's behalf (assertEnpCanRespondToReview
+		// admits them); the quote stays attributed to row.enpUserId either way.
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
-			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
 		if (row.hybridSetupLockedAt) {
@@ -4687,7 +4688,7 @@ export class DocumentReviewRequestsService {
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
-		opts?: { allowedStatuses?: Array<"pending" | "quote_sent">; enpOnly?: boolean }
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
@@ -4702,11 +4703,6 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		const isAssignedEnp = row.enpUserId === ctx.userId
-		if (opts?.enpOnly && !isAssignedEnp) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can send a quote",
-			})
-		}
 		const isSecretaryForEnp = isAssignedEnp
 			? false
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)

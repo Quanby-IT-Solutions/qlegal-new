@@ -1056,14 +1056,16 @@ export function IenReviewDocumentCard({
 				)
 			}
 		} catch (e) {
-			// This endpoint can partially succeed (e.g. appointment created + links ready) but still throw.
-			// If we detect that links are actually ready after a refetch, treat it as success to avoid
-			// forcing a second click.
+			// This endpoint can partially succeed (appointment linked, links maybe sent) and still
+			// throw. Refetch to learn what actually happened — but only report success when the
+			// invite flag proves the links went out. On a multi-document session the appointment
+			// always already exists, so "appointment present" alone must NOT read as success.
 			try {
 				const refreshed = await projectQ.refetch()
 				const refreshedProject = refreshed.data as QuicksignProjectWithInviteState | undefined
 				const appointmentId = refreshedProject?.appointmentId?.trim()
 				const documentFileId = refreshedProject?.documentFileId?.trim()
+				const linksActuallySent = Boolean(refreshedProject?.principalSigningInviteSentAt)
 				if (appointmentId && documentFileId) {
 					setFinalizeResult({
 						appointmentId,
@@ -1072,20 +1074,20 @@ export function IenReviewDocumentCard({
 						clientSignDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
 						enpSignDocumentUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
 						witnessSignerStatuses: [],
-						signingLinksSent: Boolean(refreshedProject?.principalSigningInviteSentAt),
+						signingLinksSent: linksActuallySent,
 					})
-					setQuoteSignersExpanded(false)
-					quoteSignersDidInitialCollapseRef.current = true
-					setQuoteSignersPersisted(true)
 					onStatusChange?.()
-					toast.success(
-						isPreSigned
-							? `Session is ready for document ${documentIndex}.`
-							: refreshedProject?.principalSigningInviteSentAt
-								? `Signing links are ready for document ${documentIndex}.`
-								: `Session is ready for document ${documentIndex}. Capture your ENP signing location before sending links.`
-					)
-					return
+					if (isPreSigned || linksActuallySent) {
+						setQuoteSignersExpanded(false)
+						quoteSignersDidInitialCollapseRef.current = true
+						setQuoteSignersPersisted(true)
+						toast.success(
+							isPreSigned
+								? `Session is ready for document ${documentIndex}.`
+								: `Signing links are ready for document ${documentIndex}.`
+						)
+						return
+					}
 				}
 			} catch {
 				// ignore refetch errors; fall through to toast
@@ -1185,7 +1187,9 @@ export function IenReviewDocumentCard({
 	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
 
 	return (
-		<>
+		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
+		// the location anchor card and the document card into separate grid cells.
+		<div className="min-w-0">
 			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
@@ -1736,6 +1740,6 @@ export function IenReviewDocumentCard({
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void handleConfirmPlotDone()}
 			/>
-		</>
+		</div>
 	)
 }

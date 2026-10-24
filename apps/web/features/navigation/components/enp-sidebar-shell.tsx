@@ -63,6 +63,7 @@ import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { EnpClientInviteSidebarQr } from "@/features/enp-client-invite/components/enp-client-invite-sidebar-qr"
+import { FirmClientInviteSidebarQr } from "@/features/firm-client-invite/components/firm-client-invite-sidebar-qr"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -403,7 +404,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{profile?.role === "enp" && !workspaceBranding ? (
+						{profile?.role === "enp" && workspaceBranding ? (
+							<FirmClientInviteSidebarQr enabled orgName={workspaceBranding.name} />
+						) : profile?.role === "enp" ? (
 							<EnpClientInviteSidebarQr enabled />
 						) : null}
 						{user ? <EnpUserMenu user={user} /> : null}
