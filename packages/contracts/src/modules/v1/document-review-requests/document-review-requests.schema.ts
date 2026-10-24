@@ -596,6 +596,16 @@ export const CreateDocumentReviewRequestSchema = z
 				})
 		}
 		const purpose = value.appointmentPurpose ?? "notarization"
+		const hasPreSignedDocument =
+			value.signingMode === "pre_signed" ||
+			(value.documents ?? []).some(doc => doc.signingDetails?.mode === "pre_signed")
+		if (purpose === "notarization" && value.notarizationType === "jurat" && hasPreSignedDocument) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["signingMode"],
+				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+			})
+		}
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,

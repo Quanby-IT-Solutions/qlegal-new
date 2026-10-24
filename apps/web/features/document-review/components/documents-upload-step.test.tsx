@@ -17,6 +17,13 @@ describe("DocumentsUploadStep", () => {
 		expect(screen.getByText(/25MB total per request/i)).toBeInTheDocument()
 	})
 
+	it("shows the jurat upload notice when enabled", () => {
+		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} showJuratUploadNotice />)
+
+		expect(screen.getByText(/If this document will be notarized as a jurat/i)).toBeInTheDocument()
+		expect(screen.getByText(/upload it unsigned/i)).toBeInTheDocument()
+	})
+
 	it("offers 25MB and 50MB choices with the quote fee copy", () => {
 		const onUploadLimitChange = vi.fn()
 		render(

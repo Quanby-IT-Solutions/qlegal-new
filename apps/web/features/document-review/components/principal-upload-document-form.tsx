@@ -722,6 +722,7 @@ export function PrincipalUploadDocumentForm({
 										uploadLimitMb={uploadLimitMb}
 										allowUploadLimitChoice={!isConsultation}
 										onUploadLimitChange={setUploadLimitMb}
+										showJuratUploadNotice
 									/>
 								)}
 							</ClientUploadPhoneGate>
