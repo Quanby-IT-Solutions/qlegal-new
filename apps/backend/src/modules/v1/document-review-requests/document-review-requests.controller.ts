@@ -277,6 +277,28 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.acceptAssignedEnp)
+	async acceptAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.acceptAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.acceptAssignedEnp(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.denyAssignedEnp)
+	async denyAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.denyAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.denyAssignedEnp(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.passDeckOffer)
 	async passDeckOffer(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.passDeckOffer).handler(async ({ input, context }) => {
