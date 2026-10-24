@@ -40,12 +40,6 @@ export function QuoteSigningModeField({
 	return (
 		<div className="space-y-2">
 			<p className="text-sm font-medium">Signing status</p>
-			{isJurat ? (
-				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-					Jurat documents must be uploaded unsigned. The principal must sign during the
-					notarization session; pre-signed jurats are not permitted.
-				</p>
-			) : null}
 			<div className="grid gap-2 sm:grid-cols-2">
 				{OPTIONS.map(option => {
 					const selected = value === option.value
