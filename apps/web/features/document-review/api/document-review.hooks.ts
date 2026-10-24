@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
 	shouldSplitRenIntoChildMeetings,
+	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
+	type DenyAssignedEnp,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type EnpClient,
@@ -279,6 +281,32 @@ export function useDeclineDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: DeclineDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.declineQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useAcceptAssignedEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AcceptAssignedEnp) =>
+			(orpcClient as any).documentReviewRequest.acceptAssignedEnp(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useDenyAssignedEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DenyAssignedEnp) =>
+			(orpcClient as any).documentReviewRequest.denyAssignedEnp(
 				input
 			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
