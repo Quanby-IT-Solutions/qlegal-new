@@ -285,7 +285,7 @@ import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
-	REN_MEETING_EXTENSION_PHP,
+	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
@@ -5715,8 +5715,9 @@ export class AppointmentsService {
 			resolveAppointmentQuoteVatApplied(appointmentId),
 			this.renTimeBlocksCharged(appointmentId),
 		])
+		const extensionPhpPerBlock = renExtensionClientPhpPerBlock(notarialFeePhp)
 		const withExtension = (breakdown: MeetingFeeBreakdown) =>
-			applyRenMeetingExtensionFee(breakdown, extensionBlocks)
+			applyRenMeetingExtensionFee(breakdown, extensionBlocks, extensionPhpPerBlock)
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,
@@ -6027,7 +6028,9 @@ export class AppointmentsService {
 			!required ||
 			intent?.status === "succeeded" ||
 			(required && amountDuePhp <= 0 && tokenCreditAppliedPhp > 0)
-		if (extensionBlocks > 0 && !settlesOutside) {
+		const extensionClientPhp =
+			extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
+		if (extensionClientPhp > 0 && !settlesOutside) {
 			required = true
 			const collected =
 				Math.max(0, Math.floor(opts?.collectedOnlinePhp ?? 0)) + tokenCreditAppliedPhp
@@ -6582,7 +6585,8 @@ export class AppointmentsService {
 					{
 						...status,
 						extensionPaymentPending: extension.extensionPaymentPending,
-						extensionFeePhp: extension.chargedBlocks * REN_MEETING_EXTENSION_PHP,
+						extensionFeePhp:
+							extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
 						sessionPayments,
 					},
 					row

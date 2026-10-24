@@ -92,11 +92,14 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
-	if (opts?.bookingPaymentMethod !== "cash" && opts?.bookingPaymentMethod !== "billed") {
+	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
+	const settlesOutside =
+		opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed"
+	// A ₱0 quote has no client extension fee, so an extra block must not hold the PDF.
+	if (notarialFeePhp > 0 && !settlesOutside) {
 		await assertRenTimeExtensionPaid(appointmentId)
 	}
 
-	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	if (notarialFeePhp > 0) {
 		if (opts?.bookingPaymentMethod === "cash" || opts?.bookingPaymentMethod === "billed") {
 			// Cash settles in person. A billing arrangement is already paid outside QLegal.
