@@ -98,6 +98,7 @@ export type QlegalServerToClientEvents = {
 		reviewRequestId: string
 		status: string
 		appointmentId?: string
+		clientEnpDecision?: "accepted" | "denied"
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void

@@ -90,6 +90,12 @@ export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
  */
 export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 120_000
 
+/**
+ * After the client denies an ENP who approved their upload, that ENP may approve
+ * the same upload again once this cooldown has elapsed.
+ */
+export const DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS = 30 * 60 * 1000
+
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
 export const DocumentReviewOfferSchema = z.object({
@@ -471,10 +477,21 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * True when the current ENP has already approved (claimed) this upload once.
-	 * After a cancel/decline/reject release, that ENP cannot approve it again.
+	 * When the client accepted the ENP who approved this upload.
+	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 */
+	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
+	/**
+	 * True when the current ENP cannot approve this upload right now.
+	 * A permanent lock (they approved and were not denied by the client) stays true.
+	 * A client denial stays true only until `reclaimAvailableAt`.
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
+	/**
+	 * ISO time the viewing ENP may approve this upload again after the client denied them.
+	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
+	 */
+	reclaimAvailableAt: z.string().nullable().optional().default(null),
 	/**
 	 * True when the current ENP already holds the max concurrent exclusive uploads
 	 * (pending, quoted, or approved notarization still in progress).
@@ -601,7 +618,8 @@ export const CreateDocumentReviewRequestSchema = z
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				path: ["signingMode"],
-				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+				message:
+					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
 			})
 		}
 		if (purpose === "notarization" && value.documents.length < 1) {
@@ -878,6 +896,14 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
+/** Client accepts the ENP who approved their upload, which unlocks that ENP's quote. */
+export const AcceptAssignedEnpSchema = DocumentReviewRequestIdSchema
+
+/** Client denies the ENP who approved their upload and returns it to the open pool. */
+export const DenyAssignedEnpSchema = DocumentReviewRequestIdSchema.extend({
+	reason: z.string().trim().min(1).max(500).optional(),
+})
+
 /** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
 export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
 	previousFileObjectId: z.string().min(1),
@@ -963,6 +989,8 @@ export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedBy
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptAssignedEnp = z.infer<typeof AcceptAssignedEnpSchema>
+export type DenyAssignedEnp = z.infer<typeof DenyAssignedEnpSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<

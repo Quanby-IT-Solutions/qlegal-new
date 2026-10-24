@@ -4920,6 +4920,11 @@ export const documentReviewRequests = createTable(
 		 * Declining such a quote closes the request instead of releasing it to the open pool.
 		 */
 		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
+		/**
+		 * When the client accepted the ENP who approved this upload.
+		 * Null until then; a client-initiated quote cannot be sent without it.
+		 */
+		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -5200,6 +5205,11 @@ export const documentReviewEnpApprovals = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		approvedAt: t.timestamp("approved_at").notNull().defaultNow(),
+		/**
+		 * Set when the client denies this ENP. Null keeps the permanent one-approval lock.
+		 * A denial can be approved again after the cooldown elapses.
+		 */
+		clientDeniedAt: t.timestamp("client_denied_at"),
 	}),
 	t => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
