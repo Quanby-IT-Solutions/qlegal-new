@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime"
 
-import { POST_LOGIN_REDIRECT_KEY } from "@/features/auth/lib/post-login-redirect"
+import {
+	POST_LOGIN_REDIRECT_COOKIE,
+	POST_LOGIN_REDIRECT_KEY,
+} from "@/features/auth/lib/post-login-redirect"
 
 import { navigateAfterAuth, navigateToMfa } from "./navigate-after-auth"
 
@@ -32,11 +35,16 @@ function makeRouter() {
 	}
 }
 
+function clearStoredRedirect() {
+	sessionStorage.clear()
+	document.cookie = `${POST_LOGIN_REDIRECT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`
+}
+
 const BOOKING_PATH = "/book-appointments?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
 
 describe("navigateToMfa", () => {
 	beforeEach(() => {
-		sessionStorage.clear()
+		clearStoredRedirect()
 		mocks.emailMfaStatus.mockReset()
 		mocks.authProfileMe.mockReset()
 	})
@@ -66,15 +74,20 @@ describe("navigateToMfa", () => {
 
 describe("navigateAfterAuth", () => {
 	beforeEach(() => {
-		sessionStorage.clear()
+		clearStoredRedirect()
 		mocks.emailMfaStatus.mockReset()
 		mocks.authProfileMe.mockReset()
 	})
 
 	it("consumes the stored redirect saved before the /mfa detour", async () => {
 		// MFA success path: EmailMfaClient calls navigateAfterAuth(router, null).
+		// Terms and identity have to be done, or the booking return stays stored for the platform-entry gate.
 		sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, BOOKING_PATH)
-		mocks.authProfileMe.mockResolvedValue({ role: "client" })
+		mocks.authProfileMe.mockResolvedValue({
+			role: "client",
+			termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+			identityStatus: "verified",
+		})
 		const router = makeRouter()
 
 		await navigateAfterAuth(router, null)

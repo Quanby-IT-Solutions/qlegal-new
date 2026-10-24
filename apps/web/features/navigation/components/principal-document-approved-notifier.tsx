@@ -9,6 +9,7 @@ import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { clientMustDecideAssignedEnp } from "@/features/document-review/lib/client-enp-decision"
 import { notifyPrincipalReviewAttention } from "@/features/document-review/lib/notify-principal-review-attention"
 import type { PrincipalReviewAttentionStatus } from "@/features/document-review/lib/principal-review-approved-signal"
 import { ensureNotificationServiceWorker } from "@/features/settings/lib/desktop-notifications"
@@ -17,13 +18,12 @@ import { ensureNotificationServiceWorker } from "@/features/settings/lib/desktop
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-async function fetchReviewTitle(reviewRequestId: string): Promise<string | null> {
+async function fetchReview(reviewRequestId: string): Promise<DocumentReviewRequest | null> {
 	try {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-		const review = (await (orpcClient as any).documentReviewRequest.get({
+		return (await (orpcClient as any).documentReviewRequest.get({
 			id: reviewRequestId,
 		})) as DocumentReviewRequest
-		return review.title?.trim() || null
 	} catch {
 		return null
 	}
@@ -60,39 +60,59 @@ export function PrincipalDocumentApprovedNotifier() {
 			router.push("/book-appointments")
 		}
 
+		const goToReview = (reviewRequestId: string) => {
+			router.push(`/upload-document/${reviewRequestId}` as "/book-appointments")
+		}
+
 		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 
 			const shown = notifyPrincipalReviewAttention({
 				reviewRequestId,
 				status,
-				onOpen: goToUploads,
+				onOpen: status === "enp_decision" ? () => goToReview(reviewRequestId) : goToUploads,
 			})
 			if (!shown) return
 
-			void fetchReviewTitle(reviewRequestId).then(title => {
+			void fetchReview(reviewRequestId).then(review => {
+				const title = review?.title?.trim()
 				if (!title) return
 				const toastId = `document-review-${status}-${reviewRequestId}`
 				const description =
 					status === "quote_sent"
 						? `${title} has a quote ready for your review.`
-						: `${title} was approved by a notary.`
-				toast.message(status === "quote_sent" ? "Quote ready" : "Document approved", {
-					id: toastId,
-					description,
-					duration: 12_000,
-					action: {
-						label: "Open",
-						onClick: goToUploads,
-					},
-				})
+						: status === "enp_decision"
+							? `${title} needs you to accept or deny the notary.`
+							: `${title} was approved by a notary.`
+				toast.message(
+					status === "quote_sent"
+						? "Quote ready"
+						: status === "enp_decision"
+							? "Notary approved your upload"
+							: "Document approved",
+					{
+						id: toastId,
+						description,
+						duration: 12_000,
+						action: {
+							label: "Open",
+							onClick: status === "enp_decision" ? () => goToReview(reviewRequestId) : goToUploads,
+						},
+					}
+				)
 			})
 		}
 
 		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
 			if (payload.status === "quote_sent" || payload.status === "approved") {
 				alertPrincipal(payload.reviewRequestId, payload.status)
+				return
 			}
+			if (payload.status !== "pending") return
+			void fetchReview(payload.reviewRequestId).then(review => {
+				if (!review || !clientMustDecideAssignedEnp(review)) return
+				alertPrincipal(review.id, "enp_decision")
+			})
 		})
 
 		return () => {
