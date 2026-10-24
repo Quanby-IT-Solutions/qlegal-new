@@ -85,6 +85,8 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
@@ -150,7 +152,9 @@ vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
 	UploadReviewFileVersionButton: () => null,
 }))
-vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
+	DmPeerChatSheet: () => null,
+}))
 vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
 		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
@@ -474,6 +478,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			title: "Consultation",
 			appointmentPurpose: "consultation",
 			status: "pending",
+			clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
 			files: [],
 		}
 
@@ -487,12 +492,49 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
 	})
 
+	it("lets the client accept or deny the notary who approved the upload", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Accept notary" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Deny notary" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(
+			screen.getAllByText(/Accept or deny them before they send a quote/).length
+		).toBeGreaterThan(0)
+	})
+
+	it("hides send quote from the ENP until the client accepts", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getAllByText(/Waiting for the client to accept you/).length).toBeGreaterThan(0)
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+
 	it("still describes a notarization as one", () => {
 		// `files: []` keeps the replace-file control (and its hook) out of this render.
 		requestData = {
 			...requestFixture,
 			appointmentPurpose: "notarization",
 			status: "pending",
+			clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
 			files: [],
 		}
 
@@ -611,8 +653,12 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Download billing arrangement as CSV" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Download billing arrangement as PDF" })).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Download billing arrangement as CSV" })
+		).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Download billing arrangement as PDF" })
+		).toBeVisible()
 	})
 
 	it("labels a sent quote without fees instead of calling it unquoted", () => {

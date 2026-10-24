@@ -31,6 +31,7 @@ import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
+import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -66,6 +67,9 @@ interface DocumentReviewCardProps {
 	cancelPending?: boolean
 	onApprove?: (id: string) => void
 	approvePending?: boolean
+	onAcceptEnp?: (id: string) => void
+	acceptEnpPending?: boolean
+	onDenyEnp?: (request: DocumentReviewRequest) => void
 	onPassDeckOffer?: (id: string) => void
 	passPending?: boolean
 	/** Fired once when the viewer's deck window hits 0:00; refetch the list. */
@@ -240,7 +244,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -364,7 +368,10 @@ function useDeckCountdown(
 	const [label, setLabel] = React.useState<string | null>(null)
 	const [expired, setExpired] = React.useState(false)
 	const onExpiredRef = React.useRef(onExpired)
-	onExpiredRef.current = onExpired
+
+	React.useEffect(() => {
+		onExpiredRef.current = onExpired
+	}, [onExpired])
 
 	React.useEffect(() => {
 		if (!expiresAtIso) {
@@ -411,10 +418,13 @@ export function DocumentReviewCard({
 	onCancel,
 	cancelPending,
 	onApprove,
+	approvePending,
+	onAcceptEnp,
+	acceptEnpPending,
+	onDenyEnp,
 	onPassDeckOffer,
 	passPending,
 	onDeckOfferExpired,
-	approvePending,
 	onReviewQuote,
 	onSendQuote,
 	onReject,
@@ -480,7 +490,21 @@ export function DocumentReviewCard({
 	// only on the notary's side of the same component.
 	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
+	const awaitingClientDecision = clientMustDecideAssignedEnp(r)
+	const assignedRoleLabel = assignedEnpRoleLabel(r)
 	const enpQuoteNotYetSent = isEnp && r.status === "pending"
+	const reclaimAt = r.reclaimAvailableAt ? new Date(r.reclaimAvailableAt) : null
+	const reclaimMinutes =
+		reclaimAt && reclaimAt.getTime() > Date.now()
+			? Math.max(1, Math.ceil((reclaimAt.getTime() - Date.now()) / 60_000))
+			: null
+	const approveBlockedTitle = reclaimMinutes
+		? `You can approve this upload again in ${reclaimMinutes} minute${reclaimMinutes === 1 ? "" : "s"}`
+		: r.alreadyApprovedByViewer
+			? "You already approved this upload once"
+			: r.viewerBusyWithExclusiveUpload
+				? "You already have 3 active approvals. Finish or release one before approving another"
+				: qreditGateTitle
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -526,6 +550,7 @@ export function DocumentReviewCard({
 	}
 
 	const hasCardActions =
+		awaitingClientDecision ||
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
@@ -555,6 +580,16 @@ export function DocumentReviewCard({
 					Your turn{deckCountdown ? ` — ${deckCountdown} left` : ""}
 				</span>
 			)}
+			{!isEnp && awaitingClientDecision ? (
+				<>
+					<Button size="default" onClick={() => onAcceptEnp?.(r.id)} disabled={acceptEnpPending}>
+						{acceptEnpPending ? "Accepting…" : `Accept ${assignedRoleLabel}`}
+					</Button>
+					<Button size="default" variant="outline" onClick={() => onDenyEnp?.(r)}>
+						Deny {assignedRoleLabel}
+					</Button>
+				</>
+			) : null}
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button
 					size="default"
@@ -613,17 +648,12 @@ export function DocumentReviewCard({
 						onClick={() => onApprove?.(r.id)}
 						disabled={
 							approvePending ||
+							Boolean(reclaimMinutes) ||
 							Boolean(r.alreadyApprovedByViewer) ||
 							Boolean(r.viewerBusyWithExclusiveUpload) ||
 							Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
 						}
-						title={
-							r.alreadyApprovedByViewer
-								? "You already approved this upload once"
-								: r.viewerBusyWithExclusiveUpload
-									? "You already have 3 active approvals. Finish or release one before approving another"
-									: qreditGateTitle
-						}
+						title={approveBlockedTitle}
 					>
 						<ActionIcon icon={CheckmarkCircle02Icon} />
 						{approvePending ? "Approving…" : "Approve"}
@@ -635,7 +665,12 @@ export function DocumentReviewCard({
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
 					</Button>
-					{r.status === "pending" ? (
+					{r.status === "pending" && awaitingClientDecision ? (
+						<span className="text-muted-foreground self-center text-xs">
+							Waiting for the client to accept you
+						</span>
+					) : null}
+					{r.status === "pending" && !awaitingClientDecision ? (
 						<Button
 							size="default"
 							onClick={() => onSendQuote?.(r)}
@@ -684,7 +719,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -693,14 +728,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
+								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
+						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -747,7 +782,7 @@ export function DocumentReviewCard({
 								{isEnp
 									? isConsultation
 										? "Accept this consultation to take it exclusively, then send a quote."
-										: "Approve this upload to claim it exclusively, then send a quote."
+										: "Approve this upload to claim it exclusively. The client accepts or denies you before you send a quote."
 									: isConsultation
 										? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
@@ -761,6 +796,25 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
+
+					{awaitingClientDecision ? (
+						<ReviewCallout>
+							<p className="font-medium">
+								{r.enpName ?? `A ${assignedRoleLabel}`} approved this{" "}
+								{isConsultation ? "booking" : "upload"}
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								Accept or deny this {assignedRoleLabel} before they can send a quote.
+							</p>
+						</ReviewCallout>
+					) : null}
+					{!isEnp && r.status === "pending" && r.clientAcceptedEnpAt ? (
+						<ReviewCallout>
+							<p className="font-medium">
+								Waiting for {r.enpName ?? `the ${assignedRoleLabel}`} to send a quote.
+							</p>
+						</ReviewCallout>
+					) : null}
 
 					{/*
 					 * The note that came with the release back to the pool.
