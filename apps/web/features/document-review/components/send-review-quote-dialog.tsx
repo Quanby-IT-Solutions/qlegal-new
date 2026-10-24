@@ -365,7 +365,8 @@ export function SendReviewQuoteDialog({
 						: clientDocumentType
 							? DOCUMENT_INSTRUMENT_OTHER_VALUE
 							: "")
-				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+				const signingMode =
+					initialAct === "jurat" ? "live" : (f.clientSigningMode ?? f.signingMode ?? "live")
 				const signerCount = f.expectedSessionSignerCount ?? 2
 				const scheduledAt = seededAt ?? new Date().toISOString()
 				const savedSlots =
@@ -1231,9 +1232,25 @@ export function SendReviewQuoteDialog({
 																		value={line.notarizationType}
 																		onValueChange={v => {
 																			const act = v as NotarizationType
-																			const rate = notarialActRateFor(actRates, act)
+									const rate = notarialActRateFor(actRates, act)
+									const nextSigningMode: SigningMode = act === "jurat" ? "live" : line.signingMode
+									const scheduledAt =
+										line.sessionSignerSlots[0]?.scheduledAt || new Date().toISOString()
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
+										signingMode: nextSigningMode,
+										sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+											migrateSessionSignerSlotsToSigningMode(
+												line.sessionSignerSlots,
+												nextSigningMode,
+												scheduledAt
+											),
+										nextSigningMode,
+										hybridParticipants
+									),
+									...(nextSigningMode !== line.signingMode
+										? { signingStatusConfirmed: false }
+										: {}),
 																				...(rate !== null
 																					? {
 																							feePhp: String(
@@ -1303,6 +1320,7 @@ export function SendReviewQuoteDialog({
 																<QuoteSigningModeField
 																	idPrefix={`rq-signing-${line.fileObjectId}`}
 																	value={line.signingMode}
+							notarizationType={line.notarizationType}
 																	onChange={signingMode =>
 																		patchLine(line.fileObjectId, {
 																			signingMode,
