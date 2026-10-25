@@ -6,6 +6,7 @@ const componentDir = path.join(process.cwd(), "features/dashboard/components")
 const enpBento = readFileSync(path.join(componentDir, "enp-dashboard-bento.tsx"), "utf8")
 const clientBento = readFileSync(path.join(componentDir, "client-dashboard-bento.tsx"), "utf8")
 const enpContent = readFileSync(path.join(componentDir, "enp-dashboard-content.tsx"), "utf8")
+const enpHome = readFileSync(path.join(componentDir, "enp-dashboard-home.tsx"), "utf8")
 
 describe("ENP workspace section mirrors the client's", () => {
 	it("keeps the ENP My workspace heading", () => {
@@ -15,20 +16,19 @@ describe("ENP workspace section mirrors the client's", () => {
 		expect(clientBento).not.toContain(">My workspace<")
 	})
 
-	it("renders the section on the ENP dashboard above the statistics", () => {
-		expect(enpContent).toContain("<EnpWorkspaceBento")
-		expect(enpContent.indexOf("<EnpWorkspaceBento")).toBeLessThan(
-			enpContent.indexOf("<EnpActivityBento")
-		)
+	it("renders the ENP home from the dashboard", () => {
+		expect(enpContent).toContain("<EnpDashboardHome")
+		expect(enpHome).toContain("Quick Actions")
+		expect(enpHome.indexOf("Quick Actions")).toBeGreaterThan(enpHome.indexOf("Upcoming"))
 	})
 
 	it("is not wrapped in the redundant role gate the statistics use", () => {
 		// Only role === "enp" reaches this component (dashboard-content routes on it), and
-		// lawyer-portal accounts share that role. EnpActivityBento still re-checks it; the
-		// workspace section should not copy that dead conditional.
-		const workspaceIndex = enpContent.indexOf("<EnpWorkspaceBento")
-		const precedingLine = enpContent.slice(0, workspaceIndex).split("\n").slice(-2).join("\n")
+		// lawyer-portal accounts share that role. The home should not copy that dead conditional.
+		const homeIndex = enpContent.indexOf("<EnpDashboardHome")
+		const precedingLine = enpContent.slice(0, homeIndex).split("\n").slice(-2).join("\n")
 		expect(precedingLine).not.toContain('profile.role === "enp"')
+		expect(enpHome).not.toContain('profile.role === "enp"')
 	})
 
 	it("builds both tiles from the shared bento primitives", () => {

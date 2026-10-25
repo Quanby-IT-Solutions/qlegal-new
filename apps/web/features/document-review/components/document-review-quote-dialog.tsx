@@ -492,6 +492,8 @@ export function DocumentReviewQuoteDialog({
 											</div>
 											<EdstQuoteAttach
 												count={line.edstCount ?? 0}
+												amountPhp={line.edstAmountPhp}
+												atcCode={line.edstAtcCode}
 												documentType={line.documentType ?? line.displayName}
 												feeWaived={(line.feePhp ?? 0) <= 0}
 											/>

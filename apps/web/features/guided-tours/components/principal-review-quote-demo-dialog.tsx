@@ -96,7 +96,12 @@ export function PrincipalReviewQuoteDemoDialog() {
 									</div>
 									<p className="shrink-0 font-medium">₱{quoteTotalPhp.toLocaleString("en-PH")}</p>
 								</div>
-								<EdstQuoteAttach count={1} documentType={ienLiveDemo.upload.title} />
+								<EdstQuoteAttach
+									count={1}
+									amountPhp={ienLiveDemo.quote.edstAmountPhp}
+									atcCode={ienLiveDemo.quote.edstAtcCode}
+									documentType={ienLiveDemo.upload.title}
+								/>
 							</li>
 						</ul>
 

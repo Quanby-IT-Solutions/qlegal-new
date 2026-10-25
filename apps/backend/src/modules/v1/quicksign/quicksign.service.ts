@@ -2966,6 +2966,8 @@ export class QuicksignService {
 		sessionSignerSlots: SessionSignerSlot[]
 		feePhp: number | null
 		edstCount: number
+		edstAmountCentavos: number | null
+		edstAtcCode: string | null
 	} | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -2976,6 +2978,8 @@ export class QuicksignService {
 				fileCount: documentReviewRequestFiles.expectedSessionSignerCount,
 				feePhp: documentReviewRequestFiles.feePhp,
 				edstCount: documentReviewRequestFiles.edstCount,
+				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 				reviewRoles: documentReviewRequests.sessionSignerRoles,
 				reviewSlots: documentReviewRequests.sessionSignerSlots,
 				reviewCount: documentReviewRequests.expectedSessionSignerCount,
@@ -3007,6 +3011,8 @@ export class QuicksignService {
 			expectedSessionSignerCount: Math.max(2, sessionSignerRoles.length, count),
 			feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 			edstCount: normalizeEdstCount(row.edstCount),
+			edstAmountCentavos: row.edstAmountCentavos ?? null,
+			edstAtcCode: row.edstAtcCode?.trim() || null,
 		}
 	}
 
@@ -4708,6 +4714,8 @@ export class QuicksignService {
 				notarizationType: input.notarizationType,
 				feePhp: sessionSignerQuote?.feePhp ?? null,
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
+				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
+				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
@@ -4723,7 +4731,12 @@ export class QuicksignService {
 								sessionSignerRoles,
 								sessionSignerSlots,
 								...(sessionSignerQuote.feePhp !== null && sessionSignerQuote.feePhp !== undefined
-									? { feePhp: sessionSignerQuote.feePhp, edstCount: sessionSignerQuote.edstCount }
+									? {
+											feePhp: sessionSignerQuote.feePhp,
+											edstCount: sessionSignerQuote.edstCount,
+											edstAmountCentavos: sessionSignerQuote.edstAmountCentavos,
+											edstAtcCode: sessionSignerQuote.edstAtcCode,
+										}
 									: {}),
 							}
 						: {}),
@@ -5178,6 +5191,8 @@ export class QuicksignService {
 				notarizationType: input.notarizationType,
 				feePhp: sessionSignerQuote?.feePhp ?? null,
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
+				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
+				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,

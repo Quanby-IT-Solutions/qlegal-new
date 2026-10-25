@@ -334,6 +334,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
+	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	edstAmountPhp: z.number().nonnegative().nullable().optional(),
+	/** BIR ATC code the ENP entered. Null until they type one. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
 	/** ENP sets per document when sending a quote. */
