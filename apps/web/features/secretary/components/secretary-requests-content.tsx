@@ -940,9 +940,9 @@ export function DocumentReviewsTable({
 				) : (
 					<RequestActions key="actions">
 						<SecretaryReviewFilesButton files={row.files} />
-						{row.status === "pending" || row.status === "quote_sent" ? (
-							<SecretarySendQuoteButton request={row} />
-						) : null}
+						{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
+						    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
+						{row.status === "pending" ? <SecretarySendQuoteButton request={row} /> : null}
 						<SecretaryMessageClientButton
 							clientUserId={row.clientUserId}
 							sourceLabel={row.title}

@@ -13,6 +13,7 @@ import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useEnpClientInviteResolveQuery } from "@/features/enp-client-invite/api/enp-client-invite.hooks"
 import {
 	bookAppointmentsUploadHref,
@@ -160,7 +161,12 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 		if (!invite) return
 		const target = { enpId: invite.enpId, enpDisplayName: invite.enpDisplayName }
 		writeEnpClientInviteTarget(target)
-		router.push(bookAppointmentsUploadHref(target) as Route)
+		const uploadHref = bookAppointmentsUploadHref(target)
+		// A session can exist with MFA still pending — the site layout then bounces this
+		// push to bare /mfa, dropping the upload query. Persist the destination so MFA
+		// success returns the client to this notary's upload instead of the dashboard.
+		savePostLoginRedirect(uploadHref)
+		router.push(uploadHref as Route)
 	}, [invite, router])
 
 	React.useEffect(() => {

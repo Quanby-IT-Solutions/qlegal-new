@@ -53,6 +53,7 @@ interface InternalPortalSidebarShellProps {
 	mobileTitle: string
 	navGroupLabel: string
 	navItems: NavItem[]
+	insetClassName?: string
 }
 
 function PortalNavLink({
@@ -172,6 +173,7 @@ export function InternalPortalSidebarShell({
 	mobileTitle,
 	navGroupLabel,
 	navItems,
+	insetClassName,
 }: InternalPortalSidebarShellProps) {
 	const pathname = usePathname()
 	const fullBleedContent = isMessagesPath(pathname)
@@ -200,7 +202,13 @@ export function InternalPortalSidebarShell({
 					</SidebarFooter>
 					<SidebarRail />
 				</Sidebar>
-				<SidebarInset className={cn(fullBleedContent && "h-svh max-h-dvh min-h-0 overflow-hidden")}>
+				<SidebarInset
+					className={cn(
+						"min-w-0",
+						insetClassName,
+						fullBleedContent && "h-svh max-h-dvh min-h-0 overflow-hidden"
+					)}
+				>
 					<header
 						className={cn(
 							"bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden",
@@ -215,7 +223,9 @@ export function InternalPortalSidebarShell({
 					<div
 						className={cn(
 							"flex-1",
-							fullBleedContent ? "flex min-h-0 flex-col overflow-hidden p-0" : "p-4 md:p-6"
+							fullBleedContent
+								? "flex min-h-0 flex-col overflow-hidden p-0"
+								: "min-w-0 p-4 md:p-6"
 						)}
 					>
 						{children}

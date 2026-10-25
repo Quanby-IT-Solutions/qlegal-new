@@ -17,7 +17,7 @@ export default async function AccountingLayout({
 	const auth = await resolveProtectedSession()
 
 	if (auth.kind === "unauthenticated") {
-		redirect("/accounting/signin")
+		redirect("/login")
 	}
 
 	if (auth.kind === "recoverable") {
@@ -51,6 +51,7 @@ export default async function AccountingLayout({
 			mobileTitle="Accounting"
 			navGroupLabel="Finance"
 			navItems={accountingNavItems}
+			insetClassName="bg-muted/40"
 		>
 			{children}
 		</InternalPortalSidebarShell>

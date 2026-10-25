@@ -8,6 +8,7 @@ import {
 	UpdateAppointmentDocumentEdstSchema,
 } from "../appointments/edst.schema.js"
 import {
+	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
@@ -17,6 +18,7 @@ import {
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
+	DenyAssignedEnpSchema,
 	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
@@ -258,10 +260,31 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation.",
+				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation. A client denial blocks that ENP for 30 minutes, then they may approve again.",
 			tags: ["Document Review Requests"],
 		})
 		.input(ClaimDocumentReviewRequestSchema)
+		.output(DocumentReviewRequestSchema),
+
+	acceptAssignedEnp: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/accept-enp",
+			summary: "Client accepts the ENP who approved their upload so that ENP can send a quote",
+			tags: ["Document Review Requests"],
+		})
+		.input(AcceptAssignedEnpSchema)
+		.output(DocumentReviewRequestSchema),
+
+	denyAssignedEnp: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/deny-enp",
+			summary:
+				"Client denies the ENP who approved their upload, returns it to the open pool, and blocks that ENP from approving it again for 30 minutes",
+			tags: ["Document Review Requests"],
+		})
+		.input(DenyAssignedEnpSchema)
 		.output(DocumentReviewRequestSchema),
 
 	passDeckOffer: oc

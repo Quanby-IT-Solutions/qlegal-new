@@ -51,10 +51,12 @@ import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
+	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
+import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
@@ -75,6 +77,7 @@ import {
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
@@ -156,6 +159,12 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 	}
 	if (request.status === "approved") return "The quote has been accepted."
 	if (request.status === "pending") {
+		if (clientMustDecideAssignedEnp(request)) {
+			if (isEnp) return "Waiting for the client to accept you before you can send a quote."
+			return isConsultationOnlyPurpose(request.appointmentPurpose)
+				? "A lawyer approved this booking. Accept or deny them before they send a quote."
+				: "A notary approved this upload. Accept or deny them before they send a quote."
+		}
 		// A consultation is booked, not uploaded; the word "upload" describes the other service.
 		return isConsultationOnlyPurpose(request.appointmentPurpose)
 			? "The ENP is reviewing this booking."
@@ -196,6 +205,12 @@ function reviewNextAction({
 			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
+		if (clientMustDecideAssignedEnp(request)) {
+			if (isEnp && isAssignedEnp) return "Wait for the client to accept you, then send a quote."
+			return isConsultationOnlyPurpose(request.appointmentPurpose)
+				? "Accept or deny this lawyer."
+				: "Accept or deny this notary."
+		}
 		if (isEnp && isAssignedEnp) return "Send the quote to the principal."
 		return isConsultationOnlyPurpose(request.appointmentPurpose)
 			? "Wait for the ENP / Lawyer to send a quote."
@@ -330,8 +345,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const acceptEnpMutation = useAcceptAssignedEnpMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
+	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const claimAndQuoteHandledRef = React.useRef(false)
@@ -406,9 +423,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			claimAndQuoteHandledRef.current = true
 			void claimMutation
 				.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-				.then(() => {
-					toast.success("Upload approved — send your quote")
-					setSendQuoteOpen(true)
+				.then(updated => {
+					const waiting = clientMustDecideAssignedEnp(updated)
+					toast.success(
+						waiting
+							? "Upload approved — waiting for the client to accept you"
+							: "Upload approved — send your quote"
+					)
+					if (!waiting) setSendQuoteOpen(true)
 					void requestQ.refetch()
 				})
 				.catch(error => {
@@ -424,8 +446,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 		claimAndQuoteHandledRef.current = true
 
-		if (request.status === "pending" && assignedToMe) {
+		if (request.status === "pending" && assignedToMe && !clientMustDecideAssignedEnp(request)) {
 			setSendQuoteOpen(true)
+		} else if (request.status === "pending" && assignedToMe) {
+			toast.message("Waiting for the client to accept you before you can send a quote.")
 		} else if (assignedToMe) {
 			toast.message("This upload is already past the quote step.")
 		} else {
@@ -614,6 +638,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
+	async function acceptAssignedEnp() {
+		if (acceptEnpMutation.isPending) return
+		try {
+			await acceptEnpMutation.mutateAsync({ id: request.id })
+			toast.success(`You accepted ${request.enpName ?? `this ${assignedEnpRoleLabel(request)}`}`)
+			await requestQ.refetch()
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not accept this notary"))
+		}
+	}
+
 	async function cancelRequest() {
 		try {
 			const updated = await cancelMutation.mutateAsync(request.id)
@@ -637,10 +672,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			await claimMutation.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-			toast.success("Upload approved — send your quote next")
+			const updated = await claimMutation.mutateAsync({
+				id: request.id,
+				claimToken: claimTokenFromLink,
+			})
+			const waiting = clientMustDecideAssignedEnp(updated)
+			toast.success(
+				waiting
+					? "Upload approved — waiting for the client to accept you"
+					: "Upload approved — send your quote next"
+			)
 			await requestQ.refetch()
-			setSendQuoteOpen(true)
+			if (!waiting) setSendQuoteOpen(true)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -670,6 +713,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
+			/>
+			<DenyAssignedEnpDialog
+				request={request}
+				open={denyEnpOpen}
+				onOpenChange={open => {
+					setDenyEnpOpen(open)
+					if (!open) void requestQ.refetch()
+				}}
 			/>
 			<DmPeerChatSheet
 				open={chatOpen}
@@ -771,7 +822,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{claimMutation.isPending ? "Approving…" : "Approve"}
 						</Button>
 					) : null}
-					{isEnp && request.status === "pending" ? (
+					{!isEnp && clientMustDecideAssignedEnp(request) ? (
+						<>
+							<Button
+								type="button"
+								onClick={() => void acceptAssignedEnp()}
+								disabled={acceptEnpMutation.isPending}
+							>
+								{acceptEnpMutation.isPending
+									? "Accepting…"
+									: `Accept ${assignedEnpRoleLabel(request)}`}
+							</Button>
+							<Button type="button" variant="outline" onClick={() => setDenyEnpOpen(true)}>
+								Deny {assignedEnpRoleLabel(request)}
+							</Button>
+						</>
+					) : null}
+					{isEnp && request.status === "pending" && clientMustDecideAssignedEnp(request) ? (
+						<span className="text-muted-foreground text-xs">
+							Waiting for the client to accept you
+						</span>
+					) : null}
+					{isEnp && request.status === "pending" && !clientMustDecideAssignedEnp(request) ? (
 						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
 							Send quote
 						</Button>

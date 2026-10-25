@@ -148,13 +148,15 @@ describe("RealOnboardingFlow", () => {
 	it("places cancel beside save and continue on the practice details step", async () => {
 		await renderFlow(profile())
 
-		const cancel = screen.getByRole("button", { name: /cancel enp setup/i })
+		const cancels = screen.getAllByRole("button", { name: /cancel enp setup/i })
 		const save = screen.getByRole("button", { name: /save and continue/i })
 		const footer = save.closest("div")
 
 		expect(screen.queryByText("Clicked by mistake?")).not.toBeInTheDocument()
-		expect(footer).toContainElement(cancel)
+		expect(cancels).toHaveLength(2)
+		expect(footer).toContainElement(cancels[0]!)
 		expect(footer).toContainElement(save)
+		expect(footer).not.toContainElement(cancels[1]!)
 	})
 
 	it("requires Profile KYC before showing ENP setup steps", async () => {

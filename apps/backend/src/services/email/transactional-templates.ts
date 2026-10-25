@@ -524,6 +524,58 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderEnpApprovedClientUploadEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "A notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "A notary approved your upload"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} approved "${title}".`,
+		`Accept or deny this ${roleLabel} before they can send a quote:`,
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderClientEnpDecisionEmail(
+	template: "client_accepted_assigned_enp" | "client_denied_assigned_enp",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "The client"
+	const title = vars.title?.trim() || "their upload"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const accepted = template === "client_accepted_assigned_enp"
+	const reason = vars.reason?.trim()
+	const subject =
+		subjectFallback ??
+		(accepted ? "The client accepted you for their upload" : "The client chose a different notary")
+	const text = accepted
+		? [
+				`Hello ${name},`,
+				"",
+				`${clientName} accepted you for "${title}".`,
+				"You can send the quote now:",
+				reviewUrl,
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`${clientName} denied you for "${title}". The upload is back in the open pool.`,
+				"You can approve it again in 30 minutes.",
+				reason ? `Their note: ${reason}` : "",
+				reviewUrl,
+			]
+				.filter(line => line !== "")
+				.join("\n")
+	return { subject, text }
+}
+
 function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const enpName = vars.enpName?.trim() || "Your notary"
@@ -593,7 +645,10 @@ type PostpaidStatementTemplate =
 	| "postpaid_statement_settled"
 
 /** Subjects name the billing month, so the adapters' generic fallback is not used. */
-function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars: Vars): RenderedEmail {
+function renderPostpaidStatementEmail(
+	template: PostpaidStatementTemplate,
+	vars: Vars
+): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const period = vars.period?.trim() || "last month"
 	const tokens = vars.tokens?.trim() || "0"
@@ -1139,6 +1194,14 @@ export function renderTransactionalEmail(
 		return renderEnpDocumentReadyToPayEmail(vars, opts?.subjectFallback)
 	}
 
+	if (template === "enp_approved_client_upload") {
+		return renderEnpApprovedClientUploadEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "client_accepted_assigned_enp" || template === "client_denied_assigned_enp") {
+		return renderClientEnpDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
 	if (
 		template === "postpaid_statement_issued" ||
 		template === "postpaid_statement_reminder" ||
@@ -1174,7 +1237,10 @@ export function renderTransactionalEmail(
 		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
 	}
 
-	if (template === "client_billing_account_opened" || template === "client_billing_statement_issued") {
+	if (
+		template === "client_billing_account_opened" ||
+		template === "client_billing_statement_issued"
+	) {
 		return renderClientBillingEmail(template, vars, opts?.subjectFallback)
 	}
 

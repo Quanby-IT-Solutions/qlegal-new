@@ -34,14 +34,6 @@ export function resolveWarehouseUsernameEmail(username: string): string | null {
 	return null
 }
 
-export function resolveAccountingUsernameEmail(username: string): string | null {
-	const normalized = username.trim().toLowerCase()
-	if (normalized === ADMIN_USERNAME_EMAILS.accounting) return ADMIN_USERNAME_EMAILS.accounting
-	if (normalized === "accounting") return ADMIN_USERNAME_EMAILS.accounting
-	if (normalized.includes("@")) return normalized
-	return null
-}
-
 export function resolveSalesUsernameEmail(username: string): string | null {
 	const normalized = username.trim().toLowerCase()
 	if (normalized === ADMIN_USERNAME_EMAILS.sales) return ADMIN_USERNAME_EMAILS.sales

@@ -22,10 +22,15 @@ type NoticeCopy = {
 	panelTitle: string
 	/**
 	 * The four-browser grid. Hidden when the OS is the blocker: offering browsers
-	 * the user physically cannot install is worse than offering nothing.
+	 * the user physically cannot install is worse than offering nothing. Also hidden
+	 * on Android, where the grid's desktop-shaped advice does not apply.
 	 */
 	showBrowserList: boolean
 	steps: string[]
+	/** Third trust item. Phones are told to update, not to switch browsers. */
+	continuityNote: string
+	/** Footer links, matched to what the user can actually install on this device. */
+	footerLinks: string
 }
 
 function escapeHtml(value: string): string {
@@ -39,6 +44,23 @@ function escapeHtml(value: string): string {
 const CHROME_CTA = `<a class="button button-primary" href="https://www.google.com/chrome/">Get Google Chrome</a>`
 const FIREFOX_CTA = `<a class="button button-secondary" href="https://www.mozilla.org/firefox/">Get Firefox</a>`
 const MACOS_CTA = `<a class="button button-primary" href="https://support.apple.com/en-ph/HT201541">How to update macOS</a>`
+
+/** Apple's "update your iPhone or iPad" article. */
+const IOS_CTA = `<a class="button button-primary" href="https://support.apple.com/en-ph/HT204204">How to update iOS</a>`
+
+/**
+ * Store listings, not desktop installer pages. A phone sent to google.com/chrome gets
+ * a download page it cannot act on; the Play Store listing has the Update button.
+ */
+const PLAY_CHROME_CTA = `<a class="button button-primary" href="https://play.google.com/store/apps/details?id=com.android.chrome">Update Chrome</a>`
+const PLAY_FIREFOX_CTA = `<a class="button button-secondary" href="https://play.google.com/store/apps/details?id=org.mozilla.firefox">Get Firefox</a>`
+
+const DESKTOP_FOOTER_LINKS = `<a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a>`
+const PLAY_FOOTER_LINKS = `<a href="https://play.google.com/store/apps/details?id=com.android.chrome">Chrome</a> / <a href="https://play.google.com/store/apps/details?id=org.mozilla.firefox">Firefox</a>`
+const IOS_FOOTER_LINKS = `<a href="https://support.apple.com/en-ph/HT204204">How to update iOS</a>`
+
+const SWITCH_BROWSER_NOTE = "Switch browsers and sign in again to continue your work."
+const UPDATE_DEVICE_NOTE = "Sign in again after updating to pick up where you left off."
 
 const GENERIC_COPY: NoticeCopy = {
 	lede: `This browser is older than ${brand.name} supports. Please use a current version of <strong>Chrome, Edge, or Firefox</strong>, or <strong>Safari 15.1 or newer</strong>.`,
@@ -54,27 +76,85 @@ const GENERIC_COPY: NoticeCopy = {
 		"Or update your current browser, then try again.",
 		`Need help? Contact <strong>${brand.supportEmail}</strong>.`,
 	],
+	continuityNote: SWITCH_BROWSER_NOTE,
+	footerLinks: DESKTOP_FOOTER_LINKS,
+}
+
+/** "Chrome 103 on Android 9", "Safari on iOS 14.6", "Chrome 103 on macOS 10.11". */
+function describeDetected(info: UnsupportedBrowser, name: string): string {
+	const version = escapeHtml(info.version)
+	const osVersion = info.osVersion ? escapeHtml(info.osVersion) : null
+
+	if (info.platform === "ios")
+		return osVersion ? `${name} on iOS ${osVersion}` : `${name} ${version}`
+	if (info.platform === "android") {
+		return osVersion ? `${name} ${version} on Android ${osVersion}` : `${name} ${version}`
+	}
+	return osVersion ? `${name} ${version} on macOS ${osVersion}` : `${name} ${version}`
 }
 
 /**
- * Copy is tailored to *why* the browser is blocked. The distinction matters: an
- * outdated Chrome on a pre-10.15 Mac cannot be updated at all (Chrome 104 dropped
- * macOS 10.11/10.12), so "download Chrome" sends the user in a circle — installer
- * refuses, nothing changes. Those users need to hear that the OS is the blocker.
+ * Copy is tailored to *why* the browser is blocked, because the remedy differs and
+ * the wrong remedy is worse than none. Three dead ends this avoids:
+ *
+ * - An outdated Chrome on a pre-10.15 Mac cannot be updated at all (Chrome 104
+ *   dropped macOS 10.11/10.12), so "download Chrome" sends the user in a circle.
+ * - On iPhone and iPad every browser is WebKit, so "install Chrome" changes nothing
+ *   whatsoever — only an iOS update moves the version.
+ * - On Android the fix is a Play Store update, and a desktop installer link is noise.
  */
 function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
 	if (!info) return GENERIC_COPY
 
 	const name = escapeHtml(info.name)
-	const detected = info.macOsVersion
-		? `${name} ${escapeHtml(info.version)} on macOS ${escapeHtml(info.macOsVersion)}`
-		: `${name} ${escapeHtml(info.version)}`
+	const detected = describeDetected(info, name)
+
+	if (info.platform === "ios") {
+		const iosVersion = info.osVersion ? `iOS ${escapeHtml(info.osVersion)}` : "this version of iOS"
+		return {
+			lede: `You are running <strong>${detected}</strong>. On iPhone and iPad every browser — Chrome and Firefox included — uses Apple's built-in engine, so installing a different browser will not help. <strong>iOS itself must be updated.</strong>`,
+			detected,
+			whatHappened: `${brand.name} is built with layout and colour features that ${iosVersion} does not support, which is why the page appears broken rather than simply refusing to load. Apple ties the browser engine to the operating system, so on this device the iOS version is what decides.`,
+			requirement: "iOS 15.1 or newer",
+			requirementNote: "Applies to every browser on iPhone and iPad.",
+			actions: IOS_CTA,
+			panelTitle: "Update iOS, then reopen this page.",
+			showBrowserList: false,
+			steps: [
+				"Open <strong>Settings &rsaquo; General &rsaquo; Software Update</strong> and install the latest version.",
+				"Reopen this page once the update finishes.",
+				`If this device cannot be updated, use another phone, tablet, or computer to reach ${brand.name}.`,
+			],
+			continuityNote: UPDATE_DEVICE_NOTE,
+			footerLinks: IOS_FOOTER_LINKS,
+		}
+	}
+
+	if (info.platform === "android") {
+		return {
+			lede: `You are running <strong>${detected}</strong>. ${brand.name} needs <strong>${name} 111 or newer</strong>. Updating from the Play Store takes about a minute.`,
+			detected,
+			whatHappened: `${brand.name} is built with layout and colour features added in Chrome 111, which is why the page appears broken rather than simply refusing to load. On Android the browser updates separately from the phone, so this is almost always fixed by updating the app rather than the device.`,
+			requirement: `${name} 111+`,
+			requirementNote: "Update from the Play Store, then reload this page.",
+			actions: `${PLAY_CHROME_CTA}${PLAY_FIREFOX_CTA}`,
+			panelTitle: "Update your browser from the Play Store.",
+			showBrowserList: false,
+			steps: [
+				"Open the <strong>Play Store</strong>, search for <strong>Chrome</strong>, and tap <strong>Update</strong>.",
+				"Reopen this page once the update finishes.",
+				`If the Play Store reports that this phone is too old to update, use another device, or contact <strong>${brand.supportEmail}</strong>.`,
+			],
+			continuityNote: UPDATE_DEVICE_NOTE,
+			footerLinks: PLAY_FOOTER_LINKS,
+		}
+	}
 
 	if (info.osIsBlocker) {
 		return {
 			lede: `You are running <strong>${detected}</strong>. This version of macOS can no longer install a browser new enough for ${brand.name} — so updating ${name} alone will not fix it. <strong>macOS must be updated first.</strong>`,
 			detected,
-			whatHappened: `${brand.name} is built with layout and colour features that ${name} ${escapeHtml(info.version)} does not support, which is why the page appears broken rather than simply refusing to load. The last ${name} release for macOS ${escapeHtml(info.macOsVersion ?? "")} predates those features, so no browser available on this Mac can display the platform correctly.`,
+			whatHappened: `${brand.name} is built with layout and colour features that ${name} ${escapeHtml(info.version)} does not support, which is why the page appears broken rather than simply refusing to load. The last ${name} release for macOS ${escapeHtml(info.osVersion ?? "")} predates those features, so no browser available on this Mac can display the platform correctly.`,
 			requirement: "macOS 11 or newer",
 			requirementNote: "Required before a supported browser can be installed.",
 			actions: MACOS_CTA,
@@ -85,6 +165,8 @@ function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
 				`Then install the latest <strong>${name}</strong> and reopen this site.`,
 				`If this Mac cannot be updated, use another computer, phone, or tablet to access ${brand.name}.`,
 			],
+			continuityNote: UPDATE_DEVICE_NOTE,
+			footerLinks: DESKTOP_FOOTER_LINKS,
 		}
 	}
 
@@ -103,6 +185,8 @@ function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
 				"Restart the browser, then reopen this site.",
 				`If the installer reports your operating system is too old, update it first, or contact your ${brand.name} administrator.`,
 			],
+			continuityNote: SWITCH_BROWSER_NOTE,
+			footerLinks: DESKTOP_FOOTER_LINKS,
 		}
 	}
 
@@ -116,10 +200,14 @@ function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
 		panelTitle: "Use one of these supported browser options to continue.",
 		showBrowserList: true,
 		steps: [
-			"Update macOS or iOS to get a newer Safari, then try again.",
+			// Still names iOS: an iPad with "Request Desktop Website" on sends a Macintosh
+		// UA that is indistinguishable from a Mac, so this branch can be an iPad.
+		"Update macOS or iOS to get a newer Safari, then try again.",
 			"Or open this site in Chrome, Edge, or Firefox.",
 			`Need help? Contact your ${brand.name} administrator.`,
 		],
+		continuityNote: SWITCH_BROWSER_NOTE,
+		footerLinks: DESKTOP_FOOTER_LINKS,
 	}
 }
 
@@ -590,7 +678,7 @@ function renderPage(copy: NoticeCopy): string {
 							</div>
 							<div class="trust-item">
 								<span class="trust-value">Same account</span>
-								<span class="trust-label">Switch browsers and sign in again to continue your work.</span>
+								<span class="trust-label">${copy.continuityNote}</span>
 							</div>
 						</div>
 					</section>
@@ -677,7 +765,7 @@ ${
 
 				<footer class="footer">
 					<p>&copy; 2026 ${brand.name}. All rights reserved.</p>
-					<p><a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a></p>
+					<p>${copy.footerLinks}</p>
 				</footer>
 			</div>
 		</div>

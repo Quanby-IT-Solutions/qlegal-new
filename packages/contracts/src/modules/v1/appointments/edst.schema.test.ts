@@ -83,6 +83,16 @@ describe("notarialBookFeePhp", () => {
 })
 
 describe("BookingQuoteLineItemSchema edstCount", () => {
+	it("rejects pre-signed jurat documents", () => {
+		const result = BookingQuoteLineItemSchema.safeParse({
+			fileObjectId: "file-1",
+			notarizationType: "jurat",
+			feePhp: 500,
+			signingMode: "pre_signed",
+		})
+		expect(result.success).toBe(false)
+	})
+
 	it("accepts a zero PHP fee when remarks explain it", () => {
 		const result = BookingQuoteLineItemSchema.parse({
 			fileObjectId: "file-1",

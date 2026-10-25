@@ -23,7 +23,6 @@ const MFA_BYPASS_PATHS = [
 	"/forgot-password",
 	"/reset-password",
 	"/warehouse/signin",
-	"/accounting/signin",
 	"/sales/signin",
 	"/talk-to-sales",
 	"/order-form",

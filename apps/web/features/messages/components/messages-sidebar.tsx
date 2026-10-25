@@ -15,7 +15,6 @@ import {
 	getPeerVerified,
 	type Conversation,
 } from "@/features/messages/api/messages.hooks"
-import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
@@ -66,11 +65,6 @@ export function MessagesSidebar() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-hidden">
-			<div className="flex items-center justify-between border-b px-4 pt-3 pb-2">
-				<p className="text-base font-semibold">QChat</p>
-				<MessagesNewChatDialog />
-			</div>
-
 			<div className="border-b px-3 py-2">
 				<div className="relative">
 					<HugeiconsIcon

@@ -225,6 +225,8 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 				id: "rev-new",
 				paymentChannel: "altpaynet",
 				lineItems: input.lineItems,
+				secretaryName: "",
+				secretaryPhone: "",
 			})
 		)
 		expect(internals.notifyClientOfEnpUpload).toHaveBeenCalledWith(result)

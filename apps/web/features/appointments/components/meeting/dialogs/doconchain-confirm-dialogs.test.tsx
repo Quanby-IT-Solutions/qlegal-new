@@ -81,7 +81,7 @@ describe("DocOnChain confirmation dialogs", () => {
 			/>
 		)
 
-		await userEvent.click(screen.getByRole("button", { name: "No" }))
+		await userEvent.click(screen.getByRole("button", { name: "No, I didn't sign" }))
 
 		expect(onConfirm).toHaveBeenCalledTimes(1)
 		expect(onOpenChange).not.toHaveBeenCalledWith(false)

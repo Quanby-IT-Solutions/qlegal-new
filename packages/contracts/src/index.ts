@@ -649,19 +649,34 @@ export {
 } from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
+	GetIntegrationQreditUsageSummaryInput,
 	IntegrationEnpProfile,
+	IntegrationEnpQreditUsageSummary,
+	IntegrationQreditService,
+	IntegrationQreditUsageEnp,
+	IntegrationQreditUsageItem,
+	IntegrationQreditUsageSummaryResult,
 	ListIntegrationEnpsInput,
 	ListIntegrationEnpsResult,
+	ListIntegrationQreditUsageInput,
+	ListIntegrationQreditUsageResult,
 } from "./modules/v1/external-api/external-api.schema.js"
 export {
 	GetIntegrationEnpInputSchema,
+	GetIntegrationQreditUsageSummaryInputSchema,
 	IntegrationEnpCertificateStatusEnum,
 	IntegrationEnpGovernmentIdExpiryKindEnum,
 	IntegrationEnpIdentityStatusEnum,
 	IntegrationEnpProfileSchema,
+	IntegrationEnpQreditUsageSummarySchema,
+	IntegrationQreditServiceEnum,
+	IntegrationQreditUsageItemSchema,
+	IntegrationQreditUsageSummaryResultSchema,
 	IntegrationSubOrgKindEnum,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationQreditUsageInputSchema,
+	ListIntegrationQreditUsageResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	PartnerConnectApproveInput,
@@ -974,7 +989,9 @@ export type {
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
 	CreateEnpInitiatedDocumentReview,
+	AcceptAssignedEnp,
 	DeclineDocumentReviewQuote,
+	DenyAssignedEnp,
 	DocumentReviewApprovalPath,
 	DocumentReviewInitiatedBy,
 	EnpClient,
@@ -1004,6 +1021,7 @@ export {
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,

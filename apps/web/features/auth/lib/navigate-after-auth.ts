@@ -8,8 +8,14 @@ import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { isAdminRole } from "./admin-role"
-import { consumePostLoginRedirect } from "./post-login-redirect"
+import {
+	consumePostLoginRedirect,
+	isProfileChatReturn,
+	peekPostLoginRedirect,
+	savePostLoginRedirect,
+} from "./post-login-redirect"
 import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
+import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
 const rpc = orpcClient as any
@@ -57,6 +63,11 @@ export async function navigateToMfa(
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}
+	// prepareFreshAuthSignIn() wipes the sessionStorage copy saved by the login/register
+	// page, and /mfa cannot receive this in-memory path. Re-save it so MFA success
+	// (navigateAfterAuth with no path) still returns to e.g. the booking upload flow.
+	const pendingRedirect = safeAppPath(postAuthRedirectPath?.trim() ?? null)
+	if (pendingRedirect) savePostLoginRedirect(pendingRedirect)
 	replaceRoute(router, "/mfa", options)
 }
 
@@ -98,7 +109,7 @@ export async function navigateAfterAuth(
 	options?: NavigateAfterAuthOptions
 ): Promise<void> {
 	const storedRedirect = safeAppPath(
-		consumePostLoginRedirect() ?? postAuthRedirectPath?.trim() ?? null
+		peekPostLoginRedirect() ?? postAuthRedirectPath?.trim() ?? null
 	)
 
 	let me: UserProfile | undefined
@@ -110,6 +121,19 @@ export async function navigateAfterAuth(
 	await flushPartnerReferral()
 
 	if (storedRedirect) {
+		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
+		const gated = me
+			? needsPlatformEntryModal({
+					termsAcceptedAt: me.termsAcceptedAt ?? null,
+					identityStatus: me.identityStatus,
+					role: me.role,
+				})
+			: false
+		// Keep a profile-chat link until QChat opens it. KYC still has to finish first,
+		// and that gate replaces the URL, so consuming here would drop the callback.
+		if (!gated && !isProfileChatReturn(storedRedirect)) {
+			consumePostLoginRedirect()
+		}
 		replaceRoute(router, storedRedirect, options)
 		return
 	}
