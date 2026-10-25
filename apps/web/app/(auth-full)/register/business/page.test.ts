@@ -1,17 +1,12 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import BusinessRegisterPage from "./page"
+import { EnterpriseRegistrationContent } from "@/features/enterprise-registration/components/enterprise-registration-content"
 
-const redirectMock = vi.hoisted(() => vi.fn())
-
-vi.mock("next/navigation", () => ({
-	redirect: redirectMock,
-}))
+import BusinessRegisterPage, { metadata } from "./page"
 
 describe("BusinessRegisterPage", () => {
-	it("redirects the legacy business register URL to Talk to Sales", () => {
-		BusinessRegisterPage()
-
-		expect(redirectMock).toHaveBeenCalledWith("/talk-to-sales")
+	it("opens public enterprise registration instead of redirecting to sign-in or sales", () => {
+		expect(BusinessRegisterPage().type).toBe(EnterpriseRegistrationContent)
+		expect(metadata.title).toBe("Enterprise Account Registration")
 	})
 })

@@ -28,10 +28,6 @@ const NotarizeOptions = dynamic(
 	() => import("@/features/home/notarize-options").then(mod => mod.NotarizeOptions),
 	{ loading: () => <SectionFallback id="notarize-options" className="min-h-[640px]" /> }
 )
-const NetworkSection = dynamic(
-	() => import("@/features/home/network-section").then(mod => mod.NetworkSection),
-	{ loading: () => <SectionFallback id="network" className="min-h-[720px]" /> }
-)
 const EnpPractice = dynamic(
 	() => import("@/features/home/enp-practice").then(mod => mod.EnpPractice),
 	{ loading: () => <SectionFallback id="enp-practice" className="min-h-[560px]" /> }
@@ -57,7 +53,6 @@ export function LandingDeferredSections({
 			<ServicesGrid isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<ForBusinesses />
 			<NotarizeOptions isLoggedIn={isLoggedIn} homeHref={homeHref} />
-			<NetworkSection />
 			<EnpPractice />
 			{faq}
 			<Footer />
