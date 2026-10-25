@@ -2,28 +2,56 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { clientDashboardName } from "./client-dashboard-bento"
+
 const componentDir = path.join(process.cwd(), "features/dashboard/components")
 const clientBentoSource = readFileSync(
 	path.join(componentDir, "client-dashboard-bento.tsx"),
 	"utf8"
 )
 
-describe("Client dashboard responsive layout", () => {
-	it("does not wrap action item links in a linked tile", () => {
-		expect(clientBentoSource).not.toContain(
-			'fillHeight\n\t\t\t\t\t\tlabel="Action required"\n\t\t\t\t\t\ticon={Message01FreeIcons}\n\t\t\t\t\t\thref="/appointments"'
-		)
+describe("Client dashboard home", () => {
+	it("greets clients with first and last name when the display name is surname-first", () => {
+		expect(
+			clientDashboardName({
+				firstName: "CLARENCE",
+				lastName: "VEGA",
+				name: "VEGA, CLARENCE BALLERAS",
+			} as never)
+		).toBe("CLARENCE VEGA")
 	})
 
-	it("lets the large overview cards grow instead of clipping content in square cells", () => {
-		expect(clientBentoSource.match(/min-h-\[360px\]/g)).toHaveLength(3)
-		expect(clientBentoSource).not.toContain("min-h-[250px] xl:aspect-[4/3]")
+	it("renders the home sections from the client dashboard design", () => {
+		expect(clientBentoSource).toContain("Your Appointments")
+		expect(clientBentoSource).toContain("Recent Transactions")
+		expect(clientBentoSource).toContain("Document Verification")
+		expect(clientBentoSource).toContain("Quick Actions")
+		expect(clientBentoSource).toContain("Need Help?")
+		expect(clientBentoSource).toContain("Are you a Lawyer?")
+		expect(clientBentoSource).toContain("Want to apply as an ENP?")
 	})
 
-	it("wraps visible identity and quick-action text instead of truncating it", () => {
-		expect(clientBentoSource).not.toContain("block truncate text-sm font-semibold")
-		expect(clientBentoSource).not.toContain("block truncate text-xs leading-relaxed")
-		expect(clientBentoSource).not.toContain("text-muted-foreground truncate")
+	it("keeps the stat row and lower sections responsive", () => {
+		expect(clientBentoSource).toContain("sm:grid-cols-2 xl:grid-cols-4")
+		expect(clientBentoSource).toContain("xl:grid-cols-2")
+		expect(clientBentoSource).toContain("lg:grid-cols-2 xl:grid-cols-3")
+		expect(clientBentoSource).toContain("grid-cols-1 gap-3 sm:grid-cols-2")
+	})
+
+	it("wires cards and actions to real destinations", () => {
+		expect(clientBentoSource).toContain("appointmentLobbyPath")
+		expect(clientBentoSource).toContain("canAccessMeetingLobby")
+		expect(clientBentoSource).toContain("UploadDocumentDialog")
+		expect(clientBentoSource).toContain('"/messages"')
+		expect(clientBentoSource).toContain('"/billing-statements"')
+		expect(clientBentoSource).toContain('"/recordings"')
+		expect(clientBentoSource).toContain("bookAppointmentHref")
+		expect(clientBentoSource).toContain("ApplyAsEnpButton")
+		expect(clientBentoSource).toContain("verifyDocumentPageHref")
+	})
+
+	it("wraps visible titles instead of truncating them", () => {
+		expect(clientBentoSource).not.toContain("truncate")
 		expect(clientBentoSource).toContain("break-words")
 	})
 })
