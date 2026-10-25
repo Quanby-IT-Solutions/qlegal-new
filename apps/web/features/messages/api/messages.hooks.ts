@@ -163,6 +163,12 @@ export function getPeerName(conversation: Conversation, currentUserId: string): 
 	return conversation.participantNames[i] ?? "Conversation"
 }
 
+export function getPeerKind(conversation: Conversation, currentUserId: string) {
+	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
+	const i = idx >= 0 ? idx : 0
+	return conversation.participantKinds?.[i] ?? null
+}
+
 export function getPeerVerified(conversation: Conversation, currentUserId: string): boolean {
 	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
 	const i = idx >= 0 ? idx : 0

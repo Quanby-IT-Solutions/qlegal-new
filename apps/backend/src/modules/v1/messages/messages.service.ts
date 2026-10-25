@@ -33,6 +33,7 @@ import {
 	assertClientEnaDmAllowed,
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
+	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
@@ -92,6 +93,25 @@ function isScAccredited(status: string | null | undefined): boolean {
 function profileLocation(cityProvince: string | null | undefined): string {
 	const trimmed = cityProvince?.trim()
 	return trimmed || "Philippines"
+}
+
+function participantKindFromProfile(row: {
+	id: string
+	platformRole: (typeof users.$inferSelect)["platformRole"] | null
+	clientIdentityStatus: string | null
+	enpIdentityStatus: string | null
+	enpCertificateStatus: string | null
+}): DmParticipantKind {
+	if (isQuanbyLegalSystemUserId(row.id)) return "other"
+	if (row.platformRole === "super_admin") return "tech"
+	if (row.platformRole === "sales") return "sales"
+	if (row.platformRole === "accounting") return "accounting"
+	if (row.platformRole === "warehouse") return "warehouse"
+	if (row.platformRole === "secretary") return "secretary"
+	if (row.platformRole === "admin" || row.platformRole === "sub_org_admin") return "ena"
+	if (row.enpIdentityStatus != null || row.enpCertificateStatus != null) return "enp"
+	if (row.clientIdentityStatus != null) return "client"
+	return "other"
 }
 
 @Injectable()
@@ -411,12 +431,14 @@ export class MessagesService {
 		viewerUserId: string,
 		names: Map<string, string>,
 		verifiedByUserId: Map<string, boolean>,
-		supportTagsByUserId: Map<string, string | null>
+		supportTagsByUserId: Map<string, string | null>,
+		kindsByUserId: Map<string, DmParticipantKind>
 	): Promise<{
 		id: string
 		participantIds: string[]
 		participantNames: string[]
 		participantSupportTags: (string | null)[]
+		participantKinds: DmParticipantKind[]
 		participantVerified: boolean[]
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
@@ -432,6 +454,10 @@ export class MessagesService {
 			participantSupportTags: [
 				supportTagsByUserId.get(conv.lowUserId) ?? null,
 				supportTagsByUserId.get(conv.highUserId) ?? null,
+			],
+			participantKinds: [
+				kindsByUserId.get(conv.lowUserId) ?? "other",
+				kindsByUserId.get(conv.highUserId) ?? "other",
 			],
 			participantVerified: [
 				verifiedByUserId.get(conv.lowUserId) ?? false,
@@ -474,6 +500,7 @@ export class MessagesService {
 				namesByUserId: new Map<string, string>(),
 				verifiedByUserId: new Map<string, boolean>(),
 				supportTagsByUserId: new Map<string, string | null>(),
+				kindsByUserId: new Map<string, DmParticipantKind>(),
 			}
 		}
 
@@ -509,8 +536,11 @@ export class MessagesService {
 				Boolean(row.clientIdentityStatus === "verified" || row.enpIdentityStatus === "verified"),
 			])
 		)
+		const kindsByUserId = new Map(
+			rows.map(row => [row.id, participantKindFromProfile(row)] as const)
+		)
 
-		return { namesByUserId, verifiedByUserId, supportTagsByUserId }
+		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId }
 	}
 
 	async listConversations(viewerUserId: string) {
@@ -559,9 +589,8 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			...userIds,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+			await this.getUsersMeta([...userIds])
 
 		return Promise.all(
 			allowedRows.map(row =>
@@ -570,7 +599,8 @@ export class MessagesService {
 					viewerUserId,
 					namesByUserId,
 					verifiedByUserId,
-					supportTagsByUserId
+					supportTagsByUserId,
+					kindsByUserId
 				)
 			)
 		)
@@ -735,16 +765,15 @@ export class MessagesService {
 				content: QCHAT_GREETING,
 				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
-			const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-				conv.lowUserId,
-				conv.highUserId,
-			])
+			const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+				await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			return this.mapConversation(
 				conv,
 				viewerUserId,
 				namesByUserId,
 				verifiedByUserId,
-				supportTagsByUserId
+				supportTagsByUserId,
+				kindsByUserId
 			)
 		}
 		if (source === "profile_qr") {
@@ -781,10 +810,8 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			conv.lowUserId,
-			conv.highUserId,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+			await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 		if (peer.platformRole === "super_admin") {
 			await this.postAutomatedQChatMessage({
 				senderUserId: peer.id,
@@ -800,7 +827,8 @@ export class MessagesService {
 			viewerUserId,
 			namesByUserId,
 			verifiedByUserId,
-			supportTagsByUserId
+			supportTagsByUserId,
+			kindsByUserId
 		)
 	}
 
