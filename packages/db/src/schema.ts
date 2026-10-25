@@ -4686,6 +4686,8 @@ export const appointmentDocuments = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** BIR ATC code the ENP entered when attaching the stamps. */
+		edstAtcCode: t.text("edst_atc_code"),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
@@ -5273,6 +5275,8 @@ export const documentReviewRequestFiles = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** BIR ATC code the ENP entered when attaching the stamps. */
+		edstAtcCode: t.text("edst_atc_code"),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */

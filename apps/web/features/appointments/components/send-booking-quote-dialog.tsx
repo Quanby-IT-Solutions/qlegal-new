@@ -6,11 +6,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
 	EDST_COUNT_DEFAULT,
-	edstInclusiveFeePhp,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	normalizeEdstAtcCode,
 	notarialActRateFor,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
@@ -98,6 +99,8 @@ interface QuoteLineDraft {
 	feeRemarks: string
 	enpDocumentTypeId: string
 	edstCount: number
+	edstAmountPhp: string
+	edstAtcCode: string
 }
 
 interface SendBookingQuoteDialogProps {
@@ -190,10 +193,12 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feePhp: String(seedQuotedFeePhp(seedFeePhp, EDST_COUNT_DEFAULT)),
+				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
 				feeRemarks: "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: EDST_COUNT_DEFAULT,
+				edstAmountPhp: "",
+				edstAtcCode: "",
 			}))
 		)
 		setNotes("")
@@ -220,11 +225,11 @@ export function SendBookingQuoteDialog({
 	function selectBookedType(fileObjectId: string, typeId: string) {
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
-		const stampCount = line?.edstCount ?? EDST_COUNT_DEFAULT
+		const stampAmount = line && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
 			feePhp: match
-				? String(seedQuotedFeePhp(match.pricePhpSnapshot, stampCount))
+				? String(seedQuotedFeePhp(match.pricePhpSnapshot, stampAmount))
 				: (line?.feePhp ?? ""),
 		})
 	}
@@ -267,9 +272,20 @@ export function SendBookingQuoteDialog({
 		}
 
 		for (const line of lines) {
+			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
+			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+				toast.error(`${line.label}: Enter the eDST amount paid.`)
+				return
+			}
+			if (line.edstCount > 0 && !edstAtcCode) {
+				toast.error(`${line.label}: Enter the eDST ATC code.`)
+				return
+			}
 			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
 				parseQuotedFeePhp(line.feePhp),
-				line.edstCount
+				line.edstCount,
+				edstAmountPhp
 			)
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
@@ -277,6 +293,7 @@ export function SendBookingQuoteDialog({
 				feePhp,
 				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
+				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -476,7 +493,16 @@ export function SendBookingQuoteDialog({
 															patchLine(line.fileObjectId, {
 																notarizationType: act,
 																...(rate !== null && !line.enpDocumentTypeId
-																	? { feePhp: String(seedQuotedFeePhp(rate, line.edstCount)) }
+																	? {
+																			feePhp: String(
+																				seedQuotedFeePhp(
+																					rate,
+																					line.edstCount > 0
+																						? parseEdstAmountPhp(line.edstAmountPhp)
+																						: 0
+																				)
+																			),
+																		}
 																	: {}),
 															})
 														}}
@@ -512,8 +538,8 @@ export function SendBookingQuoteDialog({
 														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
 													<p className="text-muted-foreground text-xs">
-														{edstInclusiveFeePhp(line.edstCount) > 0
-															? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
+														{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${ZERO_PLATFORM_FEE_HELPER}`
 															: ZERO_PLATFORM_FEE_HELPER}
 													</p>
 													<FeeRemarksField
@@ -552,19 +578,43 @@ export function SendBookingQuoteDialog({
 											<EdstQuoteAttach
 												editable
 												count={line.edstCount}
+												amountPhp={line.edstAmountPhp}
+												atcCode={line.edstAtcCode}
 												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 												documentType={selectedBookedType?.name ?? line.label}
-												onCountChange={edstCount =>
+												onCountChange={edstCount => {
+													const previousAmount =
+														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+													const nextAmount =
+														edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 													patchLine(line.fileObjectId, {
 														edstCount,
+														...(edstCount === 0 ? { edstAmountPhp: "", edstAtcCode: "" } : {}),
 														feePhp: String(
-															adjustQuotedFeePhpForEdstCount(
+															adjustQuotedFeePhpForEdstAmount(
 																parseQuotedFeePhp(line.feePhp),
-																line.edstCount,
-																edstCount
+																previousAmount,
+																nextAmount
 															)
 														),
 													})
+												}}
+												onAmountChange={edstAmountPhp => {
+													const previousAmount =
+														line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+													patchLine(line.fileObjectId, {
+														edstAmountPhp,
+														feePhp: String(
+															adjustQuotedFeePhpForEdstAmount(
+																parseQuotedFeePhp(line.feePhp),
+																previousAmount,
+																parseEdstAmountPhp(edstAmountPhp)
+															)
+														),
+													})
+												}}
+												onAtcCodeChange={edstAtcCode =>
+													patchLine(line.fileObjectId, { edstAtcCode })
 												}
 											/>
 											{templateReadiness ? (

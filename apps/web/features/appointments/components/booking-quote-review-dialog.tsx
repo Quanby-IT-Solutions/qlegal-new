@@ -200,6 +200,8 @@ export function BookingQuoteReviewDialog({
 									</div>
 									<EdstQuoteAttach
 										count={line.edstCount ?? 0}
+										amountPhp={line.edstAmountPhp}
+										atcCode={line.edstAtcCode}
 										documentType={line.documentName ?? line.documentType}
 										feeWaived={(line.feePhp ?? 0) <= 0}
 									/>

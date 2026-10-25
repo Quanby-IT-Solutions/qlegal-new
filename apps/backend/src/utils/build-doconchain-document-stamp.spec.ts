@@ -313,7 +313,7 @@ describe("DocOnChain seal date formatting", () => {
 				edst: {
 					header: "eDST PAID",
 					amountPhp: 63000,
-					atcCode: "DS114",
+					atcCode: "DS200",
 					documentType: "Affidavit of Loss",
 					transactionNo: "25-0000184-0000417",
 					paidAt: new Date("2026-08-18T02:31:00.000Z"),
@@ -347,7 +347,7 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 63,000.00")
 		expect(stamp.notary_info.edst_transaction_no).toBe("25-0000184-0000417")
 		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
-		expect(stamp.notary_info.edst_atc_code).toBe("DS114")
+		expect(stamp.notary_info.edst_atc_code).toBe("DS200")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
 		expect(stamp).not.toHaveProperty("description")
 	})
