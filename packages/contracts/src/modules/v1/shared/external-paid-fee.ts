@@ -18,10 +18,11 @@ export const WAIVED_FEE_OUTSIDE_AMOUNT_MESSAGE =
 	"Remove the outside fee when the notarial fee is waived."
 
 export function platformFeePhpFromQuoteLines(
-	lineItems: { feePhp: number; edstCount?: number }[]
+	lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 ): number {
 	return lineItems.reduce(
-		(sum, line) => sum + resolveQuotedFeeAndEdst(line.feePhp, line.edstCount ?? 0).feePhp,
+		(sum, line) =>
+			sum + resolveQuotedFeeAndEdst(line.feePhp, line.edstCount ?? 0, line.edstAmountPhp ?? 0).feePhp,
 		0
 	)
 }
@@ -32,7 +33,7 @@ export function platformFeePhpFromQuoteLines(
  * the service may still fall back to a stored consultation fee.
  */
 export function platformFeePhpFromQuoteInput(input: {
-	lineItems: { feePhp: number; edstCount?: number }[]
+	lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 	consultationFeePhp?: number | null
 }): number | null {
 	if (input.lineItems.length > 0) return platformFeePhpFromQuoteLines(input.lineItems)
@@ -97,7 +98,7 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 export function refineBillingArrangementPlatformFee(
 	value: {
 		paymentChannel?: string
-		lineItems: { feePhp: number; edstCount?: number }[]
+		lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 		consultationFeePhp?: number | null
 	},
 	ctx: z.RefinementCtx
@@ -116,7 +117,7 @@ export function refineBillingArrangementPlatformFee(
 export function refineWaivedNotarialFee(
 	value: {
 		paymentChannel?: string
-		lineItems: { feePhp: number; edstCount?: number }[]
+		lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 		consultationFeePhp?: number | null
 		externalPaidFeePhp?: number | null
 	},
@@ -143,7 +144,7 @@ export function refineWaivedNotarialFee(
 export function refineExternalPaidFeeForQuote(
 	value: {
 		paymentChannel?: string
-		lineItems: { feePhp: number; edstCount?: number }[]
+		lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 		consultationFeePhp?: number | null
 		externalPaidFeePhp?: number | null
 	},
