@@ -17,6 +17,7 @@ import {
 	isConsultationDurationMinutes,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
+	persistedEdstQuote,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
 	pickSessionSignerRolesForEstimate,
@@ -222,7 +223,7 @@ function quoteExternalPaidFeeOrThrow(input: {
 }
 
 function assertQuoteFeeRemarks(input: {
-	lineItems: { feePhp: number; edstCount?: number; feeRemarks?: string | null }[]
+	lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number; feeRemarks?: string | null }[]
 	consultationOnly: boolean
 	consultationFeePhp: number | null
 	quoteFeeRemarks?: string | null
@@ -235,7 +236,11 @@ function assertQuoteFeeRemarks(input: {
 		throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 	}
 	for (const item of input.lineItems) {
-		const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount ?? 0)
+		const { feePhp } = resolveQuotedFeeAndEdst(
+			item.feePhp,
+			item.edstCount ?? 0,
+			item.edstAmountPhp ?? 0
+		)
 		if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
 			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 		}
@@ -2036,7 +2041,7 @@ export class DocumentReviewRequestsService {
 				? [new Date(input.reviewerProposedSlot).toISOString()]
 				: parsedQuoteProposedSlots
 		const totalFromLines = input.lineItems.reduce((sum, item) => {
-			const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const { feePhp } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount, item.edstAmountPhp)
 			return sum + feePhp
 		}, 0)
 		const totalPhp = fileLinks.length > 0 ? totalFromLines : (consultationOnlyFee ?? 0)
@@ -2553,7 +2558,8 @@ export class DocumentReviewRequestsService {
 		const inputQuoteTotalPhp =
 			(consultationOnlyFee ?? 0) +
 			input.lineItems.reduce(
-				(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+				(sum, li) =>
+					sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 				0
 			)
 		const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
@@ -2668,8 +2674,17 @@ export class DocumentReviewRequestsService {
 			if (roleError) {
 				throw new ORPCError("BAD_REQUEST", { message: roleError })
 			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
+				item.feePhp,
+				item.edstCount,
+				item.edstAmountPhp
+			)
 			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			const edst = persistedEdstQuote({
+				edstCount,
+				edstAmountPhp,
+				edstAtcCode: item.edstAtcCode,
+			})
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
@@ -2684,7 +2699,9 @@ export class DocumentReviewRequestsService {
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
 					documentTypeConfirmedAt: now,
 					signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,
-					edstCount,
+					edstCount: edst.edstCount,
+					edstAmountCentavos: edst.edstAmountCentavos,
+					edstAtcCode: edst.edstAtcCode,
 				})
 				.where(
 					and(
@@ -3996,6 +4013,8 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					feeRemarks: f.feeRemarks ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
+					edstAmountCentavos: f.edstAmountCentavos ?? null,
+					edstAtcCode: f.edstAtcCode ?? null,
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					expectedSessionSignerCount:
 						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -4428,6 +4447,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: null,
 				feePhp: null,
 				edstCount: 0,
+				edstAmountCentavos: null,
+				edstAtcCode: null,
 				quicksignProjectId: null,
 			})
 			.where(
@@ -4947,6 +4968,8 @@ export class DocumentReviewRequestsService {
 				feePhp: documentReviewRequestFiles.feePhp,
 				feeRemarks: documentReviewRequestFiles.feeRemarks,
 				edstCount: documentReviewRequestFiles.edstCount,
+				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 				signingMode: documentReviewRequestFiles.signingMode,
 				clientSigningMode: documentReviewRequestFiles.clientSigningMode,
 				clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
@@ -5661,6 +5684,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: null,
 				feePhp: null,
 				edstCount: 0,
+				edstAmountCentavos: null,
+				edstAtcCode: null,
 				signingMode: "live",
 				expectedSessionSignerCount: 2,
 				sessionSignerRoles: defaultSessionSignerRoles(2),
@@ -6625,6 +6650,8 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					feeRemarks: f.feeRemarks ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
+					edstAmountCentavos: f.edstAmountCentavos ?? null,
+					edstAtcCode: f.edstAtcCode ?? null,
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					expectedSessionSignerCount:
 						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -6832,6 +6859,8 @@ export class DocumentReviewRequestsService {
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				feeRemarks: f.feeRemarks ?? null,
 				edstCount: normalizeEdstCount(f.edstCount),
+				edstAmountCentavos: f.edstAmountCentavos ?? null,
+				edstAtcCode: f.edstAtcCode ?? null,
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				expectedSessionSignerCount:
 					f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -7180,6 +7209,8 @@ export class DocumentReviewRequestsService {
 						feePhp: documentReviewRequestFiles.feePhp,
 						feeRemarks: documentReviewRequestFiles.feeRemarks,
 						edstCount: documentReviewRequestFiles.edstCount,
+						edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+						edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 						signingMode: documentReviewRequestFiles.signingMode,
 						clientSigningMode: documentReviewRequestFiles.clientSigningMode,
 						clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
@@ -7325,6 +7356,9 @@ export class DocumentReviewRequestsService {
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				feeRemarks: normalizeFeeRemarks(f.feeRemarks),
 				edstCount: normalizeEdstCount(f.edstCount),
+				edstAmountPhp:
+					typeof f.edstAmountCentavos === "number" ? Math.floor(f.edstAmountCentavos / 100) : null,
+				edstAtcCode: f.edstAtcCode?.trim() || null,
 				signingMode: f.signingMode ?? "live",
 				clientSigningMode: f.clientSigningMode ?? null,
 				clientSigningDetails: readClientSigningDetails(f.clientSigningDetails),
