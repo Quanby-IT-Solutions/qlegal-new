@@ -70,16 +70,16 @@ const SOURCE_STYLES: Record<
 	{ dot: string; chip: string; pill: string; rail: string }
 > = {
 	scheduled: {
-		dot: "bg-sky-500",
-		chip: "bg-sky-600 text-white dark:bg-sky-500 dark:text-sky-950",
-		pill: "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",
-		rail: "before:bg-sky-500",
+		dot: "bg-emerald-700",
+		chip: "bg-emerald-700 text-white dark:bg-emerald-600 dark:text-emerald-50",
+		pill: "bg-emerald-100 text-emerald-900 dark:bg-emerald-600/25 dark:text-emerald-100",
+		rail: "before:bg-emerald-700",
 	},
 	uploaded: {
-		dot: "bg-violet-500",
-		chip: "bg-violet-600 text-white dark:bg-violet-500 dark:text-violet-950",
-		pill: "bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-100",
-		rail: "before:bg-violet-500",
+		dot: "bg-blue-700",
+		chip: "bg-blue-700 text-white dark:bg-blue-600 dark:text-blue-50",
+		pill: "bg-blue-100 text-blue-950 dark:bg-blue-600/25 dark:text-blue-100",
+		rail: "before:bg-blue-700",
 	},
 }
 
