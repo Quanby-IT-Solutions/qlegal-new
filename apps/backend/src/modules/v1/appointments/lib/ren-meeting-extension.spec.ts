@@ -1,5 +1,6 @@
 import {
 	applyRenMeetingExtensionFee,
+	appointmentAcceptsQuotePaymentProof,
 	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
 	renExtensionClientPhpPerBlock,
@@ -97,5 +98,44 @@ describe("renExtensionAmountStillOwedPhp", () => {
 				payments: [{ atMs: 300, php: 50 }],
 			})
 		).toBe(50)
+	})
+})
+
+describe("appointmentAcceptsQuotePaymentProof", () => {
+	it("allows a direct quote that is still unpaid", () => {
+		expect(
+			appointmentAcceptsQuotePaymentProof({
+				status: "quote_sent",
+				quotePaymentChannel: "external",
+				hasOpenRenExtensionIntent: false,
+			})
+		).toBe(true)
+	})
+
+	it("allows a live session with an open extra-30-minute payment", () => {
+		expect(
+			appointmentAcceptsQuotePaymentProof({
+				status: "in_session",
+				quotePaymentChannel: "altpaynet",
+				hasOpenRenExtensionIntent: true,
+			})
+		).toBe(true)
+		expect(
+			appointmentAcceptsQuotePaymentProof({
+				status: "confirmed",
+				quotePaymentChannel: null,
+				hasOpenRenExtensionIntent: true,
+			})
+		).toBe(true)
+	})
+
+	it("rejects a live session that has no extra-30-minute payment", () => {
+		expect(
+			appointmentAcceptsQuotePaymentProof({
+				status: "in_session",
+				quotePaymentChannel: "external",
+				hasOpenRenExtensionIntent: false,
+			})
+		).toBe(false)
 	})
 })

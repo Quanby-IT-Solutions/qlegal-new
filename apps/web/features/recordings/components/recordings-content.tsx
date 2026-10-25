@@ -3,10 +3,8 @@
 import * as React from "react"
 import {
 	Calendar03Icon,
-	CheckmarkCircle02Icon,
 	Clock01Icon,
 	Download04Icon,
-	InformationCircleIcon,
 	MoreHorizontalCircle01Icon,
 	Search01Icon,
 	SecurityCheckFreeIcons,
@@ -169,34 +167,6 @@ export function RecordingsContent() {
 
 	return (
 		<div className="mx-auto w-full max-w-6xl space-y-5">
-			<section className="flex items-start gap-3 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
-				<HugeiconsIcon
-					icon={InformationCircleIcon}
-					className="mt-0.5 size-5 shrink-0 text-sky-600"
-					strokeWidth={2}
-					aria-hidden
-				/>
-				<div className="min-w-0 flex-1">
-					<p className="font-semibold">
-						eNotarization is currently available only in the Philippines
-					</p>
-					<p className="mt-1 text-sm leading-relaxed opacity-80">
-						At this time, electronic notarization can only be performed within the Philippines.
-						Overseas Filipino Workers (OFWs) and individuals located outside the country are not yet
-						able to use this service. We're working to expand access in the near future — thank you
-						for your patience.
-					</p>
-				</div>
-				<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
-					<HugeiconsIcon
-						icon={CheckmarkCircle02Icon}
-						className="size-4"
-						strokeWidth={2}
-						aria-hidden
-					/>
-				</span>
-			</section>
-
 			<header className="space-y-2">
 				<h1 className="text-foreground flex items-center gap-2 text-2xl font-bold sm:text-3xl">
 					<HugeiconsIcon
