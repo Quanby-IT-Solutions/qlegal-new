@@ -9,6 +9,8 @@ import {
 	Attachment01Icon,
 	Cancel01Icon,
 	Link04Icon,
+	Mail01Icon,
+	MessageMultiple01Icon,
 	Sent02Icon,
 	Tick01Icon,
 	TickDouble01Icon,
@@ -269,18 +271,37 @@ export function MessagesChatArea() {
 
 	if (!selectedId || !userId) {
 		return (
-			<Chat.EmptyState
-				title={!userId ? "Sign in to view messages" : "Select a conversation"}
-				description={
-					!userId
-						? "Your direct messages are available after signing in."
-						: "Choose a conversation from the sidebar to open the chat thread."
-				}
-			>
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+					<div className="bg-primary/10 text-primary flex size-20 items-center justify-center rounded-3xl">
+						<HugeiconsIcon icon={MessageMultiple01Icon} className="size-10" />
+					</div>
+					<h2 className="text-foreground text-lg font-semibold">
+						{!userId ? "Sign in to view messages" : "Select a conversation"}
+					</h2>
+					<p className="text-muted-foreground max-w-xs text-sm">
+						{!userId
+							? "Your direct messages are available after signing in."
+							: "Choose a conversation from the list to open the chat thread."}
+					</p>
+				</div>
 				{userId ? (
-					<p className="text-muted-foreground text-xs">Messages will appear here in real time.</p>
+					<div className="m-4 rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/40">
+						<div className="flex items-start gap-3">
+							<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-200">
+								<HugeiconsIcon icon={Mail01Icon} className="size-4" />
+							</div>
+							<div className="min-w-0 text-left">
+								<p className="text-sm font-semibold">Need to send a new message?</p>
+								<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+									Click the &quot;New Message&quot; button to start a conversation with an ENP,
+									lawyer, or our support team.
+								</p>
+							</div>
+						</div>
+					</div>
 				) : null}
-			</Chat.EmptyState>
+			</div>
 		)
 	}
 
