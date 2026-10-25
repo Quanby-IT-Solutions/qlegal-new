@@ -5,6 +5,13 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 
 import { loadKycProfilePair, persistKycIdentityPatch } from "./displayed-kyc-identity"
+import { isFirstIdentityVerification } from "./kyc-name-review"
+
+export type PromoteIdentityAfterDedupeResult = {
+	promoted: boolean
+	/** True only when this success is the account's first verification. */
+	firstVerification: boolean
+}
 
 /**
  * Finish a successful KYC once dedupe cleared it: `pending` → `verified`, but only while the
@@ -14,9 +21,14 @@ export async function promoteIdentityAfterDedupe(
 	userId: string,
 	txnId: string,
 	now = new Date()
-): Promise<boolean> {
+): Promise<PromoteIdentityAfterDedupeResult> {
+	const notPromoted: PromoteIdentityAfterDedupeResult = {
+		promoted: false,
+		firstVerification: false,
+	}
 	const { enp, client, target } = await loadKycProfilePair(userId)
-	if (!target) return false
+	if (!target) return notPromoted
+	const firstVerification = isFirstIdentityVerification(target.row)
 
 	const set = {
 		identityStatus: "verified" as const,
@@ -51,11 +63,11 @@ export async function promoteIdentityAfterDedupe(
 						)
 					)
 					.returning({ userId: clientProfiles.userId })
-	if (rows.length === 0) return false
+	if (rows.length === 0) return notPromoted
 
 	const sibling = target.kind === "enp" ? client : enp
 	if (sibling?.latestHypervergeTxnId === txnId && sibling.identityStatus === "pending") {
 		await persistKycIdentityPatch(target.kind === "enp" ? "client" : "enp", userId, set)
 	}
-	return true
+	return { promoted: true, firstVerification }
 }

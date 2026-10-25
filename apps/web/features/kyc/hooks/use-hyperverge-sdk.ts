@@ -382,6 +382,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 											""
 										: ""
 									if (
+										!next?.kycNameReviewRequired &&
 										nextDisplayName &&
 										previousDisplayName &&
 										nextDisplayName.replace(/\s+/g, " ").toLowerCase() !==

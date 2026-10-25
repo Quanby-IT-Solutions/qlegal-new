@@ -48,6 +48,7 @@ import {
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
+import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import {
 	identityProfileSetFromUpdate,
@@ -484,29 +485,42 @@ export class HypervergeWebhookService implements OnModuleInit {
 			)
 			return {}
 		}
-		if (await promoteIdentityAfterDedupe(txn.userId, txn.id)) {
+		const promotion = await promoteIdentityAfterDedupe(txn.userId, txn.id)
+		let nameReviewStarted = false
+		if (promotion.promoted) {
+			if (promotion.firstVerification) {
+				await beginKycNameReview(txn.userId)
+				nameReviewStarted = true
+			}
 			this.notifyIdentityUpdated(txn.userId, transactionId)
 		}
-		const dedupeNotFound = dedupe.kind === "none" && dedupe.reason === "not_found"
-		const govId = dedupeNotFound
-			? null
-			: await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-		const platformName =
-			dedupeNotFound || govId?.transactionNotFound
+		try {
+			const dedupeNotFound = dedupe.kind === "none" && dedupe.reason === "not_found"
+			const govId = dedupeNotFound
 				? null
-				: await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-		const transactionNotFound = Boolean(
-			dedupeNotFound || govId?.transactionNotFound || platformName?.transactionNotFound
-		)
-		if (transactionNotFound) {
-			await markHypervergeTxnNotFound(transactionId)
-			this.log.warn(
-				`KYC success side effects permanently skipped missing HyperVerge transaction ${transactionId}`
+				: await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			const platformName =
+				dedupeNotFound || govId?.transactionNotFound
+					? null
+					: await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			const transactionNotFound = Boolean(
+				dedupeNotFound || govId?.transactionNotFound || platformName?.transactionNotFound
 			)
-			return { transactionNotFound: true }
+			if (transactionNotFound) {
+				await markHypervergeTxnNotFound(transactionId)
+				this.log.warn(
+					`KYC success side effects permanently skipped missing HyperVerge transaction ${transactionId}`
+				)
+				return { transactionNotFound: true }
+			}
+			this.scheduleKycArtifactSync(txn, transactionId)
+			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			return {}
+		} finally {
+			if (nameReviewStarted) {
+				await settleKycNameCapture(txn.userId)
+				this.notifyIdentityUpdated(txn.userId, transactionId)
+			}
 		}
-		this.scheduleKycArtifactSync(txn, transactionId)
-		void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
-		return {}
 	}
 }

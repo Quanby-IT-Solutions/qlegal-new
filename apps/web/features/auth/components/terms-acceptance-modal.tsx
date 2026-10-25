@@ -44,6 +44,7 @@ import {
 	isPlatformEntryKycExempt,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
+import { KycNameReviewDialog } from "@/features/kyc/components/kyc-name-review-dialog"
 import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
 import { KYC_VERIFICATION_TEMPORARILY_DISABLED } from "@/features/kyc/lib/kyc-verification-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -319,6 +320,7 @@ export function TermsAcceptanceModal({
 	const kycOnlyMode = termsAlreadyAccepted && !KYC_VERIFICATION_TEMPORARILY_DISABLED
 
 	return (
+		<>
 		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent
 				showCloseButton={false}
@@ -597,5 +599,7 @@ export function TermsAcceptanceModal({
 				</div>
 			</DialogContent>
 		</Dialog>
+		<KycNameReviewDialog />
+		</>
 	)
 }
