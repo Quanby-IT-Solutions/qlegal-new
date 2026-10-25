@@ -71,6 +71,8 @@ describe("RecordingsContent", () => {
 				"At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."
 			)
 		).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /learn more/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Qredit Charges" })).not.toBeInTheDocument()
 		unmount()
 
 		profile.data = { role: "enp" }
