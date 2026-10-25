@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Field, FieldError, FieldLabel } from "@/core/components/ui/field"
@@ -383,7 +384,7 @@ export function EnterpriseRegistrationContent() {
 				<div className="order-1 min-w-0 space-y-7 lg:order-2">
 					<div>
 						<p className="text-primary text-xs font-semibold tracking-wide">
-							NotarioPH by QLegal | Powered by Quanby Legal
+							{brand.name} | Powered by {brand.operator}
 						</p>
 						<h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
 							Enterprise Account Registration
@@ -714,11 +715,11 @@ export function EnterpriseRegistrationContent() {
 				</div>
 			</main>
 			<footer className="border-border/70 border-t px-5 py-7 text-center">
-				<p className="text-sm font-semibold">NotarioPH by QLegal</p>
+				<p className="text-sm font-semibold">{brand.name}</p>
 				<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
 					Electronic notarization for business. Secure workflows. Scalable operations.
 				</p>
-				<p className="text-muted-foreground mt-2 text-xs">Quanby Solutions, Inc. · Quanby Legal</p>
+				<p className="text-muted-foreground mt-2 text-xs">Quanby Solutions, Inc. · {brand.operator}</p>
 			</footer>
 		</div>
 	)
