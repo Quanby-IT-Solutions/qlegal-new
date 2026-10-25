@@ -1,5 +1,7 @@
 "use client"
 
+import { usePathname } from "next/navigation"
+
 import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
@@ -25,6 +27,9 @@ function MessagesPageHeader() {
 
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
+	const pathname = usePathname()
+	const isClientQChat = pathname === "/messages"
+
 	if (loadingConversations) {
 		return (
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
