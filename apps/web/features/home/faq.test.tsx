@@ -15,7 +15,7 @@ describe("FAQ", () => {
 	it("renders category tabs and the default General Information questions", () => {
 		render(<FAQ />)
 
-		expect(screen.getByRole("heading", { name: "Frequently Asked Questions" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "How it Works" })).toBeInTheDocument()
 		expect(screen.getByRole("searchbox", { name: "Search FAQs" })).toBeInTheDocument()
 		expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true")
 		expect(screen.getByRole("button", { name: `What is ${brand.name}?` })).toBeInTheDocument()
@@ -49,17 +49,34 @@ describe("FAQ", () => {
 		const question = screen.getByRole("button", { name: "How does eNotarization work?" })
 		expect(question).toHaveAttribute("aria-expanded", "true")
 		expect(document.getElementById("how-it-works-faq-entry")).toBeInTheDocument()
-		expect(screen.getByText(/Upload your document/)).toBeInTheDocument()
-		expect(screen.getByText(/Verify your identity and meet your ENP/)).toBeInTheDocument()
-		expect(screen.getByText(/Sign, notarize, and get your secure document/)).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Click Book an ENP and select the schedule you would like to have the notarization done"
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Create a Free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Upload a document. Fill up the required information and choose between remote electronic notarization or in person notarization. Make sure you are within the Philippines for notarization."
+			)
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Pay and Join the notarization session you scheduled. Sign and Get your document Notarized."
+			)
+		).toBeInTheDocument()
 		await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
 
 		const structuredData = JSON.parse(
 			document.querySelector('script[type="application/ld+json"]')?.textContent ?? "{}"
 		) as { mainEntity: Array<{ name: string }> }
-		expect(structuredData.mainEntity.some(entry => entry.name === "How does eNotarization work?")).toBe(
-			true
-		)
+		expect(
+			structuredData.mainEntity.some(entry => entry.name === "How does eNotarization work?")
+		).toBe(true)
 
 		window.history.replaceState(null, "", "/")
 	})
