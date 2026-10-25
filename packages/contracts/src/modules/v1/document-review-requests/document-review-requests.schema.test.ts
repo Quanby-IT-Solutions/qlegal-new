@@ -309,6 +309,8 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		notarizationType: "jurat",
 		feePhp: 500,
 		edstCount: 1,
+		edstAmountPhp: 80,
+		edstAtcCode: "DS200",
 		signingMode: "live",
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
