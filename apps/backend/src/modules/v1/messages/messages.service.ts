@@ -1,14 +1,12 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
-	appointments,
 	clientProfiles,
 	dmConversations,
 	dmMessages,
-	documentReviewRequests,
 	enpProfiles,
 	tickets,
 	users,
@@ -77,8 +75,11 @@ function isCompleteEmail(value: string): boolean {
 	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }
 
-function isClientEnpPair(a: string, b: string): boolean {
-	return (a === "client" && b === "enp") || (a === "enp" && b === "client")
+/** Name or email suggestions. Two characters avoids listing the whole directory. */
+function memberSearchPattern(query: string): string | null {
+	const term = query.trim().toLowerCase().replace(/[%_\\]/g, "")
+	if (term.length < 2) return null
+	return `%${term}%`
 }
 
 @Injectable()
@@ -156,58 +157,8 @@ export class MessagesService {
 	}
 
 	private async assertDirectPeerAllowed(viewerUserId: string, peerUserId: string): Promise<void> {
+		// Registered members can message each other. ENA and secretary limits still apply.
 		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
-
-		const [viewerKind, peerKind] = await Promise.all([
-			resolveDmParticipantKind(viewerUserId),
-			resolveDmParticipantKind(peerUserId),
-		])
-		if (!isClientEnpPair(viewerKind, peerKind)) return
-
-		const [existing] = await db
-			.select({ id: dmConversations.id })
-			.from(dmConversations)
-			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peerUserId)))
-			.limit(1)
-		if (existing) return
-
-		const [clientUserId, enpUserId] =
-			viewerKind === "client" ? [viewerUserId, peerUserId] : [peerUserId, viewerUserId]
-		const [review] = await db
-			.select({ id: documentReviewRequests.id })
-			.from(documentReviewRequests)
-			.where(
-				and(
-					eq(documentReviewRequests.clientUserId, clientUserId),
-					eq(documentReviewRequests.enpUserId, enpUserId)
-				)
-			)
-			.limit(1)
-		const [appointment] = await db
-			.select({ id: appointments.id })
-			.from(appointments)
-			.where(
-				and(eq(appointments.clientUserId, clientUserId), eq(appointments.enpUserId, enpUserId))
-			)
-			.limit(1)
-		const [invite] = await db
-			.select({ userId: clientProfiles.userId })
-			.from(clientProfiles)
-			.where(
-				and(
-					eq(clientProfiles.userId, clientUserId),
-					eq(clientProfiles.invitedByEnpUserId, enpUserId)
-				)
-			)
-			.limit(1)
-
-		if (review || appointment || invite) {
-			await this.ensureDirectContact(clientUserId, enpUserId)
-			return
-		}
-		throw new ORPCError("FORBIDDEN", {
-			message: "You can only message contacts connected to your account.",
-		})
 	}
 
 	async postDocumentPasswordSystemMessage(args: {
@@ -888,8 +839,8 @@ export class MessagesService {
 	}
 
 	async searchPeers(viewerUserId: string, query: string) {
-		const normalized = query.trim().toLowerCase()
-		if (!isCompleteEmail(normalized)) return []
+		const pattern = memberSearchPattern(query)
+		if (!pattern) return []
 
 		const peers = await db
 			.selectDistinct({
@@ -910,7 +861,7 @@ export class MessagesService {
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
-					sql`lower(${users.email}) = ${normalized}`
+					or(ilike(users.name, pattern), ilike(users.email, pattern))
 				)
 			)
 			.orderBy(users.name)

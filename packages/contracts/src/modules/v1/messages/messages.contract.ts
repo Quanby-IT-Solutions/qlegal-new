@@ -81,7 +81,7 @@ export const messagesContract = {
 		.route({
 			method: "POST",
 			path: "/messages/peers/search",
-			summary: "Find a connected DM peer by complete email",
+			summary: "Suggest DM peers by name or email",
 			tags: ["Messages"],
 		})
 		.input(SearchDmPeersSchema)
