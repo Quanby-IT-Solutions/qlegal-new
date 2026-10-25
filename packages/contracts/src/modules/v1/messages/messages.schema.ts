@@ -121,6 +121,13 @@ export const DmPeerProfileSchema = z.object({
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),
 	joinedAt: z.string(),
+	/** City and province, or a country fallback, for the profile-chat confirm card. */
+	location: z.string().nullable().optional(),
+	isOnline: z.boolean().optional(),
+	legalSpecializations: z.array(z.string()).optional(),
+	scAccredited: z.boolean().optional(),
+	/** Notarial commission number when the peer is an ENP. */
+	commissionNo: z.string().nullable().optional(),
 })
 
 export type Conversation = z.infer<typeof ConversationSchema>

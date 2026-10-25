@@ -121,6 +121,7 @@ export async function navigateAfterAuth(
 			? needsPlatformEntryModal({
 					termsAcceptedAt: me.termsAcceptedAt ?? null,
 					identityStatus: me.identityStatus,
+					role: me.role,
 				})
 			: false
 		// Keep a profile-chat link until QChat opens it. KYC still has to finish first,

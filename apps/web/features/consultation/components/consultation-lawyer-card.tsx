@@ -48,7 +48,7 @@ export function ConsultationLawyerCard({
 	return (
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
 			<div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
-				<div className="flex min-w-0 gap-4">
+				<div className="flex min-w-0 gap-3 sm:gap-4">
 					<Avatar className="ring-border/60 size-24 shrink-0 rounded-xl ring-1 after:hidden sm:size-32">
 						{lawyer.avatarUrl ? (
 							<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-xl object-cover" />
@@ -57,6 +57,7 @@ export function ConsultationLawyerCard({
 							{initials}
 						</AvatarFallback>
 					</Avatar>
+					<ConsultationProfileChatQr userId={lawyer.id} name={displayName} kind={kind} />
 
 					<div className="min-w-0 flex-1 space-y-2">
 						<div className="space-y-0.5">
@@ -129,7 +130,6 @@ export function ConsultationLawyerCard({
 						</div>
 					</div>
 				</div>
-				<ConsultationProfileChatQr userId={lawyer.id} name={displayName} />
 				<div className="border-border/60 space-y-1.5 border-t pt-3">
 					<h3 className="text-foreground text-sm font-semibold">
 						About the {kind === "enp" ? "ENP" : "lawyer"}
