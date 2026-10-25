@@ -260,7 +260,7 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-1">
-					<h1 className="text-3xl font-bold tracking-tight text-[#1e1b4b]">Transactions</h1>
+					<h1 className="text-foreground text-3xl font-bold tracking-tight">Transactions</h1>
 					<p className="text-muted-foreground max-w-2xl text-sm">
 						View and manage your notarizations, REN sessions, consultations, and documents — all in
 						one place.
@@ -293,7 +293,10 @@ export function ClientTransactionsContent({
 					body={
 						<>
 							You may cancel a scheduled notarization{" "}
-							<strong className="text-orange-600">at least 4 hours before your appointment</strong>.
+							<strong className="text-orange-600 dark:text-orange-300">
+								at least 4 hours before your appointment
+							</strong>
+							.
 							Cancellations made less than 4 hours before the schedule are not allowed. Your payment
 							will not be refunded, but it can be used for another notarization transaction.
 						</>
@@ -316,7 +319,7 @@ export function ClientTransactionsContent({
 									"inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors",
 									selected
 										? "bg-primary text-primary-foreground shadow-sm"
-										: "border-border text-foreground hover:bg-muted border bg-white"
+										: "border-border bg-card text-foreground hover:bg-muted border"
 								)}
 							>
 								<HugeiconsIcon icon={tab.icon} className="size-4" aria-hidden />
@@ -332,7 +335,7 @@ export function ClientTransactionsContent({
 						value={search}
 						onChange={event => setSearch(event.target.value)}
 						placeholder="Search by document name, ENP, date, or reference..."
-						className="border-border h-11 w-full rounded-xl border bg-white pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sky-200"
+						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-11 w-full rounded-xl border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sky-200 dark:focus-visible:ring-sky-800"
 					/>
 					<HugeiconsIcon
 						icon={Search01Icon}
@@ -366,7 +369,7 @@ export function ClientTransactionsContent({
 				<div
 					role="group"
 					aria-label="View"
-					className="border-border inline-flex rounded-xl border bg-white p-1"
+					className="border-border bg-card inline-flex rounded-xl border p-1"
 				>
 					<ViewToggle
 						selected={location.view === "list"}
@@ -384,7 +387,7 @@ export function ClientTransactionsContent({
 			</div>
 
 			{pendingPrincipalCount > 0 && location.view !== "signing" ? (
-				<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm">
+				<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
 					<p>
 						You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
 						waiting for your signature.
@@ -441,14 +444,14 @@ export function ClientTransactionsContent({
 				/>
 			)}
 
-			<section className="border-border flex flex-col gap-3 rounded-2xl border bg-sky-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+			<section className="flex flex-col gap-3 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4 text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
 				<div className="flex gap-3">
-					<span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600">
+					<span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600 dark:bg-sky-900 dark:text-sky-300">
 						<HugeiconsIcon icon={InformationCircleIcon} className="size-5" aria-hidden />
 					</span>
 					<div className="space-y-1 text-sm">
-						<p className="font-semibold text-[#1e1b4b]">Need to cancel or reschedule?</p>
-						<p className="text-muted-foreground max-w-3xl">
+						<p className="font-semibold">Need to cancel or reschedule?</p>
+						<p className="max-w-3xl text-sky-900/80 dark:text-sky-100/80">
 							You can cancel a scheduled notarization at least 4 hours before your appointment. If
 							you need to reschedule, please cancel the booking and create a new schedule. Your
 							payment will not be refunded, but it can be used for another notarization transaction.
@@ -458,7 +461,7 @@ export function ClientTransactionsContent({
 				<Button
 					type="button"
 					variant="outline"
-					className="h-10 shrink-0 rounded-xl bg-white"
+					className="h-10 shrink-0 rounded-xl bg-white text-sky-950 hover:bg-sky-100 dark:bg-sky-900 dark:text-sky-50 dark:hover:bg-sky-800"
 					onClick={() => setPolicyOpen(true)}
 				>
 					Learn More
@@ -466,14 +469,16 @@ export function ClientTransactionsContent({
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="rounded-2xl border border-emerald-100 bg-emerald-50/80 p-5">
+				<section className="rounded-2xl border border-emerald-100 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
 					<div className="mb-4 flex gap-3">
-						<span className="flex size-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
+						<span className="flex size-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-300">
 							<HugeiconsIcon icon={File01Icon} className="size-6" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-lg font-semibold text-emerald-950">Start a New Notarization</h2>
-							<p className="text-sm text-emerald-800/80">
+							<h2 className="text-lg font-semibold text-emerald-950 dark:text-emerald-50">
+								Start a New Notarization
+							</h2>
+							<p className="text-sm text-emerald-800/80 dark:text-emerald-200/80">
 								Upload your document and schedule a session with an ENP.
 							</p>
 						</div>
@@ -486,14 +491,16 @@ export function ClientTransactionsContent({
 						className={startButtonClass}
 					/>
 				</section>
-				<section className="rounded-2xl border border-violet-100 bg-violet-50/80 p-5">
+				<section className="rounded-2xl border border-violet-100 bg-violet-50/80 p-5 dark:border-violet-900 dark:bg-violet-950/40">
 					<div className="mb-4 flex gap-3">
-						<span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-600">
+						<span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-900 dark:text-violet-300">
 							<HugeiconsIcon icon={Video01Icon} className="size-6" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-lg font-semibold text-violet-950">Book a REN Session</h2>
-							<p className="text-sm text-violet-800/80">
+							<h2 className="text-lg font-semibold text-violet-950 dark:text-violet-50">
+								Book a REN Session
+							</h2>
+							<p className="text-sm text-violet-800/80 dark:text-violet-200/80">
 								Have your document notarized online through a secure video session.
 							</p>
 						</div>
@@ -565,22 +572,35 @@ function PolicyCard({
 		<section
 			className={cn(
 				"flex gap-3 rounded-2xl border p-4",
-				warning ? "border-amber-100 bg-amber-50" : "border-sky-100 bg-sky-50"
+				warning
+					? "border-amber-100 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50"
+					: "border-sky-100 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50"
 			)}
 		>
 			<span
 				className={cn(
 					"flex size-10 shrink-0 items-center justify-center rounded-full",
-					warning ? "bg-amber-100 text-orange-500" : "bg-sky-100 text-sky-600"
+					warning
+						? "bg-amber-100 text-orange-500 dark:bg-amber-900 dark:text-orange-300"
+						: "bg-sky-100 text-sky-600 dark:bg-sky-900 dark:text-sky-300"
 				)}
 			>
 				<HugeiconsIcon icon={icon} className="size-5" aria-hidden />
 			</span>
 			<div className="space-y-1 text-sm">
-				<p className={cn("font-semibold", warning ? "text-orange-600" : "text-[#1e1b4b]")}>
+				<p className={cn("font-semibold", warning && "text-orange-600 dark:text-orange-300")}>
 					{title}
 				</p>
-				<p className="text-muted-foreground leading-relaxed">{body}</p>
+				<p
+					className={cn(
+						"leading-relaxed",
+						warning
+							? "text-amber-900/80 dark:text-amber-100/80"
+							: "text-sky-900/80 dark:text-sky-100/80"
+					)}
+				>
+					{body}
+				</p>
 			</div>
 		</section>
 	)
@@ -600,7 +620,7 @@ function FilterSelect({
 	const selected = options.find(option => option.value === value)?.label ?? label
 	return (
 		<Select value={value} onValueChange={next => onChange(next ?? value)}>
-			<SelectTrigger aria-label={label} className="h-10 w-auto min-w-36 rounded-xl bg-white">
+			<SelectTrigger aria-label={label} className="bg-card h-10 w-auto min-w-36 rounded-xl">
 				<SelectValue>{selected}</SelectValue>
 			</SelectTrigger>
 			<SelectContent>
@@ -662,7 +682,7 @@ function TransactionsTable({
 }) {
 	if (loading) {
 		return (
-			<div className="space-y-3 rounded-2xl border bg-white p-4">
+			<div className="bg-card space-y-3 rounded-2xl border p-4">
 				{[0, 1, 2].map(i => (
 					<Skeleton key={i} className="h-16 w-full rounded-xl" />
 				))}
@@ -672,7 +692,7 @@ function TransactionsTable({
 
 	if (rows.length === 0) {
 		return (
-			<div className="text-muted-foreground rounded-2xl border border-dashed bg-white p-10 text-center text-sm">
+			<div className="text-muted-foreground bg-card rounded-2xl border border-dashed p-10 text-center text-sm">
 				{hasFilters ? "No transactions match these filters." : "No transactions yet."}
 			</div>
 		)
@@ -680,14 +700,57 @@ function TransactionsTable({
 
 	return (
 		<div className="space-y-3">
-			<div className="overflow-x-auto rounded-2xl border bg-white">
-				<table className="w-full min-w-[960px] text-left text-sm">
+			<ul className="space-y-3 lg:hidden">
+				{rows.map(row => (
+					<li key={row.id} className="bg-card space-y-3 rounded-2xl border p-4">
+						<div className="flex items-start justify-between gap-3">
+							<DocumentCell row={row} />
+							<StatusPill status={row.status} />
+						</div>
+						<dl className="grid grid-cols-2 gap-3 text-sm">
+							<div>
+								<dt className="text-muted-foreground text-xs">Type</dt>
+								<dd className="mt-1">
+									<KindPill kind={row.kind} />
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">Amount</dt>
+								<dd className="mt-1 font-medium tabular-nums">
+									{row.amountPhp === null ? "—" : formatPeso(row.amountPhp)}
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">ENP / Lawyer</dt>
+								<dd className="mt-1">
+									<EnpCell name={row.enpName} />
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">Date & Time</dt>
+								<dd className="mt-1">
+									<WhenCell start={row.start} />
+								</dd>
+							</div>
+						</dl>
+						<TransactionActions
+							row={row}
+							onOpen={onOpen}
+							onNotes={onNotes}
+							className="flex-col items-stretch *:w-full"
+						/>
+					</li>
+				))}
+			</ul>
+
+			<div className="bg-card hidden overflow-x-auto rounded-2xl border lg:block">
+				<table className="w-max min-w-full text-left text-sm">
 					<thead>
 						<tr className="text-muted-foreground border-b text-xs font-medium">
 							<th className="px-4 py-3 font-medium">Document / Service</th>
-							<th className="px-3 py-3 font-medium">Type</th>
-							<th className="px-3 py-3 font-medium">ENP / Lawyer</th>
-							<th className="px-3 py-3 font-medium">Date & Time</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Type</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">ENP / Lawyer</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Date & Time</th>
 							<th className="px-3 py-3 font-medium">Amount</th>
 							<th className="px-3 py-3 font-medium">Status</th>
 							<th className="px-4 py-3 text-right font-medium">Actions</th>
@@ -696,93 +759,26 @@ function TransactionsTable({
 					<tbody>
 						{rows.map(row => (
 							<tr key={row.id} className="border-b last:border-b-0">
-								<td className="px-4 py-4">
-									<div className="flex items-center gap-3">
-										<span
-											className={cn(
-												"flex size-10 shrink-0 items-center justify-center rounded-xl",
-												row.kind === "consultation"
-													? "bg-emerald-50 text-emerald-600"
-													: row.kind === "ren"
-														? "bg-sky-50 text-sky-600"
-														: row.status === "cancelled"
-															? "bg-violet-50 text-violet-500"
-															: "bg-rose-50 text-rose-500"
-											)}
-										>
-											<HugeiconsIcon
-												icon={row.kind === "consultation" ? Message01Icon : File01Icon}
-												className="size-5"
-												aria-hidden
-											/>
-										</span>
-										<div className="min-w-0">
-											<p className="truncate font-semibold">{row.title}</p>
-											<p className="text-muted-foreground text-xs">{row.reference}</p>
-										</div>
-									</div>
+								<td className="px-4 py-3 align-middle">
+									<DocumentCell row={row} />
 								</td>
-								<td className="px-3 py-4">
-									<span
-										className={cn(
-											"inline-flex rounded-full px-2.5 py-1 text-xs font-medium",
-											KIND_PILL[row.kind]
-										)}
-									>
-										{KIND_LABEL[row.kind]}
-									</span>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<KindPill kind={row.kind} />
 								</td>
-								<td className="px-3 py-4">
-									<div className="flex items-center gap-2">
-										<Avatar className="size-8">
-											<AvatarFallback
-												className={cn("text-[0.65rem] font-semibold", avatarColor(row.enpName))}
-											>
-												{initials(row.enpName)}
-											</AvatarFallback>
-										</Avatar>
-										<span className="max-w-40 truncate">{row.enpName}</span>
-									</div>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<EnpCell name={row.enpName} />
 								</td>
-								<td className="px-3 py-4">
-									{row.start ? (
-										<div className="text-muted-foreground flex items-start gap-2">
-											<HugeiconsIcon
-												icon={Calendar03Icon}
-												className="mt-0.5 size-4 shrink-0"
-												aria-hidden
-											/>
-											<span>
-												<span className="text-foreground block">
-													{format(row.start, "MMM d, yyyy")}
-												</span>
-												<span className="text-xs">{format(row.start, "h:mm a")}</span>
-											</span>
-										</div>
-									) : (
-										<span className="text-muted-foreground">Not scheduled</span>
-									)}
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<WhenCell start={row.start} />
 								</td>
-								<td className="px-3 py-4 font-medium tabular-nums">
+								<td className="px-3 py-3 align-middle font-medium whitespace-nowrap tabular-nums">
 									{row.amountPhp === null ? "—" : formatPeso(row.amountPhp)}
 								</td>
-								<td className="px-3 py-4">
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<StatusPill status={row.status} />
 								</td>
-								<td className="px-4 py-4">
-									<div className="flex flex-wrap justify-end gap-2">
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											className="h-9 rounded-lg"
-											onClick={() => onOpen(row)}
-										>
-											<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-											View Details
-										</Button>
-										<RowActions row={row} onNotes={onNotes} />
-									</div>
+								<td className="px-4 py-3 align-middle">
+									<TransactionActions row={row} onOpen={onOpen} onNotes={onNotes} />
 								</td>
 							</tr>
 						))}
@@ -795,6 +791,99 @@ function TransactionsTable({
 				total={total}
 				onPageChange={onPageChange}
 			/>
+		</div>
+	)
+}
+
+const ACTION_BUTTON = "h-9 shrink-0 justify-center gap-1.5 rounded-lg whitespace-nowrap"
+
+function TransactionActions({
+	row,
+	onOpen,
+	onNotes,
+	className,
+}: {
+	row: ClientTransactionRow
+	onOpen: (row: ClientTransactionRow) => void
+	onNotes: (row: ClientTransactionRow) => void
+	className?: string
+}) {
+	return (
+		<div className={cn("flex flex-nowrap items-center justify-end gap-2", className)}>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				className={ACTION_BUTTON}
+				onClick={() => onOpen(row)}
+			>
+				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+				View Details
+			</Button>
+			<RowActions row={row} onNotes={onNotes} />
+		</div>
+	)
+}
+
+function DocumentCell({ row }: { row: ClientTransactionRow }) {
+	return (
+		<div className="flex min-w-0 items-center gap-3">
+			<span
+				className={cn(
+					"flex size-10 shrink-0 items-center justify-center rounded-xl",
+					row.kind === "consultation"
+						? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300"
+						: row.kind === "ren"
+							? "bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-300"
+							: row.status === "cancelled"
+								? "bg-violet-50 text-violet-500 dark:bg-violet-950 dark:text-violet-300"
+								: "bg-rose-50 text-rose-500 dark:bg-rose-950 dark:text-rose-300"
+				)}
+			>
+				<HugeiconsIcon
+					icon={row.kind === "consultation" ? Message01Icon : File01Icon}
+					className="size-5"
+					aria-hidden
+				/>
+			</span>
+			<div className="min-w-0">
+				<p className="max-w-56 truncate font-semibold">{row.title}</p>
+				<p className="text-muted-foreground text-xs">{row.reference}</p>
+			</div>
+		</div>
+	)
+}
+
+function KindPill({ kind }: { kind: ClientTransactionKind }) {
+	return (
+		<span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-medium", KIND_PILL[kind])}>
+			{KIND_LABEL[kind]}
+		</span>
+	)
+}
+
+function EnpCell({ name }: { name: string }) {
+	return (
+		<div className="flex items-center gap-2">
+			<Avatar className="size-8">
+				<AvatarFallback className={cn("text-[0.65rem] font-semibold", avatarColor(name))}>
+					{initials(name)}
+				</AvatarFallback>
+			</Avatar>
+			<span className="max-w-40 truncate">{name}</span>
+		</div>
+	)
+}
+
+function WhenCell({ start }: { start: Date | null }) {
+	if (!start) return <span className="text-muted-foreground">Not scheduled</span>
+	return (
+		<div className="text-muted-foreground flex items-start gap-2">
+			<HugeiconsIcon icon={Calendar03Icon} className="mt-0.5 size-4 shrink-0" aria-hidden />
+			<span>
+				<span className="text-foreground block">{format(start, "MMM d, yyyy")}</span>
+				<span className="text-xs">{format(start, "h:mm a")}</span>
+			</span>
 		</div>
 	)
 }
@@ -844,7 +933,7 @@ function RowActions({
 					type="button"
 					variant="outline"
 					size="sm"
-					className="h-9 rounded-lg"
+					className={ACTION_BUTTON}
 					onClick={() => onNotes(row)}
 				>
 					<HugeiconsIcon icon={Note01Icon} className="size-4" aria-hidden />
@@ -892,7 +981,7 @@ function DownloadNotarizedButton({
 		<Button
 			type="button"
 			size="sm"
-			className="h-9 rounded-lg bg-sky-600 text-white hover:bg-sky-700"
+			className={cn(ACTION_BUTTON, "bg-sky-600 text-white hover:bg-sky-700")}
 			disabled={pending}
 			onClick={() => void download()}
 		>
@@ -930,7 +1019,7 @@ function ViewRecordingButton({ appointmentId }: { appointmentId: string }) {
 		<Button
 			type="button"
 			size="sm"
-			className="h-9 rounded-lg bg-sky-600 text-white hover:bg-sky-700"
+			className={cn(ACTION_BUTTON, "bg-sky-600 text-white hover:bg-sky-700")}
 			disabled={pending}
 			onClick={() => void open()}
 		>
@@ -960,7 +1049,10 @@ function CancelUploadButton({ uploadId, title }: { uploadId: string; title: stri
 				type="button"
 				size="sm"
 				variant="outline"
-				className="h-9 gap-1.5 rounded-lg border-red-200 bg-white text-red-600 hover:bg-red-50 hover:text-red-700"
+				className={cn(
+					ACTION_BUTTON,
+					"border-red-200 bg-card text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+				)}
 				onClick={() => setOpen(true)}
 			>
 				<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
