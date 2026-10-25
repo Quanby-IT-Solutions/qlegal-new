@@ -20,6 +20,22 @@ export function renExtensionClientPhpPerBlock(notarialFeePhp: number): number {
 	return notarialFeePhp > 0 ? REN_MEETING_EXTENSION_PHP : 0
 }
 
+/**
+ * A quote proof is allowed while the quote is still unpaid and direct-to-ENP.
+ * During a live session the same upload is the receipt for an open extra-30-minute payment.
+ */
+export function appointmentAcceptsQuotePaymentProof(input: {
+	status: string
+	quotePaymentChannel: string | null
+	hasOpenRenExtensionIntent: boolean
+}): boolean {
+	if (input.status === "quote_sent" && input.quotePaymentChannel === "external") return true
+	return (
+		(input.status === "in_session" || input.status === "confirmed") &&
+		input.hasOpenRenExtensionIntent
+	)
+}
+
 /** Marks a meeting_session intent as the payment that starts the next 30 minutes. */
 export function isRenMeetingExtensionPayment(metadata: unknown): boolean {
 	return Boolean(
