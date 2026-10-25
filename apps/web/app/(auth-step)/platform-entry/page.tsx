@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 
 import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
+import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import {
 	POST_LOGIN_REDIRECT_COOKIE,
 	sanitizePostLoginRedirect,
@@ -39,7 +40,7 @@ export default async function PlatformEntryPage() {
 		const returnPath = sanitizePostLoginRedirect(
 			(await cookies()).get(POST_LOGIN_REDIRECT_COOKIE)?.value
 		)
-		redirect((returnPath ?? "/dashboard") as Route)
+		redirect((returnPath ?? homeHrefForRole(bootstrap.role)) as Route)
 	}
 
 	return (
