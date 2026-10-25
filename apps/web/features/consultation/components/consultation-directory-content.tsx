@@ -102,9 +102,12 @@ function compareLawyers(sort: SortOption) {
 export function ConsultationDirectoryContent({
 	isLoggedIn,
 	purpose = "consultation",
+	embedded = false,
 }: {
 	isLoggedIn: boolean
 	purpose?: BookingPurpose
+	/** Dashboard transactions tab: drop the public-page spacing and page title size. */
+	embedded?: boolean
 }) {
 	const isNotarization = purpose === "notarization"
 	const allQuery = useNotaryDirectoryQuery({ purpose })
@@ -196,12 +199,26 @@ export function ConsultationDirectoryContent({
 		setSelection({ ...slot, enpId: lawyer.id, enpDisplayName: lawyerDisplayName(lawyer) })
 	}
 
+	const Title = embedded ? "h2" : "h1"
+
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
-			<div className="space-y-2 text-center">
-				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
+		<div
+			className={
+				embedded
+					? "w-full space-y-6"
+					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
+			}
+		>
+			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
+				<Title
+					className={
+						embedded
+							? "text-foreground text-xl font-semibold tracking-tight"
+							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
+					}
+				>
 					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
-				</h1>
+				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Select an electronic notary and choose an available time slot to schedule your remote notarization."
@@ -211,9 +228,9 @@ export function ConsultationDirectoryContent({
 
 			<aside
 				aria-labelledby="enotarization-notice-title"
-				className="border-destructive/20 bg-destructive/5 mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5"
+				className="mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border border-yellow-300 bg-yellow-50 p-4 text-left sm:gap-4 sm:p-5 dark:border-yellow-700/60 dark:bg-yellow-950/30"
 			>
-				<div className="bg-background text-destructive ring-destructive/15 flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10 dark:text-red-300">
+				<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-yellow-100 text-yellow-800 shadow-sm ring-1 ring-yellow-300/60 sm:size-10 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60">
 					<HugeiconsIcon
 						icon={InformationCircleIcon}
 						strokeWidth={1.75}
@@ -224,16 +241,13 @@ export function ConsultationDirectoryContent({
 				<div className="min-w-0 space-y-1">
 					<h2
 						id="enotarization-notice-title"
-						className="text-destructive text-sm font-semibold dark:text-red-300"
+						className="text-sm font-semibold text-yellow-900 dark:text-yellow-200"
 					>
 						Important Notice
 					</h2>
-					<p className="text-destructive text-sm leading-relaxed dark:text-red-300">
-						<span className="font-medium">
-							Currently, eNotarization is available nationwide within the Philippines.
-						</span>{" "}
-						Please wait for further announcements from the Supreme Court regarding its availability
-						to Filipinos residing abroad.
+					<p className="text-sm leading-relaxed text-yellow-900 dark:text-yellow-200">
+						We are working with the supreme court to expand access in the near future - thank you
+						for your patience.
 					</p>
 				</div>
 			</aside>

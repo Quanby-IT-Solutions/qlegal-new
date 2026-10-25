@@ -19,6 +19,8 @@ export const ienLiveDemo = {
 	quote: {
 		notarialActLabel: "Acknowledgment",
 		feePhp: 100,
+		edstAmountPhp: 45,
+		edstAtcCode: "DS200",
 		notarialServiceLabel: "Jurat",
 		notes: "Please bring a valid government ID for the in-person visit.",
 		visitSlotIsos: [

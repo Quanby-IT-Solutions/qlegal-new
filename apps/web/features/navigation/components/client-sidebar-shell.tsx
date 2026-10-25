@@ -79,6 +79,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
+	phNoticeHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -311,7 +312,12 @@ function ClientUserMenu({
 	)
 }
 
-export function ClientSidebarShell({ user, profile, children }: ClientSidebarShellProps) {
+export function ClientSidebarShell({
+	user,
+	profile,
+	phNoticeHidden = false,
+	children,
+}: ClientSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
@@ -400,7 +406,7 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							)}
 						>
 							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
-								<EnotarizationPhNotice />
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
 							</div>
 							<motion.div
 								key={pathname}

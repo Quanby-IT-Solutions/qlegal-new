@@ -6,6 +6,7 @@ import {
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
 	enpProfiles,
+	sessions,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -285,10 +286,7 @@ export class DoconchainInviteService {
 					.where(eq(enpProfiles.userId, userId))
 			}
 			await this.markPendingClaimsClaimed(userId, firmSubOrgId)
-			await db
-				.update(users)
-				.set({ activeWorkspace: "firm", updatedAt: now })
-				.where(eq(users.id, userId))
+			await this.activateFirmWorkspace(userId, now)
 			return true
 		}
 
@@ -315,11 +313,20 @@ export class DoconchainInviteService {
 				.where(eq(enpProfiles.userId, userId))
 		})
 		await this.markPendingClaimsClaimed(userId, firmSubOrgId)
+		await this.activateFirmWorkspace(userId, now)
+		return true
+	}
+
+	/** Session workspace wins over the user row, so both must move or the sidebar stays personal. */
+	private async activateFirmWorkspace(userId: string, now: Date) {
 		await db
 			.update(users)
 			.set({ activeWorkspace: "firm", updatedAt: now })
 			.where(eq(users.id, userId))
-		return true
+		await db
+			.update(sessions)
+			.set({ activeWorkspace: "firm", updatedAt: now })
+			.where(eq(sessions.userId, userId))
 	}
 
 	private async ensurePersonalOrgForEnp(

@@ -34,6 +34,7 @@ import {
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
+	persistedEdstQuote,
 	normalizeFeeRemarks,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
@@ -2576,6 +2577,8 @@ export class AppointmentsService {
 					feePhp: appointmentDocuments.feePhp,
 					feeRemarks: appointmentDocuments.feeRemarks,
 					edstCount: appointmentDocuments.edstCount,
+					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
+					edstAtcCode: appointmentDocuments.edstAtcCode,
 					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				})
 				.from(appointmentDocuments)
@@ -2674,7 +2677,14 @@ export class AppointmentsService {
 						: null
 				if (feeRemarks) out.feeRemarks = feeRemarks
 				const edstCount = normalizeEdstCount(r.edstCount)
-				if (edstCount > 0) out.edstCount = edstCount
+				if (edstCount > 0) {
+					out.edstCount = edstCount
+					if (typeof r.edstAmountCentavos === "number") {
+						out.edstAmountPhp = r.edstAmountCentavos / 100
+					}
+					const atcCode = r.edstAtcCode?.trim()
+					if (atcCode) out.edstAtcCode = atcCode
+				}
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
@@ -4085,7 +4095,8 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+			(sum, li) =>
+				sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 			0
 		)
 		let quoteExternalPaidFeePhp: number | null
@@ -4140,11 +4151,20 @@ export class AppointmentsService {
 					message: "Document type is not part of this appointment booking",
 				})
 			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
+				item.feePhp,
+				item.edstCount,
+				item.edstAmountPhp
+			)
 			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
 			if (feePhp === 0 && !feeRemarks) {
 				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
+			const edst = persistedEdstQuote({
+				edstCount,
+				edstAmountPhp,
+				edstAtcCode: item.edstAtcCode,
+			})
 			await db
 				.update(appointmentDocuments)
 				.set({
@@ -4152,7 +4172,9 @@ export class AppointmentsService {
 					feePhp,
 					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
-					edstCount,
+					edstCount: edst.edstCount,
+					edstAmountCentavos: edst.edstAmountCentavos,
+					edstAtcCode: edst.edstAtcCode,
 				})
 				.where(
 					and(
@@ -4938,6 +4960,8 @@ export class AppointmentsService {
 								: null,
 						feePhp: doc.feePhp,
 						edstCount: doc.edstCount,
+						edstAmountCentavos: doc.edstAmountCentavos,
+						edstAtcCode: doc.edstAtcCode,
 						expectedSessionSignerCount: doc.expectedSessionSignerCount,
 						sessionSignerRoles: doc.sessionSignerRoles,
 						sessionSignerSlots: doc.sessionSignerSlots,
@@ -9072,6 +9096,8 @@ export class AppointmentsService {
 				feePhp: documentReviewRequestFiles.feePhp,
 				feeRemarks: documentReviewRequestFiles.feeRemarks,
 				edstCount: documentReviewRequestFiles.edstCount,
+				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
 				s3Key: fileObjects.s3Key,
@@ -9128,6 +9154,8 @@ export class AppointmentsService {
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
 				feeRemarks: file.feeRemarks ?? null,
 				edstCount: normalizeEdstCount(file.edstCount),
+				edstAmountCentavos: file.edstAmountCentavos ?? null,
+				edstAtcCode: file.edstAtcCode ?? null,
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})

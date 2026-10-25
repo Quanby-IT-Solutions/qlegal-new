@@ -27,6 +27,7 @@ export function BookNotarizationPageActions({
 	tourAnchor = true,
 	block = false,
 	className,
+	showButton = true,
 }: {
 	/**
 	 * The service the tab is showing.
@@ -47,6 +48,8 @@ export function BookNotarizationPageActions({
 	/** Stretch the button to the width of its card. */
 	block?: boolean
 	className?: string
+	/** Keep the upload dialog mounted for a directory handoff without a second button. */
+	showButton?: boolean
 }) {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -109,6 +112,11 @@ export function BookNotarizationPageActions({
 		}
 	}
 
+	const urlPurpose = searchParams.get("purpose")
+	const handoffPurpose =
+		listenForInvite && (urlPurpose === "consultation" || urlPurpose === "notarization")
+			? urlPurpose
+			: purpose
 	const isConsultation = purpose === "consultation"
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
@@ -124,13 +132,15 @@ export function BookNotarizationPageActions({
 				id={tourAnchor ? tourAnchors.uploadDocument : undefined}
 				className={cn("inline-flex", block && "w-full")}
 			>
-				<Button onClick={() => setOpen(true)} className={cn(block && "w-full", className)}>
-					<HugeiconsIcon
-						icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
-						className="size-4"
-					/>
-					{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
-				</Button>
+				{showButton ? (
+					<Button onClick={() => setOpen(true)} className={cn(block && "w-full", className)}>
+						<HugeiconsIcon
+							icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
+							className="size-4"
+						/>
+						{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
+					</Button>
+				) : null}
 				<UploadDocumentDialog
 					open={open}
 					onOpenChange={handleOpenChange}
@@ -139,7 +149,7 @@ export function BookNotarizationPageActions({
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
-					lockedPurpose={purpose}
+					lockedPurpose={handoffPurpose}
 					lockNotarizationRen={lockNotarizationRen}
 					initialDurationMinutes={initialDurationMinutes}
 				/>
@@ -152,7 +162,7 @@ export function BookNotarizationPageActions({
 				<Button
 					type="button"
 					variant="outline"
-					onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
+					onClick={() => router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })}
 				>
 					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
 					Find a Lawyer

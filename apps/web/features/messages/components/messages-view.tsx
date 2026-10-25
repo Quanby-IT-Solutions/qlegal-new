@@ -1,11 +1,14 @@
 "use client"
 
+import { usePathname } from "next/navigation"
+
 import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
-import { ProfileChatConfirmDialog } from "@/features/messages/components/profile-chat-confirm-dialog"
 import { MessagesSidebar } from "@/features/messages/components/messages-sidebar"
+import { MessagesWhoPanel } from "@/features/messages/components/messages-who-panel"
+import { ProfileChatConfirmDialog } from "@/features/messages/components/profile-chat-confirm-dialog"
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
 
 function MessagesPageHeader() {
@@ -24,6 +27,8 @@ function MessagesPageHeader() {
 
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
+	const pathname = usePathname()
+	const isClientQChat = pathname === "/messages"
 
 	if (loadingConversations) {
 		return (
@@ -74,10 +79,15 @@ function MessagesContent() {
 				>
 					<MessagesChatArea />
 				</div>
-				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l xl:flex">
-					<MessagesDetailsPanel />
+				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-l lg:flex">
+					{isClientQChat ? <MessagesWhoPanel /> : <MessagesDetailsPanel />}
 				</div>
 			</div>
+			{isClientQChat && !selectedId ? (
+				<div className="max-h-[46vh] overflow-y-auto border-t lg:hidden">
+					<MessagesWhoPanel />
+				</div>
+			) : null}
 		</div>
 	)
 }

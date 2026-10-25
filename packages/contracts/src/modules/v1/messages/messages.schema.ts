@@ -15,6 +15,22 @@ export const ConversationSchema = z.object({
 	participantNames: z.array(z.string()),
 	/** Issue-type labels for support contacts (Tech issues / Legal / notarial), aligned with participantIds. */
 	participantSupportTags: z.array(z.string().nullable()).optional(),
+	/** Desk or account kind for each participant, aligned with participantIds. */
+	participantKinds: z
+		.array(
+			z.enum([
+				"ena",
+				"tech",
+				"client",
+				"enp",
+				"secretary",
+				"sales",
+				"accounting",
+				"warehouse",
+				"other",
+			])
+		)
+		.optional(),
 	participantVerified: z.array(z.boolean()),
 	lastMessagePreview: z.string().nullable(),
 	lastMessageAt: z.string().nullable(),

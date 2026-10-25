@@ -59,10 +59,21 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 }
 
 export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | null) {
+	const queryClient = useQueryClient()
+	const queryOptions = api.authProfile.bootstrap.queryOptions({
+		staleTime: 60 * 1000,
+	}) as { queryKey: unknown[] }
+
+	React.useEffect(() => {
+		if (!initialBootstrap) return
+		const cached = queryClient.getQueryData<SessionBootstrap>(queryOptions.queryKey)
+		if (authProfileShouldPreferIncoming(cached, initialBootstrap)) {
+			queryClient.setQueryData(queryOptions.queryKey, initialBootstrap)
+		}
+	}, [initialBootstrap, queryClient, queryOptions.queryKey])
+
 	return useQuery<SessionBootstrap>({
-		...api.authProfile.bootstrap.queryOptions({
-			staleTime: 60 * 1000,
-		}),
+		...queryOptions,
 		...(initialBootstrap !== null && initialBootstrap !== undefined
 			? { initialData: initialBootstrap }
 			: {}),

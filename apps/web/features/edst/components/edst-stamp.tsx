@@ -1,19 +1,19 @@
 "use client"
 
-import {
-	EDST_AMOUNT_PHP,
-	EDST_ATC_CODE,
-	EDST_CERTIFICATE_FOOTER,
-	EDST_HEADER,
-	EDST_STAMP_TITLE,
-} from "@repo/contracts"
+import { EDST_CERTIFICATE_FOOTER, EDST_HEADER, EDST_STAMP_TITLE } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
 const STAMP_NAVY = "#0B3A6E"
 
-function formatPhpAmount(amount = EDST_AMOUNT_PHP): string {
+function formatPhpAmount(amount: number | null | undefined): string {
+	if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return "—"
 	return `Php ${amount.toFixed(2)}`
+}
+
+function formatAtcCode(atcCode: string | null | undefined): string {
+	const trimmed = atcCode?.trim()
+	return trimmed ? trimmed : "—"
 }
 
 function QrPlaceholder({ seed }: { seed: number }) {
@@ -50,14 +50,15 @@ export function EdstGraphicStamp({
 	index = 0,
 	transactionNo,
 	paidAt,
-	/** When the notarial fee is ₱0, show ₱0 instead of the stamp face value. */
-	amountPhp = EDST_AMOUNT_PHP,
+	amountPhp = null,
+	atcCode = null,
 	className,
 }: {
 	index?: number
 	transactionNo?: string | null
 	paidAt?: string | null
-	amountPhp?: number
+	amountPhp?: number | null
+	atcCode?: string | null
 	className?: string
 }) {
 	return (
@@ -77,11 +78,11 @@ export function EdstGraphicStamp({
 				</div>
 				<div className="min-w-0 text-[0.625rem] leading-snug text-neutral-900">
 					<p className="text-xs font-bold" style={{ color: STAMP_NAVY }}>
-						PHP {amountPhp.toFixed(2)}
+						{typeof amountPhp === "number" && amountPhp > 0 ? `PHP ${amountPhp.toFixed(2)}` : "—"}
 					</p>
 					<p className="truncate font-mono">{transactionNo?.trim() || "—"}</p>
 					<p className="truncate font-mono">{paidAt?.trim() || "—"}</p>
-					<p className="font-mono">{EDST_ATC_CODE}</p>
+					<p className="font-mono">{formatAtcCode(atcCode)}</p>
 				</div>
 			</div>
 			<p
@@ -98,21 +99,22 @@ export function EdstTextStamp({
 	documentType,
 	transactionNo,
 	paidAt,
-	/** When the notarial fee is ₱0, Amount Paid shows ₱0 (stamps not charged). */
-	amountPhp = EDST_AMOUNT_PHP,
+	amountPhp = null,
+	atcCode = null,
 	className,
 }: {
 	documentType?: string | null
 	transactionNo?: string | null
 	paidAt?: string | null
-	amountPhp?: number
+	amountPhp?: number | null
+	atcCode?: string | null
 	className?: string
 }) {
 	const rows = [
 		["Amount Paid:", formatPhpAmount(amountPhp)],
 		["Transaction No.:", transactionNo?.trim() || "—"],
 		["Date & Time of Payment:", paidAt?.trim() || "—"],
-		["ATC Code:", EDST_ATC_CODE],
+		["ATC Code:", formatAtcCode(atcCode)],
 		["Document Type:", documentType?.trim() || "—"],
 	] as const
 

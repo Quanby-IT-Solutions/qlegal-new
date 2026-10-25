@@ -69,15 +69,21 @@ type FieldSpec = {
 }
 
 const PARTY_FIELDS: Array<PartyFieldSpec<DeedSaleParty>> = [
-	{ key: "name", label: "Full Name" },
-	{ key: "citizenship", label: "Citizenship", options: CITIZENSHIP_OPTIONS, allowOther: true },
-	{ key: "civilStatus", label: "Civil Status", options: CIVIL_STATUS_OPTIONS },
+	{ key: "name", label: "Full Name", required: true },
+	{
+		key: "citizenship",
+		label: "Citizenship",
+		options: CITIZENSHIP_OPTIONS,
+		allowOther: true,
+		required: true,
+	},
+	{ key: "civilStatus", label: "Civil Status", options: CIVIL_STATUS_OPTIONS, required: true },
 	{
 		key: "spouseName",
 		label: "Spouse's Full Name",
 		visible: party => party.civilStatus === "married",
 	},
-	{ key: "address", label: "Residence and Postal Address" },
+	{ key: "address", label: "Address", required: true },
 ]
 
 /** Number fields: digits only, grouped with commas as typed, with words filled in from them. */
@@ -395,9 +401,10 @@ export function DeedOfAbsoluteSaleEditor({
 			)
 		)
 
-	const renderParties = (list: PartyListKey, role: string) => (
+	const renderParties = (list: PartyListKey, role: string, startOpen = true) => (
 		<PartyListEditor
 			role={role}
+			startOpen={startOpen}
 			parties={data[list]}
 			fields={PARTY_FIELDS}
 			fieldId={(index, key) => partyFieldId(list, index, key)}
@@ -419,12 +426,21 @@ export function DeedOfAbsoluteSaleEditor({
 			onBack={onBack}
 			onSave={save}
 			saved={saved}
+			title={
+				variant === "land"
+					? "Deed of Absolute Sale (Contract Affecting Land)"
+					: "Deed of Absolute Sale"
+			}
+			description={
+				variant === "land"
+					? "Use this template for a contract affecting land, including marginal signatures."
+					: "Use this template for the sale and transfer of real property."
+			}
 			onExport={() => exportDeedOfAbsoluteSale(data, { marginSignatures: variant === "land" })}
 			preview={<DocumentPreview data={data} marginSignatures={variant === "land"} />}
 			form={
 				<>
 					<div className="space-y-3">
-						<SectionHeader title="Execution" />
 						<NotarizationTypeField
 							id={fieldId("notarizationType")}
 							value={data.notarizationType}
@@ -438,6 +454,9 @@ export function DeedOfAbsoluteSaleEditor({
 						)}
 					</div>
 					<Separator />
+					<div className="flex items-center gap-1.5 text-sm font-semibold">
+						Parties to the Agreement
+					</div>
 					{renderParties("sellers", "Seller")}
 					{data.sellers.length === 1 ? (
 						<SelectField
@@ -449,7 +468,7 @@ export function DeedOfAbsoluteSaleEditor({
 						/>
 					) : null}
 					<Separator />
-					{renderParties("buyers", "Buyer")}
+					{renderParties("buyers", "Buyer", false)}
 					{data.buyers.length === 1 ? (
 						<SelectField
 							id={fieldId("buyerPronoun")}

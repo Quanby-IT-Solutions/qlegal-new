@@ -1223,8 +1223,11 @@ export class RegistryService {
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
 					appointmentDocumentEdstCount: link.edstCount,
+					appointmentDocumentEdstAmountPhp:
+						typeof link.edstAmountCentavos === "number" ? link.edstAmountCentavos / 100 : null,
 					reviewDocumentFeePhp: reviewQuote?.feePhp,
 					reviewDocumentEdstCount: reviewQuote?.edstCount,
+					reviewDocumentEdstAmountPhp: reviewQuote?.edstAmountPhp,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -4122,6 +4125,7 @@ export class RegistryService {
 				.select({
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 					feeRemarks: appointmentDocuments.feeRemarks,
 				})
 				.from(appointmentDocuments)
@@ -4143,11 +4147,19 @@ export class RegistryService {
 				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
 			})
 			if (quotedFee !== null) {
-				const edst =
-					explicitFeePhp(docLink?.feePhp) !== null
-						? (docLink?.edstCount ?? 0)
-						: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
-				reservedFeePhp = notarialBookFeePhp(quotedFee, edst)
+				const appointmentFeeSet = explicitFeePhp(docLink?.feePhp) !== null
+				const edst = appointmentFeeSet
+					? (docLink?.edstCount ?? 0)
+					: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
+				const edstAmountPhp = appointmentFeeSet
+					? typeof docLink?.edstAmountCentavos === "number"
+						? docLink.edstAmountCentavos / 100
+						: null
+					: (reviewQuote?.edstAmountPhp ??
+						(typeof docLink?.edstAmountCentavos === "number"
+							? docLink.edstAmountCentavos / 100
+							: null))
+				reservedFeePhp = notarialBookFeePhp(quotedFee, edst, edstAmountPhp)
 			}
 		} else {
 			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4159,7 +4171,11 @@ export class RegistryService {
 			})
 			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
-				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
+				reservedFeePhp = notarialBookFeePhp(
+					quotedFee,
+					reviewQuote?.edstCount ?? 0,
+					reviewQuote?.edstAmountPhp
+				)
 			}
 		}
 
@@ -4506,7 +4522,13 @@ export class RegistryService {
 		enpUserId: string
 		fileObjectId: string
 		appointmentId?: string | null
-	}): Promise<{ feePhp: number | null; edstCount: number; feeRemarks: string | null } | null> {
+	}): Promise<{
+		feePhp: number | null
+		edstCount: number
+		edstAmountPhp: number | null
+		edstAtcCode: string | null
+		feeRemarks: string | null
+	} | null> {
 		const fileObjectId = args.fileObjectId.trim()
 		if (!fileObjectId) return null
 
@@ -4521,6 +4543,8 @@ export class RegistryService {
 				.select({
 					feePhp: documentReviewRequestFiles.feePhp,
 					edstCount: documentReviewRequestFiles.edstCount,
+					edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+					edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 					feeRemarks: documentReviewRequestFiles.feeRemarks,
 				})
 				.from(quicksignProjects)
@@ -4535,6 +4559,9 @@ export class RegistryService {
 			return {
 				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+				edstAmountPhp:
+					typeof row.edstAmountCentavos === "number" ? row.edstAmountCentavos / 100 : null,
+				edstAtcCode: row.edstAtcCode?.trim() || null,
 				feeRemarks: row.feeRemarks?.trim() || null,
 			}
 		}
@@ -4571,9 +4598,12 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let appointmentEdstAmountPhp: number | null = null
 			let appointmentFeeRemarks: string | null = null
 			let reviewFee: number | null = null
 			let reviewEdstCount = 0
+			let reviewEdstAmountPhp: number | null = null
+			let reviewEdstAtcCode: string | null = null
 			let reviewFeeRemarks: string | null = null
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
@@ -4581,6 +4611,8 @@ export class RegistryService {
 					.select({
 						feePhp: appointmentDocuments.feePhp,
 						edstCount: appointmentDocuments.edstCount,
+						edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
+						edstAtcCode: appointmentDocuments.edstAtcCode,
 						feeRemarks: appointmentDocuments.feeRemarks,
 					})
 					.from(appointmentDocuments)
@@ -4593,6 +4625,8 @@ export class RegistryService {
 					.limit(1)
 				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+				appointmentEdstAmountPhp =
+					typeof docLink?.edstAmountCentavos === "number" ? docLink.edstAmountCentavos / 100 : null
 				appointmentFeeRemarks = docLink?.feeRemarks ?? null
 
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4602,6 +4636,8 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewEdstAmountPhp = reviewQuote?.edstAmountPhp ?? null
+				reviewEdstAtcCode = reviewQuote?.edstAtcCode ?? null
 				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 
 				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
@@ -4613,7 +4649,13 @@ export class RegistryService {
 				) {
 					await db
 						.update(appointmentDocuments)
-						.set({ feePhp: reviewFee, edstCount: reviewEdstCount })
+						.set({
+							feePhp: reviewFee,
+							edstCount: reviewEdstCount,
+							edstAmountCentavos:
+								reviewEdstAmountPhp === null ? null : Math.round(reviewEdstAmountPhp * 100),
+							edstAtcCode: reviewEdstAtcCode,
+						})
 						.where(
 							and(
 								eq(appointmentDocuments.appointmentId, row.appointmentId),
@@ -4622,6 +4664,7 @@ export class RegistryService {
 						)
 					appointmentFee = reviewFee
 					appointmentEdstCount = reviewEdstCount
+					appointmentEdstAmountPhp = reviewEdstAmountPhp
 				}
 			} else if (parsed.documentFileObjectId) {
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4630,6 +4673,8 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewEdstAmountPhp = reviewQuote?.edstAmountPhp ?? null
+				reviewEdstAtcCode = reviewQuote?.edstAtcCode ?? null
 				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 			}
 
@@ -4660,8 +4705,10 @@ export class RegistryService {
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
 				appointmentDocumentEdstCount: appointmentEdstCount,
+				appointmentDocumentEdstAmountPhp: appointmentEdstAmountPhp,
 				reviewDocumentFeePhp: reviewFee,
 				reviewDocumentEdstCount: reviewEdstCount,
+				reviewDocumentEdstAmountPhp: reviewEdstAmountPhp,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
