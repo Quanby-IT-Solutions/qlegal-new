@@ -9,6 +9,10 @@ const enpDashboardContentSource = readFileSync(
 	path.join(componentDir, "enp-dashboard-content.tsx"),
 	"utf8"
 )
+const enpDashboardHomeSource = readFileSync(
+	path.join(componentDir, "enp-dashboard-home.tsx"),
+	"utf8"
+)
 
 describe("ENP dashboard responsive layout", () => {
 	it("lets visual bento cards grow instead of clipping content in square cells", () => {
@@ -16,8 +20,9 @@ describe("ENP dashboard responsive layout", () => {
 		// than a fixed aspect ratio, so adding another growing tile must not fail this.
 		expect(enpBentoSource.match(/min-h-\[360px\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
 		expect(enpBentoSource).not.toContain("xl:aspect-[4/3]")
-		expect(enpDashboardContentSource).toContain("min-h-[360px]")
+		expect(enpDashboardContentSource).toContain("<EnpDashboardHome")
 		expect(enpDashboardContentSource).not.toContain("min-h-[320px] xl:aspect-[4/3]")
+		expect(enpDashboardHomeSource).not.toContain("xl:aspect-[4/3]")
 	})
 
 	it("keeps top activity stat cards equal height while resizing", () => {
