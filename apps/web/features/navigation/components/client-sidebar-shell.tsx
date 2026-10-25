@@ -66,7 +66,6 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
-import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
@@ -80,7 +79,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
-	identityBannerHidden?: boolean
+	phNoticeHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -316,7 +315,7 @@ function ClientUserMenu({
 export function ClientSidebarShell({
 	user,
 	profile,
-	identityBannerHidden = false,
+	phNoticeHidden = false,
 	children,
 }: ClientSidebarShellProps) {
 	const pathname = usePathname()
@@ -407,16 +406,8 @@ export function ClientSidebarShell({
 							)}
 						>
 							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
-								<EnotarizationPhNotice />
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
 							</div>
-							{profile ? (
-								<IdentityStatusBanner
-									profile={profile}
-									audience="client"
-									initiallyHidden={identityBannerHidden}
-									fullBleed={fullBleedContent}
-								/>
-							) : null}
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

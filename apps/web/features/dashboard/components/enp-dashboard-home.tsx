@@ -25,6 +25,7 @@ import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@re
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -33,6 +34,7 @@ import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-acces
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { identityReverificationBadgeLabel } from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 const CLOSED = new Set<Appointment["status"]>(["cancelled", "declined"])
@@ -93,6 +95,23 @@ function identitySteps(profile: UserProfile) {
 		{ label: "Government ID upload", done: verified || pending },
 		{ label: "Identity verification", done: verified },
 	]
+}
+
+function identityHeadline(profile: UserProfile, blocked: boolean, certified: boolean): string {
+	if (blocked) return "Identity already registered"
+	if (certified) return "You are ENP Certified"
+	switch (profile.identityStatus) {
+		case "verified":
+			return "Your Identity is Verified"
+		case "pending":
+			return "Your identity is under review"
+		case "rejected":
+			return "Identity verification needs another try"
+		case "expired":
+			return "Your identity verification expired"
+		default:
+			return "Verify your identity"
+	}
 }
 
 function shownAppointments(appointments: Appointment[]): Appointment[] {
@@ -337,6 +356,8 @@ export function EnpDashboardHome({
 	const actionCount = pendingCount + (identityNeedsAction ? 1 : 0) + (commissionBlocked ? 1 : 0)
 	const displayName = enpDisplayName(profile)
 	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
+	const reverificationLabel =
+		profile.identityStatus === "verified" ? identityReverificationBadgeLabel(profile) : null
 	const profileHref = profilePath(profile.role)
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = "/appointments" as Route
@@ -382,7 +403,8 @@ export function EnpDashboardHome({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 items-center gap-4">
+			<div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+				<div className="flex min-w-0 items-center gap-4">
 					<Avatar className="size-16 sm:size-20">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
 						<AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
@@ -400,6 +422,41 @@ export function EnpDashboardHome({
 							</p>
 						) : null}
 					</div>
+				</div>
+
+				<section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sky-950 sm:flex-row sm:items-center sm:p-5 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
+					<div className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-sky-600 dark:bg-sky-900/70 dark:text-sky-100">
+						<HugeiconsIcon icon={Shield01FreeIcons} className="size-8" strokeWidth={2} aria-hidden />
+						{certified && profile.identityStatus === "verified" && !identityBlocked ? (
+							<span className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full bg-emerald-500 text-white">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-4" strokeWidth={2} aria-hidden />
+							</span>
+						) : null}
+					</div>
+					<div className="min-w-0 flex-1">
+						<div className="flex flex-wrap items-center gap-2">
+							<h2 className="text-base font-semibold break-words">
+								{identityHeadline(profile, identityBlocked, certified)}
+							</h2>
+							{reverificationLabel ? <Badge variant="outline">{reverificationLabel}</Badge> : null}
+						</div>
+						<p className="mt-1 text-sm leading-relaxed break-words opacity-80">
+							{identityBlocked
+								? "This identity is already registered to another account. Notarization stays locked until support reviews it."
+								: certified
+									? `${scLabel}. ${scHint}${profile.commissionNumber ? ` Commission ${profile.commissionNumber}.` : ""}`
+									: profile.identityStatus === "verified"
+										? `Finish certification to notarize documents and open your notarial book on ${brand.shortName}.`
+										: "Complete liveness check and upload a valid government ID before you notarize."}
+						</p>
+					</div>
+					<Link
+						href={identityNeedsAction ? kycHref : profileHref}
+						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card shrink-0 rounded-full")}
+					>
+						{identityNeedsAction ? "Continue verification" : "View Profile"}
+					</Link>
+				</section>
 			</div>
 
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

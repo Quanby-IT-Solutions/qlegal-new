@@ -26,6 +26,7 @@ import {
 	useAppointmentsQuery,
 	usePendingPrincipalIenQuicksignQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { EnpSharedCalendar } from "@/features/appointments/components/enp-shared-calendar"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { appointmentsForSessionList } from "@/features/appointments/lib/appointments-for-session-list"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -54,7 +55,6 @@ import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
 import { ClientTransactionsContent } from "./client-transactions-content"
 import { FindNotaryContent } from "./find-notary-content"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
-import { TransactionsCalendar } from "./transactions-calendar"
 import { TransactionsList } from "./transactions-list"
 
 export function BookNotarizationContent() {
@@ -262,12 +262,7 @@ export function BookNotarizationContent() {
 				</div>
 
 				{view === "calendar" ? (
-					<TransactionsCalendar
-						appointments={transactions}
-						loading={transactionsLoading}
-						viewerId={profile?.id}
-						onViewDetails={viewDetails}
-					/>
+					<EnpSharedCalendar onViewDetails={viewDetails} />
 				) : view === "list" ? (
 					<TransactionsList
 						appointments={transactions}

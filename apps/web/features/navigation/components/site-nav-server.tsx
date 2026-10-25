@@ -2,13 +2,10 @@ import { cookies } from "next/headers"
 
 import type { SessionBootstrap } from "@repo/contracts"
 
+import { PH_NOTICE_COOKIE, isPhNoticeHidden } from "@/core/lib/ph-notice-preference"
 import { getSession } from "@/services/better-auth/auth-server"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SiteNav } from "@/features/navigation/components/site-nav"
-import {
-	IDENTITY_BANNER_COOKIE,
-	isIdentityBannerHidden,
-} from "@/features/navigation/lib/identity-banner-preference"
 import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import type { SiteRole } from "@/features/navigation/nav-config"
 
@@ -27,17 +24,10 @@ export async function SiteNavServer({ children }: { children?: React.ReactNode }
 		}
 	}
 
-	const identityBannerHidden = isIdentityBannerHidden(
-		(await cookies()).get(IDENTITY_BANNER_COOKIE)?.value
-	)
+	const phNoticeHidden = isPhNoticeHidden((await cookies()).get(PH_NOTICE_COOKIE)?.value)
 
 	return (
-		<SiteNav
-			user={user}
-			role={role}
-			profile={profile}
-			identityBannerHidden={identityBannerHidden}
-		>
+		<SiteNav user={user} role={role} profile={profile} phNoticeHidden={phNoticeHidden}>
 			{children}
 		</SiteNav>
 	)
