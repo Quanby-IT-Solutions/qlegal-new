@@ -117,6 +117,10 @@ export const UserProfileSchema = z.object({
 	identityReverifyReason: z.enum(["flow_upgrade"]).nullable().optional(),
 	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
 	identityBlockedReference: z.string().nullable().optional(),
+	/** True after the first successful KYC until the user confirms the captured name. */
+	kycNameReviewRequired: z.boolean().optional(),
+	/** False while the ID name for that first KYC is still being read. */
+	kycNameCaptureSettled: z.boolean().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
 	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
