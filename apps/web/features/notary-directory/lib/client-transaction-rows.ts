@@ -12,7 +12,12 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
-export type ClientTransactionTab = "all" | "notarization" | "consultation"
+export type ClientTransactionTab =
+	| "all"
+	| "notarization"
+	| "consultation"
+	| "find-lawyer"
+	| "find-notary"
 export type ClientTransactionsView = "list" | "calendar" | "signing"
 export type ClientTransactionKind = "notarization" | "ren" | "consultation"
 export type ClientTransactionStatus =
@@ -191,36 +196,36 @@ export function buildClientTransactionRows(
 export function clientTransactionsLocation(params: URLSearchParams): {
 	tab: ClientTransactionTab
 	view: ClientTransactionsView
-	showLawyerDirectory: boolean
 } {
 	const service = params.get("service")
 	const tabParam = params.get("tab")
 	const viewParam = params.get("view")
 
 	let tab: ClientTransactionTab = "all"
-	if (service === "notarization" || tabParam === "uploads") tab = "notarization"
-	else if (
-		service === "consultation" ||
-		tabParam === "consultations" ||
-		tabParam === "find-notary"
-	) {
-		tab = "consultation"
-	}
+	if (tabParam === "find-lawyer") tab = "find-lawyer"
+	else if (tabParam === "find-notary") tab = "find-notary"
+	else if (service === "notarization" || tabParam === "uploads") tab = "notarization"
+	else if (service === "consultation" || tabParam === "consultations") tab = "consultation"
 
 	const view: ClientTransactionsView =
-		viewParam === "calendar"
-			? "calendar"
-			: viewParam === "signing" || tabParam === "ien-signing"
-				? "signing"
-				: "list"
+		tab === "find-lawyer" || tab === "find-notary"
+			? "list"
+			: viewParam === "calendar"
+				? "calendar"
+				: viewParam === "signing" || tabParam === "ien-signing"
+					? "signing"
+					: "list"
 
-	return { tab, view, showLawyerDirectory: tabParam === "find-notary" }
+	return { tab, view }
 }
 
 export function clientTransactionsSearch(location: {
 	tab: ClientTransactionTab
 	view: ClientTransactionsView
 }): string {
+	if (location.tab === "find-lawyer" || location.tab === "find-notary") {
+		return `tab=${location.tab}`
+	}
 	const params = new URLSearchParams()
 	if (location.tab !== "all") params.set("service", location.tab)
 	if (location.view !== "list") params.set("view", location.view)
@@ -261,7 +266,12 @@ export function filterClientTransactionRows(
 	}
 ): ClientTransactionRow[] {
 	return rows.filter(row => {
-		if (filters.tab !== "all" && row.kind !== filters.tab) return false
+		if (
+			(filters.tab === "notarization" || filters.tab === "consultation") &&
+			row.kind !== filters.tab
+		) {
+			return false
+		}
 		if (filters.status !== "all" && row.status !== filters.status) return false
 		if (filters.documentType === "consultation" && row.kind !== "consultation") return false
 		if (

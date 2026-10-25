@@ -17,6 +17,8 @@ import {
 	Note01Icon,
 	PencilEdit02Icon,
 	Search01Icon,
+	StampFreeIcons,
+	UserMultiple02Icon,
 	Video01Icon,
 	ViewIcon,
 } from "@hugeicons/core-free-icons"
@@ -89,15 +91,21 @@ import {
 } from "../lib/client-transaction-rows"
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
-import { FindNotaryContent } from "./find-notary-content"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsCalendar } from "./transactions-calendar"
 
 const PAGE_SIZE = 8
 
-const TABS: { key: ClientTransactionTab; label: string; icon: typeof File01Icon }[] = [
+const TABS: {
+	key: ClientTransactionTab
+	label: string
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+}[] = [
 	{ key: "all", label: "All Transactions", icon: File01Icon },
 	{ key: "notarization", label: "Notarizations", icon: PencilEdit02Icon },
 	{ key: "consultation", label: "Consultations", icon: Message01Icon },
+	{ key: "find-lawyer", label: "Find a Lawyer", icon: UserMultiple02Icon },
+	{ key: "find-notary", label: "Find a Notary", icon: StampFreeIcons },
 ]
 
 const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[] = [
@@ -328,6 +336,7 @@ export function ClientTransactionsContent({
 						)
 					})}
 				</div>
+				{location.tab === "find-lawyer" || location.tab === "find-notary" ? null : (
 				<label className="border-border relative block min-w-0 xl:w-80">
 					<span className="sr-only">Search transactions</span>
 					<input
@@ -343,8 +352,15 @@ export function ClientTransactionsContent({
 						aria-hidden
 					/>
 				</label>
+				)}
 			</div>
 
+			{location.tab === "find-lawyer" ? (
+				<FindLawyerDirectory />
+			) : location.tab === "find-notary" ? (
+				<FindNotaryDirectory />
+			) : (
+			<>
 			<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
 				<div className="flex flex-wrap gap-2">
 					<FilterSelect
@@ -398,19 +414,7 @@ export function ClientTransactionsContent({
 				</div>
 			) : null}
 
-			{location.showLawyerDirectory ? (
-				<div className="space-y-4">
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						onClick={() => navigate({ tab: "consultation", view: "list" })}
-					>
-						Back to consultations
-					</Button>
-					<FindNotaryContent />
-				</div>
-			) : location.view === "signing" ? (
+			{location.view === "signing" ? (
 				<div className="space-y-4">
 					<Button
 						type="button"
@@ -442,6 +446,8 @@ export function ClientTransactionsContent({
 						deferredSearch.trim() || status !== "all" || date !== "all" || documentType !== "all"
 					)}
 				/>
+			)}
+			</>
 			)}
 
 			<section className="flex flex-col gap-3 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4 text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">

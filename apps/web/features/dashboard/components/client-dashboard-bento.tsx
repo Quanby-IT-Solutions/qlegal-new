@@ -462,7 +462,7 @@ export function ClientActivityBento({
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
-	const findNotaryHref = bookAppointmentHref("find-notary") as Route
+	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingSignatures > 0
@@ -559,7 +559,7 @@ export function ClientActivityBento({
 						<p className="text-muted-foreground px-1 py-8 text-center text-sm">
 							No appointments yet.{" "}
 							<Link
-								href={findNotaryHref}
+								href={findLawyerHref}
 								className="text-primary font-medium underline-offset-2 hover:underline"
 							>
 								Book a consultation
@@ -775,7 +775,7 @@ export function ClientActivityBento({
 					</h2>
 					<div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
 						<QuickAction
-							href={findNotaryHref}
+							href={findLawyerHref}
 							icon={Calendar03Icon}
 							iconClassName="bg-indigo-600 text-white"
 							tileClassName="bg-indigo-50 dark:bg-indigo-950/40"
@@ -829,7 +829,7 @@ export function ClientActivityBento({
 						Need Help?
 					</h2>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-						We're here to assist you with your notarizations and account.
+						We&apos;re here to assist you with your notarizations and account.
 					</p>
 					<a
 						href={supportHref}
@@ -884,7 +884,7 @@ export function ClientActivityBento({
 							professionals.
 						</p>
 						<Link
-							href={findNotaryHref}
+							href={findLawyerHref}
 							className={cn(
 								buttonVariants({ variant: "outline", size: "sm" }),
 								"bg-card mt-3 rounded-full text-sky-950 dark:bg-sky-900 dark:text-sky-50"

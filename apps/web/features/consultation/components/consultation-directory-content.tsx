@@ -97,9 +97,12 @@ function compareLawyers(sort: SortOption) {
 export function ConsultationDirectoryContent({
 	isLoggedIn,
 	purpose = "consultation",
+	embedded = false,
 }: {
 	isLoggedIn: boolean
 	purpose?: BookingPurpose
+	/** Dashboard transactions tab: drop the public-page spacing and page title size. */
+	embedded?: boolean
 }) {
 	const isNotarization = purpose === "notarization"
 	const allQuery = useNotaryDirectoryQuery({ purpose })
@@ -187,12 +190,26 @@ export function ConsultationDirectoryContent({
 		setSelection({ ...slot, enpId: lawyer.id, enpDisplayName: lawyerDisplayName(lawyer) })
 	}
 
+	const Title = embedded ? "h2" : "h1"
+
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
-			<div className="space-y-2 text-center">
-				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
+		<div
+			className={
+				embedded
+					? "w-full space-y-6"
+					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
+			}
+		>
+			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
+				<Title
+					className={
+						embedded
+							? "text-foreground text-xl font-semibold tracking-tight"
+							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
+					}
+				>
 					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
-				</h1>
+				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Pick an electronic notary and an open time slot for remote notarization."

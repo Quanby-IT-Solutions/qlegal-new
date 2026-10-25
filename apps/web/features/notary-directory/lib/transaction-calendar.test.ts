@@ -72,16 +72,19 @@ describe("transactionsLocationFromParams", () => {
 	const read = (qs: string) => transactionsLocationFromParams(new URLSearchParams(qs))
 
 	it("opens on the calendar for every service", () => {
-		expect(read("")).toEqual({ service: "all", view: "calendar", showLawyerDirectory: false })
+		expect(read("")).toEqual({ service: "all", view: "calendar", directory: null })
 	})
 
 	it("sends the old tab links somewhere sensible", () => {
 		expect(read("tab=uploads")).toMatchObject({ service: "notarization", view: "uploads" })
 		expect(read("tab=consultations")).toMatchObject({ service: "consultation", view: "uploads" })
-		expect(read("tab=find-notary")).toMatchObject({
+		expect(read("tab=find-lawyer")).toMatchObject({
 			service: "consultation",
-			view: "uploads",
-			showLawyerDirectory: true,
+			directory: "lawyer",
+		})
+		expect(read("tab=find-notary")).toMatchObject({
+			service: "notarization",
+			directory: "notary",
 		})
 		expect(read("tab=appointments")).toMatchObject({ service: "all", view: "calendar" })
 		expect(read("tab=ien-signing")).toMatchObject({ view: "signing" })

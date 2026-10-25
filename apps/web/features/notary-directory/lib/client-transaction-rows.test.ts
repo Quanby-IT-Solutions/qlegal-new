@@ -5,6 +5,7 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 import {
 	buildClientTransactionRows,
 	clientTransactionsLocation,
+	clientTransactionsSearch,
 	filterClientTransactionRows,
 } from "./client-transaction-rows"
 
@@ -144,6 +145,16 @@ describe("clientTransactionsLocation", () => {
 			tab: "notarization",
 			view: "list",
 		})
+	})
+
+	it("opens the lawyer and notary directories from their tabs", () => {
+		expect(clientTransactionsLocation(new URLSearchParams("tab=find-lawyer"))).toMatchObject({
+			tab: "find-lawyer",
+		})
+		expect(clientTransactionsLocation(new URLSearchParams("tab=find-notary"))).toMatchObject({
+			tab: "find-notary",
+		})
+		expect(clientTransactionsSearch({ tab: "find-notary", view: "list" })).toBe("tab=find-notary")
 	})
 
 	it("opens All Transactions when an old REN tab link is used", () => {
