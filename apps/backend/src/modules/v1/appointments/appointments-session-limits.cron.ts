@@ -37,6 +37,21 @@ export class AppointmentsSessionLimitsCron {
 		})
 	}
 
+	/**
+	 * Finished REN sessions whose notary left LiveKit two minutes ago. A notary who is still
+	 * connected, or who rejoins inside that window, is not listed.
+	 */
+	@Cron("*/30 * * * * *")
+	async endNotarizedRenAfterEnpLeft(): Promise<void> {
+		await this.locks.withLock("cron:ren-notarized-enp-left", 25_000, async () => {
+			await this.forEach(
+				"notarized REN after ENP left",
+				() => this.appointments.listRenSessionsReadyToEndAfterEnpLeft(),
+				id => this.appointments.endRenSessionAfterNotaryLeft(id)
+			)
+		})
+	}
+
 	private async forEach(
 		label: string,
 		list: () => Promise<string[]>,
