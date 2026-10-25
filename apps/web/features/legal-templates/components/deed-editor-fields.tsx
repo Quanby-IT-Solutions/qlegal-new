@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import {
 	ArrowDown01Icon,
@@ -32,6 +33,7 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import {
 	SavedDocumentClearButton,
 	SavedDocumentSaveButtons,
@@ -994,7 +996,12 @@ export function DeedEditorLayout({
 						</p>
 						<Button
 							nativeButton={false}
-							render={<Link href="/book-appointments" className="mt-3 h-11 w-full" />}
+							render={
+								<Link
+									href={`${bookAppointmentHref("find-notary")}#find-enp` as Route}
+									className="mt-3 h-11 w-full"
+								/>
+							}
 							className="mt-3 h-11 w-full"
 						>
 							<HugeiconsIcon icon={Calendar03Icon} className="size-4" />

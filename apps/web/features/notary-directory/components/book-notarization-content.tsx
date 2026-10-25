@@ -4,7 +4,6 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-	ArrowLeft01Icon,
 	Calendar03Icon,
 	CloudUploadIcon,
 	LeftToRightListBulletIcon,
@@ -46,6 +45,7 @@ import {
 import {
 	transactionsLocationFromParams,
 	transactionsSearch,
+	type TransactionsDirectory,
 	type TransactionsView,
 } from "@/features/notary-directory/lib/transactions-view"
 
@@ -53,7 +53,7 @@ import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quote
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
 import { ClientTransactionsContent } from "./client-transactions-content"
-import { FindNotaryContent } from "./find-notary-content"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
 import { TransactionsList } from "./transactions-list"
 
@@ -72,7 +72,7 @@ export function BookNotarizationContent() {
 	 * clients sent them and the ones they sent another notary; and signing is a button
 	 * that lights up when something is waiting for the principal's signature.
 	 */
-	const { service, view, showLawyerDirectory } = transactionsLocationFromParams(
+	const { service, view, directory } = transactionsLocationFromParams(
 		new URLSearchParams(searchParams.toString())
 	)
 
@@ -128,8 +128,16 @@ export function BookNotarizationContent() {
 		setDetailsTarget(appointment)
 	}
 
-	function navigate(next: { service?: TransactionService; view?: TransactionsView }) {
-		const qs = transactionsSearch({ service: next.service ?? service, view: next.view ?? view })
+	function navigate(next: {
+		service?: TransactionService
+		view?: TransactionsView
+		directory?: TransactionsDirectory
+	}) {
+		const qs = transactionsSearch({
+			service: next.service ?? service,
+			view: next.view ?? view,
+			directory: next.directory ?? null,
+		})
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
 
@@ -159,7 +167,10 @@ export function BookNotarizationContent() {
 	return (
 		<div className="space-y-6">
 			<LandingUploadResumeHandler />
-			{view === "uploads" && service !== "consultation" ? <BookNotarizationBookingQuotes /> : null}
+			<BookNotarizationPageActions showButton={false} />
+			{directory === null && view === "uploads" && service !== "consultation" ? (
+				<BookNotarizationBookingQuotes />
+			) : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
 			<div className="space-y-4">
@@ -167,17 +178,42 @@ export function BookNotarizationContent() {
 					<div
 						role="tablist"
 						aria-label="Service"
-						className="bg-muted inline-flex w-fit max-w-full gap-1 rounded-xl p-1"
+						className="bg-muted inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1"
 					>
 						{TRANSACTION_SERVICES.map(option => {
-							const selected = service === option.key
+							const selected = directory === null && service === option.key
 							return (
 								<button
 									key={option.key}
 									type="button"
 									role="tab"
 									aria-selected={selected}
-									onClick={() => navigate({ service: option.key })}
+									onClick={() => navigate({ service: option.key, directory: null })}
+									className={cn(
+										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
+										selected
+											? "bg-primary text-primary-foreground shadow-xs"
+											: "text-muted-foreground hover:text-foreground"
+									)}
+								>
+								{option.label}
+							</button>
+							)
+						})}
+						{(
+							[
+								{ key: "lawyer", label: "Find a Lawyer" },
+								{ key: "notary", label: "Find a Notary" },
+							] as const
+						).map(option => {
+							const selected = directory === option.key
+							return (
+								<button
+									key={option.key}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									onClick={() => navigate({ directory: option.key })}
 									className={cn(
 										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
 										selected
@@ -191,6 +227,7 @@ export function BookNotarizationContent() {
 						})}
 					</div>
 
+					{directory !== null ? null : (
 					<div className="flex flex-wrap items-center gap-2">
 						{/* A notary's client uploads live under Appointments → Document reviews. */}
 						{isEnp ? null : (
@@ -259,9 +296,14 @@ export function BookNotarizationContent() {
 							})}
 						</div>
 					</div>
+					)}
 				</div>
 
-				{view === "calendar" ? (
+				{directory === "lawyer" ? (
+					<FindLawyerDirectory />
+				) : directory === "notary" ? (
+					<FindNotaryDirectory />
+				) : view === "calendar" ? (
 					<EnpSharedCalendar onViewDetails={viewDetails} />
 				) : view === "list" ? (
 					<TransactionsList
@@ -272,25 +314,13 @@ export function BookNotarizationContent() {
 						uploadAction={
 							<BookNotarizationPageActions
 								purpose={service === "consultation" ? "consultation" : "notarization"}
+								listenForInvite={false}
+								tourAnchor={false}
 							/>
 						}
 					/>
 				) : view === "signing" ? (
 					<PrincipalIenSigningContent />
-				) : service === "consultation" && showLawyerDirectory ? (
-					<div className="space-y-4">
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							className="-ml-2"
-							onClick={() => navigate({ service: "consultation", view: "list" })}
-						>
-							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
-							Back to consultations
-						</Button>
-						<FindNotaryContent />
-					</div>
 				) : (
 					<DocumentReviewsContent
 						key={service}

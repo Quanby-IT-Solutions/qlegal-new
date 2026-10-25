@@ -9,10 +9,13 @@ import type { TransactionService } from "./transaction-calendar"
  */
 export type TransactionsView = "calendar" | "list" | "uploads" | "signing"
 
+/** Lawyer directory books a consultation. Notary directory books a specific ENP. */
+export type TransactionsDirectory = "lawyer" | "notary" | null
+
 export type TransactionsLocation = {
 	service: TransactionService
 	view: TransactionsView
-	showLawyerDirectory: boolean
+	directory: TransactionsDirectory
 }
 
 /**
@@ -28,31 +31,46 @@ export function transactionsLocationFromParams(params: URLSearchParams): Transac
 	const serviceParam = params.get("service")
 	const viewParam = params.get("view")
 
+	const directory: TransactionsDirectory =
+		tab === "find-lawyer" ? "lawyer" : tab === "find-notary" ? "notary" : null
+
 	const service: TransactionService =
-		serviceParam === "notarization" || serviceParam === "consultation" || serviceParam === "all"
-			? serviceParam
-			: tab === "consultations" || tab === "find-notary"
-				? "consultation"
-				: tab === "uploads"
-					? "notarization"
-					: "all"
+		directory === "lawyer"
+			? "consultation"
+			: directory === "notary"
+				? "notarization"
+				: serviceParam === "notarization" ||
+					  serviceParam === "consultation" ||
+					  serviceParam === "all"
+					? serviceParam
+					: tab === "consultations"
+						? "consultation"
+						: tab === "uploads"
+							? "notarization"
+							: "all"
 
 	const view: TransactionsView =
-		viewParam === "calendar" ||
-		viewParam === "list" ||
-		viewParam === "uploads" ||
-		viewParam === "signing"
-			? viewParam
-			: tab === "ien-signing"
-				? "signing"
-				: tab === "uploads" || tab === "consultations" || tab === "find-notary"
-					? "uploads"
-					: "calendar"
+		directory !== null
+			? "list"
+			: viewParam === "calendar" ||
+				  viewParam === "list" ||
+				  viewParam === "uploads" ||
+				  viewParam === "signing"
+				? viewParam
+				: tab === "ien-signing"
+					? "signing"
+					: tab === "uploads" || tab === "consultations"
+						? "uploads"
+						: "calendar"
 
-	return { service, view, showLawyerDirectory: tab === "find-notary" }
+	return { service, view, directory }
 }
 
-export function transactionsSearch(location: Omit<TransactionsLocation, "showLawyerDirectory">) {
+export function transactionsSearch(
+	location: Omit<TransactionsLocation, "directory"> & { directory?: TransactionsDirectory }
+) {
+	if (location.directory === "lawyer") return "tab=find-lawyer"
+	if (location.directory === "notary") return "tab=find-notary"
 	const params = new URLSearchParams()
 	if (location.service !== "all") params.set("service", location.service)
 	if (location.view !== "calendar") params.set("view", location.view)
