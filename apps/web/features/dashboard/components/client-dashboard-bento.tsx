@@ -796,7 +796,7 @@ export function ClientActivityBento({
 							/>
 						</div>
 					) : null}
-					<ul className="mt-1 flex flex-1 flex-col justify-center gap-1">
+					<ul className="mt-1 flex flex-col gap-1">
 						{identitySteps(profile).map(step => (
 							<li key={step.label}>
 								<Link

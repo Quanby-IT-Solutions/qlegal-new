@@ -25,7 +25,7 @@
 			}
 		]
 	},
-	"transformIgnorePatterns": ["node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/))"],
+	"transformIgnorePatterns": ["node_modules/(?!.*(\\.mjs$|jose/|@orpc/|rou3/|@t3-oss/|@noble/))"],
 	"moduleNameMapper": {
 		"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
 		"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
