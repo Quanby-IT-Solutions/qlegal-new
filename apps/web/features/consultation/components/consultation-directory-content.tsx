@@ -229,11 +229,8 @@ export function ConsultationDirectoryContent({
 						Important Notice
 					</h2>
 					<p className="text-destructive text-sm leading-relaxed dark:text-red-300">
-						<span className="font-medium">
-							Currently, eNotarization is available nationwide within the Philippines.
-						</span>{" "}
-						Please wait for further announcements from the Supreme Court regarding its availability
-						to Filipinos residing abroad.
+						We are working with the supreme court to expand access in the near future - thank you
+						for your patience.
 					</p>
 				</div>
 			</aside>
