@@ -12,7 +12,7 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
-export type ClientTransactionTab = "all" | "notarization" | "ren" | "consultation"
+export type ClientTransactionTab = "all" | "notarization" | "consultation"
 export type ClientTransactionsView = "list" | "calendar" | "signing"
 export type ClientTransactionKind = "notarization" | "ren" | "consultation"
 export type ClientTransactionStatus =
@@ -199,7 +199,6 @@ export function clientTransactionsLocation(params: URLSearchParams): {
 
 	let tab: ClientTransactionTab = "all"
 	if (service === "notarization" || tabParam === "uploads") tab = "notarization"
-	else if (service === "ren" || tabParam === "ren") tab = "ren"
 	else if (
 		service === "consultation" ||
 		tabParam === "consultations" ||

@@ -97,7 +97,6 @@ const PAGE_SIZE = 8
 const TABS: { key: ClientTransactionTab; label: string; icon: typeof File01Icon }[] = [
 	{ key: "all", label: "All Transactions", icon: File01Icon },
 	{ key: "notarization", label: "Notarizations", icon: PencilEdit02Icon },
-	{ key: "ren", label: "REN Sessions", icon: Video01Icon },
 	{ key: "consultation", label: "Consultations", icon: Message01Icon },
 ]
 

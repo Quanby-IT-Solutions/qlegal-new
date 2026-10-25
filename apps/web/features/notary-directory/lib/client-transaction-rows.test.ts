@@ -146,11 +146,11 @@ describe("clientTransactionsLocation", () => {
 		})
 	})
 
-	it("reads the REN tab and calendar view", () => {
+	it("opens All Transactions when an old REN tab link is used", () => {
 		expect(
 			clientTransactionsLocation(new URLSearchParams("service=ren&view=calendar"))
 		).toMatchObject({
-			tab: "ren",
+			tab: "all",
 			view: "calendar",
 		})
 	})
