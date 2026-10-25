@@ -211,9 +211,9 @@ export function ConsultationDirectoryContent({
 
 			<aside
 				aria-labelledby="enotarization-notice-title"
-				className="border-destructive/20 bg-destructive/5 mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5"
+				className="mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border border-yellow-300 bg-yellow-50 p-4 text-left sm:gap-4 sm:p-5 dark:border-yellow-700/60 dark:bg-yellow-950/30"
 			>
-				<div className="bg-background text-destructive ring-destructive/15 flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10 dark:text-red-300">
+				<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-yellow-100 text-yellow-800 shadow-sm ring-1 ring-yellow-300/60 sm:size-10 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60">
 					<HugeiconsIcon
 						icon={InformationCircleIcon}
 						strokeWidth={1.75}
@@ -224,11 +224,11 @@ export function ConsultationDirectoryContent({
 				<div className="min-w-0 space-y-1">
 					<h2
 						id="enotarization-notice-title"
-						className="text-destructive text-sm font-semibold dark:text-red-300"
+						className="text-sm font-semibold text-yellow-900 dark:text-yellow-200"
 					>
 						Important Notice
 					</h2>
-					<p className="text-destructive text-sm leading-relaxed dark:text-red-300">
+					<p className="text-sm leading-relaxed text-yellow-900 dark:text-yellow-200">
 						We are working with the supreme court to expand access in the near future - thank you
 						for your patience.
 					</p>
