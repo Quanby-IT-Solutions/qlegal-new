@@ -7,8 +7,9 @@ import { useNextStep } from "nextstepjs"
 import { createPortal } from "react-dom"
 
 import {
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
 	EDST_COUNT_DEFAULT,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
 	seedQuotedFeePhp,
 } from "@repo/contracts"
@@ -39,9 +40,9 @@ export function EnpSendQuoteDemoDialog() {
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
 	const [edstCount, setEdstCount] = React.useState(EDST_COUNT_DEFAULT)
-	const [feePhp, setFeePhp] = React.useState(() =>
-		seedQuotedFeePhp(ienLiveDemo.quote.feePhp, EDST_COUNT_DEFAULT)
-	)
+	const [edstAmountPhp, setEdstAmountPhp] = React.useState("")
+	const [edstAtcCode, setEdstAtcCode] = React.useState("")
+	const [feePhp, setFeePhp] = React.useState(() => seedQuotedFeePhp(ienLiveDemo.quote.feePhp, 0))
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -138,17 +139,33 @@ export function EnpSendQuoteDemoDialog() {
 								<EdstQuoteAttach
 									editable
 									count={edstCount}
+									amountPhp={edstAmountPhp}
+									atcCode={edstAtcCode}
 									documentType={ienLiveDemo.upload.fileName}
 									onCountChange={nextCount => {
+										const previous = edstCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
+										const next = nextCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
 										setFeePhp(current =>
-											adjustQuotedFeePhpForEdstCount(
-												parseQuotedFeePhp(current),
-												edstCount,
-												nextCount
-											)
+											adjustQuotedFeePhpForEdstAmount(parseQuotedFeePhp(current), previous, next)
 										)
+										if (nextCount === 0) {
+											setEdstAmountPhp("")
+											setEdstAtcCode("")
+										}
 										setEdstCount(nextCount)
 									}}
+									onAmountChange={value => {
+										const previous = edstCount > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
+										setFeePhp(current =>
+											adjustQuotedFeePhpForEdstAmount(
+												parseQuotedFeePhp(current),
+												previous,
+												parseEdstAmountPhp(value)
+											)
+										)
+										setEdstAmountPhp(value)
+									}}
+									onAtcCodeChange={setEdstAtcCode}
 								/>
 							</article>
 						</section>

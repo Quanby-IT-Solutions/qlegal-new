@@ -7,13 +7,14 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
 	alignSlotsWithParticipants,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	EDST_COUNT_DEFAULT,
-	edstInclusiveFeePhp,
+	normalizeEdstAtcCode,
+	parseEdstAmountPhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	MEETING_ADDRESS_MIN_LENGTH,
@@ -190,6 +191,8 @@ interface QuoteLineDraft {
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
+	edstAmountPhp: string
+	edstAtcCode: string
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
 	/** Client's reason for notarizing this file. */
@@ -394,9 +397,9 @@ export function SendReviewQuoteDialog({
 									typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
 										? request.quoteFeePhp
 										: 0,
-									EDST_COUNT_DEFAULT
+									0
 								)
-							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
+							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
 					),
 					feeRemarks: f.feeRemarks?.trim() ?? "",
 					documentType: clientDocumentType ?? configured?.name ?? "",
@@ -406,6 +409,8 @@ export function SendReviewQuoteDialog({
 					signingMode,
 					sessionSignerSlots,
 					edstCount: EDST_COUNT_DEFAULT,
+					edstAmountPhp: "",
+					edstAtcCode: "",
 					documentTypeConfirmed: false,
 					signingStatusConfirmed: false,
 					purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
@@ -731,9 +736,21 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
+			const edstAmountPhp =
+				!isConsultation && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+			const edstAtcCode =
+				!isConsultation && line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
+			if (!isConsultation && line.edstCount > 0 && edstAmountPhp <= 0) {
+				toast.error(`${line.label}: Enter the eDST amount paid.`)
+				return
+			}
+			if (!isConsultation && line.edstCount > 0 && !edstAtcCode) {
+				toast.error(`${line.label}: Enter the eDST ATC code.`)
+				return
+			}
 			const resolved = isConsultation
-				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0 }
-				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
+				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0 }
+				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount, edstAmountPhp)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
 			const slotsForQuote = HIDE_SCHEDULE_TIMES
@@ -755,6 +772,7 @@ export function SendReviewQuoteDialog({
 				feePhp,
 				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
 				edstCount,
+				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
 				...(isConsultation
 					? {}
@@ -1168,6 +1186,16 @@ export function SendReviewQuoteDialog({
 																		)
 																		const choosingOther =
 																			selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
+																		const catalog = documentTypesQ.data?.find(
+																			type => type.id === selected
+																		)
+																		const stampAmount =
+																			line.edstCount > 0
+																				? parseEdstAmountPhp(line.edstAmountPhp)
+																				: 0
+																		const serviceRate =
+																			catalog?.pricePhp ??
+																			notarialActRateFor(actRates, line.notarizationType)
 																		patchLine(line.fileObjectId, {
 																			documentTypeSelection: selected,
 																			documentType: choosingOther
@@ -1176,11 +1204,14 @@ export function SendReviewQuoteDialog({
 																					? line.documentType
 																					: ""
 																				: (option?.name ?? selected),
-																			enpDocumentTypeId: documentTypesQ.data?.some(
-																				type => type.id === selected
-																			)
-																				? selected
-																				: undefined,
+																			enpDocumentTypeId: catalog ? selected : undefined,
+																			...(typeof serviceRate === "number"
+																				? {
+																						feePhp: String(
+																							seedQuotedFeePhp(serviceRate, stampAmount)
+																						),
+																					}
+																				: {}),
 																		})
 																	}}
 																	onCustomTitleChange={customTitle =>
@@ -1254,7 +1285,12 @@ export function SendReviewQuoteDialog({
 																				...(rate !== null
 																					? {
 																							feePhp: String(
-																								seedQuotedFeePhp(rate, line.edstCount)
+																								seedQuotedFeePhp(
+																									rate,
+																									line.edstCount > 0
+																										? parseEdstAmountPhp(line.edstAmountPhp)
+																										: 0
+																								)
 																							),
 																						}
 																					: {}),
@@ -1300,8 +1336,8 @@ export function SendReviewQuoteDialog({
 																<p className="text-muted-foreground text-xs">
 																	{isConsultationQuote
 																		? ZERO_PLATFORM_FEE_HELPER
-																		: edstInclusiveFeePhp(line.edstCount) > 0
-																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. ${ZERO_PLATFORM_FEE_HELPER}`
+																		: line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+																			? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${ZERO_PLATFORM_FEE_HELPER}`
 																			: ZERO_PLATFORM_FEE_HELPER}
 																</p>
 																<FeeRemarksField
@@ -1383,19 +1419,45 @@ export function SendReviewQuoteDialog({
 															<EdstQuoteAttach
 																editable
 																count={line.edstCount}
+																amountPhp={line.edstAmountPhp}
+																atcCode={line.edstAtcCode}
 																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 																documentType={line.documentType || line.label}
-																onCountChange={edstCount =>
+																onCountChange={edstCount => {
+																	const previousAmount =
+																		line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+																	const nextAmount =
+																		edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 																	patchLine(line.fileObjectId, {
 																		edstCount,
+																		...(edstCount === 0
+																			? { edstAmountPhp: "", edstAtcCode: "" }
+																			: {}),
 																		feePhp: String(
-																			adjustQuotedFeePhpForEdstCount(
+																			adjustQuotedFeePhpForEdstAmount(
 																				parseQuotedFeePhp(line.feePhp),
-																				line.edstCount,
-																				edstCount
+																				previousAmount,
+																				nextAmount
 																			)
 																		),
 																	})
+																}}
+																onAmountChange={edstAmountPhp => {
+																	const previousAmount =
+																		line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+																	patchLine(line.fileObjectId, {
+																		edstAmountPhp,
+																		feePhp: String(
+																			adjustQuotedFeePhpForEdstAmount(
+																				parseQuotedFeePhp(line.feePhp),
+																				previousAmount,
+																				parseEdstAmountPhp(edstAmountPhp)
+																			)
+																		),
+																	})
+																}}
+																onAtcCodeChange={edstAtcCode =>
+																	patchLine(line.fileObjectId, { edstAtcCode })
 																}
 															/>
 														) : null}

@@ -31,9 +31,12 @@ export function parseFeesFromDescription(description: string | null): number | n
 export function resolveRegistryFeePhp(args: {
 	appointmentDocumentFeePhp?: number | null
 	appointmentDocumentEdstCount?: number | null
+	/** ENP-entered DST pesos. Null keeps the ₱30 × count fallback for older rows. */
+	appointmentDocumentEdstAmountPhp?: number | null
 	/** Quoted fee from document-review when appointment docs omitted feePhp (IEN prepare). */
 	reviewDocumentFeePhp?: number | null
 	reviewDocumentEdstCount?: number | null
+	reviewDocumentEdstAmountPhp?: number | null
 	projectDescription?: string | null
 	defaultFeePhp: number
 }): number {
@@ -50,7 +53,13 @@ export function resolveRegistryFeePhp(args: {
 			: reviewFee !== null
 				? (args.reviewDocumentEdstCount ?? args.appointmentDocumentEdstCount ?? 0)
 				: (args.appointmentDocumentEdstCount ?? args.reviewDocumentEdstCount ?? 0)
-	return notarialBookFeePhp(base, edstCount)
+	const edstAmountPhp =
+		appointmentFee !== null
+			? args.appointmentDocumentEdstAmountPhp
+			: reviewFee !== null
+				? (args.reviewDocumentEdstAmountPhp ?? args.appointmentDocumentEdstAmountPhp)
+				: (args.appointmentDocumentEdstAmountPhp ?? args.reviewDocumentEdstAmountPhp)
+	return notarialBookFeePhp(base, edstCount, edstAmountPhp)
 }
 
 /** Appointment-document remarks win. A blank appointment note falls through to the review quote. */

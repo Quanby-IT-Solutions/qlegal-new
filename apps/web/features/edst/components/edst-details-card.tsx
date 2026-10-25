@@ -5,7 +5,7 @@ import { Copy01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { EDST_ATC_CODE, EDST_HEADER, type AppointmentEdstDocument } from "@repo/contracts"
+import { EDST_ATC_CODE_MAX_LENGTH, EDST_HEADER, type AppointmentEdstDocument } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -66,19 +66,22 @@ function EdstReceiptForm({
 }) {
 	const updateMut = useUpdateEdstDocumentMutation(source)
 	const initialPaidAt = toManilaParts(doc.paidAt)
-	const [amount, setAmount] = React.useState(String(doc.amountPhp ?? doc.quotedAmountPhp))
+	const [amount, setAmount] = React.useState(doc.amountPhp === null ? "" : String(doc.amountPhp))
+	const [atcCode, setAtcCode] = React.useState(doc.atcCode ?? "")
 	const [transactionNo, setTransactionNo] = React.useState(doc.transactionNo ?? "")
 	const [paidAt, setPaidAt] = React.useState(initialPaidAt)
 
 	const amountPhp = Number(amount)
-	const saved = Boolean(doc.transactionNo && doc.paidAt)
+	const atc = atcCode.trim().toUpperCase()
+	const saved = Boolean(doc.transactionNo && doc.paidAt && doc.atcCode)
 	const entryNumber = doc.entryNumber?.trim() ?? ""
 	const canSave =
 		editable &&
 		transactionNo.trim().length > 0 &&
 		Boolean(paidAt.date && paidAt.time) &&
 		Number.isFinite(amountPhp) &&
-		amountPhp > 0
+		amountPhp > 0 &&
+		/^[A-Z0-9]{1,16}$/.test(atc)
 	const idPrefix = `edst-${doc.fileObjectId}`
 
 	async function copyEntryNumber() {
@@ -100,6 +103,7 @@ function EdstReceiptForm({
 				transactionNo: transactionNo.trim(),
 				paidAt: `${paidAt.date}T${paidAt.time}:00+08:00`,
 				amountPhp,
+				atcCode: atc,
 			})
 			toast.success(
 				savedDoc.entryNumber
@@ -166,8 +170,20 @@ function EdstReceiptForm({
 						inputMode="decimal"
 						min={0}
 						step="0.01"
+						placeholder="Amount paid"
 						value={amount}
 						onChange={e => setAmount(e.target.value)}
+						disabled={!editable}
+					/>
+				</div>
+				<div className="space-y-2">
+					<Label htmlFor={`${idPrefix}-atc`}>ATC code</Label>
+					<Input
+						id={`${idPrefix}-atc`}
+						placeholder="ATC code"
+						value={atcCode}
+						onChange={e => setAtcCode(e.target.value.toUpperCase())}
+						maxLength={EDST_ATC_CODE_MAX_LENGTH}
 						disabled={!editable}
 					/>
 				</div>
@@ -200,7 +216,7 @@ function EdstReceiptForm({
 				<p>{Number.isFinite(amountPhp) && amountPhp > 0 ? formatPhp(amountPhp) : "—"}</p>
 				<p>{transactionNo.trim() || "—"}</p>
 				<p>{formatCertificatePaidAt(paidAt.date, paidAt.time)}</p>
-				<p>{EDST_ATC_CODE}</p>
+				<p>{atc || "—"}</p>
 				<p>{doc.documentType || label}</p>
 			</div>
 
@@ -248,7 +264,7 @@ export function EdstDetailsCard({ source, id }: { source: EdstDocumentsSource; i
 			<CardContent className="space-y-4">
 				{documents.map((doc, index) => (
 					<EdstReceiptForm
-						key={`${doc.fileObjectId}:${doc.transactionNo ?? ""}:${doc.paidAt ?? ""}:${doc.amountPhp ?? ""}:${doc.entryNumber ?? ""}:${doc.entryNumberLocked}`}
+						key={`${doc.fileObjectId}:${doc.transactionNo ?? ""}:${doc.paidAt ?? ""}:${doc.amountPhp ?? ""}:${doc.atcCode ?? ""}:${doc.entryNumber ?? ""}:${doc.entryNumberLocked}`}
 						source={source}
 						ownerId={id}
 						doc={doc}
