@@ -21,9 +21,9 @@ export function notariophAppUrl(path = ""): string {
 	return `${appUrl}${normalized}`
 }
 
-/** Start ENotarization / Start Online ENotarization. */
+/** Start ENotarization CTAs open the public ENP directory before sign-in. */
 export function startEnotarizationHref(): string {
-	return notariophAppUrl("/login")
+	return notariophAppUrl("/consultation?purpose=notarization")
 }
 
 /** Landing header Sign In. */
@@ -46,7 +46,7 @@ export function exploreBusinessSolutionsHref(): string {
 	return notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")
 }
 
-/** Find an ENP Near You. */
+/** Find an ENP Near You opens the same public ENP directory as online notarization. */
 export function findEnpNearYouHref(): string {
-	return notariophAppUrl("/register")
+	return startEnotarizationHref()
 }

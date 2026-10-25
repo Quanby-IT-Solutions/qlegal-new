@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { Hero } from "./hero"
-import { startEnotarizationHref } from "./lib/landing-cta-urls"
 
 describe("Hero", () => {
 	it("keeps first-viewport headline and primary CTA server-visible", () => {
@@ -11,11 +10,8 @@ describe("Hero", () => {
 		expect(
 			screen.getByRole("heading", { name: /get your document\s*notarized online/i })
 		).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
-			"href",
-			startEnotarizationHref()
-		)
-		expect(screen.getByRole("link", { name: /find a notary/i })).toHaveAttribute(
+		expect(screen.queryByRole("link", { name: /start enotarization/i })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /book a notary/i })).toHaveAttribute(
 			"href",
 			"https://notario.ph/consultation?purpose=notarization"
 		)
