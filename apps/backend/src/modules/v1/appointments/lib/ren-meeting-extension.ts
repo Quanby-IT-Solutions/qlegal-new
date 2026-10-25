@@ -12,6 +12,22 @@ export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
 /** Client session-fee add-on for one extra 30-minute block. Flat; no MDR or VAT. */
 export const REN_MEETING_EXTENSION_PHP = TOKEN_PHP_PER_TOKEN
 
+/**
+ * A quote proof is allowed while the quote is still unpaid and direct-to-ENP.
+ * During a live session the same upload is the receipt for an open extra-30-minute payment.
+ */
+export function appointmentAcceptsQuotePaymentProof(input: {
+	status: string
+	quotePaymentChannel: string | null
+	hasOpenRenExtensionIntent: boolean
+}): boolean {
+	if (input.status === "quote_sent" && input.quotePaymentChannel === "external") return true
+	return (
+		(input.status === "in_session" || input.status === "confirmed") &&
+		input.hasOpenRenExtensionIntent
+	)
+}
+
 /** Marks a meeting_session intent as the payment that starts the next 30 minutes. */
 export function isRenMeetingExtensionPayment(metadata: unknown): boolean {
 	return Boolean(
