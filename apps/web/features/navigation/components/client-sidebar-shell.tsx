@@ -67,6 +67,7 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,
@@ -78,6 +79,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
+	identityBannerHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -310,7 +312,12 @@ function ClientUserMenu({
 	)
 }
 
-export function ClientSidebarShell({ user, profile, children }: ClientSidebarShellProps) {
+export function ClientSidebarShell({
+	user,
+	profile,
+	identityBannerHidden = false,
+	children,
+}: ClientSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
@@ -398,6 +405,14 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
+							{profile ? (
+								<IdentityStatusBanner
+									profile={profile}
+									audience="client"
+									initiallyHidden={identityBannerHidden}
+									fullBleed={fullBleedContent}
+								/>
+							) : null}
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

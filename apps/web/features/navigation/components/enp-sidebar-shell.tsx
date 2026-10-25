@@ -71,6 +71,7 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,
@@ -84,6 +85,7 @@ import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-vouch
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
+	identityBannerHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -351,7 +353,12 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 	)
 }
 
-export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
+export function EnpSidebarShell({
+	user,
+	profile,
+	identityBannerHidden = false,
+	children,
+}: EnpSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
@@ -442,6 +449,14 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
+							{profile ? (
+								<IdentityStatusBanner
+									profile={profile}
+									audience="enp"
+									initiallyHidden={identityBannerHidden}
+									fullBleed={fullBleedContent}
+								/>
+							) : null}
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

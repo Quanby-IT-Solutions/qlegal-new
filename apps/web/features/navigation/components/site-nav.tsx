@@ -32,6 +32,7 @@ import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -247,6 +248,7 @@ interface SiteNavProps {
 	role: SiteRole | null
 	profile?: UserProfile | SessionBootstrap | null
 	complianceAuditAccess?: boolean
+	identityBannerHidden?: boolean
 }
 
 interface QuickAction {
@@ -304,6 +306,7 @@ export function SiteNav({
 	role,
 	profile: initialProfile,
 	complianceAuditAccess: _complianceAuditAccess = false,
+	identityBannerHidden = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
@@ -434,7 +437,11 @@ export function SiteNav({
 
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return wrapGuidedTours(
-			<EnpSidebarShell user={user} profile={profile}>
+			<EnpSidebarShell
+				user={user}
+				profile={profile}
+				identityBannerHidden={identityBannerHidden}
+			>
 				{children}
 			</EnpSidebarShell>
 		)
@@ -442,7 +449,11 @@ export function SiteNav({
 
 	if (isClientRole && navigationLayout === "sidebar") {
 		return wrapClientGuidedTours(
-			<ClientSidebarShell user={user} profile={profile}>
+			<ClientSidebarShell
+				user={user}
+				profile={profile}
+				identityBannerHidden={identityBannerHidden}
+			>
 				{children}
 			</ClientSidebarShell>
 		)
@@ -979,6 +990,14 @@ export function SiteNav({
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>
+					{(isClientRole || isEnpRole) && profile ? (
+						<IdentityStatusBanner
+							profile={profile}
+							audience={isEnpRole ? "enp" : "client"}
+							initiallyHidden={identityBannerHidden}
+							fullBleed={fullBleedContent}
+						/>
+					) : null}
 					<motion.div
 						key={pathname}
 						initial={{ opacity: 0, y: 6 }}
