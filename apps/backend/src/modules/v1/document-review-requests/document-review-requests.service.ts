@@ -613,9 +613,10 @@ export class DocumentReviewRequestsService {
 		return shaped.filter(request => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
 			if (request.status !== "open") return true
-			// Hide uploads this ENP is permanently barred from. A client denial stays
-			// visible so Approve can show the remaining cooldown, then unlock.
-			return !viewerApprovals.permanentIds.has(request.id)
+			// Hide a permanent bar and a client denial still inside the 30-minute cooldown.
+			// After the cooldown, classifyEnpApproval returns reclaimable and the id
+			// is in neither set, so the upload can appear again under deck rules.
+			return !viewerApprovals.blockedIds.has(request.id)
 		})
 	}
 
@@ -6198,7 +6199,25 @@ export class DocumentReviewRequestsService {
 			}
 			// Decking hides reserved rows from the pool LIST, but a direct link —
 			// the client's QR hand-off — may still view; the claim gate (not the
-			// view gate) is what enforces the reservation.
+			// view gate) is what enforces the reservation. A client denial still
+			// hides the upload from that ENP until the cooldown ends.
+			const [approval] = await db
+				.select({ clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt })
+				.from(documentReviewEnpApprovals)
+				.where(
+					and(
+						eq(documentReviewEnpApprovals.reviewRequestId, row.id),
+						eq(documentReviewEnpApprovals.enpUserId, ctx.userId)
+					)
+				)
+				.limit(1)
+			const now = new Date()
+			const block = classifyEnpApproval(approval ?? null, now)
+			if (block.kind === "cooldown") {
+				throw new ORPCError("FORBIDDEN", {
+					message: denialCooldownMessage(block.reclaimAvailableAt, now),
+				})
+			}
 			return
 		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })

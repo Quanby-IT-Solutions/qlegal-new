@@ -64,7 +64,27 @@ describe("client accept or deny assigned ENP", () => {
 		expect(loader).toContain('block.kind === "cooldown"')
 		expect(loader).toContain("reclaimAvailableAtById")
 		const list = section("async list(", "async listEdstDocuments(")
-		expect(list).toContain("viewerApprovals.permanentIds.has(request.id)")
+		expect(list).toContain("viewerApprovals.blockedIds.has(request.id)")
+		expect(list).not.toContain("viewerApprovals.permanentIds.has(request.id)")
+	})
+
+	it("hides an in-cooldown denial from the open-pool detail view", () => {
+		const access = section(
+			"private async assertAccessOrOpenPool(",
+			"private async signKycIdImage("
+		)
+		expect(access).toContain("classifyEnpApproval")
+		expect(access).toContain('block.kind === "cooldown"')
+		expect(access).toContain("denialCooldownMessage")
+	})
+
+	it("lets only one ENP claim an open upload", () => {
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain('eq(documentReviewRequests.status, "open")')
+		expect(claim).toContain("isNull(documentReviewRequests.enpUserId)")
+		expect(claim).toContain("isNull(documentReviewRequests.deckOfferedEnpUserId)")
+		expect(claim).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
+		expect(claim).toContain("already approved by another notary")
 	})
 
 	it("lets an expired denial back into the deck", () => {
