@@ -20,10 +20,6 @@ const ServicesGrid = dynamic(
 	() => import("@/features/home/services-grid").then(mod => mod.ServicesGrid),
 	{ loading: () => <SectionFallback id="services" className="min-h-[420px]" /> }
 )
-const BookEnpQrSection = dynamic(
-	() => import("@/features/home/components/book-enp-qr-section").then(mod => mod.BookEnpQrSection),
-	{ loading: () => <SectionFallback id="enp-booking-qr" className="min-h-[360px]" /> }
-)
 const ForBusinesses = dynamic(
 	() => import("@/features/home/for-businesses").then(mod => mod.ForBusinesses),
 	{ loading: () => <SectionFallback id="for-businesses" className="min-h-[560px]" /> }
@@ -59,7 +55,6 @@ export function LandingDeferredSections({
 		<div className="overflow-x-clip">
 			<HelpPaths isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<ServicesGrid isLoggedIn={isLoggedIn} homeHref={homeHref} />
-			<BookEnpQrSection />
 			<ForBusinesses />
 			<NotarizeOptions isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<NetworkSection />

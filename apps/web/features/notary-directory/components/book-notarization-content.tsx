@@ -50,6 +50,8 @@ import {
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
+import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
+import { ClientTransactionsContent } from "./client-transactions-content"
 import { FindNotaryContent } from "./find-notary-content"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
 import { TransactionsCalendar } from "./transactions-calendar"
@@ -92,9 +94,12 @@ export function BookNotarizationContent() {
 	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
 	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
-	const transactions: Appointment[] = appointmentsForSessionList(
+	const allTransactions = appointmentsForSessionList(
 		mergeAppointmentLists(notaryBookings, ownBookings)
-	).filter(a => matchesTransactionService(a, service))
+	)
+	const transactions: Appointment[] = allTransactions.filter(a =>
+		matchesTransactionService(a, service)
+	)
 	const transactionsLoading =
 		profileQ.isLoading || ownBookingsQ.isLoading || (isEnp && notaryBookingsQ.isLoading)
 
@@ -126,6 +131,29 @@ export function BookNotarizationContent() {
 	function navigate(next: { service?: TransactionService; view?: TransactionsView }) {
 		const qs = transactionsSearch({ service: next.service ?? service, view: next.view ?? view })
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}
+
+	if (profileQ.isLoading) {
+		return <BookNotarizationSkeleton />
+	}
+
+	if (!isEnp) {
+		return (
+			<>
+				<ClientTransactionsContent
+					appointments={allTransactions}
+					uploads={uploads}
+					loading={transactionsLoading}
+					pendingPrincipalCount={pendingPrincipalCount}
+					viewerId={profile?.id}
+					onViewDetails={viewDetails}
+				/>
+				<TransactionDetailsSheet
+					appointment={detailsTarget}
+					onOpenChange={open => !open && setDetailsTarget(null)}
+				/>
+			</>
+		)
 	}
 
 	return (

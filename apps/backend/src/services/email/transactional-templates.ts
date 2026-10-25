@@ -408,12 +408,10 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 		`Hello ${name},`,
 		"",
 		`You have been invited to administer ${orgName} on ${brandForRender(vars).shortName}.`,
-		"Create your account with this email (or open the invite link):",
-		registerUrl,
+		"Create your admin account with this link:",
+		inviteUrl,
 		"",
-		`Invite link: ${inviteUrl}`,
-		"",
-		"After you create your account, sign in at /login or /admin/signin with this email.",
+		"Use the invited email address. This invite expires in 7 days.",
 	].join("\n")
 	const html = `<!doctype html>
 <html>
@@ -432,12 +430,12 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
               <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited to administer
                 <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
-                Sign up with this email to become the sub-organization admin. This invite expires in 7 days.
+                Open the link below to create your admin account with this email. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>

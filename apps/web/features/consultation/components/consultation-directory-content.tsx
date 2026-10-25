@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Search01Icon } from "@hugeicons/core-free-icons"
+import { InformationCircleIcon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
@@ -204,10 +204,39 @@ export function ConsultationDirectoryContent({
 				</h1>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
-						? "Pick an electronic notary and an open time slot for remote notarization."
+						? "Select an electronic notary and choose an available time slot to schedule your remote notarization."
 						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
+
+			<aside
+				aria-labelledby="enotarization-notice-title"
+				className="border-destructive/20 bg-destructive/5 mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5"
+			>
+				<div className="bg-background text-destructive ring-destructive/15 flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10 dark:text-red-300">
+					<HugeiconsIcon
+						icon={InformationCircleIcon}
+						strokeWidth={1.75}
+						className="size-5"
+						aria-hidden
+					/>
+				</div>
+				<div className="min-w-0 space-y-1">
+					<h2
+						id="enotarization-notice-title"
+						className="text-destructive text-sm font-semibold dark:text-red-300"
+					>
+						Important Notice
+					</h2>
+					<p className="text-destructive text-sm leading-relaxed dark:text-red-300">
+						<span className="font-medium">
+							Currently, eNotarization is available nationwide within the Philippines.
+						</span>{" "}
+						Please wait for further announcements from the Supreme Court regarding its availability
+						to Filipinos residing abroad.
+					</p>
+				</div>
+			</aside>
 
 			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
 				<div className="relative">

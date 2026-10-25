@@ -1,52 +1,183 @@
 "use client"
 
+import * as React from "react"
+import {
+	Calendar03Icon,
+	Clock01Icon,
+	Download04Icon,
+	MoreHorizontalCircle01Icon,
+	Search01Icon,
+	SecurityCheckFreeIcons,
+	Shield01FreeIcons,
+	Video01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { differenceInCalendarDays, format } from "date-fns"
 import { toast } from "sonner"
 
-import type { MeetingRecording, UserProfile } from "@repo/contracts"
+import type { Appointment, MeetingRecording, UserProfile } from "@repo/contracts"
 
-import { PageHeader } from "@/core/components/page-header"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
+import { Input } from "@/core/components/ui/input"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
+import { cn } from "@/core/lib/utils"
+import {
+	selectAppointmentList,
+	useAppointmentsQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
 } from "@/features/recordings/api/recordings.hooks"
+import { RecordingPreviewDialog } from "@/features/recordings/components/recording-preview-dialog"
 import { env } from "@/env"
+
+const ACCESS_DAYS = 90
+const EXPIRING_WITHIN_DAYS = 14
+const EXTENSION_PRICE_PHP = 50
+
+type RecordingAccess = "available" | "expiring" | "expired"
+type LibraryTab = "recordings" | "extensions"
+type StatusFilter = "all" | RecordingAccess
+
+interface RecordingRow {
+	recording: MeetingRecording
+	documentName: string
+	enpName: string
+	durationLabel: string
+	recordedAt: Date
+	accessUntil: Date
+	daysLeft: number
+	access: RecordingAccess
+}
+
+function addDays(date: Date, days: number): Date {
+	const next = new Date(date)
+	next.setDate(next.getDate() + days)
+	return next
+}
+
+function attyLabel(name: string | null | undefined): string {
+	const trimmed = name?.trim()
+	if (!trimmed) return "Notary not assigned"
+	if (/^atty\.?\s/i.test(trimmed)) return trimmed
+	return `Atty. ${trimmed}`
+}
+
+function accessFor(
+	linkedAt: string,
+	now: Date
+): Pick<RecordingRow, "recordedAt" | "accessUntil" | "daysLeft" | "access"> {
+	const recordedAt = new Date(linkedAt)
+	const accessUntil = addDays(recordedAt, ACCESS_DAYS)
+	const daysLeft = differenceInCalendarDays(accessUntil, now)
+	const access: RecordingAccess =
+		daysLeft < 0 ? "expired" : daysLeft <= EXPIRING_WITHIN_DAYS ? "expiring" : "available"
+	return { recordedAt, accessUntil, daysLeft, access }
+}
+
+function buildRows(
+	recordings: MeetingRecording[],
+	appointments: Appointment[],
+	now: Date
+): RecordingRow[] {
+	const byId = new Map(appointments.map(appointment => [appointment.id, appointment]))
+	return recordings.map(recording => {
+		const appointment = byId.get(recording.appointmentId)
+		const access = accessFor(recording.linkedAt, now)
+		const minutes = appointment?.durationMinutes
+		return {
+			recording,
+			documentName: recording.appointmentTitle || recording.fileName,
+			enpName: attyLabel(appointment?.enpName),
+			durationLabel: minutes ? `${minutes} mins` : "—",
+			...access,
+		}
+	})
+}
+
+const ACCESS_PILL: Record<RecordingAccess, { label: string; className: string }> = {
+	available: {
+		label: "Available",
+		className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+	},
+	expiring: {
+		label: "Expiring Soon",
+		className: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+	},
+	expired: {
+		label: "Expired",
+		className: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
+	},
+}
+
+function fileHref(fileObjectId: string): string {
+	return `${env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")}/v1/files/${encodeURIComponent(fileObjectId)}`
+}
+
+function scrollToExtension() {
+	document
+		.getElementById("extend-recording-access")
+		?.scrollIntoView({ behavior: "smooth", block: "start" })
+}
 
 export function RecordingsContent() {
 	const profileQ = useAuthProfileMeQuery()
-	// Who starts a recording, and who they tell, depends on which side of the session you are
-	// on — the page is otherwise the same for both.
 	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
 	const recordingsQ = useAllMeetingRecordingsQuery()
+	const appointmentsQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
+	const appointments = selectAppointmentList(appointmentsQ.data)?.items ?? []
 	const deleteMutation = useDeleteMeetingRecordingGlobalMutation()
+	const [tab, setTab] = React.useState<LibraryTab>("recordings")
+	const [query, setQuery] = React.useState("")
+	const [status, setStatus] = React.useState<StatusFilter>("all")
+	const [learnMore, setLearnMore] = React.useState(false)
+	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
+	const [now] = React.useState(() => new Date())
 
-	function handleDeleteRecording(recording: MeetingRecording) {
+	const rows = React.useMemo(
+		() => buildRows(recordings, appointments, now),
+		[appointments, now, recordings]
+	)
+	const filtered = rows.filter(row => {
+		if (status !== "all" && row.access !== status) return false
+		const haystack =
+			`${row.documentName} ${row.enpName} ${format(row.recordedAt, "MMM d, yyyy")}`.toLowerCase()
+		return haystack.includes(query.trim().toLowerCase())
+	})
+
+	function handleDelete(recording: MeetingRecording) {
 		void deleteMutation
 			.mutateAsync({ appointmentId: recording.appointmentId, fileObjectId: recording.fileObjectId })
 			.then(
 				() => toast.success("Recording deleted."),
-				e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
+				error => toast.error(getOrpcMutationErrorMessage(error, "Could not delete recording."))
 			)
 	}
 
 	return (
-		<div className="mx-auto w-full max-w-5xl space-y-6">
-			<PageHeader title="Recordings" />
-
-			{/*
-			 * Two things an ENP needs before a session, not one paragraph to scan.
-			 *
-			 * What a recording is and when it starts is one answer; what it costs is another,
-			 * and the charges are the part people come back to check. `PageHeader` takes a
-			 * single string, so the explanation sits beneath it.
-			 */}
-			<div className="text-muted-foreground space-y-4 text-sm leading-relaxed">
-				<div className="space-y-2">
+		<div className="mx-auto w-full max-w-6xl space-y-5">
+			<header className="space-y-2">
+				<h1 className="text-foreground flex items-center gap-2 text-2xl font-bold sm:text-3xl">
+					<HugeiconsIcon
+						icon={Video01Icon}
+						className="text-primary size-7"
+						strokeWidth={2}
+						aria-hidden
+					/>
+					Session Recordings
+				</h1>
+				<div className="text-muted-foreground max-w-4xl space-y-2 text-sm leading-relaxed">
 					<p>
 						Each REN appointment may include continuous video and screen-sharing recording, which is
 						automatically saved when the ENP ends the session.
@@ -57,20 +188,105 @@ export function RecordingsContent() {
 							: "At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."}
 					</p>
 				</div>
+				{isEnp ? (
+					<>
+						<button
+							type="button"
+							className="text-primary text-sm font-medium"
+							aria-expanded={learnMore}
+							onClick={() => setLearnMore(open => !open)}
+						>
+							Learn more {learnMore ? "▴" : "▾"}
+						</button>
+						{learnMore ? (
+							<section
+								aria-labelledby="recording-qredit-charges"
+								className="text-muted-foreground space-y-1.5 text-sm"
+							>
+								<h2 id="recording-qredit-charges" className="text-foreground text-sm font-semibold">
+									Qredit Charges
+								</h2>
+								<ul className="list-disc space-y-1 pl-5">
+									<li>+1 Qredit if the client opts in to recording</li>
+									<li>+1 Qredit if the ENP opts in to recording</li>
+								</ul>
+								<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
+							</section>
+						) : null}
+					</>
+				) : null}
+			</header>
 
-				<section aria-labelledby="recording-qredit-charges" className="space-y-1.5">
-					<h2 id="recording-qredit-charges" className="text-foreground text-sm font-semibold">
-						Qredit Charges
-					</h2>
-					<ul className="list-disc space-y-1 pl-5">
-						<li>+1 Qredit if the client opts in to recording</li>
-						<li>+1 Qredit if the ENP opts in to recording</li>
-					</ul>
-					<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
-				</section>
+			<section className="grid gap-4 rounded-2xl border border-sky-100 bg-sky-50 p-4 sm:grid-cols-3 dark:border-sky-900 dark:bg-sky-950/40">
+				<Reminder
+					icon={Clock01Icon}
+					title="Online Access: 90 days"
+					body="Recordings are accessible online for 90 days from the session date."
+				/>
+				<Reminder
+					icon={Calendar03Icon}
+					title="Need more time?"
+					body={`You can extend access to 1 year (365 days) for ₱${EXTENSION_PRICE_PHP} per recording.`}
+				/>
+				<Reminder
+					icon={Shield01FreeIcons}
+					title="Secure and Private"
+					body="Recordings are stored securely and are accessible only through your account."
+				/>
+			</section>
+
+			<div className="flex flex-col gap-3 border-b lg:flex-row lg:items-center lg:justify-between">
+				<div className="flex gap-6">
+					<TabButton selected={tab === "recordings"} onClick={() => setTab("recordings")}>
+						Recordings
+					</TabButton>
+					<TabButton selected={tab === "extensions"} onClick={() => setTab("extensions")}>
+						Extension Requests
+					</TabButton>
+				</div>
+				{tab === "recordings" ? (
+					<div className="flex flex-col gap-2 pb-3 sm:flex-row lg:pb-2">
+						<label className="relative min-w-0 flex-1">
+							<span className="sr-only">Search recordings</span>
+							<HugeiconsIcon
+								icon={Search01Icon}
+								className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								strokeWidth={2}
+								aria-hidden
+							/>
+							<Input
+								value={query}
+								onChange={event => setQuery(event.target.value)}
+								placeholder="Search by document name, ENP or date..."
+								className="bg-card pl-9"
+							/>
+						</label>
+						<label className="sr-only" htmlFor="recording-status-filter">
+							Status
+						</label>
+						<select
+							id="recording-status-filter"
+							value={status}
+							onChange={event => setStatus(event.target.value as StatusFilter)}
+							className="border-input bg-card text-foreground h-9 rounded-lg border px-3 text-sm"
+						>
+							<option value="all">All Status</option>
+							<option value="available">Available</option>
+							<option value="expiring">Expiring Soon</option>
+							<option value="expired">Expired</option>
+						</select>
+					</div>
+				) : null}
 			</div>
 
-			{recordingsQ.isLoading ? (
+			{tab === "extensions" ? (
+				<Card className="shadow-sm">
+					<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
+						No extension requests yet. Pay ₱{EXTENSION_PRICE_PHP} for a recording, then our
+						accounting team confirms it within 1 business day.
+					</CardContent>
+				</Card>
+			) : recordingsQ.isLoading ? (
 				<RecordingsSkeleton />
 			) : recordingsQ.isError ? (
 				<Card className="shadow-sm">
@@ -79,49 +295,398 @@ export function RecordingsContent() {
 						{recordingsQ.error instanceof Error ? recordingsQ.error.message : "Please try again."}
 					</CardContent>
 				</Card>
+			) : filtered.length === 0 ? (
+				<Card className="shadow-sm">
+					<CardContent className="text-muted-foreground px-4 py-10 text-center text-sm leading-relaxed">
+						{rows.length === 0
+							? "No recordings yet. When a recorded REN session ends, the recording appears here."
+							: "No recordings match this search."}
+					</CardContent>
+				</Card>
 			) : (
-				<SessionRecordingsPanel
-					variant="library"
-					showHeader={false}
-					recordings={recordings}
-					getRecordingHref={fileObjectId =>
-						`${env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")}/v1/files/${encodeURIComponent(
-							fileObjectId
-						)}`
-					}
-					onDeleteRecording={fileObjectId => {
-						const target = recordings.find(r => r.fileObjectId === fileObjectId)
-						if (!target) return
-						handleDeleteRecording(target)
-					}}
-					isDeletingRecording={fileObjectId =>
-						deleteMutation.isPending && deleteMutation.variables?.fileObjectId === fileObjectId
-					}
-				/>
+				<>
+					<div className="hidden overflow-x-auto lg:block">
+						<table className="w-full min-w-[920px] text-sm">
+							<thead>
+								<tr className="text-muted-foreground border-b text-left text-xs">
+									<th className="px-3 py-3 font-medium"> </th>
+									<th className="px-3 py-3 font-medium">Date & Time</th>
+									<th className="px-3 py-3 font-medium">Document Name</th>
+									<th className="px-3 py-3 font-medium">ENP</th>
+									<th className="px-3 py-3 font-medium">Duration</th>
+									<th className="px-3 py-3 font-medium">Access Until</th>
+									<th className="px-3 py-3 font-medium">Status</th>
+									<th className="px-3 py-3 text-right font-medium">Actions</th>
+								</tr>
+							</thead>
+							<tbody>
+								{filtered.map(row => (
+									<RecordingTableRow
+										key={row.recording.id}
+										row={row}
+										deleting={
+											deleteMutation.isPending &&
+											deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
+										}
+										onView={() => setPreview(row.recording)}
+										onDelete={() => handleDelete(row.recording)}
+									/>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<ul className="space-y-3 lg:hidden">
+						{filtered.map(row => (
+							<li key={row.recording.id}>
+								<RecordingMobileCard
+									row={row}
+									deleting={
+										deleteMutation.isPending &&
+										deleteMutation.variables?.fileObjectId === row.recording.fileObjectId
+									}
+									onView={() => setPreview(row.recording)}
+									onDelete={() => handleDelete(row.recording)}
+								/>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+
+			<section
+				id="extend-recording-access"
+				className="grid gap-4 rounded-2xl border border-sky-100 bg-sky-50 p-4 lg:grid-cols-[minmax(0,1fr)_16rem] dark:border-sky-900 dark:bg-sky-950/40"
+			>
+				<div>
+					<h2 className="text-foreground flex items-center gap-2 text-base font-semibold">
+						<HugeiconsIcon
+							icon={Calendar03Icon}
+							className="text-primary size-5"
+							strokeWidth={2}
+							aria-hidden
+						/>
+						Extend Recording Access (1 Year)
+					</h2>
+					<p className="text-muted-foreground mt-1 text-sm">
+						Keep your recording accessible for 365 days for only ₱{EXTENSION_PRICE_PHP} per
+						recording.
+					</p>
+					<ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+						<ExtensionStep
+							n={1}
+							title="Click Extend Access"
+							body="Select the recording you want to extend."
+						/>
+						<ExtensionStep
+							n={2}
+							title="Pay via GCash"
+							body="Send ₱50 to Quanby Solutions Inc. GCash account."
+						/>
+						<ExtensionStep
+							n={3}
+							title="Upload Payment Proof"
+							body="Upload the GCash payment screenshot and enter the reference number."
+						/>
+						<ExtensionStep
+							n={4}
+							title="Wait for Confirmation"
+							body="Our accounting team will confirm your payment and extend access within 1 business day."
+						/>
+					</ol>
+				</div>
+				<div className="bg-card flex flex-col justify-between gap-3 rounded-xl border p-4">
+					<div>
+						<p className="text-muted-foreground text-xs font-medium">GCash Payment Details</p>
+						<p className="text-foreground mt-2 flex items-center gap-2 text-sm font-semibold">
+							<HugeiconsIcon
+								icon={SecurityCheckFreeIcons}
+								className="size-4 text-sky-600"
+								strokeWidth={2}
+								aria-hidden
+							/>
+							GCash
+						</p>
+						<p className="text-foreground mt-1 text-sm">Quanby Solutions Inc.</p>
+						<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+							Use the GCash account provided by accounting when you send proof of the ₱
+							{EXTENSION_PRICE_PHP} payment.
+						</p>
+					</div>
+					<button
+						type="button"
+						className={cn(buttonVariants({ size: "sm" }), "rounded-lg")}
+						onClick={() => {
+							setTab("recordings")
+							setStatus("expired")
+						}}
+					>
+						Extend Access
+					</button>
+				</div>
+			</section>
+
+			<RecordingPreviewDialog
+				recording={preview}
+				open={preview !== null}
+				onOpenChange={open => {
+					if (!open) setPreview(null)
+				}}
+			/>
+		</div>
+	)
+}
+
+function Reminder({
+	icon,
+	title,
+	body,
+}: {
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+	title: string
+	body: string
+}) {
+	return (
+		<div className="flex gap-3">
+			<HugeiconsIcon
+				icon={icon}
+				className="mt-0.5 size-5 shrink-0 text-sky-600"
+				strokeWidth={2}
+				aria-hidden
+			/>
+			<div>
+				<p className="text-foreground text-sm font-semibold">{title}</p>
+				<p className="text-muted-foreground mt-1 text-xs leading-relaxed">{body}</p>
+			</div>
+		</div>
+	)
+}
+
+function TabButton({
+	selected,
+	onClick,
+	children,
+}: {
+	selected: boolean
+	onClick: () => void
+	children: React.ReactNode
+}) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			className={cn(
+				"border-b-2 px-1 pb-3 text-sm font-medium",
+				selected
+					? "border-primary text-primary"
+					: "text-muted-foreground hover:text-foreground border-transparent"
+			)}
+		>
+			{children}
+		</button>
+	)
+}
+
+function ExtensionStep({ n, title, body }: { n: number; title: string; body: string }) {
+	return (
+		<li className="flex gap-2 text-sm">
+			<span className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+				{n}
+			</span>
+			<span>
+				<span className="text-foreground block font-semibold">{title}</span>
+				<span className="text-muted-foreground block text-xs leading-relaxed">{body}</span>
+			</span>
+		</li>
+	)
+}
+
+function RecordingThumb() {
+	return (
+		<span className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-800 text-white">
+			<HugeiconsIcon icon={Video01Icon} className="size-5" strokeWidth={2} aria-hidden />
+		</span>
+	)
+}
+
+function AccessUntil({ row }: { row: RecordingRow }) {
+	const dateClass =
+		row.access === "expired"
+			? "text-rose-600 dark:text-rose-300"
+			: row.access === "expiring"
+				? "text-amber-700 dark:text-amber-200"
+				: "text-foreground"
+	const daysClass =
+		row.access === "expiring"
+			? "text-amber-600 dark:text-amber-300"
+			: "text-emerald-600 dark:text-emerald-300"
+	return (
+		<div>
+			<p className={cn("font-medium", dateClass)}>{format(row.accessUntil, "MMM d, yyyy")}</p>
+			{row.access === "expired" ? null : (
+				<p className={cn("text-xs font-medium", daysClass)}>
+					{row.daysLeft} {row.daysLeft === 1 ? "day" : "days"} left
+				</p>
 			)}
 		</div>
 	)
 }
 
+function RecordingActions({
+	row,
+	deleting,
+	onView,
+	onDelete,
+}: {
+	row: RecordingRow
+	deleting: boolean
+	onView: () => void
+	onDelete: () => void
+}) {
+	const expired = row.access === "expired"
+	return (
+		<div className="flex flex-wrap items-center justify-end gap-2">
+			{expired ? (
+				<span
+					className={cn(
+						buttonVariants({ variant: "outline", size: "sm" }),
+						"pointer-events-none opacity-50"
+					)}
+				>
+					<HugeiconsIcon icon={Download04Icon} className="size-4" strokeWidth={2} aria-hidden />
+					Download
+				</span>
+			) : (
+				<a
+					href={fileHref(row.recording.fileObjectId)}
+					download={row.recording.fileName}
+					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-lg")}
+				>
+					<HugeiconsIcon icon={Download04Icon} className="size-4" strokeWidth={2} aria-hidden />
+					Download
+				</a>
+			)}
+			{expired ? (
+				<Button type="button" size="sm" className="rounded-lg" onClick={scrollToExtension}>
+					Extend Access
+				</Button>
+			) : null}
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className="size-8 p-0"
+							aria-label={`More actions for ${row.documentName}`}
+						/>
+					}
+				>
+					<HugeiconsIcon
+						icon={MoreHorizontalCircle01Icon}
+						className="size-4"
+						strokeWidth={2}
+						aria-hidden
+					/>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end">
+					<DropdownMenuItem disabled={expired} onClick={onView}>
+						View
+					</DropdownMenuItem>
+					<DropdownMenuItem disabled={deleting} onClick={onDelete}>
+						{deleting ? "Deleting…" : "Delete"}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	)
+}
+
+function RecordingTableRow({
+	row,
+	deleting,
+	onView,
+	onDelete,
+}: {
+	row: RecordingRow
+	deleting: boolean
+	onView: () => void
+	onDelete: () => void
+}) {
+	const pill = ACCESS_PILL[row.access]
+	return (
+		<tr className="border-border border-b last:border-b-0">
+			<td className="px-3 py-3">
+				<RecordingThumb />
+			</td>
+			<td className="px-3 py-3 whitespace-nowrap">
+				<p className="text-foreground font-medium">{format(row.recordedAt, "MMM d, yyyy")}</p>
+				<p className="text-muted-foreground text-xs">{format(row.recordedAt, "h:mm a")}</p>
+			</td>
+			<td className="text-foreground px-3 py-3 font-medium">{row.documentName}</td>
+			<td className="text-muted-foreground px-3 py-3">{row.enpName}</td>
+			<td className="text-muted-foreground px-3 py-3 whitespace-nowrap">{row.durationLabel}</td>
+			<td className="px-3 py-3 whitespace-nowrap">
+				<AccessUntil row={row} />
+			</td>
+			<td className="px-3 py-3">
+				<span
+					className={cn(
+						"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+						pill.className
+					)}
+				>
+					{pill.label}
+				</span>
+			</td>
+			<td className="px-3 py-3">
+				<RecordingActions row={row} deleting={deleting} onView={onView} onDelete={onDelete} />
+			</td>
+		</tr>
+	)
+}
+
+function RecordingMobileCard({
+	row,
+	deleting,
+	onView,
+	onDelete,
+}: {
+	row: RecordingRow
+	deleting: boolean
+	onView: () => void
+	onDelete: () => void
+}) {
+	const pill = ACCESS_PILL[row.access]
+	return (
+		<Card className="shadow-sm">
+			<CardContent className="space-y-3 p-4">
+				<div className="flex items-start gap-3">
+					<RecordingThumb />
+					<div className="min-w-0 flex-1">
+						<p className="text-foreground font-semibold">{row.documentName}</p>
+						<p className="text-muted-foreground text-xs">
+							{format(row.recordedAt, "MMM d, yyyy h:mm a")} · {row.enpName}
+						</p>
+						<p className="text-muted-foreground text-xs">{row.durationLabel}</p>
+					</div>
+					<span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", pill.className)}>
+						{pill.label}
+					</span>
+				</div>
+				<AccessUntil row={row} />
+				<RecordingActions row={row} deleting={deleting} onView={onView} onDelete={onDelete} />
+			</CardContent>
+		</Card>
+	)
+}
+
 function RecordingsSkeleton() {
 	return (
-		<div className="space-y-3 pb-1" aria-busy="true" aria-live="polite">
+		<div className="space-y-3" aria-busy="true" aria-live="polite">
 			<span className="sr-only">Loading recordings…</span>
 			{Array.from({ length: 4 }, (_, index) => (
-				<Card key={index} className="shadow-sm">
-					<CardContent className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-						<div className="min-w-0 flex-1 space-y-2">
-							<Skeleton className="h-4 w-64 max-w-full" />
-							<Skeleton className="h-3 w-44 max-w-full" />
-							<Skeleton className="h-3 w-80 max-w-full" />
-						</div>
-						<div className="flex shrink-0 flex-wrap gap-2">
-							<Skeleton className="h-8 w-16 rounded-md" />
-							<Skeleton className="h-8 w-24 rounded-md" />
-							<Skeleton className="h-8 w-20 rounded-md" />
-						</div>
-					</CardContent>
-				</Card>
+				<Skeleton key={index} className="h-16 w-full rounded-xl" />
 			))}
 		</div>
 	)

@@ -6,6 +6,7 @@ import { Message01FreeIcons, Search01Icon, Upload04Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
 import {
 	clearEnpClientInviteTarget,
@@ -19,6 +20,13 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 
 export function BookNotarizationPageActions({
 	purpose = "notarization",
+	label,
+	icon,
+	lockNotarizationRen: lockRen = false,
+	listenForInvite = true,
+	tourAnchor = true,
+	block = false,
+	className,
 }: {
 	/**
 	 * The service the tab is showing.
@@ -29,6 +37,16 @@ export function BookNotarizationPageActions({
 	 * questions about the same thing.
 	 */
 	purpose?: "notarization" | "consultation"
+	label?: string
+	icon?: typeof Upload04Icon
+	/** Open the dialog already locked to a remote notarization. */
+	lockNotarizationRen?: boolean
+	/** Header action owns invite links and the upload tour. Extra buttons on the page stay quiet. */
+	listenForInvite?: boolean
+	tourAnchor?: boolean
+	/** Stretch the button to the width of its card. */
+	block?: boolean
+	className?: string
 }) {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -38,13 +56,15 @@ export function BookNotarizationPageActions({
 	const autoOpenedRef = React.useRef(false)
 
 	React.useEffect(() => {
+		if (!listenForInvite) return
 		return registerUploadDocumentTourHandlers({
 			open: () => setOpen(true),
 			close: () => setOpen(false),
 		})
-	}, [])
+	}, [listenForInvite])
 
 	React.useEffect(() => {
+		if (!listenForInvite) return
 		const target = resolveLockedEnpFromSearchParams(searchParams)
 		if (!target) return
 
@@ -59,7 +79,7 @@ export function BookNotarizationPageActions({
 			const qs = params.toString()
 			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 		}
-	}, [pathname, router, searchParams])
+	}, [listenForInvite, pathname, router, searchParams])
 
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
@@ -93,19 +113,23 @@ export function BookNotarizationPageActions({
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
 	const lockNotarizationRen =
-		searchParams.get("purpose") === "notarization" && searchParams.get("mode") === "remote"
+		lockRen ||
+		(searchParams.get("purpose") === "notarization" && searchParams.get("mode") === "remote")
 	const durationParam = Number(searchParams.get("durationMinutes"))
 	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
 	return (
-		<span className="inline-flex flex-wrap items-center gap-2">
-			<span id={tourAnchors.uploadDocument} className="inline-flex">
-				<Button onClick={() => setOpen(true)}>
+		<span className={cn("inline-flex flex-wrap items-center gap-2", block && "w-full")}>
+			<span
+				id={tourAnchor ? tourAnchors.uploadDocument : undefined}
+				className={cn("inline-flex", block && "w-full")}
+			>
+				<Button onClick={() => setOpen(true)} className={cn(block && "w-full", className)}>
 					<HugeiconsIcon
-						icon={isConsultation ? Message01FreeIcons : Upload04Icon}
+						icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
 						className="size-4"
 					/>
-					{isConsultation ? "Book a Consultation" : "Upload a Document"}
+					{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
 				</Button>
 				<UploadDocumentDialog
 					open={open}

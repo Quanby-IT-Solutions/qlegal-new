@@ -15,6 +15,7 @@ import {
 	lt,
 	lte,
 	ne,
+	notExists,
 	notInArray,
 	or,
 	sql,
@@ -281,6 +282,10 @@ import {
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
+import {
+	isRenNotarizedEnpLeftEligible,
+	REN_NOTARIZED_ENP_LEFT_MS,
+} from "./lib/ren-notarized-enp-left"
 import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
@@ -5441,6 +5446,119 @@ export class AppointmentsService {
 			endedBySystem: "time_limit",
 		})
 		this.log.log(JSON.stringify({ event: "meeting_ended_at_time_limit", appointmentId }))
+	}
+
+	/**
+	 * Finished remote sessions whose notary has been out of LiveKit for two minutes.
+	 * An open notary connection, including a second tab, keeps the meeting off this list.
+	 */
+	async listRenSessionsReadyToEndAfterEnpLeft(now = new Date()): Promise<string[]> {
+		const leftBefore = new Date(now.getTime() - REN_NOTARIZED_ENP_LEFT_MS)
+		const enpSpan = or(
+			eq(livekitParticipantSessions.participantRole, "enp"),
+			eq(livekitParticipantSessions.participantUserId, appointments.enpUserId)
+		)
+		const latestEnpLeftAt = sql<Date | null>`(
+			select max(${livekitParticipantSessions.leftAt})
+			from ${livekitParticipantSessions}
+			where ${livekitParticipantSessions.appointmentId} = ${appointments.id}
+				and (
+					${livekitParticipantSessions.participantRole} = 'enp'
+					or ${livekitParticipantSessions.participantUserId} = ${appointments.enpUserId}
+				)
+		)`
+		const rows = await db
+			.select({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					eq(appointments.sessionMode, "remote"),
+					eq(appointments.enbSigningStatus, "completed"),
+					isNull(sessionRooms.endedAt),
+					notExists(
+						db
+							.select({ id: livekitParticipantSessions.id })
+							.from(livekitParticipantSessions)
+							.where(
+								and(
+									eq(livekitParticipantSessions.appointmentId, appointments.id),
+									eq(livekitParticipantSessions.open, true),
+									enpSpan
+								)
+							)
+					),
+					lte(latestEnpLeftAt, leftBefore)
+				)
+			)
+		return rows.map(row => row.appointmentId)
+	}
+
+	/**
+	 * End a notarized REN session after the notary left, using the same path as End Session.
+	 * Re-checks presence and signing so a rejoin or an unfinished book during the wait leaves it open.
+	 */
+	async endRenSessionAfterNotaryLeft(appointmentId: string, now = new Date()): Promise<void> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) return
+
+		const [room] = await db
+			.select({ endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		const spans = await db
+			.select({
+				participantUserId: livekitParticipantSessions.participantUserId,
+				participantRole: livekitParticipantSessions.participantRole,
+				open: livekitParticipantSessions.open,
+				leftAt: livekitParticipantSessions.leftAt,
+			})
+			.from(livekitParticipantSessions)
+			.where(eq(livekitParticipantSessions.appointmentId, appointmentId))
+
+		if (
+			!isRenNotarizedEnpLeftEligible(
+				{
+					sessionMode: row.sessionMode,
+					status: row.status,
+					enbSigningStatus: row.enbSigningStatus,
+					roomEndedAt: room?.endedAt ?? null,
+					enpUserId: row.enpUserId,
+					spans,
+				},
+				now
+			)
+		) {
+			return
+		}
+
+		try {
+			await this.meetingEnbSigning.assertReadyToEndSession(appointmentId)
+		} catch (error) {
+			this.log.debug(
+				`REN auto-end deferred for ${appointmentId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+			return
+		}
+
+		const systemCtx: QlegalSessionContext = {
+			userId: row.enpUserId,
+			sessionId: "system:ren-notarized-enp-left",
+			role: "enp",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+		await this.updateStatus(systemCtx, appointmentId, "ended")
+		this.log.log(JSON.stringify({ event: "ren_session_ended_after_enp_left", appointmentId }))
 	}
 
 	/**

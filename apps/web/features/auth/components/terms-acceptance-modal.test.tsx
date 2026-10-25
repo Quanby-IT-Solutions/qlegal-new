@@ -26,6 +26,10 @@ vi.mock("@/services/orpc/client", () => ({
 	},
 }))
 
+vi.mock("@/features/kyc/components/kyc-name-review-dialog", () => ({
+	KycNameReviewDialog: () => null,
+}))
+
 vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 	useHyperVergeSdk: () => ({
 		error: null,

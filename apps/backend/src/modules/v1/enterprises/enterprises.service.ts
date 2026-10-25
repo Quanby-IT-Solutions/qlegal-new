@@ -7,6 +7,9 @@ import {
 	NotFoundException,
 } from "@nestjs/common"
 import { randomBytes, randomUUID } from "node:crypto"
+import { unlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import type {
@@ -33,6 +36,8 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 
 import { DoconchainInviteService } from "../doconchain-invite/doconchain-invite.service"
+import { ORG_LOGO_MAX_BYTES } from "../files/file-buckets"
+import { FilesService } from "../files/files.service"
 import {
 	newSubOrgAdminInviteToken,
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
@@ -67,7 +72,8 @@ export class EnterprisesService {
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly enpMembership: DoconchainInviteService
+		private readonly enpMembership: DoconchainInviteService,
+		private readonly files: FilesService
 	) {}
 
 	async list(ctx: QlegalSessionContext): Promise<Enterprise[]> {
@@ -194,6 +200,20 @@ export class EnterprisesService {
 				return created
 			})
 
+			let logoSaved = !input.logo
+			if (input.logo) {
+				try {
+					await this.attachLogo(provisioned.id, actorUserId, input.logo)
+					logoSaved = true
+				} catch (error) {
+					this.log.warn(
+						`Enterprise ${provisioned.id} was created without a logo: ${
+							error instanceof Error ? error.message : "unknown"
+						}`
+					)
+				}
+			}
+
 			if (pendingInvite) {
 				await this.sendAdminInviteEmail({
 					email: adminEmail,
@@ -207,6 +227,7 @@ export class EnterprisesService {
 				tag: input.tag,
 				inviteEmail: adminEmail,
 				placeholderAdmin: pendingInvite,
+				logoSaved,
 			})
 			return {
 				...this.toEnterprise(provisioned, {
@@ -221,6 +242,7 @@ export class EnterprisesService {
 					vaultLinked: false,
 				}),
 				inviteEmail: adminEmail,
+				logoSaved,
 			}
 		} catch (error) {
 			if (isUniqueViolation(error)) {
@@ -229,6 +251,40 @@ export class EnterprisesService {
 				)
 			}
 			throw error
+		}
+	}
+
+	private async attachLogo(
+		subOrgId: string,
+		actorUserId: string,
+		logo: NonNullable<CreateEnterpriseInput["logo"]>
+	): Promise<void> {
+		const bytes = Buffer.from(logo.contentBase64, "base64")
+		if (bytes.length === 0 || bytes.length > ORG_LOGO_MAX_BYTES) {
+			throw new BadRequestException("Logo must be a PNG, JPEG, WebP, or SVG file up to 2MB.")
+		}
+		const path = join(tmpdir(), `enterprise-logo-${randomUUID()}`)
+		await writeFile(path, bytes)
+		try {
+			const uploaded = await this.files.uploadMultipart({
+				subOrgId,
+				userId: actorUserId,
+				file: {
+					path,
+					size: bytes.length,
+					mimetype: logo.mime,
+					originalname: logo.fileName,
+				} as Express.Multer.File,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "org_logo",
+				bodySubOrgId: subOrgId,
+			})
+			await db
+				.update(subOrgs)
+				.set({ logoFileObjectId: uploaded.fileObjectId, updatedAt: new Date() })
+				.where(eq(subOrgs.id, subOrgId))
+		} finally {
+			await unlink(path).catch(() => undefined)
 		}
 	}
 

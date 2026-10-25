@@ -22,7 +22,6 @@ import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { HeroTrustGrid } from "@/features/home/components/hero-trust-grid"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -366,35 +365,23 @@ export function Hero({
 							) : (
 								<>
 									<Link
-										href={startEnotarizationHref() as Route}
-										className={cn(
-											buttonVariants({ size: "lg" }),
-											"h-12 w-full bg-[var(--brand-navy)] px-6 text-white sm:w-auto",
-											"hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
-											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
-											"dark:bg-[var(--brand-royal)]",
-											"dark:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
-											"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
-										)}
-									>
-										Start ENotarization
-									</Link>
-									<Link
 										href="https://notario.ph/consultation?purpose=notarization"
 										className={cn(
 											buttonVariants({ size: "lg" }),
-											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",
-											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
-											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
+											"h-12 w-full border-transparent bg-[var(--brand-royal)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
 										)}
 									>
-										Find a Notary
+										Book a Notary
 									</Link>
 									<Link
 										href="https://notario.ph/consultation"
 										className={cn(
-											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 w-full gap-2 px-6 sm:w-auto"
+											buttonVariants({ size: "lg" }),
+											"h-12 w-full gap-2 bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
 										)}
 									>
 										<HugeiconsIcon

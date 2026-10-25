@@ -11,7 +11,9 @@ import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
 import {
 	useAcceptSubOrgAdminInviteMutation,
 	useSubOrgAdminInviteResolveQuery,
@@ -33,6 +35,7 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 	const acceptM = useAcceptSubOrgAdminInviteMutation()
 	const [password, setPassword] = React.useState("")
 	const [confirm, setConfirm] = React.useState("")
+	const invite = resolveQ.data
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -46,14 +49,24 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 		}
 		try {
 			const result = await acceptM.mutateAsync({ token, password })
-			toast.success(result.message)
-			router.replace("/login?redirect=/admin" as Route)
+			const email = invite?.email?.trim()
+			if (!email) {
+				toast.success(result.message)
+				router.replace("/login?redirect=/admin" as Route)
+				return
+			}
+			const signIn = await authClient.signIn.email({ email, password })
+			if (signIn.error) {
+				toast.success(result.message)
+				router.replace("/login?redirect=/admin" as Route)
+				return
+			}
+			await navigateAfterAuth(router, "/admin", { documentReload: true })
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to set password"))
 		}
 	}
 
-	const invite = resolveQ.data
 	const formDisabled = !invite || acceptM.isPending
 
 	return (

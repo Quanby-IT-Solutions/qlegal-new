@@ -663,9 +663,12 @@ export function AppointmentMeetingContent({
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
 	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
-	const enbSigningGateBlocked = isEnp
-		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
-		: !enbSigningComplete
+	/**
+	 * canEndSession is only true once every sealed notarized PDF is stored (View works), so the
+	 * ENP cannot end the session while a document still says it has not been published yet.
+	 */
+	const enbSigningGateBlocked = isEnp ? !canEndSession : !enbSigningComplete
+	const waitingForSealedPdfPublish = isEnp && enbSigningComplete && !canEndSession
 	const enbSigningBlocked = isConsultationEndSessionBlocked({
 		isConsultation,
 		enbSigningBlocked: enbSigningGateBlocked,
@@ -741,7 +744,9 @@ export function AppointmentMeetingContent({
 			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
-				toast.success("All signers finished notarial book signing. You may end the session.")
+				toast.success(
+					"All signers finished notarial book signing. You can end the session once the notarized PDF is ready to view."
+				)
 			}
 		})
 		return () => off()
@@ -1231,6 +1236,41 @@ export function AppointmentMeetingContent({
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
+	const wasInLiveSessionRef = React.useRef(false)
+	const redirectedToRecordingsRef = React.useRef(false)
+	React.useEffect(() => {
+		if (apt?.status === "in_session") wasInLiveSessionRef.current = true
+	}, [apt?.status])
+	React.useEffect(() => {
+		if (
+			redirectedToRecordingsRef.current ||
+			!wasInLiveSessionRef.current ||
+			!apt ||
+			apt.status !== "ended" ||
+			isEnp
+		) {
+			return
+		}
+		const recordingSaved = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		const canOpenLibrary = canAccessRenSessionRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			viewerRole: "client",
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		if (!recordingSaved || !canOpenLibrary) return
+		redirectedToRecordingsRef.current = true
+		router.push("/recordings" as Route)
+	}, [apt, isEnp, router])
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
@@ -1389,10 +1429,10 @@ export function AppointmentMeetingContent({
 			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
 		) {
 			toast.error(
-				ienLiveUsesDoconchainPrincipalSignature
-					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
-					: canEndSession
-						? "Complete notarization before ending the session."
+				waitingForSealedPdfPublish
+					? "The sealed notarized PDF has not been published yet. Open the document with View, then end the session once it loads."
+					: ienLiveUsesDoconchainPrincipalSignature
+						? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
 						: enbSigningStatus === "active"
 							? "All signers must finish document and notarial book signing before you can end the session."
 							: "Use Complete notarization to open notarial book signing before ending the session."
@@ -1421,12 +1461,26 @@ export function AppointmentMeetingContent({
 		sessionEndedRef.current = true
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
+			clearJoinPayload(appointmentId)
+			const recordingSaved =
+				Boolean(apt) &&
+				shouldAutoStartRenRoomRecording({
+					sessionMode: apt!.sessionMode,
+					appointmentPurpose: apt!.appointmentPurpose,
+					kind: apt!.kind,
+					clientRecordingRequested: apt!.clientRecordingRequested,
+					enpRecordingRequested: apt!.enpRecordingRequested,
+				})
+			if (recordingSaved) {
+				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				router.push("/recordings" as Route)
+				return
+			}
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
 					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
-			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false
@@ -1907,7 +1961,9 @@ export function AppointmentMeetingContent({
 									paymentBlocked
 										? "Client must complete QRPH payment before ending the session"
 										: enbSigningBlocked
-											? "All signers — including you — must finish document and notarial book signing"
+											? waitingForSealedPdfPublish
+												? "Waiting for the sealed notarized PDF — open the document with View, then end the session"
+												: "All signers — including you — must finish document and notarial book signing"
 											: "End the meeting for everyone and register completed acts"
 								}
 							>

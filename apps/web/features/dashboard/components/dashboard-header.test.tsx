@@ -1,6 +1,6 @@
 /// <reference types="@testing-library/jest-dom" />
 
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
@@ -109,24 +109,25 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe("DashboardHeader", () => {
-	it("shows only the tour action in the desktop client action group", () => {
-		render(<DashboardHeader initialProfile={profile()} />)
+	it("leaves the page header to the client dashboard body", () => {
+		const { container } = render(<DashboardHeader initialProfile={profile()} />)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Maya Cruz" })).toBeInTheDocument()
-
-		const actions = screen.getByLabelText("Dashboard quick actions")
-
-		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
-		expect(within(actions).queryByText("Apply as ENP")).not.toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("keeps the ENP application action in the mobile client action group", () => {
-		render(<DashboardHeader initialProfile={profile()} />)
+	it("leaves the page header empty for a surname-first client name", () => {
+		const { container } = render(
+			<DashboardHeader
+				initialProfile={profile({
+					name: "VEGA, CLARENCE BALLERAS",
+					firstName: "CLARENCE",
+					middleName: "BALLERAS",
+					lastName: "VEGA",
+				})}
+			/>
+		)
 
-		const actions = screen.getByLabelText("Dashboard mobile quick actions")
-
-		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
-		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 
 	it("greets ENPs as Atty with their last name", () => {
@@ -162,20 +163,5 @@ describe("DashboardHeader", () => {
 		)
 
 		expect(screen.getByRole("heading", { name: "Welcome back, Atty VEGA" })).toBeInTheDocument()
-	})
-
-	it("greets clients with first and last name when the display name is surname-first", () => {
-		render(
-			<DashboardHeader
-				initialProfile={profile({
-					name: "VEGA, CLARENCE BALLERAS",
-					firstName: "CLARENCE",
-					middleName: "BALLERAS",
-					lastName: "VEGA",
-				})}
-			/>
-		)
-
-		expect(screen.getByRole("heading", { name: "Welcome back, CLARENCE VEGA" })).toBeInTheDocument()
 	})
 })

@@ -8,12 +8,12 @@ export type NavbarItem = {
 const SUPPORT_CENTER_URL = "https://support.notario.ph/"
 
 export const defaultNavItems: NavbarItem[] = [
+	{ label: "Book a Notary", href: "https://notario.ph/consultation?purpose=notarization" },
 	{ label: "Book Consultation", href: "https://notario.ph/consultation" },
-	{ label: "Upcoming Events", href: "#upcoming-events" },
-	{ label: "Services", href: "#services" },
-	{ label: "How It Works", href: "#how-it-works-faq" },
+	{ label: "Events", href: "#upcoming-events" },
+	{ label: "Check My Document", href: "#services" },
 	{ label: "Notarization Options", href: "#notarize-options" },
-	{ label: "Frequently Asked Questions", href: "#faqs" },
+	{ label: "How It Works", href: "#how-it-works-faq" },
 	{ label: "Support", href: SUPPORT_CENTER_URL, external: true },
 ]
 

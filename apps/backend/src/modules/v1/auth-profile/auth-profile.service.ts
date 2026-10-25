@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
 	formatEnpTin,
 	normalizeEnpServices,
@@ -78,6 +79,7 @@ import {
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { healDisplayedIdentityFromSiblingReview } from "@/modules/v1/onboarding/lib/displayed-kyc-identity"
+import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
@@ -483,8 +485,26 @@ export class AuthProfileService {
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
-		// Invited secretaries sign up through the public register form but are staff, not clients.
-		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
+		if (userRow.platformRole === "none") {
+			try {
+				await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+			} catch {
+				// Registration still finishes; the session resolver retries the claim.
+			}
+		}
+		const [roleRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		// Invited enterprise admins and secretaries sign up through the public register form but are staff, not clients.
+		if (roleRow?.platformRole === "secretary" || roleRow?.platformRole === "sub_org_admin") {
+			return this.getProfile(userId, "none")
+		}
 
 		const [existing] = await db
 			.select()
@@ -834,6 +854,10 @@ export class AuthProfileService {
 			activeContext: workspace.activeContext,
 			availableContexts: workspace.availableContexts,
 		}
+		const kycNameReviewFields = {
+			kycNameReviewRequired: userRow.kycNameReviewRequired ?? false,
+			kycNameCaptureSettled: userRow.kycNameCaptureSettled ?? true,
+		}
 
 		if (role === "enp" && enpRow) {
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -883,6 +907,7 @@ export class AuthProfileService {
 				identityReviewReason: enpRow.identityReviewReason ?? null,
 				identityReverifyReason: enpRow.identityReverifyReason ?? null,
 				identityBlockedReference: enpBlockedReference,
+				...kycNameReviewFields,
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
@@ -989,6 +1014,7 @@ export class AuthProfileService {
 				identityReviewReason: clientRow.identityReviewReason ?? null,
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
+				...kycNameReviewFields,
 				hasEnpProfile,
 				enpCommissionCertificate:
 					enpInProgress && enpRow
@@ -1085,6 +1111,7 @@ export class AuthProfileService {
 			identityReviewReason: null,
 			identityReverifyReason: null,
 			identityBlockedReference: null,
+			...kycNameReviewFields,
 			hasEnpProfile: false,
 			secretaryKind: role === "secretary" ? await getSecretaryKind(userId) : null,
 			lmsCertificationEnabled,
@@ -1112,7 +1139,7 @@ export class AuthProfileService {
 		userId: string,
 		sessionActiveWorkspace?: ActiveWorkspace | null
 	): Promise<SessionBootstrapDto> {
-		const [userRow] = await db
+		const [loadedUser] = await db
 			.select({
 				id: users.id,
 				email: users.email,
@@ -1126,7 +1153,20 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		if (!loadedUser || loadedUser.deletedAt) throw new NotFoundException("User profile not found")
+		let userRow = loadedUser
+		if (userRow.platformRole === "none") {
+			try {
+				const claimed = await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+				if (claimed) userRow = { ...userRow, platformRole: "sub_org_admin" }
+			} catch {
+				// A failed invite claim must not block the shell payload.
+			}
+		}
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
@@ -1315,47 +1355,38 @@ export class AuthProfileService {
 			.limit(1)
 
 		if (normalizedNameParts) {
-			const { firstName, middleName, lastName, suffix } = normalizedNameParts
+			const persistence = buildConfirmedNamePersistence({
+				now,
+				reviewRequired: hasSeparatedNamePatch && userRow.kycNameReviewRequired === true,
+				displayName: userPatch.name ?? composeCanonicalDisplayName(normalizedNameParts),
+				parts: normalizedNameParts,
+				enpSuffix: enpRow?.suffix,
+			})
 			await db.transaction(async tx => {
-				await tx.update(users).set(userPatch).where(eq(users.id, userId))
+				await tx
+					.update(users)
+					.set({ ...userPatch, ...persistence.user })
+					.where(eq(users.id, userId))
 				await tx
 					.insert(userIdentityNames)
 					.values({
 						userId,
-						firstName,
-						middleName,
-						lastName,
-						suffix,
-						source: "user_entered",
-						updatedAt: now,
+						...persistence.identity,
 					})
 					.onConflictDoUpdate({
 						target: userIdentityNames.userId,
-						set: {
-							firstName,
-							middleName,
-							lastName,
-							suffix,
-							source: "user_entered",
-							updatedAt: now,
-						},
+						set: persistence.identity,
 					})
 				if (enpRow) {
 					await tx
 						.update(enpProfiles)
-						.set({
-							firstName,
-							middleName,
-							lastName,
-							suffix: suffix ?? enpRow.suffix,
-							updatedAt: now,
-						})
+						.set(persistence.enp)
 						.where(eq(enpProfiles.userId, userId))
 				}
 				if (clientRow) {
 					await tx
 						.update(clientProfiles)
-						.set({ firstName, middleName, lastName, updatedAt: now })
+						.set(persistence.client)
 						.where(eq(clientProfiles.userId, userId))
 				}
 			})

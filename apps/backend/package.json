@@ -119,6 +119,20 @@
 		"rootDir": "src",
 		"testRegex": ".*\\.spec\\.ts$",
 		"transform": {
+			"/jose/.*\\.js$": [
+				"@swc/jest",
+				{
+					"jsc": {
+						"parser": {
+							"syntax": "ecmascript"
+						},
+						"target": "es2022"
+					},
+					"module": {
+						"type": "commonjs"
+					}
+				}
+			],
 			"^.+\\.(t|j)s$": [
 				"ts-jest",
 				{
@@ -140,7 +154,7 @@
 			]
 		},
 		"transformIgnorePatterns": [
-			"node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/|htmlparser2/|entities/|domhandler/|domutils/|dom-serializer/|domelementtype/|nth-check/|css-select/|css-what/|boolbase/))"
+			"node_modules/(?!.*(\\.mjs$|jose/|@orpc/|rou3/|@t3-oss/|@noble/|htmlparser2/|entities/|domhandler/|domutils/|dom-serializer/|domelementtype/|nth-check/|css-select/|css-what/|boolbase/))"
 		],
 		"collectCoverageFrom": [
 			"**/*.(t|j)s"
