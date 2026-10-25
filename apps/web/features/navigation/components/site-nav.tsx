@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -32,7 +33,6 @@ import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -248,7 +248,7 @@ interface SiteNavProps {
 	role: SiteRole | null
 	profile?: UserProfile | SessionBootstrap | null
 	complianceAuditAccess?: boolean
-	identityBannerHidden?: boolean
+	phNoticeHidden?: boolean
 }
 
 interface QuickAction {
@@ -306,7 +306,7 @@ export function SiteNav({
 	role,
 	profile: initialProfile,
 	complianceAuditAccess: _complianceAuditAccess = false,
-	identityBannerHidden = false,
+	phNoticeHidden = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
@@ -440,7 +440,7 @@ export function SiteNav({
 			<EnpSidebarShell
 				user={user}
 				profile={profile}
-				identityBannerHidden={identityBannerHidden}
+				phNoticeHidden={phNoticeHidden}
 			>
 				{children}
 			</EnpSidebarShell>
@@ -452,7 +452,7 @@ export function SiteNav({
 			<ClientSidebarShell
 				user={user}
 				profile={profile}
-				identityBannerHidden={identityBannerHidden}
+				phNoticeHidden={phNoticeHidden}
 			>
 				{children}
 			</ClientSidebarShell>
@@ -990,13 +990,10 @@ export function SiteNav({
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>
-					{(isClientRole || isEnpRole) && profile ? (
-						<IdentityStatusBanner
-							profile={profile}
-							audience={isEnpRole ? "enp" : "client"}
-							initiallyHidden={identityBannerHidden}
-							fullBleed={fullBleedContent}
-						/>
+					{isClientRole || isEnpRole ? (
+						<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
+							<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
+						</div>
 					) : null}
 					<motion.div
 						key={pathname}

@@ -1,10 +1,5 @@
 "use client"
 
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { InformationCircleIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-
 import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
@@ -13,36 +8,6 @@ import { MessagesSidebar } from "@/features/messages/components/messages-sidebar
 import { MessagesWhoPanel } from "@/features/messages/components/messages-who-panel"
 import { ProfileChatConfirmDialog } from "@/features/messages/components/profile-chat-confirm-dialog"
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
-
-function PhilippinesNotice() {
-	return (
-		<div className="border-b bg-sky-50 px-4 py-3 sm:px-6 dark:bg-sky-950/40">
-			<div className="flex items-start gap-3">
-				<HugeiconsIcon
-					icon={InformationCircleIcon}
-					className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-300"
-				/>
-				<div className="min-w-0 flex-1">
-					<p className="text-sm font-semibold text-sky-950 dark:text-sky-100">
-						eNotarization is currently available only in the Philippines
-					</p>
-					<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-						At this time, electronic notarization can only be performed within the Philippines.
-						Overseas Filipino Workers (OFW) and individuals located outside the country are not yet
-						able to use this service. We&apos;re working to expand access in the near future — thank
-						you for your patience.
-					</p>
-				</div>
-				<Link
-					href="/online-notarization-philippines"
-					className="text-primary shrink-0 text-sm font-medium"
-				>
-					Learn More
-				</Link>
-			</div>
-		</div>
-	)
-}
 
 function MessagesPageHeader() {
 	return (
@@ -60,13 +25,9 @@ function MessagesPageHeader() {
 
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
-	const pathname = usePathname()
-	const isClientQChat = pathname === "/messages"
-
 	if (loadingConversations) {
 		return (
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
-				{isClientQChat ? <PhilippinesNotice /> : null}
 				<MessagesPageHeader />
 				<div className="flex min-h-0 flex-1">
 					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex lg:w-80">
@@ -95,7 +56,6 @@ function MessagesContent() {
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
-			{isClientQChat ? <PhilippinesNotice /> : null}
 			<MessagesPageHeader />
 			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
 				<div

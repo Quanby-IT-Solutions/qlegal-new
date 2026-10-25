@@ -25,6 +25,7 @@ import { motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -67,7 +68,6 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
-import { IdentityStatusBanner } from "@/features/navigation/components/identity-status-banner"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,
@@ -79,7 +79,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
-	identityBannerHidden?: boolean
+	phNoticeHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -315,7 +315,7 @@ function ClientUserMenu({
 export function ClientSidebarShell({
 	user,
 	profile,
-	identityBannerHidden = false,
+	phNoticeHidden = false,
 	children,
 }: ClientSidebarShellProps) {
 	const pathname = usePathname()
@@ -405,14 +405,9 @@ export function ClientSidebarShell({
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
-							{profile ? (
-								<IdentityStatusBanner
-									profile={profile}
-									audience="client"
-									initiallyHidden={identityBannerHidden}
-									fullBleed={fullBleedContent}
-								/>
-							) : null}
+							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
+							</div>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}
