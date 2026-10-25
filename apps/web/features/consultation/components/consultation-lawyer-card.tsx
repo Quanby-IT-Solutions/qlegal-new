@@ -76,6 +76,7 @@ export function ConsultationLawyerCard({
 							{initials}
 						</AvatarFallback>
 					</Avatar>
+					<ConsultationProfileChatQr userId={lawyer.id} name={displayName} kind={kind} />
 
 					<div className="min-w-0 flex-1 space-y-3">
 						<div className="space-y-1">
@@ -194,8 +195,6 @@ export function ConsultationLawyerCard({
 						</p>
 					</div>
 				</div>
-
-				<ConsultationProfileChatQr userId={lawyer.id} name={displayName} />
 
 				<div className="space-y-2">
 					<h3 className="text-primary text-base font-semibold">

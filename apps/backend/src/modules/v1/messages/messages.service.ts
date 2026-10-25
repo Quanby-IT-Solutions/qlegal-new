@@ -10,6 +10,7 @@ import {
 	enpProfiles,
 	tickets,
 	users,
+	userWorkspacePresence,
 } from "@repo/db/schema"
 
 import { brandForUser, stampSignupBrand } from "@/common/brand/brand-account"
@@ -27,6 +28,7 @@ import {
 } from "@/utils/quanby-legal-system-user"
 
 import { EventsService } from "../events/events.service"
+import { isEnpOnline } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
 	isClientEnaDmPair,
@@ -80,6 +82,16 @@ function memberSearchPattern(query: string): string | null {
 	const term = query.trim().toLowerCase().replace(/[%_\\]/g, "")
 	if (term.length < 2) return null
 	return `%${term}%`
+}
+
+function isScAccredited(status: string | null | undefined): boolean {
+	const value = status?.trim().toLowerCase() ?? ""
+	return value === "active" || value === "accredited"
+}
+
+function profileLocation(cityProvince: string | null | undefined): string {
+	const trimmed = cityProvince?.trim()
+	return trimmed || "Philippines"
 }
 
 @Injectable()
@@ -977,10 +989,26 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				enpPrefix: enpProfiles.prefix,
+				enpFirstName: enpProfiles.firstName,
+				enpLastName: enpProfiles.lastName,
+				cityProvince: enpProfiles.cityProvince,
+				legalSpecializations: enpProfiles.legalSpecializations,
+				bionote: enpProfiles.bionote,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				scCommissionStatus: enpProfiles.scCommissionStatus,
+				lastSeenAt: userWorkspacePresence.lastSeenAt,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
 			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.leftJoin(
+				userWorkspacePresence,
+				and(
+					eq(userWorkspacePresence.userId, users.id),
+					eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
+				)
+			)
 			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
 			.limit(1)
 
@@ -1020,9 +1048,15 @@ export class MessagesService {
 					}
 				: null
 
+		const enpName = [peer.enpPrefix, peer.enpFirstName, peer.enpLastName]
+			.map(part => part?.trim())
+			.filter(Boolean)
+			.join(" ")
+		const bionote = peer.bionote?.trim() || null
+
 		return {
 			id: peer.id,
-			name: supportPresentation?.name ?? peer.name,
+			name: supportPresentation?.name ?? (enpName || peer.name),
 			email: peer.email,
 			image: peer.image ?? null,
 			role,
@@ -1041,8 +1075,15 @@ export class MessagesService {
 								? "Chat here for billing, payments, refunds, and token purchases."
 								: peer.platformRole === "warehouse"
 									? "Chat here for token supply, stock, and token request questions."
-									: null,
+									: role === "ENP"
+										? bionote
+										: null,
 			joinedAt: peer.createdAt.toISOString(),
+			location: peer.hasEnpProfile ? profileLocation(peer.cityProvince) : null,
+			isOnline: peer.hasEnpProfile ? isEnpOnline(peer.lastSeenAt) : false,
+			legalSpecializations: peer.legalSpecializations ?? [],
+			scAccredited: peer.hasEnpProfile ? isScAccredited(peer.scCommissionStatus) : false,
+			commissionNo: peer.npnCommissionNo?.trim() || null,
 		}
 	}
 

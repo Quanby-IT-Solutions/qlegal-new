@@ -1236,6 +1236,41 @@ export function AppointmentMeetingContent({
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
+	const wasInLiveSessionRef = React.useRef(false)
+	const redirectedToRecordingsRef = React.useRef(false)
+	React.useEffect(() => {
+		if (apt?.status === "in_session") wasInLiveSessionRef.current = true
+	}, [apt?.status])
+	React.useEffect(() => {
+		if (
+			redirectedToRecordingsRef.current ||
+			!wasInLiveSessionRef.current ||
+			!apt ||
+			apt.status !== "ended" ||
+			isEnp
+		) {
+			return
+		}
+		const recordingSaved = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		const canOpenLibrary = canAccessRenSessionRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			viewerRole: "client",
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		if (!recordingSaved || !canOpenLibrary) return
+		redirectedToRecordingsRef.current = true
+		router.push("/recordings" as Route)
+	}, [apt, isEnp, router])
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
@@ -1426,12 +1461,26 @@ export function AppointmentMeetingContent({
 		sessionEndedRef.current = true
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
+			clearJoinPayload(appointmentId)
+			const recordingSaved =
+				Boolean(apt) &&
+				shouldAutoStartRenRoomRecording({
+					sessionMode: apt!.sessionMode,
+					appointmentPurpose: apt!.appointmentPurpose,
+					kind: apt!.kind,
+					clientRecordingRequested: apt!.clientRecordingRequested,
+					enpRecordingRequested: apt!.enpRecordingRequested,
+				})
+			if (recordingSaved) {
+				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				router.push("/recordings" as Route)
+				return
+			}
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
 					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
-			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false

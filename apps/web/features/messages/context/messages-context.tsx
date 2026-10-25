@@ -15,7 +15,6 @@ import {
 	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
-import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	flattenMessagePages,
@@ -78,8 +77,11 @@ type MessagesContextValue = {
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
 	startConversationWithPeer: (
 		peerUserId: string,
-		existingConversationId?: string | null
+		existingConversationId?: string | null,
+		source?: "profile_qr"
 	) => Promise<{ ok: boolean; message?: string }>
+	/** ENP or lawyer id from a profile "Chat with me" link. Empty when the chat is not pending. */
+	profileChatPeerId: string
 }
 
 type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
@@ -134,7 +136,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const markReadRef = React.useRef(markRead)
 	const consumedDraftParamRef = React.useRef("")
 	const consumedSupportIntentRef = React.useRef("")
-	const consumedWithRef = React.useRef("")
+	const profileChatPeerId = withParam && withParam !== userId ? withParam : ""
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -434,19 +436,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	React.useEffect(() => {
-		if (!withParam || !userId) return
-		if (consumedWithRef.current === withParam) return
-		consumedWithRef.current = withParam
-		void startConversationWithPeer(withParam, null, "profile_qr").then(result => {
-			if (result.ok) {
-				consumePostLoginRedirect()
-				return
-			}
-			consumedWithRef.current = ""
-		})
-	}, [withParam, userId, startConversationWithPeer])
-
-	React.useEffect(() => {
 		if (
 			(supportParam !== "sales" && supportParam !== "tech") ||
 			selectedId ||
@@ -516,6 +505,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
+			profileChatPeerId,
 		}),
 		[
 			listQuery.isLoading,
@@ -542,6 +532,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
+			profileChatPeerId,
 		]
 	)
 
