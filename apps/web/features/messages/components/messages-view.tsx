@@ -4,6 +4,7 @@ import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
+import { ProfileChatConfirmDialog } from "@/features/messages/components/profile-chat-confirm-dialog"
 import { MessagesSidebar } from "@/features/messages/components/messages-sidebar"
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
 
@@ -85,6 +86,7 @@ export function MessagesView() {
 	return (
 		<MessagesProvider>
 			<MessagesContent />
+			<ProfileChatConfirmDialog />
 		</MessagesProvider>
 	)
 }
