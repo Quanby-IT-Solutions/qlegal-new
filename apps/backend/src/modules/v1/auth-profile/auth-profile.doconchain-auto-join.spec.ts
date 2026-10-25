@@ -1,5 +1,9 @@
 import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 
+jest.mock("@repo/auth", () => ({
+	claimPendingSubOrgAdminInvite: jest.fn().mockResolvedValue(false),
+}))
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_ORGANIZATION_ID: "156",

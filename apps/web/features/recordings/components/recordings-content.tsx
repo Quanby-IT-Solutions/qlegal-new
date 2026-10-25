@@ -218,28 +218,32 @@ export function RecordingsContent() {
 							: "At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."}
 					</p>
 				</div>
-				<button
-					type="button"
-					className="text-primary text-sm font-medium"
-					aria-expanded={learnMore}
-					onClick={() => setLearnMore(open => !open)}
-				>
-					Learn more {learnMore ? "▴" : "▾"}
-				</button>
-				{learnMore ? (
-					<section
-						aria-labelledby="recording-qredit-charges"
-						className="text-muted-foreground space-y-1.5 text-sm"
-					>
-						<h2 id="recording-qredit-charges" className="text-foreground text-sm font-semibold">
-							Qredit Charges
-						</h2>
-						<ul className="list-disc space-y-1 pl-5">
-							<li>+1 Qredit if the client opts in to recording</li>
-							<li>+1 Qredit if the ENP opts in to recording</li>
-						</ul>
-						<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
-					</section>
+				{isEnp ? (
+					<>
+						<button
+							type="button"
+							className="text-primary text-sm font-medium"
+							aria-expanded={learnMore}
+							onClick={() => setLearnMore(open => !open)}
+						>
+							Learn more {learnMore ? "▴" : "▾"}
+						</button>
+						{learnMore ? (
+							<section
+								aria-labelledby="recording-qredit-charges"
+								className="text-muted-foreground space-y-1.5 text-sm"
+							>
+								<h2 id="recording-qredit-charges" className="text-foreground text-sm font-semibold">
+									Qredit Charges
+								</h2>
+								<ul className="list-disc space-y-1 pl-5">
+									<li>+1 Qredit if the client opts in to recording</li>
+									<li>+1 Qredit if the ENP opts in to recording</li>
+								</ul>
+								<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
+							</section>
+						) : null}
+					</>
 				) : null}
 			</header>
 
