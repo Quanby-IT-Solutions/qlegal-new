@@ -23,9 +23,16 @@ vi.mock("@repo/db/schema", () => ({
 		email: "email",
 		acceptedAt: "accepted_at",
 		userId: "user_id",
+		createdAt: "created_at",
 	},
 	subOrgs: { id: "id", ownerId: "owner_id", kind: "kind", deletedAt: "deleted_at" },
-	users: { id: "id", platformRole: "platform_role", name: "name", emailVerified: "email_verified" },
+	users: {
+		id: "id",
+		platformRole: "platform_role",
+		name: "name",
+		emailVerified: "email_verified",
+		deletedAt: "deleted_at",
+	},
 }))
 
 vi.mock("drizzle-orm", () => ({
@@ -33,6 +40,7 @@ vi.mock("drizzle-orm", () => ({
 	eq: (...args: unknown[]) => args,
 	isNull: (v: unknown) => v,
 	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
+	desc: (value: unknown) => value,
 }))
 
 describe("claimPendingSubOrgAdminInvite", () => {
@@ -44,6 +52,9 @@ describe("claimPendingSubOrgAdminInvite", () => {
 		mocks.select.mockReturnValue({
 			from: () => ({
 				where: () => ({
+					orderBy: () => ({
+						limit: async () => [],
+					}),
 					limit: async () => [],
 				}),
 			}),
@@ -59,20 +70,34 @@ describe("claimPendingSubOrgAdminInvite", () => {
 	})
 
 	it("promotes the user and transfers firm ownership", async () => {
-		mocks.select.mockReturnValue({
-			from: () => ({
-				where: () => ({
-					limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
+		mocks.select
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						orderBy: () => ({
+							limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
+						}),
+					}),
 				}),
-			}),
-		})
+			})
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ platformRole: "none", deletedAt: null }],
+					}),
+				}),
+			})
 		const updates: unknown[] = []
 		mocks.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) =>
 			cb({
 				update: () => ({
 					set: (vals: unknown) => {
 						updates.push(vals)
-						return { where: async () => undefined }
+						return {
+							where: () => ({
+								returning: async () => [{ id: "u1" }],
+							}),
+						}
 					},
 				}),
 			})

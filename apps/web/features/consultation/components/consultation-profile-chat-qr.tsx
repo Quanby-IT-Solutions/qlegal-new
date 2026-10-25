@@ -1,20 +1,31 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import QRCode from "qrcode"
 
-import { profileChatAuthPath } from "@/features/messages/lib/profile-chat-link"
+import { authClient } from "@/services/better-auth/auth-client"
+import { profileChatAuthPath, profileChatPath } from "@/features/messages/lib/profile-chat-link"
 
 interface ConsultationProfileChatQrProps {
 	userId: string
 	name: string
+	kind?: "enp" | "lawyer"
 }
 
-export function ConsultationProfileChatQr({ userId, name }: ConsultationProfileChatQrProps) {
+export function ConsultationProfileChatQr({
+	userId,
+	name,
+	kind = "enp",
+}: ConsultationProfileChatQrProps) {
+	const { data: session } = authClient.useSession()
 	const [src, setSrc] = React.useState<string | null>(null)
+	const authPath = profileChatAuthPath(userId)
+	const chatPath = session?.user ? profileChatPath(userId) : authPath
 
 	React.useEffect(() => {
-		const url = `${window.location.origin}${profileChatAuthPath(userId)}`
+		const url = `${window.location.origin}${authPath}`
 		let cancelled = false
 		void QRCode.toDataURL(url, {
 			margin: 1,
@@ -26,22 +37,25 @@ export function ConsultationProfileChatQr({ userId, name }: ConsultationProfileC
 		return () => {
 			cancelled = true
 		}
-	}, [userId])
+	}, [authPath])
 
 	return (
-		<div className="border-border/70 bg-background flex items-center gap-3 rounded-xl border p-2.5">
-			<div className="bg-muted size-20 shrink-0 overflow-hidden rounded-lg">
+		<div className="flex w-24 shrink-0 flex-col items-center gap-1">
+			<div className="bg-muted size-20 overflow-hidden rounded-lg">
 				{src ? (
 					// Data URL from the QR encoder; next/image does not accept this source.
 					<img src={src} alt={`QR code to message ${name} on QChat`} className="size-20" />
 				) : null}
 			</div>
-			<div className="min-w-0">
-				<p className="text-foreground text-sm font-medium">Message on QChat</p>
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					Scan to sign in and open a chat with {name}. No search needed.
-				</p>
-			</div>
+			<p className="text-muted-foreground text-center text-[0.65rem] font-medium tracking-wide uppercase">
+				{kind === "enp" ? "ENP QR ID" : "Lawyer QR"}
+			</p>
+			<Link
+				href={chatPath as Route}
+				className="text-primary text-center text-xs font-medium underline-offset-2 hover:underline"
+			>
+				Chat with me
+			</Link>
 		</div>
 	)
 }

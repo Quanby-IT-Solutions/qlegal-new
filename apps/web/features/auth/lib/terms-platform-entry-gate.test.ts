@@ -48,6 +48,10 @@ describe("needsPlatformEntryModal", () => {
 		).toBe(true)
 	})
 
+	it("skips the modal for an invited enterprise admin", () => {
+		expect(needsPlatformEntryModal(bootstrap({ role: "sub_org_admin" }))).toBe(false)
+	})
+
 	it("clears modal when terms accepted and identity verified", () => {
 		expect(
 			needsPlatformEntryModal(

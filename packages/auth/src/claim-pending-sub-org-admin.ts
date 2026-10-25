@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import type { createDBClient } from "@repo/db/client"
 import { subOrgAdminInvites, subOrgs, users } from "@repo/db/schema"
@@ -24,19 +24,31 @@ export async function claimPendingSubOrgAdminInvite(
 			id: subOrgAdminInvites.id,
 			subOrgId: subOrgAdminInvites.subOrgId,
 			adminName: subOrgAdminInvites.adminName,
+			userId: subOrgAdminInvites.userId,
 		})
 		.from(subOrgAdminInvites)
-		.where(
-			and(sql`lower(${subOrgAdminInvites.email}) = ${email}`, isNull(subOrgAdminInvites.acceptedAt))
-		)
+		.where(sql`lower(${subOrgAdminInvites.email}) = ${email}`)
+		.orderBy(desc(subOrgAdminInvites.createdAt))
 		.limit(1)
 	if (!invite) return false
+	// A different person already accepted this email's invite.
+	if (invite.userId && invite.userId !== input.userId) return false
+
+	const [user] = await db
+		.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+		.from(users)
+		.where(eq(users.id, input.userId))
+		.limit(1)
+	if (!user || user.deletedAt) return false
+	if (user.platformRole !== "none" && user.platformRole !== "sub_org_admin") return false
 
 	const now = new Date()
 	const displayName = input.name?.trim() || invite.adminName?.trim() || email
 
-	await db.transaction(async tx => {
-		await tx
+	return db.transaction(async tx => {
+		// The sign-up insert can still be uncommitted when this hook runs on another
+		// connection. Accepting the invite then would strand the account as a client.
+		const [updatedUser] = await tx
 			.update(users)
 			.set({
 				platformRole: "sub_org_admin",
@@ -45,6 +57,8 @@ export async function claimPendingSubOrgAdminInvite(
 				updatedAt: now,
 			})
 			.where(eq(users.id, input.userId))
+			.returning({ id: users.id })
+		if (!updatedUser) return false
 
 		await tx
 			.update(subOrgs)
@@ -61,7 +75,7 @@ export async function claimPendingSubOrgAdminInvite(
 				updatedAt: now,
 			})
 			.where(eq(subOrgAdminInvites.id, invite.id))
-	})
 
-	return true
+		return true
+	})
 }

@@ -386,6 +386,7 @@ function QuickAction({
 	tileClassName,
 	title,
 	description,
+	wide = false,
 }: {
 	href?: Route
 	onClick?: () => void
@@ -394,30 +395,35 @@ function QuickAction({
 	tileClassName: string
 	title: string
 	description: string
+	wide?: boolean
 }) {
 	const className = cn(
-		"flex min-w-0 items-center gap-3 rounded-2xl p-3 text-left transition hover:shadow-sm",
+		"relative flex min-w-0 rounded-2xl p-4 text-left transition hover:shadow-sm",
+		wide ? "flex-row items-center gap-3 sm:col-span-2" : "min-h-40 flex-col items-start gap-3",
 		tileClassName
 	)
 	const body = (
 		<>
 			<span
 				className={cn(
-					"flex size-10 shrink-0 items-center justify-center rounded-xl",
+					"flex size-11 shrink-0 items-center justify-center rounded-xl",
 					iconClassName
 				)}
 			>
 				<HugeiconsIcon icon={icon} className="size-5" strokeWidth={2} aria-hidden />
 			</span>
-			<span className="min-w-0 flex-1">
-				<span className="text-foreground block text-sm font-semibold break-words">{title}</span>
-				<span className="text-muted-foreground block text-xs leading-relaxed break-words">
+			<span className="min-w-0">
+				<span className="text-foreground block text-sm leading-snug font-semibold">{title}</span>
+				<span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
 					{description}
 				</span>
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground size-4 shrink-0"
+				className={cn(
+					"text-muted-foreground size-4 shrink-0",
+					wide ? "ml-auto" : "absolute top-4 right-4"
+				)}
 				strokeWidth={2}
 				aria-hidden
 			/>
@@ -771,8 +777,8 @@ export function ClientActivityBento({
 				</SectionCard>
 			</div>
 
-			<div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-				<section className="border-border bg-card rounded-2xl border p-4 shadow-sm sm:p-5">
+			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
+				<section className="border-border bg-card order-1 flex h-full flex-col rounded-2xl border p-5 shadow-sm">
 					<h2 className="text-foreground mb-3 flex items-center gap-2 text-base font-semibold sm:text-lg">
 						<HugeiconsIcon
 							icon={Shield01FreeIcons}
@@ -790,15 +796,15 @@ export function ClientActivityBento({
 							/>
 						</div>
 					) : null}
-					<ul className="space-y-2">
+					<ul className="mt-1 flex flex-1 flex-col justify-center gap-1">
 						{identitySteps(profile).map(step => (
 							<li key={step.label}>
 								<Link
 									href={kycHref}
-									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-2.5 transition"
+									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-3 transition"
 								>
-									<span className="text-foreground flex min-w-0 items-center gap-2 text-sm break-words">
-										<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300">
+									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
+										<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300">
 											<HugeiconsIcon
 												icon={CheckmarkCircle02Icon}
 												className="size-4"
@@ -811,8 +817,8 @@ export function ClientActivityBento({
 									<span
 										className={
 											step.done
-												? "shrink-0 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
-												: "shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-300"
+												? "shrink-0 text-xs font-semibold tracking-wide text-emerald-600 dark:text-emerald-300"
+												: "shrink-0 text-xs font-semibold tracking-wide text-amber-600 dark:text-amber-300"
 										}
 									>
 										{identityBlocked && step.label === "Identity verification"
@@ -827,8 +833,8 @@ export function ClientActivityBento({
 					</ul>
 				</section>
 
-				<section className="border-border bg-card rounded-2xl border p-4 shadow-sm sm:p-5">
-					<h2 className="text-foreground mb-3 flex items-center gap-2 text-base font-semibold sm:text-lg">
+				<section className="border-border bg-card order-3 flex h-full flex-col rounded-2xl border p-5 shadow-sm lg:col-span-2 xl:order-2 xl:col-span-1">
+					<h2 className="text-foreground mb-4 flex items-center gap-2 text-base font-semibold sm:text-lg">
 						<HugeiconsIcon
 							icon={Award04FreeIcons}
 							className="size-5 text-amber-500"
@@ -837,7 +843,7 @@ export function ClientActivityBento({
 						/>
 						Quick Actions
 					</h2>
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
 						<QuickAction
 							href={findNotaryHref}
 							icon={Calendar03Icon}
@@ -874,14 +880,15 @@ export function ClientActivityBento({
 							href={verifyDocumentPageHref({})}
 							icon={SecurityCheckFreeIcons}
 							iconClassName="bg-emerald-600 text-white"
-							tileClassName="bg-emerald-50 dark:bg-emerald-950/40 sm:col-span-2"
+							tileClassName="bg-emerald-50 dark:bg-emerald-950/40"
 							title="Document verifier"
 							description="Confirm a notarized PDF is authentic."
+							wide
 						/>
 					</div>
 				</section>
 
-				<section className="border-border bg-card rounded-2xl border p-4 shadow-sm sm:p-5 lg:col-span-2 xl:col-span-1">
+				<section className="border-border bg-card order-2 flex h-full flex-col rounded-2xl border p-5 shadow-sm xl:order-3">
 					<h2 className="text-foreground flex items-center gap-2 text-base font-semibold sm:text-lg">
 						<HugeiconsIcon
 							icon={HelpCircleFreeIcons}
@@ -891,7 +898,7 @@ export function ClientActivityBento({
 						/>
 						Need Help?
 					</h2>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
 						We're here to assist you with your notarizations and account.
 					</p>
 					<a
@@ -903,7 +910,7 @@ export function ClientActivityBento({
 						<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" strokeWidth={2} aria-hidden />
 					</a>
 					<div className="text-muted-foreground mt-4 space-y-2 text-sm">
-						<p className="flex items-start gap-2 break-words">
+						<p className="flex items-start gap-2">
 							<HugeiconsIcon
 								icon={Call02Icon}
 								className="mt-0.5 size-4 shrink-0"
@@ -916,7 +923,7 @@ export function ClientActivityBento({
 								Mon – Fri, 8:00 AM – 5:00 PM
 							</span>
 						</p>
-						<p className="flex items-start gap-2 break-words">
+						<p className="flex items-start gap-2">
 							<HugeiconsIcon
 								icon={Mail01Icon}
 								className="mt-0.5 size-4 shrink-0"

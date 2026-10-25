@@ -1,9 +1,13 @@
-/** QChat path that opens a conversation with this ENP or lawyer. */
+/** QChat path that asks who this ENP or lawyer is before the thread opens. */
 export function profileChatPath(userId: string): string {
 	return `/messages?with=${encodeURIComponent(userId)}`
 }
 
-/** Login/register entry that keeps the chat path through the auth gates. */
+/**
+ * Guest entry for a profile QR or "Chat with me" link.
+ * People without an account create one here; the register page still links to sign-in
+ * and both keep the QChat return path.
+ */
 export function profileChatAuthPath(userId: string): string {
-	return `/login?redirect=${encodeURIComponent(profileChatPath(userId))}`
+	return `/register?redirect=${encodeURIComponent(profileChatPath(userId))}`
 }

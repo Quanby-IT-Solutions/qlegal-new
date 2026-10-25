@@ -17,7 +17,11 @@ import {
 	isGoogleSignUpRequest,
 	type AuthGoogleSignUpPayload,
 } from "./google-signup.js"
-import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getEmailMfaDefaultEnabled,
+	invalidateEmailMfaPreferenceCache,
+	isEmailMfaRequiredForUser,
+} from "./mfa-requirement.js"
 import {
 	getPasswordPolicyError,
 	PASSWORD_MAX_LENGTH,
@@ -757,6 +761,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								email: user.email,
 								name: user.name,
 							})
+							if (claimedAdmin) invalidateEmailMfaPreferenceCache(user.id)
 							if (!claimedAdmin) {
 								await claimPendingSecretaryInvite(db, {
 									userId: user.id,
@@ -823,6 +828,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 									email: row.email,
 									name: row.name,
 								})
+								if (claimedAdmin) invalidateEmailMfaPreferenceCache(session.userId)
 								if (!claimedAdmin) {
 									await claimPendingSecretaryInvite(db, {
 										userId: session.userId,

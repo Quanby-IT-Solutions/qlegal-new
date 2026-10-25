@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
 	formatEnpTin,
 	normalizeEnpServices,
@@ -484,8 +485,26 @@ export class AuthProfileService {
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
-		// Invited secretaries sign up through the public register form but are staff, not clients.
-		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
+		if (userRow.platformRole === "none") {
+			try {
+				await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+			} catch {
+				// Registration still finishes; the session resolver retries the claim.
+			}
+		}
+		const [roleRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		// Invited enterprise admins and secretaries sign up through the public register form but are staff, not clients.
+		if (roleRow?.platformRole === "secretary" || roleRow?.platformRole === "sub_org_admin") {
+			return this.getProfile(userId, "none")
+		}
 
 		const [existing] = await db
 			.select()
@@ -1107,7 +1126,7 @@ export class AuthProfileService {
 		userId: string,
 		sessionActiveWorkspace?: ActiveWorkspace | null
 	): Promise<SessionBootstrapDto> {
-		const [userRow] = await db
+		const [loadedUser] = await db
 			.select({
 				id: users.id,
 				email: users.email,
@@ -1121,7 +1140,20 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		if (!loadedUser || loadedUser.deletedAt) throw new NotFoundException("User profile not found")
+		let userRow = loadedUser
+		if (userRow.platformRole === "none") {
+			try {
+				const claimed = await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+				if (claimed) userRow = { ...userRow, platformRole: "sub_org_admin" }
+			} catch {
+				// A failed invite claim must not block the shell payload.
+			}
+		}
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).

@@ -17,4 +17,6 @@ export {
 } from "./config.js"
 export type { Session, User, Account, Verification } from "better-auth/types"
 
+export { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+
 export type { AuthGoogleSignUpPayload } from "./google-signup.js"

@@ -17,6 +17,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
+jest.mock("@repo/auth", () => ({
+	claimPendingSubOrgAdminInvite: jest.fn().mockResolvedValue(false),
+}))
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
