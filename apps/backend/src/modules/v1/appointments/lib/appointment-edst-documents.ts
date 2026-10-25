@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, gt, inArray, or } from "drizzle-orm"
 
 import {
-	edstInclusiveFeePhp,
+	normalizeEdstAtcCode,
 	normalizeEdstCount,
 	type AppointmentEdstDocument,
 	type AppointmentEdstDocumentsResponse,
@@ -38,6 +38,7 @@ type EdstDocumentRow = {
 	edstTransactionNo: string | null
 	edstPaidAt: Date | null
 	edstAmountCentavos: number | null
+	edstAtcCode: string | null
 	edstEntryNumber: string | null
 }
 
@@ -45,6 +46,7 @@ type EdstWrite = {
 	edstTransactionNo?: string
 	edstPaidAt?: Date
 	edstAmountCentavos?: number
+	edstAtcCode?: string | null
 	edstEntryNumber?: string
 }
 
@@ -56,6 +58,7 @@ const appointmentEdstColumns = {
 	edstTransactionNo: appointmentDocuments.edstTransactionNo,
 	edstPaidAt: appointmentDocuments.edstPaidAt,
 	edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
+	edstAtcCode: appointmentDocuments.edstAtcCode,
 	edstEntryNumber: appointmentDocuments.edstEntryNumber,
 }
 
@@ -67,6 +70,7 @@ const reviewFileEdstColumns = {
 	edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
 	edstPaidAt: documentReviewRequestFiles.edstPaidAt,
 	edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+	edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 	edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
 }
 
@@ -81,8 +85,10 @@ function toEdstDocument(
 		displayName: row.displayName,
 		documentType: row.documentType,
 		edstCount,
-		quotedAmountPhp: edstInclusiveFeePhp(edstCount),
+		quotedAmountPhp:
+			row.edstAmountCentavos === null ? 0 : Math.floor(row.edstAmountCentavos / 100),
 		amountPhp: row.edstAmountCentavos === null ? null : row.edstAmountCentavos / 100,
+		atcCode: normalizeEdstAtcCode(row.edstAtcCode),
 		transactionNo: row.edstTransactionNo,
 		paidAt: row.edstPaidAt?.toISOString() ?? null,
 		entryNumber: entry?.entryNumber ?? stored,
@@ -95,6 +101,7 @@ function receiptValues(input: UpdateAppointmentDocumentEdst): EdstWrite {
 		edstTransactionNo: input.transactionNo.trim(),
 		edstPaidAt: new Date(input.paidAt),
 		edstAmountCentavos: Math.round(input.amountPhp * 100),
+		edstAtcCode: normalizeEdstAtcCode(input.atcCode),
 	}
 }
 
