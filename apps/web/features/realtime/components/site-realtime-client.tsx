@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { authClient } from "@/services/better-auth/auth-client"
 import { acquireQlegalSocketConnection, destroyQlegalSocket } from "@/services/ws/ws-client"
 import { IdentityRealtimeSync } from "@/features/kyc/components/identity-realtime-sync"
+import { KycNameReviewDialog } from "@/features/kyc/components/kyc-name-review-dialog"
 
 /**
  * Keeps a single authenticated WebSocket per browser tab for `/events`.
@@ -24,5 +25,10 @@ export function SiteRealtimeClient() {
 		return acquireQlegalSocketConnection()
 	}, [isPending, session?.user?.id])
 
-	return session?.user?.id ? <IdentityRealtimeSync /> : null
+	return session?.user?.id ? (
+		<>
+			<IdentityRealtimeSync />
+			<KycNameReviewDialog />
+		</>
+	) : null
 }

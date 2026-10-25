@@ -53,6 +53,16 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
+	 * Set on the first successful identity verification until the user confirms
+	 * the name captured from their ID.
+	 */
+	kycNameReviewRequired: t.boolean("kyc_name_review_required").notNull().default(false),
+	/**
+	 * False only while that first verification is still reading the ID name.
+	 * Existing accounts stay settled so they are not asked to confirm.
+	 */
+	kycNameCaptureSettled: t.boolean("kyc_name_capture_settled").notNull().default(true),
+	/**
 	 * Admin-assigned account label (normal or enterprise). It does not control who
 	 * can offer or take consultations.
 	 */
