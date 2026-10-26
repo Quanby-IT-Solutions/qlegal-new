@@ -36,7 +36,7 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain("xl:grid-cols-2")
 		expect(clientBentoSource).toContain("lg:grid-cols-2")
 		expect(clientBentoSource).toContain("lg:col-span-2 xl:order-2 xl:col-span-1")
-		expect(clientBentoSource).toContain("grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2")
+		expect(clientBentoSource).toContain("grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2")
 	})
 
 	it("wires cards and actions to real destinations", () => {
