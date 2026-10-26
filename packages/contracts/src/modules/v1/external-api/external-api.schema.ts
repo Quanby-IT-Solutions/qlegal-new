@@ -142,10 +142,19 @@ export const IntegrationQreditUsageEnpSchema = z.object({
 
 export const IntegrationQreditUsageAppointmentSchema = z.object({
 	id: z.string().min(1),
+	title: z.string().nullable(),
+	status: z.string(),
+	/** Session date and time. */
 	scheduledAt: IsoDateTimeSchema,
+	durationMinutes: z.number().int().nullable(),
+	/** When document signing finished; null for consultations or unfinished sessions. */
+	completedAt: IsoDateTimeSchema.nullable(),
 	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
 	purpose: z.enum(["notarization", "consultation"]),
 	notarizationType: z.string(),
+	signerCount: z.number().int().nullable(),
+	/** The client who booked the session. */
+	client: z.object({ id: z.string().min(1), name: z.string(), email: z.string() }).nullable(),
 })
 
 export const IntegrationQreditUsageItemSchema = z.object({

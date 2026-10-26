@@ -87,6 +87,14 @@ describe("mapQreditUsageItem", () => {
 		appointmentPurpose: "notarization",
 		sessionMode: "remote",
 		notarizationType: "jurat",
+		appointmentTitle: "Affidavit of loss",
+		appointmentStatus: "completed",
+		appointmentDurationMinutes: 30,
+		appointmentCompletedAt: new Date("2026-10-05T02:25:00.000Z"),
+		appointmentSignerCount: 3,
+		clientId: "client-1",
+		clientName: "Maria Santos",
+		clientEmail: "maria@example.com",
 	}
 
 	it("reports debits as positive Qredits at ₱50 each", () => {
@@ -103,10 +111,16 @@ describe("mapQreditUsageItem", () => {
 			postpaidQredits: 1,
 			appointment: {
 				id: "appt-1",
+				title: "Affidavit of loss",
+				status: "completed",
 				scheduledAt: "2026-10-05T02:00:00.000Z",
+				durationMinutes: 30,
+				completedAt: "2026-10-05T02:25:00.000Z",
 				sessionMode: "remote",
 				purpose: "notarization",
 				notarizationType: "jurat",
+				signerCount: 3,
+				client: { id: "client-1", name: "Maria Santos", email: "maria@example.com" },
 			},
 		})
 	})
@@ -124,6 +138,14 @@ describe("mapQreditUsageItem", () => {
 			appointmentPurpose: null,
 			sessionMode: null,
 			notarizationType: null,
+			appointmentTitle: null,
+			appointmentStatus: null,
+			appointmentDurationMinutes: null,
+			appointmentCompletedAt: null,
+			appointmentSignerCount: null,
+			clientId: null,
+			clientName: null,
+			clientEmail: null,
 		})
 		expect(item.service).toBe("OTHER")
 		expect(item.appointment).toBeNull()

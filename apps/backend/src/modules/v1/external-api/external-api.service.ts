@@ -48,6 +48,8 @@ import {
 
 /** Workspace the Qredits were spent in. */
 const usageWorkspace = alias(subOrgs, "usage_workspace")
+/** Client who booked the charged appointment. */
+const usageClient = alias(users, "usage_client")
 
 const usageEnpSelect = {
 	enpId: enpProfiles.userId,
@@ -80,6 +82,14 @@ const usageItemSelect = {
 	appointmentId: appointments.id,
 	appointmentScheduledAt: appointments.scheduledAt,
 	notarizationType: appointments.notarizationType,
+	appointmentTitle: appointments.title,
+	appointmentStatus: appointments.status,
+	appointmentDurationMinutes: appointments.durationMinutes,
+	appointmentCompletedAt: appointments.enbSigningCompletedAt,
+	appointmentSignerCount: appointments.expectedSessionSignerCount,
+	clientId: usageClient.id,
+	clientName: usageClient.name,
+	clientEmail: usageClient.email,
 }
 
 const notCommissionHearing = sql`(${clientTokenLedger.entryType} <> 'hearing_apply' and coalesce(${appointments.kind}, '') <> 'commission_hearing')`
@@ -114,6 +124,7 @@ function withQreditUsageJoins<T extends PgSelect>(query: T) {
 		.innerJoin(users, eq(users.id, clientTokenLedger.userId))
 		.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 		.leftJoin(usageWorkspace, eq(usageWorkspace.id, clientTokenLedger.workspaceSubOrgId))
+		.leftJoin(usageClient, eq(usageClient.id, appointments.clientUserId))
 }
 
 function escapeLike(value: string): string {

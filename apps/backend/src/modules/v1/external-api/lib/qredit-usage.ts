@@ -192,6 +192,14 @@ export type QreditUsageItemRow = {
 	appointmentPurpose: "notarization" | "consultation" | null
 	sessionMode: "remote" | "in_person" | "hybrid" | null
 	notarizationType: string | null
+	appointmentTitle: string | null
+	appointmentStatus: string | null
+	appointmentDurationMinutes: number | null
+	appointmentCompletedAt: Date | null
+	appointmentSignerCount: number | null
+	clientId: string | null
+	clientName: string | null
+	clientEmail: string | null
 }
 
 export type QreditUsageEnpRow = Pick<
@@ -242,10 +250,18 @@ export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUs
 		appointment: hasAppointment
 			? {
 					id: row.appointmentId!,
+					title: row.appointmentTitle,
+					status: row.appointmentStatus ?? "",
 					scheduledAt: row.appointmentScheduledAt!.toISOString(),
+					durationMinutes: row.appointmentDurationMinutes,
+					completedAt: row.appointmentCompletedAt?.toISOString() ?? null,
 					sessionMode: row.sessionMode!,
 					purpose: row.appointmentPurpose!,
 					notarizationType: row.notarizationType ?? "",
+					signerCount: row.appointmentSignerCount,
+					client: row.clientId
+						? { id: row.clientId, name: row.clientName ?? "", email: row.clientEmail ?? "" }
+						: null,
 				}
 			: null,
 	}
