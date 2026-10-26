@@ -18,6 +18,7 @@ jest.mock("@repo/db/schema", () => ({
 	users: {
 		id: "users.id",
 		termsAcceptedAt: "users.termsAcceptedAt",
+		kycNameReviewRequired: "users.kycNameReviewRequired",
 	},
 }))
 
@@ -100,7 +101,7 @@ describe("PlatformEntryGuard", () => {
 	})
 
 	it("still gates profile writes", async () => {
-		mockLimit.mockResolvedValue([{ termsAcceptedAt: null }])
+		mockLimit.mockResolvedValue([{ termsAcceptedAt: null, kycNameReviewRequired: false }])
 		const guard = makeGuard()
 
 		await expect(
@@ -112,6 +113,21 @@ describe("PlatformEntryGuard", () => {
 				})
 			)
 		).rejects.toBeInstanceOf(ForbiddenException)
+	})
+
+	it("allows the KYC name confirmation before terms are accepted", async () => {
+		mockLimit.mockResolvedValue([{ termsAcceptedAt: null, kycNameReviewRequired: true }])
+		const guard = makeGuard()
+
+		await expect(
+			guard.canActivate(
+				makeContext({
+					method: "PUT",
+					originalUrl: "/api/v1/profile/me",
+					qlegalSessionContext: session(),
+				})
+			)
+		).resolves.toBe(true)
 	})
 
 	it("exempts platform operators, who have no acceptance UI", async () => {
