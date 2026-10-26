@@ -16,8 +16,8 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { openCommissionApplicationFile } from "@/features/enp-commission-application/lib/commission-application-file-actions"
 import { useUploadEnpCommissionCertificateMutation } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import {
 	ENP_COMMISSION_CERTIFICATE_ACCEPT,
 	validateEnpCommissionCertificateFile,
@@ -63,13 +63,6 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 			)
 	}
 
-	const viewUploaded = () => {
-		if (!certificate?.fileObjectId) return
-		void openCommissionApplicationFile(certificate.fileObjectId).catch((e: unknown) =>
-			toast.error(e instanceof Error ? e.message : "Could not open your certificate")
-		)
-	}
-
 	return (
 		<Card
 			id="profile-commission-certificate"
@@ -77,14 +70,12 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 		>
 			<CardHeader className="space-y-1">
 				<div className="flex items-center justify-between gap-3">
-					<CardTitle className="text-xl">Commission certificate required</CardTitle>
+					<CardTitle className="text-xl">Supreme Court commission certificate</CardTitle>
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					To protect the privacy and integrity of electronic notarization, every ENP must keep a
-					current Supreme Court ENP Commission Certificate on file. Upload your certificate (PDF or
-					photo) for Superadmin review. Existing ENPs who have not submitted one must complete this
-					step before they can notarize again.
+					Keep your current Supreme Court ENP Commission Certificate on file. You can view or
+					download the certificate below, or upload a replacement when needed.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
@@ -94,7 +85,7 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 						{certificate?.submittedAt
 							? ` on ${new Date(certificate.submittedAt).toLocaleString()}`
 							: ""}
-						. Notarization will be available after Superadmin approval.
+						. It is pending Superadmin review.
 					</p>
 				) : null}
 				{status === "rejected" && certificate?.rejectionReason ? (
@@ -119,9 +110,7 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 				{error ? <p className="text-destructive text-sm">{error}</p> : null}
 				<div className="flex flex-wrap items-center justify-end gap-3">
 					{certificate?.fileObjectId ? (
-						<Button type="button" variant="outline" onClick={viewUploaded}>
-							View uploaded certificate
-						</Button>
+						<EnpCommissionCertificateFileActions fileObjectId={certificate.fileObjectId} />
 					) : null}
 					{canUpload ? (
 						<Button
