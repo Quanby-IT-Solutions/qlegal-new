@@ -36,6 +36,12 @@ import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
+import {
+	surfaceEdge,
+	surfaceMark,
+	surfaceText,
+	type SurfaceTone,
+} from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
@@ -226,27 +232,26 @@ function upcomingAppointments(appointments: Appointment[]): Appointment[] {
 }
 
 const TX_PILL: Record<TxTone, { label: string; className: string }> = {
-	paid: {
-		label: "Paid",
-		className: "border-border bg-muted text-muted-foreground border",
-	},
-	completed: {
-		label: "Completed",
-		className: "border-border bg-muted text-muted-foreground border",
-	},
-	quote: {
-		label: "Quote sent",
-		className: "border-border bg-muted text-muted-foreground border",
-	},
-	pending: {
-		label: "Pending",
-		className: "bg-primary/10 text-primary",
-	},
+	paid: { label: "Paid", className: surfaceMark.navy },
+	completed: { label: "Completed", className: surfaceMark.navy },
+	quote: { label: "Quote sent", className: surfaceMark.teal },
+	pending: { label: "Pending", className: surfaceMark.crimson },
 }
 
-function IconMark({ icon }: { icon: React.ComponentProps<typeof HugeiconsIcon>["icon"] }) {
+function IconMark({
+	icon,
+	tone = "navy",
+}: {
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+	tone?: SurfaceTone
+}) {
 	return (
-		<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+		<span
+			className={cn(
+				"flex size-8 shrink-0 items-center justify-center rounded-md",
+				surfaceMark[tone]
+			)}
+		>
 			<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} aria-hidden />
 		</span>
 	)
@@ -259,6 +264,7 @@ function StatCard({
 	value,
 	detail,
 	loading,
+	tone,
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -266,16 +272,25 @@ function StatCard({
 	value: number
 	detail: React.ReactNode
 	loading?: boolean
+	tone: SurfaceTone
 }) {
 	return (
 		<Link
 			href={href}
-			className="border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border px-4 py-3 transition"
+			className={cn(
+				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border border-t-2 px-4 py-3 transition",
+				surfaceEdge[tone]
+			)}
 		>
-			<IconMark icon={icon} />
+			<IconMark icon={icon} tone={tone} />
 			<div className="min-w-0 flex-1">
 				<p className="text-muted-foreground text-xs">{label}</p>
-				<p className="text-foreground mt-1 text-xl leading-none font-semibold tabular-nums">
+				<p
+					className={cn(
+						"mt-1 text-xl leading-none font-semibold tabular-nums",
+						surfaceText[tone]
+					)}
+				>
 					{loading ? "…" : value}
 				</p>
 				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
@@ -308,10 +323,10 @@ function SectionCard({
 	return (
 		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
 			<div className="mb-2 flex items-center justify-between gap-3">
-				<h2 className="text-foreground flex min-w-0 items-center gap-2 text-sm font-medium">
+				<h2 className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 					<HugeiconsIcon
 						icon={icon}
-						className="text-muted-foreground size-4 shrink-0"
+						className="size-4 shrink-0"
 						strokeWidth={2}
 						aria-hidden
 					/>
@@ -332,12 +347,17 @@ function SectionCard({
 function DateBlock({ iso }: { iso: string }) {
 	const date = new Date(iso)
 	return (
-		<div className="bg-muted text-foreground flex w-12 shrink-0 flex-col items-center rounded-md px-1 py-1.5 text-center">
-			<span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+		<div
+			className={cn(
+				"flex w-12 shrink-0 flex-col items-center rounded-md px-1 py-1.5 text-center",
+				surfaceMark.navy
+			)}
+		>
+			<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
 				{format(date, "MMM")}
 			</span>
-			<span className="text-sm leading-none font-medium">{format(date, "d")}</span>
-			<span className="text-muted-foreground text-[10px]">{format(date, "EEE")}</span>
+			<span className="text-sm leading-none font-semibold">{format(date, "d")}</span>
+			<span className="text-[10px] opacity-80">{format(date, "EEE")}</span>
 		</div>
 	)
 }
@@ -348,6 +368,7 @@ function QuickAction({
 	icon,
 	title,
 	description,
+	tone = "navy",
 	wide = false,
 }: {
 	href?: Route
@@ -355,6 +376,7 @@ function QuickAction({
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
 	title: string
 	description: string
+	tone?: SurfaceTone
 	wide?: boolean
 }) {
 	const className = cn(
@@ -363,7 +385,7 @@ function QuickAction({
 	)
 	const body = (
 		<>
-			<IconMark icon={icon} />
+			<IconMark icon={icon} tone={tone} />
 			<span className="min-w-0 flex-1">
 				<span className="text-foreground block text-sm font-medium">{title}</span>
 				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
@@ -442,12 +464,12 @@ export function ClientActivityBento({
 			<div className="flex min-w-0 items-center gap-4">
 				<Avatar className="size-12">
 					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="bg-muted text-foreground text-sm font-medium">
+					<AvatarFallback className="bg-[#384B70] text-sm font-medium text-white">
 						{initialsFrom(displayName || profile.name || "")}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1 className="text-foreground text-xl font-semibold break-words">{welcome}</h1>
+					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 						Manage your notarizations, documents, and appointments in one place.
 					</p>
@@ -467,6 +489,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={actionHref}
 					icon={File01Icon}
+					tone={actionCount > 0 ? "crimson" : "navy"}
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
@@ -475,6 +498,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={uploadsHref}
 					icon={File01Icon}
+					tone="navy"
 					label="Document Progress"
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
@@ -489,6 +513,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={appointmentsHref}
 					icon={Calendar03Icon}
+					tone="teal"
 					label="Appointments"
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
@@ -502,6 +527,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={"/recordings" as Route}
 					icon={Video01Icon}
+					tone="teal"
 					label="Session Recordings"
 					value={recordingCount}
 					loading={recordingsQ.isPending}
@@ -547,13 +573,18 @@ export function ClientActivityBento({
 										<div className="min-w-0 flex-1">
 											<Link
 												href={detailsHref}
-												className="text-foreground font-semibold break-words hover:underline"
+												className={cn("font-semibold break-words hover:underline", surfaceText.navy)}
 											>
 												{appointment.title}
 											</Link>
 											<p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-xs">
 												<span className="break-words">{attyLabel(appointment.enpName)}</span>
-												<span className="border-border inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5">
+												<span
+													className={cn(
+														"inline-flex items-center gap-1 rounded-md px-1.5 py-0.5",
+														surfaceMark.teal
+													)}
+												>
 													<HugeiconsIcon
 														icon={Video01Icon}
 														className="size-3"
@@ -622,9 +653,12 @@ export function ClientActivityBento({
 											href={transaction.href}
 											className="hover:bg-muted/50 flex flex-col gap-2 rounded-xl px-1 py-3 transition sm:flex-row sm:items-center sm:gap-3"
 										>
-											<IconMark icon={File01Icon} />
+											<IconMark
+												icon={File01Icon}
+												tone={transaction.tone === "pending" ? "crimson" : "navy"}
+											/>
 											<span className="min-w-0 flex-1">
-												<span className="text-foreground block font-semibold break-words">
+												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
 													{transaction.title}
 												</span>
 												<span className="text-muted-foreground block text-xs break-words">
@@ -640,7 +674,12 @@ export function ClientActivityBento({
 													{pill.label}
 												</span>
 												{transaction.amount !== null ? (
-													<span className="text-foreground text-sm font-medium tabular-nums">
+													<span
+														className={cn(
+															"text-sm font-medium tabular-nums",
+															surfaceText.navy
+														)}
+													>
 														{formatPeso(transaction.amount)}
 													</span>
 												) : null}
@@ -662,13 +701,8 @@ export function ClientActivityBento({
 
 			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
 				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5">
-					<h2 className="text-foreground mb-3 flex items-center gap-2 text-sm font-medium">
-						<HugeiconsIcon
-							icon={Shield01FreeIcons}
-							className="text-muted-foreground size-4"
-							strokeWidth={2}
-							aria-hidden
-						/>
+					<h2 className={cn("mb-3 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
+						<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
 						Document Verification
 					</h2>
 					{identityBlocked ? (
@@ -689,13 +723,27 @@ export function ClientActivityBento({
 									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
 										<HugeiconsIcon
 											icon={CheckmarkCircle02Icon}
-											className="text-muted-foreground size-4 shrink-0"
+											className={cn(
+												"size-4 shrink-0",
+												step.done && !(identityBlocked && step.label === "Identity verification")
+													? surfaceText.teal
+													: surfaceText.crimson
+											)}
 											strokeWidth={2}
 											aria-hidden
 										/>
 										{step.label}
 									</span>
-									<span className="text-muted-foreground shrink-0 text-xs font-medium">
+									<span
+										className={cn(
+											"shrink-0 text-xs font-medium",
+											identityBlocked && step.label === "Identity verification"
+												? surfaceText.crimson
+												: step.done
+													? surfaceText.teal
+													: surfaceText.crimson
+										)}
+									>
 										{identityBlocked && step.label === "Identity verification"
 											? "Blocked"
 											: step.done
@@ -709,43 +757,43 @@ export function ClientActivityBento({
 				</section>
 
 				<section className="border-border bg-card order-3 flex h-full flex-col rounded-xl border p-5 lg:col-span-2 xl:order-2 xl:col-span-1">
-					<h2 className="text-foreground mb-4 flex items-center gap-2 text-sm font-medium">
-						<HugeiconsIcon
-							icon={Award04FreeIcons}
-							className="text-muted-foreground size-4"
-							strokeWidth={2}
-							aria-hidden
-						/>
+					<h2 className={cn("mb-4 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
+						<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
 						Quick Actions
 					</h2>
 					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
 						<QuickAction
 							href={findLawyerHref}
 							icon={Calendar03Icon}
+							tone="navy"
 							title="Book Consultation"
 							description="Find a lawyer or ENP and book a session."
 						/>
 						<QuickAction
 							href={"/messages" as Route}
 							icon={Message01Icon}
+							tone="teal"
 							title="QChat"
 							description="Message an ENP"
 						/>
 						<QuickAction
 							onClick={() => setUploadOpen(true)}
 							icon={Upload04Icon}
+							tone="navy"
 							title="Upload Documents"
 							description="Send a document for notarization."
 						/>
 						<QuickAction
 							href={"/billing-statements" as Route}
 							icon={CreditCardIcon}
+							tone="teal"
 							title="View Billing Statements"
 							description="Quotes, payments, and receipts."
 						/>
 						<QuickAction
 							href={verifyDocumentPageHref({})}
 							icon={SecurityCheckFreeIcons}
+							tone="crimson"
 							title="Document verifier"
 							description="Confirm a notarized PDF is authentic."
 							wide
@@ -754,10 +802,10 @@ export function ClientActivityBento({
 				</section>
 
 				<section className="border-border bg-card order-2 flex h-full flex-col rounded-xl border p-5 xl:order-3">
-					<h2 className="text-foreground flex items-center gap-2 text-sm font-medium">
+					<h2 className={cn("flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 						<HugeiconsIcon
 							icon={HelpCircleFreeIcons}
-							className="text-muted-foreground size-4"
+							className={cn("size-4", surfaceText.teal)}
 							strokeWidth={2}
 							aria-hidden
 						/>
@@ -778,7 +826,7 @@ export function ClientActivityBento({
 						<p className="flex items-start gap-2">
 							<HugeiconsIcon
 								icon={Call02Icon}
-								className="mt-0.5 size-4 shrink-0"
+								className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
 								strokeWidth={2}
 								aria-hidden
 							/>
@@ -791,7 +839,7 @@ export function ClientActivityBento({
 						<p className="flex items-start gap-2">
 							<HugeiconsIcon
 								icon={Mail01Icon}
-								className="mt-0.5 size-4 shrink-0"
+								className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
 								strokeWidth={2}
 								aria-hidden
 							/>
@@ -808,10 +856,10 @@ export function ClientActivityBento({
 			</div>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border p-5 sm:flex-row sm:items-center">
-					<IconMark icon={Award04FreeIcons} />
+				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#384B70] p-5 sm:flex-row sm:items-center">
+					<IconMark icon={Award04FreeIcons} tone="navy" />
 					<div className="min-w-0 flex-1">
-						<h2 className="text-foreground text-sm font-medium break-words">Are you a Lawyer?</h2>
+						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>Are you a Lawyer?</h2>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							Join the {brand.name} network and be part of a growing community of legal
 							professionals.
@@ -828,10 +876,10 @@ export function ClientActivityBento({
 					</div>
 				</section>
 
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border p-5 sm:flex-row sm:items-center">
-					<IconMark icon={File01Icon} />
+				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5 sm:flex-row sm:items-center">
+					<IconMark icon={File01Icon} tone="teal" />
 					<div className="min-w-0 flex-1">
-						<h2 className="text-foreground text-sm font-medium break-words">
+						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
 							Want to apply as an ENP?
 						</h2>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">

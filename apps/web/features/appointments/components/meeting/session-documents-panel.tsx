@@ -147,12 +147,7 @@ function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
 }
 
 function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
-	const hasDcProject = Boolean(att.doconchainProjectUuid?.trim())
-	if (att.signingMode === "pre_signed") {
-		return !hasDcProject
-	}
-	const hasProject = hasDcProject || Boolean(att.quicksignProjectId?.trim())
-	return !hasProject
+	return !att.doconchainProjectUuid?.trim()
 }
 
 /** Explicit 0 is already paid. null means the fee was never set. */
@@ -201,9 +196,9 @@ function InitiateAllSigningDialog({
 				<DialogHeader>
 					<DialogTitle>Initiate all signing projects</DialogTitle>
 					<DialogDescription>
-						Create signing projects for every document attached to this booking before plotting or
-						signing. Starting all projects first avoids Blockchain display issues when multiple
-						documents are in the session.
+						Create one Blockchain project per document, in order, before plotting or signing.
+						A pre-signed file and an unsigned file each keep their own project, so both stay in
+						the session.
 					</DialogDescription>
 				</DialogHeader>
 				{progress ? (
@@ -568,7 +563,7 @@ function DocumentInstrumentCard({
 	const presignedEnpDoconchain = isPreSigned
 	const needsDcProjectInitiation =
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
-	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
+	const showDocumentActions = hasDoconchainProject
 	const signingComplete =
 		signersResult?.doconchainDeclined !== true &&
 		(signersResult?.completed === true ||
@@ -969,23 +964,22 @@ function DocumentInstrumentCard({
 					) : null}
 					{!isConsultationViewOnly && needsDcProjectInitiation ? (
 						isEnp ? (
-							isPreSigned ? (
-								<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
-									<p className="text-xs leading-relaxed">
-										Pre-signed document — create the Blockchain project, then plot your notary
-										signature fields and sign. Only the ENP signs in Blockchain.
-									</p>
-									<Button
-										type="button"
-										size="sm"
-										className="w-full sm:w-auto"
-										disabled={isCreatingProjectThis}
-										onClick={() => openCreateProjectFlow()}
-									>
-										{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
-									</Button>
-								</div>
-							) : null
+							<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+								<p className="text-xs leading-relaxed">
+									{isPreSigned
+										? "Pre-signed document — create the Blockchain project, then plot your notary signature fields and sign. Only the ENP signs in Blockchain."
+										: "Unsigned document — create the Blockchain project, then assign signers and sign during the session."}
+								</p>
+								<Button
+									type="button"
+									size="sm"
+									className="w-full sm:w-auto"
+									disabled={isCreatingProjectThis}
+									onClick={() => openCreateProjectFlow()}
+								>
+									{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
+								</Button>
+							</div>
 						) : (
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{isPreSigned

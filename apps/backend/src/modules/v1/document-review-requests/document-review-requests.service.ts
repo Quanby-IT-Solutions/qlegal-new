@@ -4054,7 +4054,9 @@ export class DocumentReviewRequestsService {
 			createdAppt.id
 		)
 		if (activeQuicksignProjectId) {
-			await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+			await pruneOrphanAppointmentDocumentLinks(createdAppt.id, {
+				keepFileObjectIds: meetingFileLinks.map(file => file.fileObjectId),
+			})
 		}
 
 		const [updated] = await db
@@ -5177,7 +5179,6 @@ export class DocumentReviewRequestsService {
 				link.signingMode ?? row.signingMode,
 				notarizationType
 			)
-			if (signingMode !== "pre_signed") continue
 
 			const documentTitle = link.displayName?.trim() || row.title
 			const { projectId } = await this.quicksign.bootstrapMeetingDocumentProject(ctx, {
