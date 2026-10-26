@@ -5,11 +5,11 @@ import {
 	ArrowRight01Icon,
 	Delete02Icon,
 	FilterIcon,
-	MoreHorizontalCircle01Icon,
 	Search01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isToday } from "date-fns"
+import { toast } from "sonner"
 
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -229,7 +229,9 @@ export function MessagesSidebar() {
 							if (!window.confirm("Delete this entire conversation? This cannot be undone.")) return
 							setActions(null)
 							if (selectedId === actions.conversation.id) setSelectedId("")
-							void deleteConversation.mutateAsync(actions.conversation.id)
+							void deleteConversation.mutateAsync(actions.conversation.id).catch(() => {
+								toast.error("Could not delete the conversation. Please try again.")
+							})
 						}}
 					>
 						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
@@ -324,16 +326,6 @@ function ConversationRow({
 					<HugeiconsIcon icon={ArrowRight01Icon} className="text-muted-foreground size-4" />
 				</div>
 			</div>
-			{canManage ? (
-				<button
-					type="button"
-					aria-label={`Conversation actions for ${peer}`}
-					className="text-muted-foreground hover:bg-muted flex size-7 shrink-0 items-center justify-center rounded-md"
-					onClick={event => onActions(event)}
-				>
-					<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" />
-				</button>
-			) : null}
 		</div>
 	)
 }

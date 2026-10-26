@@ -1486,7 +1486,7 @@ export class MessagesService {
 		return { ok: true as const }
 	}
 
-	async deleteMessage(viewerUserId: string, messageId: string, scope: "me" | "everyone") {
+	async deleteMessage(viewerUserId: string, messageId: string, scope: "me") {
 		await this.assertSuperAdmin(viewerUserId)
 		const [message] = await db
 			.select()
@@ -1495,29 +1495,11 @@ export class MessagesService {
 			.limit(1)
 		if (!message) throw new NotFoundException(`Message ${messageId} not found`)
 
-		const conversation = await this.getSuperAdminConversation(viewerUserId, message.conversationId)
-		const now = new Date()
-		if (scope === "me") {
-			await db
-				.insert(dmMessageUserDeletions)
-				.values({ messageId, userId: viewerUserId, deletedAt: now })
-				.onConflictDoNothing()
-		} else {
-			await db
-				.update(dmMessages)
-				.set({
-					content: "Message deleted for everyone",
-					fileUrl: null,
-					deletedForEveryoneAt: now,
-				})
-				.where(eq(dmMessages.id, messageId))
-			if (conversation.lastMessageAt?.getTime() === message.createdAt.getTime()) {
-				await db
-					.update(dmConversations)
-					.set({ lastMessagePreview: "Message deleted for everyone", updatedAt: now })
-					.where(eq(dmConversations.id, conversation.id))
-			}
-		}
+		await this.getSuperAdminConversation(viewerUserId, message.conversationId)
+		await db
+			.insert(dmMessageUserDeletions)
+			.values({ messageId, userId: viewerUserId, deletedAt: new Date() })
+			.onConflictDoNothing()
 
 		this.events.emitToDm(message.conversationId, "dm:message-deleted", {
 			messageId,

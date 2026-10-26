@@ -255,12 +255,8 @@ export function MessagesChatArea() {
 		setPendingFile(file)
 	}
 
-	function handleDeleteMessage(message: Message, scope: "me" | "everyone") {
-		const prompt =
-			scope === "everyone"
-				? "Delete this message for everyone? This cannot be undone."
-				: "Delete this message from your view?"
-		if (!window.confirm(prompt)) return
+	function handleDeleteMessage(message: Message, scope: "me") {
+		if (!window.confirm("Delete this message from your view?")) return
 		void deleteMessage(message.id, scope).catch(() => {
 			toast.error("Could not delete the message. Please try again.")
 		})
@@ -669,7 +665,7 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 	canManage: boolean
-	onDelete: (message: Message, scope: "me" | "everyone") => void
+	onDelete: (message: Message, scope: "me") => void
 }) {
 	const pathname = usePathname()
 	const ticketHref =
@@ -701,10 +697,9 @@ function MessageBubble({
 					}
 				/>
 				<DropdownMenuContent align="end" className="w-48">
-					<DropdownMenuItem onClick={() => onDelete(message, "me")}>Delete for me</DropdownMenuItem>
-					<DropdownMenuItem variant="destructive" onClick={() => onDelete(message, "everyone")}>
+					<DropdownMenuItem variant="destructive" onClick={() => onDelete(message, "me")}>
 						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
-						Delete for everyone
+						Delete message
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>

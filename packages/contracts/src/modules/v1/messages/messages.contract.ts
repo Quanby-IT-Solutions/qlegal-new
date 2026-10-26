@@ -130,7 +130,7 @@ export const messagesContract = {
 
 	deleteConversation: oc
 		.route({
-			method: "DELETE",
+			method: "POST",
 			path: "/messages/conversations/{id}",
 			summary: "Delete a QChat conversation (Superadmin only)",
 			tags: ["Messages"],
@@ -142,9 +142,9 @@ export const messagesContract = {
 		.route({
 			method: "POST",
 			path: "/messages/delete",
-			summary: "Delete a QChat message for self or everyone (Superadmin only)",
+			summary: "Remove a QChat message from the Superadmin view (Superadmin only)",
 			tags: ["Messages"],
 		})
 		.input(DeleteMessageSchema)
-		.output(z.object({ ok: z.literal(true), scope: z.enum(["me", "everyone"]) })),
+		.output(z.object({ ok: z.literal(true), scope: z.literal("me") })),
 }

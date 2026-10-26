@@ -88,7 +88,7 @@ export const SetConversationArchiveSchema = ConversationIdSchema.extend({
 
 export const DeleteMessageSchema = z.object({
 	messageId: z.string().min(1),
-	scope: z.enum(["me", "everyone"]),
+	scope: z.literal("me"),
 })
 
 export const GetMessagesInputSchema = ConversationIdSchema.extend({

@@ -75,7 +75,7 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
-	deleteMessage: (messageId: string, scope: "me" | "everyone") => Promise<void>
+	deleteMessage: (messageId: string, scope: "me") => Promise<void>
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
 	startConversationWithPeer: (
@@ -467,7 +467,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const deleteMessage = React.useCallback(
-		async (messageId: string, scope: "me" | "everyone") => {
+		async (messageId: string, scope: "me") => {
 			await deleteMessageMutation.mutateAsync({ messageId, scope })
 		},
 		[deleteMessageMutation]

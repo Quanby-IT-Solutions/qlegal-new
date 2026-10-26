@@ -125,7 +125,7 @@ export function useDeleteConversationMutation() {
 export function useDeleteMessageMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { messageId: string; scope: "me" | "everyone" }) =>
+		mutationFn: async (input: { messageId: string; scope: "me" }) =>
 			(orpcClient as any).message.deleteMessage(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
