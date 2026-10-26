@@ -634,6 +634,3 @@ export class SessionSignerQueueService {
 		return apt
 	}
 }
-
-/** Resolve ENP firm kind for validating queued_1to1. */
-export { resolveEnpSubOrgKind } from "../sub-orgs/lib/resolve-enp-sub-org-kind"
