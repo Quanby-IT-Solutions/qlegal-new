@@ -143,6 +143,21 @@ describe("directory search filters", () => {
 		const unspecified = render(buildDirectorySearchWhereClause({}))
 		expect(unspecified.inlined).not.toContain("services_provided")
 	})
+
+	it("allows course-completed lawyers into consultation search before commission approval", () => {
+		const consultation = render(buildDirectorySearchWhereClause({ purpose: "consultation" }))
+		expect(consultation.inlined).toContain("certificate_status")
+		expect(consultation.inlined).toMatch(/course_completed_at.*is not null/)
+
+		const lawyers = render(
+			buildDirectorySearchWhereClause({ listing: "lawyers", purpose: "consultation" })
+		)
+		expect(lawyers.inlined).toMatch(/course_completed_at.*is not null/)
+		expect(lawyers.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+
+		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(notarization.inlined).not.toContain("course_completed_at")
+	})
 })
 
 describe("directory firm audience", () => {
