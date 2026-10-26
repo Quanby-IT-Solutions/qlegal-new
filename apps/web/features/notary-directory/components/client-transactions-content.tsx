@@ -138,34 +138,34 @@ const KIND_LABEL: Record<ClientTransactionKind, string> = {
 	consultation: "Consultation",
 }
 
+const MUTED_PILL = "border-border bg-muted text-muted-foreground border"
+const ACCENT_PILL = "bg-primary/10 text-primary"
+
 const KIND_PILL: Record<ClientTransactionKind, string> = {
-	notarization: "bg-sky-100 text-sky-700",
-	ren: "bg-violet-100 text-violet-700",
-	consultation: "bg-cyan-100 text-cyan-800",
+	notarization: MUTED_PILL,
+	ren: MUTED_PILL,
+	consultation: MUTED_PILL,
 }
 
 const STATUS_PILL: Record<
 	ClientTransactionStatus,
 	{ label: string; className: string; icon: typeof Clock01Icon }
 > = {
-	scheduled: { label: "Scheduled", className: "bg-amber-100 text-amber-700", icon: Clock01Icon },
-	in_session: { label: "In session", className: "bg-sky-100 text-sky-700", icon: Video01Icon },
+	scheduled: { label: "Scheduled", className: MUTED_PILL, icon: Clock01Icon },
+	in_session: { label: "In session", className: ACCENT_PILL, icon: Video01Icon },
 	completed: {
 		label: "Completed",
-		className: "bg-emerald-100 text-emerald-700",
+		className: MUTED_PILL,
 		icon: CheckmarkCircle02Icon,
 	},
-	cancelled: { label: "Cancelled", className: "bg-rose-100 text-rose-600", icon: Cancel01Icon },
-	pending: { label: "Pending", className: "bg-slate-100 text-slate-600", icon: Clock01Icon },
-	quote_sent: { label: "Quote sent", className: "bg-indigo-100 text-indigo-700", icon: File01Icon },
+	cancelled: {
+		label: "Cancelled",
+		className: "bg-destructive/10 text-destructive",
+		icon: Cancel01Icon,
+	},
+	pending: { label: "Pending", className: ACCENT_PILL, icon: Clock01Icon },
+	quote_sent: { label: "Quote sent", className: MUTED_PILL, icon: File01Icon },
 }
-
-const AVATAR_COLORS = [
-	"bg-sky-100 text-sky-700",
-	"bg-violet-100 text-violet-700",
-	"bg-emerald-100 text-emerald-700",
-	"bg-amber-100 text-amber-800",
-]
 
 function formatPeso(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -178,10 +178,8 @@ function initials(name: string): string {
 	return (first + last).toUpperCase() || "?"
 }
 
-function avatarColor(name: string): string {
-	let hash = 0
-	for (const char of name) hash = (hash + char.charCodeAt(0)) % AVATAR_COLORS.length
-	return AVATAR_COLORS[hash] ?? AVATAR_COLORS[0]!
+function avatarColor(): string {
+	return "bg-muted text-muted-foreground"
 }
 
 export function ClientTransactionsContent({
@@ -257,9 +255,9 @@ export function ClientTransactionsContent({
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
 
-	const uploadButtonClass = "h-11 rounded-xl px-5 shadow-sm"
-	const renButtonClass = "h-11 rounded-xl bg-violet-600 px-5 text-white hover:bg-violet-700"
-	const startButtonClass = "h-11 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+	const uploadButtonClass = "h-9 px-4"
+	const renButtonClass = "h-9 w-full"
+	const startButtonClass = "h-9 w-full"
 
 	return (
 		<div className="space-y-5">
@@ -268,7 +266,7 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-1">
-					<h1 className="text-foreground text-3xl font-bold tracking-tight">Transactions</h1>
+					<h1 className="text-foreground text-2xl font-semibold tracking-tight">Transactions</h1>
 					<p className="text-muted-foreground max-w-2xl text-sm">
 						View and manage your notarizations, REN sessions, consultations, and documents — all in
 						one place.
@@ -282,7 +280,6 @@ export function ClientTransactionsContent({
 
 			<div className="grid gap-4 lg:grid-cols-2">
 				<PolicyCard
-					tone="info"
 					icon={CreditCardIcon}
 					title="Payment is required to schedule a notarization."
 					body={
@@ -295,15 +292,12 @@ export function ClientTransactionsContent({
 					}
 				/>
 				<PolicyCard
-					tone="warning"
 					icon={Calendar03Icon}
 					title="Cancellation Policy"
 					body={
 						<>
 							You may cancel a scheduled notarization{" "}
-							<strong className="text-orange-600 dark:text-orange-300">
-								at least 4 hours before your appointment
-							</strong>
+							<strong>at least 4 hours before your appointment</strong>
 							.
 							Cancellations made less than 4 hours before the schedule are not allowed. Your payment
 							will not be refunded, but it can be used for another notarization transaction.
@@ -324,7 +318,7 @@ export function ClientTransactionsContent({
 								aria-selected={selected}
 								onClick={() => navigate({ tab: tab.key })}
 								className={cn(
-									"inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors",
+									"inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
 									selected
 										? "bg-primary text-primary-foreground shadow-sm"
 										: "border-border bg-card text-foreground hover:bg-muted border"
@@ -344,7 +338,7 @@ export function ClientTransactionsContent({
 						value={search}
 						onChange={event => setSearch(event.target.value)}
 						placeholder="Search by document name, ENP, date, or reference..."
-						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-11 w-full rounded-xl border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sky-200 dark:focus-visible:ring-sky-800"
+						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
 					/>
 					<HugeiconsIcon
 						icon={Search01Icon}
@@ -403,7 +397,7 @@ export function ClientTransactionsContent({
 			</div>
 
 			{pendingPrincipalCount > 0 && location.view !== "signing" ? (
-				<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
+				<div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
 					<p>
 						You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
 						waiting for your signature.
@@ -450,14 +444,14 @@ export function ClientTransactionsContent({
 			</>
 			)}
 
-			<section className="flex flex-col gap-3 rounded-2xl border border-sky-100 bg-sky-50/70 px-5 py-4 text-sky-950 sm:flex-row sm:items-center sm:justify-between dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
+			<section className="border-border bg-card flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
 				<div className="flex gap-3">
-					<span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600 dark:bg-sky-900 dark:text-sky-300">
-						<HugeiconsIcon icon={InformationCircleIcon} className="size-5" aria-hidden />
+					<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" aria-hidden />
 					</span>
 					<div className="space-y-1 text-sm">
-						<p className="font-semibold">Need to cancel or reschedule?</p>
-						<p className="max-w-3xl text-sky-900/80 dark:text-sky-100/80">
+						<p className="text-foreground font-medium">Need to cancel or reschedule?</p>
+						<p className="text-muted-foreground max-w-3xl">
 							You can cancel a scheduled notarization at least 4 hours before your appointment. If
 							you need to reschedule, please cancel the booking and create a new schedule. Your
 							payment will not be refunded, but it can be used for another notarization transaction.
@@ -467,7 +461,7 @@ export function ClientTransactionsContent({
 				<Button
 					type="button"
 					variant="outline"
-					className="h-10 shrink-0 rounded-xl bg-white text-sky-950 hover:bg-sky-100 dark:bg-sky-900 dark:text-sky-50 dark:hover:bg-sky-800"
+					className="h-9 shrink-0"
 					onClick={() => setPolicyOpen(true)}
 				>
 					Learn More
@@ -475,16 +469,14 @@ export function ClientTransactionsContent({
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="rounded-2xl border border-emerald-100 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
+				<section className="border-border bg-card rounded-xl border p-5">
 					<div className="mb-4 flex gap-3">
-						<span className="flex size-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-300">
-							<HugeiconsIcon icon={File01Icon} className="size-6" aria-hidden />
+						<span className="bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-md">
+							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-lg font-semibold text-emerald-950 dark:text-emerald-50">
-								Start a New Notarization
-							</h2>
-							<p className="text-sm text-emerald-800/80 dark:text-emerald-200/80">
+							<h2 className="text-foreground text-sm font-medium">Start a New Notarization</h2>
+							<p className="text-muted-foreground text-sm">
 								Upload your document and schedule a session with an ENP.
 							</p>
 						</div>
@@ -497,16 +489,14 @@ export function ClientTransactionsContent({
 						className={startButtonClass}
 					/>
 				</section>
-				<section className="rounded-2xl border border-violet-100 bg-violet-50/80 p-5 dark:border-violet-900 dark:bg-violet-950/40">
+				<section className="border-border bg-card rounded-xl border p-5">
 					<div className="mb-4 flex gap-3">
-						<span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-900 dark:text-violet-300">
-							<HugeiconsIcon icon={Video01Icon} className="size-6" aria-hidden />
+						<span className="bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-md">
+							<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-lg font-semibold text-violet-950 dark:text-violet-50">
-								Book a REN Session
-							</h2>
-							<p className="text-sm text-violet-800/80 dark:text-violet-200/80">
+							<h2 className="text-foreground text-sm font-medium">Book a REN Session</h2>
+							<p className="text-muted-foreground text-sm">
 								Have your document notarized online through a secure video session.
 							</p>
 						</div>
@@ -563,50 +553,22 @@ export function ClientTransactionsContent({
 }
 
 function PolicyCard({
-	tone,
 	icon,
 	title,
 	body,
 }: {
-	tone: "info" | "warning"
 	icon: typeof CreditCardIcon
 	title: string
 	body: React.ReactNode
 }) {
-	const warning = tone === "warning"
 	return (
-		<section
-			className={cn(
-				"flex gap-3 rounded-2xl border p-4",
-				warning
-					? "border-amber-100 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-50"
-					: "border-sky-100 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50"
-			)}
-		>
-			<span
-				className={cn(
-					"flex size-10 shrink-0 items-center justify-center rounded-full",
-					warning
-						? "bg-amber-100 text-orange-500 dark:bg-amber-900 dark:text-orange-300"
-						: "bg-sky-100 text-sky-600 dark:bg-sky-900 dark:text-sky-300"
-				)}
-			>
-				<HugeiconsIcon icon={icon} className="size-5" aria-hidden />
+		<section className="border-border bg-card flex gap-3 rounded-xl border p-4">
+			<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+				<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
 			</span>
 			<div className="space-y-1 text-sm">
-				<p className={cn("font-semibold", warning && "text-orange-600 dark:text-orange-300")}>
-					{title}
-				</p>
-				<p
-					className={cn(
-						"leading-relaxed",
-						warning
-							? "text-amber-900/80 dark:text-amber-100/80"
-							: "text-sky-900/80 dark:text-sky-100/80"
-					)}
-				>
-					{body}
-				</p>
+				<p className="text-foreground font-medium">{title}</p>
+				<p className="text-muted-foreground leading-relaxed">{body}</p>
 			</div>
 		</section>
 	)
@@ -834,21 +796,10 @@ function TransactionActions({
 function DocumentCell({ row }: { row: ClientTransactionRow }) {
 	return (
 		<div className="flex min-w-0 items-center gap-3">
-			<span
-				className={cn(
-					"flex size-10 shrink-0 items-center justify-center rounded-xl",
-					row.kind === "consultation"
-						? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300"
-						: row.kind === "ren"
-							? "bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-300"
-							: row.status === "cancelled"
-								? "bg-violet-50 text-violet-500 dark:bg-violet-950 dark:text-violet-300"
-								: "bg-rose-50 text-rose-500 dark:bg-rose-950 dark:text-rose-300"
-				)}
-			>
+			<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
 				<HugeiconsIcon
 					icon={row.kind === "consultation" ? Message01Icon : File01Icon}
-					className="size-5"
+					className="size-4"
 					aria-hidden
 				/>
 			</span>
@@ -862,7 +813,7 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 
 function KindPill({ kind }: { kind: ClientTransactionKind }) {
 	return (
-		<span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-medium", KIND_PILL[kind])}>
+		<span className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", KIND_PILL[kind])}>
 			{KIND_LABEL[kind]}
 		</span>
 	)
@@ -872,7 +823,7 @@ function EnpCell({ name }: { name: string }) {
 	return (
 		<div className="flex items-center gap-2">
 			<Avatar className="size-8">
-				<AvatarFallback className={cn("text-[0.65rem] font-semibold", avatarColor(name))}>
+				<AvatarFallback className={cn("text-[0.65rem] font-medium", avatarColor())}>
 					{initials(name)}
 				</AvatarFallback>
 			</Avatar>
@@ -899,7 +850,7 @@ function StatusPill({ status }: { status: ClientTransactionStatus }) {
 	return (
 		<span
 			className={cn(
-				"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+				"inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
 				style.className
 			)}
 		>
@@ -987,7 +938,7 @@ function DownloadNotarizedButton({
 		<Button
 			type="button"
 			size="sm"
-			className={cn(ACTION_BUTTON, "bg-sky-600 text-white hover:bg-sky-700")}
+			className={ACTION_BUTTON}
 			disabled={pending}
 			onClick={() => void download()}
 		>
@@ -1025,7 +976,7 @@ function ViewRecordingButton({ appointmentId }: { appointmentId: string }) {
 		<Button
 			type="button"
 			size="sm"
-			className={cn(ACTION_BUTTON, "bg-sky-600 text-white hover:bg-sky-700")}
+			className={ACTION_BUTTON}
 			disabled={pending}
 			onClick={() => void open()}
 		>
@@ -1057,7 +1008,7 @@ function CancelUploadButton({ uploadId, title }: { uploadId: string; title: stri
 				variant="outline"
 				className={cn(
 					ACTION_BUTTON,
-					"border-red-200 bg-card text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+					"bg-card text-destructive hover:bg-destructive/10"
 				)}
 				onClick={() => setOpen(true)}
 			>

@@ -40,23 +40,23 @@ const CLOSED = new Set<Appointment["status"]>(["cancelled", "declined"])
 const SESSION_PILL: Record<string, { label: string; className: string }> = {
 	ended: {
 		label: "Completed",
-		className: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300",
+		className: "border-border bg-muted text-muted-foreground border",
 	},
 	confirmed: {
 		label: "Confirmed",
-		className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+		className: "border-border bg-muted text-muted-foreground border",
 	},
 	in_session: {
 		label: "In session",
-		className: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+		className: "bg-primary/10 text-primary",
 	},
 	quote_sent: {
 		label: "Quote sent",
-		className: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+		className: "border-border bg-muted text-muted-foreground border",
 	},
 	pending: {
 		label: "Pending",
-		className: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+		className: "bg-primary/10 text-primary",
 	},
 }
 
@@ -124,16 +124,10 @@ function sessionPlace(appointment: Appointment): string {
 	return appointment.sessionMode === "hybrid" ? "Hybrid" : "Online"
 }
 
-function IconBubble({
-	icon,
-	className,
-}: {
-	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	className: string
-}) {
+function IconMark({ icon }: { icon: React.ComponentProps<typeof HugeiconsIcon>["icon"] }) {
 	return (
-		<span className={cn("flex size-12 shrink-0 items-center justify-center rounded-full", className)}>
-			<HugeiconsIcon icon={icon} className="size-6" strokeWidth={2} aria-hidden />
+		<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+			<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} aria-hidden />
 		</span>
 	)
 }
@@ -141,7 +135,6 @@ function IconBubble({
 function StatCard({
 	href,
 	icon,
-	iconClassName,
 	label,
 	value,
 	detail,
@@ -149,7 +142,6 @@ function StatCard({
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	iconClassName: string
 	label: string
 	value: string
 	detail: React.ReactNode
@@ -158,12 +150,12 @@ function StatCard({
 	return (
 		<Link
 			href={href}
-			className="border-border bg-card text-foreground hover:border-primary/30 flex items-center gap-3 rounded-2xl border p-4 shadow-sm transition hover:shadow-md"
+			className="border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border px-4 py-3 transition"
 		>
-			<IconBubble icon={icon} className={iconClassName} />
+			<IconMark icon={icon} />
 			<div className="min-w-0 flex-1">
-				<p className="text-muted-foreground text-sm">{label}</p>
-				<p className="text-foreground text-3xl leading-none font-bold tabular-nums">
+				<p className="text-muted-foreground text-xs">{label}</p>
+				<p className="text-foreground mt-1 text-xl leading-none font-semibold tabular-nums">
 					{loading ? "…" : value}
 				</p>
 				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
@@ -178,13 +170,8 @@ function StatCard({
 	)
 }
 
-function CountLine({ color, children }: { color: string; children: React.ReactNode }) {
-	return (
-		<p className="flex items-center gap-1.5">
-			<span className={cn("size-1.5 shrink-0 rounded-full", color)} aria-hidden />
-			<span className="break-words">{children}</span>
-		</p>
-	)
+function CountLine({ children }: { children: React.ReactNode }) {
+	return <p className="break-words">{children}</p>
 }
 
 function SectionCard({
@@ -199,15 +186,20 @@ function SectionCard({
 	children: React.ReactNode
 }) {
 	return (
-		<section className="border-border bg-card flex min-w-0 flex-col rounded-2xl border p-4 shadow-sm sm:p-5">
+		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
 			<div className="mb-2 flex items-center justify-between gap-3">
-				<h2 className="text-foreground flex min-w-0 items-center gap-2 text-base font-semibold sm:text-lg">
-					<HugeiconsIcon icon={icon} className="text-primary size-5 shrink-0" strokeWidth={2} aria-hidden />
+				<h2 className="text-foreground flex min-w-0 items-center gap-2 text-sm font-medium">
+					<HugeiconsIcon
+						icon={icon}
+						className="text-muted-foreground size-4 shrink-0"
+						strokeWidth={2}
+						aria-hidden
+					/>
 					<span className="break-words">{title}</span>
 				</h2>
 				<Link
 					href={viewAllHref}
-					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full")}
+					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
 				>
 					View All
 				</Link>
@@ -220,9 +212,11 @@ function SectionCard({
 function DateBlock({ iso }: { iso: string }) {
 	const date = new Date(iso)
 	return (
-		<div className="bg-muted text-foreground flex w-14 shrink-0 flex-col items-center rounded-xl px-1 py-1.5 text-center">
-			<span className="text-[10px] font-semibold tracking-wide uppercase">{format(date, "MMM")}</span>
-			<span className="text-lg leading-none font-bold">{format(date, "d")}</span>
+		<div className="bg-muted text-foreground flex w-12 shrink-0 flex-col items-center rounded-md px-1 py-1.5 text-center">
+			<span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+				{format(date, "MMM")}
+			</span>
+			<span className="text-sm leading-none font-medium">{format(date, "d")}</span>
 			<span className="text-muted-foreground text-[10px]">{format(date, "EEE")}</span>
 		</div>
 	)
@@ -231,8 +225,6 @@ function DateBlock({ iso }: { iso: string }) {
 function QuickAction({
 	href,
 	icon,
-	iconClassName,
-	tileClassName,
 	title,
 	description,
 	wide = false,
@@ -240,8 +232,6 @@ function QuickAction({
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-	iconClassName: string
-	tileClassName: string
 	title: string
 	description: string
 	wide?: boolean
@@ -252,21 +242,18 @@ function QuickAction({
 			href={href}
 			{...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
 			className={cn(
-				"relative flex min-w-0 rounded-2xl p-4 text-left transition hover:shadow-sm",
-				wide ? "flex-row items-center gap-3 sm:col-span-2" : "min-h-40 flex-col items-start gap-3",
-				tileClassName
+				"border-border bg-card hover:bg-muted/40 flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
+				wide && "sm:col-span-2"
 			)}
 		>
-			<span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", iconClassName)}>
-				<HugeiconsIcon icon={icon} className="size-5" strokeWidth={2} aria-hidden />
-			</span>
-			<span className="min-w-0">
-				<span className="text-foreground block text-sm leading-snug font-semibold">{title}</span>
-				<span className="text-muted-foreground mt-1 block text-xs leading-relaxed">{description}</span>
+			<IconMark icon={icon} />
+			<span className="min-w-0 flex-1">
+				<span className="text-foreground block text-sm font-medium">{title}</span>
+				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">{description}</span>
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
-				className={cn("text-muted-foreground size-4 shrink-0", wide ? "ml-auto" : "absolute top-4 right-4")}
+				className="text-muted-foreground size-4 shrink-0"
 				strokeWidth={2}
 				aria-hidden
 			/>
@@ -383,14 +370,14 @@ export function EnpDashboardHome({
 	return (
 		<div className="space-y-4 sm:space-y-5">
 			<div className="flex min-w-0 items-center gap-4">
-				<Avatar className="size-16 sm:size-20">
+				<Avatar className="size-12">
 					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">
+					<AvatarFallback className="bg-muted text-foreground text-sm font-medium">
 						{initialsFrom(displayName || profile.name || "")}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1 className="text-foreground text-2xl font-bold break-words sm:text-3xl">{welcome}</h1>
+					<h1 className="text-foreground text-xl font-semibold break-words">{welcome}</h1>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 						Review client requests, upcoming sessions, and your notarial commission.
 					</p>
@@ -406,7 +393,6 @@ export function EnpDashboardHome({
 				<StatCard
 					href={actionHref}
 					icon={File01Icon}
-					iconClassName="bg-blue-600 text-white"
 					label="Action Required"
 					value={String(actionCount)}
 					loading={appointmentsLoading}
@@ -419,34 +405,31 @@ export function EnpDashboardHome({
 				<StatCard
 					href={appointmentsHref}
 					icon={Calendar03Icon}
-					iconClassName="bg-violet-600 text-white"
 					label="Appointments"
 					value={String(appointmentTotal)}
 					loading={appointmentsLoading}
 					detail={
 						<>
-							<CountLine color="bg-violet-500">{upcomingCount} Upcoming</CountLine>
-							<CountLine color="bg-emerald-500">{completedCount} Completed</CountLine>
+							<CountLine>{upcomingCount} upcoming</CountLine>
+							<CountLine>{completedCount} completed</CountLine>
 						</>
 					}
 				/>
 				<StatCard
 					href={appointmentsHref}
 					icon={File01Icon}
-					iconClassName="bg-emerald-500 text-white"
 					label="Quoted earnings"
 					value={formatPeso(quotedTotal)}
 					loading={appointmentsLoading}
-					detail={<CountLine color="bg-emerald-500">Open quotes that are not cancelled</CountLine>}
+					detail={<CountLine>Open quotes that are not cancelled</CountLine>}
 				/>
 				<StatCard
 					href={appointmentsHref}
 					icon={Video01Icon}
-					iconClassName="bg-rose-500 text-white"
 					label="Active sessions"
 					value={String(activeCount)}
 					loading={appointmentsLoading}
-					detail={<CountLine color="bg-rose-500">{upcomingCount} Still ahead</CountLine>}
+					detail={<CountLine>{upcomingCount} still ahead</CountLine>}
 				/>
 			</div>
 
@@ -494,7 +477,7 @@ export function EnpDashboardHome({
 											{canJoin ? (
 												<Link
 													href={appointmentLobbyPath(appointment.id, profile.role)}
-													className={cn(buttonVariants({ size: "sm" }), "w-full rounded-full sm:w-auto sm:min-w-28")}
+													className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto sm:min-w-28")}
 												>
 													Join Session
 												</Link>
@@ -503,7 +486,7 @@ export function EnpDashboardHome({
 													href={detailsHref}
 													className={cn(
 														buttonVariants({ variant: "outline", size: "sm" }),
-														"w-full rounded-full sm:w-auto sm:min-w-28"
+														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
 													View Details
@@ -547,7 +530,7 @@ export function EnpDashboardHome({
 											</p>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
-											<span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", pill.className)}>
+											<span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}>
 												{pill.label}
 											</span>
 											{amount ? <span className="text-foreground text-sm font-semibold">{amount}</span> : null}
@@ -561,9 +544,14 @@ export function EnpDashboardHome({
 			</div>
 
 			<div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
-				<section className="border-border bg-card order-1 flex h-full flex-col rounded-2xl border p-5 shadow-sm xl:order-1">
-					<h2 className="text-foreground mb-1 flex items-center gap-2 text-base font-semibold sm:text-lg">
-						<HugeiconsIcon icon={Shield01FreeIcons} className="text-primary size-5" strokeWidth={2} aria-hidden />
+				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5 xl:order-1">
+					<h2 className="text-foreground mb-1 flex items-center gap-2 text-sm font-medium">
+						<HugeiconsIcon
+							icon={Shield01FreeIcons}
+							className="text-muted-foreground size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Practice Status
 					</h2>
 					<p className="text-muted-foreground mb-3 text-sm">Identity, certification, and Supreme Court commission.</p>
@@ -575,64 +563,56 @@ export function EnpDashboardHome({
 							<li key={row.label}>
 								<Link
 									href={row.href}
-									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-3 transition"
+									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-md px-2 py-3 transition"
 								>
 									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
-										<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300">
-											<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-4" strokeWidth={2} aria-hidden />
-										</span>
+										<HugeiconsIcon
+											icon={CheckmarkCircle02Icon}
+											className="text-muted-foreground size-4 shrink-0"
+											strokeWidth={2}
+											aria-hidden
+										/>
 										<span className="break-words">{row.label}</span>
 									</span>
-									<span
-										className={
-											row.done
-												? "shrink-0 text-xs font-semibold tracking-wide text-emerald-600 dark:text-emerald-300"
-												: "shrink-0 text-xs font-semibold tracking-wide text-amber-600 dark:text-amber-300"
-										}
-									>
-										{row.value}
-									</span>
+									<span className="text-muted-foreground shrink-0 text-xs font-medium">{row.value}</span>
 								</Link>
 							</li>
 						))}
 					</ul>
 				</section>
 
-				<section className="border-border bg-card order-3 flex h-full flex-col rounded-2xl border p-5 shadow-sm lg:col-span-2 xl:order-2 xl:col-span-1">
-					<h2 className="text-foreground mb-4 flex items-center gap-2 text-base font-semibold sm:text-lg">
-						<HugeiconsIcon icon={Award04FreeIcons} className="size-5 text-amber-500" strokeWidth={2} aria-hidden />
+				<section className="border-border bg-card order-3 flex h-full flex-col rounded-xl border p-5 lg:col-span-2 xl:order-2 xl:col-span-1">
+					<h2 className="text-foreground mb-4 flex items-center gap-2 text-sm font-medium">
+						<HugeiconsIcon
+							icon={Award04FreeIcons}
+							className="text-muted-foreground size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Quick Actions
 					</h2>
-					<div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
 						<QuickAction
 							href={appointmentsHref}
 							icon={Calendar03Icon}
-							iconClassName="bg-indigo-600 text-white"
-							tileClassName="bg-indigo-50 dark:bg-indigo-950/40"
 							title="Appointments"
 							description="Review requests, quotes, and live sessions."
 						/>
 						<QuickAction
 							href={"/registry" as Route}
 							icon={StampFreeIcons}
-							iconClassName="bg-violet-600 text-white"
-							tileClassName="bg-violet-50 dark:bg-violet-950/40"
 							title="Notarial Book"
 							description="Open the electronic notarial registry."
 						/>
 						<QuickAction
 							href={"/messages" as Route}
 							icon={Message01Icon}
-							iconClassName="bg-fuchsia-600 text-white"
-							tileClassName="bg-fuchsia-50 dark:bg-fuchsia-950/40"
 							title="QChat"
 							description="Message clients and the support desks."
 						/>
 						<QuickAction
 							href={"/ien-session" as Route}
 							icon={SignatureFreeIcons}
-							iconClassName="bg-amber-500 text-white"
-							tileClassName="bg-amber-50 dark:bg-amber-950/40"
 							title="IEN Session"
 							description="Resume an in-person electronic session."
 						/>
@@ -640,8 +620,6 @@ export function EnpDashboardHome({
 							href={verifyDocumentPageHref({}) as Route}
 							external
 							icon={Shield01FreeIcons}
-							iconClassName="bg-sky-600 text-white"
-							tileClassName="bg-sky-50 dark:bg-sky-950/40"
 							title="Document verifier"
 							description="Confirm a notarized PDF is authentic."
 							wide
@@ -649,9 +627,14 @@ export function EnpDashboardHome({
 					</div>
 				</section>
 
-				<section className="border-border bg-card order-2 flex h-full flex-col rounded-2xl border p-5 shadow-sm lg:order-2 xl:order-3">
-					<h2 className="text-foreground mb-4 flex items-center gap-2 text-base font-semibold sm:text-lg">
-						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-5 text-sky-600" strokeWidth={2} aria-hidden />
+				<section className="border-border bg-card order-2 flex h-full flex-col rounded-xl border p-5 lg:order-2 xl:order-3">
+					<h2 className="text-foreground mb-4 flex items-center gap-2 text-sm font-medium">
+						<HugeiconsIcon
+							icon={HelpCircleFreeIcons}
+							className="text-muted-foreground size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Need Help?
 					</h2>
 					<div className="flex flex-1 flex-col justify-between gap-4">
@@ -678,19 +661,17 @@ export function EnpDashboardHome({
 			</div>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="flex flex-col gap-3 rounded-2xl border border-sky-100 bg-sky-50 p-5 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50">
+				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border p-5">
 					<div className="flex items-start gap-3">
-						<span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white">
-							<HugeiconsIcon icon={LicenseFreeIcons} className="size-5" strokeWidth={2} aria-hidden />
-						</span>
+						<IconMark icon={LicenseFreeIcons} />
 						<div className="min-w-0">
-							<h2 className="text-base font-semibold">
+							<h2 className="text-foreground text-sm font-medium">
 								{courseHref ? `Your ${brand.shortName} ENP Certificate` : "Your Certificate"}
 							</h2>
-							<p className="mt-1 font-mono text-xs break-all opacity-80">{certId}</p>
+							<p className="text-muted-foreground mt-1 font-mono text-xs break-all">{certId}</p>
 						</div>
 					</div>
-					<div className="text-sm leading-relaxed opacity-80">{certificateHint}</div>
+					<div className="text-muted-foreground text-sm leading-relaxed">{certificateHint}</div>
 					<div className="mt-auto flex flex-wrap gap-2">
 						{canViewCertificate ? (
 							<>
@@ -749,35 +730,30 @@ export function EnpDashboardHome({
 				</section>
 
 				{showCommission ? (
-					<section className="flex flex-col gap-3 rounded-2xl border border-violet-100 bg-violet-50 p-5 text-violet-950 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-50">
+					<section className="border-border bg-card flex flex-col gap-3 rounded-xl border p-5">
 						<div className="flex items-start gap-3">
-							<span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white">
-								<HugeiconsIcon icon={StampFreeIcons} className="size-5" strokeWidth={2} aria-hidden />
-							</span>
+							<IconMark icon={StampFreeIcons} />
 							<div>
-								<h2 className="text-base font-semibold">Electronic Notarial Commission</h2>
-								<p className="mt-1 text-sm leading-relaxed opacity-80">
+								<h2 className="text-foreground text-sm font-medium">Electronic Notarial Commission</h2>
+								<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
 									Submit qualifications, supporting documents, and undertakings to the Electronic Notary
 									Administrator.
 								</p>
 							</div>
 						</div>
-						<Link
-							href={commissionHref}
-							className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit rounded-full")}
-						>
+						<Link href={commissionHref} className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit")}>
 							{commissionLabel}
 						</Link>
 					</section>
 				) : (
-					<section className="border-border bg-card flex flex-col gap-3 rounded-2xl border p-5">
-						<h2 className="text-base font-semibold">Supreme Court commission</h2>
+					<section className="border-border bg-card flex flex-col gap-3 rounded-xl border p-5">
+						<h2 className="text-foreground text-sm font-medium">Supreme Court commission</h2>
 						<p className="text-muted-foreground text-sm leading-relaxed">
 							{scLabel}. {scHint}
 						</p>
 						<Link
 							href={profileHref}
-							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit rounded-full")}
+							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
 						>
 							View profile
 						</Link>
