@@ -79,6 +79,26 @@ describe("lawyer directory pagination", () => {
 		queryState.lawyersPending = false
 	})
 
+	it("filters the directory to lawyers or ENPs", async () => {
+		const user = userEvent.setup()
+		render(<ConsultationDirectoryContent isLoggedIn={false} />)
+
+		expect(screen.getByRole("button", { name: "All", pressed: true })).toBeInTheDocument()
+		expect(screen.getByText("Notary")).toBeInTheDocument()
+		expect(screen.getByText("Lawyer 1")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Lawyers" }))
+
+		expect(screen.queryByText("Notary")).not.toBeInTheDocument()
+		expect(screen.getByText("Lawyer 1")).toBeInTheDocument()
+		expect(screen.getByText("Lawyer 5")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "ENPs" }))
+
+		expect(screen.getByText("Notary")).toBeInTheDocument()
+		expect(screen.queryByText("Lawyer 1")).not.toBeInTheDocument()
+	})
+
 	it("changes the page size and advances through the remaining results", async () => {
 		const user = userEvent.setup()
 		render(<ConsultationDirectoryContent isLoggedIn={false} />)
