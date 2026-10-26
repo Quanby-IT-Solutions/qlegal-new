@@ -1302,8 +1302,8 @@ export const enterpriseIntakeWorkflows = createTable(
 			.default("document_review")
 			.$type<"document_review" | "appointment">(),
 		/**
-		 * Enterprise-only: admit non-ENP signers one-at-a-time into the LiveKit room.
-		 * `shared_room` keeps today's multi-participant meeting behavior.
+		 * Admit non-ENP signers one-at-a-time into the LiveKit room (`queued_1to1`),
+		 * or keep them in one shared room. Queued mode is for remote and hybrid video sessions.
 		 */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -3786,8 +3786,8 @@ export const appointments = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		/**
-		 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-		 * Default `shared_room` preserves multi-participant REN behavior.
+		 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+		 * on remote and hybrid video sessions. Default `shared_room` keeps everyone together.
 		 */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -4925,7 +4925,7 @@ export const documentReviewRequests = createTable(
 		 * so a client is never stranded by an exhausted deck.
 		 */
 		deckExhaustedAt: t.timestamp("deck_exhausted_at"),
-		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
+		/** Copied onto the approved appointment. `queued_1to1` admits signers one at a time. */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
 			.notNull()
