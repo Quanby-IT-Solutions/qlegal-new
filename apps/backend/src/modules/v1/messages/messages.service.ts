@@ -510,6 +510,25 @@ export class MessagesService {
 		updatedAt: string
 	}> {
 		const unreadCount = await this.unreadCountFor(conv.id, viewerUserId, conv)
+		const hiddenRows = await db
+			.select({ messageId: dmMessageUserDeletions.messageId })
+			.from(dmMessageUserDeletions)
+			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
+		const visibleMessageQuery = and(
+			eq(dmMessages.conversationId, conv.id),
+			hiddenRows.length > 0
+				? notInArray(
+						dmMessages.id,
+						hiddenRows.map(row => row.messageId)
+					)
+				: sql`true`
+		)
+		const [lastVisibleMessage] = await db
+			.select({ content: dmMessages.content, createdAt: dmMessages.createdAt })
+			.from(dmMessages)
+			.where(visibleMessageQuery)
+			.orderBy(desc(dmMessages.createdAt))
+			.limit(1)
 		return {
 			id: conv.id,
 			participantIds: [conv.lowUserId, conv.highUserId],
@@ -526,8 +545,8 @@ export class MessagesService {
 				verifiedByUserId.get(conv.lowUserId) ?? false,
 				verifiedByUserId.get(conv.highUserId) ?? false,
 			],
-			lastMessagePreview: conv.lastMessagePreview ?? null,
-			lastMessageAt: conv.lastMessageAt?.toISOString() ?? null,
+			lastMessagePreview: lastVisibleMessage?.content ?? null,
+			lastMessageAt: lastVisibleMessage?.createdAt.toISOString() ?? null,
 			superAdminArchivedAt: conv.superAdminArchivedAt?.toISOString() ?? null,
 			unreadCount,
 			createdAt: conv.createdAt.toISOString(),
