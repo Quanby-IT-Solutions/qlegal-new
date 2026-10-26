@@ -531,6 +531,8 @@ export const CreateDocumentReviewRequestSchema = z
 		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
+		/** Present only when the client entered through that ENP's direct upload invite. */
+		enpClientInviteToken: z.string().min(8).max(200).optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
