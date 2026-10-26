@@ -23,6 +23,7 @@ import {
 	getDirectoryLocation,
 	getDirectoryLocationOptions,
 } from "@/core/lib/directory-location"
+import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
@@ -227,10 +228,22 @@ export function ConsultationDirectoryContent({
 			</div>
 
 			<aside
-				aria-labelledby="enotarization-notice-title"
-				className="mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border border-yellow-300 bg-yellow-50 p-4 text-left sm:gap-4 sm:p-5 dark:border-yellow-700/60 dark:bg-yellow-950/30"
+				aria-labelledby="consultation-notice-title"
+				className={cn(
+					"mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5",
+					isNotarization
+						? "border-yellow-300 bg-yellow-50 text-yellow-900 dark:border-yellow-700/60 dark:bg-yellow-950/30 dark:text-yellow-200"
+						: "border-green-300 bg-green-50 text-green-900 dark:border-green-700/60 dark:bg-green-950/30 dark:text-green-200"
+				)}
 			>
-				<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-yellow-100 text-yellow-800 shadow-sm ring-1 ring-yellow-300/60 sm:size-10 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60">
+				<div
+					className={cn(
+						"flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10",
+						isNotarization
+							? "bg-yellow-100 text-yellow-800 ring-yellow-300/60 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60"
+							: "bg-green-100 text-green-800 ring-green-300/60 dark:bg-green-900/40 dark:text-green-300 dark:ring-green-700/60"
+					)}
+				>
 					<HugeiconsIcon
 						icon={InformationCircleIcon}
 						strokeWidth={1.75}
@@ -239,15 +252,13 @@ export function ConsultationDirectoryContent({
 					/>
 				</div>
 				<div className="min-w-0 space-y-1">
-					<h2
-						id="enotarization-notice-title"
-						className="text-sm font-semibold text-yellow-900 dark:text-yellow-200"
-					>
-						Important Notice
+					<h2 id="consultation-notice-title" className="text-sm font-semibold">
+						{isNotarization ? "Important Notice" : "Online Legal Consultation—Anywhere, Anytime!"}
 					</h2>
-					<p className="text-sm leading-relaxed text-yellow-900 dark:text-yellow-200">
-						We are working with the supreme court to expand access in the near future - thank you
-						for your patience.
+					<p className="text-sm leading-relaxed">
+						{isNotarization
+							? "Electronic notarization is currently available nationwide within the Philippines. Please wait for the official announcement from the Supreme Court of the Philippines regarding its availability for transactions abroad. Thank you for your understanding."
+							: "Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through NotarioPH by QLegal."}
 					</p>
 				</div>
 			</aside>
