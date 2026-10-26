@@ -26,7 +26,11 @@ jest.mock("@/config/env.config", () => ({
 	doconchainOrgEmailFallback: () => "owner@quanby.test",
 	publicAppUrlForDoconchainCommissionQr: () => "https://notario.ph",
 	usesDocusignForLiveSigning: () => false,
+	docusignMisconfiguredForLiveSigning: () => docusignMisconfig(),
 }))
+
+/** Overridden by the wrong-vendor test below; null everywhere else means "DocuSign is fine". */
+const docusignMisconfig = jest.fn<string | null, []>(() => null)
 
 let currentEnpEmail = ""
 jest.mock("@/common/database/database.client", () => {
@@ -264,5 +268,23 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		}
 		report("D. burst of 12", fake.calls, `\n    ${outcomes.join("\n    ")}`)
 		expect(outcomes.length).toBe(12)
+	})
+
+	it("E. DOCUMENT_SIGNING_PROVIDER=docusign with an unusable key must not fall back to DocOnChain", async () => {
+		currentEnpEmail = "enptesting@yopmail.com"
+		const fake = createFakeDoconchain({ members: [currentEnpEmail] })
+		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
+		docusignMisconfig.mockReturnValue(
+			"DOCUMENT_SIGNING_PROVIDER=docusign but DocuSign is unusable here: missing a readable JWT key"
+		)
+
+		let error = ""
+		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
+		report("E. docusign selected but unusable", fake.calls, `ERROR ${error.slice(0, 120)}`)
+
+		expect(error).toMatch(/DocuSign/)
+		expect(error).toMatch(/unusable/)
+		// The actual regression: a DocOnChain project (and a stg-app plot link) was created anyway.
+		expect(fake.calls).toHaveLength(0)
 	})
 })

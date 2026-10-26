@@ -1,5 +1,5 @@
-import { createEnv } from "@t3-oss/env-core"
 import { accessSync, constants as fsConstants } from "node:fs"
+import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
@@ -859,10 +859,44 @@ export function docusignEmbeddedReturnUrl(opts?: {
 /**
  * Live IEN + REN (not pre-signed) use DocuSign when configured.
  * Pre-signed always stays on DocOnChain.
+ *
+ * Note the `&& docusignConfigured()`: an unusable DocuSign config routes live signing to
+ * DocOnChain. That is only acceptable for *reading* projects that already live there — never for
+ * creating one. Creation paths must call `docusignMisconfiguredForLiveSigning` first.
  */
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
 	if (signingMode === "pre_signed") return false
 	return env.DOCUMENT_SIGNING_PROVIDER === "docusign" && docusignConfigured()
+}
+
+/**
+ * Why this exists: with DOCUMENT_SIGNING_PROVIDER=docusign but an unusable key, project creation
+ * used to fall through and quietly notarize on DocOnChain — the notary got a stg-app.doconchain.com
+ * plot link for an act the deployment had been configured to run on DocuSign. A vendor nobody
+ * selected is worse than a refusal, so creation stops here with the variable to fix.
+ *
+ * Returns null when DocuSign is either usable or not selected. Read paths must NOT call this:
+ * projects created while the config was broken still live on DocOnChain and must stay openable.
+ */
+export function docusignMisconfiguredForLiveSigning(
+	signingMode: string | null | undefined
+): string | null {
+	if (signingMode === "pre_signed") return null
+	if (env.DOCUMENT_SIGNING_PROVIDER !== "docusign") return null
+	if (docusignConfigured()) return null
+
+	const missing: string[] = []
+	if (!env.DOCUSIGN_INTEGRATION_KEY?.trim()) missing.push("DOCUSIGN_INTEGRATION_KEY")
+	if (!env.DOCUSIGN_USER_ID?.trim()) missing.push("DOCUSIGN_USER_ID")
+	const source = docusignPrivateKeySource()
+	if (source.kind === "none") {
+		missing.push(
+			source.unusablePath
+				? `a readable JWT key — DOCUSIGN_PRIVATE_KEY_PATH=${source.unusablePath} does not exist on this host, so unset it and set DOCUSIGN_PRIVATE_KEY (inline PEM) instead`
+				: "DOCUSIGN_PRIVATE_KEY (inline PEM), or a readable DOCUSIGN_PRIVATE_KEY_PATH"
+		)
+	}
+	return `DOCUMENT_SIGNING_PROVIDER=docusign but DocuSign is unusable here: missing ${missing.join("; ")}. Refusing to create this project on DocOnChain instead.`
 }
 
 export type Env = typeof env
