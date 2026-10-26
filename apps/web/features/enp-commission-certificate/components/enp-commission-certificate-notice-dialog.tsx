@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -52,7 +53,7 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 				<DialogHeader>
 					<DialogTitle>Commission certificate required for ENP status</DialogTitle>
 					<DialogDescription>
-						To protect the privacy, security, and integrity of electronic notarization, QLegal
+						To protect the privacy, security, and integrity of electronic notarization, {brand.name}
 						requires course-complete Lawyer accounts seeking ENP status to submit a valid Supreme
 						Court ENP Commission Certificate for Superadmin review.
 					</DialogDescription>
