@@ -239,11 +239,13 @@ export function MessagesSidebar() {
 						type="button"
 						role="menuitem"
 						className="hover:bg-primary hover:text-primary-foreground flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm"
-						onClick={() => {
+						onPointerDown={event => {
+							event.stopPropagation()
+							const conversation = actions.conversation
 							setActions(null)
 							void archiveConversation.mutateAsync({
-								id: actions.conversation.id,
-								archived: !actions.conversation.superAdminArchivedAt,
+								id: conversation.id,
+								archived: !conversation.superAdminArchivedAt,
 							})
 						}}
 					>
@@ -255,9 +257,11 @@ export function MessagesSidebar() {
 						type="button"
 						role="menuitem"
 						className="text-destructive hover:bg-destructive/10 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-						onClick={() => {
+						onPointerDown={event => {
+							event.stopPropagation()
+							const conversation = actions.conversation
 							setActions(null)
-							setPendingDelete(actions.conversation)
+							setPendingDelete(conversation)
 						}}
 					>
 						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
