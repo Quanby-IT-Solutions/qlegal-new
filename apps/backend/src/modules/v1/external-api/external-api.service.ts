@@ -13,6 +13,7 @@ import {
 	isNull,
 	lt,
 	ne,
+	notInArray,
 	or,
 	sql,
 	type SQL,
@@ -38,6 +39,7 @@ import { db } from "@/common/database/database.client"
 import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
 import {
 	mapQreditUsageItem,
+	NON_BILLABLE_APPOINTMENT_STATUSES,
 	QREDIT_USAGE_ENTRY_TYPES,
 	summarizeQreditUsage,
 	toQreditUsageEnp,
@@ -108,10 +110,13 @@ function qreditServiceFilter(service: IntegrationQreditService): SQL {
 			return and(notCommissionHearing, notConsultation, eq(appointments.sessionMode, "remote"))!
 		case "HYBRID":
 			return and(notCommissionHearing, notConsultation, eq(appointments.sessionMode, "hybrid"))!
+		case "KYC":
+			return eq(clientTokenLedger.entryType, "kyc")
 		case "OTHER":
 			return and(
 				notCommissionHearing,
 				notConsultation,
+				ne(clientTokenLedger.entryType, "kyc"),
 				sql`coalesce(${appointments.sessionMode}, '') not in ('in_person', 'remote', 'hybrid')`
 			)!
 	}
@@ -374,6 +379,15 @@ export class ExternalApiService {
 		]
 		if (input.enpId) {
 			filters.push(eq(clientTokenLedger.userId, input.enpId))
+		}
+		if (!input.includeCancelled) {
+			// Charges without an appointment (KYC, storage) always count.
+			filters.push(
+				or(
+					isNull(appointments.status),
+					notInArray(appointments.status, [...NON_BILLABLE_APPOINTMENT_STATUSES])
+				)!
+			)
 		}
 		if (input.subOrgId) {
 			// Materialized path `/rootId/childId`: the workspace itself or any descendant.

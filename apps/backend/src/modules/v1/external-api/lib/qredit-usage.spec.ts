@@ -37,15 +37,14 @@ describe("classifyQreditService", () => {
 		).toBe("COMMISSION_HEARING")
 	})
 
-	it("tags charges without an appointment as OTHER", () => {
-		expect(
-			classifyQreditService({
-				entryType: "kyc",
-				appointmentKind: null,
-				appointmentPurpose: null,
-				sessionMode: null,
-			})
-		).toBe("OTHER")
+	it("tags KYC charges as KYC and other non-session charges as OTHER", () => {
+		const noAppointment = { appointmentKind: null, appointmentPurpose: null, sessionMode: null }
+		expect(classifyQreditService({ ...noAppointment, entryType: "kyc" })).toBe("KYC")
+		expect(classifyQreditService({ ...noAppointment, entryType: "storage_upgrade" })).toBe("OTHER")
+	})
+
+	it("keeps in-session KYC with its session", () => {
+		expect(classifyQreditService({ ...session("remote"), entryType: "session_kyc" })).toBe("REN")
 	})
 })
 
@@ -147,7 +146,7 @@ describe("mapQreditUsageItem", () => {
 			clientName: null,
 			clientEmail: null,
 		})
-		expect(item.service).toBe("OTHER")
+		expect(item.service).toBe("KYC")
 		expect(item.appointment).toBeNull()
 		expect(item.workspace).toBeNull()
 	})
@@ -211,7 +210,7 @@ describe("summarizeQreditUsage", () => {
 			["IEN", 1, 2, 100],
 			["REN", 2, 5, 250],
 			["CONSULTATION", 0, 2, 100],
-			["OTHER", 0, 1, 50],
+			["KYC", 0, 1, 50],
 		])
 		expect(summary!.byService[1]!.charges.map(c => [c.chargeType, c.qredits])).toEqual([
 			["session_fee", 4],

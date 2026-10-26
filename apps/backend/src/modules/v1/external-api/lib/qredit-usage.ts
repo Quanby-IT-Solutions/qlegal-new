@@ -29,8 +29,12 @@ const SERVICE_ORDER: IntegrationQreditService[] = [
 	"HYBRID",
 	"CONSULTATION",
 	"COMMISSION_HEARING",
+	"KYC",
 	"OTHER",
 ]
+
+/** Sessions that did not go through; their charges are left out of billing unless asked for. */
+export const NON_BILLABLE_APPOINTMENT_STATUSES = ["cancelled", "declined"] as const
 
 export type QreditServiceSource = {
 	entryType: string
@@ -43,6 +47,7 @@ export function classifyQreditService(source: QreditServiceSource): IntegrationQ
 	if (source.entryType === "hearing_apply" || source.appointmentKind === "commission_hearing") {
 		return "COMMISSION_HEARING"
 	}
+	if (source.entryType === "kyc") return "KYC"
 	if (source.appointmentPurpose === "consultation") return "CONSULTATION"
 	switch (source.sessionMode) {
 		case "in_person":

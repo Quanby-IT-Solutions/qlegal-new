@@ -108,15 +108,22 @@ export const GetIntegrationEnpInputSchema = z.object({
 	id: z.string().min(1),
 })
 
-/** What a Qredit charge was for: IEN / REN / hybrid notarization, consultation, hearing, or other. */
+/** What a Qredit charge was for: IEN / REN / hybrid notarization, consultation, hearing, KYC, or other. */
 export const IntegrationQreditServiceEnum = z.enum([
 	"IEN",
 	"REN",
 	"HYBRID",
 	"CONSULTATION",
 	"COMMISSION_HEARING",
+	"KYC",
 	"OTHER",
 ])
+
+/** Query-string boolean: only `true` / `"true"` enable it (`z.coerce.boolean` treats "false" as true). */
+const QueryBooleanSchema = z
+	.union([z.boolean(), z.enum(["true", "false"])])
+	.optional()
+	.transform(value => value === true || value === "true")
 
 const QreditUsagePeriodInputSchema = z.object({
 	/** Inclusive start of the period. */
@@ -127,6 +134,11 @@ const QreditUsagePeriodInputSchema = z.object({
 	enpId: z.string().min(1).optional(),
 	/** Only charges made in this workspace or any of its child enterprises. */
 	subOrgId: z.string().min(1).optional(),
+	/**
+	 * Include charges on sessions that were later cancelled or declined (e.g. a REN reschedule fee).
+	 * Off by default so billing only counts sessions that went through.
+	 */
+	includeCancelled: QueryBooleanSchema,
 })
 
 const periodIsOrdered = (input: { from: string; to: string }) =>
