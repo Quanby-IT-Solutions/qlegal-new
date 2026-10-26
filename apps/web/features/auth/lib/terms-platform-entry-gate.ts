@@ -18,7 +18,9 @@ export function isPlatformEntryKycExempt(role: UserRole): boolean {
 }
 
 /** True when the terms modal must block site chrome (documents and/or KYC incomplete). */
-export function needsPlatformEntryModal(bootstrap: SessionBootstrap): boolean {
+export function needsPlatformEntryModal(
+	bootstrap: Pick<SessionBootstrap, "termsAcceptedAt" | "identityStatus" | "role">
+): boolean {
 	if (!bootstrap.termsAcceptedAt) return true
 	if (isPlatformEntryKycExempt(bootstrap.role)) return false
 	if (KYC_VERIFICATION_TEMPORARILY_DISABLED) return false

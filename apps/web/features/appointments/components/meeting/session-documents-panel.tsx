@@ -150,6 +150,102 @@ function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): bo
 	return !att.doconchainProjectUuid?.trim()
 }
 
+function resolveInitiationFeePhp(
+	att: AppointmentAttachment,
+	bookedTypes: AppointmentBookedDocumentType[]
+): number | null {
+	if (typeof att.feePhp === "number" && att.feePhp > 0) return att.feePhp
+	if (att.enpDocumentTypeId) {
+		const booked = bookedTypes.find(type => type.id === att.enpDocumentTypeId)
+		if (booked && booked.pricePhpSnapshot > 0) return booked.pricePhpSnapshot
+	}
+	return null
+}
+
+function InitiateAllSigningDialog({
+	open,
+	onOpenChange,
+	documents,
+	feeDrafts,
+	feeErrors,
+	onFeeChange,
+	isSubmitting,
+	progress,
+	onConfirm,
+}: {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	documents: { fileObjectId: string; displayName: string }[]
+	feeDrafts: Record<string, string>
+	feeErrors: Record<string, string | undefined>
+	onFeeChange: (fileObjectId: string, value: string) => void
+	isSubmitting: boolean
+	progress: { current: number; total: number; name: string } | null
+	onConfirm: () => void
+}) {
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-md">
+				<DialogHeader>
+					<DialogTitle>Initiate all signing projects</DialogTitle>
+					<DialogDescription>
+						Create signing projects for every document attached to this booking before plotting or
+						signing.
+					</DialogDescription>
+				</DialogHeader>
+				{progress ? (
+					<div className="flex items-center gap-2 rounded-md border px-3 py-2.5 text-xs">
+						<Spinner className="size-4 shrink-0" />
+						<span>
+							Creating project {progress.current} of {progress.total}: {progress.name}
+						</span>
+					</div>
+				) : (
+					<div className="max-h-[min(40vh,16rem)] space-y-3 overflow-y-auto pr-1">
+						{documents.map(doc => (
+							<div key={doc.fileObjectId} className="space-y-1.5">
+								<Label htmlFor={`initiate-all-fee-${doc.fileObjectId}`} className="text-xs">
+									{doc.displayName}
+								</Label>
+								<Input
+									id={`initiate-all-fee-${doc.fileObjectId}`}
+									type="number"
+									min={0}
+									step={1}
+									value={feeDrafts[doc.fileObjectId] ?? ""}
+									onChange={event => onFeeChange(doc.fileObjectId, event.target.value)}
+									placeholder="Fee (PHP)"
+									disabled={isSubmitting}
+								/>
+								{feeErrors[doc.fileObjectId] ? (
+									<p className="text-destructive text-xs" role="alert">
+										{feeErrors[doc.fileObjectId]}
+									</p>
+								) : null}
+							</div>
+						))}
+					</div>
+				)}
+				<DialogFooter className="gap-2 sm:gap-0">
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={isSubmitting}
+					>
+						Cancel
+					</Button>
+					<Button type="button" disabled={isSubmitting} onClick={onConfirm}>
+						{isSubmitting
+							? "Initiating…"
+							: `Initiate ${documents.length} document${documents.length === 1 ? "" : "s"}`}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
+}
+
 /** Explicit 0 is already paid. null means the fee was never set. */
 function formatFeePhp(amountPhp: number): string {
 	return `₱${amountPhp.toLocaleString("en-PH")}`
@@ -1286,6 +1382,18 @@ export function SessionDocumentsPanel({
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
 		undefined
 	)
+	const [initiateAllOpen, setInitiateAllOpen] = React.useState(false)
+	const [initiateAllFees, setInitiateAllFees] = React.useState<Record<string, string>>({})
+	const [initiateAllRemarks, setInitiateAllRemarks] = React.useState<Record<string, string>>({})
+	const [initiateAllFeeErrors, setInitiateAllFeeErrors] = React.useState<
+		Record<string, string | undefined>
+	>({})
+	const [isInitiatingAll, setIsInitiatingAll] = React.useState(false)
+	const [initiateAllProgress, setInitiateAllProgress] = React.useState<{
+		current: number
+		total: number
+		name: string
+	} | null>(null)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
 	const isConsultationViewOnly =
@@ -1664,6 +1772,24 @@ export function SessionDocumentsPanel({
 							</ol>
 						</details>
 					) : null}
+					{showInitiateAllButton ? (
+						<div className="rounded-md border border-dashed px-3 py-2.5">
+							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
+								Create all signing projects before plotting or signing to avoid DocOnChain display
+								issues.
+							</p>
+							<Button
+								type="button"
+								size="sm"
+								disabled={isInitiatingAll || createProject.isPending}
+								onClick={openInitiateAllFlow}
+							>
+								{isInitiatingAll
+									? "Initiating…"
+									: `Initiate All Signing (${pendingInitiationDocs.length})`}
+							</Button>
+						</div>
+					) : null}
 					{canUploadDocuments && !hasBookedSections && !uploadsLocked ? (
 						<Button
 							type="button"
@@ -1799,6 +1925,23 @@ export function SessionDocumentsPanel({
 					onSubmit={handleUpload}
 				/>
 			) : null}
+
+			<InitiateAllSigningDialog
+				open={initiateAllOpen}
+				onOpenChange={open => {
+					if (!isInitiatingAll) setInitiateAllOpen(open)
+				}}
+				documents={pendingInitiationDialogDocs}
+				feeDrafts={initiateAllFees}
+				feeErrors={initiateAllFeeErrors}
+				onFeeChange={(fileObjectId, value) => {
+					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
+					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
+				}}
+				isSubmitting={isInitiatingAll}
+				progress={initiateAllProgress}
+				onConfirm={confirmInitiateAllFromDialog}
+			/>
 		</div>
 	)
 }
