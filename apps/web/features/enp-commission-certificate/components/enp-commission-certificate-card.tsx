@@ -71,7 +71,10 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 	}
 
 	return (
-		<Card className="border-border/80 w-full shadow-md">
+		<Card
+			id="profile-commission-certificate"
+			className="border-border/80 w-full scroll-mt-24 shadow-md"
+		>
 			<CardHeader className="space-y-1">
 				<div className="flex items-center justify-between gap-3">
 					<CardTitle className="text-xl">Commission certificate required</CardTitle>

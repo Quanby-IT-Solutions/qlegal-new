@@ -106,7 +106,7 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 	return (
 		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">{value || "—"}</p>
+			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
 	)
 }
@@ -392,7 +392,8 @@ export function ProfilePageContent({
 			focus !== "tokens" &&
 			focus !== "attestation" &&
 			focus !== "wallet" &&
-			focus !== "esnapped"
+			focus !== "esnapped" &&
+			focus !== "commission-certificate"
 		) {
 			return
 		}
@@ -409,7 +410,9 @@ export function ProfilePageContent({
 								? "profile-attestation-text"
 								: focus === "wallet"
 									? "profile-wallet"
-									: "profile-tokens"
+									: focus === "commission-certificate"
+										? "profile-commission-certificate"
+										: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -1241,6 +1244,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 					</div>
 				}
+				commissionCertificateCard={<EnpCommissionCertificateCard profile={profile} />}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
