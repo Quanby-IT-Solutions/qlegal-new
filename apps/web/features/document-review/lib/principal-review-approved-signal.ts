@@ -1,7 +1,7 @@
 const EVENT = "qlegal:principal-review-attention"
 const GLOW_TTL_MS = 3_500
 
-export type PrincipalReviewAttentionStatus = "quote_sent" | "approved"
+export type PrincipalReviewAttentionStatus = "quote_sent" | "approved" | "enp_decision"
 
 type PrincipalReviewAttentionDetail = {
 	reviewRequestId: string

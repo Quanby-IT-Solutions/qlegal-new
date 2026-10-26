@@ -16,6 +16,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -27,7 +28,6 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
-import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -39,22 +39,27 @@ import { ClientCancelAppointmentButton } from "@/features/appointments/component
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
+import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import {
 	buildIenSignHref,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
+	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
+	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
+import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
@@ -75,12 +80,13 @@ import {
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
-import { ReviewDocumentVersionsCard } from "./review-document-versions-card"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
+import { ReviewDocumentVersionsCard } from "./review-document-versions-card"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
@@ -92,6 +98,43 @@ function formatTimestamp(iso: string | Date): string {
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+type DocumentPreviewRow = {
+	fileObjectId: string
+	displayName: string | null
+	latest: boolean
+	sizeLabel: string | null
+	feePhp: number | null
+}
+
+/** Newest version of each document first. `fileObjectId` on the request file is that version. */
+function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
+	return files.flatMap(file => {
+		const versions = file.versions ?? []
+		const feePhp = typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : null
+		if (versions.length === 0) {
+			return [
+				{
+					fileObjectId: file.fileObjectId,
+					displayName: file.displayName,
+					latest: true,
+					sizeLabel: formatBytes(file.sizeBytes),
+					feePhp,
+				},
+			]
+		}
+		return versions.map(version => {
+			const latest = version.fileObjectId === file.fileObjectId
+			return {
+				fileObjectId: version.fileObjectId,
+				displayName: version.displayName,
+				latest,
+				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
+				feePhp: latest ? feePhp : null,
+			}
+		})
+	})
 }
 
 function renRecordingSummary(request: DocumentReviewRequest): string | null {
@@ -156,6 +199,12 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 	}
 	if (request.status === "approved") return "The quote has been accepted."
 	if (request.status === "pending") {
+		if (clientMustDecideAssignedEnp(request)) {
+			if (isEnp) return "Waiting for the client to accept you before you can send a quote."
+			return isConsultationOnlyPurpose(request.appointmentPurpose)
+				? "A lawyer approved this booking. Accept or deny them before they send a quote."
+				: "A notary approved this upload. Accept or deny them before they send a quote."
+		}
 		// A consultation is booked, not uploaded; the word "upload" describes the other service.
 		return isConsultationOnlyPurpose(request.appointmentPurpose)
 			? "The ENP is reviewing this booking."
@@ -196,6 +245,12 @@ function reviewNextAction({
 			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
+		if (clientMustDecideAssignedEnp(request)) {
+			if (isEnp && isAssignedEnp) return "Wait for the client to accept you, then send a quote."
+			return isConsultationOnlyPurpose(request.appointmentPurpose)
+				? "Accept or deny this lawyer."
+				: "Accept or deny this notary."
+		}
 		if (isEnp && isAssignedEnp) return "Send the quote to the principal."
 		return isConsultationOnlyPurpose(request.appointmentPurpose)
 			? "Wait for the ENP / Lawyer to send a quote."
@@ -217,7 +272,9 @@ function reviewNextAction({
 	if (request.status === "approved" && request.approvedPath === "quicksign") {
 		if (isEnp) return "Open the IEN session."
 		return request.activeIenSigning
-			? "Your notary sent signing links. Click Start IEN to sign."
+			? request.files.length > 1
+				? "Your notary sent a signing link. Use Sign IEN on the document that is your turn."
+				: "Your notary sent signing links. Click Sign IEN to sign."
 			: "Wait for the ENP to complete notarization."
 	}
 	if (request.notarizationComplete) return "No further action is needed."
@@ -309,7 +366,9 @@ function reviewProgressSteps({
 							? "Consultation session started."
 							: "Remote online notarization room opened."
 						: ienLinksSent
-							? "Your notary sent signing links. Click Start IEN to sign."
+							? request.files.length > 1
+								? "Your notary sent a signing link. Use Sign IEN on the document that is your turn."
+								: "Your notary sent signing links. Click Sign IEN to sign."
 							: isConsultation
 								? "Waiting for the ENP / Lawyer to start the session."
 								: "Waiting for the ENP to open the room.",
@@ -328,12 +387,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
+	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const acceptEnpMutation = useAcceptAssignedEnpMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
+	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
+	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
@@ -406,9 +469,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			claimAndQuoteHandledRef.current = true
 			void claimMutation
 				.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-				.then(() => {
-					toast.success("Upload approved — send your quote")
-					setSendQuoteOpen(true)
+				.then(updated => {
+					const waiting = clientMustDecideAssignedEnp(updated)
+					toast.success(
+						waiting
+							? "Upload approved — waiting for the client to accept you"
+							: "Upload approved — send your quote"
+					)
+					if (!waiting) setSendQuoteOpen(true)
 					void requestQ.refetch()
 				})
 				.catch(error => {
@@ -424,8 +492,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 		claimAndQuoteHandledRef.current = true
 
-		if (request.status === "pending" && assignedToMe) {
+		if (request.status === "pending" && assignedToMe && !clientMustDecideAssignedEnp(request)) {
 			setSendQuoteOpen(true)
+		} else if (request.status === "pending" && assignedToMe) {
+			toast.message("Waiting for the client to accept you before you can send a quote.")
 		} else if (assignedToMe) {
 			toast.message("This upload is already past the quote step.")
 		} else {
@@ -486,6 +556,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 		return null
 	})()
+	const previewRows = documentPreviewRows(request.files)
+	const selectedPreview =
+		previewRows.find(row => row.fileObjectId === selectedFileId) ??
+		previewRows.find(row => row.fileObjectId === request.files[0]?.fileObjectId) ??
+		previewRows[0] ??
+		null
+	const kycRecord = kycQ.data
+	const previewKyc = isEnp
+		? {
+				name: kycRecord?.clientName?.trim() || request.clientName,
+				governmentIdType: kycRecord?.governmentIdType?.trim() || null,
+				front: kycRecord?.front
+					? { url: kycRecord.front.url, contentType: kycRecord.front.contentType }
+					: null,
+				back: kycRecord?.back
+					? { url: kycRecord.back.url, contentType: kycRecord.back.contentType }
+					: null,
+				loading: kycQ.isLoading,
+				error: kycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this client yet.",
+				errorMessage: "Could not load the client’s KYC ID for this review.",
+			}
+		: null
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -582,13 +675,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
-	const activeIenSigning = request.activeIenSigning
-	const clientStartIenHref = activeIenSigning
-		? (`/appointments/${activeIenSigning.appointmentId}/ien-sign?${new URLSearchParams({
-				documentFileId: activeIenSigning.documentFileId,
-				role: "principal",
-			}).toString()}` as Route)
-		: null
+	const ienSignDocuments = [...request.files]
+		.sort((a, b) => a.sortOrder - b.sortOrder)
+		.map(file => ({
+			fileObjectId: file.fileObjectId,
+			displayName: file.displayName,
+			documentType: file.documentType,
+			sortOrder: file.sortOrder,
+			versionFileIds: (file.versions ?? []).map(version => version.fileObjectId),
+		}))
+	const multipleIenDocuments = showClientStartIen && ienSignDocuments.length > 1
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -614,6 +710,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
+	async function acceptAssignedEnp() {
+		if (acceptEnpMutation.isPending) return
+		try {
+			await acceptEnpMutation.mutateAsync({ id: request.id })
+			toast.success(`You accepted ${request.enpName ?? `this ${assignedEnpRoleLabel(request)}`}`)
+			await requestQ.refetch()
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not accept this notary"))
+		}
+	}
+
 	async function cancelRequest() {
 		try {
 			const updated = await cancelMutation.mutateAsync(request.id)
@@ -637,10 +744,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			await claimMutation.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-			toast.success("Upload approved — send your quote next")
+			const updated = await claimMutation.mutateAsync({
+				id: request.id,
+				claimToken: claimTokenFromLink,
+			})
+			const waiting = clientMustDecideAssignedEnp(updated)
+			toast.success(
+				waiting
+					? "Upload approved — waiting for the client to accept you"
+					: "Upload approved — send your quote next"
+			)
 			await requestQ.refetch()
-			setSendQuoteOpen(true)
+			if (!waiting) setSendQuoteOpen(true)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -670,6 +785,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
+			/>
+			<DenyAssignedEnpDialog
+				request={request}
+				open={denyEnpOpen}
+				onOpenChange={open => {
+					setDenyEnpOpen(open)
+					if (!open) void requestQ.refetch()
+				}}
 			/>
 			<DmPeerChatSheet
 				open={chatOpen}
@@ -771,7 +894,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{claimMutation.isPending ? "Approving…" : "Approve"}
 						</Button>
 					) : null}
-					{isEnp && request.status === "pending" ? (
+					{!isEnp && clientMustDecideAssignedEnp(request) ? (
+						<>
+							<Button
+								type="button"
+								onClick={() => void acceptAssignedEnp()}
+								disabled={acceptEnpMutation.isPending}
+							>
+								{acceptEnpMutation.isPending
+									? "Accepting…"
+									: `Accept ${assignedEnpRoleLabel(request)}`}
+							</Button>
+							<Button type="button" variant="outline" onClick={() => setDenyEnpOpen(true)}>
+								Deny {assignedEnpRoleLabel(request)}
+							</Button>
+						</>
+					) : null}
+					{isEnp && request.status === "pending" && clientMustDecideAssignedEnp(request) ? (
+						<span className="text-muted-foreground text-xs">
+							Waiting for the client to accept you
+						</span>
+					) : null}
+					{isEnp && request.status === "pending" && !clientMustDecideAssignedEnp(request) ? (
 						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
 							Send quote
 						</Button>
@@ -801,21 +945,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Open signing link
 						</Link>
 					) : null}
-					{showClientStartIen ? (
-						clientStartIenHref ? (
-							<Link href={clientStartIenHref} className={buttonVariants()}>
-								Start IEN
-							</Link>
-						) : (
-							<>
-								<Button type="button" disabled>
-									Start IEN
-								</Button>
-								<span className="text-muted-foreground text-xs">
-									Available once your notary sends signing links
-								</span>
-							</>
-						)
+					{showClientStartIen && !multipleIenDocuments ? (
+						<ClientIenSignActions
+							documents={ienSignDocuments}
+							activeIenSigning={request.activeIenSigning ?? null}
+							currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+							layout="single"
+						/>
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
@@ -875,6 +1011,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</div>
 
+			{multipleIenDocuments ? (
+				<ClientIenSignActions
+					documents={ienSignDocuments}
+					activeIenSigning={request.activeIenSigning ?? null}
+					currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+					layout="list"
+				/>
+			) : null}
+
 			{showHybridSetupPanel ? (
 				<HybridSetupPanel
 					viewer={hybridPanelViewer}
@@ -890,6 +1035,91 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				) : (
 					<EdstDetailsCard source="documentReviewRequest" id={request.id} />
 				)
+			) : null}
+
+			{previewRows.length > 0 ? (
+				<Card>
+					<CardHeader className="flex flex-row items-start justify-between gap-3">
+						<div className="space-y-1.5">
+							<CardTitle>Documents</CardTitle>
+							<CardDescription>
+								{isEnp
+									? "Review the document beside the client’s government ID."
+									: canUploadVersions
+										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
+										: "The ENP and the client can upload new versions after the client has paid the quote."}
+							</CardDescription>
+						</div>
+						{uploadViewer !== "other" ? (
+							<UploadReviewFileVersionButton
+								request={request}
+								documents={request.files.map(file => ({
+									documentKey: file.documentKey ?? file.fileObjectId,
+									displayName: file.displayName,
+								}))}
+								viewer={uploadViewer}
+								disabledReason={
+									canUploadVersions
+										? (uploadClosedReason ?? undefined)
+										: "Available after the client has paid the quote"
+								}
+								className="shrink-0"
+							/>
+						) : null}
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<ul className="grid gap-2">
+							{previewRows.map(row => {
+								const selected = selectedPreview?.fileObjectId === row.fileObjectId
+								return (
+									<li key={row.fileObjectId}>
+										<button
+											type="button"
+											aria-pressed={selected}
+											onClick={() => setSelectedFileId(row.fileObjectId)}
+											className={cn(
+												"flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
+												row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70",
+												selected && "ring-primary ring-2"
+											)}
+										>
+											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+												PDF
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="flex flex-wrap items-center gap-2">
+													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
+													{row.latest ? <Badge>Used for signing</Badge> : null}
+												</div>
+												{row.sizeLabel ? (
+													<p className="text-muted-foreground text-xs">
+														{row.sizeLabel}
+														{row.latest ? " · Latest version" : ""}
+													</p>
+												) : null}
+											</div>
+											{row.feePhp !== null ? (
+												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
+											) : null}
+										</button>
+									</li>
+								)
+							})}
+						</ul>
+						{selectedPreview ? (
+							<div className="overflow-hidden rounded-lg border">
+								<DocumentPreviewWithKycPanel
+									fileObjectId={selectedPreview.fileObjectId}
+									displayName={selectedPreview.displayName ?? "Document"}
+									kyc={previewKyc}
+									className="min-h-[32rem]"
+								/>
+							</div>
+						) : null}
+					</CardContent>
+				</Card>
 			) : null}
 
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
@@ -1151,7 +1381,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 						</CardContent>
 					</Card>
-
 					<ReviewDocumentVersionsCard
 						request={request}
 						viewer={uploadViewer}

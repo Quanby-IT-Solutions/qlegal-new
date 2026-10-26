@@ -53,6 +53,16 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
+	 * Set on the first successful identity verification until the user confirms
+	 * the name captured from their ID.
+	 */
+	kycNameReviewRequired: t.boolean("kyc_name_review_required").notNull().default(false),
+	/**
+	 * False only while that first verification is still reading the ID name.
+	 * Existing accounts stay settled so they are not asked to confirm.
+	 */
+	kycNameCaptureSettled: t.boolean("kyc_name_capture_settled").notNull().default(true),
+	/**
 	 * Admin-assigned account label (normal or enterprise). It does not control who
 	 * can offer or take consultations.
 	 */
@@ -1292,8 +1302,8 @@ export const enterpriseIntakeWorkflows = createTable(
 			.default("document_review")
 			.$type<"document_review" | "appointment">(),
 		/**
-		 * Enterprise-only: admit non-ENP signers one-at-a-time into the LiveKit room.
-		 * `shared_room` keeps today's multi-participant meeting behavior.
+		 * Admit non-ENP signers one-at-a-time into the LiveKit room (`queued_1to1`),
+		 * or keep them in one shared room. Queued mode is for remote and hybrid video sessions.
 		 */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -1956,6 +1966,10 @@ export const enpProfiles = createTable(
 			.text("commission_certificate_reviewed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
+		/** One-time advisory dismissal for course-complete Lawyer accounts. */
+		commissionCertificateNoticeDismissedAt: t.timestamp(
+			"commission_certificate_notice_dismissed_at"
+		),
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
@@ -3798,8 +3812,8 @@ export const appointments = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		/**
-		 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-		 * Default `shared_room` preserves multi-participant REN behavior.
+		 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+		 * on remote and hybrid video sessions. Default `shared_room` keeps everyone together.
 		 */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -4702,6 +4716,8 @@ export const appointmentDocuments = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** BIR ATC code the ENP entered when attaching the stamps. */
+		edstAtcCode: t.text("edst_atc_code"),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote. */
@@ -4937,7 +4953,7 @@ export const documentReviewRequests = createTable(
 		 * so a client is never stranded by an exhausted deck.
 		 */
 		deckExhaustedAt: t.timestamp("deck_exhausted_at"),
-		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
+		/** Copied onto the approved appointment. `queued_1to1` admits signers one at a time. */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
 			.notNull()
@@ -4948,6 +4964,11 @@ export const documentReviewRequests = createTable(
 		 * Declining such a quote closes the request instead of releasing it to the open pool.
 		 */
 		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
+		/**
+		 * When the client accepted the ENP who approved this upload.
+		 * Null until then; a client-initiated quote cannot be sent without it.
+		 */
+		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -5228,6 +5249,11 @@ export const documentReviewEnpApprovals = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		approvedAt: t.timestamp("approved_at").notNull().defaultNow(),
+		/**
+		 * Set when the client denies this ENP. Null keeps the permanent one-approval lock.
+		 * A denial can be approved again after the cooldown elapses.
+		 */
+		clientDeniedAt: t.timestamp("client_denied_at"),
 	}),
 	t => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
@@ -5281,6 +5307,8 @@ export const documentReviewRequestFiles = createTable(
 		edstTransactionNo: t.text("edst_transaction_no"),
 		edstPaidAt: t.timestamp("edst_paid_at"),
 		edstAmountCentavos: t.integer("edst_amount_centavos"),
+		/** BIR ATC code the ENP entered when attaching the stamps. */
+		edstAtcCode: t.text("edst_atc_code"),
 		/** Notarial book entry locked when the ENP saves eDST details for this instrument. */
 		edstEntryNumber: t.text("edst_entry_number"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
@@ -5869,6 +5897,10 @@ export const dmConversations = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		lastMessagePreview: t.text("last_message_preview"),
 		lastMessageAt: t.timestamp("last_message_at"),
+		/** Soft archive visible only in the Superadmin QChat workspace. */
+		superAdminArchivedAt: t.timestamp("super_admin_archived_at"),
+		/** Hide this conversation only from the Superadmin QChat workspace. */
+		superAdminDeletedAt: t.timestamp("super_admin_deleted_at"),
 		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
 		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -5902,6 +5934,7 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		deletedForEveryoneAt: t.timestamp("deleted_for_everyone_at"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		/**
 		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
@@ -5922,6 +5955,26 @@ export const dmMessages = createTable(
 		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
 			.on(t.conversationId, t.senderUserId, t.dedupeKey)
 			.where(sql`${t.dedupeKey} is not null`),
+	]
+)
+
+/** Per-user message deletion; the message remains visible to other participants. */
+export const dmMessageUserDeletions = createTable(
+	"dm_message_user_deletions",
+	t => ({
+		messageId: t
+			.text("message_id")
+			.notNull()
+			.references(() => dmMessages.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		deletedAt: t.timestamp("deleted_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.messageId, t.userId] }),
+		index("dm_message_user_deletions_user_id_idx").on(t.userId),
 	]
 )
 
@@ -6554,6 +6607,7 @@ export const relations = defineRelations(
 		registryActs,
 		dmConversations,
 		dmMessages,
+		dmMessageUserDeletions,
 		messageFilterTerms,
 		legalTemplateForms,
 		legalTemplateUploads,
@@ -7751,6 +7805,17 @@ export const relations = defineRelations(
 			ticket: r.one.tickets({
 				from: r.dmMessages.ticketId,
 				to: r.tickets.id,
+			}),
+			userDeletions: r.many.dmMessageUserDeletions(),
+		},
+		dmMessageUserDeletions: {
+			message: r.one.dmMessages({
+				from: r.dmMessageUserDeletions.messageId,
+				to: r.dmMessages.id,
+			}),
+			user: r.one.users({
+				from: r.dmMessageUserDeletions.userId,
+				to: r.users.id,
 			}),
 		},
 		legalTemplateForms: {

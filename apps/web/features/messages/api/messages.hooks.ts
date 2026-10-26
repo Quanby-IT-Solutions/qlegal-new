@@ -100,11 +100,52 @@ export function useMarkConversationReadMutation() {
 	})
 }
 
+export function useSetConversationArchiveMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; archived: boolean }) =>
+			(orpcClient as any).message.setConversationArchive(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
+export function useDeleteConversationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).message.deleteConversation({ id }),
+		onSuccess: async (_result, id) => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== id) ?? []
+			)
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+		},
+	})
+}
+
+export function useDeleteMessageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { messageId: string; scope: "me" }) =>
+			(orpcClient as any).message.deleteMessage(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (peerUserId: string) =>
-			(orpcClient as any).message.openConversation({ peerUserId }) as Promise<Conversation>,
+		mutationFn: async (input: string | { peerUserId: string; source?: "profile_qr" }) => {
+			const payload = typeof input === "string" ? { peerUserId: input } : input
+			return (orpcClient as any).message.openConversation(payload) as Promise<Conversation>
+		},
 		onSuccess: async conversation => {
 			queryClient.setQueryData(
 				api.message.listConversations.key(),
@@ -158,6 +199,12 @@ export function getPeerName(conversation: Conversation, currentUserId: string): 
 	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
 	const i = idx >= 0 ? idx : 0
 	return conversation.participantNames[i] ?? "Conversation"
+}
+
+export function getPeerKind(conversation: Conversation, currentUserId: string) {
+	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
+	const i = idx >= 0 ? idx : 0
+	return conversation.participantKinds?.[i] ?? null
 }
 
 export function getPeerVerified(conversation: Conversation, currentUserId: string): boolean {

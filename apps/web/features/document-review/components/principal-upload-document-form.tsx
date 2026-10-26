@@ -88,7 +88,7 @@ interface PrincipalUploadDocumentFormProps {
 	onCancel?: () => void
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
-	lockedEnp?: { id: string; displayName: string } | null
+	lockedEnp?: { id: string; displayName: string; inviteToken?: string } | null
 	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
@@ -431,6 +431,7 @@ export function PrincipalUploadDocumentForm({
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
+				enpClientInviteToken: lockedEnp?.inviteToken,
 				documents: uploadedDocs.map(doc => {
 					const details = notarizationDetailsFor(doc.fileObjectId)
 					return {
@@ -704,10 +705,7 @@ export function PrincipalUploadDocumentForm({
 										: undefined
 								}
 							/>
-							<ClientUploadPhoneGate
-								phone={profile?.phone}
-								onSaved={() => setPhoneReady(true)}
-							>
+							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
 								{requiresNotaryPick && !notary ? (
 									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
 										Select one of your firm’s notaries above before attaching files.

@@ -116,22 +116,38 @@ export class SubOrgAdminInviteService {
 		if (password.length < 8) {
 			throw new BadRequestException("Password must be at least 8 characters")
 		}
+		const name = input.adminName?.trim() || email
 
 		const [conflict] = await db
-			.select({ id: users.id })
+			.select({
+				id: users.id,
+				platformRole: users.platformRole,
+				deletedAt: users.deletedAt,
+			})
 			.from(users)
 			.where(sql`lower(${users.email}) = ${email}`)
 			.limit(1)
 		if (conflict) {
-			throw new BadRequestException(
-				"An account with this email already exists. Sign in instead, or use the public sign-up page."
-			)
+			if (
+				conflict.deletedAt ||
+				(conflict.platformRole !== "none" && conflict.platformRole !== "sub_org_admin")
+			) {
+				throw new BadRequestException(
+					"An account with this email already exists. Sign in instead, or use the public sign-up page."
+				)
+			}
+			return this.attachExistingAccount({
+				userId: conflict.id,
+				inviteId: input.inviteId,
+				subOrgId: input.subOrgId,
+				password,
+				name,
+			})
 		}
 
 		const userId = randomUUID()
 		const passwordHash = await hashPassword(password)
 		const now = new Date()
-		const name = input.adminName?.trim() || email
 
 		await db.transaction(async tx => {
 			await tx.insert(users).values({
@@ -171,6 +187,66 @@ export class SubOrgAdminInviteService {
 		return {
 			ok: true as const,
 			message: "Account created. You can now sign in to manage your sub-organization.",
+		}
+	}
+
+	/** Promote a client (or unfinished admin) who already signed up with the invited email. */
+	private async attachExistingAccount(input: {
+		userId: string
+		inviteId: string
+		subOrgId: string
+		password: string
+		name: string
+	}) {
+		const passwordHash = await hashPassword(input.password)
+		const now = new Date()
+		const [credential] = await db
+			.select({ id: accounts.id })
+			.from(accounts)
+			.where(and(eq(accounts.userId, input.userId), eq(accounts.providerId, "credential")))
+			.limit(1)
+
+		await db.transaction(async tx => {
+			if (credential) {
+				await tx
+					.update(accounts)
+					.set({ password: passwordHash, updatedAt: now })
+					.where(eq(accounts.id, credential.id))
+			} else {
+				await tx.insert(accounts).values({
+					id: randomUUID(),
+					accountId: input.userId,
+					providerId: "credential",
+					userId: input.userId,
+					password: passwordHash,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
+			await tx
+				.update(users)
+				.set({
+					name: input.name,
+					platformRole: "sub_org_admin",
+					emailVerified: true,
+					updatedAt: now,
+				})
+				.where(eq(users.id, input.userId))
+			await tx
+				.update(subOrgs)
+				.set({ ownerId: input.userId, updatedAt: now })
+				.where(
+					and(eq(subOrgs.id, input.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+				)
+			await tx
+				.update(subOrgAdminInvites)
+				.set({ userId: input.userId, acceptedAt: now, updatedAt: now })
+				.where(eq(subOrgAdminInvites.id, input.inviteId))
+		})
+
+		return {
+			ok: true as const,
+			message: "Account ready. You can now sign in to manage your sub-organization.",
 		}
 	}
 

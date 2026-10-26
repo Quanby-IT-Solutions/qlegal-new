@@ -196,7 +196,7 @@ export {
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
-	EDST_ATC_CODE,
+	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_CERTIFICATE_FOOTER,
 	EDST_COUNT_DEFAULT,
 	EDST_COUNT_MAX,
@@ -210,12 +210,16 @@ export {
 	type AppointmentEdstDocument,
 	type AppointmentEdstDocumentsResponse,
 	type UpdateAppointmentDocumentEdst,
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
 	edstInclusiveFeePhp,
 	feePhpIncludesAttachedEdst,
+	legacyEdstFeePhp,
+	normalizeEdstAtcCode,
 	normalizeEdstCount,
 	notarialBookFeePhp,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
+	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
@@ -989,7 +993,9 @@ export type {
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
 	CreateEnpInitiatedDocumentReview,
+	AcceptAssignedEnp,
 	DeclineDocumentReviewQuote,
+	DenyAssignedEnp,
 	DocumentReviewApprovalPath,
 	DocumentReviewInitiatedBy,
 	EnpClient,
@@ -1019,6 +1025,7 @@ export {
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,

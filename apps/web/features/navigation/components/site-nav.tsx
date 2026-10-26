@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -247,6 +248,7 @@ interface SiteNavProps {
 	role: SiteRole | null
 	profile?: UserProfile | SessionBootstrap | null
 	complianceAuditAccess?: boolean
+	phNoticeHidden?: boolean
 }
 
 interface QuickAction {
@@ -304,6 +306,7 @@ export function SiteNav({
 	role,
 	profile: initialProfile,
 	complianceAuditAccess: _complianceAuditAccess = false,
+	phNoticeHidden = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
@@ -434,7 +437,11 @@ export function SiteNav({
 
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return wrapGuidedTours(
-			<EnpSidebarShell user={user} profile={profile}>
+			<EnpSidebarShell
+				user={user}
+				profile={profile}
+				phNoticeHidden={phNoticeHidden}
+			>
 				{children}
 			</EnpSidebarShell>
 		)
@@ -442,7 +449,11 @@ export function SiteNav({
 
 	if (isClientRole && navigationLayout === "sidebar") {
 		return wrapClientGuidedTours(
-			<ClientSidebarShell user={user} profile={profile}>
+			<ClientSidebarShell
+				user={user}
+				profile={profile}
+				phNoticeHidden={phNoticeHidden}
+			>
 				{children}
 			</ClientSidebarShell>
 		)
@@ -979,6 +990,11 @@ export function SiteNav({
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>
+					{isClientRole || isEnpRole ? (
+						<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
+							<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
+						</div>
+					) : null}
 					<motion.div
 						key={pathname}
 						initial={{ opacity: 0, y: 6 }}

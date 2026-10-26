@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { VerifyEnpCommissionContent } from "./verify-enp-commission-content"
@@ -19,7 +18,6 @@ vi.mock("../lib/lookup-enp-commission-status", () => ({
 
 describe("VerifyEnpCommissionContent", () => {
 	it("shows a manual lookup form instead of a missing-details dead end", async () => {
-		const user = userEvent.setup()
 		lookupEnpCommissionStatus.mockResolvedValue({
 			found: true,
 			enpName: "Jane Doe",
@@ -37,9 +35,13 @@ describe("VerifyEnpCommissionContent", () => {
 		expect(screen.getByText(/look up commission status/i)).toBeInTheDocument()
 		expect(screen.queryByText(/missing details/i)).not.toBeInTheDocument()
 
-		await user.type(screen.getByLabelText(/commission number/i), "12345")
-		await user.type(screen.getByLabelText(/roll number/i), "67890")
-		await user.click(screen.getByRole("button", { name: /verify commission status/i }))
+		fireEvent.change(screen.getByLabelText(/commission number/i), {
+			target: { value: "12345" },
+		})
+		fireEvent.change(screen.getByLabelText(/roll number/i), {
+			target: { value: "67890" },
+		})
+		fireEvent.click(screen.getByRole("button", { name: /verify commission status/i }))
 
 		await waitFor(() => {
 			expect(lookupEnpCommissionStatus).toHaveBeenCalledWith({

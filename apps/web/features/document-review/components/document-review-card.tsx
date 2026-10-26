@@ -32,6 +32,7 @@ import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
+import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -51,7 +52,6 @@ import {
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
-import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
@@ -67,6 +67,9 @@ interface DocumentReviewCardProps {
 	cancelPending?: boolean
 	onApprove?: (id: string) => void
 	approvePending?: boolean
+	onAcceptEnp?: (id: string) => void
+	acceptEnpPending?: boolean
+	onDenyEnp?: (request: DocumentReviewRequest) => void
 	onPassDeckOffer?: (id: string) => void
 	passPending?: boolean
 	/** Fired once when the viewer's deck window hits 0:00; refetch the list. */
@@ -207,7 +210,6 @@ function ReviewRequestFilesList({
 	files,
 	isQuoted,
 	fileBusy,
-	onView,
 	onDownload,
 	signingMode,
 	replaceRequest,
@@ -217,8 +219,7 @@ function ReviewRequestFilesList({
 }: {
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
-	fileBusy: { id: string; action: "view" | "download" } | null
-	onView: (fileObjectId: string, displayName: string | null) => void
+	fileBusy: { id: string; action: "download" } | null
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
@@ -241,7 +242,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -251,7 +252,6 @@ function ReviewRequestFilesList({
 					) : null}
 					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
 						{group.files.map(f => {
-							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 							const isDownloadBusy =
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
@@ -305,17 +305,6 @@ function ReviewRequestFilesList({
 										</div>
 									</div>
 									<div className="flex shrink-0 items-center gap-1">
-										<Button
-											type="button"
-											size="default"
-											variant="outline"
-											className="h-8 px-3.5 text-sm"
-											onClick={() => onView(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Review ${f.displayName ?? "document"}`}
-										>
-											{isViewBusy ? "Opening…" : "Review"}
-										</Button>
 										{replaceRequest ? (
 											<ReplaceReviewFileButton
 												request={replaceRequest}
@@ -365,7 +354,10 @@ function useDeckCountdown(
 	const [label, setLabel] = React.useState<string | null>(null)
 	const [expired, setExpired] = React.useState(false)
 	const onExpiredRef = React.useRef(onExpired)
-	onExpiredRef.current = onExpired
+
+	React.useEffect(() => {
+		onExpiredRef.current = onExpired
+	}, [onExpired])
 
 	React.useEffect(() => {
 		if (!expiresAtIso) {
@@ -412,10 +404,13 @@ export function DocumentReviewCard({
 	onCancel,
 	cancelPending,
 	onApprove,
+	approvePending,
+	onAcceptEnp,
+	acceptEnpPending,
+	onDenyEnp,
 	onPassDeckOffer,
 	passPending,
 	onDeckOfferExpired,
-	approvePending,
 	onReviewQuote,
 	onSendQuote,
 	onReject,
@@ -424,12 +419,10 @@ export function DocumentReviewCard({
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
-		action: "view" | "download"
+		action: "download"
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
-	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
-	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
 
 	React.useEffect(() => {
@@ -481,7 +474,21 @@ export function DocumentReviewCard({
 	// only on the notary's side of the same component.
 	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
+	const awaitingClientDecision = clientMustDecideAssignedEnp(r)
+	const assignedRoleLabel = assignedEnpRoleLabel(r)
 	const enpQuoteNotYetSent = isEnp && r.status === "pending"
+	const reclaimAt = r.reclaimAvailableAt ? new Date(r.reclaimAvailableAt) : null
+	const reclaimMinutes =
+		reclaimAt && reclaimAt.getTime() > Date.now()
+			? Math.max(1, Math.ceil((reclaimAt.getTime() - Date.now()) / 60_000))
+			: null
+	const approveBlockedTitle = reclaimMinutes
+		? `You can approve this upload again in ${reclaimMinutes} minute${reclaimMinutes === 1 ? "" : "s"}`
+		: r.alreadyApprovedByViewer
+			? "You already approved this upload once"
+			: r.viewerBusyWithExclusiveUpload
+				? "You already have 3 active approvals. Finish or release one before approving another"
+				: qreditGateTitle
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -493,11 +500,6 @@ export function DocumentReviewCard({
 			: isConsultation
 				? "Waiting for a lawyer"
 				: "Waiting for a notary"
-
-	function viewFile(fileObjectId: string, displayName: string | null) {
-		setReviewTarget({ fileObjectId, displayName })
-		setReviewDialogOpen(true)
-	}
 
 	async function downloadFile(fileObjectId: string, name: string | null) {
 		setFileBusy({ id: fileObjectId, action: "download" })
@@ -527,6 +529,7 @@ export function DocumentReviewCard({
 	}
 
 	const hasCardActions =
+		awaitingClientDecision ||
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
@@ -556,6 +559,16 @@ export function DocumentReviewCard({
 					Your turn{deckCountdown ? ` — ${deckCountdown} left` : ""}
 				</span>
 			)}
+			{!isEnp && awaitingClientDecision ? (
+				<>
+					<Button size="default" onClick={() => onAcceptEnp?.(r.id)} disabled={acceptEnpPending}>
+						{acceptEnpPending ? "Accepting…" : `Accept ${assignedRoleLabel}`}
+					</Button>
+					<Button size="default" variant="outline" onClick={() => onDenyEnp?.(r)}>
+						Deny {assignedRoleLabel}
+					</Button>
+				</>
+			) : null}
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
 				<Button
 					size="default"
@@ -614,17 +627,12 @@ export function DocumentReviewCard({
 						onClick={() => onApprove?.(r.id)}
 						disabled={
 							approvePending ||
+							Boolean(reclaimMinutes) ||
 							Boolean(r.alreadyApprovedByViewer) ||
 							Boolean(r.viewerBusyWithExclusiveUpload) ||
 							Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
 						}
-						title={
-							r.alreadyApprovedByViewer
-								? "You already approved this upload once"
-								: r.viewerBusyWithExclusiveUpload
-									? "You already have 3 active approvals. Finish or release one before approving another"
-									: qreditGateTitle
-						}
+						title={approveBlockedTitle}
 					>
 						<ActionIcon icon={CheckmarkCircle02Icon} />
 						{approvePending ? "Approving…" : "Approve"}
@@ -636,7 +644,12 @@ export function DocumentReviewCard({
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
 						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
 					</Button>
-					{r.status === "pending" ? (
+					{r.status === "pending" && awaitingClientDecision ? (
+						<span className="text-muted-foreground self-center text-xs">
+							Waiting for the client to accept you
+						</span>
+					) : null}
+					{r.status === "pending" && !awaitingClientDecision ? (
 						<Button
 							size="default"
 							onClick={() => onSendQuote?.(r)}
@@ -685,7 +698,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -694,14 +707,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
+								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
+						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -748,7 +761,7 @@ export function DocumentReviewCard({
 								{isEnp
 									? isConsultation
 										? "Accept this consultation to take it exclusively, then send a quote."
-										: "Approve this upload to claim it exclusively, then send a quote."
+										: "Approve this upload to claim it exclusively. The client accepts or denies you before you send a quote."
 									: isConsultation
 										? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
@@ -762,6 +775,25 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
+
+					{awaitingClientDecision ? (
+						<ReviewCallout>
+							<p className="font-medium">
+								{r.enpName ?? `A ${assignedRoleLabel}`} approved this{" "}
+								{isConsultation ? "booking" : "upload"}
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								Accept or deny this {assignedRoleLabel} before they can send a quote.
+							</p>
+						</ReviewCallout>
+					) : null}
+					{!isEnp && r.status === "pending" && r.clientAcceptedEnpAt ? (
+						<ReviewCallout>
+							<p className="font-medium">
+								Waiting for {r.enpName ?? `the ${assignedRoleLabel}`} to send a quote.
+							</p>
+						</ReviewCallout>
+					) : null}
 
 					{/*
 					 * The note that came with the release back to the pool.
@@ -974,7 +1006,6 @@ export function DocumentReviewCard({
 							fileBusy={fileBusy}
 							signingMode={r.signingMode}
 							replaceRequest={replaceRequest}
-							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 							compact={isGrid && r.files.length > 3}
 							stacked={isGrid}
@@ -1007,17 +1038,6 @@ export function DocumentReviewCard({
 					</div>
 				) : null}
 			</Card>
-			<EnpReviewDocumentDialog
-				open={reviewDialogOpen}
-				onOpenChange={open => {
-					setReviewDialogOpen(open)
-					if (!open) setReviewTarget(null)
-				}}
-				reviewRequestId={r.id}
-				clientName={r.clientName}
-				target={reviewTarget}
-				showClientKyc={isEnp}
-			/>
 		</>
 	)
 }

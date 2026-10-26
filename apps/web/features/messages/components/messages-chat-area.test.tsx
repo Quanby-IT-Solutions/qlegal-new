@@ -38,6 +38,7 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 				ticketId: 42,
 				ticketCode: "TECH-42-TICKET",
 				isRead: false,
+				isDeletedForEveryone: false,
 				createdAt: "2026-09-03T02:00:00.000Z",
 				updatedAt: "2026-09-03T02:00:00.000Z",
 			},

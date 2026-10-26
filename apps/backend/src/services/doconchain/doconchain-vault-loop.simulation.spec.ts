@@ -82,6 +82,8 @@ async function startFakeDoconchain(fixture: Fixture): Promise<{
 	const server: Server = createServer((req, res) => {
 		const pathname = req.url?.split("?")[0] ?? ""
 		paths.push(pathname)
+		// Drop the socket when the response ends so Jest is not stuck on undici keep-alive.
+		res.setHeader("Connection", "close")
 		const listRow = {
 			uuid: VAULT_ITEM,
 			project_uuid: PROJECT,
@@ -141,13 +143,17 @@ async function startFakeDoconchain(fixture: Fixture): Promise<{
 		res.writeHead(404, { "Content-Type": "application/json" })
 		res.end(JSON.stringify({ message: "not found" }))
 	})
+	server.keepAliveTimeout = 1
 	await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
 	const { port } = server.address() as AddressInfo
 	return {
 		baseUrl: `http://127.0.0.1:${port}`,
 		paths,
 		close: () =>
-			new Promise((resolve, reject) => server.close(err => (err ? reject(err) : resolve()))),
+			new Promise((resolve, reject) => {
+				server.closeAllConnections()
+				server.close(err => (err ? reject(err) : resolve()))
+			}),
 	}
 }
 

@@ -90,6 +90,12 @@ export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
  */
 export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 120_000
 
+/**
+ * After the client denies an ENP who approved their upload, that ENP may approve
+ * the same upload again once this cooldown has elapsed.
+ */
+export const DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS = 30 * 60 * 1000
+
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
 export const DocumentReviewOfferSchema = z.object({
@@ -328,6 +334,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
+	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	edstAmountPhp: z.number().nonnegative().nullable().optional(),
+	/** BIR ATC code the ENP entered. Null until they type one. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
 	/** ENP sets per document when sending a quote. */
@@ -473,10 +483,21 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * True when the current ENP has already approved (claimed) this upload once.
-	 * After a cancel/decline/reject release, that ENP cannot approve it again.
+	 * When the client accepted the ENP who approved this upload.
+	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 */
+	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
+	/**
+	 * True when the current ENP cannot approve this upload right now.
+	 * A permanent lock (they approved and were not denied by the client) stays true.
+	 * A client denial stays true only until `reclaimAvailableAt`.
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
+	/**
+	 * ISO time the viewing ENP may approve this upload again after the client denied them.
+	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
+	 */
+	reclaimAvailableAt: z.string().nullable().optional().default(null),
 	/**
 	 * True when the current ENP already holds the max concurrent exclusive uploads
 	 * (pending, quoted, or approved notarization still in progress).
@@ -496,7 +517,7 @@ export const DocumentReviewRequestSchema = z.object({
 	deckOfferedToViewer: z.boolean().optional().default(false),
 	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
 	deckOfferExpiresAt: z.string().nullable().optional().default(null),
-	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
+	/** `queued_1to1` admits signers one at a time; default is a shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
@@ -512,6 +533,8 @@ export const CreateDocumentReviewRequestSchema = z
 		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
+		/** Present only when the client entered through that ENP's direct upload invite. */
+		enpClientInviteToken: z.string().min(8).max(200).optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
@@ -573,7 +596,7 @@ export const CreateDocumentReviewRequestSchema = z
 		 * the button proves nothing six months later; a timestamp on the row does.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
-		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
+		/** Queued 1:1 on remote or hybrid video; rejected for in-person sessions. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
@@ -603,7 +626,8 @@ export const CreateDocumentReviewRequestSchema = z
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				path: ["signingMode"],
-				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+				message:
+					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
 			})
 		}
 		if (purpose === "notarization" && value.documents.length < 1) {
@@ -717,8 +741,8 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
-	 * Firm REN: shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
-	 * Omitted keeps the review's existing mode.
+	 * Shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
+	 * Omitted keeps the review's existing mode. Queued mode requires a remote or hybrid video session.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
@@ -820,6 +844,8 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 })
 	.extend({
 		clientUserId: z.string().min(1),
+		/** Required for a new client with no prior ENP transaction; must match the selected account. */
+		clientEmail: z.string().email().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
@@ -878,6 +904,14 @@ export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.ext
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+/** Client accepts the ENP who approved their upload, which unlocks that ENP's quote. */
+export const AcceptAssignedEnpSchema = DocumentReviewRequestIdSchema
+
+/** Client denies the ENP who approved their upload and returns it to the open pool. */
+export const DenyAssignedEnpSchema = DocumentReviewRequestIdSchema.extend({
+	reason: z.string().trim().min(1).max(500).optional(),
 })
 
 /** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
@@ -965,6 +999,8 @@ export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedBy
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptAssignedEnp = z.infer<typeof AcceptAssignedEnpSchema>
+export type DenyAssignedEnp = z.infer<typeof DenyAssignedEnpSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<

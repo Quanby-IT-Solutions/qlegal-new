@@ -290,6 +290,8 @@ export function DeedOfAbsoluteSaleMotorVehicleEditor({ onBack }: { onBack: () =>
 			onBack={onBack}
 			onSave={save}
 			saved={saved}
+			title="Deed of Absolute Sale of Motor Vehicle"
+			description="Use this template for the sale and transfer of a motor vehicle."
 			onExport={() => exportDeedOfAbsoluteSaleMotorVehicle(data)}
 			preview={<DocumentPreview data={data} />}
 			form={

@@ -1,0 +1,531 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
+import {
+	ArrowLeft01Icon,
+	ArrowRight01Icon,
+	File01Icon,
+	UserIcon,
+	ViewIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+	addDays,
+	addMonths,
+	format,
+	isSameDay,
+	isSameMonth,
+	isToday,
+	startOfMonth,
+	subMonths,
+} from "date-fns"
+
+import type { Appointment, UserProfile } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { cn } from "@/core/lib/utils"
+import {
+	selectAppointmentList,
+	useAppointmentsQuery,
+} from "@/features/appointments/api/appointments.hooks"
+import {
+	buildEnpCalendarEntries,
+	groupEnpCalendarByDay,
+	type EnpCalendarEntry,
+	type EnpCalendarSource,
+} from "@/features/appointments/lib/enp-shared-calendar"
+import { STATUS_LABELS } from "@/features/appointments/lib/labels"
+import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
+import {
+	monthGridDays,
+	transactionCounterpart,
+	transactionDayKey,
+} from "@/features/notary-directory/lib/transaction-calendar"
+import { isConsultationOnlyPurpose, isLawyerAccount } from "@/features/profile/lib/account-role-badge"
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const CELL_CHIP_LIMIT = 2
+
+const SOURCES: { key: EnpCalendarSource; label: string; hint: string }[] = [
+	{
+		key: "scheduled",
+		label: "Your appointments",
+		hint: "Sessions you are scheduled to conduct",
+	},
+	{
+		key: "uploaded",
+		label: "Your uploads",
+		hint: "Documents you sent for another ENP to notarize",
+	},
+]
+
+const SOURCE_STYLES: Record<
+	EnpCalendarSource,
+	{ dot: string; chip: string; pill: string; rail: string }
+> = {
+	scheduled: {
+		dot: "bg-[#507687]",
+		chip: "bg-[#507687] text-white",
+		pill: "bg-[#507687]/15 text-[#507687] dark:bg-[#507687]/35 dark:text-[#d5e4ea]",
+		rail: "before:bg-[#507687]",
+	},
+	uploaded: {
+		dot: "bg-[#384B70]",
+		chip: "bg-[#384B70] text-white",
+		pill: "bg-[#384B70]/10 text-[#384B70] dark:bg-[#384B70]/40 dark:text-[#d7e0ef]",
+		rail: "before:bg-[#384B70]",
+	},
+}
+
+function plural(count: number, word: string): string {
+	return `${count} ${word}${count === 1 ? "" : "s"}`
+}
+
+function isClosed(status: Appointment["status"]): boolean {
+	return status === "cancelled" || status === "declined"
+}
+
+export function EnpSharedCalendar({
+	onViewDetails,
+	initialSelectedDate,
+}: {
+	/** When set, the parent opens the booking. Otherwise this calendar opens the details sheet. */
+	onViewDetails?: (appointment: Appointment) => void
+	initialSelectedDate?: Date
+}) {
+	const router = useRouter()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const viewerId = profile?.id
+	const consultationsOnly = isLawyerAccount(profile)
+	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
+
+	const scheduledQ = useAppointmentsQuery({ page: 1, limit: 100, excludeInPersonQuicksign: true })
+	const uploadedQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: true })
+	const loading = profileQ.isLoading || scheduledQ.isLoading || uploadedQ.isLoading
+
+	const entries = React.useMemo(() => {
+		const scheduled = selectAppointmentList(scheduledQ.data)?.items ?? []
+		const uploaded = selectAppointmentList(uploadedQ.data)?.items ?? []
+		const scheduledItems = consultationsOnly
+			? scheduled.filter(item => isConsultationOnlyPurpose(item.appointmentPurpose))
+			: scheduled
+		return buildEnpCalendarEntries(scheduledItems, uploaded, viewerId)
+	}, [consultationsOnly, scheduledQ.data, uploadedQ.data, viewerId])
+
+	const [visibleSources, setVisibleSources] = React.useState<Set<EnpCalendarSource>>(
+		() => new Set<EnpCalendarSource>(["scheduled", "uploaded"])
+	)
+	const [month, setMonth] = React.useState(() => startOfMonth(initialSelectedDate ?? new Date()))
+	const [selected, setSelected] = React.useState(() => initialSelectedDate ?? new Date())
+	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
+
+	const byDay = React.useMemo(() => groupEnpCalendarByDay(entries), [entries])
+	const visibleByDay = React.useMemo(() => {
+		const next = new Map<string, EnpCalendarEntry[]>()
+		for (const [key, list] of byDay) {
+			const shown = list.filter(entry => visibleSources.has(entry.source))
+			if (shown.length > 0) next.set(key, shown)
+		}
+		return next
+	}, [byDay, visibleSources])
+
+	const sourceCounts = React.useMemo(() => {
+		const counts: Record<EnpCalendarSource, number> = { scheduled: 0, uploaded: 0 }
+		for (const list of byDay.values()) {
+			for (const entry of list) {
+				if (isSameMonth(entry.start, month)) counts[entry.source] += 1
+			}
+		}
+		return counts
+	}, [byDay, month])
+
+	const days = React.useMemo(() => monthGridDays(month), [month])
+	const selectedEntries = visibleByDay.get(transactionDayKey(selected)) ?? []
+
+	function toggleSource(source: EnpCalendarSource) {
+		setVisibleSources(current => {
+			const next = new Set(current)
+			if (next.has(source) && next.size > 1) next.delete(source)
+			else next.add(source)
+			return next
+		})
+	}
+
+	function selectDay(day: Date) {
+		setSelected(day)
+		if (!isSameMonth(day, month)) setMonth(startOfMonth(day))
+	}
+
+	function goToToday() {
+		const today = new Date()
+		setSelected(today)
+		setMonth(startOfMonth(today))
+	}
+
+	function openDetails(appointment: Appointment) {
+		if (onViewDetails) {
+			onViewDetails(appointment)
+			return
+		}
+		setDetailsTarget(appointment)
+	}
+
+	function joinSession(appointmentId: string) {
+		router.push(`/appointments/${appointmentId}/lobby` as Route)
+	}
+
+	return (
+		<div className="space-y-3">
+			<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+				<section className="border-border bg-card overflow-hidden rounded-2xl border">
+					<header className="flex flex-wrap items-center gap-2 border-b p-3 sm:p-4">
+						<Button variant="outline" size="sm" onClick={goToToday}>
+							Today
+						</Button>
+						<div className="flex items-center">
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Previous month"
+								onClick={() => setMonth(current => subMonths(current, 1))}
+							>
+								<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Next month"
+								onClick={() => setMonth(current => addMonths(current, 1))}
+							>
+								<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+							</Button>
+						</div>
+						<h2 className="text-lg font-semibold tracking-tight sm:text-xl" aria-live="polite">
+							{format(month, "MMMM yyyy")}
+						</h2>
+						<div
+							role="group"
+							aria-label="Show on calendar"
+							className="ml-auto flex flex-wrap items-center gap-1.5"
+						>
+							{SOURCES.map(source => {
+								const on = visibleSources.has(source.key)
+								return (
+									<button
+										key={source.key}
+										type="button"
+										aria-pressed={on}
+										title={source.hint}
+										onClick={() => toggleSource(source.key)}
+										className={cn(
+											"focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px]",
+											on
+												? "border-border bg-background text-foreground"
+												: "text-muted-foreground border-dashed opacity-60 hover:opacity-100"
+										)}
+									>
+										<span
+											className={cn("size-2 rounded-full", SOURCE_STYLES[source.key].dot)}
+											aria-hidden
+										/>
+										{source.label}
+										<span className="text-muted-foreground tabular-nums">
+											{sourceCounts[source.key]}
+										</span>
+									</button>
+								)
+							})}
+						</div>
+					</header>
+
+					<div className="text-muted-foreground grid grid-cols-7 border-b text-center text-xs font-medium">
+						{WEEKDAYS.map(day => (
+							<div key={day} className="py-2">
+								{day}
+							</div>
+						))}
+					</div>
+
+					<div role="grid" aria-label={format(month, "MMMM yyyy")} className="grid grid-cols-7">
+						{days.map((day, index) => {
+							const key = transactionDayKey(day)
+							const list = visibleByDay.get(key) ?? []
+							const inMonth = isSameMonth(day, month)
+							const isSelected = isSameDay(day, selected)
+							const extra = list.length - CELL_CHIP_LIMIT
+
+							return (
+								<button
+									key={`${key}-${index}`}
+									type="button"
+									role="gridcell"
+									aria-selected={isSelected}
+									aria-label={`${format(day, "EEEE, MMMM d")}${list.length ? `, ${plural(list.length, "booking")}` : ""}`}
+									onClick={() => selectDay(day)}
+									className={cn(
+										"focus-visible:ring-ring/50 relative flex min-h-16 flex-col items-stretch gap-1 border-b p-1 text-left align-top transition-colors outline-none focus-visible:z-10 focus-visible:ring-[3px] sm:min-h-28 sm:p-1.5",
+										index % 7 !== 6 && "border-r",
+										inMonth ? "bg-card" : "bg-muted/30",
+										isSelected ? "bg-primary/5 ring-primary z-[1] ring-2 ring-inset" : "hover:bg-muted/50"
+									)}
+								>
+									<span
+										className={cn(
+											"flex size-7 items-center justify-center self-start rounded-full text-sm tabular-nums",
+											isToday(day)
+												? "bg-primary text-primary-foreground font-semibold"
+												: inMonth
+													? "text-foreground"
+													: "text-muted-foreground/60"
+										)}
+									>
+										{format(day, "d")}
+									</span>
+
+									{loading ? null : (
+										<>
+											<span className="flex flex-wrap gap-0.5 px-1 sm:hidden" aria-hidden>
+												{[...new Set(list.map(entry => entry.source))].map(source => (
+													<span
+														key={source}
+														className={cn("size-1.5 rounded-full", SOURCE_STYLES[source].dot)}
+													/>
+												))}
+											</span>
+											<span className="hidden flex-col gap-1 sm:flex" aria-hidden>
+												{list.slice(0, CELL_CHIP_LIMIT).map(entry => (
+													<span
+														key={entry.appointment.id}
+														className={cn(
+															"block truncate rounded-md px-1.5 py-1 text-[0.6875rem] leading-tight",
+															SOURCE_STYLES[entry.source].chip,
+															isClosed(entry.appointment.status) && "opacity-70"
+														)}
+													>
+														<span className="block truncate font-semibold">
+															{format(entry.start, "h:mm a")}
+														</span>
+														<span
+															className={cn(
+																"block truncate",
+																isClosed(entry.appointment.status) && "line-through"
+															)}
+														>
+															{entry.appointment.title}
+														</span>
+													</span>
+												))}
+												{extra > 0 ? (
+													<span className="text-muted-foreground px-1.5 text-[0.6875rem] font-medium">
+														+{extra} more
+													</span>
+												) : null}
+											</span>
+										</>
+									)}
+								</button>
+							)
+						})}
+					</div>
+				</section>
+
+				<EnpCalendarDayPanel
+					day={selected}
+					entries={selectedEntries}
+					loading={loading}
+					viewerId={viewerId}
+					commissionBlocked={commissionBlocked}
+					onDayChange={selectDay}
+					onViewDetails={openDetails}
+					onJoin={joinSession}
+				/>
+			</div>
+
+			<ul className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 text-sm">
+				{SOURCES.map(source => (
+					<li key={source.key} className="flex items-center gap-2">
+						<span className={cn("size-2.5 rounded-full", SOURCE_STYLES[source.key].dot)} aria-hidden />
+						<span>
+							<span className="text-foreground font-medium">{source.label}.</span> {source.hint}
+						</span>
+					</li>
+				))}
+			</ul>
+
+			{onViewDetails ? null : (
+				<TransactionDetailsSheet
+					appointment={detailsTarget}
+					onOpenChange={open => {
+						if (!open) setDetailsTarget(null)
+					}}
+				/>
+			)}
+		</div>
+	)
+}
+
+function EnpCalendarDayPanel({
+	day,
+	entries,
+	loading,
+	viewerId,
+	commissionBlocked,
+	onDayChange,
+	onViewDetails,
+	onJoin,
+}: {
+	day: Date
+	entries: EnpCalendarEntry[]
+	loading: boolean
+	viewerId: string | undefined
+	commissionBlocked: boolean
+	onDayChange: (day: Date) => void
+	onViewDetails: (appointment: Appointment) => void
+	onJoin: (appointmentId: string) => void
+}) {
+	return (
+		<aside
+			aria-label="Bookings on the selected day"
+			className="border-border bg-card flex min-h-0 flex-col rounded-2xl border lg:sticky lg:top-20 lg:self-start"
+		>
+			<header className="flex items-start justify-between gap-2 border-b p-4">
+				<div>
+					<h3 className="text-lg font-semibold tracking-tight">{format(day, "EEE, MMMM d, yyyy")}</h3>
+					<p className="text-muted-foreground text-sm">
+						{loading ? "Loading…" : plural(entries.length, "booking")}
+					</p>
+				</div>
+				<div className="flex">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Previous day"
+						onClick={() => onDayChange(addDays(day, -1))}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Next day"
+						onClick={() => onDayChange(addDays(day, 1))}
+					>
+						<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+					</Button>
+				</div>
+			</header>
+
+			<div className="max-h-[min(45rem,calc(100vh-12rem))] min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-width:thin]">
+				{loading ? (
+					[0, 1].map(i => <Skeleton key={i} className="h-36 w-full rounded-xl" />)
+				) : entries.length === 0 ? (
+					<p className="text-muted-foreground rounded-xl border border-dashed p-8 text-center text-sm">
+						Nothing scheduled on this day.
+					</p>
+				) : (
+					entries.map(entry => (
+						<EnpCalendarDayCard
+							key={entry.appointment.id}
+							entry={entry}
+							viewerId={viewerId}
+							commissionBlocked={commissionBlocked}
+							onViewDetails={onViewDetails}
+							onJoin={onJoin}
+						/>
+					))
+				)}
+			</div>
+		</aside>
+	)
+}
+
+function EnpCalendarDayCard({
+	entry,
+	viewerId,
+	commissionBlocked,
+	onViewDetails,
+	onJoin,
+}: {
+	entry: EnpCalendarEntry
+	viewerId: string | undefined
+	commissionBlocked: boolean
+	onViewDetails: (appointment: Appointment) => void
+	onJoin: (appointmentId: string) => void
+}) {
+	const { appointment, source, start, end } = entry
+	const style = SOURCE_STYLES[source]
+	const closed = isClosed(appointment.status)
+	const counterpart = transactionCounterpart(appointment, viewerId)
+	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
+	const canJoin =
+		source === "scheduled" && !commissionBlocked && canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
+
+	return (
+		<article
+			className={cn(
+				"border-border relative space-y-2.5 overflow-hidden rounded-xl border p-3.5 pl-5 before:absolute before:inset-y-0 before:left-0 before:w-1",
+				style.rail
+			)}
+		>
+			<div className="flex flex-wrap items-center gap-2 text-sm">
+				<span
+					className={cn(
+						"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold",
+						style.pill
+					)}
+				>
+					<span className={cn("size-1.5 rounded-full", style.dot)} aria-hidden />
+					{sourceLabel}
+				</span>
+				<span className="text-muted-foreground text-xs font-medium">
+					{STATUS_LABELS[appointment.status]}
+				</span>
+				<span className="text-muted-foreground tabular-nums">
+					{format(start, "h:mm a")} – {format(end, "h:mm a")}
+				</span>
+			</div>
+			<h4 className={cn("leading-snug font-semibold", closed && "line-through opacity-70")}>
+				{appointment.title}
+			</h4>
+			<dl className="text-muted-foreground space-y-1 text-sm">
+				<div className="flex items-center gap-2">
+					<dt className="sr-only">{counterpart.role}</dt>
+					<HugeiconsIcon icon={UserIcon} className="size-4 shrink-0" aria-hidden />
+					<dd className="truncate">
+						{counterpart.role}: {counterpart.name}
+					</dd>
+				</div>
+				<div className="flex items-center gap-2">
+					<dt className="sr-only">Service</dt>
+					<HugeiconsIcon icon={File01Icon} className="size-4 shrink-0" aria-hidden />
+					<dd>
+						{isConsultationOnlyPurpose(appointment.appointmentPurpose) ? "Consultation" : "Notarization"}
+					</dd>
+				</div>
+			</dl>
+			<div className="flex flex-col gap-2">
+				<Button
+					variant="outline"
+					size="sm"
+					className="w-full gap-2"
+					onClick={() => onViewDetails(appointment)}
+				>
+					<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+					View details
+				</Button>
+				{canJoin ? (
+					<Button size="sm" className="w-full" onClick={() => onJoin(appointment.id)}>
+						Open session
+					</Button>
+				) : null}
+			</div>
+		</article>
+	)
+}

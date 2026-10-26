@@ -14,6 +14,7 @@ import {
 	readGuestInviteTokenFromSearchParams,
 	readGuestInviteTokenFromUrl,
 } from "@/features/appointments/lib/guest-session-url"
+import { isProfileChatReturn, peekPostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 function returnPathIsLobby(redirectUrl: string | null): boolean {
 	if (!redirectUrl) return false
@@ -23,6 +24,19 @@ function returnPathIsLobby(redirectUrl: string | null): boolean {
 	} catch {
 		return redirectUrl.includes("/lobby")
 	}
+}
+
+function resumePathAfterLiveness(redirectUrl: string | null, appointmentId: string | null): string {
+	const pending = peekPostLoginRedirect()
+	if (
+		pending &&
+		isProfileChatReturn(pending) &&
+		!returnPathIsLobby(redirectUrl) &&
+		!appointmentId
+	) {
+		return pending
+	}
+	return safeLobbyRedirect(redirectUrl, appointmentId)
 }
 
 function safeLobbyRedirect(redirectUrl: string | null, appointmentId: string | null): string {
@@ -77,7 +91,7 @@ export default function AppointmentLivenessCallbackPage() {
 					? "Liveness verification did not complete. Return and try today's check again."
 					: "Liveness verification did not complete. Return to the lobby and try again. If you are a hearing host without Profile identity verification, re-run the check so we can confirm your session."
 		)
-		router.replace(safeLobbyRedirect(redirectUrl, appointmentId) as Route)
+		router.replace(resumePathAfterLiveness(redirectUrl, appointmentId) as Route)
 	}, [hypervergeFailed, redirectUrl, appointmentId, router, daily, dailyReturnsToLobby])
 
 	useEffect(() => {
@@ -85,26 +99,15 @@ export default function AppointmentLivenessCallbackPage() {
 		if (data.status === "PENDING" || !data.decision) return
 		toastShownRef.current = true
 
+		const nextPath = resumePathAfterLiveness(redirectUrl, appointmentId)
 		if (data.decision.isApproved) {
 			toast.success(
 				daily ? "Today's liveness verification complete" : "Liveness verification complete"
 			)
-			if (redirectUrl) {
-				globalThis.location.href = redirectUrl
-			} else if (appointmentId) {
-				router.replace(`/appointments/${appointmentId}/lobby` as Route)
-			} else {
-				router.replace("/profile?focus=liveness" as Route)
-			}
+			globalThis.location.href = nextPath
 		} else {
 			toast.error(data.decision.message || "Liveness verification failed")
-			if (redirectUrl) {
-				globalThis.location.href = redirectUrl
-			} else if (appointmentId) {
-				router.replace(`/appointments/${appointmentId}/lobby` as Route)
-			} else {
-				router.replace("/profile?focus=liveness" as Route)
-			}
+			globalThis.location.href = nextPath
 		}
 	}, [data, redirectUrl, appointmentId, router, daily])
 

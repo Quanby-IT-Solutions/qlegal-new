@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
@@ -151,11 +150,7 @@ describe("SidebarAccountMenu", () => {
 		launchHyperverge.mockReset()
 	})
 
-	it("opens the KYC dialog instead of showing the bootstrap error toast for unverified users", async () => {
-		mutateAsync.mockRejectedValue(
-			new Error("Complete identity verification on your Profile before applying as an ENP.")
-		)
-		const user = userEvent.setup()
+	it("keeps Apply as ENP off the client header", () => {
 		const unverifiedProfile = profile()
 
 		render(
@@ -166,13 +161,6 @@ describe("SidebarAccountMenu", () => {
 			/>
 		)
 
-		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
-
-		expect(mutateAsync).not.toHaveBeenCalled()
-		expect(toastError).not.toHaveBeenCalled()
-		expect(screen.getByRole("heading", { name: /identity verification required/i })).toBeTruthy()
-		await user.click(screen.getByRole("button", { name: /verify identity/i }))
-
-		expect(launchHyperverge).toHaveBeenCalledTimes(1)
+		expect(screen.queryByRole("button", { name: /apply as enp/i })).toBeNull()
 	})
 })

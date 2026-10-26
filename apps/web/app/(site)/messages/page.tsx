@@ -9,16 +9,23 @@ export const metadata: Metadata = {
 	title: "QChat",
 }
 
-export default async function MessagesPage() {
+export default async function MessagesPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ with?: string | string[] }>
+}) {
 	const profile = await loadSessionBootstrap()
+	const params = await searchParams
+	const withId = typeof params.with === "string" ? params.with.trim() : ""
+	const suffix = withId ? `?with=${encodeURIComponent(withId)}` : ""
 	if (isAdminRole(profile?.role)) {
-		redirect("/admin/messages")
+		redirect(`/admin/messages${suffix}`)
 	}
 	if (profile?.role === "sales") {
-		redirect("/sales/messages")
+		redirect(`/sales/messages${suffix}`)
 	}
 	if (profile?.role === "accounting") {
-		redirect("/accounting/messages")
+		redirect(`/accounting/messages${suffix}`)
 	}
 
 	return <MessagesView />

@@ -1,8 +1,14 @@
-import type { Metadata } from "next"
+import type { Metadata, Route } from "next"
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
+import { homeHrefForRole } from "@/features/auth/lib/admin-role"
+import {
+	POST_LOGIN_REDIRECT_COOKIE,
+	sanitizePostLoginRedirect,
+} from "@/features/auth/lib/post-login-redirect"
 import { needsPlatformEntryModal } from "@/features/auth/lib/terms-platform-entry-gate"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
@@ -31,7 +37,10 @@ export default async function PlatformEntryPage() {
 
 	// Satisfied (including right after accepting, via `router.refresh()`).
 	if (!needsPlatformEntryModal(bootstrap)) {
-		redirect("/dashboard")
+		const returnPath = sanitizePostLoginRedirect(
+			(await cookies()).get(POST_LOGIN_REDIRECT_COOKIE)?.value
+		)
+		redirect((returnPath ?? homeHrefForRole(bootstrap.role)) as Route)
 	}
 
 	return (

@@ -15,6 +15,7 @@ import {
 	lt,
 	lte,
 	ne,
+	notExists,
 	notInArray,
 	or,
 	sql,
@@ -33,6 +34,7 @@ import {
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
+	persistedEdstQuote,
 	normalizeFeeRemarks,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
@@ -183,6 +185,7 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
+import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import {
 	esnappedInvoiceSummary,
@@ -282,10 +285,14 @@ import {
 } from "./lib/meeting-payment-provider"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
+	isRenNotarizedEnpLeftEligible,
+	REN_NOTARIZED_ENP_LEFT_MS,
+} from "./lib/ren-notarized-enp-left"
+import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
-	REN_MEETING_EXTENSION_PHP,
+	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
@@ -2571,6 +2578,8 @@ export class AppointmentsService {
 					feePhp: appointmentDocuments.feePhp,
 					feeRemarks: appointmentDocuments.feeRemarks,
 					edstCount: appointmentDocuments.edstCount,
+					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
+					edstAtcCode: appointmentDocuments.edstAtcCode,
 					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				})
 				.from(appointmentDocuments)
@@ -2624,6 +2633,37 @@ export class AppointmentsService {
 			}
 
 			const linkedReview = await linkedReviewPromise
+			const reviewFiles = await db
+				.select({
+					fileObjectId: documentReviewRequestFiles.fileObjectId,
+					signingMode: documentReviewRequestFiles.signingMode,
+				})
+				.from(documentReviewRequestFiles)
+				.innerJoin(
+					documentReviewRequests,
+					eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+				)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+			const reviewModes = new Set(reviewFiles.map(file => file.signingMode))
+			const reviewModesMixed = reviewModes.size > 1
+			const fileModeBySha = new Map<string, "live" | "pre_signed">()
+			if (reviewFiles.length > 0) {
+				const sources = await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(
+						inArray(
+							fileObjects.id,
+							reviewFiles.map(file => file.fileObjectId)
+						)
+					)
+				for (const file of reviewFiles) {
+					const sha = sources.find(source => source.id === file.fileObjectId)?.sha256
+					if (sha && (file.signingMode === "live" || file.signingMode === "pre_signed")) {
+						fileModeBySha.set(sha, file.signingMode)
+					}
+				}
+			}
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
@@ -2669,7 +2709,14 @@ export class AppointmentsService {
 						: null
 				if (feeRemarks) out.feeRemarks = feeRemarks
 				const edstCount = normalizeEdstCount(r.edstCount)
-				if (edstCount > 0) out.edstCount = edstCount
+				if (edstCount > 0) {
+					out.edstCount = edstCount
+					if (typeof r.edstAmountCentavos === "number") {
+						out.edstAmountPhp = r.edstAmountCentavos / 100
+					}
+					const atcCode = r.edstAtcCode?.trim()
+					if (atcCode) out.edstAtcCode = atcCode
+				}
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
@@ -2677,11 +2724,13 @@ export class AppointmentsService {
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
 					if (qs.signingMode) out.signingMode = qs.signingMode
 				}
-				if (!out.signingMode && linkedReview?.signingMode) {
-					out.signingMode = resolveQuicksignSigningModeFromReview(
-						linkedReview.signingMode,
-						notarizationType
-					)
+				if (!out.signingMode) {
+					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
+					const source =
+						perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+					if (source) {
+						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
+					}
 				}
 				if (r.ownerUserId) {
 					out.uploadedByUserId = r.ownerUserId
@@ -4080,7 +4129,8 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+			(sum, li) =>
+				sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 			0
 		)
 		let quoteExternalPaidFeePhp: number | null
@@ -4135,11 +4185,20 @@ export class AppointmentsService {
 					message: "Document type is not part of this appointment booking",
 				})
 			}
-			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
+			const { feePhp, edstCount, edstAmountPhp } = resolveQuotedFeeAndEdst(
+				item.feePhp,
+				item.edstCount,
+				item.edstAmountPhp
+			)
 			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
 			if (feePhp === 0 && !feeRemarks) {
 				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
 			}
+			const edst = persistedEdstQuote({
+				edstCount,
+				edstAmountPhp,
+				edstAtcCode: item.edstAtcCode,
+			})
 			await db
 				.update(appointmentDocuments)
 				.set({
@@ -4147,7 +4206,9 @@ export class AppointmentsService {
 					feePhp,
 					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
-					edstCount,
+					edstCount: edst.edstCount,
+					edstAmountCentavos: edst.edstAmountCentavos,
+					edstAtcCode: edst.edstAtcCode,
 				})
 				.where(
 					and(
@@ -4933,6 +4994,8 @@ export class AppointmentsService {
 								: null,
 						feePhp: doc.feePhp,
 						edstCount: doc.edstCount,
+						edstAmountCentavos: doc.edstAmountCentavos,
+						edstAtcCode: doc.edstAtcCode,
 						expectedSessionSignerCount: doc.expectedSessionSignerCount,
 						sessionSignerRoles: doc.sessionSignerRoles,
 						sessionSignerSlots: doc.sessionSignerSlots,
@@ -5444,6 +5507,119 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Finished remote sessions whose notary has been out of LiveKit for two minutes.
+	 * An open notary connection, including a second tab, keeps the meeting off this list.
+	 */
+	async listRenSessionsReadyToEndAfterEnpLeft(now = new Date()): Promise<string[]> {
+		const leftBefore = new Date(now.getTime() - REN_NOTARIZED_ENP_LEFT_MS)
+		const enpSpan = or(
+			eq(livekitParticipantSessions.participantRole, "enp"),
+			eq(livekitParticipantSessions.participantUserId, appointments.enpUserId)
+		)
+		const latestEnpLeftAt = sql<Date | null>`(
+			select max(${livekitParticipantSessions.leftAt})
+			from ${livekitParticipantSessions}
+			where ${livekitParticipantSessions.appointmentId} = ${appointments.id}
+				and (
+					${livekitParticipantSessions.participantRole} = 'enp'
+					or ${livekitParticipantSessions.participantUserId} = ${appointments.enpUserId}
+				)
+		)`
+		const rows = await db
+			.select({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					eq(appointments.sessionMode, "remote"),
+					eq(appointments.enbSigningStatus, "completed"),
+					isNull(sessionRooms.endedAt),
+					notExists(
+						db
+							.select({ id: livekitParticipantSessions.id })
+							.from(livekitParticipantSessions)
+							.where(
+								and(
+									eq(livekitParticipantSessions.appointmentId, appointments.id),
+									eq(livekitParticipantSessions.open, true),
+									enpSpan
+								)
+							)
+					),
+					lte(latestEnpLeftAt, leftBefore)
+				)
+			)
+		return rows.map(row => row.appointmentId)
+	}
+
+	/**
+	 * End a notarized REN session after the notary left, using the same path as End Session.
+	 * Re-checks presence and signing so a rejoin or an unfinished book during the wait leaves it open.
+	 */
+	async endRenSessionAfterNotaryLeft(appointmentId: string, now = new Date()): Promise<void> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) return
+
+		const [room] = await db
+			.select({ endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		const spans = await db
+			.select({
+				participantUserId: livekitParticipantSessions.participantUserId,
+				participantRole: livekitParticipantSessions.participantRole,
+				open: livekitParticipantSessions.open,
+				leftAt: livekitParticipantSessions.leftAt,
+			})
+			.from(livekitParticipantSessions)
+			.where(eq(livekitParticipantSessions.appointmentId, appointmentId))
+
+		if (
+			!isRenNotarizedEnpLeftEligible(
+				{
+					sessionMode: row.sessionMode,
+					status: row.status,
+					enbSigningStatus: row.enbSigningStatus,
+					roomEndedAt: room?.endedAt ?? null,
+					enpUserId: row.enpUserId,
+					spans,
+				},
+				now
+			)
+		) {
+			return
+		}
+
+		try {
+			await this.meetingEnbSigning.assertReadyToEndSession(appointmentId)
+		} catch (error) {
+			this.log.debug(
+				`REN auto-end deferred for ${appointmentId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+			return
+		}
+
+		const systemCtx: QlegalSessionContext = {
+			userId: row.enpUserId,
+			sessionId: "system:ren-notarized-enp-left",
+			role: "enp",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+		await this.updateStatus(systemCtx, appointmentId, "ended")
+		this.log.log(JSON.stringify({ event: "ren_session_ended_after_enp_left", appointmentId }))
+	}
+
+	/**
 	 * Cancel an in-session meeting when the ENP confirms a client no-show after the grace window.
 	 * Deducts the fixed no-show fee from any held meeting payment and credits the remainder.
 	 * Only the ENP cancel action calls this; a missing client does not cancel the meeting on its own.
@@ -5723,8 +5899,9 @@ export class AppointmentsService {
 			resolveAppointmentQuoteVatApplied(appointmentId),
 			this.renTimeBlocksCharged(appointmentId),
 		])
+		const extensionPhpPerBlock = renExtensionClientPhpPerBlock(notarialFeePhp)
 		const withExtension = (breakdown: MeetingFeeBreakdown) =>
-			applyRenMeetingExtensionFee(breakdown, extensionBlocks)
+			applyRenMeetingExtensionFee(breakdown, extensionBlocks, extensionPhpPerBlock)
 		if (bookingPaymentMethod === "cash") {
 			return {
 				notarialFeePhp,
@@ -6035,7 +6212,9 @@ export class AppointmentsService {
 			!required ||
 			intent?.status === "succeeded" ||
 			(required && amountDuePhp <= 0 && tokenCreditAppliedPhp > 0)
-		if (extensionBlocks > 0 && !settlesOutside) {
+		const extensionClientPhp =
+			extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
+		if (extensionClientPhp > 0 && !settlesOutside) {
 			required = true
 			const collected =
 				Math.max(0, Math.floor(opts?.collectedOnlinePhp ?? 0)) + tokenCreditAppliedPhp
@@ -6590,7 +6769,8 @@ export class AppointmentsService {
 					{
 						...status,
 						extensionPaymentPending: extension.extensionPaymentPending,
-						extensionFeePhp: extension.chargedBlocks * REN_MEETING_EXTENSION_PHP,
+						extensionFeePhp:
+							extension.chargedBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp),
 						sessionPayments,
 					},
 					row
@@ -8950,6 +9130,8 @@ export class AppointmentsService {
 				feePhp: documentReviewRequestFiles.feePhp,
 				feeRemarks: documentReviewRequestFiles.feeRemarks,
 				edstCount: documentReviewRequestFiles.edstCount,
+				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
 				s3Key: fileObjects.s3Key,
@@ -9006,6 +9188,8 @@ export class AppointmentsService {
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
 				feeRemarks: file.feeRemarks ?? null,
 				edstCount: normalizeEdstCount(file.edstCount),
+				edstAmountCentavos: file.edstAmountCentavos ?? null,
+				edstAtcCode: file.edstAtcCode ?? null,
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})
@@ -9093,9 +9277,15 @@ export class AppointmentsService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
 			.limit(1)
-
+		const perFile = await reviewFileSigningModeForAppointmentFile(
+			args.appointmentId,
+			fileObjectId
+		)
 		const signingMode = resolveQuicksignSigningModeFromReview(
-			existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
+			existingQs?.signingMode ??
+				perFile.mode ??
+				(perFile.mixed ? null : linkedReview?.signingMode) ??
+				null,
 			args.notarizationType
 		)
 		const isPreSigned = signingMode === "pre_signed"

@@ -1,0 +1,1072 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import {
+	Calendar03Icon,
+	Cancel01Icon,
+	CheckmarkCircle02Icon,
+	Clock01Icon,
+	CreditCardIcon,
+	Download04Icon,
+	File01Icon,
+	InformationCircleIcon,
+	LeftToRightListBulletIcon,
+	Message01Icon,
+	Note01Icon,
+	PencilEdit02Icon,
+	Search01Icon,
+	StampFreeIcons,
+	UserMultiple02Icon,
+	Video01Icon,
+	ViewIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { format } from "date-fns"
+import { toast } from "sonner"
+
+import type {
+	Appointment,
+	AppointmentAttachment,
+	DocumentReviewRequest,
+	MeetingRecording,
+} from "@repo/contracts"
+
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
+import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
+import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { surfaceMark, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
+import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
+import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
+import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
+import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
+import { clampPage } from "@/features/document-review/lib/document-review-pagination"
+import {
+	downloadReviewFile,
+	openReviewFile,
+} from "@/features/document-review/lib/review-file-actions"
+import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
+import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
+
+import {
+	buildClientTransactionRows,
+	clientTransactionsLocation,
+	clientTransactionsSearch,
+	filterClientTransactionRows,
+	type ClientDateFilter,
+	type ClientTransactionKind,
+	type ClientTransactionRow,
+	type ClientTransactionStatus,
+	type ClientTransactionsView,
+	type ClientTransactionTab,
+} from "../lib/client-transaction-rows"
+import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
+import { BookNotarizationPageActions } from "./book-notarization-page-actions"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
+import { TransactionsCalendar } from "./transactions-calendar"
+
+const PAGE_SIZE = 8
+
+const TABS: {
+	key: ClientTransactionTab
+	label: string
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+}[] = [
+	{ key: "all", label: "All Transactions", icon: File01Icon },
+	{ key: "notarization", label: "Notarizations", icon: PencilEdit02Icon },
+	{ key: "consultation", label: "Consultations", icon: Message01Icon },
+	{ key: "find-lawyer", label: "Find a Lawyer", icon: UserMultiple02Icon },
+	{ key: "find-notary", label: "Find a Notary", icon: StampFreeIcons },
+]
+
+const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[] = [
+	{ value: "all", label: "All Statuses" },
+	{ value: "scheduled", label: "Scheduled" },
+	{ value: "in_session", label: "In session" },
+	{ value: "completed", label: "Completed" },
+	{ value: "cancelled", label: "Cancelled" },
+	{ value: "pending", label: "Pending" },
+	{ value: "quote_sent", label: "Quote sent" },
+]
+
+const DATE_FILTERS: { value: ClientDateFilter; label: string }[] = [
+	{ value: "all", label: "All Dates" },
+	{ value: "upcoming", label: "Upcoming" },
+	{ value: "past", label: "Past" },
+	{ value: "week", label: "This week" },
+	{ value: "month", label: "This month" },
+]
+
+const DOCUMENT_TYPES = [
+	{ value: "all", label: "All Document Types" },
+	{ value: "consultation", label: "Consultation" },
+	...Object.entries(NOTARIZATION_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+]
+
+const KIND_LABEL: Record<ClientTransactionKind, string> = {
+	notarization: "Notarization",
+	ren: "REN Session",
+	consultation: "Consultation",
+}
+
+const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
+	notarization: "navy",
+	ren: "teal",
+	consultation: "teal",
+}
+
+const KIND_PILL: Record<ClientTransactionKind, string> = {
+	notarization: surfaceMark.navy,
+	ren: surfaceMark.teal,
+	consultation: surfaceMark.teal,
+}
+
+const STATUS_PILL: Record<
+	ClientTransactionStatus,
+	{ label: string; className: string; icon: typeof Clock01Icon }
+> = {
+	scheduled: { label: "Scheduled", className: surfaceMark.navy, icon: Clock01Icon },
+	in_session: { label: "In session", className: surfaceMark.teal, icon: Video01Icon },
+	completed: {
+		label: "Completed",
+		className: surfaceMark.navy,
+		icon: CheckmarkCircle02Icon,
+	},
+	cancelled: {
+		label: "Cancelled",
+		className: surfaceMark.crimson,
+		icon: Cancel01Icon,
+	},
+	pending: { label: "Pending", className: surfaceMark.crimson, icon: Clock01Icon },
+	quote_sent: { label: "Quote sent", className: surfaceMark.teal, icon: File01Icon },
+}
+
+function formatPeso(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function initials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean)
+	const first = parts[0]?.[0] ?? ""
+	const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : ""
+	return (first + last).toUpperCase() || "?"
+}
+
+function avatarColor(): string {
+	return "bg-[#384B70] text-white"
+}
+
+export function ClientTransactionsContent({
+	appointments,
+	uploads,
+	loading,
+	pendingPrincipalCount,
+	viewerId,
+	onViewDetails,
+}: {
+	appointments: Appointment[]
+	uploads: DocumentReviewRequest[]
+	loading: boolean
+	pendingPrincipalCount: number
+	viewerId: string | undefined
+	onViewDetails: (appointment: Appointment) => void
+}) {
+	const router = useRouter()
+	const pathname = usePathname()
+	const searchParams = useSearchParams()
+	const location = clientTransactionsLocation(new URLSearchParams(searchParams.toString()))
+	const [search, setSearch] = React.useState("")
+	const deferredSearch = React.useDeferredValue(search)
+	const [status, setStatus] = React.useState<ClientTransactionStatus | "all">("all")
+	const [date, setDate] = React.useState<ClientDateFilter>("all")
+	const [documentType, setDocumentType] = React.useState("all")
+	const [page, setPage] = React.useState(1)
+	const [notesRow, setNotesRow] = React.useState<ClientTransactionRow | null>(null)
+	const [policyOpen, setPolicyOpen] = React.useState(false)
+
+	const rows = React.useMemo(
+		() => buildClientTransactionRows(appointments, uploads),
+		[appointments, uploads]
+	)
+	const filtered = React.useMemo(
+		() =>
+			filterClientTransactionRows(rows, {
+				tab: location.tab,
+				status,
+				date,
+				documentType,
+				query: deferredSearch,
+				now: new Date(),
+			}),
+		[date, deferredSearch, documentType, location.tab, rows, status]
+	)
+
+	React.useEffect(() => {
+		setPage(1)
+	}, [location.tab, status, date, documentType, deferredSearch])
+
+	function navigate(next: { tab?: ClientTransactionTab; view?: ClientTransactionsView }) {
+		const qs = clientTransactionsSearch({
+			tab: next.tab ?? location.tab,
+			view: next.view ?? location.view,
+		})
+		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}
+
+	function openRow(row: ClientTransactionRow) {
+		if (row.appointment) {
+			onViewDetails(row.appointment)
+			return
+		}
+		if (row.uploadId) {
+			router.push(`/upload-document/${row.uploadId}?from=transactions` as Route)
+		}
+	}
+
+	const currentPage = clampPage(page, filtered.length, PAGE_SIZE)
+	const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+	const calendarAppointments = filtered
+		.map(row => row.appointment)
+		.filter((appointment): appointment is Appointment => appointment !== null)
+
+	const uploadButtonClass = "h-9 px-4"
+	const renButtonClass = "h-9 w-full"
+	const startButtonClass = "h-9 w-full"
+
+	return (
+		<div className="space-y-5">
+			<LandingUploadResumeHandler />
+			<BookNotarizationBookingQuotes />
+
+			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+				<div className="space-y-1">
+					<h1 className={cn("text-2xl font-semibold tracking-tight", surfaceText.navy)}>Transactions</h1>
+					<p className="text-muted-foreground max-w-2xl text-sm">
+						View and manage your notarizations, REN sessions, consultations, and documents — all in
+						one place.
+					</p>
+				</div>
+				<div className="flex shrink-0 items-center gap-2">
+					<PrincipalBookNotarizationGuidesMenu />
+					<BookNotarizationPageActions label="Upload Document" className={uploadButtonClass} />
+				</div>
+			</div>
+
+			<div className="grid gap-4 lg:grid-cols-2">
+				<PolicyCard
+					icon={CreditCardIcon}
+					tone="navy"
+					title="Payment is required to schedule a notarization."
+					body={
+						<>
+							A payment must be made before your appointment is confirmed. Fees are{" "}
+							<strong>non-refundable</strong>, but can be{" "}
+							<strong>used for another notarization transaction</strong> if you need to reschedule
+							or cancel.
+						</>
+					}
+				/>
+				<PolicyCard
+					icon={Calendar03Icon}
+					tone="crimson"
+					title="Cancellation Policy"
+					body={
+						<>
+							You may cancel a scheduled notarization{" "}
+							<strong>at least 4 hours before your appointment</strong>
+							.
+							Cancellations made less than 4 hours before the schedule are not allowed. Your payment
+							will not be refunded, but it can be used for another notarization transaction.
+						</>
+					}
+				/>
+			</div>
+
+			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+				<div role="tablist" aria-label="Transactions" className="flex flex-wrap gap-2">
+					{TABS.map(tab => {
+						const selected = location.tab === tab.key
+						return (
+							<button
+								key={tab.key}
+								type="button"
+								role="tab"
+								aria-selected={selected}
+								onClick={() => navigate({ tab: tab.key })}
+								className={cn(
+									"inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+									selected
+										? "bg-[#384B70] text-white shadow-sm"
+										: "border-border bg-card text-foreground hover:bg-[#384B70]/5 border"
+								)}
+							>
+								<HugeiconsIcon icon={tab.icon} className="size-4" aria-hidden />
+								{tab.label}
+							</button>
+						)
+					})}
+				</div>
+				{location.tab === "find-lawyer" || location.tab === "find-notary" ? null : (
+				<label className="border-border relative block min-w-0 xl:w-80">
+					<span className="sr-only">Search transactions</span>
+					<input
+						type="search"
+						value={search}
+						onChange={event => setSearch(event.target.value)}
+						placeholder="Search by document name, ENP, date, or reference..."
+						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#384B70]/30"
+					/>
+					<HugeiconsIcon
+						icon={Search01Icon}
+						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+						aria-hidden
+					/>
+				</label>
+				)}
+			</div>
+
+			{location.tab === "find-lawyer" ? (
+				<FindLawyerDirectory />
+			) : location.tab === "find-notary" ? (
+				<FindNotaryDirectory />
+			) : (
+			<>
+			<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+				<div className="flex flex-wrap gap-2">
+					<FilterSelect
+						label="Status"
+						value={status}
+						options={STATUS_FILTERS}
+						onChange={value => setStatus(value as ClientTransactionStatus | "all")}
+					/>
+					<FilterSelect
+						label="Date"
+						value={date}
+						options={DATE_FILTERS}
+						onChange={value => setDate(value as ClientDateFilter)}
+					/>
+					<FilterSelect
+						label="Document type"
+						value={documentType}
+						options={DOCUMENT_TYPES}
+						onChange={setDocumentType}
+					/>
+				</div>
+				<div
+					role="group"
+					aria-label="View"
+					className="border-border bg-card inline-flex rounded-xl border p-1"
+				>
+					<ViewToggle
+						selected={location.view === "list"}
+						icon={LeftToRightListBulletIcon}
+						label="List View"
+						onClick={() => navigate({ view: "list" })}
+					/>
+					<ViewToggle
+						selected={location.view === "calendar"}
+						icon={Calendar03Icon}
+						label="Calendar View"
+						onClick={() => navigate({ view: "calendar" })}
+					/>
+				</div>
+			</div>
+
+			{pendingPrincipalCount > 0 && location.view !== "signing" ? (
+				<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B8001F]/25 bg-[#B8001F]/5 px-4 py-3 text-sm">
+					<p>
+						You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
+						waiting for your signature.
+					</p>
+					<Button type="button" size="sm" onClick={() => navigate({ view: "signing" })}>
+						Review and sign
+					</Button>
+				</div>
+			) : null}
+
+			{location.view === "signing" ? (
+				<div className="space-y-4">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => navigate({ view: "list" })}
+					>
+						Back to transactions
+					</Button>
+					<PrincipalIenSigningContent />
+				</div>
+			) : location.view === "calendar" ? (
+				<TransactionsCalendar
+					appointments={calendarAppointments}
+					loading={loading}
+					viewerId={viewerId}
+					onViewDetails={onViewDetails}
+				/>
+			) : (
+				<TransactionsTable
+					rows={pageRows}
+					total={filtered.length}
+					loading={loading}
+					page={currentPage}
+					onPageChange={setPage}
+					onOpen={openRow}
+					onNotes={setNotesRow}
+					hasFilters={Boolean(
+						deferredSearch.trim() || status !== "all" || date !== "all" || documentType !== "all"
+					)}
+				/>
+			)}
+			</>
+			)}
+
+			<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+				<div className="flex gap-3">
+					<span
+						className={cn(
+							"flex size-8 shrink-0 items-center justify-center rounded-md",
+							surfaceMark.teal
+						)}
+					>
+						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" aria-hidden />
+					</span>
+					<div className="space-y-1 text-sm">
+						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
+						<p className="text-muted-foreground max-w-3xl">
+							You can cancel a scheduled notarization at least 4 hours before your appointment. If
+							you need to reschedule, please cancel the booking and create a new schedule. Your
+							payment will not be refunded, but it can be used for another notarization transaction.
+						</p>
+					</div>
+				</div>
+				<Button
+					type="button"
+					variant="outline"
+					className="h-9 shrink-0"
+					onClick={() => setPolicyOpen(true)}
+				>
+					Learn More
+				</Button>
+			</section>
+
+			<div className="grid gap-4 lg:grid-cols-2">
+				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#384B70] p-5">
+					<div className="mb-4 flex gap-3">
+						<span
+							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.navy)}
+						>
+							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
+						</span>
+						<div>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Start a New Notarization</h2>
+							<p className="text-muted-foreground text-sm">
+								Upload your document and schedule a session with an ENP.
+							</p>
+						</div>
+					</div>
+					<BookNotarizationPageActions
+						label="Upload Document"
+						listenForInvite={false}
+						tourAnchor={false}
+						block
+						className={startButtonClass}
+					/>
+				</section>
+				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#507687] p-5">
+					<div className="mb-4 flex gap-3">
+						<span
+							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.teal)}
+						>
+							<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
+						</span>
+						<div>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Book a REN Session</h2>
+							<p className="text-muted-foreground text-sm">
+								Have your document notarized online through a secure video session.
+							</p>
+						</div>
+					</div>
+					<BookNotarizationPageActions
+						label="Schedule REN Session"
+						icon={Calendar03Icon}
+						lockNotarizationRen
+						listenForInvite={false}
+						tourAnchor={false}
+						block
+						className={renButtonClass}
+					/>
+				</section>
+			</div>
+
+			<RenPrincipalSessionDemo />
+
+			<Dialog open={notesRow !== null} onOpenChange={open => !open && setNotesRow(null)}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Consultation notes</DialogTitle>
+						<DialogDescription>{notesRow?.title}</DialogDescription>
+					</DialogHeader>
+					<p className="text-sm whitespace-pre-wrap">
+						{notesRow?.notes ?? "No consultation notes were saved for this session."}
+					</p>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={policyOpen} onOpenChange={setPolicyOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Cancellation policy</DialogTitle>
+						<DialogDescription>
+							How cancelling and rescheduling a notarization works.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-3 text-sm">
+						<p>
+							You may cancel a scheduled notarization at least 4 hours before your appointment.
+							Cancellations made less than 4 hours before the schedule are not allowed.
+						</p>
+						<p>
+							Fees are non-refundable. A payment that is released after a cancellation can be used
+							for another notarization transaction. To move a session, cancel this booking and
+							create a new schedule.
+						</p>
+					</div>
+				</DialogContent>
+			</Dialog>
+		</div>
+	)
+}
+
+function PolicyCard({
+	icon,
+	title,
+	body,
+	tone,
+}: {
+	icon: typeof CreditCardIcon
+	title: string
+	body: React.ReactNode
+	tone: SurfaceTone
+}) {
+	return (
+		<section
+			className={cn(
+				"border-border bg-card flex gap-3 rounded-xl border border-l-4 p-4",
+				tone === "crimson" ? "border-l-[#B8001F]" : tone === "teal" ? "border-l-[#507687]" : "border-l-[#384B70]"
+			)}
+		>
+			<span
+				className={cn(
+					"flex size-8 shrink-0 items-center justify-center rounded-md",
+					surfaceMark[tone]
+				)}
+			>
+				<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
+			</span>
+			<div className="space-y-1 text-sm">
+				<p className={cn("font-medium", surfaceText.navy)}>{title}</p>
+				<p className="text-muted-foreground leading-relaxed">{body}</p>
+			</div>
+		</section>
+	)
+}
+
+function FilterSelect({
+	label,
+	value,
+	options,
+	onChange,
+}: {
+	label: string
+	value: string
+	options: { value: string; label: string }[]
+	onChange: (value: string) => void
+}) {
+	const selected = options.find(option => option.value === value)?.label ?? label
+	return (
+		<Select value={value} onValueChange={next => onChange(next ?? value)}>
+			<SelectTrigger aria-label={label} className="bg-card h-10 w-auto min-w-36 rounded-xl">
+				<SelectValue>{selected}</SelectValue>
+			</SelectTrigger>
+			<SelectContent>
+				{options.map(option => (
+					<SelectItem key={option.value} value={option.value}>
+						{option.label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	)
+}
+
+function ViewToggle({
+	selected,
+	icon,
+	label,
+	onClick,
+}: {
+	selected: boolean
+	icon: typeof Calendar03Icon
+	label: string
+	onClick: () => void
+}) {
+	return (
+		<button
+			type="button"
+			aria-pressed={selected}
+			onClick={onClick}
+			className={cn(
+				"inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium",
+				selected ? surfaceMark.navy : "text-muted-foreground hover:text-foreground"
+			)}
+		>
+			<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
+			{label}
+		</button>
+	)
+}
+
+function TransactionsTable({
+	rows,
+	total,
+	loading,
+	page,
+	onPageChange,
+	onOpen,
+	onNotes,
+	hasFilters,
+}: {
+	rows: ClientTransactionRow[]
+	total: number
+	loading: boolean
+	page: number
+	onPageChange: (page: number) => void
+	onOpen: (row: ClientTransactionRow) => void
+	onNotes: (row: ClientTransactionRow) => void
+	hasFilters: boolean
+}) {
+	if (loading) {
+		return (
+			<div className="bg-card space-y-3 rounded-2xl border p-4">
+				{[0, 1, 2].map(i => (
+					<Skeleton key={i} className="h-16 w-full rounded-xl" />
+				))}
+			</div>
+		)
+	}
+
+	if (rows.length === 0) {
+		return (
+			<div className="text-muted-foreground bg-card rounded-2xl border border-dashed p-10 text-center text-sm">
+				{hasFilters ? "No transactions match these filters." : "No transactions yet."}
+			</div>
+		)
+	}
+
+	return (
+		<div className="space-y-3">
+			<ul className="space-y-3 lg:hidden">
+				{rows.map(row => (
+					<li key={row.id} className="bg-card space-y-3 rounded-2xl border p-4">
+						<div className="flex items-start justify-between gap-3">
+							<DocumentCell row={row} />
+							<StatusPill status={row.status} />
+						</div>
+						<dl className="grid grid-cols-2 gap-3 text-sm">
+							<div>
+								<dt className="text-muted-foreground text-xs">Type</dt>
+								<dd className="mt-1">
+									<KindPill kind={row.kind} />
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">Amount</dt>
+								<dd className="mt-1 font-medium tabular-nums">
+									{row.amountPhp === null ? "—" : formatPeso(row.amountPhp)}
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">ENP / Lawyer</dt>
+								<dd className="mt-1">
+									<EnpCell name={row.enpName} />
+								</dd>
+							</div>
+							<div>
+								<dt className="text-muted-foreground text-xs">Date & Time</dt>
+								<dd className="mt-1">
+									<WhenCell start={row.start} />
+								</dd>
+							</div>
+						</dl>
+						<TransactionActions
+							row={row}
+							onOpen={onOpen}
+							onNotes={onNotes}
+							className="flex-col items-stretch *:w-full"
+						/>
+					</li>
+				))}
+			</ul>
+
+			<div className="bg-card hidden overflow-x-auto rounded-2xl border lg:block">
+				<table className="w-max min-w-full text-left text-sm">
+					<thead>
+						<tr className="text-muted-foreground border-b text-xs font-medium">
+							<th className="px-4 py-3 font-medium">Document / Service</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Type</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">ENP / Lawyer</th>
+							<th className="px-3 py-3 font-medium whitespace-nowrap">Date & Time</th>
+							<th className="px-3 py-3 font-medium">Amount</th>
+							<th className="px-3 py-3 font-medium">Status</th>
+							<th className="px-4 py-3 text-right font-medium">Actions</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map(row => (
+							<tr key={row.id} className="border-b last:border-b-0">
+								<td className="px-4 py-3 align-middle">
+									<DocumentCell row={row} />
+								</td>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<KindPill kind={row.kind} />
+								</td>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<EnpCell name={row.enpName} />
+								</td>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<WhenCell start={row.start} />
+								</td>
+								<td className="px-3 py-3 align-middle font-medium whitespace-nowrap tabular-nums">
+									{row.amountPhp === null ? "—" : formatPeso(row.amountPhp)}
+								</td>
+								<td className="px-3 py-3 align-middle whitespace-nowrap">
+									<StatusPill status={row.status} />
+								</td>
+								<td className="px-4 py-3 align-middle">
+									<TransactionActions row={row} onOpen={onOpen} onNotes={onNotes} />
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+			<DocumentReviewPagination
+				page={page}
+				pageSize={PAGE_SIZE}
+				total={total}
+				onPageChange={onPageChange}
+			/>
+		</div>
+	)
+}
+
+const ACTION_BUTTON = "h-9 shrink-0 justify-center gap-1.5 rounded-lg whitespace-nowrap"
+
+function TransactionActions({
+	row,
+	onOpen,
+	onNotes,
+	className,
+}: {
+	row: ClientTransactionRow
+	onOpen: (row: ClientTransactionRow) => void
+	onNotes: (row: ClientTransactionRow) => void
+	className?: string
+}) {
+	return (
+		<div className={cn("flex flex-nowrap items-center justify-end gap-2", className)}>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				className={ACTION_BUTTON}
+				onClick={() => onOpen(row)}
+			>
+				<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
+				View Details
+			</Button>
+			<RowActions row={row} onNotes={onNotes} />
+		</div>
+	)
+}
+
+function DocumentCell({ row }: { row: ClientTransactionRow }) {
+	return (
+		<div className="flex min-w-0 items-center gap-3">
+			<span
+				className={cn(
+					"flex size-8 shrink-0 items-center justify-center rounded-md",
+					surfaceMark[KIND_TONE[row.kind]]
+				)}
+			>
+				<HugeiconsIcon
+					icon={row.kind === "consultation" ? Message01Icon : File01Icon}
+					className="size-4"
+					aria-hidden
+				/>
+			</span>
+			<div className="min-w-0">
+				<p className={cn("max-w-56 truncate font-semibold", surfaceText.navy)}>{row.title}</p>
+				<p className="text-muted-foreground text-xs">{row.reference}</p>
+			</div>
+		</div>
+	)
+}
+
+function KindPill({ kind }: { kind: ClientTransactionKind }) {
+	return (
+		<span className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", KIND_PILL[kind])}>
+			{KIND_LABEL[kind]}
+		</span>
+	)
+}
+
+function EnpCell({ name }: { name: string }) {
+	return (
+		<div className="flex items-center gap-2">
+			<Avatar className="size-8">
+				<AvatarFallback className={cn("text-[0.65rem] font-medium", avatarColor())}>
+					{initials(name)}
+				</AvatarFallback>
+			</Avatar>
+			<span className="max-w-40 truncate">{name}</span>
+		</div>
+	)
+}
+
+function WhenCell({ start }: { start: Date | null }) {
+	if (!start) return <span className="text-muted-foreground">Not scheduled</span>
+	return (
+		<div className="text-muted-foreground flex items-start gap-2">
+			<HugeiconsIcon
+				icon={Calendar03Icon}
+				className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
+				aria-hidden
+			/>
+			<span>
+				<span className="text-foreground block">{format(start, "MMM d, yyyy")}</span>
+				<span className="text-xs">{format(start, "h:mm a")}</span>
+			</span>
+		</div>
+	)
+}
+
+function StatusPill({ status }: { status: ClientTransactionStatus }) {
+	const style = STATUS_PILL[status]
+	return (
+		<span
+			className={cn(
+				"inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+				style.className
+			)}
+		>
+			<HugeiconsIcon icon={style.icon} className="size-3.5" aria-hidden />
+			{style.label}
+		</span>
+	)
+}
+
+function RowActions({
+	row,
+	onNotes,
+}: {
+	row: ClientTransactionRow
+	onNotes: (row: ClientTransactionRow) => void
+}) {
+	const completed = row.status === "completed"
+	return (
+		<>
+			{row.appointment &&
+			(row.status === "scheduled" || row.status === "pending" || row.status === "quote_sent") ? (
+				<ClientCancelAppointmentButton appointment={row.appointment} appearance="row" />
+			) : null}
+			{row.source === "upload" &&
+			(row.status === "pending" || row.status === "quote_sent") &&
+			row.uploadId ? (
+				<CancelUploadButton uploadId={row.uploadId} title={row.title} />
+			) : null}
+			{completed && row.kind !== "consultation" && row.appointment ? (
+				<DownloadNotarizedButton appointmentId={row.appointment.id} title={row.title} />
+			) : null}
+			{completed && row.kind === "ren" && row.appointment ? (
+				<ViewRecordingButton appointmentId={row.appointment.id} />
+			) : null}
+			{completed && row.kind === "consultation" ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className={ACTION_BUTTON}
+					onClick={() => onNotes(row)}
+				>
+					<HugeiconsIcon icon={Note01Icon} className="size-4" aria-hidden />
+					Consultation Notes
+				</Button>
+			) : null}
+		</>
+	)
+}
+
+function DownloadNotarizedButton({
+	appointmentId,
+	title,
+}: {
+	appointmentId: string
+	title: string
+}) {
+	const [pending, setPending] = React.useState(false)
+
+	async function download() {
+		setPending(true)
+		try {
+			const files =
+				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+				(orpcClient as any).appointment.listAttachments({
+					id: appointmentId,
+				})) as AppointmentAttachment[]
+			const file =
+				files.find(item =>
+					/notar/i.test(`${item.documentName ?? ""} ${item.documentType ?? ""}`)
+				) ?? files[0]
+			if (!file) {
+				toast.error("The notarized document is not ready yet.")
+				return
+			}
+			await downloadReviewFile(file.fileObjectId, file.documentName ?? title)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not download the notarized document"))
+		} finally {
+			setPending(false)
+		}
+	}
+
+	return (
+		<Button
+			type="button"
+			size="sm"
+			className={ACTION_BUTTON}
+			disabled={pending}
+			onClick={() => void download()}
+		>
+			<HugeiconsIcon icon={Download04Icon} className="size-4" aria-hidden />
+			{pending ? "Downloading…" : "Download Notarized Document"}
+		</Button>
+	)
+}
+
+function ViewRecordingButton({ appointmentId }: { appointmentId: string }) {
+	const [pending, setPending] = React.useState(false)
+
+	async function open() {
+		setPending(true)
+		try {
+			const recordings =
+				(await // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+				(orpcClient as any).appointment.listMeetingRecordings({
+					id: appointmentId,
+				})) as MeetingRecording[]
+			const recording = recordings[0]
+			if (!recording) {
+				toast.error("No recording is available for this session.")
+				return
+			}
+			await openReviewFile(recording.fileObjectId)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not open the recording"))
+		} finally {
+			setPending(false)
+		}
+	}
+
+	return (
+		<Button
+			type="button"
+			size="sm"
+			className={ACTION_BUTTON}
+			disabled={pending}
+			onClick={() => void open()}
+		>
+			<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
+			{pending ? "Opening…" : "View Recording"}
+		</Button>
+	)
+}
+
+function CancelUploadButton({ uploadId, title }: { uploadId: string; title: string }) {
+	const [open, setOpen] = React.useState(false)
+	const cancel = useCancelDocumentReviewRequestMutation()
+
+	async function confirm() {
+		try {
+			await cancel.mutateAsync(uploadId)
+			toast.success("Upload cancelled")
+			setOpen(false)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel this upload"))
+		}
+	}
+
+	return (
+		<>
+			<Button
+				type="button"
+				size="sm"
+				variant="outline"
+				className={cn(
+					ACTION_BUTTON,
+					"bg-card text-[#B8001F] hover:bg-[#B8001F]/10"
+				)}
+				onClick={() => setOpen(true)}
+			>
+				<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
+				Cancel
+			</Button>
+			<AlertDialog open={open} onOpenChange={setOpen}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Cancel this upload?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{title} will be withdrawn. You can upload it again if you still need it notarized.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={cancel.isPending}>Keep it</AlertDialogCancel>
+						<AlertDialogAction disabled={cancel.isPending} onClick={() => void confirm()}>
+							{cancel.isPending ? "Cancelling…" : "Cancel upload"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
+	)
+}

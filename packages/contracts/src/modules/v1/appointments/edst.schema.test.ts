@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest"
 
 import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
 import {
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
 	EDST_AMOUNT_PHP,
 	EDST_COUNT_MAX,
 	edstInclusiveFeePhp,
 	feePhpIncludesAttachedEdst,
+	legacyEdstFeePhp,
+	normalizeEdstAtcCode,
 	normalizeEdstCount,
 	notarialBookFeePhp,
+	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
@@ -26,55 +29,68 @@ describe("normalizeEdstCount", () => {
 	})
 })
 
-describe("quoted notarial fee includes DST", () => {
-	it("seeds the service fee with ₱30 per stamp", () => {
-		expect(seedQuotedFeePhp(1500, 1)).toBe(1530)
-		expect(seedQuotedFeePhp(1500, 3)).toBe(1590)
-		expect(seedQuotedFeePhp(0, 3)).toBe(90)
+describe("quoted notarial fee includes the ENP-entered DST", () => {
+	it("seeds the service fee with the entered amount, not ₱30 per stamp", () => {
+		expect(seedQuotedFeePhp(1500, 45)).toBe(1545)
+		expect(seedQuotedFeePhp(1500, 0)).toBe(1500)
+		expect(edstInclusiveFeePhp(45)).toBe(45)
 	})
 
-	it("adds ₱30 to the fee when more stamps are selected", () => {
-		expect(adjustQuotedFeePhpForEdstCount(1530, 1, 3)).toBe(1590)
-		expect(adjustQuotedFeePhpForEdstCount(90, 3, 1)).toBe(30)
+	it("adds or removes the entered amount without using the stamp count", () => {
+		expect(adjustQuotedFeePhpForEdstAmount(1500, 0, 80)).toBe(1580)
+		expect(adjustQuotedFeePhpForEdstAmount(1580, 80, 120)).toBe(1620)
+		expect(adjustQuotedFeePhpForEdstAmount(1620, 120, 0)).toBe(1500)
 	})
 
 	it("keeps extra notarial fee the ENP typed on top of DST", () => {
-		expect(adjustQuotedFeePhpForEdstCount(2000, 3, 3)).toBe(2000)
-		expect(adjustQuotedFeePhpForEdstCount(2000, 3, 1)).toBe(1940)
+		expect(adjustQuotedFeePhpForEdstAmount(2000, 80, 80)).toBe(2000)
+		expect(adjustQuotedFeePhpForEdstAmount(2000, 80, 40)).toBe(1960)
 	})
 
-	it("never lets a positive fee drop below the DST for the selected stamps", () => {
-		expect(adjustQuotedFeePhpForEdstCount(30, 1, 3)).toBe(90)
-		expect(quotedFeePhpWithEdstFloor(50, 3)).toBe(90)
-		expect(quotedFeePhpWithEdstFloor(1500, 3)).toBe(1500)
-		expect(edstInclusiveFeePhp(3)).toBe(90)
+	it("never lets a positive fee drop below the entered DST", () => {
+		expect(adjustQuotedFeePhpForEdstAmount(50, 0, 80)).toBe(130)
+		expect(adjustQuotedFeePhpForEdstAmount(30, 100, 80)).toBe(80)
+		expect(quotedFeePhpWithEdstFloor(50, 80)).toBe(80)
+		expect(quotedFeePhpWithEdstFloor(1500, 80)).toBe(1500)
 	})
 
 	it("allows an explicit ₱0 fee even when DST stamps are attached", () => {
-		expect(quotedFeePhpWithEdstFloor(0, 3)).toBe(0)
-		expect(adjustQuotedFeePhpForEdstCount(0, 1, 3)).toBe(0)
+		expect(quotedFeePhpWithEdstFloor(0, 80)).toBe(0)
+		expect(adjustQuotedFeePhpForEdstAmount(0, 0, 80)).toBe(0)
+		expect(resolveQuotedFeeAndEdst(0, 3, 80)).toEqual({
+			feePhp: 0,
+			edstCount: 3,
+			edstAmountPhp: 80,
+		})
+		expect(notarialBookFeePhp(0, 3, 80)).toBe(0)
 	})
 
-	it("keeps eDST stamps on a ₱0 quote without charging DST", () => {
-		expect(resolveQuotedFeeAndEdst(0, 3)).toEqual({ feePhp: 0, edstCount: 3 })
-		expect(notarialBookFeePhp(0, 3)).toBe(0)
-		expect(quotedFeePhpWithEdstFloor(0, 1)).toBe(0)
-		expect(adjustQuotedFeePhpForEdstCount(0, 0, 1)).toBe(0)
-		expect(resolveQuotedFeeAndEdst(50, 3)).toEqual({ feePhp: 90, edstCount: 3 })
+	it("keeps a positive fee at least as high as the entered amount", () => {
+		expect(resolveQuotedFeeAndEdst(50, 3, 80)).toEqual({
+			feePhp: 80,
+			edstCount: 3,
+			edstAmountPhp: 80,
+		})
 	})
 })
 
 describe("notarialBookFeePhp", () => {
-	it("adds DST when the stored fee is the service price only", () => {
-		expect(notarialBookFeePhp(500, 1)).toBe(530)
-		expect(notarialBookFeePhp(500, 2)).toBe(560)
-		expect(feePhpIncludesAttachedEdst(500, 1)).toBe(false)
+	it("adds the entered DST when the stored fee is the service price only", () => {
+		expect(notarialBookFeePhp(500, 1, 80)).toBe(580)
+		expect(feePhpIncludesAttachedEdst(500, 80)).toBe(false)
 	})
 
-	it("does not double-count DST when the quote already seeded service + stamp", () => {
+	it("does not double-count DST when the quote already includes the entered amount", () => {
+		expect(notarialBookFeePhp(1580, 1, 80)).toBe(1580)
+		expect(feePhpIncludesAttachedEdst(1580, 80)).toBe(true)
+	})
+
+	it("keeps the ₱30-per-stamp fallback when an older row has no stored amount", () => {
+		expect(legacyEdstFeePhp(2)).toBe(60)
+		expect(notarialBookFeePhp(500, 1)).toBe(530)
+		expect(notarialBookFeePhp(500, 2)).toBe(560)
 		expect(notarialBookFeePhp(530, 1)).toBe(530)
-		expect(notarialBookFeePhp(1590, 3)).toBe(1590)
-		expect(feePhpIncludesAttachedEdst(530, 1)).toBe(true)
+		expect(EDST_AMOUNT_PHP).toBe(30)
 	})
 
 	it("leaves the fee unchanged when no stamps are attached", () => {
@@ -82,7 +98,29 @@ describe("notarialBookFeePhp", () => {
 	})
 })
 
-describe("BookingQuoteLineItemSchema edstCount", () => {
+describe("persistedEdstQuote", () => {
+	it("stores the entered amount and ATC", () => {
+		expect(
+			persistedEdstQuote({ edstCount: 1, edstAmountPhp: 80, edstAtcCode: " ds200 " })
+		).toEqual({
+			edstCount: 1,
+			edstAmountCentavos: 8000,
+			edstAtcCode: "DS200",
+		})
+	})
+
+	it("clears amount and ATC when no stamps are attached", () => {
+		expect(persistedEdstQuote({ edstCount: 0, edstAmountPhp: 80, edstAtcCode: "DS200" })).toEqual({
+			edstCount: 0,
+			edstAmountCentavos: null,
+			edstAtcCode: null,
+		})
+		expect(normalizeEdstAtcCode("")).toBeNull()
+		expect(normalizeEdstAtcCode("DS 200")).toBeNull()
+	})
+})
+
+describe("BookingQuoteLineItemSchema edst", () => {
 	it("rejects pre-signed jurat documents", () => {
 		const result = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
@@ -131,15 +169,26 @@ describe("BookingQuoteLineItemSchema edstCount", () => {
 		expect(result.edstCount).toBe(0)
 	})
 
-	it("accepts an ENP-chosen stamp count", () => {
-		const result = BookingQuoteLineItemSchema.parse({
+	it("requires the ENP amount and ATC when stamps are attached", () => {
+		const missing = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 1500,
 			edstCount: 2,
 		})
+		expect(missing.success).toBe(false)
+
+		const result = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 1580,
+			edstCount: 2,
+			edstAmountPhp: 80,
+			edstAtcCode: "ds200",
+		})
 		expect(result.edstCount).toBe(2)
-		expect(result.edstCount * EDST_AMOUNT_PHP).toBe(60)
+		expect(result.edstAmountPhp).toBe(80)
+		expect(result.edstAtcCode).toBe("DS200")
 	})
 
 	it("accepts pre-signed ENP-only session signers", () => {
@@ -158,7 +207,7 @@ describe("BookingQuoteLineItemSchema edstCount", () => {
 		const result = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
-			feePhp: 1500,
+			feePhp: 500,
 			signingMode: "live",
 			expectedSessionSignerCount: 1,
 			sessionSignerRoles: ["enp"],

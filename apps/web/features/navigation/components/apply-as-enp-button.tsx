@@ -49,7 +49,7 @@ export function ApplyAsEnpButton({
 	className?: string
 	id?: string
 	profile: UserProfile | SessionBootstrap | null | undefined
-	visibility?: "desktop" | "mobile"
+	visibility?: "desktop" | "mobile" | "always"
 }) {
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
@@ -97,7 +97,11 @@ export function ApplyAsEnpButton({
 
 	const buttonClassName = cn(
 		"bg-primary text-primary-foreground hover:bg-primary/90 h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-		visibility === "mobile" ? "flex sm:hidden" : "hidden sm:inline-flex",
+		visibility === "mobile"
+			? "flex sm:hidden"
+			: visibility === "always"
+				? "inline-flex"
+				: "hidden sm:inline-flex",
 		className
 	)
 

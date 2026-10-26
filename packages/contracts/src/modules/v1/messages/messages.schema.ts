@@ -15,9 +15,27 @@ export const ConversationSchema = z.object({
 	participantNames: z.array(z.string()),
 	/** Issue-type labels for support contacts (Tech issues / Legal / notarial), aligned with participantIds. */
 	participantSupportTags: z.array(z.string().nullable()).optional(),
+	/** Desk or account kind for each participant, aligned with participantIds. */
+	participantKinds: z
+		.array(
+			z.enum([
+				"ena",
+				"tech",
+				"client",
+				"enp",
+				"secretary",
+				"sales",
+				"accounting",
+				"warehouse",
+				"other",
+			])
+		)
+		.optional(),
 	participantVerified: z.array(z.boolean()),
 	lastMessagePreview: z.string().nullable(),
 	lastMessageAt: z.string().nullable(),
+	superAdminArchivedAt: z.string().nullable(),
+	superAdminDeletedAt: z.string().nullable(),
 	unreadCount: z.number().int(),
 	...TimestampFields,
 })
@@ -33,6 +51,7 @@ export const MessageSchema = z.object({
 	ticketId: z.number().int().nullable(),
 	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
+	isDeletedForEveryone: z.boolean(),
 	...TimestampFields,
 })
 
@@ -64,6 +83,15 @@ export const ConversationIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const SetConversationArchiveSchema = ConversationIdSchema.extend({
+	archived: z.boolean(),
+})
+
+export const DeleteMessageSchema = z.object({
+	messageId: z.string().min(1),
+	scope: z.literal("me"),
+})
+
 export const GetMessagesInputSchema = ConversationIdSchema.extend({
 	limit: z.coerce.number().int().min(1).max(100).default(DM_MESSAGES_DEFAULT_PAGE_SIZE),
 	/** Message id cursor — returns older messages before this one. */
@@ -84,6 +112,8 @@ export const PublicMessageFilterTermSchema = z.object({
 
 export const OpenDmConversationSchema = z.object({
 	peerUserId: z.string().min(1),
+	/** Profile QR: allow a first chat with a listed ENP or lawyer without a prior booking. */
+	source: z.enum(["profile_qr"]).optional(),
 })
 
 export const SearchDmPeersSchema = z.object({
@@ -119,6 +149,13 @@ export const DmPeerProfileSchema = z.object({
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),
 	joinedAt: z.string(),
+	/** City and province, or a country fallback, for the profile-chat confirm card. */
+	location: z.string().nullable().optional(),
+	isOnline: z.boolean().optional(),
+	legalSpecializations: z.array(z.string()).optional(),
+	scAccredited: z.boolean().optional(),
+	/** Notarial commission number when the peer is an ENP. */
+	commissionNo: z.string().nullable().optional(),
 })
 
 export type Conversation = z.infer<typeof ConversationSchema>

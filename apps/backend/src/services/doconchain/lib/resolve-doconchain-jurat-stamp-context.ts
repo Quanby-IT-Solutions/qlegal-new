@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, or } from "drizzle-orm"
 
-import { EDST_ATC_CODE, EDST_HEADER, edstInclusiveFeePhp, normalizeEdstCount } from "@repo/contracts"
+import { EDST_HEADER, normalizeEdstAtcCode, normalizeEdstCount } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -157,12 +157,17 @@ async function loadDocumentContext(args: {
 				transactionNo: appointmentDocuments.edstTransactionNo,
 				paidAt: appointmentDocuments.edstPaidAt,
 				amountCentavos: appointmentDocuments.edstAmountCentavos,
+				atcCode: appointmentDocuments.edstAtcCode,
 			})
 			.from(appointmentDocuments)
 			.where(
 				and(
 					eq(appointmentDocuments.fileObjectId, args.fileObjectId),
-					isNotNull(appointmentDocuments.edstTransactionNo)
+					or(
+						isNotNull(appointmentDocuments.edstTransactionNo),
+						isNotNull(appointmentDocuments.edstAmountCentavos),
+						isNotNull(appointmentDocuments.edstAtcCode)
+					)
 				)
 			)
 			.orderBy(desc(appointmentDocuments.edstPaidAt))
@@ -174,12 +179,17 @@ async function loadDocumentContext(args: {
 				transactionNo: documentReviewRequestFiles.edstTransactionNo,
 				paidAt: documentReviewRequestFiles.edstPaidAt,
 				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				atcCode: documentReviewRequestFiles.edstAtcCode,
 			})
 			.from(documentReviewRequestFiles)
 			.where(
 				and(
 					eq(documentReviewRequestFiles.fileObjectId, args.fileObjectId),
-					isNotNull(documentReviewRequestFiles.edstTransactionNo)
+					or(
+						isNotNull(documentReviewRequestFiles.edstTransactionNo),
+						isNotNull(documentReviewRequestFiles.edstAmountCentavos),
+						isNotNull(documentReviewRequestFiles.edstAtcCode)
+					)
 				)
 			)
 			.orderBy(desc(documentReviewRequestFiles.edstPaidAt))
@@ -573,10 +583,8 @@ export async function resolveDoconchainJuratStampContext(args: {
 				? {
 						header: EDST_HEADER,
 						amountPhp:
-							typeof receipt?.amountCentavos === "number"
-								? receipt.amountCentavos / 100
-								: edstInclusiveFeePhp(doc.edstCount),
-						atcCode: EDST_ATC_CODE,
+							typeof receipt?.amountCentavos === "number" ? receipt.amountCentavos / 100 : 0,
+						atcCode: normalizeEdstAtcCode(receipt?.atcCode) ?? "",
 						documentType: doc.documentType || trimmed(args.documentName),
 						transactionNo: receipt?.transactionNo ?? null,
 						paidAt: receipt?.paidAt ?? paidAt,

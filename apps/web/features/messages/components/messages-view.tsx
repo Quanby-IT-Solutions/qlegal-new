@@ -1,17 +1,45 @@
 "use client"
 
+import * as React from "react"
+import { usePathname } from "next/navigation"
+
 import { cn } from "@/core/lib/utils"
 import { MessagesChatArea } from "@/features/messages/components/messages-chat-area"
 import { MessagesDetailsPanel } from "@/features/messages/components/messages-details-panel"
+import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { MessagesSidebar } from "@/features/messages/components/messages-sidebar"
+import { MessagesWhoPanel } from "@/features/messages/components/messages-who-panel"
+import { ProfileChatConfirmDialog } from "@/features/messages/components/profile-chat-confirm-dialog"
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
+
+function MessagesPageHeader() {
+	return (
+		<div className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
+			<div className="min-w-0">
+				<h1 className="text-primary text-2xl font-semibold tracking-tight">QChat</h1>
+				<p className="text-muted-foreground text-sm">
+					Message your ENP, lawyers, and support team.
+				</p>
+			</div>
+			<MessagesNewChatDialog />
+		</div>
+	)
+}
 
 function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
+	const pathname = usePathname()
+	const isClientQChat = pathname === "/messages"
+	const [hydrated, setHydrated] = React.useState(false)
 
-	if (loadingConversations) {
+	React.useEffect(() => {
+		setHydrated(true)
+	}, [])
+
+	if (!hydrated || loadingConversations) {
 		return (
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+				<MessagesPageHeader />
 				<div className="flex min-h-0 flex-1">
 					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex lg:w-80">
 						<div className="bg-muted mb-4 h-9 w-2/3 animate-pulse rounded-md" />
@@ -39,6 +67,7 @@ function MessagesContent() {
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+			<MessagesPageHeader />
 			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
 				<div
 					className={cn(
@@ -56,10 +85,15 @@ function MessagesContent() {
 				>
 					<MessagesChatArea />
 				</div>
-				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l xl:flex">
-					<MessagesDetailsPanel />
+				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-l lg:flex">
+					{isClientQChat ? <MessagesWhoPanel /> : <MessagesDetailsPanel />}
 				</div>
 			</div>
+			{isClientQChat && !selectedId ? (
+				<div className="max-h-[46vh] overflow-y-auto border-t lg:hidden">
+					<MessagesWhoPanel />
+				</div>
+			) : null}
 		</div>
 	)
 }
@@ -68,6 +102,7 @@ export function MessagesView() {
 	return (
 		<MessagesProvider>
 			<MessagesContent />
+			<ProfileChatConfirmDialog />
 		</MessagesProvider>
 	)
 }

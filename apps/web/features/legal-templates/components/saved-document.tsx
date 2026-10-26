@@ -321,18 +321,19 @@ export function WorkingDraftOnly({ children }: { children: React.ReactNode }) {
 }
 
 /** Empties the form, after a confirmation. Sits apart from the save buttons. */
-export function SavedDocumentClearButton() {
+export function SavedDocumentClearButton({ label = "Clear" }: { label?: string }) {
 	const toolbar = React.useContext(SavedDocumentToolbarContext)
 	if (!toolbar) return null
 	return (
 		<Button
-			variant="ghost"
+			variant="outline"
 			size="sm"
-			className="text-muted-foreground hover:text-destructive"
+			className="text-muted-foreground rounded-full"
+			aria-label="Clear"
 			onClick={toolbar.openClear}
 			disabled={toolbar.pending}
 		>
-			Clear
+			{label}
 		</Button>
 	)
 }

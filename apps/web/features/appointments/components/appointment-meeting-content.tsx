@@ -28,11 +28,11 @@ import {
 	shouldAutoStartRenRoomRecording,
 	type Appointment,
 	type AppointmentAttachment,
+	type ExternalPaymentDetails,
 	type IenAttestationRole,
 	type JoinTokenPayload,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
-	type ExternalPaymentDetails,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type SessionChatMessage,
@@ -148,12 +148,12 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import { MeetingExtensionRequestFields } from "./meeting/meeting-extension-request-fields"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingExtensionRequestFields } from "./meeting/meeting-extension-request-fields"
 import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
@@ -353,6 +353,7 @@ export function AppointmentMeetingContent({
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
 	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
+	const zeroQuoteRenExtensionRef = React.useRef(false)
 
 	const isRenMeetingTimeBilling =
 		apt !== undefined &&
@@ -405,7 +406,8 @@ export function AppointmentMeetingContent({
 	)
 	const confirmMeetingTimeExtension = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
-		if (extensionAccountError) {
+		const zeroQuoteRenExtension = zeroQuoteRenExtensionRef.current
+		if (!zeroQuoteRenExtension && extensionAccountError) {
 			toast.error(extensionAccountError)
 			return
 		}
@@ -414,14 +416,21 @@ export function AppointmentMeetingContent({
 			const result = await syncMeetingTimeBlockAsync({
 				appointmentId,
 				confirmExtension: true,
-				externalPayment: extensionPaymentRef.current,
+				externalPayment: zeroQuoteRenExtension ? undefined : extensionPaymentRef.current,
 			})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setExtendPromptOpen(false)
 			if (result.charged) {
-				toast.success(result.message ?? "Added 30 minutes.")
+				toast.success(
+					result.message ??
+						(zeroQuoteRenExtension
+							? "Added 30 minutes. 1 Qredit was charged."
+							: "Added 30 minutes.")
+				)
+			} else if (zeroQuoteRenExtension) {
+				if (result.message) toast.message(result.message)
 			} else {
 				toast.message(
 					result.message ??
@@ -600,6 +609,8 @@ export function AppointmentMeetingContent({
 	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
+	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
+	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
@@ -1220,6 +1231,41 @@ export function AppointmentMeetingContent({
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
+	const wasInLiveSessionRef = React.useRef(false)
+	const redirectedToRecordingsRef = React.useRef(false)
+	React.useEffect(() => {
+		if (apt?.status === "in_session") wasInLiveSessionRef.current = true
+	}, [apt?.status])
+	React.useEffect(() => {
+		if (
+			redirectedToRecordingsRef.current ||
+			!wasInLiveSessionRef.current ||
+			!apt ||
+			apt.status !== "ended" ||
+			isEnp
+		) {
+			return
+		}
+		const recordingSaved = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		const canOpenLibrary = canAccessRenSessionRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			viewerRole: "client",
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		if (!recordingSaved || !canOpenLibrary) return
+		redirectedToRecordingsRef.current = true
+		router.push("/recordings" as Route)
+	}, [apt, isEnp, router])
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
@@ -1410,12 +1456,26 @@ export function AppointmentMeetingContent({
 		sessionEndedRef.current = true
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
+			clearJoinPayload(appointmentId)
+			const recordingSaved =
+				Boolean(apt) &&
+				shouldAutoStartRenRoomRecording({
+					sessionMode: apt!.sessionMode,
+					appointmentPurpose: apt!.appointmentPurpose,
+					kind: apt!.kind,
+					clientRecordingRequested: apt!.clientRecordingRequested,
+					enpRecordingRequested: apt!.enpRecordingRequested,
+				})
+			if (recordingSaved) {
+				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				router.push("/recordings" as Route)
+				return
+			}
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
 					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
-			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false
@@ -2356,23 +2416,30 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Add another 30 minutes?</AlertDialogTitle>
 							<AlertDialogDescription>
-								This block has ended. The next 30 minutes start after the client pays ₱50, and 1
-								Qredit is charged when that payment is received.
+								{zeroQuoteRenExtension
+									? "This block has ended. The next 30 minutes start now, and 1 Qredit is charged."
+									: "This block has ended. The next 30 minutes start after the client pays ₱50, and 1 Qredit is charged when that payment is received."}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground space-y-2 text-sm">
-							<div>
-								The clock does not move, and no Qredit is charged, until the ₱50 is paid. If the
-								quote is still unpaid, the ₱50 stays on that same bill.
-							</div>
-							{profileQ.data?.externalPaymentDetails ? null : (
-								<MeetingExtensionRequestFields onChange={onExtensionAccountChange} />
+							{zeroQuoteRenExtension ? (
+								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
+							) : (
+								<>
+									<div>
+										The clock does not move, and no Qredit is charged, until the ₱50 is paid. If the
+										quote is still unpaid, the ₱50 stays on that same bill.
+									</div>
+									{profileQ.data?.externalPaymentDetails ? null : (
+										<MeetingExtensionRequestFields onChange={onExtensionAccountChange} />
+									)}
+									{extensionAccountError ? (
+										<p className="text-destructive text-xs" role="alert">
+											{extensionAccountError}
+										</p>
+									) : null}
+								</>
 							)}
-							{extensionAccountError ? (
-								<p className="text-destructive text-xs" role="alert">
-									{extensionAccountError}
-								</p>
-							) : null}
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={syncMeetingTimeBlock.isPending}>

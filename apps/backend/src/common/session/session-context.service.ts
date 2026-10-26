@@ -3,7 +3,7 @@ import { fromNodeHeaders } from "better-auth/node"
 import { and, eq, isNull, or, sql } from "drizzle-orm"
 import type { Request } from "express"
 
-import { getAuth } from "@repo/auth"
+import { claimPendingSubOrgAdminInvite, getAuth } from "@repo/auth"
 import {
 	clientProfiles,
 	enpProfiles,
@@ -66,6 +66,7 @@ export class SessionContextService {
 
 		let userRow:
 			| {
+					email: string
 					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
 					platformRole: (typeof users.platformRole)["_"]["data"]
 					complianceAuditAccess: (typeof users.complianceAuditAccess)["_"]["data"]
@@ -74,6 +75,7 @@ export class SessionContextService {
 		try {
 			;[userRow] = await db
 				.select({
+					email: users.email,
 					deletedAt: users.deletedAt,
 					platformRole: users.platformRole,
 					complianceAuditAccess: users.complianceAuditAccess,
@@ -91,6 +93,18 @@ export class SessionContextService {
 
 		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
 			return null
+		}
+
+		if (userRow.platformRole === "none") {
+			try {
+				const claimed = await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+				})
+				if (claimed) userRow = { ...userRow, platformRole: "sub_org_admin" }
+			} catch {
+				// A failed invite claim must not block the rest of the session.
+			}
 		}
 
 		let enpRows: Array<typeof enpProfiles.$inferSelect> = []

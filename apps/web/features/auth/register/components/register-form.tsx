@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -21,12 +23,16 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
+import { readPostLoginRedirectFromQuery } from "@/features/auth/lib/post-login-redirect"
 
 import { useRegisterMutation } from "../api/register.hooks"
 import { RegisterSchema } from "../api/register.schema"
 
 export function RegisterForm({ className, ...props }: React.ComponentProps<"div">) {
 	const { mutateAsync: register, isPending, isError, error } = useRegisterMutation()
+	const searchParams = useSearchParams()
+	const redirectTo = readPostLoginRedirectFromQuery(searchParams)
+	const loginHref = (redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login") as Route
 	const [hasConsented, setHasConsented] = React.useState(false)
 
 	const form = useForm({
@@ -264,7 +270,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 										buttonVariants({ variant: "link" }),
 										"text-muted-foreground h-auto px-0"
 									)}
-									href="/login"
+									href={loginHref}
 								>
 									Sign in
 								</Link>

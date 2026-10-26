@@ -1,8 +1,11 @@
 import { z } from "zod"
 
-/** BIR documentary stamp fee included in the ENP charged / notarial fee. */
+/**
+ * Face value used only for older rows that stored a stamp count and no amount.
+ * New quotes use the amount the ENP types.
+ */
 export const EDST_AMOUNT_PHP = 30
-export const EDST_ATC_CODE = "DS114"
+export const EDST_ATC_CODE_MAX_LENGTH = 16
 export const EDST_HEADER = "eDST PAID"
 export const EDST_STAMP_TITLE = "DOCUMENTARY STAMP"
 export const EDST_CERTIFICATE_FOOTER = "CERTIFICATE OF REGISTRATION (BIR eSTAMPS)"
@@ -19,9 +22,11 @@ export const AppointmentEdstDocumentSchema = z.object({
 	displayName: z.string().nullable(),
 	documentType: z.string().nullable(),
 	edstCount: z.number().int(),
-	/** Stamp total from the quote (₱30 × stamps); default when the ENP has not entered an amount. */
+	/** Whole pesos the ENP entered for this document. 0 when they have not entered an amount. */
 	quotedAmountPhp: z.number(),
 	amountPhp: z.number().nullable(),
+	/** BIR ATC code the ENP entered. Null until they type one. */
+	atcCode: z.string().nullable(),
 	transactionNo: z.string().nullable(),
 	/** ISO timestamp of the BIR portal payment. */
 	paidAt: z.string().nullable(),
@@ -50,6 +55,13 @@ export const UpdateAppointmentDocumentEdstSchema = z.object({
 	transactionNo: z.string().trim().min(1, "Transaction number is required").max(64),
 	paidAt: z.iso.datetime({ offset: true }),
 	amountPhp: z.number().positive("Amount must be greater than zero").max(999_999_999.99),
+	atcCode: z
+		.string()
+		.trim()
+		.toUpperCase()
+		.min(1, "ATC code is required")
+		.max(EDST_ATC_CODE_MAX_LENGTH)
+		.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers"),
 })
 
 export type AppointmentEdstDocument = z.infer<typeof AppointmentEdstDocumentSchema>
@@ -66,8 +78,34 @@ export function normalizeEdstCount(value: unknown): number {
 	return n
 }
 
-export function edstInclusiveFeePhp(count: number): number {
-	return normalizeEdstCount(count) * EDST_AMOUNT_PHP
+/** Whole pesos from an eDST amount input. Invalid values become 0. */
+export function parseEdstAmountPhp(value: unknown): number {
+	if (typeof value === "number") {
+		return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+	}
+	if (typeof value === "string") {
+		const n = Number.parseFloat(value)
+		return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0
+	}
+	return 0
+}
+
+/** Uppercase ATC, or null when the ENP has not entered one. */
+export function normalizeEdstAtcCode(value: unknown): string | null {
+	if (typeof value !== "string") return null
+	const trimmed = value.trim().toUpperCase()
+	if (!/^[A-Z0-9]{1,16}$/.test(trimmed)) return null
+	return trimmed
+}
+
+/** Pesos of DST the ENP entered. An empty amount is ₱0, not ₱30 per stamp. */
+export function edstInclusiveFeePhp(amountPhp: number): number {
+	return parseEdstAmountPhp(amountPhp)
+}
+
+/** ₱30 × stamp count for documents saved before the ENP typed an amount. */
+export function legacyEdstFeePhp(edstCount: number): number {
+	return normalizeEdstCount(edstCount) * EDST_AMOUNT_PHP
 }
 
 /** Whole-peso fee from the quote input; invalid values become 0. */
@@ -82,74 +120,105 @@ export function parseQuotedFeePhp(value: unknown): number {
 	return 0
 }
 
-/** Service fee plus DST for the current stamp count. */
-export function seedQuotedFeePhp(serviceFeePhp: number, count: number): number {
-	return parseQuotedFeePhp(serviceFeePhp) + edstInclusiveFeePhp(count)
+/** Service fee plus the DST amount the ENP entered. */
+export function seedQuotedFeePhp(serviceFeePhp: number, edstAmountPhp: number): number {
+	return parseQuotedFeePhp(serviceFeePhp) + edstInclusiveFeePhp(edstAmountPhp)
 }
 
 /**
- * When stamp count changes, add or remove ₱30 per stamp.
- * Never drop the quoted fee below the DST for the new count.
+ * When the ENP changes the eDST amount, add or remove that difference from the fee.
+ * Never drop a positive fee below the new DST amount. An explicit ₱0 fee stays ₱0.
  */
-export function adjustQuotedFeePhpForEdstCount(
+export function adjustQuotedFeePhpForEdstAmount(
 	currentFeePhp: number,
-	previousCount: number,
-	nextCount: number
+	previousAmountPhp: number,
+	nextAmountPhp: number
 ): number {
 	const current = parseQuotedFeePhp(currentFeePhp)
-	/** Keep an explicit free quote at ₱0 when stamp count changes. */
 	if (current === 0) return 0
-	const previous = normalizeEdstCount(previousCount)
-	const next = normalizeEdstCount(nextCount)
-	const adjusted = current + (next - previous) * EDST_AMOUNT_PHP
-	return Math.max(edstInclusiveFeePhp(next), adjusted)
+	const previous = parseEdstAmountPhp(previousAmountPhp)
+	const next = parseEdstAmountPhp(nextAmountPhp)
+	const adjusted = current + (next - previous)
+	return Math.max(next, adjusted)
 }
 
-/** Quoted notarial fee must at least cover the attached DST, unless the ENP waives the fee (₱0). */
-export function quotedFeePhpWithEdstFloor(enteredFeePhp: number, count: number): number {
+/** Quoted notarial fee must at least cover the entered DST, unless the ENP waives the fee (₱0). */
+export function quotedFeePhpWithEdstFloor(enteredFeePhp: number, edstAmountPhp: number): number {
 	const entered = parseQuotedFeePhp(enteredFeePhp)
 	if (entered === 0) return 0
-	return Math.max(entered, edstInclusiveFeePhp(count))
+	return Math.max(entered, parseEdstAmountPhp(edstAmountPhp))
 }
 
 /**
- * True when `feePhp` already includes the attached DST (quote seed: service fee + ₱30/stamp).
+ * True when `feePhp` already includes this DST amount (quote seed: service fee + entered DST).
  * Meeting fees are often the document-type price only (e.g. ₱500) with DST stored separately.
  */
-export function feePhpIncludesAttachedEdst(feePhp: number, edstCount: number): boolean {
+export function feePhpIncludesAttachedEdst(feePhp: number, edstAmountPhp: number): boolean {
 	const fee = parseQuotedFeePhp(feePhp)
-	const dst = edstInclusiveFeePhp(edstCount)
+	const dst = parseEdstAmountPhp(edstAmountPhp)
 	if (dst <= 0 || fee < dst) return false
 	const withoutDst = fee - dst
 	return withoutDst > 0 && withoutDst % 50 === 0
 }
 
 /**
- * Amount recorded in the notarial book: notarial/service fee plus BIR eDST when DST is not
- * already included in `feePhp`. A waived (₱0) fee never adds DST.
+ * Amount recorded in the notarial book.
+ * A stored ENP amount is used when present. Older rows with stamps and no amount still add
+ * ₱30 per stamp when that DST is not already inside `feePhp`. A waived (₱0) fee never adds DST.
  */
-export function notarialBookFeePhp(feePhp: number, edstCount: number): number {
+export function notarialBookFeePhp(
+	feePhp: number,
+	edstCount: number,
+	edstAmountPhp?: number | null
+): number {
 	const fee = parseQuotedFeePhp(feePhp)
 	if (fee === 0) return 0
-	const dst = edstInclusiveFeePhp(edstCount)
+	const stored =
+		typeof edstAmountPhp === "number" && Number.isFinite(edstAmountPhp) && edstAmountPhp > 0
+			? parseEdstAmountPhp(edstAmountPhp)
+			: null
+	const dst = stored ?? legacyEdstFeePhp(edstCount)
 	if (dst <= 0) return fee
-	if (feePhpIncludesAttachedEdst(fee, edstCount)) return fee
+	if (feePhpIncludesAttachedEdst(fee, dst)) return fee
 	return fee + dst
 }
 
 /**
- * Resolve quoted fee and stamp count for persistence.
+ * Resolve quoted fee, stamp count, and DST amount for persistence.
  * ₱0 waives the charged amount but keeps any ENP-attached eDST stamps on the document.
  */
 export function resolveQuotedFeeAndEdst(
 	enteredFeePhp: number,
-	edstCount: number
+	edstCount: number,
+	edstAmountPhp = 0
 ): {
 	feePhp: number
 	edstCount: number
+	edstAmountPhp: number
 } {
+	const count = normalizeEdstCount(edstCount)
+	const amount = count > 0 ? parseEdstAmountPhp(edstAmountPhp) : 0
 	return {
-		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, edstCount),
-		edstCount: normalizeEdstCount(edstCount),
+		feePhp: quotedFeePhpWithEdstFloor(enteredFeePhp, amount),
+		edstCount: count,
+		edstAmountPhp: amount,
+	}
+}
+
+/** Columns written when a quote is saved. Count 0 clears the amount and ATC. */
+export function persistedEdstQuote(input: {
+	edstCount: number
+	edstAmountPhp?: number | null
+	edstAtcCode?: string | null
+}): {
+	edstCount: number
+	edstAmountCentavos: number | null
+	edstAtcCode: string | null
+} {
+	const resolved = resolveQuotedFeeAndEdst(0, input.edstCount, input.edstAmountPhp ?? 0)
+	return {
+		edstCount: resolved.edstCount,
+		edstAmountCentavos: resolved.edstAmountPhp > 0 ? resolved.edstAmountPhp * 100 : null,
+		edstAtcCode: resolved.edstCount > 0 ? normalizeEdstAtcCode(input.edstAtcCode) : null,
 	}
 }

@@ -1,0 +1,209 @@
+"use client"
+
+import type { Route } from "next"
+import Link from "next/link"
+
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
+
+export interface ClientIenSignDocument {
+	fileObjectId: string
+	displayName: string | null
+	documentType: string | null
+	sortOrder: number
+	versionFileIds?: string[]
+}
+
+export interface ClientIenActiveSigning {
+	appointmentId: string
+	documentFileId: string
+}
+
+export type ClientIenSignTurn = "ready" | "done" | "waiting-link" | "later"
+
+export interface ClientIenSignItem {
+	key: string
+	label: string
+	turn: ClientIenSignTurn
+	href: Route | null
+}
+
+function documentFileIds(document: ClientIenSignDocument): string[] {
+	return [document.fileObjectId, ...(document.versionFileIds ?? [])]
+}
+
+export function documentMatchesActiveSigning(
+	document: ClientIenSignDocument,
+	documentFileId: string
+): boolean {
+	return documentFileIds(document).includes(documentFileId)
+}
+
+function signHref(appointmentId: string, documentFileId: string): Route {
+	const params = new URLSearchParams({
+		documentFileId,
+		role: "principal",
+	})
+	return `/appointments/${appointmentId}/ien-sign?${params.toString()}` as Route
+}
+
+function documentLabel(document: ClientIenSignDocument, index: number): string {
+	return document.displayName?.trim() || document.documentType?.trim() || `Document ${index + 1}`
+}
+
+export function buildClientIenSignItems(input: {
+	documents: ClientIenSignDocument[]
+	activeIenSigning: ClientIenActiveSigning | null
+	currentIndex: number
+}): ClientIenSignItem[] {
+	const ordered = [...input.documents].sort((a, b) => a.sortOrder - b.sortOrder || 0)
+	const currentIndex = Math.max(1, input.currentIndex)
+
+	if (ordered.length === 0) {
+		if (!input.activeIenSigning) {
+			return [
+				{
+					key: "pending",
+					label: "Document",
+					turn: "waiting-link",
+					href: null,
+				},
+			]
+		}
+		return [
+			{
+				key: input.activeIenSigning.documentFileId,
+				label: "Document",
+				turn: "ready",
+				href: signHref(
+					input.activeIenSigning.appointmentId,
+					input.activeIenSigning.documentFileId
+				),
+			},
+		]
+	}
+
+	return ordered.map((document, index) => {
+		const position = index + 1
+		const matchesActive = Boolean(
+			input.activeIenSigning &&
+				documentMatchesActiveSigning(document, input.activeIenSigning.documentFileId)
+		)
+		const turn: ClientIenSignTurn = matchesActive
+			? "ready"
+			: position < currentIndex
+				? "done"
+				: position === currentIndex
+					? "waiting-link"
+					: "later"
+		return {
+			key: document.fileObjectId,
+			label: documentLabel(document, index),
+			turn,
+			href:
+				matchesActive && input.activeIenSigning
+					? signHref(input.activeIenSigning.appointmentId, input.activeIenSigning.documentFileId)
+					: null,
+		}
+	})
+}
+
+function turnHint(turn: ClientIenSignTurn): string {
+	if (turn === "ready") return "Your turn to sign this document."
+	if (turn === "done") return "This document is already signed."
+	if (turn === "waiting-link") return "Available once your notary sends the signing link."
+	return "Available when it is this document's turn to sign."
+}
+
+function SignIenButton({ item }: { item: ClientIenSignItem }) {
+	if (item.turn === "ready" && item.href) {
+		return (
+			<Link href={item.href} className={buttonVariants()}>
+				Sign IEN
+			</Link>
+		)
+	}
+	return (
+		<Button type="button" variant="outline" disabled title={turnHint(item.turn)}>
+			Sign IEN
+		</Button>
+	)
+}
+
+export function ClientIenSignActions({
+	documents,
+	activeIenSigning,
+	currentIndex,
+	layout,
+}: {
+	documents: ClientIenSignDocument[]
+	activeIenSigning: ClientIenActiveSigning | null
+	currentIndex: number
+	layout: "single" | "list"
+}) {
+	const items = buildClientIenSignItems({ documents, activeIenSigning, currentIndex })
+
+	if (layout === "single") {
+		const item = items[0]
+		if (!item) return null
+		return (
+			<>
+				<SignIenButton item={item} />
+				{item.turn !== "ready" ? (
+					<span className="text-muted-foreground text-xs">{turnHint(item.turn)}</span>
+				) : null}
+			</>
+		)
+	}
+
+	return (
+		<section aria-label="Sign IEN" className="rounded-xl border bg-card p-4 shadow-xs">
+			<div className="mb-3 space-y-1">
+				<h2 className="text-sm font-semibold">Sign IEN</h2>
+				<p className="text-muted-foreground text-sm leading-relaxed">
+					{items.length} documents need your signature. Sign the one that is your turn. The others
+					stay locked until then.
+				</p>
+			</div>
+			<ul className="grid gap-3 sm:grid-cols-2">
+				{items.map((item, index) => (
+					<li
+						key={item.key}
+						className={cn(
+							"flex min-w-0 flex-col gap-3 rounded-lg border px-3 py-3",
+							item.turn === "ready" ? "border-primary/40 bg-primary/5" : "bg-muted/20"
+						)}
+					>
+						<div className="flex min-w-0 items-start gap-3">
+							<span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium">
+								{index + 1}
+							</span>
+							<div className="min-w-0">
+								<p className="truncate text-sm font-medium">{item.label}</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">{turnHint(item.turn)}</p>
+							</div>
+						</div>
+						<div className="mt-auto">
+							{item.turn === "ready" && item.href ? (
+								<Link href={item.href} className={cn(buttonVariants({ size: "sm" }), "w-full")}>
+									Sign IEN
+								</Link>
+							) : (
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled
+									title={turnHint(item.turn)}
+									className="w-full"
+								>
+									Sign IEN
+								</Button>
+							)}
+						</div>
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}

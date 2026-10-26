@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
@@ -8,10 +8,12 @@ import {
 	clientProfiles,
 	dmConversations,
 	dmMessages,
+	dmMessageUserDeletions,
 	documentReviewRequests,
 	enpProfiles,
 	tickets,
 	users,
+	userWorkspacePresence,
 } from "@repo/db/schema"
 
 import { brandForUser, stampSignupBrand } from "@/common/brand/brand-account"
@@ -29,10 +31,12 @@ import {
 } from "@/utils/quanby-legal-system-user"
 
 import { EventsService } from "../events/events.service"
+import { isEnpOnline } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
+	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
@@ -77,8 +81,37 @@ function isCompleteEmail(value: string): boolean {
 	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }
 
+function isScAccredited(status: string | null | undefined): boolean {
+	const value = status?.trim().toLowerCase() ?? ""
+	return value === "active" || value === "accredited"
+}
+
+function profileLocation(cityProvince: string | null | undefined): string {
+	const trimmed = cityProvince?.trim()
+	return trimmed || "Philippines"
+}
+
 function isClientEnpPair(a: string, b: string): boolean {
 	return (a === "client" && b === "enp") || (a === "enp" && b === "client")
+}
+
+function participantKindFromProfile(row: {
+	id: string
+	platformRole: (typeof users.$inferSelect)["platformRole"] | null
+	clientIdentityStatus: string | null
+	enpIdentityStatus: string | null
+	enpCertificateStatus: string | null
+}): DmParticipantKind {
+	if (isQuanbyLegalSystemUserId(row.id)) return "other"
+	if (row.platformRole === "super_admin") return "tech"
+	if (row.platformRole === "sales") return "sales"
+	if (row.platformRole === "accounting") return "accounting"
+	if (row.platformRole === "warehouse") return "warehouse"
+	if (row.platformRole === "secretary") return "secretary"
+	if (row.platformRole === "admin" || row.platformRole === "sub_org_admin") return "ena"
+	if (row.enpIdentityStatus != null || row.enpCertificateStatus != null) return "enp"
+	if (row.clientIdentityStatus != null) return "client"
+	return "other"
 }
 
 @Injectable()
@@ -115,6 +148,17 @@ export class MessagesService {
 				)
 			)
 		return Number(row?.n ?? 0)
+	}
+
+	private async assertSuperAdmin(userId: string): Promise<void> {
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (user?.platformRole !== "super_admin") {
+			throw new ForbiddenException("Only Superadmin can manage QChat conversations and messages")
+		}
 	}
 
 	private systemMessageSenderName(type: (typeof dmMessages.$inferSelect)["type"]): string | null {
@@ -172,9 +216,7 @@ export class MessagesService {
 		if (existing) return
 
 		const [clientUserId, enpUserId] =
-			viewerKind === "client"
-				? [viewerUserId, peerUserId]
-				: [peerUserId, viewerUserId]
+			viewerKind === "client" ? [viewerUserId, peerUserId] : [peerUserId, viewerUserId]
 		const [review] = await db
 			.select({ id: documentReviewRequests.id })
 			.from(documentReviewRequests)
@@ -429,6 +471,7 @@ export class MessagesService {
 			ticketId: null,
 			ticketCode: null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -450,20 +493,43 @@ export class MessagesService {
 		viewerUserId: string,
 		names: Map<string, string>,
 		verifiedByUserId: Map<string, boolean>,
-		supportTagsByUserId: Map<string, string | null>
+		supportTagsByUserId: Map<string, string | null>,
+		kindsByUserId: Map<string, DmParticipantKind>
 	): Promise<{
 		id: string
 		participantIds: string[]
 		participantNames: string[]
 		participantSupportTags: (string | null)[]
+		participantKinds: DmParticipantKind[]
 		participantVerified: boolean[]
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
+		superAdminArchivedAt: string | null
+		superAdminDeletedAt: string | null
 		unreadCount: number
 		createdAt: string
 		updatedAt: string
 	}> {
 		const unreadCount = await this.unreadCountFor(conv.id, viewerUserId, conv)
+		const hiddenRows = await db
+			.select({ messageId: dmMessageUserDeletions.messageId })
+			.from(dmMessageUserDeletions)
+			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
+		const visibleMessageQuery = and(
+			eq(dmMessages.conversationId, conv.id),
+			hiddenRows.length > 0
+				? notInArray(
+						dmMessages.id,
+						hiddenRows.map(row => row.messageId)
+					)
+				: sql`true`
+		)
+		const [lastVisibleMessage] = await db
+			.select({ content: dmMessages.content, createdAt: dmMessages.createdAt })
+			.from(dmMessages)
+			.where(visibleMessageQuery)
+			.orderBy(desc(dmMessages.createdAt))
+			.limit(1)
 		return {
 			id: conv.id,
 			participantIds: [conv.lowUserId, conv.highUserId],
@@ -472,12 +538,18 @@ export class MessagesService {
 				supportTagsByUserId.get(conv.lowUserId) ?? null,
 				supportTagsByUserId.get(conv.highUserId) ?? null,
 			],
+			participantKinds: [
+				kindsByUserId.get(conv.lowUserId) ?? "other",
+				kindsByUserId.get(conv.highUserId) ?? "other",
+			],
 			participantVerified: [
 				verifiedByUserId.get(conv.lowUserId) ?? false,
 				verifiedByUserId.get(conv.highUserId) ?? false,
 			],
-			lastMessagePreview: conv.lastMessagePreview ?? null,
-			lastMessageAt: conv.lastMessageAt?.toISOString() ?? null,
+			lastMessagePreview: lastVisibleMessage?.content ?? null,
+			lastMessageAt: lastVisibleMessage?.createdAt.toISOString() ?? null,
+			superAdminArchivedAt: conv.superAdminArchivedAt?.toISOString() ?? null,
+			superAdminDeletedAt: conv.superAdminDeletedAt?.toISOString() ?? null,
 			unreadCount,
 			createdAt: conv.createdAt.toISOString(),
 			updatedAt: conv.updatedAt.toISOString(),
@@ -513,6 +585,7 @@ export class MessagesService {
 				namesByUserId: new Map<string, string>(),
 				verifiedByUserId: new Map<string, boolean>(),
 				supportTagsByUserId: new Map<string, string | null>(),
+				kindsByUserId: new Map<string, DmParticipantKind>(),
 			}
 		}
 
@@ -548,8 +621,11 @@ export class MessagesService {
 				Boolean(row.clientIdentityStatus === "verified" || row.enpIdentityStatus === "verified"),
 			])
 		)
+		const kindsByUserId = new Map(
+			rows.map(row => [row.id, participantKindFromProfile(row)] as const)
+		)
 
-		return { namesByUserId, verifiedByUserId, supportTagsByUserId }
+		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId }
 	}
 
 	async listConversations(viewerUserId: string) {
@@ -565,6 +641,12 @@ export class MessagesService {
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
+		const [viewer] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, viewerUserId))
+			.limit(1)
+		const isSuperAdmin = viewer?.platformRole === "super_admin"
 		const peerIds = [
 			...new Set(
 				rows.map(row => (row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId))
@@ -575,6 +657,7 @@ export class MessagesService {
 		)
 		const peerKindById = new Map(peerKinds)
 		const visibleRows = rows.filter(row => {
+			if (isSuperAdmin && row.superAdminDeletedAt) return false
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 			const peerKind = peerKindById.get(peerId) ?? "other"
 			return !isClientEnaDmPair(viewerKind, peerKind)
@@ -598,9 +681,8 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			...userIds,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+			await this.getUsersMeta([...userIds])
 
 		return Promise.all(
 			allowedRows.map(row =>
@@ -609,7 +691,8 @@ export class MessagesService {
 					viewerUserId,
 					namesByUserId,
 					verifiedByUserId,
-					supportTagsByUserId
+					supportTagsByUserId,
+					kindsByUserId
 				)
 			)
 		)
@@ -651,6 +734,18 @@ export class MessagesService {
 		}
 
 		const whereParts = [eq(dmMessages.conversationId, conversationId)]
+		const hiddenForViewer = await db
+			.select({ messageId: dmMessageUserDeletions.messageId })
+			.from(dmMessageUserDeletions)
+			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
+		if (hiddenForViewer.length > 0) {
+			whereParts.push(
+				notInArray(
+					dmMessages.id,
+					hiddenForViewer.map(row => row.messageId)
+				)
+			)
+		}
 		if (beforeCreatedAt && beforeId) {
 			whereParts.push(
 				or(
@@ -718,6 +813,7 @@ export class MessagesService {
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
+			isDeletedForEveryone: Boolean(m.deletedForEveryoneAt),
 			ticketId: m.ticketId ?? null,
 			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
 			isRead:
@@ -737,7 +833,29 @@ export class MessagesService {
 		}
 	}
 
-	async openConversation(viewerUserId: string, peerUserId: string) {
+	/**
+	 * A profile QR is a public invite to message that ENP or lawyer.
+	 * Creating the conversation first satisfies the later contact check.
+	 */
+	private async allowProfileQrConversation(
+		viewerUserId: string,
+		peerUserId: string
+	): Promise<void> {
+		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, peerUserId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This QR code is only for messaging a listed ENP or lawyer.",
+			})
+		}
+		await this.ensureConversationForUsers(viewerUserId, peerUserId)
+	}
+
+	async openConversation(viewerUserId: string, peerUserId: string, source?: "profile_qr") {
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
@@ -752,17 +870,19 @@ export class MessagesService {
 				content: QCHAT_GREETING,
 				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
-			const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-				conv.lowUserId,
-				conv.highUserId,
-			])
+			const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+				await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			return this.mapConversation(
 				conv,
 				viewerUserId,
 				namesByUserId,
 				verifiedByUserId,
-				supportTagsByUserId
+				supportTagsByUserId,
+				kindsByUserId
 			)
+		}
+		if (source === "profile_qr") {
+			await this.allowProfileQrConversation(viewerUserId, peerUserId)
 		}
 		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 		const [peer] = await db
@@ -795,10 +915,8 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			conv.lowUserId,
-			conv.highUserId,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+			await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 		if (peer.platformRole === "super_admin") {
 			await this.postAutomatedQChatMessage({
 				senderUserId: peer.id,
@@ -814,7 +932,8 @@ export class MessagesService {
 			viewerUserId,
 			namesByUserId,
 			verifiedByUserId,
-			supportTagsByUserId
+			supportTagsByUserId,
+			kindsByUserId
 		)
 	}
 
@@ -1003,10 +1122,26 @@ export class MessagesService {
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 				enpCertificateStatus: enpProfiles.certificateStatus,
+				enpPrefix: enpProfiles.prefix,
+				enpFirstName: enpProfiles.firstName,
+				enpLastName: enpProfiles.lastName,
+				cityProvince: enpProfiles.cityProvince,
+				legalSpecializations: enpProfiles.legalSpecializations,
+				bionote: enpProfiles.bionote,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				scCommissionStatus: enpProfiles.scCommissionStatus,
+				lastSeenAt: userWorkspacePresence.lastSeenAt,
 			})
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
 			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.leftJoin(
+				userWorkspacePresence,
+				and(
+					eq(userWorkspacePresence.userId, users.id),
+					eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
+				)
+			)
 			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
 			.limit(1)
 
@@ -1046,9 +1181,15 @@ export class MessagesService {
 					}
 				: null
 
+		const enpName = [peer.enpPrefix, peer.enpFirstName, peer.enpLastName]
+			.map(part => part?.trim())
+			.filter(Boolean)
+			.join(" ")
+		const bionote = peer.bionote?.trim() || null
+
 		return {
 			id: peer.id,
-			name: supportPresentation?.name ?? peer.name,
+			name: supportPresentation?.name ?? (enpName || peer.name),
 			email: peer.email,
 			image: peer.image ?? null,
 			role,
@@ -1067,8 +1208,15 @@ export class MessagesService {
 								? "Chat here for billing, payments, refunds, and token purchases."
 								: peer.platformRole === "warehouse"
 									? "Chat here for token supply, stock, and token request questions."
-									: null,
+									: role === "ENP"
+										? bionote
+										: null,
 			joinedAt: peer.createdAt.toISOString(),
+			location: peer.hasEnpProfile ? profileLocation(peer.cityProvince) : null,
+			isOnline: peer.hasEnpProfile ? isEnpOnline(peer.lastSeenAt) : false,
+			legalSpecializations: peer.legalSpecializations ?? [],
+			scAccredited: peer.hasEnpProfile ? isScAccredited(peer.scCommissionStatus) : false,
+			commissionNo: peer.npnCommissionNo?.trim() || null,
 		}
 	}
 
@@ -1167,6 +1315,7 @@ export class MessagesService {
 			ticketId: m.ticketId ?? ticketLink?.id ?? null,
 			ticketCode: ticketLink?.ticketCode ?? null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}
@@ -1284,6 +1433,7 @@ export class MessagesService {
 			ticketId: null,
 			ticketCode: null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -1327,6 +1477,64 @@ export class MessagesService {
 		}
 
 		return { ...ticket, ticketCode: formatTicketCode(ticket.category, ticket.id) }
+	}
+
+	private async getSuperAdminConversation(viewerUserId: string, conversationId: string) {
+		await this.assertSuperAdmin(viewerUserId)
+		const [conversation] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (!conversation) throw new NotFoundException(`Conversation ${conversationId} not found`)
+		return conversation
+	}
+
+	async setConversationArchive(viewerUserId: string, conversationId: string, archived: boolean) {
+		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		const archivedAt = archived ? new Date() : null
+		await db
+			.update(dmConversations)
+			.set({ superAdminArchivedAt: archivedAt, updatedAt: new Date() })
+			.where(eq(dmConversations.id, conversationId))
+		this.events.emitToUser(viewerUserId, "dm:conversation-updated", {
+			conversationId,
+			archived,
+		})
+		return { ok: true as const, archived }
+	}
+
+	async deleteConversation(viewerUserId: string, conversationId: string) {
+		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		const now = new Date()
+		await db
+			.update(dmConversations)
+			.set({ superAdminDeletedAt: now, updatedAt: now })
+			.where(eq(dmConversations.id, conversationId))
+		this.events.emitToUser(viewerUserId, "dm:conversation-deleted", { conversationId })
+		return { ok: true as const }
+	}
+
+	async deleteMessage(viewerUserId: string, messageId: string, scope: "me") {
+		await this.assertSuperAdmin(viewerUserId)
+		const [message] = await db
+			.select()
+			.from(dmMessages)
+			.where(eq(dmMessages.id, messageId))
+			.limit(1)
+		if (!message) throw new NotFoundException(`Message ${messageId} not found`)
+
+		await this.getSuperAdminConversation(viewerUserId, message.conversationId)
+		await db
+			.insert(dmMessageUserDeletions)
+			.values({ messageId, userId: viewerUserId, deletedAt: new Date() })
+			.onConflictDoNothing()
+
+		this.events.emitToDm(message.conversationId, "dm:message-deleted", {
+			messageId,
+			scope,
+		})
+		return { ok: true as const, scope }
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {

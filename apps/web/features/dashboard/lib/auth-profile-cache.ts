@@ -1,9 +1,7 @@
-import type { UserProfile } from "@repo/contracts"
-
 /** Prefer SSR/profile payloads that know about firm membership the cache does not. */
 export function authProfileShouldPreferIncoming(
-	cached: UserProfile | undefined,
-	incoming: UserProfile
+	cached: { id: string; firmBranding: { subOrgId: string } | null } | undefined,
+	incoming: { id: string; firmBranding: { subOrgId: string } | null }
 ): boolean {
 	if (!cached) return true
 	if (cached.id !== incoming.id) return true

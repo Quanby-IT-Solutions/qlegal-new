@@ -33,7 +33,7 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { EdstCountSchema } from "./edst.schema.js"
+import { EdstCountSchema, EDST_ATC_CODE_MAX_LENGTH } from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
@@ -190,8 +190,8 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
-	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-	 * Default keeps today's shared multi-participant room.
+	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
@@ -366,6 +366,10 @@ export const AppointmentAttachmentSchema = z.object({
 	feeRemarks: z.string().nullable().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
+	/** Whole pesos the ENP entered for the attached stamps. */
+	edstAmountPhp: z.number().nonnegative().optional(),
+	/** BIR ATC code the ENP entered for the attached stamps. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 	sessionSignerRoles: SessionSignerRolesSchema.optional(),
@@ -708,8 +712,36 @@ export const BookingQuoteLineItemSchema = z
 		signingStatusConfirmed: z.boolean().optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
+		/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+		edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
+		/** BIR ATC code. Required when at least one stamp is attached. */
+		edstAtcCode: z
+			.string()
+			.trim()
+			.toUpperCase()
+			.min(1)
+			.max(EDST_ATC_CODE_MAX_LENGTH)
+			.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
+			.optional(),
 	})
 	.superRefine((data, ctx) => {
+		const edstCount = data.edstCount ?? 0
+		if (edstCount > 0) {
+			if (data.edstAmountPhp === undefined) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST amount paid.",
+					path: ["edstAmountPhp"],
+				})
+			}
+			if (!data.edstAtcCode) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST ATC code.",
+					path: ["edstAtcCode"],
+				})
+			}
+		}
 		if (data.notarizationType === "jurat" && data.signingMode === "pre_signed") {
 			ctx.addIssue({
 				code: "custom",

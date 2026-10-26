@@ -1,15 +1,50 @@
+"use client"
+
+import * as React from "react"
 import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { Button } from "@/core/components/ui/button"
+import { persistPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-preference"
 import { cn } from "@/core/lib/utils"
 
-export function EnotarizationPhNotice({ className }: { className?: string }) {
+export function EnotarizationPhNotice({
+	initiallyHidden = false,
+	className,
+}: {
+	initiallyHidden?: boolean
+	className?: string
+}) {
+	const [hidden, setHidden] = React.useState(initiallyHidden)
+
+	React.useEffect(() => {
+		try {
+			const stored = localStorage.getItem(PH_NOTICE_COOKIE)
+			if (stored === "hidden" || stored === "shown") setHidden(stored === "hidden")
+		} catch {
+			// Keep the server value when storage is unavailable.
+		}
+	}, [])
+
+	function setNoticeHidden(next: boolean) {
+		setHidden(next)
+		persistPhNoticeHidden(next)
+	}
+
+	if (hidden) {
+		return (
+			<div className={cn("flex justify-end", className)}>
+				<Button type="button" variant="outline" size="sm" onClick={() => setNoticeHidden(false)}>
+					Show banner
+				</Button>
+			</div>
+		)
+	}
 	return (
 		<div
 			role="status"
 			className={cn(
-				"rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-800 dark:bg-sky-950/40",
-				"flex items-start gap-3",
+				"flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-800 dark:bg-sky-950/40",
 				className
 			)}
 		>
@@ -18,7 +53,7 @@ export function EnotarizationPhNotice({ className }: { className?: string }) {
 				strokeWidth={2}
 				className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400"
 			/>
-			<div className="min-w-0 space-y-1">
+			<div className="min-w-0 flex-1 space-y-1">
 				<p className="font-medium text-sky-900 dark:text-sky-100">
 					eNotarization is currently available only in the Philippines
 				</p>
@@ -29,6 +64,15 @@ export function EnotarizationPhNotice({ className }: { className?: string }) {
 					you for your patience.
 				</p>
 			</div>
+			<Button
+				type="button"
+				variant="ghost"
+				size="sm"
+				className="shrink-0"
+				onClick={() => setNoticeHidden(true)}
+			>
+				Hide
+			</Button>
 		</div>
 	)
 }

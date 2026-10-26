@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest"
+
+import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+
+import {
+	buildClientTransactionRows,
+	clientTransactionsLocation,
+	clientTransactionsSearch,
+	filterClientTransactionRows,
+} from "./client-transaction-rows"
+
+function appointment(
+	overrides: Partial<Appointment> & Pick<Appointment, "id" | "status" | "sessionMode">
+): Appointment {
+	return {
+		title: "Deed of Sale",
+		enpName: "Atty. Maria Santos",
+		scheduledAt: "2026-10-21T02:00:00.000Z",
+		appointmentPurpose: "notarization",
+		notarizationType: "acknowledgment",
+		quoteTotalPhp: 600,
+		notes: null,
+		description: null,
+		quoteNotes: null,
+		...overrides,
+	} as Appointment
+}
+
+function upload(
+	overrides: Partial<DocumentReviewRequest> & Pick<DocumentReviewRequest, "id" | "status">
+): DocumentReviewRequest {
+	return {
+		title: "Affidavit of Loss",
+		enpName: "Atty. Juan Dela Cruz",
+		sessionMode: "in_person",
+		appointmentPurpose: "notarization",
+		notarizationType: "jurat",
+		quoteTotalPhp: null,
+		quoteFeePhp: 350,
+		quoteScheduledAt: null,
+		quoteNotes: null,
+		note: null,
+		approvedAppointmentId: null,
+		quoteAppointmentId: null,
+		childAppointmentIds: [],
+		proposedSlots: [],
+		createdAt: new Date("2026-10-10T03:00:00.000Z"),
+		...overrides,
+	} as DocumentReviewRequest
+}
+
+describe("buildClientTransactionRows", () => {
+	it("labels a remote notarization as a completed REN session", () => {
+		const [row] = buildClientTransactionRows(
+			[appointment({ id: "apt-1026001", status: "ended", sessionMode: "remote" })],
+			[]
+		)
+		expect(row?.kind).toBe("ren")
+		expect(row?.status).toBe("completed")
+		expect(row?.amountPhp).toBe(600)
+		expect(row?.reference).toBe("REF-026001")
+	})
+
+	it("keeps an in-person confirmed booking as a scheduled notarization", () => {
+		const [row] = buildClientTransactionRows(
+			[appointment({ id: "apt-1", status: "confirmed", sessionMode: "in_person" })],
+			[]
+		)
+		expect(row?.kind).toBe("notarization")
+		expect(row?.status).toBe("scheduled")
+	})
+
+	it("does not duplicate an upload that already became an appointment", () => {
+		const rows = buildClientTransactionRows(
+			[appointment({ id: "apt-1", status: "confirmed", sessionMode: "in_person" })],
+			[upload({ id: "up-1", status: "approved", approvedAppointmentId: "apt-1" })]
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0]?.source).toBe("appointment")
+	})
+
+	it("lists an upload that is still waiting on a quote", () => {
+		const [row] = buildClientTransactionRows(
+			[],
+			[
+				upload({
+					id: "up-9",
+					status: "pending",
+					appointmentPurpose: "consultation",
+					sessionMode: "remote",
+				}),
+			]
+		)
+		expect(row?.kind).toBe("consultation")
+		expect(row?.status).toBe("pending")
+		expect(row?.amountPhp).toBe(350)
+		expect(row?.uploadId).toBe("up-9")
+	})
+})
+
+describe("filterClientTransactionRows", () => {
+	const rows = buildClientTransactionRows(
+		[
+			appointment({ id: "ren-1", status: "ended", sessionMode: "remote", title: "Deed of Sale" }),
+			appointment({
+				id: "con-1",
+				status: "ended",
+				sessionMode: "remote",
+				appointmentPurpose: "consultation",
+				title: "Legal Consultation",
+				enpName: "Atty. Juan Dela Cruz",
+			}),
+		],
+		[]
+	)
+
+	it("keeps only the selected service tab", () => {
+		const filtered = filterClientTransactionRows(rows, {
+			tab: "consultation",
+			status: "all",
+			date: "all",
+			documentType: "all",
+			query: "",
+			now: new Date("2026-10-25T04:00:00.000Z"),
+		})
+		expect(filtered.map(row => row.title)).toEqual(["Legal Consultation"])
+	})
+
+	it("matches a document name from the search box", () => {
+		const filtered = filterClientTransactionRows(rows, {
+			tab: "all",
+			status: "all",
+			date: "all",
+			documentType: "all",
+			query: "deed",
+			now: new Date("2026-10-25T04:00:00.000Z"),
+		})
+		expect(filtered.map(row => row.id)).toEqual(["ren-1"])
+	})
+})
+
+describe("clientTransactionsLocation", () => {
+	it("opens the notarization tab from the old uploads link", () => {
+		expect(clientTransactionsLocation(new URLSearchParams("tab=uploads"))).toMatchObject({
+			tab: "notarization",
+			view: "list",
+		})
+	})
+
+	it("opens the lawyer and notary directories from their tabs", () => {
+		expect(clientTransactionsLocation(new URLSearchParams("tab=find-lawyer"))).toMatchObject({
+			tab: "find-lawyer",
+		})
+		expect(clientTransactionsLocation(new URLSearchParams("tab=find-notary"))).toMatchObject({
+			tab: "find-notary",
+		})
+		expect(clientTransactionsSearch({ tab: "find-notary", view: "list" })).toBe("tab=find-notary")
+	})
+
+	it("opens All Transactions when an old REN tab link is used", () => {
+		expect(
+			clientTransactionsLocation(new URLSearchParams("service=ren&view=calendar"))
+		).toMatchObject({
+			tab: "all",
+			view: "calendar",
+		})
+	})
+})

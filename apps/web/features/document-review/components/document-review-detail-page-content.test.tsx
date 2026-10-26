@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
@@ -78,6 +78,22 @@ let requestData = requestFixture
 let requestPending = false
 let profileData: unknown = { role: "user" }
 let appointmentData: Appointment | undefined
+const clientKyc = {
+	clientName: "Maya Cruz",
+	governmentIdType: "Philippine National ID" as string | null,
+	front: {
+		fileObjectId: "kyc_front",
+		contentType: "image/jpeg",
+		url: "https://cdn.example.com/front.jpg",
+		expiresInSeconds: 900,
+	} as { fileObjectId: string; contentType: string; url: string; expiresInSeconds: number } | null,
+	back: null as {
+		fileObjectId: string
+		contentType: string
+		url: string
+		expiresInSeconds: number
+	} | null,
+}
 const appointmentRefetchMock = vi.fn()
 const refetchMock = vi.fn()
 const socketHandlers = new Map<string, (payload: never) => void>()
@@ -85,12 +101,19 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
 		isPending: requestPending,
 		isError: false,
 		refetch: refetchMock,
+	}),
+	useDocumentReviewClientKycIdQuery: () => ({
+		data: clientKyc,
+		isLoading: false,
+		isError: false,
 	}),
 }))
 
@@ -150,7 +173,9 @@ vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
 	UploadReviewFileVersionButton: () => null,
 }))
-vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({ DmPeerChatSheet: () => null }))
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
+	DmPeerChatSheet: () => null,
+}))
 vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
 		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
@@ -187,6 +212,19 @@ describe("DocumentReviewDetailPageContent", () => {
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		socketHandlers.clear()
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				blob: async () => new Blob(["%PDF"], { type: "application/pdf" }),
+			})
+		)
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview")
+		vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		vi.restoreAllMocks()
 	})
 
 	it("shows the client's mobile number on the upload details", () => {
@@ -474,6 +512,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			title: "Consultation",
 			appointmentPurpose: "consultation",
 			status: "pending",
+			clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
 			files: [],
 		}
 
@@ -487,12 +526,49 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
 	})
 
+	it("lets the client accept or deny the notary who approved the upload", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Accept notary" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Deny notary" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(
+			screen.getAllByText(/Accept or deny them before they send a quote/).length
+		).toBeGreaterThan(0)
+	})
+
+	it("hides send quote from the ENP until the client accepts", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getAllByText(/Waiting for the client to accept you/).length).toBeGreaterThan(0)
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+
 	it("still describes a notarization as one", () => {
 		// `files: []` keeps the replace-file control (and its hook) out of this render.
 		requestData = {
 			...requestFixture,
 			appointmentPurpose: "notarization",
 			status: "pending",
+			clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
 			files: [],
 		}
 
@@ -611,8 +687,12 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Download billing arrangement as CSV" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Download billing arrangement as PDF" })).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Download billing arrangement as CSV" })
+		).toBeVisible()
+		expect(
+			screen.getByRole("button", { name: "Download billing arrangement as PDF" })
+		).toBeVisible()
 	})
 
 	it("labels a sent quote without fees instead of calling it unquoted", () => {
@@ -778,5 +858,67 @@ describe("DocumentReviewDetailPageContent", () => {
 		const button = screen.getByRole("button", { name: "QChat" })
 		expect(button).toContainElement(screen.getByTestId("dm-peer-unread-badge"))
 		expect(screen.getByTestId("dm-peer-unread-badge")).toHaveAttribute("data-peer", "client_123")
+	})
+
+	it("shows the document beside the client government ID for a notary", async () => {
+		profileData = { id: "enp_123", role: "enp" }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: affidavit.pdf")).toHaveAttribute(
+				"src",
+				"blob:preview"
+			)
+		})
+		expect(screen.getByText("Philippine National ID")).toBeVisible()
+		expect(screen.getByAltText("Maya Cruz government ID front")).toHaveAttribute(
+			"src",
+			"https://cdn.example.com/front.jpg"
+		)
+		expect(screen.queryByRole("button", { name: "View" })).not.toBeInTheDocument()
+	})
+
+	it("shows the document without the government ID for a client", async () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+		})
+		expect(screen.queryByText("Philippine National ID")).not.toBeInTheDocument()
+		expect(screen.queryByAltText(/government ID/i)).not.toBeInTheDocument()
+	})
+
+	it("swaps the preview when another file is selected and keeps the government ID", async () => {
+		profileData = { id: "enp_123", role: "enp" }
+		const firstFile = requestFixture.files[0]!
+		requestData = {
+			...requestFixture,
+			files: [
+				firstFile,
+				{
+					...firstFile,
+					fileObjectId: "file_456",
+					displayName: "deed.pdf",
+					sortOrder: 1,
+					feePhp: null,
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
+		})
+		fireEvent.click(screen.getByRole("button", { name: /deed\.pdf/ }))
+		await waitFor(() => {
+			expect(screen.getByTitle("Document preview: deed.pdf")).toBeInTheDocument()
+		})
+		expect(screen.getByText("Philippine National ID")).toBeVisible()
+		expect(fetch).toHaveBeenCalledWith(
+			expect.stringContaining("/v1/files/file_456"),
+			expect.objectContaining({ credentials: "include" })
+		)
 	})
 })

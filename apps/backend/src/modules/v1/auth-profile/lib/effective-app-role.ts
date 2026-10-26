@@ -19,8 +19,9 @@ export type EffectiveAppRole =
 	| "client"
 
 /**
- * API/session role: clients stay `client` until ENP certification onboarding is complete,
- * even when `enp_profiles` exists.
+ * API/session role: clients stay `client` until a Superadmin-approved commission certificate
+ * exists, even when `enp_profiles` or a completed course exists. The UI exposes course-only
+ * applicants as the Lawyer account badge.
  */
 export function effectiveAppRole(
 	platformRole: PlatformRole,

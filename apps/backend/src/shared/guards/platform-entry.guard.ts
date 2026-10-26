@@ -44,8 +44,8 @@ function isPlatformEntryExemptPath(method: string, pathname: string): boolean {
 	// Kill-switch status, read by clients on every boot.
 	if (/^\/api\/v\d+\/maintenance\/status\b/.test(pathname)) return true
 
-	// Session reads that decide which gate to show. GET only — `PUT /profile/me`
-	// is a profile write and stays gated.
+	// Session reads that decide which gate to show. Other `PUT /profile/me`
+	// writes stay gated; a pending KYC name confirmation is allowed below.
 	if (method === "GET" && /^\/api\/v\d+\/profile\/(?:me|bootstrap)$/.test(pathname)) return true
 
 	// Identity status reads surfaced inside the modal.
@@ -63,6 +63,11 @@ function isPlatformEntryExemptPath(method: string, pathname: string): boolean {
 	if (/^\/api\/v\d+\/onboarding(?:\/|$)/.test(pathname)) return true
 
 	return false
+}
+
+/** The name dialog is shown on the terms screen and cannot be dismissed. */
+function isKycNameConfirmationWrite(method: string, pathname: string): boolean {
+	return method === "PUT" && /^\/api\/v\d+\/profile\/me$/.test(pathname)
 }
 
 /**
@@ -98,7 +103,10 @@ export class PlatformEntryGuard implements CanActivate {
 		if (role && !GATED_ROLES.has(role)) return true
 
 		const [row] = await db
-			.select({ termsAcceptedAt: users.termsAcceptedAt })
+			.select({
+				termsAcceptedAt: users.termsAcceptedAt,
+				kycNameReviewRequired: users.kycNameReviewRequired,
+			})
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
@@ -106,6 +114,8 @@ export class PlatformEntryGuard implements CanActivate {
 		// Unknown user: leave the decision to the auth guards rather than 403 here.
 		if (!row) return true
 		if (row.termsAcceptedAt) return true
+		// Confirming the name read from the ID happens before the terms can be accepted.
+		if (row.kycNameReviewRequired && isKycNameConfirmationWrite(method, pathname)) return true
 
 		throw new ForbiddenException("Terms acceptance required")
 	}

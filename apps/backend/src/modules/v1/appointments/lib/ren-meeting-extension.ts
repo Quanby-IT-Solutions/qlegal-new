@@ -12,12 +12,36 @@ export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
 /** Client session-fee add-on for one extra 30-minute block. Flat; no MDR or VAT. */
 export const REN_MEETING_EXTENSION_PHP = TOKEN_PHP_PER_TOKEN
 
+/**
+ * A ₱0 notarial quote stays free for the client, including extra 30-minute blocks.
+ * A positive quote adds the flat ₱50. The ENP is still debited 1 Qredit per block.
+ */
+export function renExtensionClientPhpPerBlock(notarialFeePhp: number): number {
+	return notarialFeePhp > 0 ? REN_MEETING_EXTENSION_PHP : 0
+}
+
+/**
+ * A quote proof is allowed while the quote is still unpaid and direct-to-ENP.
+ * During a live session the same upload is the receipt for an open extra-30-minute payment.
+ */
+export function appointmentAcceptsQuotePaymentProof(input: {
+	status: string
+	quotePaymentChannel: string | null
+	hasOpenRenExtensionIntent: boolean
+}): boolean {
+	if (input.status === "quote_sent" && input.quotePaymentChannel === "external") return true
+	return (
+		(input.status === "in_session" || input.status === "confirmed") &&
+		input.hasOpenRenExtensionIntent
+	)
+}
+
 /** Marks a meeting_session intent as the payment that starts the next 30 minutes. */
 export function isRenMeetingExtensionPayment(metadata: unknown): boolean {
 	return Boolean(
 		metadata &&
-			typeof metadata === "object" &&
-			(metadata as { renMeetingExtension?: unknown }).renMeetingExtension === true
+		typeof metadata === "object" &&
+		(metadata as { renMeetingExtension?: unknown }).renMeetingExtension === true
 	)
 }
 
@@ -29,9 +53,9 @@ export function withRenMeetingExtensionMetadata(metadata: unknown): Record<strin
 
 export function applyRenMeetingExtensionFee<
 	T extends { qreditsConsumed: number; qreditsFeePhp: number; totalPhp: number },
->(breakdown: T, blocks: number): T {
+>(breakdown: T, blocks: number, phpPerBlock: number = REN_MEETING_EXTENSION_PHP): T {
 	const extraBlocks = Math.max(0, Math.floor(blocks))
-	const extraPhp = extraBlocks * REN_MEETING_EXTENSION_PHP
+	const extraPhp = extraBlocks * Math.max(0, Math.floor(phpPerBlock))
 	if (extraPhp <= 0) return breakdown
 	return {
 		...breakdown,

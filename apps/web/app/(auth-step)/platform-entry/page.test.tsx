@@ -8,9 +8,22 @@ const bootstrapServer = vi.hoisted(() => ({
 	loadSessionBootstrap: vi.fn(),
 }))
 
+const cookieJar = vi.hoisted(() => ({
+	value: undefined as string | undefined,
+}))
+
 vi.mock("next/navigation", () => ({
 	redirect: vi.fn(() => {
 		throw new Error("NEXT_REDIRECT")
+	}),
+}))
+
+vi.mock("next/headers", () => ({
+	cookies: async () => ({
+		get: (name: string) =>
+			name === "qlegal-post-login-redirect" && cookieJar.value
+				? { name, value: cookieJar.value }
+				: undefined,
 	}),
 }))
 
@@ -44,6 +57,7 @@ vi.mock("@/features/auth/components/bootstrap-unavailable", () => ({
 describe("PlatformEntryPage", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		cookieJar.value = undefined
 	})
 
 	it("renders the acceptance modal with the live bootstrap values when gated", async () => {
@@ -72,6 +86,19 @@ describe("PlatformEntryPage", () => {
 		await expect(PlatformEntryPage()).rejects.toThrow("NEXT_REDIRECT")
 
 		expect(redirect).toHaveBeenCalledWith("/dashboard")
+	})
+
+	it("resumes a profile chat link after KYC instead of the dashboard", async () => {
+		cookieJar.value = encodeURIComponent("/messages?with=enp-1")
+		bootstrapServer.loadSessionBootstrap.mockResolvedValue({
+			role: "client",
+			termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+			identityStatus: "verified",
+		})
+
+		await expect(PlatformEntryPage()).rejects.toThrow("NEXT_REDIRECT")
+
+		expect(redirect).toHaveBeenCalledWith("/messages?with=enp-1")
 	})
 
 	it("fails closed when bootstrap is unavailable", async () => {

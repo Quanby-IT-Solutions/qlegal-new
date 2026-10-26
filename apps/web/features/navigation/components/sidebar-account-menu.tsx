@@ -97,7 +97,8 @@ export function SidebarAccountMenu({
 	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
-	const hideApplyAsEnp = isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
+	const hideApplyAsEnp =
+		role === "client" || isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
 
 	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
