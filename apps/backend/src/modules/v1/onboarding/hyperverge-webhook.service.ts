@@ -48,7 +48,11 @@ import {
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
-import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
+import {
+	beginKycNameReview,
+	isFirstIdentityVerification,
+	settleKycNameCapture,
+} from "./lib/kyc-name-review"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import {
 	identityProfileSetFromUpdate,
@@ -233,6 +237,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 		const heldMatchedUid = declinedHeldDuplicate
 			? dedupeMatchedUidFromTxnRaw(txn.rawResponseJson)
 			: null
+		// Read before the reviewer approval writes `verified`, which promotion will no longer match.
+		let reviewerApprovedFirstVerification = false
 
 		await db.transaction(async tx => {
 			await tx
@@ -302,6 +308,14 @@ export class HypervergeWebhookService implements OnModuleInit {
 					: {}
 
 			const auditSubOrgId = profileRow.subOrgId ?? null
+			if (
+				reviewerApproved &&
+				profileUpdate.apply &&
+				profileUpdate.identityStatus === "verified" &&
+				isFirstIdentityVerification(profileRow)
+			) {
+				reviewerApprovedFirstVerification = true
+			}
 			if (profileUpdate.apply) {
 				await persistDisplayedKycIdentity(
 					target,
@@ -355,7 +369,14 @@ export class HypervergeWebhookService implements OnModuleInit {
 		}
 
 		this.notifyIdentityUpdated(txn.userId, transactionId)
-		return this.runKycSideEffects(txn, transactionId, dbStatus, opts, reviewerApproved)
+		return this.runKycSideEffects(
+			txn,
+			transactionId,
+			dbStatus,
+			opts,
+			reviewerApproved,
+			reviewerApprovedFirstVerification
+		)
 	}
 
 	/**
@@ -399,12 +420,18 @@ export class HypervergeWebhookService implements OnModuleInit {
 		transactionId: string,
 		dbStatus: string,
 		opts: HypervergeWebhookHandleOptions,
-		reviewerApproved: boolean
+		reviewerApproved: boolean,
+		reviewerApprovedFirstVerification = false
 	): Promise<{ transactionNotFound?: boolean }> {
 		// needs_review waits for a superadmin sync after HyperVerge's reviewer decides; no Logs read here.
 		if (dbStatus === "success") {
 			return this.runAfterWebhook(opts, transactionId, () =>
-				this.runSuccessSideEffects(txn, transactionId, reviewerApproved)
+				this.runSuccessSideEffects(
+					txn,
+					transactionId,
+					reviewerApproved,
+					reviewerApprovedFirstVerification
+				)
 			)
 		}
 		return {}
@@ -461,7 +488,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 	private async runSuccessSideEffects(
 		txn: { id: string; userId: string },
 		transactionId: string,
-		reviewerApproved: boolean
+		reviewerApproved: boolean,
+		reviewerApprovedFirstVerification = false
 	): Promise<{ transactionNotFound?: boolean }> {
 		const dedupe = await this.runDedupeOutcome(
 			txn,
@@ -487,11 +515,15 @@ export class HypervergeWebhookService implements OnModuleInit {
 		}
 		const promotion = await promoteIdentityAfterDedupe(txn.userId, txn.id)
 		let nameReviewStarted = false
+		// A reviewer approval is already verified, so promotion finds no pending row.
+		const startNameReview =
+			(promotion.promoted && promotion.firstVerification) ||
+			(reviewerApproved && reviewerApprovedFirstVerification)
+		if (startNameReview) {
+			await beginKycNameReview(txn.userId)
+			nameReviewStarted = true
+		}
 		if (promotion.promoted) {
-			if (promotion.firstVerification) {
-				await beginKycNameReview(txn.userId)
-				nameReviewStarted = true
-			}
 			this.notifyIdentityUpdated(txn.userId, transactionId)
 		}
 		try {

@@ -185,6 +185,7 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
+import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import {
 	esnappedInvoiceSummary,
@@ -2632,6 +2633,37 @@ export class AppointmentsService {
 			}
 
 			const linkedReview = await linkedReviewPromise
+			const reviewFiles = await db
+				.select({
+					fileObjectId: documentReviewRequestFiles.fileObjectId,
+					signingMode: documentReviewRequestFiles.signingMode,
+				})
+				.from(documentReviewRequestFiles)
+				.innerJoin(
+					documentReviewRequests,
+					eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+				)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+			const reviewModes = new Set(reviewFiles.map(file => file.signingMode))
+			const reviewModesMixed = reviewModes.size > 1
+			const fileModeBySha = new Map<string, "live" | "pre_signed">()
+			if (reviewFiles.length > 0) {
+				const sources = await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(
+						inArray(
+							fileObjects.id,
+							reviewFiles.map(file => file.fileObjectId)
+						)
+					)
+				for (const file of reviewFiles) {
+					const sha = sources.find(source => source.id === file.fileObjectId)?.sha256
+					if (sha && (file.signingMode === "live" || file.signingMode === "pre_signed")) {
+						fileModeBySha.set(sha, file.signingMode)
+					}
+				}
+			}
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
@@ -2692,11 +2724,13 @@ export class AppointmentsService {
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
 					if (qs.signingMode) out.signingMode = qs.signingMode
 				}
-				if (!out.signingMode && linkedReview?.signingMode) {
-					out.signingMode = resolveQuicksignSigningModeFromReview(
-						linkedReview.signingMode,
-						notarizationType
-					)
+				if (!out.signingMode) {
+					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
+					const source =
+						perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+					if (source) {
+						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
+					}
 				}
 				if (r.ownerUserId) {
 					out.uploadedByUserId = r.ownerUserId
@@ -9243,9 +9277,15 @@ export class AppointmentsService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
 			.limit(1)
-
+		const perFile = await reviewFileSigningModeForAppointmentFile(
+			args.appointmentId,
+			fileObjectId
+		)
 		const signingMode = resolveQuicksignSigningModeFromReview(
-			existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
+			existingQs?.signingMode ??
+				perFile.mode ??
+				(perFile.mixed ? null : linkedReview?.signingMode) ??
+				null,
 			args.notarizationType
 		)
 		const isPreSigned = signingMode === "pre_signed"

@@ -58,7 +58,7 @@ export function ClientCancelAppointmentButton({
 				disabled={cancel.isPending}
 				className={cn(
 					appearance === "row" &&
-						"bg-card text-destructive hover:bg-destructive/10 h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap"
+						"bg-card text-[#B8001F] hover:bg-[#B8001F]/10 h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap"
 				)}
 			>
 				{appearance === "row" ? (

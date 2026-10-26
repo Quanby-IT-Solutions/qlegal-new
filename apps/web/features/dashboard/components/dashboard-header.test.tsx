@@ -1,6 +1,6 @@
 /// <reference types="@testing-library/jest-dom" />
 
-import { render, screen } from "@testing-library/react"
+import { render } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
@@ -130,8 +130,8 @@ describe("DashboardHeader", () => {
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("greets ENPs as Atty with their last name", () => {
-		render(
+	it("leaves the page header empty for ENPs", () => {
+		const { container } = render(
 			<DashboardHeader
 				initialProfile={profile({
 					role: "enp",
@@ -144,11 +144,11 @@ describe("DashboardHeader", () => {
 			/>
 		)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Atty Vega" })).toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("greets ENPs with the stored last name when the display name is surname-first", () => {
-		render(
+	it("leaves the page header empty for a surname-first ENP name", () => {
+		const { container } = render(
 			<DashboardHeader
 				initialProfile={profile({
 					role: "enp",
@@ -162,6 +162,6 @@ describe("DashboardHeader", () => {
 			/>
 		)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Atty VEGA" })).toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 })

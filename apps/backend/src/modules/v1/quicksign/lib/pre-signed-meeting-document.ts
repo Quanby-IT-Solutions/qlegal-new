@@ -4,6 +4,7 @@ import { appointmentDocuments, documentReviewRequests, quicksignProjects } from 
 
 import { db } from "@/common/database/database.client"
 
+import { reviewFileSigningModeForAppointmentFile } from "./review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode"
 
 /** True when this meeting file was marked Signed on the review. */
@@ -11,12 +12,49 @@ export async function isPreSignedMeetingDocument(
 	appointmentId: string,
 	documentFileId: string
 ): Promise<boolean> {
+	const [fileProject] = await db
+		.select({ signingMode: quicksignProjects.signingMode })
+		.from(quicksignProjects)
+		.where(
+			and(
+				eq(quicksignProjects.appointmentId, appointmentId),
+				eq(quicksignProjects.documentFileObjectId, documentFileId)
+			)
+		)
+		.orderBy(desc(quicksignProjects.updatedAt))
+		.limit(1)
+	if (fileProject?.signingMode === "live") return false
+	if (fileProject?.signingMode === "pre_signed") {
+		const [docLink] = await db
+			.select({ notarizationType: appointmentDocuments.notarizationType })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		const notarizationType = docLink?.notarizationType?.trim()
+		if (!notarizationType) return false
+		return (
+			resolveQuicksignSigningModeFromReview(
+				"pre_signed",
+				notarizationType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+			) === "pre_signed"
+		)
+	}
+
+	const perFile = await reviewFileSigningModeForAppointmentFile(appointmentId, documentFileId)
+	if (perFile.mode === "live") return false
+	if (perFile.mixed && perFile.mode !== "pre_signed") return false
 	const [review] = await db
 		.select({ signingMode: documentReviewRequests.signingMode })
 		.from(documentReviewRequests)
 		.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
 		.limit(1)
-	if (review?.signingMode !== "pre_signed") return false
+	const reviewMode = perFile.mode ?? review?.signingMode
+	if (reviewMode !== "pre_signed") return false
 
 	const [docLink] = await db
 		.select({
@@ -36,7 +74,7 @@ export async function isPreSignedMeetingDocument(
 
 	return (
 		resolveQuicksignSigningModeFromReview(
-			review.signingMode,
+			reviewMode,
 			notarizationType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
 		) === "pre_signed"
 	)

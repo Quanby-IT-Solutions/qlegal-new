@@ -23,6 +23,7 @@ import {
 	getDirectoryLocation,
 	getDirectoryLocationOptions,
 } from "@/core/lib/directory-location"
+import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
@@ -51,9 +52,9 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 ]
 
 const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
-	{ value: ANY, label: "Lawyers & ENPs" },
+	{ value: ANY, label: "All" },
 	{ value: "lawyer", label: "Lawyers" },
-	{ value: "enp", label: "Electronic Notaries (ENP)" },
+	{ value: "enp", label: "ENPs" },
 ]
 
 const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
@@ -269,9 +270,40 @@ export function ConsultationDirectoryContent({
 					/>
 				</div>
 
-				<div
-					className={`grid gap-3 sm:grid-cols-2 ${isNotarization ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
-				>
+				{!isNotarization ? (
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+						<p id="consultation-kind-label" className="text-muted-foreground text-xs font-medium">
+							Professional
+						</p>
+						<div
+							role="group"
+							aria-labelledby="consultation-kind-label"
+							className="bg-muted inline-flex w-full rounded-lg p-1 sm:w-auto"
+						>
+							{KIND_OPTIONS.map(option => {
+								const selected = kind === option.value
+								return (
+									<button
+										key={option.value}
+										type="button"
+										aria-pressed={selected}
+										onClick={() => setKind(option.value)}
+										className={cn(
+											"h-9 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors sm:flex-none sm:px-4",
+											selected
+												? "bg-background text-foreground shadow-sm"
+												: "text-muted-foreground hover:text-foreground"
+										)}
+									>
+										{option.label}
+									</button>
+								)
+							})}
+						</div>
+					</div>
+				) : null}
+
+				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					<FilterField id="consultation-specialization" label="Specialization">
 						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
 							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
@@ -289,30 +321,6 @@ export function ConsultationDirectoryContent({
 							</SelectContent>
 						</Select>
 					</FilterField>
-
-					{!isNotarization ? (
-						<FilterField id="consultation-kind" label="Professional">
-							<Select
-								value={kind}
-								onValueChange={value => setKind((value as KindFilter | null) ?? ANY)}
-							>
-								<SelectTrigger id="consultation-kind" className={TRIGGER_CLASS}>
-									<SelectValue className={VALUE_CLASS}>
-										{(value: KindFilter) =>
-											KIND_OPTIONS.find(option => option.value === value)?.label ?? "Lawyers & ENPs"
-										}
-									</SelectValue>
-								</SelectTrigger>
-								<SelectContent alignItemWithTrigger={false}>
-									{KIND_OPTIONS.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FilterField>
-					) : null}
 
 					<FilterField id="consultation-region" label="Location">
 						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
