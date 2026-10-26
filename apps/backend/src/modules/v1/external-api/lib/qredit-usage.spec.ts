@@ -100,6 +100,7 @@ describe("mapQreditUsageItem", () => {
 		expect(mapQreditUsageItem(row)).toEqual({
 			id: "ledger-1",
 			chargedAt: "2026-10-05T03:00:00.000Z",
+			billableAt: "2026-10-05T02:00:00.000Z",
 			enp: { id: "enp-1", name: "Atty. Juan Dela Cruz", email: "enp@example.com", rollNo: "RN-1" },
 			workspace: { id: "sub-1", name: "Acme Corp", kind: "firm" },
 			service: "REN",
@@ -147,6 +148,7 @@ describe("mapQreditUsageItem", () => {
 			clientEmail: null,
 		})
 		expect(item.service).toBe("KYC")
+		expect(item.billableAt).toBe(item.chargedAt)
 		expect(item.appointment).toBeNull()
 		expect(item.workspace).toBeNull()
 	})
@@ -203,6 +205,8 @@ describe("summarizeQreditUsage", () => {
 		expect(summary!.totals).toEqual({
 			qredits: 10,
 			amountPhp: 500,
+			prepaidQredits: 8,
+			prepaidAmountPhp: 400,
 			postpaidQredits: 2,
 			postpaidAmountPhp: 100,
 		})

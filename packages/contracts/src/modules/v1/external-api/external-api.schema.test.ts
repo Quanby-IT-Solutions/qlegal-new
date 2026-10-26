@@ -57,15 +57,15 @@ describe("ListIntegrationEnpsResultSchema", () => {
 describe("ListIntegrationQreditUsageInputSchema", () => {
 	const period = { from: "2026-10-01T00:00:00+08:00", to: "2026-11-01T00:00:00+08:00" }
 
-	it("excludes cancelled sessions unless includeCancelled is exactly true", () => {
-		expect(ListIntegrationQreditUsageInputSchema.parse(period).includeCancelled).toBe(false)
+	it("excludes unfinished sessions unless includeUnfinished is exactly true", () => {
+		expect(ListIntegrationQreditUsageInputSchema.parse(period).includeUnfinished).toBe(false)
 		expect(
-			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeCancelled: "false" })
-				.includeCancelled
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeUnfinished: "false" })
+				.includeUnfinished
 		).toBe(false)
 		expect(
-			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeCancelled: "true" })
-				.includeCancelled
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeUnfinished: "true" })
+				.includeUnfinished
 		).toBe(true)
 	})
 

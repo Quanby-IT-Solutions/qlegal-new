@@ -33,8 +33,11 @@ const SERVICE_ORDER: IntegrationQreditService[] = [
 	"OTHER",
 ]
 
-/** Sessions that did not go through; their charges are left out of billing unless asked for. */
-export const NON_BILLABLE_APPOINTMENT_STATUSES = ["cancelled", "declined"] as const
+/**
+ * Only charges on sessions in this status are billed by default; cancelled, declined and upcoming
+ * sessions are left out until they end (charges without a session always count).
+ */
+export const BILLABLE_APPOINTMENT_STATUS = "ended" as const
 
 export type QreditServiceSource = {
 	entryType: string
@@ -165,6 +168,8 @@ export function summarizeQreditUsage(
 				totals: {
 					qredits,
 					amountPhp: qreditsToPhp(qredits),
+					prepaidQredits: qredits - postpaidQredits,
+					prepaidAmountPhp: qreditsToPhp(qredits - postpaidQredits),
 					postpaidQredits,
 					postpaidAmountPhp: qreditsToPhp(postpaidQredits),
 				},
@@ -241,6 +246,7 @@ export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUs
 	return {
 		id: row.id,
 		chargedAt: row.createdAt.toISOString(),
+		billableAt: (row.appointmentScheduledAt ?? row.createdAt).toISOString(),
 		enp: toQreditUsageEnp(row),
 		workspace:
 			row.workspaceId && row.workspaceName && row.workspaceKind
