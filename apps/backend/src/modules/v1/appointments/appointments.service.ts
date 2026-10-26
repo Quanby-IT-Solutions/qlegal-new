@@ -3959,8 +3959,17 @@ export class AppointmentsService {
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, input.enpId))
 			.limit(1)
-		if (!enp || enp.certificateStatus !== "certified") {
-			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+		const isConsultation = (input.appointmentPurpose ?? "notarization") === "consultation"
+		const canAcceptBooking = isConsultation
+			? Boolean(enp?.courseCompletedAt)
+			: enp?.certificateStatus === "certified"
+		if (!enp || !canAcceptBooking) {
+			throw new ORPCError(
+				"NOT_FOUND",
+				isConsultation
+					? { message: "Lawyer not found or certification course not completed" }
+					: { message: "ENP not found or not certified" }
+			)
 		}
 
 		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
