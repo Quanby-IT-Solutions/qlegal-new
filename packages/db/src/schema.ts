@@ -5867,6 +5867,8 @@ export const dmConversations = createTable(
 		lastMessageAt: t.timestamp("last_message_at"),
 		/** Soft archive visible only in the Superadmin QChat workspace. */
 		superAdminArchivedAt: t.timestamp("super_admin_archived_at"),
+		/** Hide this conversation only from the Superadmin QChat workspace. */
+		superAdminDeletedAt: t.timestamp("super_admin_deleted_at"),
 		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
 		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

@@ -162,7 +162,7 @@ export function MessagesSidebar() {
 					<div className="relative min-w-0 flex-1">
 						<HugeiconsIcon
 							icon={Search01Icon}
-							className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+							className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2"
 						/>
 						<Input
 							placeholder="Search conversations..."
@@ -275,10 +275,10 @@ export function MessagesSidebar() {
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
+						<AlertDialogTitle>Hide this conversation?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This permanently removes the entire conversation and its messages for everyone. This
-							action cannot be undone.
+							This removes the conversation from your Superadmin QChat view only. The other
+							participant’s conversation and messages will remain available.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -288,7 +288,7 @@ export function MessagesSidebar() {
 							onClick={() => void confirmDeleteConversation()}
 							disabled={deleteConversation.isPending}
 						>
-							{deleteConversation.isPending ? "Deleting…" : "Delete conversation"}
+							{deleteConversation.isPending ? "Hiding…" : "Hide conversation"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

@@ -505,6 +505,7 @@ export class MessagesService {
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
 		superAdminArchivedAt: string | null
+		superAdminDeletedAt: string | null
 		unreadCount: number
 		createdAt: string
 		updatedAt: string
@@ -548,6 +549,7 @@ export class MessagesService {
 			lastMessagePreview: lastVisibleMessage?.content ?? null,
 			lastMessageAt: lastVisibleMessage?.createdAt.toISOString() ?? null,
 			superAdminArchivedAt: conv.superAdminArchivedAt?.toISOString() ?? null,
+			superAdminDeletedAt: conv.superAdminDeletedAt?.toISOString() ?? null,
 			unreadCount,
 			createdAt: conv.createdAt.toISOString(),
 			updatedAt: conv.updatedAt.toISOString(),
@@ -639,6 +641,12 @@ export class MessagesService {
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
+		const [viewer] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, viewerUserId))
+			.limit(1)
+		const isSuperAdmin = viewer?.platformRole === "super_admin"
 		const peerIds = [
 			...new Set(
 				rows.map(row => (row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId))
@@ -649,6 +657,7 @@ export class MessagesService {
 		)
 		const peerKindById = new Map(peerKinds)
 		const visibleRows = rows.filter(row => {
+			if (isSuperAdmin && row.superAdminDeletedAt) return false
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 			const peerKind = peerKindById.get(peerId) ?? "other"
 			return !isClientEnaDmPair(viewerKind, peerKind)
@@ -1496,24 +1505,13 @@ export class MessagesService {
 	}
 
 	async deleteConversation(viewerUserId: string, conversationId: string) {
-		const conversation = await this.getSuperAdminConversation(viewerUserId, conversationId)
-		const messageRows = await db
-			.select({ id: dmMessages.id })
-			.from(dmMessages)
-			.where(eq(dmMessages.conversationId, conversationId))
-		if (messageRows.length > 0) {
-			await db.delete(dmMessageUserDeletions).where(
-				inArray(
-					dmMessageUserDeletions.messageId,
-					messageRows.map(message => message.id)
-				)
-			)
-		}
-		await db.delete(dmMessages).where(eq(dmMessages.conversationId, conversationId))
-		await db.delete(dmConversations).where(eq(dmConversations.id, conversationId))
-		for (const participantId of [conversation.lowUserId, conversation.highUserId]) {
-			this.events.emitToUser(participantId, "dm:conversation-deleted", { conversationId })
-		}
+		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		const now = new Date()
+		await db
+			.update(dmConversations)
+			.set({ superAdminDeletedAt: now, updatedAt: now })
+			.where(eq(dmConversations.id, conversationId))
+		this.events.emitToUser(viewerUserId, "dm:conversation-deleted", { conversationId })
 		return { ok: true as const }
 	}
 

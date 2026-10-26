@@ -35,6 +35,7 @@ export const ConversationSchema = z.object({
 	lastMessagePreview: z.string().nullable(),
 	lastMessageAt: z.string().nullable(),
 	superAdminArchivedAt: z.string().nullable(),
+	superAdminDeletedAt: z.string().nullable(),
 	unreadCount: z.number().int(),
 	...TimestampFields,
 })
