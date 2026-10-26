@@ -125,14 +125,14 @@ export function KycNameReviewDialog() {
 		<Dialog open={required} disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent
 				showCloseButton={false}
-				className="z-[60] sm:max-w-md"
+				className="z-[60] sm:max-w-lg"
 				aria-busy={waiting || undefined}
 			>
 				<DialogHeader>
 					<DialogTitle>Confirm your name</DialogTitle>
 					<DialogDescription>
-						We read this name from your ID. Check that your first, middle, and last name are
-						correct.
+						Your identity check read this name from your government ID. It is saved on your
+						account and used on documents you notarize, so it has to match your ID.
 					</DialogDescription>
 				</DialogHeader>
 				{waiting ? (
