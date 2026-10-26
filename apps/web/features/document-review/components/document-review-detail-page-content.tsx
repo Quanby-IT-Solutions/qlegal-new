@@ -36,6 +36,7 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
@@ -232,7 +233,9 @@ function reviewNextAction({
 	if (request.status === "approved" && request.approvedPath === "quicksign") {
 		if (isEnp) return "Open the IEN session."
 		return request.activeIenSigning
-			? "Your notary sent signing links. Click Start IEN to sign."
+			? request.files.length > 1
+				? "Your notary sent a signing link. Use Sign IEN on the document that is your turn."
+				: "Your notary sent signing links. Click Sign IEN to sign."
 			: "Wait for the ENP to complete notarization."
 	}
 	if (request.notarizationComplete) return "No further action is needed."
@@ -324,7 +327,9 @@ function reviewProgressSteps({
 							? "Consultation session started."
 							: "Remote online notarization room opened."
 						: ienLinksSent
-							? "Your notary sent signing links. Click Start IEN to sign."
+							? request.files.length > 1
+								? "Your notary sent a signing link. Use Sign IEN on the document that is your turn."
+								: "Your notary sent signing links. Click Sign IEN to sign."
 							: isConsultation
 								? "Waiting for the ENP / Lawyer to start the session."
 								: "Waiting for the ENP to open the room.",
@@ -606,13 +611,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		!request.notarizationComplete
-	const activeIenSigning = request.activeIenSigning
-	const clientStartIenHref = activeIenSigning
-		? (`/appointments/${activeIenSigning.appointmentId}/ien-sign?${new URLSearchParams({
-				documentFileId: activeIenSigning.documentFileId,
-				role: "principal",
-			}).toString()}` as Route)
-		: null
+	const ienSignDocuments = [...request.files]
+		.sort((a, b) => a.sortOrder - b.sortOrder)
+		.map(file => ({
+			fileObjectId: file.fileObjectId,
+			displayName: file.displayName,
+			documentType: file.documentType,
+			sortOrder: file.sortOrder,
+			versionFileIds: (file.versions ?? []).map(version => version.fileObjectId),
+		}))
+	const multipleIenDocuments = showClientStartIen && ienSignDocuments.length > 1
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -873,21 +881,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Open signing link
 						</Link>
 					) : null}
-					{showClientStartIen ? (
-						clientStartIenHref ? (
-							<Link href={clientStartIenHref} className={buttonVariants()}>
-								Start IEN
-							</Link>
-						) : (
-							<>
-								<Button type="button" disabled>
-									Start IEN
-								</Button>
-								<span className="text-muted-foreground text-xs">
-									Available once your notary sends signing links
-								</span>
-							</>
-						)
+					{showClientStartIen && !multipleIenDocuments ? (
+						<ClientIenSignActions
+							documents={ienSignDocuments}
+							activeIenSigning={request.activeIenSigning ?? null}
+							currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+							layout="single"
+						/>
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
@@ -946,6 +946,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 				</div>
 			</div>
+
+			{multipleIenDocuments ? (
+				<ClientIenSignActions
+					documents={ienSignDocuments}
+					activeIenSigning={request.activeIenSigning ?? null}
+					currentIndex={request.quicksignQueue?.currentIndex ?? 1}
+					layout="list"
+				/>
+			) : null}
 
 			{showHybridSetupPanel ? (
 				<HybridSetupPanel

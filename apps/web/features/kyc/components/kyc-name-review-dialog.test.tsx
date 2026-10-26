@@ -52,6 +52,8 @@ describe("KycNameReviewDialog", () => {
 		profileMeData = profile({ kycNameCaptureSettled: false })
 		render(<KycNameReviewDialog />)
 
+		expect(screen.getByText(/used on documents you notarize/i)).toBeInTheDocument()
+		expect(screen.queryByText(/automatic reading can miss a letter/i)).toBeNull()
 		expect(screen.getByRole("status")).toHaveTextContent("Reading the name from your ID…")
 		expect(screen.queryByLabelText("First name")).toBeNull()
 		expect(screen.queryByRole("button", { name: /this name is correct|save name/i })).toBeNull()

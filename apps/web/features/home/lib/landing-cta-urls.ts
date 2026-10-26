@@ -41,9 +41,9 @@ export function exploreForEnpsHref(): string {
 	return notariophAppUrl("/enp-commission-application")
 }
 
-/** Explore Business Solutions opens the public enterprise registration form. */
+/** Explore Business Solutions opens the public business overview. */
 export function exploreBusinessSolutionsHref(): string {
-	return notariophAppUrl("/register/business")
+	return notariophAppUrl("/business-electronic-notarization")
 }
 
 /** Find an ENP Near You opens the same public ENP directory as online notarization. */

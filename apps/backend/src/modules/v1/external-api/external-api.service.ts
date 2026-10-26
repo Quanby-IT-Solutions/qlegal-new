@@ -38,6 +38,7 @@ import { db } from "@/common/database/database.client"
 import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
 import {
 	mapQreditUsageItem,
+	BILLABLE_APPOINTMENT_STATUS,
 	QREDIT_USAGE_ENTRY_TYPES,
 	summarizeQreditUsage,
 	toQreditUsageEnp,
@@ -48,6 +49,14 @@ import {
 
 /** Workspace the Qredits were spent in. */
 const usageWorkspace = alias(subOrgs, "usage_workspace")
+/** Client who booked the charged appointment. */
+const usageClient = alias(users, "usage_client")
+
+/**
+ * Date a charge is billed on: the session date, so a fee paid ahead of a session lands in the
+ * session's period; charges without a session use the time they were made.
+ */
+const usageBillableAt = sql`coalesce(${appointments.scheduledAt}, ${clientTokenLedger.createdAt})`
 
 const usageEnpSelect = {
 	enpId: enpProfiles.userId,
@@ -80,6 +89,14 @@ const usageItemSelect = {
 	appointmentId: appointments.id,
 	appointmentScheduledAt: appointments.scheduledAt,
 	notarizationType: appointments.notarizationType,
+	appointmentTitle: appointments.title,
+	appointmentStatus: appointments.status,
+	appointmentDurationMinutes: appointments.durationMinutes,
+	appointmentCompletedAt: appointments.enbSigningCompletedAt,
+	appointmentSignerCount: appointments.expectedSessionSignerCount,
+	clientId: usageClient.id,
+	clientName: usageClient.name,
+	clientEmail: usageClient.email,
 }
 
 const notCommissionHearing = sql`(${clientTokenLedger.entryType} <> 'hearing_apply' and coalesce(${appointments.kind}, '') <> 'commission_hearing')`
@@ -98,10 +115,13 @@ function qreditServiceFilter(service: IntegrationQreditService): SQL {
 			return and(notCommissionHearing, notConsultation, eq(appointments.sessionMode, "remote"))!
 		case "HYBRID":
 			return and(notCommissionHearing, notConsultation, eq(appointments.sessionMode, "hybrid"))!
+		case "KYC":
+			return eq(clientTokenLedger.entryType, "kyc")
 		case "OTHER":
 			return and(
 				notCommissionHearing,
 				notConsultation,
+				ne(clientTokenLedger.entryType, "kyc"),
 				sql`coalesce(${appointments.sessionMode}, '') not in ('in_person', 'remote', 'hybrid')`
 			)!
 	}
@@ -114,6 +134,7 @@ function withQreditUsageJoins<T extends PgSelect>(query: T) {
 		.innerJoin(users, eq(users.id, clientTokenLedger.userId))
 		.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 		.leftJoin(usageWorkspace, eq(usageWorkspace.id, clientTokenLedger.workspaceSubOrgId))
+		.leftJoin(usageClient, eq(usageClient.id, appointments.clientUserId))
 }
 
 function escapeLike(value: string): string {
@@ -279,7 +300,7 @@ export class ExternalApiService {
 			db.select(usageItemSelect).from(clientTokenLedger).$dynamic()
 		)
 			.where(where)
-			.orderBy(asc(clientTokenLedger.createdAt), asc(clientTokenLedger.id))
+			.orderBy(asc(usageBillableAt), asc(clientTokenLedger.id))
 			.limit(limit)
 			.offset(page * limit)
 
@@ -358,11 +379,18 @@ export class ExternalApiService {
 		const filters: SQL[] = [
 			inArray(clientTokenLedger.entryType, [...QREDIT_USAGE_ENTRY_TYPES]),
 			ne(clientTokenLedger.amountTokens, 0),
-			gte(clientTokenLedger.createdAt, new Date(input.from)),
-			lt(clientTokenLedger.createdAt, new Date(input.to)),
+			// UTC ISO strings, as Drizzle writes these `timestamp` columns (raw SQL skips its mapping).
+			gte(usageBillableAt, new Date(input.from).toISOString()),
+			lt(usageBillableAt, new Date(input.to).toISOString()),
 		]
 		if (input.enpId) {
 			filters.push(eq(clientTokenLedger.userId, input.enpId))
+		}
+		if (!input.includeUnfinished) {
+			// Charges without an appointment (KYC, hearings, storage) always count.
+			filters.push(
+				or(isNull(appointments.id), eq(appointments.status, BILLABLE_APPOINTMENT_STATUS))!
+			)
 		}
 		if (input.subOrgId) {
 			// Materialized path `/rootId/childId`: the workspace itself or any descendant.

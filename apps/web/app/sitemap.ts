@@ -28,7 +28,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 			priority: 0.85,
 		},
 		{ url: `${base}/register`, lastModified, changeFrequency: "monthly", priority: 0.8 },
-		{ url: `${base}/register/business`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/talk-to-sales`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/order-form`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{
