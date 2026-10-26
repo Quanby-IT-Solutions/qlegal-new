@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -258,7 +259,7 @@ export function ConsultationDirectoryContent({
 					<p className="text-sm leading-relaxed">
 						{isNotarization
 							? "Electronic notarization is currently available nationwide within the Philippines. Please wait for the official announcement from the Supreme Court of the Philippines regarding its availability for transactions abroad. Thank you for your understanding."
-							: "Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through NotarioPH by QLegal."}
+							: `Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through ${brand.name}.`}
 					</p>
 				</div>
 			</aside>
