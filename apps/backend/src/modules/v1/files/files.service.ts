@@ -404,9 +404,10 @@ export class FilesService {
 	async uploadAppointmentAttachmentForClientByEnp(args: {
 		enpUserId: string
 		clientUserId: string
+		clientEmail?: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
-		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId))) {
+		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId, args.clientEmail))) {
 			throw new BadRequestException(
 				"You can only upload for clients you have worked with or clients of your firm"
 			)

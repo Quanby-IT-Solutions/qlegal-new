@@ -1438,7 +1438,7 @@ export class DocumentReviewRequestsService {
 		if (clientUserId === enpUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
 		}
-		if (!(await enpCanUploadForClient(enpUserId, clientUserId))) {
+		if (!(await enpCanUploadForClient(enpUserId, clientUserId, input.clientEmail))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for clients you have worked with or clients of your firm",
 			})

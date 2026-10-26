@@ -842,6 +842,8 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 })
 	.extend({
 		clientUserId: z.string().min(1),
+		/** Required for a new client with no prior ENP transaction; must match the selected account. */
+		clientEmail: z.string().email().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
