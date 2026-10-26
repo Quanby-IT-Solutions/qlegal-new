@@ -79,8 +79,8 @@ import {
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { healDisplayedIdentityFromSiblingReview } from "@/modules/v1/onboarding/lib/displayed-kyc-identity"
-import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
@@ -820,6 +820,8 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 		})
@@ -1211,6 +1213,8 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 		})
@@ -1364,10 +1368,7 @@ export class AuthProfileService {
 						set: persistence.identity,
 					})
 				if (enpRow) {
-					await tx
-						.update(enpProfiles)
-						.set(persistence.enp)
-						.where(eq(enpProfiles.userId, userId))
+					await tx.update(enpProfiles).set(persistence.enp).where(eq(enpProfiles.userId, userId))
 				}
 				if (clientRow) {
 					await tx
