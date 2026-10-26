@@ -115,7 +115,12 @@ export function useDeleteConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (id: string) => (orpcClient as any).message.deleteConversation({ id }),
-		onSuccess: async () => {
+		onSuccess: async (_result, id) => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== id) ?? []
+			)
 			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 		},

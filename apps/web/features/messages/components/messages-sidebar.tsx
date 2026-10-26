@@ -13,6 +13,12 @@ import { toast } from "sonner"
 
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
@@ -143,31 +149,33 @@ export function MessagesSidebar() {
 							onChange={event => setSearch(event.target.value)}
 						/>
 					</div>
-					<button
-						type="button"
-						aria-label="Show all conversations"
-						onClick={() => setFilter("all")}
-						className="text-muted-foreground hover:bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg border"
-					>
-						<HugeiconsIcon icon={FilterIcon} className="size-4" />
-					</button>
-				</div>
-				<div className="flex flex-wrap gap-1.5">
-					{filters.map(item => (
-						<button
-							key={item.id}
-							type="button"
-							onClick={() => setFilter(item.id)}
-							className={cn(
-								"rounded-full px-3 py-1 text-xs font-medium",
-								filter === item.id
-									? "bg-primary text-primary-foreground"
-									: "bg-muted text-muted-foreground hover:bg-muted/80"
-							)}
-						>
-							{item.label}
-						</button>
-					))}
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<button
+									type="button"
+									aria-label="Filter conversations"
+									className={cn(
+										"text-muted-foreground hover:bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg border",
+										filter !== "all" && "border-primary text-primary bg-primary/5"
+									)}
+								>
+									<HugeiconsIcon icon={FilterIcon} className="size-4" />
+								</button>
+							}
+						/>
+						<DropdownMenuContent align="end" className="w-48">
+							{filters.map(item => (
+								<DropdownMenuItem
+									key={item.id}
+									onClick={() => setFilter(item.id)}
+									className={cn(filter === item.id && "bg-primary/10 text-primary")}
+								>
+									{item.label}
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			</div>
 
