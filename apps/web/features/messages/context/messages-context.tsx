@@ -14,11 +14,13 @@ import {
 	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
+	useDeleteMessageMutation,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
@@ -61,6 +63,7 @@ type MessagesContextValue = {
 	draftMasked: boolean
 	draftMaskedText: string
 	userId: string
+	isSuperAdmin: boolean
 	isSending: boolean
 	isOpeningConversation: boolean
 	isPeerTyping: boolean
@@ -72,6 +75,7 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
+	deleteMessage: (messageId: string, scope: "me" | "everyone") => Promise<void>
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
 	startConversationWithPeer: (
@@ -102,6 +106,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
+	const profileQuery = useAuthProfileMeQuery()
+	const isSuperAdmin = profileQuery.data?.role === "super_admin"
 
 	const listQuery = useConversationsQuery()
 	const conversations = React.useMemo(
@@ -129,6 +135,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 
 	const send = useSendMessageMutation()
+	const deleteMessageMutation = useDeleteMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const supportPeers = useSupportPeersQuery(supportParam === "sales")
@@ -459,6 +466,13 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[selectedId]
 	)
 
+	const deleteMessage = React.useCallback(
+		async (messageId: string, scope: "me" | "everyone") => {
+			await deleteMessageMutation.mutateAsync({ messageId, scope })
+		},
+		[deleteMessageMutation]
+	)
+
 	const isPeerTyping = selectedId ? (typingByConversation[selectedId]?.isTyping ?? false) : false
 	const typingParticipantName = isPeerTyping
 		? selectedConversation
@@ -484,6 +498,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draftMasked: draftFilter.masked,
 			draftMaskedText: draftFilter.maskedText,
 			userId,
+			isSuperAdmin,
 			isSending: send.isPending || isUploadingAttachment,
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
@@ -495,6 +510,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
+			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
@@ -512,6 +528,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draft,
 			draftFilter,
 			userId,
+			isSuperAdmin,
 			send.isPending,
 			isUploadingAttachment,
 			openConversation.isPending,
@@ -522,6 +539,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
+			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,

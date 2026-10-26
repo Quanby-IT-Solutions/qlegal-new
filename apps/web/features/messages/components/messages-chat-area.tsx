@@ -8,9 +8,11 @@ import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
 	Cancel01Icon,
+	Delete02Icon,
 	Link04Icon,
 	Mail01Icon,
 	MessageMultiple01Icon,
+	MoreHorizontalCircle01Icon,
 	Sent02Icon,
 	Tick01Icon,
 	TickDouble01Icon,
@@ -25,6 +27,12 @@ import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Separator } from "@/core/components/ui/separator"
 import {
 	Sheet,
@@ -145,6 +153,8 @@ export function MessagesChatArea() {
 		pendingSharedFiles,
 		composeSourceLabel,
 		clearPendingSharedFile,
+		isSuperAdmin,
+		deleteMessage,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -243,6 +253,17 @@ export function MessagesChatArea() {
 			return
 		}
 		setPendingFile(file)
+	}
+
+	function handleDeleteMessage(message: Message, scope: "me" | "everyone") {
+		const prompt =
+			scope === "everyone"
+				? "Delete this message for everyone? This cannot be undone."
+				: "Delete this message from your view?"
+		if (!window.confirm(prompt)) return
+		void deleteMessage(message.id, scope).catch(() => {
+			toast.error("Could not delete the message. Please try again.")
+		})
 	}
 
 	/**
@@ -453,6 +474,8 @@ export function MessagesChatArea() {
 										isFirst={isFirst}
 										isLast={isLast}
 										peerImage={peerImage}
+										canManage={isSuperAdmin}
+										onDelete={handleDeleteMessage}
 									/>
 								</React.Fragment>
 							)
@@ -469,7 +492,7 @@ export function MessagesChatArea() {
 												type="button"
 												disabled={isSending}
 												onClick={() => handleSuggestedQuestion(question)}
-												className="block px-3.5 py-2 text-left text-sm leading-relaxed disabled:cursor-not-allowed disabled:opacity-50"
+												className="hover:bg-primary/5 block w-full cursor-pointer px-3.5 py-2 text-left text-sm leading-relaxed transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 											>
 												{question}
 											</button>
@@ -637,12 +660,16 @@ function MessageBubble({
 	isFirst,
 	isLast,
 	peerImage,
+	canManage,
+	onDelete,
 }: {
 	message: Message
 	currentUserId: string
 	isFirst: boolean
 	isLast: boolean
 	peerImage: string | null
+	canManage: boolean
+	onDelete: (message: Message, scope: "me" | "everyone") => void
 }) {
 	const pathname = usePathname()
 	const ticketHref =
@@ -659,18 +686,46 @@ function MessageBubble({
 			{message.ticketCode}
 		</Link>
 	) : null
+	const messageActions =
+		canManage && !message.isDeletedForEveryone ? (
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<button
+							type="button"
+							aria-label="Message actions"
+							className="text-muted-foreground hover:bg-muted absolute -top-2 -right-2 z-10 flex size-6 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+						>
+							<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-3.5" />
+						</button>
+					}
+				/>
+				<DropdownMenuContent align="end" className="w-48">
+					<DropdownMenuItem onClick={() => onDelete(message, "me")}>Delete for me</DropdownMenuItem>
+					<DropdownMenuItem variant="destructive" onClick={() => onDelete(message, "everyone")}>
+						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
+						Delete for everyone
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		) : null
 
 	if (message.type === "system" || message.type === "notification") {
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
+				<div className="bg-muted/60 border-border/60 group relative rounded-xl border px-3 py-2.5 shadow-xs">
+					{messageActions}
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
 					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
-					{passwordNotice ? (
+					{message.isDeletedForEveryone ? (
+						<p className="text-muted-foreground mt-2 text-center text-xs italic">
+							Message deleted for everyone
+						</p>
+					) : passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
 								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
@@ -750,9 +805,12 @@ function MessageBubble({
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
 	const showCaption =
-		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
+		!message.isDeletedForEveryone &&
+		Boolean(content) &&
+		content !== "Shared a file" &&
+		!looksLikeFilenameOnly &&
+		!documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
-
 	return (
 		<Chat.Bubble
 			variant={variant}
@@ -766,8 +824,16 @@ function MessageBubble({
 				src={!isMe ? (peerImage ?? undefined) : undefined}
 				fallback={avatarFallback}
 			/>
-			<div className="space-y-0.5">
+			<div className="group relative space-y-0.5">
+				{messageActions}
 				{ticketLink}
+				{message.isDeletedForEveryone ? (
+					<Chat.BubbleMessage>
+						<span className="text-muted-foreground text-xs italic">
+							Message deleted for everyone
+						</span>
+					</Chat.BubbleMessage>
+				) : null}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
@@ -792,7 +858,7 @@ function MessageBubble({
 						/>
 					</Chat.BubbleMessage>
 				) : null}
-				{!message.fileUrl && !showCaption && !documentShare ? (
+				{!message.fileUrl && !showCaption && !documentShare && !message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
 					</Chat.BubbleMessage>

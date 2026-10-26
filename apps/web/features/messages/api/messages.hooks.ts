@@ -100,6 +100,40 @@ export function useMarkConversationReadMutation() {
 	})
 }
 
+export function useSetConversationArchiveMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; archived: boolean }) =>
+			(orpcClient as any).message.setConversationArchive(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
+export function useDeleteConversationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).message.deleteConversation({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+		},
+	})
+}
+
+export function useDeleteMessageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { messageId: string; scope: "me" | "everyone" }) =>
+			(orpcClient as any).message.deleteMessage(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
