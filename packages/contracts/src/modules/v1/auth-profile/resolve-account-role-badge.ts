@@ -37,10 +37,11 @@ function isCommissionBlockedForBadge(input: {
 /**
  * Derive the Client / Lawyer / ENP display badge.
  *
- * - Client — has not applied as ENP
- * - Lawyer — completed the certification course but has not received commission-certificate approval,
- *   or cannot notarize yet. Consultation-only accounts.
- * - ENP — has an approved commission certificate, complete credentials, and a non-blocked commission window
+ * - Client — has not applied as ENP, or has started setup without an approved lawyer verification
+ *   and without a completed certification course.
+ * - Lawyer — approved lawyer verification, or a course graduate who is not yet an ENP.
+ * - ENP — completed the course, has an approved commission certificate, complete credentials,
+ *   and a non-blocked commission window.
  */
 export function resolveAccountRoleBadge(input: {
 	hasEnpProfile: boolean
@@ -59,20 +60,24 @@ export function resolveAccountRoleBadge(input: {
 	now?: Date
 }): AccountRoleBadge {
 	if (!input.hasEnpProfile) return "client"
-	if (!input.courseCompletedAt) return "client"
+	// Approved lawyer verification is Lawyer even before the certification course.
+	if (!input.courseCompletedAt) {
+		return input.lawyerVerificationStatus === "approved" ? "lawyer" : "client"
+	}
 	if (input.commissionCertificateStatus !== "approved") return "lawyer"
 
 	const hasRoll = hasCredential(input.rollNumber)
 	const hasNpn = hasCredential(input.npnCommissionNo)
-	const commissionBlocked = isCommissionBlockedForBadge({
-		scCommissionStatus: input.scCommissionStatus,
-		commissionValidUntil: input.commissionValidUntil,
-		now: input.now,
-	})
+	if (!hasRoll || !hasNpn) return "lawyer"
+	if (
+		isCommissionBlockedForBadge({
+			scCommissionStatus: input.scCommissionStatus,
+			commissionValidUntil: input.commissionValidUntil,
+			now: input.now,
+		})
+	) {
+		return "lawyer"
+	}
 
-	if (hasRoll && hasNpn && !commissionBlocked) return "enp"
-	if (input.lawyerVerificationStatus === "approved") return "lawyer"
-	if (hasRoll && hasNpn) return "lawyer"
-
-	return "client"
+	return "enp"
 }

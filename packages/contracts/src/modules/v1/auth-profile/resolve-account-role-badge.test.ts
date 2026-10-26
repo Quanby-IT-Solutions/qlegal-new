@@ -15,8 +15,6 @@ describe("resolveAccountRoleBadge", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
-				courseCompletedAt: "2026-01-01",
-				commissionCertificateStatus: "approved",
 				rollNumber: null,
 				npnCommissionNo: null,
 				lawyerVerificationStatus: "none",
@@ -25,8 +23,6 @@ describe("resolveAccountRoleBadge", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
-				courseCompletedAt: "2026-01-01",
-				commissionCertificateStatus: "approved",
 				rollNumber: "12345",
 				npnCommissionNo: null,
 				lawyerVerificationStatus: "pending",
@@ -38,6 +34,27 @@ describe("resolveAccountRoleBadge", () => {
 				rollNumber: null,
 				npnCommissionNo: null,
 				lawyerVerificationStatus: "approved",
+			})
+		).toBe("lawyer")
+	})
+
+	it("labels course graduates missing roll or NPN as Lawyer", () => {
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
+				rollNumber: null,
+				npnCommissionNo: null,
+			})
+		).toBe("lawyer")
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
+				rollNumber: "12345",
+				npnCommissionNo: null,
 			})
 		).toBe("lawyer")
 	})

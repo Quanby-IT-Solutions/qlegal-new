@@ -26,8 +26,8 @@ export function accountRoleBadgeLongLabel(badge: AccountRoleBadge): string {
 
 /**
  * Prefer API `accountRoleBadge` when present; fall back for stale cached payloads.
- * Starting ENP setup stays Client. Lawyer requires an approved verification, or
- * Roll Number + NPN with a blocked commission.
+ * Approved lawyer verification is Lawyer before the course. After the course, ENP
+ * requires an approved commission certificate, Roll Number, NPN, and an open commission.
  */
 export function resolveProfileAccountRoleBadge(profile: {
 	accountRoleBadge?: AccountRoleBadge
@@ -43,14 +43,15 @@ export function resolveProfileAccountRoleBadge(profile: {
 }): AccountRoleBadge {
 	if (profile.accountRoleBadge) return profile.accountRoleBadge
 	if (!profile.hasEnpProfile) return "client"
-	if (!profile.courseCompletedAt) return "client"
+	if (!profile.courseCompletedAt) {
+		return profile.lawyerVerificationStatus === "approved" ? "lawyer" : "client"
+	}
 	if (profile.commissionCertificateStatus !== "approved") return "lawyer"
 	const hasRoll = Boolean(profile.rollNumber?.trim())
 	const hasNpn = Boolean(profile.commissionNumber?.trim())
-	if (hasRoll && hasNpn && !profile.commissionValidation?.blocked) return "enp"
-	if (profile.lawyerVerificationStatus === "approved") return "lawyer"
-	if (hasRoll && hasNpn) return "lawyer"
-	return "client"
+	if (!hasRoll || !hasNpn) return "lawyer"
+	if (profile.commissionValidation?.blocked) return "lawyer"
+	return "enp"
 }
 
 /** Lawyer accounts stay on the ENP shell but are consultation-only. */
