@@ -27,6 +27,7 @@ import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -105,7 +106,7 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 	return (
 		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
+			<p className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">{value || "—"}</p>
 		</div>
 	)
 }
@@ -1272,6 +1273,7 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						<EnpCommissionCertificateCard profile={profile} />
 						<EsnappedAccountCard />
 					</div>
 				}
