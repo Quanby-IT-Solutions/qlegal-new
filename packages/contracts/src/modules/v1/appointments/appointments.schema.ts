@@ -1027,9 +1027,9 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
-	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	/** `lawyers` = Find a Lawyer (course-completed, not yet commissioned). */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
-	/** `consultation` lists certified professionals who offer consultations. */
+	/** `consultation` lists course-completed lawyers and certified professionals who offer consultations. */
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
