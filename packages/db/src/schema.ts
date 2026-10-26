@@ -5869,6 +5869,10 @@ export const dmConversations = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		lastMessagePreview: t.text("last_message_preview"),
 		lastMessageAt: t.timestamp("last_message_at"),
+		/** Soft archive visible only in the Superadmin QChat workspace. */
+		superAdminArchivedAt: t.timestamp("super_admin_archived_at"),
+		/** Hide this conversation only from the Superadmin QChat workspace. */
+		superAdminDeletedAt: t.timestamp("super_admin_deleted_at"),
 		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
 		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -5902,6 +5906,7 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		deletedForEveryoneAt: t.timestamp("deleted_for_everyone_at"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		/**
 		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
@@ -5922,6 +5927,26 @@ export const dmMessages = createTable(
 		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
 			.on(t.conversationId, t.senderUserId, t.dedupeKey)
 			.where(sql`${t.dedupeKey} is not null`),
+	]
+)
+
+/** Per-user message deletion; the message remains visible to other participants. */
+export const dmMessageUserDeletions = createTable(
+	"dm_message_user_deletions",
+	t => ({
+		messageId: t
+			.text("message_id")
+			.notNull()
+			.references(() => dmMessages.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		deletedAt: t.timestamp("deleted_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.messageId, t.userId] }),
+		index("dm_message_user_deletions_user_id_idx").on(t.userId),
 	]
 )
 
@@ -6554,6 +6579,7 @@ export const relations = defineRelations(
 		registryActs,
 		dmConversations,
 		dmMessages,
+		dmMessageUserDeletions,
 		messageFilterTerms,
 		legalTemplateForms,
 		legalTemplateUploads,
@@ -7751,6 +7777,17 @@ export const relations = defineRelations(
 			ticket: r.one.tickets({
 				from: r.dmMessages.ticketId,
 				to: r.tickets.id,
+			}),
+			userDeletions: r.many.dmMessageUserDeletions(),
+		},
+		dmMessageUserDeletions: {
+			message: r.one.dmMessages({
+				from: r.dmMessageUserDeletions.messageId,
+				to: r.dmMessages.id,
+			}),
+			user: r.one.users({
+				from: r.dmMessageUserDeletions.userId,
+				to: r.users.id,
 			}),
 		},
 		legalTemplateForms: {

@@ -39,6 +39,7 @@ jest.mock("@repo/db/schema", () => {
 		clientProfiles: table,
 		dmConversations: table,
 		dmMessages: table,
+		dmMessageUserDeletions: table,
 		documentReviewRequests: table,
 		enpProfiles: table,
 		tickets: table,
@@ -423,6 +424,7 @@ describe("MessagesService ticket-linked messages", () => {
 
 	it("returns ticket codes for linked messages and nulls for deleted or ordinary messages", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectWhereOnce([])
 		mockSelectOrderLimitOnce([
 			{
 				id: "msg-2",
@@ -493,6 +495,7 @@ describe("MessagesService ticket-linked messages", () => {
 
 	it("returns null ticket metadata when a ticket lookup is absent or ON DELETE SET NULL cleared it", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectWhereOnce([])
 		mockSelectOrderLimitOnce([
 			{
 				id: "msg-2",
