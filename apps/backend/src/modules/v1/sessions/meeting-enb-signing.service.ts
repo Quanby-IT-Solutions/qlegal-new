@@ -1267,11 +1267,16 @@ export class MeetingEnbSigningService {
 			workingApt.enpUserId,
 			principalProgress
 		)
-		const canEndSession =
-			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) &&
-			(await this.areSealedNotarizedPdfsStored(workingApt.id))
 		const ienLiveUsesDoconchainPrincipalSignature =
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
+		// DocOnChain IEN/REN: ENB entries auto-record on the ENP seal, so a completed enbSigningStatus
+		// stands in for per-signer ENB completion. Either way the session may only end once every
+		// sealed notarized PDF is stored (the same condition that makes View work instead of 425).
+		const enbSigningRecorded =
+			(await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)) ||
+			(ienLiveUsesDoconchainPrincipalSignature && workingApt.enbSigningStatus === "completed")
+		const canEndSession =
+			enbSigningRecorded && (await this.areSealedNotarizedPdfsStored(workingApt.id))
 		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
 			workingApt,
 			currentUserId,
@@ -1638,15 +1643,25 @@ export class MeetingEnbSigningService {
 				status: quicksignProjects.status,
 				signingMode: quicksignProjects.signingMode,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.appointmentId, appointmentId))
-		return rows.every(
-			r =>
-				r.signingMode === "pre_signed" ||
-				r.status !== "completed" ||
-				Boolean(r.notarizedFileObjectId?.trim())
-		)
+		return rows.every(r => {
+			if (r.signingMode === "pre_signed") return true
+			if (r.notarizedFileObjectId?.trim()) return true
+			if (r.status === "completed") return false
+			// DocOnChain project mid-signing: by the time ending is otherwise allowed, every signature
+			// (including the ENP seal) is recorded, so this status only persists while the completed
+			// webhook / first View has not stored the sealed PDF yet. Hold the session open until then.
+			if (
+				Boolean(r.doconchainProjectUuid?.trim()) &&
+				(r.status === "pending_signatures" || r.status === "partially_signed")
+			) {
+				return false
+			}
+			return true
+		})
 	}
 
 	/** ENB completes only when every assigned principal finished document + notarial book signing. */

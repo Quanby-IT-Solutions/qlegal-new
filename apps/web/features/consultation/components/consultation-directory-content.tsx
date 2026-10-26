@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Search01Icon } from "@hugeicons/core-free-icons"
+import { InformationCircleIcon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -222,10 +223,46 @@ export function ConsultationDirectoryContent({
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
-						? "Pick an electronic notary and an open time slot for remote notarization."
+						? "Select an electronic notary and choose an available time slot to schedule your remote notarization."
 						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
+
+			<aside
+				aria-labelledby="consultation-notice-title"
+				className={cn(
+					"mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5",
+					isNotarization
+						? "border-yellow-300 bg-yellow-50 text-yellow-900 dark:border-yellow-700/60 dark:bg-yellow-950/30 dark:text-yellow-200"
+						: "border-green-300 bg-green-50 text-green-900 dark:border-green-700/60 dark:bg-green-950/30 dark:text-green-200"
+				)}
+			>
+				<div
+					className={cn(
+						"flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10",
+						isNotarization
+							? "bg-yellow-100 text-yellow-800 ring-yellow-300/60 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60"
+							: "bg-green-100 text-green-800 ring-green-300/60 dark:bg-green-900/40 dark:text-green-300 dark:ring-green-700/60"
+					)}
+				>
+					<HugeiconsIcon
+						icon={InformationCircleIcon}
+						strokeWidth={1.75}
+						className="size-5"
+						aria-hidden
+					/>
+				</div>
+				<div className="min-w-0 space-y-1">
+					<h2 id="consultation-notice-title" className="text-sm font-semibold">
+						{isNotarization ? "Important Notice" : "Online Legal Consultation—Anywhere, Anytime!"}
+					</h2>
+					<p className="text-sm leading-relaxed">
+						{isNotarization
+							? "Electronic notarization is currently available nationwide within the Philippines. Please wait for the official announcement from the Supreme Court of the Philippines regarding its availability for transactions abroad. Thank you for your understanding."
+							: `Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through ${brand.name}.`}
+					</p>
+				</div>
+			</aside>
 
 			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
 				<div className="relative">

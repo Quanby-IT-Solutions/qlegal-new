@@ -824,6 +824,7 @@ export class AuthProfileService {
 			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
@@ -1231,6 +1232,7 @@ export class AuthProfileService {
 			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId

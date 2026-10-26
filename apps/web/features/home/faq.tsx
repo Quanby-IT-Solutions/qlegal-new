@@ -168,7 +168,10 @@ export function FAQ() {
 	}, [])
 
 	React.useEffect(() => {
-		if (window.location.hash !== "#how-it-works-faq" || activeCategory !== "Electronic Notarization") {
+		if (
+			window.location.hash !== "#how-it-works-faq" ||
+			activeCategory !== "Electronic Notarization"
+		) {
 			return
 		}
 		const frame = window.requestAnimationFrame(() => {
@@ -212,9 +215,9 @@ export function FAQ() {
 				>
 					<h2
 						id="faqs-heading"
-						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+						className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl md:text-[2.5rem] dark:text-white"
 					>
-						Frequently Asked Questions
+						How it Works
 					</h2>
 					<label className="relative mx-auto mt-4 block max-w-xl sm:mt-5">
 						<span className="sr-only">Search FAQs</span>
@@ -302,14 +305,25 @@ export function FAQ() {
 								{visibleFaqs.map(faq => (
 									<AccordionItem
 										key={faq.question}
-									id={faq.question === HOW_IT_WORKS_QUESTION ? HOW_IT_WORKS_ENTRY_ID : undefined}
+										id={faq.question === HOW_IT_WORKS_QUESTION ? HOW_IT_WORKS_ENTRY_ID : undefined}
 										value={faq.question}
 										className="scroll-mt-24 border-0"
 									>
-										<AccordionTrigger className="hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]">
+										<AccordionTrigger
+											className={cn(
+												"hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]",
+												faq.question === HOW_IT_WORKS_QUESTION && "text-base sm:text-lg"
+											)}
+										>
 											{faq.question}
 										</AccordionTrigger>
-										<AccordionContent className="text-muted-foreground pb-4 text-sm leading-relaxed">
+										<AccordionContent
+											className={cn(
+												"text-muted-foreground pb-4 text-sm leading-relaxed",
+												faq.question === HOW_IT_WORKS_QUESTION &&
+													"text-foreground text-base leading-7 font-medium sm:text-lg sm:leading-8 [&_li]:pl-1 [&_ol]:space-y-4"
+											)}
+										>
 											<FaqBlocks blocks={faq.blocks} />
 										</AccordionContent>
 									</AccordionItem>

@@ -663,9 +663,12 @@ export function AppointmentMeetingContent({
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
 	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
-	const enbSigningGateBlocked = isEnp
-		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
-		: !enbSigningComplete
+	/**
+	 * canEndSession is only true once every sealed notarized PDF is stored (View works), so the
+	 * ENP cannot end the session while a document still says it has not been published yet.
+	 */
+	const enbSigningGateBlocked = isEnp ? !canEndSession : !enbSigningComplete
+	const waitingForSealedPdfPublish = isEnp && enbSigningComplete && !canEndSession
 	const enbSigningBlocked = isConsultationEndSessionBlocked({
 		isConsultation,
 		enbSigningBlocked: enbSigningGateBlocked,
@@ -741,7 +744,9 @@ export function AppointmentMeetingContent({
 			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
-				toast.success("All signers finished notarial book signing. You may end the session.")
+				toast.success(
+					"All signers finished notarial book signing. You can end the session once the notarized PDF is ready to view."
+				)
 			}
 		})
 		return () => off()
@@ -1424,10 +1429,10 @@ export function AppointmentMeetingContent({
 			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
 		) {
 			toast.error(
-				ienLiveUsesDoconchainPrincipalSignature
-					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
-					: canEndSession
-						? "Complete notarization before ending the session."
+				waitingForSealedPdfPublish
+					? "The sealed notarized PDF has not been published yet. Open the document with View, then end the session once it loads."
+					: ienLiveUsesDoconchainPrincipalSignature
+						? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
 						: enbSigningStatus === "active"
 							? "All signers must finish document and notarial book signing before you can end the session."
 							: "Use Complete notarization to open notarial book signing before ending the session."
@@ -1956,7 +1961,9 @@ export function AppointmentMeetingContent({
 									paymentBlocked
 										? "Client must complete QRPH payment before ending the session"
 										: enbSigningBlocked
-											? "All signers — including you — must finish document and notarial book signing"
+											? waitingForSealedPdfPublish
+												? "Waiting for the sealed notarized PDF — open the document with View, then end the session"
+												: "All signers — including you — must finish document and notarial book signing"
 											: "End the meeting for everyone and register completed acts"
 								}
 							>

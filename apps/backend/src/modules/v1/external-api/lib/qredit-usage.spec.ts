@@ -37,15 +37,14 @@ describe("classifyQreditService", () => {
 		).toBe("COMMISSION_HEARING")
 	})
 
-	it("tags charges without an appointment as OTHER", () => {
-		expect(
-			classifyQreditService({
-				entryType: "kyc",
-				appointmentKind: null,
-				appointmentPurpose: null,
-				sessionMode: null,
-			})
-		).toBe("OTHER")
+	it("tags KYC charges as KYC and other non-session charges as OTHER", () => {
+		const noAppointment = { appointmentKind: null, appointmentPurpose: null, sessionMode: null }
+		expect(classifyQreditService({ ...noAppointment, entryType: "kyc" })).toBe("KYC")
+		expect(classifyQreditService({ ...noAppointment, entryType: "storage_upgrade" })).toBe("OTHER")
+	})
+
+	it("keeps in-session KYC with its session", () => {
+		expect(classifyQreditService({ ...session("remote"), entryType: "session_kyc" })).toBe("REN")
 	})
 })
 
@@ -87,12 +86,21 @@ describe("mapQreditUsageItem", () => {
 		appointmentPurpose: "notarization",
 		sessionMode: "remote",
 		notarizationType: "jurat",
+		appointmentTitle: "Affidavit of loss",
+		appointmentStatus: "completed",
+		appointmentDurationMinutes: 30,
+		appointmentCompletedAt: new Date("2026-10-05T02:25:00.000Z"),
+		appointmentSignerCount: 3,
+		clientId: "client-1",
+		clientName: "Maria Santos",
+		clientEmail: "maria@example.com",
 	}
 
 	it("reports debits as positive Qredits at ₱50 each", () => {
 		expect(mapQreditUsageItem(row)).toEqual({
 			id: "ledger-1",
 			chargedAt: "2026-10-05T03:00:00.000Z",
+			billableAt: "2026-10-05T02:00:00.000Z",
 			enp: { id: "enp-1", name: "Atty. Juan Dela Cruz", email: "enp@example.com", rollNo: "RN-1" },
 			workspace: { id: "sub-1", name: "Acme Corp", kind: "firm" },
 			service: "REN",
@@ -103,10 +111,16 @@ describe("mapQreditUsageItem", () => {
 			postpaidQredits: 1,
 			appointment: {
 				id: "appt-1",
+				title: "Affidavit of loss",
+				status: "completed",
 				scheduledAt: "2026-10-05T02:00:00.000Z",
+				durationMinutes: 30,
+				completedAt: "2026-10-05T02:25:00.000Z",
 				sessionMode: "remote",
 				purpose: "notarization",
 				notarizationType: "jurat",
+				signerCount: 3,
+				client: { id: "client-1", name: "Maria Santos", email: "maria@example.com" },
 			},
 		})
 	})
@@ -124,8 +138,17 @@ describe("mapQreditUsageItem", () => {
 			appointmentPurpose: null,
 			sessionMode: null,
 			notarizationType: null,
+			appointmentTitle: null,
+			appointmentStatus: null,
+			appointmentDurationMinutes: null,
+			appointmentCompletedAt: null,
+			appointmentSignerCount: null,
+			clientId: null,
+			clientName: null,
+			clientEmail: null,
 		})
-		expect(item.service).toBe("OTHER")
+		expect(item.service).toBe("KYC")
+		expect(item.billableAt).toBe(item.chargedAt)
 		expect(item.appointment).toBeNull()
 		expect(item.workspace).toBeNull()
 	})
@@ -182,6 +205,8 @@ describe("summarizeQreditUsage", () => {
 		expect(summary!.totals).toEqual({
 			qredits: 10,
 			amountPhp: 500,
+			prepaidQredits: 8,
+			prepaidAmountPhp: 400,
 			postpaidQredits: 2,
 			postpaidAmountPhp: 100,
 		})
@@ -189,7 +214,7 @@ describe("summarizeQreditUsage", () => {
 			["IEN", 1, 2, 100],
 			["REN", 2, 5, 250],
 			["CONSULTATION", 0, 2, 100],
-			["OTHER", 0, 1, 50],
+			["KYC", 0, 1, 50],
 		])
 		expect(summary!.byService[1]!.charges.map(c => [c.chargeType, c.qredits])).toEqual([
 			["session_fee", 4],

@@ -179,7 +179,6 @@ export function ConsultationLawyerCard({
 						</div>
 					</div>
 				</div>
-
 				<div className="border-border/60 flex items-start gap-4 border-y py-4">
 					<span className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl">
 						<HugeiconsIcon icon={Video01Icon} strokeWidth={1.8} className="size-5" aria-hidden />

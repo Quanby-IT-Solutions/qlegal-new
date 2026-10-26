@@ -38,7 +38,7 @@ describe("Problem", () => {
 		)
 		expect(
 			screen.getByRole("link", { name: new RegExp(`explore ${brand.name} for enterprise`, "i") })
-		).toHaveAttribute("href", "/register/business")
+		).toHaveAttribute("href", "/business-electronic-notarization")
 		expect(screen.getByRole("link", { name: /talk to our api team/i })).toHaveAttribute(
 			"href",
 			"/talk-to-sales"

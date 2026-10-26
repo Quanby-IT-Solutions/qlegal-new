@@ -715,8 +715,12 @@ export function useMeetingEnbSigningStatusQuery(
 			options?.refetchInterval !== undefined
 				? options.refetchInterval
 				: query => {
-						if (socketConnected) return false
 						const data = query.state.data as MeetingEnbSigningStatus | undefined
+						// Sealed-PDF publish window: signing is done but ending stays blocked until the
+						// notarized PDF is stored. Poll so End session enables even if the webhook-driven
+						// ws event is missed.
+						if (data?.status === "completed" && data.canEndSession === false) return 5_000
+						if (socketConnected) return false
 						if (data?.status === "active" && data.pendingCount > 0) return 5_000
 						return false
 					},

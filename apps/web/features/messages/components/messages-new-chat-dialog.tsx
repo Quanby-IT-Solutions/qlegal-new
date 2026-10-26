@@ -139,9 +139,13 @@ export function MessagesNewChatDialog() {
 	const { startConversationWithPeer, isOpeningConversation } = useMessagesContext()
 	const [open, setOpen] = React.useState(false)
 	const [query, setQuery] = React.useState("")
+	const [debouncedQuery, setDebouncedQuery] = React.useState("")
 	const trimmed = query.trim()
-	const isCompleteEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
-	const peerSearch = useSearchDmPeersQuery(trimmed)
+	React.useEffect(() => {
+		const timer = window.setTimeout(() => setDebouncedQuery(trimmed), 200)
+		return () => window.clearTimeout(timer)
+	}, [trimmed])
+	const peerSearch = useSearchDmPeersQuery(debouncedQuery)
 	const supportPeers = useSupportPeersQuery(open)
 	const peers = (peerSearch.data as DmPeer[] | undefined) ?? []
 	const supportList = (supportPeers.data as DmPeer[] | undefined) ?? []
@@ -179,7 +183,7 @@ export function MessagesNewChatDialog() {
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
 					<DialogDescription>
-						Pick a support contact by issue type, or enter a complete email for a connected contact.
+						Pick a support contact, or search members by name or email.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
@@ -189,16 +193,16 @@ export function MessagesNewChatDialog() {
 					/>
 					<Input
 						autoFocus
-						placeholder="Type a complete email…"
+						placeholder="Search name or email…"
 						className="pl-8"
 						value={query}
 						onChange={event => setQuery(event.target.value)}
 					/>
 				</div>
 				<div className="max-h-72 overflow-y-auto">
-					{trimmed && !isCompleteEmail ? (
+					{trimmed.length > 0 && trimmed.length < 2 ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">
-							Enter the complete email address to look up a connected contact.
+							Type at least 2 characters to see suggestions.
 						</p>
 					) : !trimmed ? (
 						supportList.length === 0 ? (
@@ -206,7 +210,7 @@ export function MessagesNewChatDialog() {
 								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
 							) : (
 								<p className="text-muted-foreground px-1 py-2 text-xs">
-									No support contacts available. Enter a complete email to look up a connected contact.
+									No support contacts available. Search a member by name or email.
 								</p>
 							)
 						) : (
@@ -247,16 +251,16 @@ export function MessagesNewChatDialog() {
 									onPick={peer => void handlePick(peer)}
 								/>
 								<p className="text-muted-foreground px-1 pt-1 text-xs">
-									Or enter a complete email above for a connected contact.
+									Or search above for any registered member.
 								</p>
 							</div>
 						)
-					) : peerSearch.isLoading ? (
+					) : trimmed !== debouncedQuery || peerSearch.isLoading ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">Searching…</p>
 					) : peerSearch.isError ? (
 						<p className="text-destructive px-1 py-2 text-xs">Search failed. Please try again.</p>
 					) : peers.length === 0 ? (
-						<p className="text-muted-foreground px-1 py-2 text-xs">No connected contact found.</p>
+						<p className="text-muted-foreground px-1 py-2 text-xs">No members found.</p>
 					) : (
 						<ul className="space-y-1">
 							{peers.map(peer => (
