@@ -515,7 +515,7 @@ export const DocumentReviewRequestSchema = z.object({
 	deckOfferedToViewer: z.boolean().optional().default(false),
 	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
 	deckOfferExpiresAt: z.string().nullable().optional().default(null),
-	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
+	/** `queued_1to1` admits signers one at a time; default is a shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
@@ -592,7 +592,7 @@ export const CreateDocumentReviewRequestSchema = z
 		 * the button proves nothing six months later; a timestamp on the row does.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
-		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
+		/** Queued 1:1 on remote or hybrid video; rejected for in-person sessions. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
@@ -737,8 +737,8 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
-	 * Firm REN: shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
-	 * Omitted keeps the review's existing mode.
+	 * Shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
+	 * Omitted keeps the review's existing mode. Queued mode requires a remote or hybrid video session.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */

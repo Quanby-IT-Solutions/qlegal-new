@@ -7,58 +7,40 @@ import {
 } from "./signer-admission-mode.js"
 
 describe("validateSignerAdmissionMode", () => {
-	it("allows shared_room for any org", () => {
+	it("allows shared_room for any session", () => {
 		expect(
 			validateSignerAdmissionMode({
 				mode: "shared_room",
-				enpSubOrgKind: "personal",
 				sessionMode: "remote",
 			})
 		).toBeNull()
-	})
-
-	it("rejects queued_1to1 for personal suborgs", () => {
 		expect(
 			validateSignerAdmissionMode({
-				mode: "queued_1to1",
-				enpSubOrgKind: "personal",
-				sessionMode: "remote",
+				mode: "shared_room",
+				sessionMode: "in_person",
 			})
-		).toMatch(/enterprise/i)
-	})
-
-	it("rejects queued_1to1 without a firm suborg", () => {
-		expect(
-			validateSignerAdmissionMode({
-				mode: "queued_1to1",
-				enpSubOrgKind: null,
-				sessionMode: "remote",
-			})
-		).toMatch(/enterprise/i)
+		).toBeNull()
 	})
 
 	it("rejects queued_1to1 for in-person sessions", () => {
 		expect(
 			validateSignerAdmissionMode({
 				mode: "queued_1to1",
-				enpSubOrgKind: "firm",
 				sessionMode: "in_person",
 			})
 		).toMatch(/remote or hybrid/i)
 	})
 
-	it("allows queued_1to1 for firm remote/hybrid", () => {
+	it("allows queued_1to1 for remote and hybrid sessions", () => {
 		expect(
 			validateSignerAdmissionMode({
 				mode: "queued_1to1",
-				enpSubOrgKind: "firm",
 				sessionMode: "remote",
 			})
 		).toBeNull()
 		expect(
 			validateSignerAdmissionMode({
 				mode: "queued_1to1",
-				enpSubOrgKind: "firm",
 				sessionMode: "hybrid",
 			})
 		).toBeNull()
