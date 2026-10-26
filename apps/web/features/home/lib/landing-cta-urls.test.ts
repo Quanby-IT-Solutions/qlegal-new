@@ -29,7 +29,7 @@ describe("landing-cta-urls", () => {
 		expect(signInHref()).toBe(href("/login"))
 		expect(createAccountHref()).toBe(href("/register"))
 		expect(exploreForEnpsHref()).toBe(href("/enp-commission-application"))
-		expect(exploreBusinessSolutionsHref()).toBe(href("/register/business"))
+		expect(exploreBusinessSolutionsHref()).toBe(href("/business-electronic-notarization"))
 		expect(findEnpNearYouHref()).toBe(href("/consultation?purpose=notarization"))
 		expect(notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")).toBe(
 			href("/login?intent=signin&redirect=%2Ftalk-to-sales")
