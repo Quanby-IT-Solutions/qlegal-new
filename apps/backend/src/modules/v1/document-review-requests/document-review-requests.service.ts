@@ -17,9 +17,9 @@ import {
 	isConsultationDurationMinutes,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
-	persistedEdstQuote,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
+	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
@@ -222,7 +222,12 @@ function quoteExternalPaidFeeOrThrow(input: {
 }
 
 function assertQuoteFeeRemarks(input: {
-	lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number; feeRemarks?: string | null }[]
+	lineItems: {
+		feePhp: number
+		edstCount?: number
+		edstAmountPhp?: number
+		feeRemarks?: string | null
+	}[]
 	consultationOnly: boolean
 	consultationFeePhp: number | null
 	quoteFeeRemarks?: string | null
@@ -887,6 +892,7 @@ export class DocumentReviewRequestsService {
 		let selectedDocTypes: Awaited<
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
 		> = []
+		let directEnpBooking = false
 
 		if (targetEnpId) {
 			const [enp] = await db
@@ -896,6 +902,27 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			if (!enp || enp.certificateStatus !== "certified") {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+			}
+
+			if (input.enpClientInviteToken) {
+				const inviteToken = input.enpClientInviteToken.trim()
+				const [matchingInvite] = await db
+					.select({ userId: enpProfiles.userId })
+					.from(enpProfiles)
+					.where(
+						and(
+							eq(enpProfiles.userId, targetEnpId),
+							or(
+								eq(enpProfiles.clientJoinToken, inviteToken),
+								eq(enpProfiles.personalClientJoinToken, inviteToken)
+							)
+						)
+					)
+					.limit(1)
+				if (!matchingInvite) {
+					throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+				}
+				directEnpBooking = true
 			}
 
 			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
@@ -1037,6 +1064,9 @@ export class DocumentReviewRequestsService {
 						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
 					enpRecordingRequested: false,
 					status: targetEnpId ? "pending" : "open",
+					// A valid ENP invite is already an explicit client choice; do not ask
+					// the client to accept or deny that same notary a second time.
+					clientAcceptedEnpAt: directEnpBooking ? now : null,
 					// Share-link secret: lets the client's chosen notary claim through
 					// a live deck reservation. Directed uploads skip the pool entirely.
 					claimToken: targetEnpId ? null : randomUUID(),
@@ -1403,7 +1433,7 @@ export class DocumentReviewRequestsService {
 		if (clientUserId === enpUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
 		}
-		if (!(await enpCanUploadForClient(enpUserId, clientUserId))) {
+		if (!(await enpCanUploadForClient(enpUserId, clientUserId, input.clientEmail))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "You can only upload for clients you have worked with or clients of your firm",
 			})

@@ -15,6 +15,15 @@ function section(from: string, to: string): string {
 }
 
 describe("client accept or deny assigned ENP", () => {
+	it("marks a valid ENP invite upload as already accepted", () => {
+		const create = section("async create(", "async createOnBehalfOfClient(")
+		expect(create).toContain("enpClientInviteToken")
+		expect(create).toContain("directEnpBooking = true")
+		expect(create).toContain("clientAcceptedEnpAt: directEnpBooking ? now : null")
+		expect(create).toContain("enpProfiles.clientJoinToken")
+		expect(create).toContain("enpProfiles.personalClientJoinToken")
+	})
+
 	it("gates a client-initiated quote until the client accepts, and leaves ENP-initiated quotes open", () => {
 		const sendQuote = section("async sendQuote(", "async acceptQuote(")
 		expect(sendQuote).toContain('!== "enp"')

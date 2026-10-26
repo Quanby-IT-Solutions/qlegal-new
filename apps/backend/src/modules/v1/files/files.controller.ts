@@ -192,12 +192,14 @@ export class FilesController {
 		})
 		const body = req.body as Record<string, unknown>
 		const rawClientId = body["client_user_id"] ?? req.query["client_user_id"]
+		const rawClientEmail = body["client_email"] ?? req.query["client_email"]
 		if (typeof rawClientId !== "string" || rawClientId.trim().length === 0) {
 			throw new BadRequestException("Form field `client_user_id` is required")
 		}
 		return this.filesService.uploadAppointmentAttachmentForClientByEnp({
 			enpUserId: q.userId,
 			clientUserId: rawClientId.trim(),
+			clientEmail: typeof rawClientEmail === "string" ? rawClientEmail.trim() : undefined,
 			file,
 		})
 	}
