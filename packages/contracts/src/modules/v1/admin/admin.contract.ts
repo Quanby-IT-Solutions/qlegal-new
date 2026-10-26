@@ -395,7 +395,7 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/enp-commission-certificates",
-			summary: "List commission status certificates uploaded by ENP applicants",
+			summary: "List all ENP commission certificate records, including ENPs who have not submitted one",
 			tags: ["Admin"],
 		})
 		.input(AdminListEnpCommissionCertificatesInputSchema)

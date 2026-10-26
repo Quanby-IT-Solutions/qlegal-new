@@ -18,6 +18,7 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
+import { EnpCommissionCertificateNoticeDialog } from "@/features/enp-commission-certificate/components/enp-commission-certificate-notice-dialog"
 
 const EnpDashboard = dynamic(
 	() =>
@@ -68,6 +69,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
+			<EnpCommissionCertificateNoticeDialog profile={profile} />
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>

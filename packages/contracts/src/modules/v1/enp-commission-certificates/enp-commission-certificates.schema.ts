@@ -1,6 +1,11 @@
 import { z } from "zod"
 
-export const EnpCommissionCertificateStatusEnum = z.enum(["none", "pending", "approved", "rejected"])
+export const EnpCommissionCertificateStatusEnum = z.enum([
+	"none",
+	"pending",
+	"approved",
+	"rejected",
+])
 
 /** Applicant-facing view of their uploaded commission status certificate. */
 export const EnpCommissionCertificateSchema = z.object({
@@ -9,6 +14,7 @@ export const EnpCommissionCertificateSchema = z.object({
 	submittedAt: z.string().nullable(),
 	reviewedAt: z.string().nullable(),
 	rejectionReason: z.string().nullable(),
+	noticeDismissedAt: z.string().nullable(),
 })
 
 export const AdminEnpCommissionCertificateSchema = z.object({

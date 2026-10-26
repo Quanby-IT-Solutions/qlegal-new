@@ -58,7 +58,11 @@ describe("selectDisplayedKycIdentity", () => {
 	})
 
 	it("uses the ENP row once the effective role is enp", () => {
-		const target = selectDisplayedKycIdentity("none", enp(), client())
+		const target = selectDisplayedKycIdentity(
+			"none",
+			enp({ commissionCertificateStatus: "approved" }),
+			client()
+		)
 		expect(target?.kind).toBe("enp")
 	})
 

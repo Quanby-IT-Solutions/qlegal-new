@@ -81,6 +81,7 @@ export async function assertEnpCommissionAllowsNotarialActs(
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	const [enp] = await db
 		.select({
+			commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			certificateStatus: enpProfiles.certificateStatus,
 			commissionValidUntil: enpProfiles.commissionValidUntil,
 			commissionExpiryNoticeDismissals: enpProfiles.commissionExpiryNoticeDismissals,
@@ -109,6 +110,14 @@ export async function assertEnpCommissionAllowsNotarialActs(
 
 	if (!enp) {
 		return { ok: false, detail: "ENP profile is required." }
+	}
+
+	if (enp.commissionCertificateStatus !== "approved") {
+		return {
+			ok: false,
+			detail:
+				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
+		}
 	}
 
 	const validation = await resolveEnpCommissionValidation(

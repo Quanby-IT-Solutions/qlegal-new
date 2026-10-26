@@ -33,12 +33,12 @@ import {
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
-import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import {
 	appointmentAcceptsQuotePaymentProof,
 	isRenMeetingExtensionPayment,
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
+import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -523,8 +523,8 @@ export class FilesService {
 		if (!enp?.subOrgId) {
 			throw new BadRequestException("Start the ENP application before uploading a certificate")
 		}
-		if (enp.courseCompletedAt || enp.status === "approved") {
-			throw new BadRequestException("Your ENP application is already approved")
+		if (enp.status === "approved") {
+			throw new BadRequestException("Your commission certificate is already approved")
 		}
 
 		const { fileObjectId } = await this.uploadMultipart({
@@ -544,6 +544,7 @@ export class FilesService {
 				commissionCertificateReviewedAt: null,
 				commissionCertificateReviewedByUserId: null,
 				commissionCertificateRejectionReason: null,
+				commissionCertificateNoticeDismissedAt: new Date(),
 				updatedAt: new Date(),
 			})
 			.where(eq(enpProfiles.userId, args.userId))

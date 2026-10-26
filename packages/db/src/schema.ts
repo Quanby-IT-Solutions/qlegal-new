@@ -1943,6 +1943,10 @@ export const enpProfiles = createTable(
 			.text("commission_certificate_reviewed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
+		/** One-time advisory dismissal for course-complete Lawyer accounts. */
+		commissionCertificateNoticeDismissedAt: t.timestamp(
+			"commission_certificate_notice_dismissed_at"
+		),
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
