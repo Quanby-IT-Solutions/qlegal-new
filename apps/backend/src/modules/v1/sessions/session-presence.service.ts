@@ -365,9 +365,9 @@ export class SessionPresenceService {
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 
 		if (input.accuracyMeters !== undefined && input.accuracyMeters > maxAccuracy) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `GPS accuracy is ${input.accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold. Move to an open area and retry.`,
-			})
+			this.log.warn(
+				`GPS_ACCURACY_ADVISORY userId=${ctx.userId} appointmentId=${input.appointmentId} accuracy=${input.accuracyMeters}m`
+			)
 		}
 
 		if (!(await hasLivenessPass(ctx.userId, input.appointmentId))) {
@@ -464,9 +464,9 @@ export class SessionPresenceService {
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 
 		if (input.accuracyMeters !== undefined && input.accuracyMeters > maxAccuracy) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `GPS accuracy is ${input.accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold. Move to an open area and retry.`,
-			})
+			this.log.warn(
+				`GPS_ACCURACY_ADVISORY userId=${ctx.userId} appointmentId=${input.appointmentId} accuracy=${input.accuracyMeters}m`
+			)
 		}
 
 		const livenessOk = await hasLivenessPass(ctx.userId, input.appointmentId)

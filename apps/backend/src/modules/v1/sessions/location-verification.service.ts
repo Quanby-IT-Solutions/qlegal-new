@@ -112,31 +112,8 @@ export class LocationVerificationService {
 		try {
 			if (accuracyMeters !== undefined && accuracyMeters > maxAccuracy) {
 				this.log.warn(
-					`GPS_ACCURACY_LOW userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
+					`GPS_ACCURACY_ADVISORY userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
 				)
-				const result: VerifyLocationResult = {
-					allowed: false,
-					reason: "gps_accuracy_low",
-					debugInfo: {
-						errorCode: "GPS_ACCURACY_LOW",
-						errorMessage: `GPS accuracy is ${accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold`,
-						userMessage: "Your GPS signal is currently too weak to verify location precisely.",
-						suggestedAction:
-							"Move outdoors, wait for a stronger signal, and retry location verification.",
-						timestamp,
-						accuracyMeters,
-						requestId,
-					},
-				}
-				await this.emitAudit(ctx, result, {
-					appointmentId,
-					clientIp: null,
-					ipApiData: null,
-					ipData: null,
-					requestId,
-					accuracyMeters,
-				})
-				return result
 			}
 
 			let browserIpCountryCode: string | null = null
