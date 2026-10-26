@@ -11,6 +11,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isToday } from "date-fns"
 import { toast } from "sonner"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -74,8 +84,20 @@ export function MessagesSidebar() {
 		x: number
 		y: number
 	} | null>(null)
+	const [pendingDelete, setPendingDelete] = React.useState<Conversation | null>(null)
 	const archiveConversation = useSetConversationArchiveMutation()
 	const deleteConversation = useDeleteConversationMutation()
+
+	async function confirmDeleteConversation() {
+		if (!pendingDelete) return
+		try {
+			await deleteConversation.mutateAsync(pendingDelete.id)
+			if (selectedId === pendingDelete.id) setSelectedId("")
+			setPendingDelete(null)
+		} catch {
+			toast.error("Could not delete the conversation. Please try again.")
+		}
+	}
 
 	React.useEffect(() => {
 		if (!actions) return
@@ -234,12 +256,8 @@ export function MessagesSidebar() {
 						role="menuitem"
 						className="text-destructive hover:bg-destructive/10 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
 						onClick={() => {
-							if (!window.confirm("Delete this entire conversation? This cannot be undone.")) return
 							setActions(null)
-							if (selectedId === actions.conversation.id) setSelectedId("")
-							void deleteConversation.mutateAsync(actions.conversation.id).catch(() => {
-								toast.error("Could not delete the conversation. Please try again.")
-							})
+							setPendingDelete(actions.conversation)
 						}}
 					>
 						<HugeiconsIcon icon={Delete02Icon} className="size-4" />
@@ -247,6 +265,30 @@ export function MessagesSidebar() {
 					</button>
 				</div>
 			) : null}
+			<AlertDialog
+				open={Boolean(pendingDelete)}
+				onOpenChange={open => !open && !deleteConversation.isPending && setPendingDelete(null)}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This permanently removes the entire conversation and its messages for everyone. This
+							action cannot be undone.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={deleteConversation.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							onClick={() => void confirmDeleteConversation()}
+							disabled={deleteConversation.isPending}
+						>
+							{deleteConversation.isPending ? "Deleting…" : "Delete conversation"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	)
 }

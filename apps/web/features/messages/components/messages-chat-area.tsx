@@ -24,6 +24,16 @@ import { toast } from "sonner"
 import { brand } from "@/core/brand/brand"
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -161,6 +171,7 @@ export function MessagesChatArea() {
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
 	const [showSuggestedQuestions, setShowSuggestedQuestions] = React.useState(true)
+	const [pendingDelete, setPendingDelete] = React.useState<Message | null>(null)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -255,11 +266,18 @@ export function MessagesChatArea() {
 		setPendingFile(file)
 	}
 
-	function handleDeleteMessage(message: Message, scope: "me") {
-		if (!window.confirm("Delete this message from your view?")) return
-		void deleteMessage(message.id, scope).catch(() => {
+	function handleDeleteMessage(message: Message, _scope: "me") {
+		setPendingDelete(message)
+	}
+
+	async function confirmDeleteMessage() {
+		if (!pendingDelete) return
+		try {
+			await deleteMessage(pendingDelete.id, "me")
+			setPendingDelete(null)
+		} catch {
 			toast.error("Could not delete the message. Please try again.")
-		})
+		}
 	}
 
 	/**
@@ -646,6 +664,26 @@ export function MessagesChatArea() {
 					</div>
 				</form>
 			)}
+			<AlertDialog
+				open={Boolean(pendingDelete)}
+				onOpenChange={open => !open && setPendingDelete(null)}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Remove this message?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This removes the message from your view only. Other participants will still be able to
+							see it.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction variant="destructive" onClick={() => void confirmDeleteMessage()}>
+							Remove message
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	)
 }
