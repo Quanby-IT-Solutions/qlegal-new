@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -27,6 +28,7 @@ void main() {
     String? bookingPaymentMethod,
     Map<String, dynamic>? savedDetails,
     List<Map<String, dynamic>>? sink,
+    Future<void> Function(Map<String, dynamic> body)? onSend,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -57,7 +59,7 @@ void main() {
               ],
             }),
           ),
-          onSend: (body) async => sink?.add(body),
+          onSend: onSend ?? (body) async => sink?.add(body),
         ),
       ),
     );
@@ -108,6 +110,64 @@ void main() {
     await type(tester, 'enp-quote-pay-account-name', 'Juan Dela Cruz');
     await type(tester, 'enp-quote-pay-account-number', number);
   }
+
+  group('MQA-10 F6: the e-Snapped refusal', () {
+    // The server's send gate when the lawyer has no e-Snapped account
+    // (`quote-einvoice.service.ts` `assertCanInvoiceQuote`).
+    DioException esnappedRefusal() => DioException(
+      requestOptions: RequestOptions(),
+      response: Response(
+        requestOptions: RequestOptions(),
+        statusCode: 400,
+        data: <String, dynamic>{
+          'code': 'BAD_REQUEST',
+          'message':
+              'Add your e-Snapped credentials in your Profile before sending quotes.',
+          'data': <String, dynamic>{'reason': 'esnapped_not_connected'},
+        },
+      ),
+    );
+    final Finder refusal = find.text(
+      'Add your e-Snapped credentials in your Profile before sending quotes.',
+    );
+
+    testWidgets('goes once the lawyer chooses External', (tester) async {
+      await mount(tester, onSend: (_) async => throw esnappedRefusal());
+      await send(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(refusal, findsOneWidget);
+
+      await tapKey(tester, 'enp-quote-channel-external');
+      expect(refusal, findsNothing);
+    });
+
+    testWidgets('any other refusal stays when the channel changes', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        onSend: (_) async => throw DioException(
+          requestOptions: RequestOptions(),
+          response: Response(
+            requestOptions: RequestOptions(),
+            statusCode: 403,
+            data: <String, dynamic>{
+              'message': 'You need 2 Qredits more before sending this quote.',
+            },
+          ),
+        ),
+      );
+      await send(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'enp-quote-channel-external');
+      expect(
+        find.text('You need 2 Qredits more before sending this quote.'),
+        findsOneWidget,
+      );
+    });
+  });
 
   group('the channel choice', () {
     testWidgets('is hidden at a total of 0 and the quote says altpaynet', (

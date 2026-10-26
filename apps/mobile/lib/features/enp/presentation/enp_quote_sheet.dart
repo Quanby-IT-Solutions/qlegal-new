@@ -314,9 +314,24 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       ? (int.tryParse(_fee.text) ?? 0)
       : _lines.fold<int>(0, (sum, line) => sum + _lineFee(line));
   String? _error;
+
+  /// Whether [_error] is the send gate's "no e-Snapped account" refusal. That refusal
+  /// concerns AltPayNet only, so choosing External answers it (MQA-10 F6).
+  bool _errorIsEsnapped = false;
+
+  void _onPaymentChanged() {
+    if (_errorIsEsnapped && _payment.external) {
+      setState(() {
+        _error = null;
+        _errorIsEsnapped = false;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _payment.addListener(_onPaymentChanged);
     _lines = widget.record.objects('files').map(_QuoteLine.new).toList();
     final now = DateTime.now();
     final proposedAt = _clientProposedAt;
@@ -583,6 +598,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     setState(() {
       _sending = true;
       _error = null;
+      _errorIsEsnapped = false;
     });
     try {
       await widget.onSend({
@@ -637,7 +653,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = enpError(e));
+        setState(() {
+          _error = enpError(e);
+          _errorIsEsnapped = enpErrorReason(e) == 'esnapped_not_connected';
+        });
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(_error!)));

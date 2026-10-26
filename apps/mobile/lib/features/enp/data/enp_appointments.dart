@@ -465,3 +465,12 @@ String enpError(Object error) {
   }
   return 'Could not complete the request. Check your connection and try again.';
 }
+
+/// The machine-readable `data.reason` the server attaches to some refusals, or null.
+String? enpErrorReason(Object error) {
+  if (error is! DioException) return null;
+  final body = error.response?.data;
+  final data = body is Map ? body['data'] : null;
+  final reason = data is Map ? data['reason'] : null;
+  return reason is String ? reason : null;
+}
