@@ -62,10 +62,14 @@ jest.mock("./lib/promote-identity-after-dedupe", () => ({
 	})),
 }))
 
-jest.mock("./lib/kyc-name-review", () => ({
-	beginKycNameReview: jest.fn(async () => undefined),
-	settleKycNameCapture: jest.fn(async () => undefined),
-}))
+jest.mock("./lib/kyc-name-review", () => {
+	const actual = jest.requireActual("./lib/kyc-name-review")
+	return {
+		beginKycNameReview: jest.fn(async () => undefined),
+		settleKycNameCapture: jest.fn(async () => undefined),
+		isFirstIdentityVerification: actual.isFirstIdentityVerification,
+	}
+})
 
 jest.mock("./lib/hyperverge-txn-not-found", () => ({
 	markHypervergeTxnNotFound: jest.fn(async () => undefined),
@@ -261,7 +265,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		let txnSets: Record<string, unknown>[]
 		let profileSets: Record<string, unknown>[]
 
-		function mockTxnAwaitingDecision(rawResponseJson: Record<string, unknown>) {
+		function mockTxnAwaitingDecision(
+			rawResponseJson: Record<string, unknown>,
+			profile: Record<string, unknown> = {}
+		) {
 			mockDbFull.select.mockReturnValue({
 				from: () => ({
 					where: () => ({
@@ -307,6 +314,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 											governmentIdExpiryNoticeDismissals: [],
 											governmentIdExpiryNoticeSnoozeUntil: null,
 											retakeCount: 0,
+											...profile,
 										},
 									],
 								}),
@@ -351,6 +359,80 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			expect(events.emitToUser.mock.invocationCallOrder[0]).toBeLessThan(
 				(applyDedupeOutcomeFromKyc as jest.Mock).mock.invocationCallOrder[0]!
 			)
+		})
+
+		it("asks for a name review when a reviewer approves the first verification", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(profileSets[0]).toMatchObject({ identityStatus: "verified" })
+			expect(beginKycNameReview).toHaveBeenCalledWith("u1")
+			expect(settleKycNameCapture).toHaveBeenCalledWith("u1")
+			expect((beginKycNameReview as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+				(settleKycNameCapture as jest.Mock).mock.invocationCallOrder[0]!
+			)
+		})
+
+		it("does not ask for a name review when a reviewer approves a lapsed identity", async () => {
+			mockTxnAwaitingDecision(
+				{},
+				{
+					identityStatus: "unverified",
+					identityVerifiedAt: null,
+					identityLastExpiredAt: new Date("2026-09-01T00:00:00.000Z"),
+				}
+			)
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+		})
+
+		it("does not ask for a name review when a reviewer approval is blocked", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "blocked",
+				matchedUid: "other",
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+			expect(promoteIdentityAfterDedupe).not.toHaveBeenCalled()
 		})
 
 		it("does not let an approval lift a blocklist rejection", async () => {
