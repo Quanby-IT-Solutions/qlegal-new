@@ -41,9 +41,7 @@ export type DocumentPreviewKycPanel = {
 	idTypeFallback?: string
 }
 
-type DocumentPreviewWithKycDialogProps = {
-	open: boolean
-	onOpenChange: (open: boolean) => void
+type DocumentPreviewSourceProps = {
 	/** Original upload file id (cookie-auth `/v1/files/{id}`). Ignored when `pdfSourceUrl` is set. */
 	fileObjectId?: string | null
 	/**
@@ -56,9 +54,20 @@ type DocumentPreviewWithKycDialogProps = {
 	/** Filename used when downloading from `downloadPdfSourceUrl` / `pdfSourceUrl`. */
 	downloadFilename?: string | null
 	displayName: string
-	description: string
 	/** When null/undefined, PDF-only layout (no right panel). */
 	kyc?: DocumentPreviewKycPanel | null
+}
+
+export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
+	/** When false, skip loading and clear the preview. Defaults to true. */
+	active?: boolean
+	className?: string
+}
+
+type DocumentPreviewWithKycDialogProps = DocumentPreviewSourceProps & {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	description: string
 }
 
 export function meetingKycImageContentUrl(
@@ -181,17 +190,16 @@ async function downloadFile(fileObjectId: string, filename: string): Promise<voi
 	URL.revokeObjectURL(url)
 }
 
-export function DocumentPreviewWithKycDialog({
-	open,
-	onOpenChange,
+export function DocumentPreviewWithKycPanel({
 	fileObjectId = null,
 	pdfSourceUrl = null,
 	downloadPdfSourceUrl = null,
 	downloadFilename = null,
 	displayName,
-	description,
 	kyc = null,
-}: DocumentPreviewWithKycDialogProps) {
+	active = true,
+	className,
+}: DocumentPreviewWithKycPanelProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
@@ -203,7 +211,7 @@ export function DocumentPreviewWithKycDialog({
 	const loadKey = notarizedUrl ?? fileObjectId ?? null
 
 	React.useEffect(() => {
-		if (!open || !canLoadPdf) {
+		if (!active || !canLoadPdf) {
 			setPdfUrl(prev => {
 				if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev)
 				return null
@@ -254,7 +262,7 @@ export function DocumentPreviewWithKycDialog({
 			cancelled = true
 			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
-	}, [open, canLoadPdf, loadKey, notarizedUrl, fileObjectId])
+	}, [active, canLoadPdf, loadKey, notarizedUrl, fileObjectId])
 
 	const hasKycImages = Boolean(kyc?.front?.url || kyc?.back?.url)
 	const kycName = kyc?.name?.trim() || "Participant"
@@ -283,94 +291,108 @@ export function DocumentPreviewWithKycDialog({
 	}
 
 	return (
+		<div
+			className={cn(
+				"grid min-h-0 flex-1 overflow-hidden",
+				showKyc ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,22rem)]" : "grid-cols-1",
+				className
+			)}
+		>
+			<div className="bg-muted/30 min-h-0 overflow-hidden border-b lg:border-r lg:border-b-0">
+				{pdfLoading ? (
+					<div className="flex h-full min-h-[50vh] items-center justify-center">
+						<Spinner className="size-8" />
+					</div>
+				) : pdfError ? (
+					<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
+						{pdfError}
+					</div>
+				) : pdfUrl ? (
+					<iframe
+						title={`Document preview: ${title}`}
+						src={pdfUrl}
+						className="size-full min-h-[50vh] border-0"
+					/>
+				) : null}
+			</div>
+
+			{showKyc && kyc ? (
+				<aside className="bg-background flex min-h-0 flex-col overflow-hidden">
+					<div className="border-border shrink-0 space-y-1 border-b px-4 py-3">
+						<p className="text-sm font-medium">{kycName}</p>
+						<p className="text-muted-foreground text-xs">
+							{kyc.governmentIdType?.trim() || kyc.idTypeFallback || "Government ID on file"}
+						</p>
+					</div>
+					<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+						{kyc.loading ? (
+							<div className="flex min-h-40 items-center justify-center">
+								<Spinner className="size-6" />
+							</div>
+						) : kyc.error ? (
+							<p className="text-muted-foreground text-sm">
+								{kyc.errorMessage ?? "Could not load the government ID."}
+							</p>
+						) : !hasKycImages ? (
+							<p className="text-muted-foreground text-sm">
+								{kyc.emptyMessage ?? "No KYC ID image is on file yet."}
+							</p>
+						) : (
+							<>
+								{kyc.front?.url ? (
+									<KycIdFigure
+										url={kyc.front.url}
+										alt={`${kycName} government ID front`}
+										caption="Front"
+									/>
+								) : null}
+								{kyc.back?.url ? (
+									<KycIdFigure
+										url={kyc.back.url}
+										alt={`${kycName} government ID back`}
+										caption="Back"
+									/>
+								) : null}
+							</>
+						)}
+					</div>
+					{canDownload ? (
+						<div className="border-border shrink-0 border-t px-4 py-3">
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								className="w-full"
+								disabled={pdfLoading || Boolean(pdfError)}
+								onClick={() => void handleDownload()}
+							>
+								Download PDF
+							</Button>
+						</div>
+					) : null}
+				</aside>
+			) : null}
+		</div>
+	)
+}
+
+export function DocumentPreviewWithKycDialog({
+	open,
+	onOpenChange,
+	displayName,
+	description,
+	...preview
+}: DocumentPreviewWithKycDialogProps) {
+	const title = displayName.trim() || "Document"
+
+	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex h-[min(92vh,900px)] w-[min(96vw,80rem)] max-w-[min(96vw,80rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
 				<DialogHeader className="border-border shrink-0 border-b px-5 py-4 pr-14">
 					<DialogTitle className="truncate pr-2">{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
-
-				<div
-					className={cn(
-						"grid min-h-0 flex-1 overflow-hidden",
-						showKyc ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,22rem)]" : "grid-cols-1"
-					)}
-				>
-					<div className="bg-muted/30 min-h-0 overflow-hidden border-b lg:border-r lg:border-b-0">
-						{pdfLoading ? (
-							<div className="flex h-full min-h-[50vh] items-center justify-center">
-								<Spinner className="size-8" />
-							</div>
-						) : pdfError ? (
-							<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
-								{pdfError}
-							</div>
-						) : pdfUrl ? (
-							<iframe
-								title={`Document preview: ${title}`}
-								src={pdfUrl}
-								className="size-full min-h-[50vh] border-0"
-							/>
-						) : null}
-					</div>
-
-					{showKyc && kyc ? (
-						<aside className="bg-background flex min-h-0 flex-col overflow-hidden">
-							<div className="border-border shrink-0 space-y-1 border-b px-4 py-3">
-								<p className="text-sm font-medium">{kycName}</p>
-								<p className="text-muted-foreground text-xs">
-									{kyc.governmentIdType?.trim() || kyc.idTypeFallback || "Government ID on file"}
-								</p>
-							</div>
-							<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-								{kyc.loading ? (
-									<div className="flex min-h-40 items-center justify-center">
-										<Spinner className="size-6" />
-									</div>
-								) : kyc.error ? (
-									<p className="text-muted-foreground text-sm">
-										{kyc.errorMessage ?? "Could not load the government ID."}
-									</p>
-								) : !hasKycImages ? (
-									<p className="text-muted-foreground text-sm">
-										{kyc.emptyMessage ?? "No KYC ID image is on file yet."}
-									</p>
-								) : (
-									<>
-										{kyc.front?.url ? (
-											<KycIdFigure
-												url={kyc.front.url}
-												alt={`${kycName} government ID front`}
-												caption="Front"
-											/>
-										) : null}
-										{kyc.back?.url ? (
-											<KycIdFigure
-												url={kyc.back.url}
-												alt={`${kycName} government ID back`}
-												caption="Back"
-											/>
-										) : null}
-									</>
-								)}
-							</div>
-							{canDownload ? (
-								<div className="border-border shrink-0 border-t px-4 py-3">
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="w-full"
-										disabled={pdfLoading || Boolean(pdfError)}
-										onClick={() => void handleDownload()}
-									>
-										Download PDF
-									</Button>
-								</div>
-							) : null}
-						</aside>
-					) : null}
-				</div>
+				<DocumentPreviewWithKycPanel {...preview} displayName={displayName} active={open} />
 			</DialogContent>
 		</Dialog>
 	)

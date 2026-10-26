@@ -52,7 +52,6 @@ import {
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
-import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
@@ -211,7 +210,6 @@ function ReviewRequestFilesList({
 	files,
 	isQuoted,
 	fileBusy,
-	onView,
 	onDownload,
 	signingMode,
 	replaceRequest,
@@ -221,8 +219,7 @@ function ReviewRequestFilesList({
 }: {
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
-	fileBusy: { id: string; action: "view" | "download" } | null
-	onView: (fileObjectId: string, displayName: string | null) => void
+	fileBusy: { id: string; action: "download" } | null
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
@@ -255,7 +252,6 @@ function ReviewRequestFilesList({
 					) : null}
 					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
 						{group.files.map(f => {
-							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 							const isDownloadBusy =
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
@@ -309,17 +305,6 @@ function ReviewRequestFilesList({
 										</div>
 									</div>
 									<div className="flex shrink-0 items-center gap-1">
-										<Button
-											type="button"
-											size="default"
-											variant="outline"
-											className="h-8 px-3.5 text-sm"
-											onClick={() => onView(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Review ${f.displayName ?? "document"}`}
-										>
-											{isViewBusy ? "Opening…" : "Review"}
-										</Button>
 										{replaceRequest ? (
 											<ReplaceReviewFileButton
 												request={replaceRequest}
@@ -434,12 +419,10 @@ export function DocumentReviewCard({
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
-		action: "view" | "download"
+		action: "download"
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
-	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
-	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
 
 	React.useEffect(() => {
@@ -517,11 +500,6 @@ export function DocumentReviewCard({
 			: isConsultation
 				? "Waiting for a lawyer"
 				: "Waiting for a notary"
-
-	function viewFile(fileObjectId: string, displayName: string | null) {
-		setReviewTarget({ fileObjectId, displayName })
-		setReviewDialogOpen(true)
-	}
 
 	async function downloadFile(fileObjectId: string, name: string | null) {
 		setFileBusy({ id: fileObjectId, action: "download" })
@@ -1028,7 +1006,6 @@ export function DocumentReviewCard({
 							fileBusy={fileBusy}
 							signingMode={r.signingMode}
 							replaceRequest={replaceRequest}
-							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 							compact={isGrid && r.files.length > 3}
 							stacked={isGrid}
@@ -1061,17 +1038,6 @@ export function DocumentReviewCard({
 					</div>
 				) : null}
 			</Card>
-			<EnpReviewDocumentDialog
-				open={reviewDialogOpen}
-				onOpenChange={open => {
-					setReviewDialogOpen(open)
-					if (!open) setReviewTarget(null)
-				}}
-				reviewRequestId={r.id}
-				clientName={r.clientName}
-				target={reviewTarget}
-				showClientKyc={isEnp}
-			/>
 		</>
 	)
 }

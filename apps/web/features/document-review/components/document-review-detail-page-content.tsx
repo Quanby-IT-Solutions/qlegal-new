@@ -33,6 +33,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
@@ -55,6 +56,7 @@ import {
 	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
+	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
 import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
@@ -82,7 +84,6 @@ import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
-import { ReviewDocumentVersionsCard } from "./review-document-versions-card"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -96,6 +97,43 @@ function formatTimestamp(iso: string | Date): string {
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+type DocumentPreviewRow = {
+	fileObjectId: string
+	displayName: string | null
+	latest: boolean
+	sizeLabel: string | null
+	feePhp: number | null
+}
+
+/** Newest version of each document first. `fileObjectId` on the request file is that version. */
+function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
+	return files.flatMap(file => {
+		const versions = file.versions ?? []
+		const feePhp = typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : null
+		if (versions.length === 0) {
+			return [
+				{
+					fileObjectId: file.fileObjectId,
+					displayName: file.displayName,
+					latest: true,
+					sizeLabel: formatBytes(file.sizeBytes),
+					feePhp,
+				},
+			]
+		}
+		return versions.map(version => {
+			const latest = version.fileObjectId === file.fileObjectId
+			return {
+				fileObjectId: version.fileObjectId,
+				displayName: version.displayName,
+				latest,
+				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
+				feePhp: latest ? feePhp : null,
+			}
+		})
+	})
 }
 
 function renRecordingSummary(request: DocumentReviewRequest): string | null {
@@ -348,6 +386,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
+	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const acceptEnpMutation = useAcceptAssignedEnpMutation()
@@ -356,6 +395,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
+	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
@@ -515,6 +555,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 		return null
 	})()
+	const previewRows = documentPreviewRows(request.files)
+	const selectedPreview =
+		previewRows.find(row => row.fileObjectId === selectedFileId) ??
+		previewRows.find(row => row.fileObjectId === request.files[0]?.fileObjectId) ??
+		previewRows[0] ??
+		null
+	const kycRecord = kycQ.data
+	const previewKyc = isEnp
+		? {
+				name: kycRecord?.clientName?.trim() || request.clientName,
+				governmentIdType: kycRecord?.governmentIdType?.trim() || null,
+				front: kycRecord?.front
+					? { url: kycRecord.front.url, contentType: kycRecord.front.contentType }
+					: null,
+				back: kycRecord?.back
+					? { url: kycRecord.back.url, contentType: kycRecord.back.contentType }
+					: null,
+				loading: kycQ.isLoading,
+				error: kycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this client yet.",
+				errorMessage: "Could not load the client’s KYC ID for this review.",
+			}
+		: null
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -973,6 +1036,91 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				)
 			) : null}
 
+			{previewRows.length > 0 ? (
+				<Card>
+					<CardHeader className="flex flex-row items-start justify-between gap-3">
+						<div className="space-y-1.5">
+							<CardTitle>Documents</CardTitle>
+							<CardDescription>
+								{isEnp
+									? "Review the document beside the client’s government ID."
+									: canUploadVersions
+										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
+										: "The ENP and the client can upload new versions after the client has paid the quote."}
+							</CardDescription>
+						</div>
+						{uploadViewer !== "other" ? (
+							<UploadReviewFileVersionButton
+								request={request}
+								documents={request.files.map(file => ({
+									documentKey: file.documentKey ?? file.fileObjectId,
+									displayName: file.displayName,
+								}))}
+								viewer={uploadViewer}
+								disabledReason={
+									canUploadVersions
+										? (uploadClosedReason ?? undefined)
+										: "Available after the client has paid the quote"
+								}
+								className="shrink-0"
+							/>
+						) : null}
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<ul className="grid gap-2">
+							{previewRows.map(row => {
+								const selected = selectedPreview?.fileObjectId === row.fileObjectId
+								return (
+									<li key={row.fileObjectId}>
+										<button
+											type="button"
+											aria-pressed={selected}
+											onClick={() => setSelectedFileId(row.fileObjectId)}
+											className={cn(
+												"flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
+												row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70",
+												selected && "ring-primary ring-2"
+											)}
+										>
+											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+												PDF
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="flex flex-wrap items-center gap-2">
+													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
+													{row.latest ? <Badge>Used for signing</Badge> : null}
+												</div>
+												{row.sizeLabel ? (
+													<p className="text-muted-foreground text-xs">
+														{row.sizeLabel}
+														{row.latest ? " · Latest version" : ""}
+													</p>
+												) : null}
+											</div>
+											{row.feePhp !== null ? (
+												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
+											) : null}
+										</button>
+									</li>
+								)
+							})}
+						</ul>
+						{selectedPreview ? (
+							<div className="overflow-hidden rounded-lg border">
+								<DocumentPreviewWithKycPanel
+									fileObjectId={selectedPreview.fileObjectId}
+									displayName={selectedPreview.displayName ?? "Document"}
+									kyc={previewKyc}
+									className="min-h-[32rem]"
+								/>
+							</div>
+						) : null}
+					</CardContent>
+				</Card>
+			) : null}
+
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="min-w-0 space-y-4">
 					<Card>
@@ -1232,12 +1380,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 						</CardContent>
 					</Card>
-
-					<ReviewDocumentVersionsCard
-						request={request}
-						viewer={uploadViewer}
-						uploadClosedReason={uploadClosedReason}
-					/>
 				</div>
 			</div>
 		</div>
