@@ -61,6 +61,7 @@ import {
 } from "../api/document-review.hooks"
 import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
+	formatBytes,
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
@@ -88,6 +89,10 @@ import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
+import {
+	canUploadReviewFileVersion,
+	UploadReviewFileVersionButton,
+} from "./upload-review-file-version-button"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -544,6 +549,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			? "assigned-enp"
 			: "other"
 		: "client"
+	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
 	// Once the latest document is with the signing provider, or the session is over, it is final.
 	const uploadClosedReason = (() => {
 		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
