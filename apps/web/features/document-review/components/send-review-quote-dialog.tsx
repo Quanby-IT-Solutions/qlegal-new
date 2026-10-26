@@ -1408,6 +1408,9 @@ export function SendReviewQuoteDialog({
 																	value={line.sessionSignerSlots}
 																	signingMode={line.signingMode}
 																	sessionMode={request.sessionMode}
+																	sharedSchedule={
+																		isVideoMeeting && signerAdmissionMode === "shared_room"
+																	}
 																	onChange={sessionSignerSlots =>
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
