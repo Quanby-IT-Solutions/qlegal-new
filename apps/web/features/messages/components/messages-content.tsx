@@ -74,6 +74,17 @@ export function MessagesContent() {
 		const off2 = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
+		const offDeleted = subscribeQlegalEvent("dm:conversation-deleted", payload => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== payload.conversationId) ?? []
+			)
+			if (selectedId === payload.conversationId) setSelectedId("")
+			void queryClient.removeQueries({
+				queryKey: [...api.message.getMessages.key(), { id: payload.conversationId }],
+			})
+		})
 		const off3 = subscribeQlegalEvent("dm:read", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
@@ -81,6 +92,7 @@ export function MessagesContent() {
 		return () => {
 			off1()
 			off2()
+			offDeleted()
 			off3()
 		}
 	}, [queryClient])

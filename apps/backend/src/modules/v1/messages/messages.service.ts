@@ -1496,7 +1496,7 @@ export class MessagesService {
 	}
 
 	async deleteConversation(viewerUserId: string, conversationId: string) {
-		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		const conversation = await this.getSuperAdminConversation(viewerUserId, conversationId)
 		const messageRows = await db
 			.select({ id: dmMessages.id })
 			.from(dmMessages)
@@ -1511,7 +1511,9 @@ export class MessagesService {
 		}
 		await db.delete(dmMessages).where(eq(dmMessages.conversationId, conversationId))
 		await db.delete(dmConversations).where(eq(dmConversations.id, conversationId))
-		this.events.emitToUser(viewerUserId, "dm:conversation-deleted", { conversationId })
+		for (const participantId of [conversation.lowUserId, conversation.highUserId]) {
+			this.events.emitToUser(participantId, "dm:conversation-deleted", { conversationId })
+		}
 		return { ok: true as const }
 	}
 

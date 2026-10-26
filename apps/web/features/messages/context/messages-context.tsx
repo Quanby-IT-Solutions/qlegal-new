@@ -200,6 +200,17 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
+		const offConversationDeleted = subscribeQlegalEvent("dm:conversation-deleted", payload => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== payload.conversationId) ?? []
+			)
+			if (selectedIdRef.current === payload.conversationId) setSelectedId("")
+			void queryClient.removeQueries({
+				queryKey: [...api.message.getMessages.key(), { id: payload.conversationId }],
+			})
+		})
 		const offRead = subscribeQlegalEvent("dm:read", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
@@ -235,6 +246,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		return () => {
 			offMessage()
 			offConversation()
+			offConversationDeleted()
 			offRead()
 			offTyping()
 
