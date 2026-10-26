@@ -1,4 +1,5 @@
 import { createEnv } from "@t3-oss/env-core"
+import { accessSync, constants as fsConstants } from "node:fs"
 import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
@@ -797,12 +798,43 @@ export function doconchainDevMockOnFailure(): boolean {
 	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
 }
 
+/** Where DocusignAuthService gets the JWT RSA key. `none` means it cannot mint a token at all. */
+export type DocusignKeySource = {
+	kind: "path" | "inline" | "none"
+	/** Set when DOCUSIGN_PRIVATE_KEY_PATH is present but unreadable, so callers can say so once. */
+	unusablePath?: string
+}
+
+/** Probed once per process — a failed stat on every token mint and every provider check buys nothing. */
+let docusignKeySourceCache: DocusignKeySource | undefined
+
+/**
+ * A stale DOCUSIGN_PRIVATE_KEY_PATH (a Windows dev path left in a Linux deployment's env) used to
+ * win unconditionally over a perfectly good DOCUSIGN_PRIVATE_KEY, so every mint died on ENOENT and
+ * reached the notary as "Could not create DocOnChain project". Take the path only when it is
+ * actually readable, and fall back to the inline PEM otherwise.
+ */
+export function docusignPrivateKeySource(): DocusignKeySource {
+	if (docusignKeySourceCache) return docusignKeySourceCache
+	const keyPath = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim()
+	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
+	if (!keyPath) {
+		docusignKeySourceCache = { kind: hasKeyPem ? "inline" : "none" }
+		return docusignKeySourceCache
+	}
+	try {
+		accessSync(keyPath, fsConstants.R_OK)
+		docusignKeySourceCache = { kind: "path" }
+	} catch {
+		docusignKeySourceCache = { kind: hasKeyPem ? "inline" : "none", unusablePath: keyPath }
+	}
+	return docusignKeySourceCache
+}
+
 export function docusignConfigured(): boolean {
 	const integrationKey = env.DOCUSIGN_INTEGRATION_KEY?.trim()
 	const userId = env.DOCUSIGN_USER_ID?.trim()
-	const hasKeyPath = Boolean(env.DOCUSIGN_PRIVATE_KEY_PATH?.trim())
-	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
-	return Boolean(integrationKey && userId && (hasKeyPath || hasKeyPem))
+	return Boolean(integrationKey && userId && docusignPrivateKeySource().kind !== "none")
 }
 
 /** Browser return URL after DocuSign embedded sender/recipient views. */

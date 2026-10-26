@@ -422,20 +422,29 @@ export class DoconchainProjectProvisionService {
 		const pdf = await readableToBuffer(stream)
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 
-		const { envelopeId } = await this.docusign.createDraftEnvelopeFromPdf({
-			pdf,
-			documentName: args.documentName,
-			emailSubject: `QLegal: ${args.documentName}`,
-			signers: [
-				{
-					email: args.enpEmail,
-					name: args.enpName,
-					clientUserId: args.enpUserId,
-					routingOrder: args.creatorAsViewer ? 99 : 1,
-					role: "notary",
-				},
-			],
-		})
+		// Name the vendor here. Callers wrap this in a toast, and an unlabelled DocuSign failure
+		// read as a DocOnChain one for long enough to send people looking at the wrong config.
+		let envelopeId: string
+		try {
+			const created = await this.docusign.createDraftEnvelopeFromPdf({
+				pdf,
+				documentName: args.documentName,
+				emailSubject: `QLegal: ${args.documentName}`,
+				signers: [
+					{
+						email: args.enpEmail,
+						name: args.enpName,
+						clientUserId: args.enpUserId,
+						routingOrder: args.creatorAsViewer ? 99 : 1,
+						role: "notary",
+					},
+				],
+			})
+			envelopeId = created.envelopeId
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			throw new Error(`DocuSign: ${msg}`)
+		}
 
 		this.log.log(
 			`DocuSign envelope ${args.logContext} uuid=…${envelopeId.slice(-12)} email=${args.enpEmail}`

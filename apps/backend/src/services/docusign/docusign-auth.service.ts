@@ -1,8 +1,8 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { readFileSync } from "node:fs"
 import docusign from "docusign-esign"
 
-import { docusignConfigured, env } from "@/config/env.config"
+import { docusignConfigured, docusignPrivateKeySource, env } from "@/config/env.config"
 
 type CachedToken = {
 	accessToken: string
@@ -12,9 +12,34 @@ type CachedToken = {
 }
 
 @Injectable()
-export class DocusignAuthService {
+export class DocusignAuthService implements OnModuleInit {
 	private readonly log = new Logger(DocusignAuthService.name)
 	private cache: CachedToken | null = null
+
+	/**
+	 * Say at boot which key the JWT mint will use. A key problem that only shows up on the
+	 * notary's first "Initiate Signing" costs a support round trip to diagnose.
+	 */
+	onModuleInit(): void {
+		const provider = env.DOCUMENT_SIGNING_PROVIDER
+		const source = docusignPrivateKeySource()
+		if (source.unusablePath) {
+			this.log.warn(
+				`DOCUSIGN_PRIVATE_KEY_PATH is set but unreadable (${source.unusablePath}) — ignoring it and using ${source.kind === "inline" ? "DOCUSIGN_PRIVATE_KEY instead" : "no key at all"}. Unset the stale path in this environment.`
+			)
+		}
+		if (provider !== "docusign") {
+			this.log.log(`DOCUMENT_SIGNING_PROVIDER=${provider}; DocuSign live signing is off`)
+			return
+		}
+		if (!docusignConfigured()) {
+			this.log.error(
+				`DOCUMENT_SIGNING_PROVIDER=docusign but DocuSign is not configured (key=${source.kind}) — live signing falls back to DocOnChain`
+			)
+			return
+		}
+		this.log.log(`DocuSign live signing enabled (JWT key from ${source.kind})`)
+	}
 
 	isConfigured(): boolean {
 		return docusignConfigured()
@@ -108,12 +133,25 @@ export class DocusignAuthService {
 
 	private loadPrivateKey(): Buffer {
 		const keyPath = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim()
-		if (keyPath) {
-			return readFileSync(keyPath)
-		}
 		const pem = env.DOCUSIGN_PRIVATE_KEY?.trim()
+		// Re-check the file here rather than trusting the boot-time probe: the path may have been
+		// readable at startup and gone by now, and either way the inline PEM is a usable answer.
+		if (keyPath && docusignPrivateKeySource().kind === "path") {
+			try {
+				return readFileSync(keyPath)
+			} catch (err) {
+				if (!pem) throw err
+				this.log.warn(
+					`DOCUSIGN_PRIVATE_KEY_PATH unreadable (${keyPath}): ${err instanceof Error ? err.message : String(err)} — using DOCUSIGN_PRIVATE_KEY`
+				)
+			}
+		}
 		if (!pem) {
-			throw new Error("DOCUSIGN_PRIVATE_KEY_PATH or DOCUSIGN_PRIVATE_KEY is required")
+			throw new Error(
+				keyPath
+					? `DOCUSIGN_PRIVATE_KEY_PATH points at a file this host cannot read (${keyPath}) and DOCUSIGN_PRIVATE_KEY is unset. Unset the stale path or supply the PEM inline.`
+					: "DOCUSIGN_PRIVATE_KEY_PATH or DOCUSIGN_PRIVATE_KEY is required"
+			)
 		}
 		return Buffer.from(pem.replace(/\\n/g, "\n"), "utf8")
 	}

@@ -1686,7 +1686,7 @@ export class QuicksignService {
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not create the signing project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}

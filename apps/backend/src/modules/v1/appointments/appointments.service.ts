@@ -9069,7 +9069,7 @@ export class AppointmentsService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not create the signing project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}
