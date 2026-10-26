@@ -9,19 +9,14 @@ export type SignerAdmissionMode = z.infer<typeof SignerAdmissionModeEnum>
 export const DEFAULT_SIGNER_ADMISSION_MODE: SignerAdmissionMode = "shared_room"
 
 /**
- * Queued 1:1 is enterprise/firm-only and only meaningful for video REN/hybrid sessions.
+ * Queued 1:1 is only meaningful for video REN/hybrid sessions.
  * Returns an error message when the combination is invalid; otherwise null.
  */
 export function validateSignerAdmissionMode(args: {
 	mode: SignerAdmissionMode
-	/** `sub_orgs.kind` for the ENP's firm; null when ENP has no firm suborg. */
-	enpSubOrgKind: "personal" | "firm" | null | undefined
 	sessionMode: AppointmentSessionMode
 }): string | null {
 	if (args.mode === "shared_room") return null
-	if (args.enpSubOrgKind !== "firm") {
-		return "Queued one-at-a-time signer admission is only available for enterprise (firm) sub-organizations."
-	}
 	if (!sessionUsesVideoMeeting(args.sessionMode)) {
 		return "Queued one-at-a-time signer admission requires a remote or hybrid video session."
 	}

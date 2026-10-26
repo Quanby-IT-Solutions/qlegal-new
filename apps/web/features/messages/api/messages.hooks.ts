@@ -100,6 +100,45 @@ export function useMarkConversationReadMutation() {
 	})
 }
 
+export function useSetConversationArchiveMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; archived: boolean }) =>
+			(orpcClient as any).message.setConversationArchive(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
+export function useDeleteConversationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).message.deleteConversation({ id }),
+		onSuccess: async (_result, id) => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== id) ?? []
+			)
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+		},
+	})
+}
+
+export function useDeleteMessageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { messageId: string; scope: "me" }) =>
+			(orpcClient as any).message.deleteMessage(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

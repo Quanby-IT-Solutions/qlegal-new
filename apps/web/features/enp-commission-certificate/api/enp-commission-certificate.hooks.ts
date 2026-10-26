@@ -22,6 +22,17 @@ export function useUploadEnpCommissionCertificateMutation() {
 	})
 }
 
+export function useDismissEnpCommissionCertificateNoticeMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.authProfile.dismissEnpCommissionCertificateNotice.mutationOptions({
+			onSettled: () => {
+				void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+			},
+		})
+	)
+}
+
 export function useAdminEnpCommissionCertificatesQuery(
 	status: AdminListEnpCommissionCertificatesInput["status"]
 ) {

@@ -98,7 +98,6 @@ import {
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
-import { resolveEnpSubOrgKind } from "@/modules/v1/sub-orgs/lib/resolve-enp-sub-org-kind"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import {
@@ -942,13 +941,11 @@ export class DocumentReviewRequestsService {
 		if (signerAdmissionMode === "queued_1to1") {
 			if (!targetEnpId) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Queued signer admission requires a designated enterprise ENP",
+					message: "Queued signer admission requires a designated ENP",
 				})
 			}
-			const enpSubOrgKind = await resolveEnpSubOrgKind(targetEnpId)
 			const modeError = validateSignerAdmissionMode({
 				mode: signerAdmissionMode,
-				enpSubOrgKind,
 				sessionMode: input.sessionMode,
 			})
 			if (modeError) {
@@ -1237,10 +1234,8 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
-			const enpSubOrgKind = await resolveEnpSubOrgKind(enpId)
 			const modeError = validateSignerAdmissionMode({
 				mode: signerAdmissionMode,
-				enpSubOrgKind,
 				sessionMode: input.sessionMode,
 			})
 			if (modeError) {
@@ -2742,10 +2737,8 @@ export class DocumentReviewRequestsService {
 		if (input.signerAdmissionMode !== undefined) {
 			signerAdmissionMode = input.signerAdmissionMode
 			if (signerAdmissionMode === "queued_1to1") {
-				const enpSubOrgKind = await resolveEnpSubOrgKind(requireAssignedEnpUserId(row))
 				const modeError = validateSignerAdmissionMode({
 					mode: signerAdmissionMode,
-					enpSubOrgKind,
 					sessionMode: row.sessionMode,
 				})
 				if (modeError) {

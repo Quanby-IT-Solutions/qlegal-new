@@ -190,8 +190,8 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
-	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-	 * Default keeps today's shared multi-participant room.
+	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */

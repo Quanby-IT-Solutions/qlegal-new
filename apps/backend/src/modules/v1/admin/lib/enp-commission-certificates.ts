@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, ne } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import type { AdminEnpCommissionCertificate } from "@repo/contracts"
@@ -64,13 +64,12 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 export async function listEnpCommissionCertificates(
 	status: ListStatus
 ): Promise<AdminEnpCommissionCertificate[]> {
-	const where =
+	const rows =
 		status === "all"
-			? ne(enpProfiles.commissionCertificateStatus, "none")
-			: eq(enpProfiles.commissionCertificateStatus, status)
-	const rows = await selectCertificateRows()
-		.where(where)
-		.orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
+			? await selectCertificateRows().orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
+			: await selectCertificateRows()
+					.where(eq(enpProfiles.commissionCertificateStatus, status))
+					.orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
 	return rows.map(toAdminCertificate)
 }
 
@@ -131,10 +130,7 @@ export async function rejectEnpCommissionCertificate(
 			updatedAt: now,
 		})
 		.where(
-			and(
-				eq(enpProfiles.userId, userId),
-				eq(enpProfiles.commissionCertificateStatus, "pending")
-			)
+			and(eq(enpProfiles.userId, userId), eq(enpProfiles.commissionCertificateStatus, "pending"))
 		)
 		.returning({ userId: enpProfiles.userId })
 	if (!updated) {

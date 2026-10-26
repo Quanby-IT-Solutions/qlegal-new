@@ -56,6 +56,7 @@ function createEnp(overrides?: Partial<EnpRow>): EnpRow {
 		certificateStatus: "certified",
 		certificateId: null,
 		certificateFileObjectId: null,
+		commissionCertificateStatus: "approved",
 		courseCompletedAt: new Date("2026-01-15T00:00:00.000Z"),
 		createdAt: new Date("2026-01-01T00:00:00.000Z"),
 		updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -95,6 +96,7 @@ function incompleteEnp(overrides?: Partial<EnpRow>): EnpRow {
 	return createEnp({
 		courseCompletedAt: null,
 		certificateStatus: "none",
+		commissionCertificateStatus: "none",
 		...overrides,
 	})
 }
@@ -126,9 +128,15 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole(platformRole, createEnp(), createClient())).toBe(expected)
 	})
 
-	it("returns enp when certification onboarding is complete", () => {
+	it("returns enp only when the commission certificate is approved", () => {
 		expect(effectiveAppRole("none", createEnp(), createClient())).toBe("enp")
 		expect(effectiveAppRole("none", createEnp(), undefined)).toBe("enp")
+	})
+
+	it("keeps course-only applicants out of the ENP API role", () => {
+		expect(
+			effectiveAppRole("none", createEnp({ commissionCertificateStatus: "none" }), createClient())
+		).toBe("client")
 	})
 
 	it("keeps client when enp profile exists but onboarding is incomplete", () => {
@@ -159,15 +167,19 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole("none", incompleteEnp(), undefined)).toBe("client")
 	})
 
-	it("treats LMS certification path as complete without certificate upload", () => {
+	it("does not grant ENP role from LMS course completion without certificate approval", () => {
 		process.env.LMS_INTEGRATION_BASE_URL = "https://lms.example"
 		expect(
 			effectiveAppRole(
 				"none",
-				createEnp({ certificateStatus: "none", courseCompletedAt: new Date() }),
+				createEnp({
+					certificateStatus: "none",
+					commissionCertificateStatus: "none",
+					courseCompletedAt: new Date(),
+				}),
 				undefined
 			)
-		).toBe("enp")
+		).toBe("client")
 	})
 })
 

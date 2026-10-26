@@ -46,8 +46,8 @@ export const EnterpriseIntakeWorkflowSchema = z.object({
 	enpDocumentTypeIds: z.array(z.string()),
 	downstreamKind: z.enum(["document_review", "appointment"]),
 	/**
-	 * Enterprise default: admit signers one-at-a-time (`queued_1to1`) or shared room.
-	 * Only meaningful for firm remote/hybrid REN sessions.
+	 * Admit signers one-at-a-time (`queued_1to1`) or in a shared room.
+	 * Queued mode is only meaningful for remote and hybrid video sessions.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	isActive: z.boolean(),

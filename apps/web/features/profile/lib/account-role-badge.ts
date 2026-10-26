@@ -35,12 +35,16 @@ export function resolveProfileAccountRoleBadge(profile: {
 	hasEnpProfile?: boolean
 	rollNumber?: string | null
 	commissionNumber?: string | null
+	courseCompletedAt?: string | null
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
 	commissionValidation?: { blocked?: boolean } | null
 	commissionExpiry?: string | null
 	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null
 }): AccountRoleBadge {
 	if (profile.accountRoleBadge) return profile.accountRoleBadge
 	if (!profile.hasEnpProfile) return "client"
+	if (!profile.courseCompletedAt) return "client"
+	if (profile.commissionCertificateStatus !== "approved") return "lawyer"
 	const hasRoll = Boolean(profile.rollNumber?.trim())
 	const hasNpn = Boolean(profile.commissionNumber?.trim())
 	if (hasRoll && hasNpn && !profile.commissionValidation?.blocked) return "enp"
