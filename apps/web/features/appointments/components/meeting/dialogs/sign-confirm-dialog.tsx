@@ -58,7 +58,7 @@ export function SignConfirmDialog({
 						disabled={isConfirming}
 						onClick={onCancel ?? onConfirm}
 					>
-						No, I didn&apos;t sign
+						No
 					</Button>
 					<Button
 						type="button"

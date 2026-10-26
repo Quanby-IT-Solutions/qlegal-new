@@ -48,8 +48,12 @@ describe("needsPlatformEntryModal", () => {
 		).toBe(true)
 	})
 
-	it("skips the modal for an invited enterprise admin", () => {
-		expect(needsPlatformEntryModal(bootstrap({ role: "sub_org_admin" }))).toBe(false)
+	it("skips the KYC modal for an invited enterprise admin after terms are accepted", () => {
+		expect(
+			needsPlatformEntryModal(
+				bootstrap({ role: "sub_org_admin", termsAcceptedAt: "2026-01-01T00:00:00.000Z" })
+			)
+		).toBe(false)
 	})
 
 	it("clears modal when terms accepted and identity verified", () => {
