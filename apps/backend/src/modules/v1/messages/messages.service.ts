@@ -1459,9 +1459,6 @@ export class MessagesService {
 			.where(eq(dmConversations.id, conversationId))
 			.limit(1)
 		if (!conversation) throw new NotFoundException(`Conversation ${conversationId} not found`)
-		if (conversation.lowUserId !== viewerUserId && conversation.highUserId !== viewerUserId) {
-			throw new ForbiddenException("You are not a participant in this conversation")
-		}
 		return conversation
 	}
 
