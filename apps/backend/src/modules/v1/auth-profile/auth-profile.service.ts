@@ -1017,16 +1017,18 @@ export class AuthProfileService {
 				identityBlockedReference: clientBlockedReference,
 				...kycNameReviewFields,
 				hasEnpProfile,
-				enpCommissionCertificate:
-					enpInProgress && enpRow
-						? {
-								status: enpRow.commissionCertificateStatus,
-								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
-								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
-								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
-								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
-							}
-						: null,
+				enpCommissionCertificate: enpRow
+					? {
+							status: enpRow.commissionCertificateStatus,
+							fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+							submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+							reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+							rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							noticeDismissedAt: dateToIsoOrNull(
+								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
+							),
+						}
+					: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1648,6 +1650,16 @@ export class AuthProfileService {
 			return { ok: true as const }
 		}
 		throw new NotFoundException("Profile not found")
+	}
+
+	async dismissEnpCommissionCertificateNotice(userId: string): Promise<{ ok: true }> {
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({ commissionCertificateNoticeDismissedAt: new Date(), updatedAt: new Date() })
+			.where(eq(enpProfiles.userId, userId))
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) throw new NotFoundException("ENP profile not found")
+		return { ok: true as const }
 	}
 
 	async dismissCommissionExpiryWarning(

@@ -544,6 +544,7 @@ export class FilesService {
 				commissionCertificateReviewedAt: null,
 				commissionCertificateReviewedByUserId: null,
 				commissionCertificateRejectionReason: null,
+				commissionCertificateNoticeDismissedAt: new Date(),
 				updatedAt: new Date(),
 			})
 			.where(eq(enpProfiles.userId, args.userId))
