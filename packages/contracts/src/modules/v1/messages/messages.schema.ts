@@ -34,6 +34,7 @@ export const ConversationSchema = z.object({
 	participantVerified: z.array(z.boolean()),
 	lastMessagePreview: z.string().nullable(),
 	lastMessageAt: z.string().nullable(),
+	superAdminArchivedAt: z.string().nullable(),
 	unreadCount: z.number().int(),
 	...TimestampFields,
 })
@@ -49,6 +50,7 @@ export const MessageSchema = z.object({
 	ticketId: z.number().int().nullable(),
 	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
+	isDeletedForEveryone: z.boolean(),
 	...TimestampFields,
 })
 
@@ -78,6 +80,15 @@ export const SendMessageSchema = z
 
 export const ConversationIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+export const SetConversationArchiveSchema = ConversationIdSchema.extend({
+	archived: z.boolean(),
+})
+
+export const DeleteMessageSchema = z.object({
+	messageId: z.string().min(1),
+	scope: z.enum(["me", "everyone"]),
 })
 
 export const GetMessagesInputSchema = ConversationIdSchema.extend({

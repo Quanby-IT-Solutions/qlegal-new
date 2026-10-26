@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	ConversationIdSchema,
 	ConversationSchema,
+	DeleteMessageSchema,
 	DmPeerIdSchema,
 	DmPeerProfileSchema,
 	DmPeerSchema,
@@ -15,6 +16,7 @@ import {
 	ResolveDmPeerByEmailSchema,
 	SearchDmPeersSchema,
 	SendMessageSchema,
+	SetConversationArchiveSchema,
 } from "./messages.schema.js"
 
 export const messagesContract = {
@@ -115,4 +117,34 @@ export const messagesContract = {
 		})
 		.input(ConversationIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	setConversationArchive: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/{id}/archive",
+			summary: "Archive or restore a QChat conversation (Superadmin only)",
+			tags: ["Messages"],
+		})
+		.input(SetConversationArchiveSchema)
+		.output(z.object({ ok: z.literal(true), archived: z.boolean() })),
+
+	deleteConversation: oc
+		.route({
+			method: "DELETE",
+			path: "/messages/conversations/{id}",
+			summary: "Delete a QChat conversation (Superadmin only)",
+			tags: ["Messages"],
+		})
+		.input(ConversationIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	deleteMessage: oc
+		.route({
+			method: "POST",
+			path: "/messages/delete",
+			summary: "Delete a QChat message for self or everyone (Superadmin only)",
+			tags: ["Messages"],
+		})
+		.input(DeleteMessageSchema)
+		.output(z.object({ ok: z.literal(true), scope: z.enum(["me", "everyone"]) })),
 }

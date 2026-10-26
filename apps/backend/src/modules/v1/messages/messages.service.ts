@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
@@ -8,6 +8,7 @@ import {
 	clientProfiles,
 	dmConversations,
 	dmMessages,
+	dmMessageUserDeletions,
 	documentReviewRequests,
 	enpProfiles,
 	tickets,
@@ -147,6 +148,17 @@ export class MessagesService {
 				)
 			)
 		return Number(row?.n ?? 0)
+	}
+
+	private async assertSuperAdmin(userId: string): Promise<void> {
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (user?.platformRole !== "super_admin") {
+			throw new ForbiddenException("Only Superadmin can manage QChat conversations and messages")
+		}
 	}
 
 	private systemMessageSenderName(type: (typeof dmMessages.$inferSelect)["type"]): string | null {
@@ -459,6 +471,7 @@ export class MessagesService {
 			ticketId: null,
 			ticketCode: null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -491,6 +504,7 @@ export class MessagesService {
 		participantVerified: boolean[]
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
+		superAdminArchivedAt: string | null
 		unreadCount: number
 		createdAt: string
 		updatedAt: string
@@ -514,6 +528,7 @@ export class MessagesService {
 			],
 			lastMessagePreview: conv.lastMessagePreview ?? null,
 			lastMessageAt: conv.lastMessageAt?.toISOString() ?? null,
+			superAdminArchivedAt: conv.superAdminArchivedAt?.toISOString() ?? null,
 			unreadCount,
 			createdAt: conv.createdAt.toISOString(),
 			updatedAt: conv.updatedAt.toISOString(),
@@ -691,6 +706,18 @@ export class MessagesService {
 		}
 
 		const whereParts = [eq(dmMessages.conversationId, conversationId)]
+		const hiddenForViewer = await db
+			.select({ messageId: dmMessageUserDeletions.messageId })
+			.from(dmMessageUserDeletions)
+			.where(eq(dmMessageUserDeletions.userId, viewerUserId))
+		if (hiddenForViewer.length > 0) {
+			whereParts.push(
+				notInArray(
+					dmMessages.id,
+					hiddenForViewer.map(row => row.messageId)
+				)
+			)
+		}
 		if (beforeCreatedAt && beforeId) {
 			whereParts.push(
 				or(
@@ -758,6 +785,7 @@ export class MessagesService {
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
+			isDeletedForEveryone: Boolean(m.deletedForEveryoneAt),
 			ticketId: m.ticketId ?? null,
 			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
 			isRead:
@@ -1259,6 +1287,7 @@ export class MessagesService {
 			ticketId: m.ticketId ?? ticketLink?.id ?? null,
 			ticketCode: ticketLink?.ticketCode ?? null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}
@@ -1376,6 +1405,7 @@ export class MessagesService {
 			ticketId: null,
 			ticketCode: null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
@@ -1419,6 +1449,81 @@ export class MessagesService {
 		}
 
 		return { ...ticket, ticketCode: formatTicketCode(ticket.category, ticket.id) }
+	}
+
+	private async getSuperAdminConversation(viewerUserId: string, conversationId: string) {
+		await this.assertSuperAdmin(viewerUserId)
+		const [conversation] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (!conversation) throw new NotFoundException(`Conversation ${conversationId} not found`)
+		if (conversation.lowUserId !== viewerUserId && conversation.highUserId !== viewerUserId) {
+			throw new ForbiddenException("You are not a participant in this conversation")
+		}
+		return conversation
+	}
+
+	async setConversationArchive(viewerUserId: string, conversationId: string, archived: boolean) {
+		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		const archivedAt = archived ? new Date() : null
+		await db
+			.update(dmConversations)
+			.set({ superAdminArchivedAt: archivedAt, updatedAt: new Date() })
+			.where(eq(dmConversations.id, conversationId))
+		this.events.emitToUser(viewerUserId, "dm:conversation-updated", {
+			conversationId,
+			archived,
+		})
+		return { ok: true as const, archived }
+	}
+
+	async deleteConversation(viewerUserId: string, conversationId: string) {
+		await this.getSuperAdminConversation(viewerUserId, conversationId)
+		await db.delete(dmConversations).where(eq(dmConversations.id, conversationId))
+		this.events.emitToUser(viewerUserId, "dm:conversation-deleted", { conversationId })
+		return { ok: true as const }
+	}
+
+	async deleteMessage(viewerUserId: string, messageId: string, scope: "me" | "everyone") {
+		await this.assertSuperAdmin(viewerUserId)
+		const [message] = await db
+			.select()
+			.from(dmMessages)
+			.where(eq(dmMessages.id, messageId))
+			.limit(1)
+		if (!message) throw new NotFoundException(`Message ${messageId} not found`)
+
+		const conversation = await this.getSuperAdminConversation(viewerUserId, message.conversationId)
+		const now = new Date()
+		if (scope === "me") {
+			await db
+				.insert(dmMessageUserDeletions)
+				.values({ messageId, userId: viewerUserId, deletedAt: now })
+				.onConflictDoNothing()
+		} else {
+			await db
+				.update(dmMessages)
+				.set({
+					content: "Message deleted for everyone",
+					fileUrl: null,
+					deletedForEveryoneAt: now,
+				})
+				.where(eq(dmMessages.id, messageId))
+			if (conversation.lastMessageAt?.getTime() === message.createdAt.getTime()) {
+				await db
+					.update(dmConversations)
+					.set({ lastMessagePreview: "Message deleted for everyone", updatedAt: now })
+					.where(eq(dmConversations.id, conversation.id))
+			}
+		}
+
+		this.events.emitToDm(message.conversationId, "dm:message-deleted", {
+			messageId,
+			scope,
+		})
+		return { ok: true as const, scope }
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {
