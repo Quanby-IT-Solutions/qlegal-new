@@ -4,6 +4,7 @@ import {
 	GetIntegrationEnpInputSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationQreditUsageInputSchema,
 } from "./external-api.schema.js"
 
 describe("ListIntegrationEnpsInputSchema", () => {
@@ -50,5 +51,33 @@ describe("ListIntegrationEnpsResultSchema", () => {
 			limit: 20,
 		})
 		expect(result.items).toEqual([])
+	})
+})
+
+describe("ListIntegrationQreditUsageInputSchema", () => {
+	const period = { from: "2026-10-01T00:00:00+08:00", to: "2026-11-01T00:00:00+08:00" }
+
+	it("excludes unfinished sessions unless includeUnfinished is exactly true", () => {
+		expect(ListIntegrationQreditUsageInputSchema.parse(period).includeUnfinished).toBe(false)
+		expect(
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeUnfinished: "false" })
+				.includeUnfinished
+		).toBe(false)
+		expect(
+			ListIntegrationQreditUsageInputSchema.parse({ ...period, includeUnfinished: "true" })
+				.includeUnfinished
+		).toBe(true)
+	})
+
+	it("rejects a period whose end is not after its start", () => {
+		expect(() =>
+			ListIntegrationQreditUsageInputSchema.parse({ from: period.to, to: period.from })
+		).toThrow()
+	})
+
+	it("accepts the KYC service filter", () => {
+		expect(ListIntegrationQreditUsageInputSchema.parse({ ...period, service: "KYC" }).service).toBe(
+			"KYC"
+		)
 	})
 })

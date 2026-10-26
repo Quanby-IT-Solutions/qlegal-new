@@ -29,8 +29,15 @@ const SERVICE_ORDER: IntegrationQreditService[] = [
 	"HYBRID",
 	"CONSULTATION",
 	"COMMISSION_HEARING",
+	"KYC",
 	"OTHER",
 ]
+
+/**
+ * Only charges on sessions in this status are billed by default; cancelled, declined and upcoming
+ * sessions are left out until they end (charges without a session always count).
+ */
+export const BILLABLE_APPOINTMENT_STATUS = "ended" as const
 
 export type QreditServiceSource = {
 	entryType: string
@@ -43,6 +50,7 @@ export function classifyQreditService(source: QreditServiceSource): IntegrationQ
 	if (source.entryType === "hearing_apply" || source.appointmentKind === "commission_hearing") {
 		return "COMMISSION_HEARING"
 	}
+	if (source.entryType === "kyc") return "KYC"
 	if (source.appointmentPurpose === "consultation") return "CONSULTATION"
 	switch (source.sessionMode) {
 		case "in_person":
@@ -160,6 +168,8 @@ export function summarizeQreditUsage(
 				totals: {
 					qredits,
 					amountPhp: qreditsToPhp(qredits),
+					prepaidQredits: qredits - postpaidQredits,
+					prepaidAmountPhp: qreditsToPhp(qredits - postpaidQredits),
 					postpaidQredits,
 					postpaidAmountPhp: qreditsToPhp(postpaidQredits),
 				},
@@ -236,6 +246,7 @@ export function mapQreditUsageItem(row: QreditUsageItemRow): IntegrationQreditUs
 	return {
 		id: row.id,
 		chargedAt: row.createdAt.toISOString(),
+		billableAt: (row.appointmentScheduledAt ?? row.createdAt).toISOString(),
 		enp: toQreditUsageEnp(row),
 		workspace:
 			row.workspaceId && row.workspaceName && row.workspaceKind

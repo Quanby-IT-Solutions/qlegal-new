@@ -108,25 +108,37 @@ export const GetIntegrationEnpInputSchema = z.object({
 	id: z.string().min(1),
 })
 
-/** What a Qredit charge was for: IEN / REN / hybrid notarization, consultation, hearing, or other. */
+/** What a Qredit charge was for: IEN / REN / hybrid notarization, consultation, hearing, KYC, or other. */
 export const IntegrationQreditServiceEnum = z.enum([
 	"IEN",
 	"REN",
 	"HYBRID",
 	"CONSULTATION",
 	"COMMISSION_HEARING",
+	"KYC",
 	"OTHER",
 ])
 
+/** Query-string boolean: only `true` / `"true"` enable it (`z.coerce.boolean` treats "false" as true). */
+const QueryBooleanSchema = z
+	.union([z.boolean(), z.enum(["true", "false"])])
+	.optional()
+	.transform(value => value === true || value === "true")
+
 const QreditUsagePeriodInputSchema = z.object({
-	/** Inclusive start of the period. */
+	/** Inclusive start of the period, matched against each charge's `billableAt`. */
 	from: IsoDateTimeSchema,
-	/** Exclusive end of the period. */
+	/** Exclusive end of the period, matched against each charge's `billableAt`. */
 	to: IsoDateTimeSchema,
 	/** Only this ENP (user id). */
 	enpId: z.string().min(1).optional(),
 	/** Only charges made in this workspace or any of its child enterprises. */
 	subOrgId: z.string().min(1).optional(),
+	/**
+	 * Include charges on sessions that have not ended: cancelled, declined, or still upcoming
+	 * (e.g. a REN reschedule fee). Off by default so billing only counts sessions that went through.
+	 */
+	includeUnfinished: QueryBooleanSchema,
 })
 
 const periodIsOrdered = (input: { from: string; to: string }) =>
@@ -160,7 +172,10 @@ export const IntegrationQreditUsageAppointmentSchema = z.object({
 export const IntegrationQreditUsageItemSchema = z.object({
 	/** Ledger entry id; stable, use it as the reference in the billing system. */
 	id: z.string().min(1),
+	/** When the Qredits were deducted. */
 	chargedAt: IsoDateTimeSchema,
+	/** Date the charge is billed on: the session date, or `chargedAt` when there is no session. */
+	billableAt: IsoDateTimeSchema,
 	enp: IntegrationQreditUsageEnpSchema,
 	workspace: z
 		.object({ id: z.string().min(1), name: z.string(), kind: IntegrationSubOrgKindEnum })
@@ -212,8 +227,13 @@ export const IntegrationQreditServiceTotalSchema = z.object({
 export const IntegrationEnpQreditUsageSummarySchema = z.object({
 	enp: IntegrationQreditUsageEnpSchema,
 	totals: z.object({
+		/** Everything used in the period. */
 		qredits: z.number().int(),
 		amountPhp: z.number().int(),
+		/** Covered by Qredits the ENP had already bought. */
+		prepaidQredits: z.number().int(),
+		prepaidAmountPhp: z.number().int(),
+		/** Used past the prepaid balance and not yet paid for. */
 		postpaidQredits: z.number().int().nonnegative(),
 		postpaidAmountPhp: z.number().int().nonnegative(),
 	}),

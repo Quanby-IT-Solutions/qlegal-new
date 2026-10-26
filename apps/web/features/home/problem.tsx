@@ -34,7 +34,7 @@ const pillars = [
 		ctas: [
 			{ href: "/talk-to-sales", label: "Request an Enterprise Demo", external: true },
 			{
-				href: "/register/business",
+				href: "/business-electronic-notarization",
 				label: `Explore ${brand.name} for Enterprise`,
 				external: true,
 			},
