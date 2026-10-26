@@ -122,7 +122,7 @@ export async function navigateAfterAuth(
 
 	if (storedRedirect) {
 		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
-		const gated = me
+		const gated = me?.termsAcceptedAt !== undefined && me.identityStatus !== undefined
 			? needsPlatformEntryModal({
 					termsAcceptedAt: me.termsAcceptedAt ?? null,
 					identityStatus: me.identityStatus,

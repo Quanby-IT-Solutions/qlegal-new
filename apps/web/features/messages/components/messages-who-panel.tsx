@@ -12,6 +12,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { brand } from "@/core/brand/brand"
+import { surfaceMark, surfaceSolid, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
+import { cn } from "@/core/lib/utils"
 import { useSupportPeersQuery, type DmPeer } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
@@ -87,18 +89,24 @@ export function MessagesWhoPanel() {
 
 	return (
 		<div className="flex flex-col gap-4 p-4">
-			<section className="bg-card rounded-xl border p-4">
+			<section className="bg-card rounded-xl border border-l-4 border-l-[#384B70] p-4">
 				<div className="mb-3 flex items-center gap-2">
-					<span className="bg-muted text-muted-foreground flex size-7 items-center justify-center rounded-md">
+					<span
+						className={cn(
+							"flex size-7 items-center justify-center rounded-md",
+							surfaceMark.navy
+						)}
+					>
 						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
 					</span>
-					<h2 className="text-sm font-medium">Who can you message?</h2>
+					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Who can you message?</h2>
 				</div>
 				<div className="flex flex-col gap-2">
-					{DESKS.map(desk => (
+					{DESKS.map((desk, index) => (
 						<DeskCard
 							key={desk.title}
 							desk={desk}
+							tone={index % 2 === 0 ? "navy" : "teal"}
 							peers={peers.filter(peer => desk.match(peer.supportTag))}
 							onOpen={openPeer}
 						/>
@@ -106,17 +114,27 @@ export function MessagesWhoPanel() {
 				</div>
 			</section>
 
-			<section className="bg-card rounded-xl border p-4">
+			<section className="bg-card rounded-xl border border-l-4 border-l-[#507687] p-4">
 				<div className="mb-3 flex items-center gap-2">
-					<span className="bg-muted text-muted-foreground flex size-7 items-center justify-center rounded-md">
+					<span
+						className={cn(
+							"flex size-7 items-center justify-center rounded-md",
+							surfaceMark.teal
+						)}
+					>
 						<HugeiconsIcon icon={Idea01Icon} className="size-4" />
 					</span>
-					<h2 className="text-sm font-medium">Tips for a better experience</h2>
+					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Tips for a better experience</h2>
 				</div>
 				<ol className="flex flex-col gap-3">
 					{TIPS.map((tip, index) => (
 						<li key={tip} className="flex items-start gap-3 text-xs leading-relaxed">
-							<span className="bg-muted text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-medium">
+							<span
+								className={cn(
+									"flex size-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-medium",
+									surfaceSolid.navy
+								)}
+							>
 								{index + 1}
 							</span>
 							<span className="text-muted-foreground">{tip}</span>
@@ -131,20 +149,27 @@ export function MessagesWhoPanel() {
 function DeskCard({
 	desk,
 	peers,
+	tone,
 	onOpen,
 }: {
 	desk: Desk
 	peers: DmPeer[]
+	tone: SurfaceTone
 	onOpen: (peer: DmPeer) => void
 }) {
 	const single = peers.length === 1 ? peers[0] : null
 	const body = (
 		<>
-			<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+			<span
+				className={cn(
+					"flex size-8 shrink-0 items-center justify-center rounded-md",
+					surfaceMark[tone]
+				)}
+			>
 				<HugeiconsIcon icon={desk.icon} className="size-4" />
 			</span>
 			<span className="min-w-0 flex-1">
-				<span className="text-foreground block text-sm font-medium">{desk.title}</span>
+				<span className={cn("block text-sm font-medium", surfaceText.navy)}>{desk.title}</span>
 				<span className="text-muted-foreground block text-xs leading-relaxed">
 					{desk.description}
 				</span>

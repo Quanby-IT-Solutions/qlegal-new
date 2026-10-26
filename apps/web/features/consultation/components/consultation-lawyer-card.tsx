@@ -67,17 +67,6 @@ export function ConsultationLawyerCard({
 	return (
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
 			<div className="flex min-w-0 flex-col gap-5 p-5 sm:p-6">
-				<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-					<h2 className="text-foreground min-w-0 text-xl leading-snug font-bold tracking-tight break-words sm:text-2xl">
-						{displayName}
-					</h2>
-					<Badge
-						variant={kind === "enp" ? "default" : "secondary"}
-						className="h-6 shrink-0 rounded-full px-2.5 text-xs font-semibold"
-					>
-						{kind === "enp" ? "ENP" : "Lawyer"}
-					</Badge>
-				</div>
 				<div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:gap-5">
 					<Avatar className="ring-border/60 size-24 shrink-0 rounded-2xl ring-1 after:hidden sm:size-32">
 						{lawyer.avatarUrl ? (
@@ -90,23 +79,39 @@ export function ConsultationLawyerCard({
 					<ConsultationProfileChatQr userId={lawyer.id} name={displayName} kind={kind} />
 
 					<div className="min-w-0 flex-1 space-y-3">
-						<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm break-words sm:text-base">
-							<span className="min-w-0 break-words">{lawyerLocation(lawyer)}</span>
-							{lawyer.isOnline ? (
-								<span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-emerald-600">
-									<span className="relative flex size-2" aria-hidden>
-										<span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-										<span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+						<div className="space-y-1">
+							<div className="flex min-w-0 items-center gap-2">
+								<h2
+									className="text-foreground truncate text-xl font-bold tracking-tight sm:text-2xl"
+									title={displayName}
+								>
+									{displayName}
+								</h2>
+								<Badge
+									variant={kind === "enp" ? "default" : "secondary"}
+									className="h-6 shrink-0 rounded-full px-2.5 text-xs font-semibold"
+								>
+									{kind === "enp" ? "ENP" : "Lawyer"}
+								</Badge>
+							</div>
+							<p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:text-base">
+								{lawyerLocation(lawyer)}
+								{lawyer.isOnline ? (
+									<span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-emerald-600">
+										<span className="relative flex size-2" aria-hidden>
+											<span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+											<span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+										</span>
+										Online now
 									</span>
-									Online now
-								</span>
-							) : (
-								<span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap">
-									<span className="bg-muted-foreground/50 size-2 rounded-full" aria-hidden />
-									Offline
-								</span>
-							)}
-						</p>
+								) : (
+									<span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap">
+										<span className="bg-muted-foreground/50 size-2 rounded-full" aria-hidden />
+										Offline
+									</span>
+								)}
+							</p>
+						</div>
 
 						{specializations.length > 0 ? (
 							<div className="flex flex-wrap gap-2">
@@ -141,7 +146,6 @@ export function ConsultationLawyerCard({
 											className="size-4"
 											aria-hidden
 										/>
-										Verified ENP
 									</span>
 									<span className="bg-primary/10 text-primary inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium">
 										<HugeiconsIcon

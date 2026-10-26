@@ -21,15 +21,10 @@ function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
 	return enp.commissionCertificateStatus === "approved"
 }
 
-/** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */
+/** ENP certification path finished — only Superadmin-approved commission certificates grant ENP. */
 export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 	if (!enp) return false
-	if (hasApprovedCommissionCertificate(enp)) return true
-	if (!isEnpPracticeProfileComplete(enp)) return false
-	if (!enp.courseCompletedAt) return false
-	if (isLmsCertificationPath()) return true
-	if (enp.certificateStatus === "none") return false
-	return true
+	return hasApprovedCommissionCertificate(enp)
 }
 
 function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {

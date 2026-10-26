@@ -38,10 +38,52 @@ describe("resolveAccountRoleBadge", () => {
 		).toBe("lawyer")
 	})
 
+	it("labels course graduates missing roll or NPN as Lawyer", () => {
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
+				rollNumber: null,
+				npnCommissionNo: null,
+			})
+		).toBe("lawyer")
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
+				rollNumber: "12345",
+				npnCommissionNo: null,
+			})
+		).toBe("lawyer")
+	})
+
+	it("keeps applicants without a completed course as Clients", () => {
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				commissionCertificateStatus: "none",
+			})
+		).toBe("client")
+	})
+
+	it("labels course graduates without certificate approval as Lawyers", () => {
+		expect(
+			resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "pending",
+			})
+		).toBe("lawyer")
+	})
+
 	it("labels applicants with credentials but expired/blocked commission as Lawyer", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
 				rollNumber: "12345",
 				npnCommissionNo: "NPN-001",
 				commissionValidUntil: "2020-01-01",
@@ -51,6 +93,8 @@ describe("resolveAccountRoleBadge", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
 				rollNumber: "12345",
 				npnCommissionNo: "NPN-001",
 				scCommissionStatus: "inactive",
@@ -63,6 +107,8 @@ describe("resolveAccountRoleBadge", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
 				rollNumber: "12345",
 				npnCommissionNo: "NPN-001",
 				scCommissionStatus: "active",
@@ -73,6 +119,8 @@ describe("resolveAccountRoleBadge", () => {
 		expect(
 			resolveAccountRoleBadge({
 				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01",
+				commissionCertificateStatus: "approved",
 				rollNumber: "12345",
 				npnCommissionNo: "NPN-001",
 				commissionValidUntil: "2027-01-01",

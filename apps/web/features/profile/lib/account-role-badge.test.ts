@@ -38,6 +38,15 @@ describe("resolveProfileAccountRoleBadge", () => {
 		expect(
 			resolveProfileAccountRoleBadge({
 				hasEnpProfile: true,
+				rollNumber: null,
+				commissionNumber: null,
+				courseCompletedAt: "2026-01-01T00:00:00.000Z",
+				commissionCertificateStatus: "pending",
+			})
+		).toBe("lawyer")
+		expect(
+			resolveProfileAccountRoleBadge({
+				hasEnpProfile: true,
 				lawyerVerificationStatus: "approved",
 			})
 		).toBe("lawyer")
@@ -46,6 +55,8 @@ describe("resolveProfileAccountRoleBadge", () => {
 				hasEnpProfile: true,
 				rollNumber: "12345",
 				commissionNumber: "NPN-001",
+				courseCompletedAt: "2026-01-01T00:00:00.000Z",
+				commissionCertificateStatus: "approved",
 				commissionValidation: { blocked: true },
 			})
 		).toBe("lawyer")
@@ -54,6 +65,8 @@ describe("resolveProfileAccountRoleBadge", () => {
 				hasEnpProfile: true,
 				rollNumber: "12345",
 				commissionNumber: "NPN-001",
+				courseCompletedAt: "2026-01-01T00:00:00.000Z",
+				commissionCertificateStatus: "approved",
 			})
 		).toBe("enp")
 	})

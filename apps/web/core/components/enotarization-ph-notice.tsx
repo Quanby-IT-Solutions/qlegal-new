@@ -5,8 +5,8 @@ import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
+import { persistPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-preference"
 import { cn } from "@/core/lib/utils"
-import { PH_NOTICE_COOKIE, persistPhNoticeHidden } from "@/core/lib/ph-notice-preference"
 
 export function EnotarizationPhNotice({
 	initiallyHidden = false,
@@ -40,7 +40,6 @@ export function EnotarizationPhNotice({
 			</div>
 		)
 	}
-
 	return (
 		<div
 			role="status"

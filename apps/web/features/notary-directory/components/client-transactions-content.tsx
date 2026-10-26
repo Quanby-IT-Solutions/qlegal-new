@@ -61,6 +61,7 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { surfaceMark, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
@@ -138,33 +139,36 @@ const KIND_LABEL: Record<ClientTransactionKind, string> = {
 	consultation: "Consultation",
 }
 
-const MUTED_PILL = "border-border bg-muted text-muted-foreground border"
-const ACCENT_PILL = "bg-primary/10 text-primary"
+const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
+	notarization: "navy",
+	ren: "teal",
+	consultation: "teal",
+}
 
 const KIND_PILL: Record<ClientTransactionKind, string> = {
-	notarization: MUTED_PILL,
-	ren: MUTED_PILL,
-	consultation: MUTED_PILL,
+	notarization: surfaceMark.navy,
+	ren: surfaceMark.teal,
+	consultation: surfaceMark.teal,
 }
 
 const STATUS_PILL: Record<
 	ClientTransactionStatus,
 	{ label: string; className: string; icon: typeof Clock01Icon }
 > = {
-	scheduled: { label: "Scheduled", className: MUTED_PILL, icon: Clock01Icon },
-	in_session: { label: "In session", className: ACCENT_PILL, icon: Video01Icon },
+	scheduled: { label: "Scheduled", className: surfaceMark.navy, icon: Clock01Icon },
+	in_session: { label: "In session", className: surfaceMark.teal, icon: Video01Icon },
 	completed: {
 		label: "Completed",
-		className: MUTED_PILL,
+		className: surfaceMark.navy,
 		icon: CheckmarkCircle02Icon,
 	},
 	cancelled: {
 		label: "Cancelled",
-		className: "bg-destructive/10 text-destructive",
+		className: surfaceMark.crimson,
 		icon: Cancel01Icon,
 	},
-	pending: { label: "Pending", className: ACCENT_PILL, icon: Clock01Icon },
-	quote_sent: { label: "Quote sent", className: MUTED_PILL, icon: File01Icon },
+	pending: { label: "Pending", className: surfaceMark.crimson, icon: Clock01Icon },
+	quote_sent: { label: "Quote sent", className: surfaceMark.teal, icon: File01Icon },
 }
 
 function formatPeso(amount: number): string {
@@ -179,7 +183,7 @@ function initials(name: string): string {
 }
 
 function avatarColor(): string {
-	return "bg-muted text-muted-foreground"
+	return "bg-[#384B70] text-white"
 }
 
 export function ClientTransactionsContent({
@@ -266,7 +270,7 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-1">
-					<h1 className="text-foreground text-2xl font-semibold tracking-tight">Transactions</h1>
+					<h1 className={cn("text-2xl font-semibold tracking-tight", surfaceText.navy)}>Transactions</h1>
 					<p className="text-muted-foreground max-w-2xl text-sm">
 						View and manage your notarizations, REN sessions, consultations, and documents — all in
 						one place.
@@ -281,6 +285,7 @@ export function ClientTransactionsContent({
 			<div className="grid gap-4 lg:grid-cols-2">
 				<PolicyCard
 					icon={CreditCardIcon}
+					tone="navy"
 					title="Payment is required to schedule a notarization."
 					body={
 						<>
@@ -293,6 +298,7 @@ export function ClientTransactionsContent({
 				/>
 				<PolicyCard
 					icon={Calendar03Icon}
+					tone="crimson"
 					title="Cancellation Policy"
 					body={
 						<>
@@ -320,8 +326,8 @@ export function ClientTransactionsContent({
 								className={cn(
 									"inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
 									selected
-										? "bg-primary text-primary-foreground shadow-sm"
-										: "border-border bg-card text-foreground hover:bg-muted border"
+										? "bg-[#384B70] text-white shadow-sm"
+										: "border-border bg-card text-foreground hover:bg-[#384B70]/5 border"
 								)}
 							>
 								<HugeiconsIcon icon={tab.icon} className="size-4" aria-hidden />
@@ -338,7 +344,7 @@ export function ClientTransactionsContent({
 						value={search}
 						onChange={event => setSearch(event.target.value)}
 						placeholder="Search by document name, ENP, date, or reference..."
-						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#384B70]/30"
 					/>
 					<HugeiconsIcon
 						icon={Search01Icon}
@@ -397,7 +403,7 @@ export function ClientTransactionsContent({
 			</div>
 
 			{pendingPrincipalCount > 0 && location.view !== "signing" ? (
-				<div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+				<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B8001F]/25 bg-[#B8001F]/5 px-4 py-3 text-sm">
 					<p>
 						You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
 						waiting for your signature.
@@ -444,13 +450,18 @@ export function ClientTransactionsContent({
 			</>
 			)}
 
-			<section className="border-border bg-card flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+			<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
 				<div className="flex gap-3">
-					<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+					<span
+						className={cn(
+							"flex size-8 shrink-0 items-center justify-center rounded-md",
+							surfaceMark.teal
+						)}
+					>
 						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" aria-hidden />
 					</span>
 					<div className="space-y-1 text-sm">
-						<p className="text-foreground font-medium">Need to cancel or reschedule?</p>
+						<p className={cn("font-medium", surfaceText.navy)}>Need to cancel or reschedule?</p>
 						<p className="text-muted-foreground max-w-3xl">
 							You can cancel a scheduled notarization at least 4 hours before your appointment. If
 							you need to reschedule, please cancel the booking and create a new schedule. Your
@@ -469,13 +480,15 @@ export function ClientTransactionsContent({
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card rounded-xl border p-5">
+				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#384B70] p-5">
 					<div className="mb-4 flex gap-3">
-						<span className="bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-md">
+						<span
+							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.navy)}
+						>
 							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-foreground text-sm font-medium">Start a New Notarization</h2>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Start a New Notarization</h2>
 							<p className="text-muted-foreground text-sm">
 								Upload your document and schedule a session with an ENP.
 							</p>
@@ -489,13 +502,15 @@ export function ClientTransactionsContent({
 						className={startButtonClass}
 					/>
 				</section>
-				<section className="border-border bg-card rounded-xl border p-5">
+				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#507687] p-5">
 					<div className="mb-4 flex gap-3">
-						<span className="bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-md">
+						<span
+							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.teal)}
+						>
 							<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className="text-foreground text-sm font-medium">Book a REN Session</h2>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Book a REN Session</h2>
 							<p className="text-muted-foreground text-sm">
 								Have your document notarized online through a secure video session.
 							</p>
@@ -556,18 +571,30 @@ function PolicyCard({
 	icon,
 	title,
 	body,
+	tone,
 }: {
 	icon: typeof CreditCardIcon
 	title: string
 	body: React.ReactNode
+	tone: SurfaceTone
 }) {
 	return (
-		<section className="border-border bg-card flex gap-3 rounded-xl border p-4">
-			<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+		<section
+			className={cn(
+				"border-border bg-card flex gap-3 rounded-xl border border-l-4 p-4",
+				tone === "crimson" ? "border-l-[#B8001F]" : tone === "teal" ? "border-l-[#507687]" : "border-l-[#384B70]"
+			)}
+		>
+			<span
+				className={cn(
+					"flex size-8 shrink-0 items-center justify-center rounded-md",
+					surfaceMark[tone]
+				)}
+			>
 				<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
 			</span>
 			<div className="space-y-1 text-sm">
-				<p className="text-foreground font-medium">{title}</p>
+				<p className={cn("font-medium", surfaceText.navy)}>{title}</p>
 				<p className="text-muted-foreground leading-relaxed">{body}</p>
 			</div>
 		</section>
@@ -620,7 +647,7 @@ function ViewToggle({
 			onClick={onClick}
 			className={cn(
 				"inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium",
-				selected ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+				selected ? surfaceMark.navy : "text-muted-foreground hover:text-foreground"
 			)}
 		>
 			<HugeiconsIcon icon={icon} className="size-4" aria-hidden />
@@ -796,7 +823,12 @@ function TransactionActions({
 function DocumentCell({ row }: { row: ClientTransactionRow }) {
 	return (
 		<div className="flex min-w-0 items-center gap-3">
-			<span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+			<span
+				className={cn(
+					"flex size-8 shrink-0 items-center justify-center rounded-md",
+					surfaceMark[KIND_TONE[row.kind]]
+				)}
+			>
 				<HugeiconsIcon
 					icon={row.kind === "consultation" ? Message01Icon : File01Icon}
 					className="size-4"
@@ -804,7 +836,7 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 				/>
 			</span>
 			<div className="min-w-0">
-				<p className="max-w-56 truncate font-semibold">{row.title}</p>
+				<p className={cn("max-w-56 truncate font-semibold", surfaceText.navy)}>{row.title}</p>
 				<p className="text-muted-foreground text-xs">{row.reference}</p>
 			</div>
 		</div>
@@ -836,7 +868,11 @@ function WhenCell({ start }: { start: Date | null }) {
 	if (!start) return <span className="text-muted-foreground">Not scheduled</span>
 	return (
 		<div className="text-muted-foreground flex items-start gap-2">
-			<HugeiconsIcon icon={Calendar03Icon} className="mt-0.5 size-4 shrink-0" aria-hidden />
+			<HugeiconsIcon
+				icon={Calendar03Icon}
+				className={cn("mt-0.5 size-4 shrink-0", surfaceText.teal)}
+				aria-hidden
+			/>
 			<span>
 				<span className="text-foreground block">{format(start, "MMM d, yyyy")}</span>
 				<span className="text-xs">{format(start, "h:mm a")}</span>
@@ -1008,7 +1044,7 @@ function CancelUploadButton({ uploadId, title }: { uploadId: string; title: stri
 				variant="outline"
 				className={cn(
 					ACTION_BUTTON,
-					"bg-card text-destructive hover:bg-destructive/10"
+					"bg-card text-[#B8001F] hover:bg-[#B8001F]/10"
 				)}
 				onClick={() => setOpen(true)}
 			>

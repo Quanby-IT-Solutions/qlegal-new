@@ -37,11 +37,11 @@ function isCommissionBlockedForBadge(input: {
 /**
  * Derive the Client / Lawyer / ENP display badge.
  *
- * - Client — has not applied as ENP, or has started ENP setup but is not a
- *   verified lawyer and does not yet hold Roll Number + NPN.
- * - Lawyer — admin-approved lawyer credentials, or a previously commissioned
- *   notary whose commission is expired / SC-blocked. Consultation-only.
- * - ENP — Roll Number + NPN and a non-blocked commission window.
+ * - Client — has not applied as ENP, or has started setup without an approved lawyer verification
+ *   and without a completed certification course.
+ * - Lawyer — approved lawyer verification, or a course graduate who is not yet an ENP.
+ * - ENP — completed the course, has an approved commission certificate, complete credentials,
+ *   and a non-blocked commission window.
  */
 export function resolveAccountRoleBadge(input: {
 	hasEnpProfile: boolean
@@ -49,6 +49,10 @@ export function resolveAccountRoleBadge(input: {
 	rollNumber?: string | null
 	/** NPN commission number from `enp_profiles.npn_commission_no` / profile `commissionNumber` */
 	npnCommissionNo?: string | null
+	/** Course completion is required before an applicant can be shown as a lawyer. */
+	courseCompletedAt?: Date | string | null
+	/** Superadmin-reviewed commission certificate status. */
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
 	scCommissionStatus?: string | null
 	commissionValidUntil?: Date | string | null
 	/** `enp_profiles.lawyer_verification_status`. Starting ENP setup does not set this. */
@@ -56,18 +60,24 @@ export function resolveAccountRoleBadge(input: {
 	now?: Date
 }): AccountRoleBadge {
 	if (!input.hasEnpProfile) return "client"
+	// Approved lawyer verification is Lawyer even before the certification course.
+	if (!input.courseCompletedAt) {
+		return input.lawyerVerificationStatus === "approved" ? "lawyer" : "client"
+	}
+	if (input.commissionCertificateStatus !== "approved") return "lawyer"
 
 	const hasRoll = hasCredential(input.rollNumber)
 	const hasNpn = hasCredential(input.npnCommissionNo)
-	const commissionBlocked = isCommissionBlockedForBadge({
-		scCommissionStatus: input.scCommissionStatus,
-		commissionValidUntil: input.commissionValidUntil,
-		now: input.now,
-	})
+	if (!hasRoll || !hasNpn) return "lawyer"
+	if (
+		isCommissionBlockedForBadge({
+			scCommissionStatus: input.scCommissionStatus,
+			commissionValidUntil: input.commissionValidUntil,
+			now: input.now,
+		})
+	) {
+		return "lawyer"
+	}
 
-	if (hasRoll && hasNpn && !commissionBlocked) return "enp"
-	if (input.lawyerVerificationStatus === "approved") return "lawyer"
-	if (hasRoll && hasNpn) return "lawyer"
-
-	return "client"
+	return "enp"
 }

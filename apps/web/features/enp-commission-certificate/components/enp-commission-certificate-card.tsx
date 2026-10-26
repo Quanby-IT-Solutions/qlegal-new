@@ -71,15 +71,20 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 	}
 
 	return (
-		<Card className="border-border/80 w-full shadow-md">
+		<Card
+			id="profile-commission-certificate"
+			className="border-border/80 w-full scroll-mt-24 shadow-md"
+		>
 			<CardHeader className="space-y-1">
 				<div className="flex items-center justify-between gap-3">
-					<CardTitle className="text-xl">Already a commissioned ENP?</CardTitle>
+					<CardTitle className="text-xl">Commission certificate required</CardTitle>
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					Upload your commission status certificate (PDF or photo). Once an admin approves it, you
-					skip the certification course and become an ENP right away.
+					To protect the privacy and integrity of electronic notarization, every ENP must keep a
+					current Supreme Court ENP Commission Certificate on file. Upload your certificate (PDF or
+					photo) for Superadmin review. Existing ENPs who have not submitted one must complete this
+					step before they can notarize again.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
@@ -89,7 +94,7 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 						{certificate?.submittedAt
 							? ` on ${new Date(certificate.submittedAt).toLocaleString()}`
 							: ""}
-						. You can keep going with setup while an admin reviews it.
+						. Notarization will be available after Superadmin approval.
 					</p>
 				) : null}
 				{status === "rejected" && certificate?.rejectionReason ? (

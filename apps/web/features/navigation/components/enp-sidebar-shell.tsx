@@ -281,7 +281,9 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
-						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{user.email}</p>
+						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
+							{user.email}
+						</p>
 					</div>
 					<HugeiconsIcon
 						icon={UnfoldMoreIcon}

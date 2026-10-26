@@ -9,10 +9,6 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-vi.mock("./enp-review-document-dialog", () => ({
-	EnpReviewDocumentDialog: () => null,
-}))
-
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 	useDocumentReviewQreditPreview: () => ({
 		insufficientQredits: false,
@@ -148,8 +144,12 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
 		expect(screen.getByText("Document review")).toBeInTheDocument()
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+			"href",
+			"/upload-document/review_123"
+		)
 		expect(screen.getByText("Client note:")).toBeInTheDocument()
 		expect(screen.getByText("TEST")).toBeInTheDocument()
 

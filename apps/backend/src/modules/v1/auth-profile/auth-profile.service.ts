@@ -79,8 +79,8 @@ import {
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { healDisplayedIdentityFromSiblingReview } from "@/modules/v1/onboarding/lib/displayed-kyc-identity"
-import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
@@ -820,6 +820,8 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
@@ -1016,16 +1018,18 @@ export class AuthProfileService {
 				identityBlockedReference: clientBlockedReference,
 				...kycNameReviewFields,
 				hasEnpProfile,
-				enpCommissionCertificate:
-					enpInProgress && enpRow
-						? {
-								status: enpRow.commissionCertificateStatus,
-								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
-								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
-								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
-								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
-							}
-						: null,
+				enpCommissionCertificate: enpRow
+					? {
+							status: enpRow.commissionCertificateStatus,
+							fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+							submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+							reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+							rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							noticeDismissedAt: dateToIsoOrNull(
+								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
+							),
+						}
+					: null,
 				lawyerVerification:
 					hasEnpProfile && enpRow
 						? {
@@ -1224,6 +1228,8 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
@@ -1378,10 +1384,7 @@ export class AuthProfileService {
 						set: persistence.identity,
 					})
 				if (enpRow) {
-					await tx
-						.update(enpProfiles)
-						.set(persistence.enp)
-						.where(eq(enpProfiles.userId, userId))
+					await tx.update(enpProfiles).set(persistence.enp).where(eq(enpProfiles.userId, userId))
 				}
 				if (clientRow) {
 					await tx
@@ -1661,6 +1664,16 @@ export class AuthProfileService {
 			return { ok: true as const }
 		}
 		throw new NotFoundException("Profile not found")
+	}
+
+	async dismissEnpCommissionCertificateNotice(userId: string): Promise<{ ok: true }> {
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({ commissionCertificateNoticeDismissedAt: new Date(), updatedAt: new Date() })
+			.where(eq(enpProfiles.userId, userId))
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) throw new NotFoundException("ENP profile not found")
+		return { ok: true as const }
 	}
 
 	async dismissCommissionExpiryWarning(

@@ -197,7 +197,7 @@ export const CreateSecretaryDocumentReviewInputSchema = z
 		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 		).optional(),
-		/** Firm REN: shared room vs queued 1:1. Ignored / rejected for non-firm ENPs. */
+		/** Shared room vs queued 1:1. Queued mode requires a remote or hybrid video session. */
 		signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room").optional(),
 	})
 	.superRefine((value, ctx) => {

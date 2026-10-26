@@ -13,6 +13,9 @@ jest.mock("@/config/api-versions.config", () => ({
 			listSupportPeers: {},
 			getPeerProfile: {},
 			markRead: {},
+			setConversationArchive: {},
+			deleteConversation: {},
+			deleteMessage: {},
 		},
 	},
 }))

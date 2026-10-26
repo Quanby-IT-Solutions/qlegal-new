@@ -123,8 +123,8 @@ export function AdminEnpCommissionCertificatesContent() {
 					<div className="space-y-1.5">
 						<CardTitle>Commission certificates</CardTitle>
 						<CardDescription>
-							Approving a certificate marks the applicant&apos;s course complete, so they skip
-							QLearn and become an ENP right away.
+							Review the commission certificate for every ENP. An approved certificate is required
+							for ENP status and notarization; ENPs without one can be identified in the All tab.
 						</CardDescription>
 					</div>
 					<Tabs value={filter} onValueChange={value => setFilter(value as StatusFilter)}>
@@ -132,7 +132,7 @@ export function AdminEnpCommissionCertificatesContent() {
 							<TabsTrigger value="pending">Pending</TabsTrigger>
 							<TabsTrigger value="approved">Approved</TabsTrigger>
 							<TabsTrigger value="rejected">Rejected</TabsTrigger>
-							<TabsTrigger value="all">All</TabsTrigger>
+							<TabsTrigger value="all">All ENPs</TabsTrigger>
 						</TabsList>
 					</Tabs>
 				</div>
@@ -150,7 +150,7 @@ export function AdminEnpCommissionCertificatesContent() {
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Applicant</TableHead>
+								<TableHead>ENP</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead>Submitted</TableHead>
 								<TableHead>Reviewed</TableHead>
