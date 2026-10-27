@@ -5156,6 +5156,10 @@
       }
     }
   },
+  "vidTimeUpSpoken": "Time is up in this session",
+  "@vidTimeUpSpoken": {
+    "description": "FLOW-4 — the screen reader's reading of the countdown pill at 00:00. Device check 10/27: vidTimeLeftSpoken read \"Less than a minute left\" at zero."
+  },
   "vidTimeUp": "Time is up. Your notary can add 30 minutes, or the session ends shortly.",
   "@vidTimeUp": {
     "description": "FLOW-4 — the REN room's banner once the booked block reaches zero. Web's wording."

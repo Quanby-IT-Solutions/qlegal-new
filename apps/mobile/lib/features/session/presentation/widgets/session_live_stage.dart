@@ -151,7 +151,10 @@ class SessionTimeLeftPill extends StatelessWidget {
     };
     return Semantics(
       key: const Key('session-time-left'),
-      label: l10n.vidTimeLeftSpoken(left.inMinutes),
+      // At zero the pill says 00:00; "less than a minute left" would be read out over it.
+      label: tone == TimeLeftTone.expired
+          ? l10n.vidTimeUpSpoken
+          : l10n.vidTimeLeftSpoken(left.inMinutes),
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -179,7 +182,7 @@ class SessionTimeLeftPill extends StatelessWidget {
 ///
 /// Web shows a banner over the video and a toast at 5, 2 and 0 minutes. The room keeps
 /// nothing translucent over the video (the dock's contrast note), so this is an opaque
-/// card at the top of the dock; a live region stands in for the toasts, read out when the
+/// card in the dock, under the signing status and its button; a live region stands in for the toasts, read out when the
 /// minute changes and once more at zero. **Not under the header:** the room cannot
 /// scroll, and at 2.0 text on a 375x667 phone a strip there overflowed it by 221 px. The
 /// dock scrolls inside its cap, which is what it is for.

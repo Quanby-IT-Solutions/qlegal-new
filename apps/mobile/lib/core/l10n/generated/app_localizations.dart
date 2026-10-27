@@ -6792,6 +6792,12 @@ abstract class AppL10n {
   /// **'{minutes, plural, =0{Less than a minute left.} =1{1 minute left.} other{{minutes} minutes left.}} Finish signing: the session ends on its own when time is up.'**
   String vidTimeWarning(int minutes);
 
+  /// FLOW-4 — the screen reader's reading of the countdown pill at 00:00. Device check 10/27: vidTimeLeftSpoken read "Less than a minute left" at zero.
+  ///
+  /// In en, this message translates to:
+  /// **'Time is up in this session'**
+  String get vidTimeUpSpoken;
+
   /// FLOW-4 — the REN room's banner once the booked block reaches zero. Web's wording.
   ///
   /// In en, this message translates to:

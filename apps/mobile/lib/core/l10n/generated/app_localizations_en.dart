@@ -4030,6 +4030,9 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidTimeUpSpoken => 'Time is up in this session';
+
+  @override
   String get vidTimeUp =>
       'Time is up. Your notary can add 30 minutes, or the session ends shortly.';
 
@@ -14089,6 +14092,9 @@ class AppL10nEnXa extends AppL10nEn {
     );
     return '«$_temp0 Fîñîšĥ šîğñîñğ: ţĥé šéššîôñ éñðš ôñ îţš ôŵñ ŵĥéñ ţîmé îš ûp. ng ang mga sa ay at ito para ng ang mga sa ay at»';
   }
+
+  @override
+  String get vidTimeUpSpoken => '«Ţîmé îš ûp îñ ţĥîš šéššîôñ ng ang mga»';
 
   @override
   String get vidTimeUp =>

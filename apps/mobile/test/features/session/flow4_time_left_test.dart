@@ -175,6 +175,10 @@ void main() {
       await pump(tester, const NotarialSessionState(timeLeft: Duration.zero));
       expect(find.text('00:00 left'), findsOneWidget);
       expect(
+        tester.getSemantics(find.byKey(const Key('session-time-left'))).label,
+        'Time is up in this session',
+      );
+      expect(
         find.text(
           'Time is up. Your notary can add 30 minutes, or the session ends '
           'shortly.',
@@ -211,5 +215,33 @@ void main() {
       tester.getRect(find.byType(SessionVideoPlaceholder)).height,
       greaterThan(0),
     );
+  });
+
+  testWidgets('signing stays above the warning, and in reach', (
+    WidgetTester tester,
+  ) async {
+    await pumpComponent(
+      tester,
+      NotarialSessionScreen(
+        state: const NotarialSessionState(
+          timeLeft: Duration(minutes: 4, seconds: 9),
+        ),
+        notaryName: 'Atty. Reyes',
+        onToggle: (_) {},
+        onHelp: () {},
+        onLeave: () {},
+        onRejoin: () {},
+        onDone: () {},
+        onSign: () {},
+        signingStatus: "It's your turn to sign.",
+      ),
+      chrome: PumpChrome.page,
+      theme: AppTheme.light(),
+      surfaceSize: kSmallestSupportedScreen,
+    );
+    final Finder sign = find.byKey(const Key('session-sign-action'));
+    final Finder warning = find.byKey(const Key('session-time-warning'));
+    expect(tester.getRect(sign).top, lessThan(tester.getRect(warning).top));
+    expect(sign.hitTestable(), findsOneWidget);
   });
 }

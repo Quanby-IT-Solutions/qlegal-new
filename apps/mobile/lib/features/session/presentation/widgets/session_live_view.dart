@@ -219,10 +219,6 @@ class SessionLiveView extends StatelessWidget {
         !signIsPrimary && !readIsPrimary && onManageDocuments != null;
 
     final List<Widget> notices = <Widget>[
-      // FLOW-4: first, because it says how long everything below it has left.
-      if (state.timeLeft case final Duration left
-          when state.timeLeftTone != TimeLeftTone.normal)
-        SessionTimeWarning(left: left, tone: state.timeLeftTone),
       // **Above the status line and the button, because it is their subject**
       // (`WN-294`). Pressing Sign signs the row marked current, and a signer with two
       // documents has to see which one that is before they press it.
@@ -344,7 +340,19 @@ class SessionLiveView extends StatelessWidget {
         ),
     ];
 
-    if (notices.isEmpty && actions.isEmpty) return const SizedBox.shrink();
+    // **Last, under the signing status and its button** (FLOW-4, Miguel's call). First,
+    // it pushed both out of a capped dock on a 375x667 phone in exactly the minutes they
+    // matter; the header pill already turns amber and red, so the words can be the part
+    // that scrolls.
+    final Widget? timeWarning = switch (state.timeLeft) {
+      final Duration left when state.timeLeftTone != TimeLeftTone.normal =>
+        SessionTimeWarning(left: left, tone: state.timeLeftTone),
+      _ => null,
+    };
+
+    if (notices.isEmpty && actions.isEmpty && timeWarning == null) {
+      return const SizedBox.shrink();
+    }
 
     final List<Widget> rows = <Widget>[
       for (final (int index, Widget notice) in notices.indexed) ...<Widget>[
@@ -359,6 +367,11 @@ class SessionLiveView extends StatelessWidget {
               : AppSizing.minNeighbourSpacing,
         ),
         action,
+      ],
+      if (timeWarning != null) ...<Widget>[
+        if (notices.isNotEmpty || actions.isNotEmpty)
+          const SizedBox(height: AppSpacing.xs),
+        timeWarning,
       ],
     ];
 

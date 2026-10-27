@@ -1117,6 +1117,7 @@
   "vidTimeLeft": "«{time} ļéfţ ng»",
   "vidTimeLeftSpoken": "«{minutes, plural, =0{Ļéšš ţĥáñ á mîñûţé ļéfţ îñ ţĥîš šéššîôñ} =1{1 mîñûţé ļéfţ îñ ţĥîš šéššîôñ} other{{minutes} mîñûţéš ļéfţ îñ ţĥîš šéššîôñ}} ng ang mga sa ay at ito para ng ang mga sa»",
   "vidTimeWarning": "«{minutes, plural, =0{Ļéšš ţĥáñ á mîñûţé ļéfţ.} =1{1 mîñûţé ļéfţ.} other{{minutes} mîñûţéš ļéfţ.}} Fîñîšĥ šîğñîñğ: ţĥé šéššîôñ éñðš ôñ îţš ôŵñ ŵĥéñ ţîmé îš ûp. ng ang mga sa ay at ito para ng ang mga sa ay at»",
+  "vidTimeUpSpoken": "«Ţîmé îš ûp îñ ţĥîš šéššîôñ ng ang mga»",
   "vidTimeUp": "«Ţîmé îš ûp. Ÿôûř ñôţářÿ çáñ áðð 30 mîñûţéš, ôř ţĥé šéššîôñ éñðš šĥôřţļÿ. ng ang mga sa ay at ito para»",
   "vidSessionElapsed": "«Îñ šéššîôñ fôř {duration} ng ang»",
   "vidControlMute": "«Mûţé ng»",
