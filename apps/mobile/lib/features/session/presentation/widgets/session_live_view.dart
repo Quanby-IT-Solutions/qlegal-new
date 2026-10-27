@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
@@ -130,12 +132,36 @@ class SessionLiveView extends StatelessWidget {
             onOpenChat: onOpenChat,
             unreadMessages: unreadMessages,
           ),
-          Expanded(child: _stage(l10n)),
-          // **Not while the chat is open** (MQA-5 F3). The room cannot scroll, so the
-          // keyboard takes its height from this column; with the dock still standing the
-          // stage the chat is drawn in was squeezed to nothing and the column overflowed.
-          // The chat covers the stage and has its own Close; the dock returns with it.
-          if (chat == null) _dock(context, theme, l10n),
+          // **The dock is capped against the space it shares with the video** (MQA-5
+          // F4), not against the screen. At large text on a small phone the header and
+          // the controls had already taken most of the screen, and 40% of the screen was
+          // most of what was left: the notary's video was 24 pt on a 375x667 phone at
+          // 200%. Half of the space between header and controls, at most, so the video
+          // always keeps the other half; the dock scrolls past that, as before.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints space) => Column(
+                children: <Widget>[
+                  Expanded(child: _stage(l10n)),
+                  // **Not while the chat is open** (MQA-5 F3). The room cannot scroll,
+                  // so the keyboard takes its height from this column; with the dock
+                  // still standing the stage the chat is drawn in was squeezed to
+                  // nothing and the column overflowed. The chat covers the stage and has
+                  // its own Close; the dock returns with it.
+                  if (chat == null)
+                    _dock(
+                      context,
+                      theme,
+                      l10n,
+                      maxHeight: math.min(
+                        MediaQuery.sizeOf(context).height * 0.4,
+                        space.maxHeight / 2,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
           SessionLiveControls(
             isConsultation: isConsultation,
             state: state,
@@ -172,8 +198,14 @@ class SessionLiveView extends StatelessWidget {
   ///
   /// **Height is capped.** Every line here is taken from the video above it; a notice
   /// stack plus three controls once squeezed the video region to 53 pixels on a 375x667
-  /// phone (CON-9). The plate scrolls internally past 40% of the viewport instead.
-  Widget _dock(BuildContext context, ThemeData theme, AppL10n l10n) {
+  /// phone (CON-9). The plate scrolls internally past [maxHeight] instead: 40% of the
+  /// viewport, or half the room between header and controls if that is less (MQA-5 F4).
+  Widget _dock(
+    BuildContext context,
+    ThemeData theme,
+    AppL10n l10n, {
+    required double maxHeight,
+  }) {
     final bool mediaMissing = !hasCamera || !hasMicrophone;
 
     /// The one thing being asked of this user, and what the other actions become.
@@ -335,9 +367,7 @@ class SessionLiveView extends StatelessWidget {
         ),
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-        ),
+        constraints: BoxConstraints(maxHeight: maxHeight),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
