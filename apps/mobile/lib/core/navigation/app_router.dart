@@ -418,6 +418,10 @@ GoRouter appRouter(Ref ref) {
   ref.listen(isTermsAcceptancePendingProvider, (_, _) {
     refreshNotifier.value++;
   });
+  // MQA-2: a review that starts or ends moves the account to or from the review screen.
+  ref.listen(isIdentityUnderReviewProvider, (_, _) {
+    refreshNotifier.value++;
+  });
   // WIR-7 — a ChangeNotifier rather than Riverpod state, so it is listened to directly.
   // Both providers are kept alive, so neither side outlives the other.
   ref.read(mfaChallengeProvider).addListener(() {
@@ -495,6 +499,7 @@ GoRouter appRouter(Ref ref) {
         resumeApplied: resumeApplied,
         mfaPending: ref.read(mfaChallengeProvider).isPending,
         termsPending: ref.read(isTermsAcceptancePendingProvider),
+        identityUnderReview: ref.read(isIdentityUnderReviewProvider),
       );
       if (decision.applyResume) resumeApplied = true;
       // Spent only when it is actually used, so one interruption buys exactly one return.

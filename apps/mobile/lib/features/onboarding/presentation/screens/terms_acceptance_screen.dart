@@ -22,9 +22,6 @@ class TermsAcceptanceScreen extends StatefulWidget {
     required this.onSignOut,
     this.isSubmitting = false,
     this.errorMessage,
-    this.isUnderReview = false,
-    this.onCheckAgain,
-    this.isCheckingAgain = false,
   });
 
   final VoidCallback onReadTerms;
@@ -37,19 +34,6 @@ class TermsAcceptanceScreen extends StatefulWidget {
 
   /// The words for a refused acceptance, already the app's own (FR-GEN-05).
   final String? errorMessage;
-
-  /// A person is reviewing this account's identity (MQA-2).
-  ///
-  /// The server refuses the acceptance until the review ends, and this step is the only
-  /// screen such an account can reach, so it is where the account waits: the same words as
-  /// the pending screen, and "Check again" rather than another pass through verification.
-  final bool isUnderReview;
-
-  /// Asks for the review's outcome; shown only while [isUnderReview].
-  final Future<void> Function()? onCheckAgain;
-
-  /// The check is in flight.
-  final bool isCheckingAgain;
 
   @override
   State<TermsAcceptanceScreen> createState() => _TermsAcceptanceScreenState();
@@ -110,39 +94,6 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                       ? null
                       : (bool? v) => setState(() => _agreed = v ?? false),
                 ),
-                if (widget.isUnderReview) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Semantics(
-                    liveRegion: true,
-                    child: QCard(
-                      key: const Key('terms-gate-under-review'),
-                      tone: QCardTone.tinted,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            l10n.onbPendingTitle,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            l10n.onbPendingBody,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          QButton.secondary(
-                            key: const Key('terms-gate-check-again'),
-                            label: l10n.identityReviewCheckAgain,
-                            onPressed: widget.onCheckAgain,
-                            isLoading: widget.isCheckingAgain,
-                            loadingLabel: l10n.shellLoadingLabel,
-                            analyticsAction: 'terms_gate_check_again',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
                 if (widget.errorMessage != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.sm),
                   Semantics(
@@ -160,18 +111,8 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                 QButton.primary(
                   key: const Key('terms-gate-accept'),
                   label: l10n.termsGateAccept,
-                  // **Disabled while under review, with the reason** (MQA-2). The server
-                  // refuses the acceptance until the review ends; an enabled button that
-                  // sent it anyway looked dead on the phone, the second time this step
-                  // had a control that could not succeed.
-                  onPressed: _agreed && !widget.isUnderReview
-                      ? widget.onAccept
-                      : null,
-                  disabledReason: widget.isUnderReview
-                      ? l10n.identityReviewStill
-                      : _agreed
-                      ? null
-                      : l10n.termsGateAcceptDisabled,
+                  onPressed: _agreed ? widget.onAccept : null,
+                  disabledReason: _agreed ? null : l10n.termsGateAcceptDisabled,
                   isLoading: widget.isSubmitting,
                   loadingLabel: l10n.shellLoadingLabel,
                   analyticsAction: 'terms_gate_accept',

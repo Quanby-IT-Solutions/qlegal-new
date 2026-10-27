@@ -176,6 +176,10 @@ abstract final class RouteRules {
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
   /// destination would override screen 10's intent-dependent hand-off (AC 4).
+  /// The review screen: screen 10 with the pending outcome (MQA-2).
+  static const String pendingReviewLocation =
+      '${AppRoutes.onboardingSuccess}?outcome=${AppRoutes.pendingReviewOutcome}';
+
   static bool isSuccess(String location) =>
       path(location) == AppRoutes.onboardingSuccess;
 
@@ -194,6 +198,9 @@ abstract final class RouteRules {
     /// The profile says this account still owes the Terms and Privacy acceptance
     /// (SHIP-13). False while the profile is unknown.
     bool termsPending = false,
+
+    /// A person is reviewing this account's identity (MQA-2).
+    bool identityUnderReview = false,
   }) {
     const RouteDecision allow = (redirect: null, applyResume: false);
     // 0. WIR-7 — a pending MFA challenge owns the screen. The interceptor raised it from
@@ -212,6 +219,17 @@ abstract final class RouteRules {
     // acceptance required`), so a screen behind this would only be a spinner and an error.
     // Below the MFA rule, which owns the screen while a challenge is open, and above the
     // onboarding rules, which would otherwise send the user home.
+    // **Under review, the account waits on the review screen** (MQA-2). The deployed
+    // server records the terms only once the identity is verified and refuses everything
+    // else until then, so the terms step could only send the user back through
+    // verification; the review screen offers "Check again", and its legal pages stay
+    // readable.
+    if (hasSession && termsPending && identityUnderReview) {
+      return isSuccess(location) ||
+              path(location).startsWith(AppRoutes.settingsLegal)
+          ? allow
+          : (redirect: pendingReviewLocation, applyResume: false);
+    }
     if (hasSession && termsPending && !isTermsStepOrDependency(location)) {
       return (redirect: AppRoutes.termsAcceptance, applyResume: false);
     }

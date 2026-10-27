@@ -419,6 +419,10 @@ void main() {
         isTermsAcceptancePendingProvider,
         (_, _) => refresh.value++,
       );
+      container.listen(
+        isIdentityUnderReviewProvider,
+        (_, _) => refresh.value++,
+      );
       final GoRouter router = GoRouter(
         initialLocation: AppRoutes.home,
         refreshListenable: refresh,
@@ -429,6 +433,7 @@ void main() {
           resume: null,
           resumeApplied: true,
           termsPending: container.read(isTermsAcceptancePendingProvider),
+          identityUnderReview: container.read(isIdentityUnderReviewProvider),
         ).redirect,
         routes: <RouteBase>[
           GoRoute(
@@ -442,6 +447,10 @@ void main() {
           GoRoute(
             path: AppRoutes.identityIntro,
             builder: (_, _) => const Scaffold(body: Text('identity-screen')),
+          ),
+          GoRoute(
+            path: AppRoutes.onboardingSuccess,
+            builder: (_, _) => const Scaffold(body: Text('review-screen')),
           ),
           GoRoute(
             path: '${AppRoutes.settingsLegal}/:document',
@@ -552,63 +561,38 @@ void main() {
       expect(find.text('home-screen'), findsNothing);
     });
 
-    // MQA-5 pass, 2026-10-27, Miguel's iPhone: after the selfie went to manual review,
+    // MQA-2 pass, 2026-10-27, Miguel's iPhone: after the selfie went to manual review,
     // "Go to NotarioPH" led to this step, Accept was refused (403 "Complete identity
     // verification before entering the platform.") and the step sent him back to the
     // identity steps, which ended at the same pending screen: a loop with no way to wait.
     testWidgets(
-      'MQA-2: under review, the step waits with Check again instead of '
-      'sending the user back through verification',
+      'MQA-2: an account under review waits on the review screen, never '
+      'the terms step',
       (WidgetTester tester) async {
         identity = IdentityStatus.pending;
         terms.result = TermsAcceptance.identityRequired;
         await pump(tester, owes: true);
 
-        expect(
-          find.byKey(const Key('terms-gate-under-review')),
-          findsOneWidget,
-        );
-        await tickAndAccept(tester);
-
-        // Accept cannot be pressed while the review runs, and says why: on the phone an
-        // enabled Accept that was refused again looked like a dead button.
+        expect(find.text('review-screen'), findsOneWidget);
+        expect(find.byKey(const Key('terms-gate-accept')), findsNothing);
         expect(terms.calls, 0);
-        expect(
-          find.text("Still being checked. We'll notify you when it's done."),
-          findsWidgets,
-        );
-        expect(find.text('identity-screen'), findsNothing);
-        expect(
-          find.byKey(const Key('terms-gate-under-review')),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('terms-gate-check-again')), findsOneWidget);
       },
     );
 
-    testWidgets('MQA-2: once the review passes, Check again goes on to Home', (
+    testWidgets('MQA-2: a review that starts after the step opened goes to the '
+        'review screen, not back through verification', (
       WidgetTester tester,
     ) async {
-      identity = IdentityStatus.pending;
       terms.result = TermsAcceptance.identityRequired;
       await pump(tester, owes: true);
-      await tester.ensureVisible(find.byKey(const Key('terms-gate-agree')));
-      await tester.tap(find.byKey(const Key('terms-gate-agree')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('terms-gate-accept')), findsOneWidget);
 
-      identity = IdentityStatus.verified;
-      terms.result = TermsAcceptance.accepted;
-      await tester.ensureVisible(
-        find.byKey(const Key('terms-gate-check-again')),
-      );
-      await tester.tap(find.byKey(const Key('terms-gate-check-again')));
-      await tester.pumpAndSettle();
+      identity = IdentityStatus.pending;
+      await tickAndAccept(tester);
 
-      expect(find.byKey(const Key('terms-gate-under-review')), findsNothing);
-      await tester.ensureVisible(find.byKey(const Key('terms-gate-accept')));
-      await tester.tap(find.byKey(const Key('terms-gate-accept')));
-      await tester.pumpAndSettle();
-      expect(find.text('home-screen'), findsOneWidget);
+      expect(terms.calls, 1);
+      expect(find.text('identity-screen'), findsNothing);
+      expect(find.text('review-screen'), findsOneWidget);
     });
 
     testWidgets('a failed acceptance says so on the step and can be retried', (

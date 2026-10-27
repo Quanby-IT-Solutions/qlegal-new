@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/auth/sign_out_confirmation.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/terms_acceptance_client.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
@@ -12,7 +13,6 @@ import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance
 import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
-import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 /// Wires [TermsAcceptanceScreen] to the acceptance request (SHIP-13).
@@ -38,7 +38,6 @@ class TermsAcceptanceRoute extends ConsumerStatefulWidget {
 
 class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
   bool _submitting = false;
-  bool _checking = false;
   String? _error;
 
   Future<void> _accept() async {
@@ -59,12 +58,17 @@ class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
           // **Not while a person is reviewing it** (MQA-2). The server refuses this until
           // the review ends, and verifying again is refused too; sending the user back
           // through the steps ended at the same pending screen, whose way out led here.
-          // Re-read, so a review that started a moment ago counts; the step then waits.
+          // Re-read, so a review that started a moment ago counts; the review screen is
+          // where such an account waits.
           ref.invalidate(currentProfileProvider);
           final UserProfile? profile = await ref.read(
             currentProfileProvider.future,
           );
-          if (!mounted || profile?.identityStatus.isUnderReview == true) return;
+          if (!mounted) return;
+          if (profile?.identityStatus.isUnderReview == true) {
+            context.go(RouteRules.pendingReviewLocation);
+            return;
+          }
           if (!await confirmEmailFirst(context) || !mounted) return;
           context.push(AppRoutes.identityIntro);
         case TermsAcceptance.accepted:
@@ -87,29 +91,11 @@ class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
     }
   }
 
-  /// The shared "Check again" (PAL-92), so this step cannot disagree with Settings and Home
-  /// about what it does. A passed review re-renders the step without the notice.
-  Future<void> _checkAgain() async {
-    if (_checking) return;
-    setState(() => _checking = true);
-    await checkIdentityAgain(context, ref);
-    if (mounted) setState(() => _checking = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     return TermsAcceptanceScreen(
       isSubmitting: _submitting,
       errorMessage: _error,
-      isUnderReview:
-          ref
-              .watch(currentProfileProvider)
-              .value
-              ?.identityStatus
-              .isUnderReview ??
-          false,
-      onCheckAgain: _checkAgain,
-      isCheckingAgain: _checking,
       onReadTerms: () => context.push(
         AppRoutes.settingsLegalDocumentFor(LegalDocumentKind.termsOfUse.slug),
       ),

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/auth/sign_out_confirmation.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
@@ -22,7 +26,7 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 /// **Pending review does not mark completion at all.** Nothing is finished: a human is
 /// still looking, and ONB-11's resume must be able to bring the user back to the pending
 /// state rather than past it.
-class SuccessRoute extends ConsumerWidget {
+class SuccessRoute extends ConsumerStatefulWidget {
   const SuccessRoute({super.key, required this.outcome, this.reviewWindow});
 
   final OnboardingOutcome outcome;
@@ -31,7 +35,27 @@ class SuccessRoute extends ConsumerWidget {
   final String? reviewWindow;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SuccessRoute> createState() => _SuccessRouteState();
+}
+
+class _SuccessRouteState extends ConsumerState<SuccessRoute> {
+  bool _checking = false;
+
+  /// The shared "Check again" (PAL-92), so this screen cannot disagree with Settings and
+  /// Home. A passed review goes on to the terms step, which the server now accepts.
+  Future<void> _checkAgain() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final IdentityStatus? status = await checkIdentityAgain(context, ref);
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (status?.isVerified == true) context.go(AppRoutes.termsAcceptance);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final OnboardingOutcome outcome = widget.outcome;
+    final String? reviewWindow = widget.reviewWindow;
     final OnboardingIntent? intent = ref.watch(
       onboardingIntentControllerProvider,
     );
@@ -40,6 +64,13 @@ class SuccessRoute extends ConsumerWidget {
       outcome: outcome,
       intent: intent,
       reviewWindow: reviewWindow,
+      // **Waiting, not handing off** (MQA-2). Nobody whose ID is under review can enter
+      // yet, so the review outcome offers the check and a way out instead.
+      onCheckAgain: outcome == OnboardingOutcome.pendingReview
+          ? _checkAgain
+          : null,
+      isCheckingAgain: _checking,
+      onSignOut: () => confirmAndSignOut(context, ref),
       onContinue: (String destination) async {
         if (outcome == OnboardingOutcome.verified) {
           await ref.read(onboardingStateProvider.notifier).completeOnboarding();

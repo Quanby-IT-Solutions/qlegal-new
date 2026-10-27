@@ -160,8 +160,10 @@ void main() {
       );
       final ProviderContainer container = _containers[tester]!;
 
-      await tester.tap(find.text('Start my notarization'));
-      await tester.pumpAndSettle();
+      // MQA-2: the review outcome waits with "Check again" and offers no hand-off at all;
+      // the server lets no one in while a person reviews their ID.
+      expect(find.text('Start my notarization'), findsNothing);
+      expect(find.byKey(const Key('success-check-again')), findsOneWidget);
 
       expect(
         container.read(hasCompletedOnboardingProvider),

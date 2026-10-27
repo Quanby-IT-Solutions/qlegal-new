@@ -19,6 +19,17 @@ final Provider<bool> isTermsAcceptancePendingProvider = Provider<bool>(
       ref.watch(currentProfileProvider).value?.owesTermsAcceptance ?? false,
 );
 
+/// Whether a person is reviewing the signed-in account's identity (MQA-2).
+///
+/// Read with [isTermsAcceptancePendingProvider] by the router: the deployed server records
+/// the terms only after the identity is verified, so an account under review that owes
+/// them waits on the review screen instead of a terms step it cannot pass.
+final Provider<bool> isIdentityUnderReviewProvider = Provider<bool>(
+  (Ref ref) =>
+      ref.watch(currentProfileProvider).value?.identityStatus.isUnderReview ??
+      false,
+);
+
 /// The transport for `POST /profile/me/accept-terms`.
 final Provider<TermsAcceptanceClient> termsAcceptanceClientProvider =
     Provider<TermsAcceptanceClient>(

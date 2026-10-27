@@ -37,12 +37,26 @@ class SuccessScreen extends StatelessWidget {
     required this.onContinue,
     this.intent,
     this.reviewWindow,
+    this.onCheckAgain,
+    this.isCheckingAgain = false,
+    this.onSignOut,
   });
 
   final OnboardingOutcome outcome;
 
   /// Called with the destination for [intent], from ONB-3's routing contract.
   final void Function(String destination) onContinue;
+
+  /// Asks for the review's outcome (MQA-2). When set on the pending outcome it replaces the
+  /// hand-off: the deployed server lets no one in while a person reviews their ID, so "Go
+  /// to NotarioPH" led to a terms step that sent the user back through verification.
+  final Future<void> Function()? onCheckAgain;
+
+  /// The check is in flight.
+  final bool isCheckingAgain;
+
+  /// The other way off the review screen.
+  final VoidCallback? onSignOut;
 
   /// What the user said they came to do. Read from ONB-3's persistence.
   final OnboardingIntent? intent;
@@ -70,6 +84,7 @@ class SuccessScreen extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool isPending = outcome == OnboardingOutcome.pendingReview;
+    final bool waitsForReview = isPending && onCheckAgain != null;
 
     return QAnalyticsStep(
       key: Key('success-${outcome.name}-screen'),
@@ -104,20 +119,41 @@ class SuccessScreen extends StatelessWidget {
                     AppSpacing.xl,
                     AppSpacing.xxl,
                   ),
-                  primaryAction: QButton.primary(
-                    key: const Key('success-primary'),
-                    label: actionLabelFor(l10n, intent),
-                    onPressed: () => onContinue(
-                      IntentDestination.forIntent(
-                        intent ?? OnboardingIntent.explore,
-                      ),
-                    ),
-                    icon: Icons.arrow_forward,
-                    // The token names the intent, so the funnel can tell whether the
-                    // labelled action is the one people actually take.
-                    analyticsAction:
-                        'finish_onboarding_${intent?.wireName ?? 'unknown'}',
-                  ),
+                  secondaryAction: waitsForReview && onSignOut != null
+                      ? QButton.tertiary(
+                          key: const Key('success-sign-out'),
+                          label: l10n.setSignOut,
+                          onPressed: isCheckingAgain ? null : onSignOut,
+                          disabledReason: isCheckingAgain
+                              ? l10n.shellLoadingLabel
+                              : null,
+                          fullWidth: true,
+                          analyticsAction: 'review_sign_out',
+                        )
+                      : null,
+                  primaryAction: waitsForReview
+                      ? QButton.primary(
+                          key: const Key('success-check-again'),
+                          label: l10n.identityReviewCheckAgain,
+                          onPressed: onCheckAgain,
+                          isLoading: isCheckingAgain,
+                          loadingLabel: l10n.shellLoadingLabel,
+                          analyticsAction: 'review_check_again',
+                        )
+                      : QButton.primary(
+                          key: const Key('success-primary'),
+                          label: actionLabelFor(l10n, intent),
+                          onPressed: () => onContinue(
+                            IntentDestination.forIntent(
+                              intent ?? OnboardingIntent.explore,
+                            ),
+                          ),
+                          icon: Icons.arrow_forward,
+                          // The token names the intent, so the funnel can tell whether the
+                          // labelled action is the one people actually take.
+                          analyticsAction:
+                              'finish_onboarding_${intent?.wireName ?? 'unknown'}',
+                        ),
                   children: <Widget>[
                     // Announced as one statement: a heading and a subtitle read as two
                     // fragments after a pause, and this is the sentence the user has

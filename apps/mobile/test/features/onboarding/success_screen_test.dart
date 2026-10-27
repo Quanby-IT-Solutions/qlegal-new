@@ -36,6 +36,8 @@ void main() {
     OnboardingIntent? intent,
     void Function(String)? onContinue,
     String? reviewWindow,
+    Future<void> Function()? onCheckAgain,
+    VoidCallback? onSignOut,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -48,9 +50,56 @@ void main() {
         intent: intent,
         reviewWindow: reviewWindow,
         onContinue: onContinue ?? (String _) {},
+        onCheckAgain: onCheckAgain,
+        onSignOut: onSignOut,
       ),
     ),
   );
+
+  // MQA-2 (2026-10-27, Miguel's iPhone): "Go to NotarioPH" on the review outcome led to a
+  // terms step the server refuses while the ID is under review, and back through
+  // verification. Waiting, the screen offers the check and a way out instead.
+  group('MQA-2 — the review outcome waits', () {
+    testWidgets('Check again replaces the hand-off, with Sign out below', (
+      WidgetTester tester,
+    ) async {
+      int checks = 0;
+      int signOuts = 0;
+      await tester.pumpWidget(
+        screen(
+          outcome: OnboardingOutcome.pendingReview,
+          intent: OnboardingIntent.notarize,
+          onCheckAgain: () async => checks++,
+          onSignOut: () => signOuts++,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text("We're checking your details"), findsOneWidget);
+      expect(find.byKey(const Key('success-primary')), findsNothing);
+      await tester.tap(find.byKey(const Key('success-check-again')));
+      await tester.pump();
+      expect(checks, 1);
+      await tester.tap(find.byKey(const Key('success-sign-out')));
+      await tester.pump();
+      expect(signOuts, 1);
+    });
+
+    testWidgets('approval still hands off by intent', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        screen(
+          intent: OnboardingIntent.notarize,
+          onCheckAgain: () async {},
+          onSignOut: () {},
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('success-primary')), findsOneWidget);
+      expect(find.byKey(const Key('success-check-again')), findsNothing);
+    });
+  });
 
   group('ONB10-T01 — the approved state matches Annex A (AC 1)', () {
     testWidgets('heading, confirmation and next-steps copy, verbatim', (

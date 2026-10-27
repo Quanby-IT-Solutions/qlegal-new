@@ -673,4 +673,49 @@ void _mfaChallengeOwnsTheScreen() {
       expect(go(AppRoutes.mfaOtp, hasSession: false, mfaPending: true), isNull);
     });
   });
+
+  // MQA-2 (2026-10-27): the deployed server records the terms only after the identity is
+  // verified, so an account under review that owes them must wait where it can check,
+  // not on a terms step that sends it back through verification.
+  group('MQA-2 — an account under identity review', () {
+    String? under(String location, {bool review = true, bool terms = true}) =>
+        RouteRules.resolve(
+          location: location,
+          isOnboardingDone: true,
+          hasSession: true,
+          resume: null,
+          resumeApplied: true,
+          termsPending: terms,
+          identityUnderReview: review,
+        ).redirect;
+
+    test(
+      'goes to the review screen from anywhere, the terms step included',
+      () {
+        expect(under(AppRoutes.home), RouteRules.pendingReviewLocation);
+        expect(
+          under(AppRoutes.termsAcceptance),
+          RouteRules.pendingReviewLocation,
+        );
+        expect(
+          under(AppRoutes.identityIntro),
+          RouteRules.pendingReviewLocation,
+        );
+      },
+    );
+
+    test('stays on the review screen and can read the legal pages', () {
+      expect(under(AppRoutes.onboardingSuccess), isNull);
+      expect(under('${AppRoutes.settingsLegal}/terms'), isNull);
+    });
+
+    test('a passed review leaves the terms step as it was', () {
+      expect(under(AppRoutes.home, review: false), AppRoutes.termsAcceptance);
+      expect(under(AppRoutes.termsAcceptance, review: false), isNull);
+    });
+
+    test('an account that has accepted is not held by a review', () {
+      expect(under(AppRoutes.home, terms: false), isNull);
+    });
+  });
 }
