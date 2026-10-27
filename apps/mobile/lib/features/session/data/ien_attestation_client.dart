@@ -19,6 +19,8 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 
 /// What the calling signer owes on one document, in their own capacity.
 class SignerAttestation {
@@ -126,6 +128,11 @@ class HttpIenAttestationClient implements IenAttestationClient {
   static String recordEndpoint(String appointmentId) =>
       '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-attestation';
 
+  /// `GET /appointments/{id}/ien-attestation-preview` — the statement the server would
+  /// file for one role. Read only on a backend without the viewer fields (MQA-5 F2).
+  static String previewEndpoint(String appointmentId) =>
+      '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-attestation-preview';
+
   @override
   Future<SignerAttestation> read({
     required String appointmentId,
@@ -138,7 +145,96 @@ class HttpIenAttestationClient implements IenAttestationClient {
         'documentFileId': documentFileId,
       },
     );
-    return _read(response.data);
+    final Map<String, Object?> body = _body(response.data);
+    // **A backend without the viewer fields** (MQA-5 F2). `viewerRole` and its two
+    // siblings come from `resolveViewerAttestation`, which only the mobile branch's
+    // backend has; `dev`, `staging` and production answer the list alone. Read as it
+    // stood, that meant no role, nothing outstanding, a Sign now the server refused, and
+    // no way for the client to give the acknowledgement it was refused for.
+    if (!body.containsKey('viewerRole')) {
+      return _resolveViewer(appointmentId, documentFileId, body);
+    }
+    return SignerAttestation.fromJson(body);
+  }
+
+  /// The viewer's share of [body], worked out the way the deployed web does: the caller's
+  /// capacity on this document from the signer list, acknowledged if a recorded row
+  /// carries their id in that capacity, and the words from the server's own preview, so
+  /// the phone shows what the server will file.
+  Future<SignerAttestation> _resolveViewer(
+    String appointmentId,
+    String documentFileId,
+    Map<String, Object?> body,
+  ) async {
+    if (body['attestationRequired'] == false) {
+      return const SignerAttestation.notRequired();
+    }
+    final String signingMode = body['signingMode'] == 'pre_signed'
+        ? 'pre_signed'
+        : 'live';
+    final Object? me = _body(
+      (await _dio.get<Object?>(HttpProfileClient.endpoint)).data,
+    )['id'];
+    final Object? signers = _body(
+      (await _dio.get<Object?>(
+        HttpIenSigningClient.signersEndpoint(appointmentId, documentFileId),
+      )).data,
+    )['signers'];
+    String? role;
+    if (signers is List) {
+      for (final Object? signer in signers) {
+        if (signer is Map && signer['userId'] == me) {
+          role = switch (signer['role']) {
+            'notary' => 'enp',
+            'principal' => 'principal',
+            'witness' => 'witness',
+            _ => null,
+          };
+        }
+      }
+    }
+    final Object? requiredRoles = body['requiredRoles'];
+    if (me == null ||
+        role == null ||
+        requiredRoles is! List ||
+        !requiredRoles.contains(role)) {
+      // Not a signer in a capacity that owes a statement here.
+      return SignerAttestation(
+        required_: true,
+        role: null,
+        text: null,
+        acknowledged: false,
+        signingMode: signingMode,
+      );
+    }
+    final Object? rows = body['attestations'];
+    final bool acknowledged =
+        rows is List &&
+        rows.any(
+          (Object? row) =>
+              row is Map && row['userId'] == me && row['role'] == role,
+        );
+    String? text;
+    if (!acknowledged) {
+      final Object? content = _body(
+        (await _dio.get<Object?>(
+          previewEndpoint(appointmentId),
+          queryParameters: <String, Object?>{
+            'id': appointmentId,
+            'documentFileId': documentFileId,
+            'role': role,
+          },
+        )).data,
+      )['content'];
+      text = content is String ? content : null;
+    }
+    return SignerAttestation(
+      required_: true,
+      role: role,
+      text: text,
+      acknowledged: acknowledged,
+      signingMode: signingMode,
+    );
   }
 
   @override
@@ -159,17 +255,29 @@ class HttpIenAttestationClient implements IenAttestationClient {
         'acknowledged': true,
       },
     );
-    return _read(response.data);
+    final Map<String, Object?> body = _body(response.data);
+    // Without the viewer fields (MQA-5 F2) the answer cannot say whose row it recorded;
+    // a `200` means this caller's, in the capacity it asked for.
+    if (!body.containsKey('viewerRole')) {
+      return SignerAttestation(
+        required_: true,
+        role: role,
+        text: null,
+        acknowledged: true,
+        signingMode: body['signingMode'] == 'pre_signed'
+            ? 'pre_signed'
+            : 'live',
+      );
+    }
+    return SignerAttestation.fromJson(body);
   }
 
-  static SignerAttestation _read(Object? body) {
+  static Map<String, Object?> _body(Object? body) {
     if (body is! Map<String, Object?>) {
       throw FailureMapper.of(FailureKind.server);
     }
     final Object? inner = body['data'];
-    return SignerAttestation.fromJson(
-      inner is Map<String, Object?> ? inner : body,
-    );
+    return inner is Map<String, Object?> ? inner : body;
   }
 }
 
