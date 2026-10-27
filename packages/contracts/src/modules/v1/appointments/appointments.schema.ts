@@ -162,6 +162,8 @@ export const AppointmentSchema = z.object({
 	 * The client is not charged this amount on the platform.
 	 */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
 	/** How a sent quote is collected. Null until a quote is sent. */
 	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
@@ -848,8 +850,11 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	/**
 	 * Required when every line fee is ₱0. The amount the client already paid
 	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
 	 */
 	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)

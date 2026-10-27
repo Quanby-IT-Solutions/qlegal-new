@@ -79,14 +79,14 @@ describe("resolveQuoteExternalPaidFeePhp", () => {
 		).toBeNull()
 	})
 
-	it("uses the outside amount for a one-transaction billing quote", () => {
-		expect(
+	it("rejects an outside amount on a billing-arrangement quote", () => {
+		expect(() =>
 			resolveQuoteExternalPaidFeePhp({
 				platformTotalPhp: 1500,
 				paymentChannel: "billing_arrangement",
 				externalPaidFeePhp: 2000,
 			})
-		).toBe(2000)
+		).toThrow(/monthly retainer only/i)
 	})
 
 	it("returns null for a quote statement without an outside amount", () => {
@@ -253,61 +253,58 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 		}
 	})
 
-	it("accepts a retainer billing arrangement with document fees and no outside amount", () => {
+	it("accepts a company retainer billing arrangement with document fees", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [PAID_LINE],
+			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("billing_arrangement")
+			expect(result.data.billingCompanyId).toBe("company-1")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("rejects billing arrangement without a company", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [PAID_LINE],
 			paymentChannel: "billing_arrangement",
 		})
-		expect(result.success).toBe(true)
-		if (result.success) {
-			expect(result.data.paymentChannel).toBe("billing_arrangement")
-			expect(result.data.externalPaidFeePhp).toBeUndefined()
-		}
+		expect(result.success).toBe(false)
+		expect(messages(result).join(" ")).toMatch(/billing company/i)
 	})
 
-	it("accepts a one-transaction billing arrangement with document fees and an arrangement amount", () => {
+	it("rejects one-transaction outside fee on billing arrangement", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [PAID_LINE],
 			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
 			externalPaidFeePhp: 1500,
 		})
-		expect(result.success).toBe(true)
-		if (result.success) {
-			expect(result.data.paymentChannel).toBe("billing_arrangement")
-			expect(result.data.externalPaidFeePhp).toBe(1500)
-		}
+		expect(result.success).toBe(false)
+		expect(messages(result).join(" ")).toMatch(/monthly retainer only/i)
 	})
 
-	it("accepts a retainer billing arrangement without an outside fee", () => {
+	it("accepts a company retainer billing arrangement at ₱0 document fees", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
 		})
 		expect(result.success).toBe(true)
 		if (result.success) {
 			expect(result.data.paymentChannel).toBe("billing_arrangement")
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
-		}
-	})
-
-	it("accepts a billing arrangement when the platform fee is ₱0 and the outside fee is set", () => {
-		const result = SendBookingQuoteSchema.safeParse({
-			id: "apt-1",
-			...SECRETARY,
-			lineItems: [ZERO_LINE],
-			paymentChannel: "billing_arrangement",
-			externalPaidFeePhp: 1500,
-		})
-		expect(result.success).toBe(true)
-		if (result.success) {
-			expect(result.data.paymentChannel).toBe("billing_arrangement")
-			expect(result.data.externalPaidFeePhp).toBe(1500)
 		}
 	})
 

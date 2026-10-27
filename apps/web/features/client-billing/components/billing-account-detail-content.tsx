@@ -124,18 +124,25 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 		)
 	}
 
-	if (accountQ.isLoading) return <p className="text-muted-foreground text-sm">Loading account…</p>
-	if (!detail) return <p className="text-destructive text-sm">Billing account not found.</p>
+	if (accountQ.isLoading) return <p className="text-muted-foreground text-sm">Loading company…</p>
+	if (!detail) return <p className="text-destructive text-sm">Billing company not found.</p>
+
+	const title =
+		detail.account.companyName?.trim() ||
+		detail.account.clientName?.trim() ||
+		"Billing company"
 
 	return (
 		<div className="space-y-6">
 			<div>
 				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
-					Billing accounts
+					Billing companies
 				</Link>
-				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.account.clientName}</h1>
-				{detail.account.companyName ? (
-					<p className="text-muted-foreground text-sm">{detail.account.companyName}</p>
+				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h1>
+				{detail.account.clientName ? (
+					<p className="text-muted-foreground text-sm">
+						Legacy client account · {detail.account.clientName}
+					</p>
 				) : null}
 				<p className="text-muted-foreground text-sm">
 					Due on the platform: {formatPhp(detail.account.platformDuePhp)}. Arrangement fees are paid
@@ -270,6 +277,32 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 						</ul>
 					</div>
 				) : null}
+			</section>
+
+			<section className="space-y-2">
+				<h2 className="text-sm font-medium">Retainer usage</h2>
+				{(detail.retainerUsage ?? []).length === 0 ? (
+					<p className="text-muted-foreground text-sm">No draws from this company yet.</p>
+				) : (
+					<ul className="space-y-2">
+						{(detail.retainerUsage ?? []).map(charge => (
+							<li
+								key={charge.id}
+								className="flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+							>
+								<span>
+									<span className="font-medium">
+										{charge.usedByClientName?.trim() || "Client"}
+									</span>
+									<span className="text-muted-foreground block text-xs">
+										{charge.description} · {formatWhen(charge.chargedAt)}
+									</span>
+								</span>
+								<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
+							</li>
+						))}
+					</ul>
+				)}
 			</section>
 
 			<section className="space-y-2">

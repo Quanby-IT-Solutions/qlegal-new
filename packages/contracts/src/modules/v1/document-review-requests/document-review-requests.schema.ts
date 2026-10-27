@@ -513,6 +513,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteFeeRemarks: z.string().nullable().optional().default(null),
 	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
 	/** How a sent quote is collected. Null until a quote is sent. */
 	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
@@ -858,8 +860,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/**
 	 * Required when the platform fee is ₱0. The amount the client already paid
 	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
 	 */
 	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
 
 function refineSendDocumentReviewQuote(

@@ -4,8 +4,6 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import type { ClientBillingEligibleClient } from "@repo/contracts"
-
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -19,13 +17,19 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	useBillingAccountsQuery,
-	useBillingEligibleClientsQuery,
 	useGrantBillingAccountMutation,
 	useUpdateBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function accountTitle(account: {
+	companyName: string | null
+	clientName: string | null
+}): string {
+	return account.companyName?.trim() || account.clientName?.trim() || "Billing account"
 }
 
 export function BillingAccountsContent() {
@@ -38,23 +42,23 @@ export function BillingAccountsContent() {
 		<div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
+					<h1 className="text-2xl font-semibold tracking-tight">Billing companies</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Clients on a billing arrangement pay ₱0 on the platform. Their fees are paid outside and
-						listed on a monthly statement.
+						Grant companies a monthly retainer. Quotes draw from that pool and record which client
+						used it. Clients pay ₱0 on the platform.
 					</p>
 				</div>
 				<Button type="button" onClick={() => setGrantOpen(true)}>
-					Grant account
+					Grant company
 				</Button>
 			</div>
 
-			{accountsQ.isLoading ? <p className="text-muted-foreground text-sm">Loading accounts…</p> : null}
+			{accountsQ.isLoading ? <p className="text-muted-foreground text-sm">Loading companies…</p> : null}
 			{accountsQ.isError ? (
-				<p className="text-destructive text-sm">Could not load billing accounts.</p>
+				<p className="text-destructive text-sm">Could not load billing companies.</p>
 			) : null}
 			{!accountsQ.isLoading && items.length === 0 ? (
-				<p className="text-muted-foreground text-sm">No billing accounts yet.</p>
+				<p className="text-muted-foreground text-sm">No billing companies yet.</p>
 			) : null}
 
 			<ul className="space-y-3">
@@ -63,11 +67,13 @@ export function BillingAccountsContent() {
 						<div className="flex flex-wrap items-start justify-between gap-3">
 							<div>
 								<Link href={`/billing-accounts/${account.id}`} className="font-medium hover:underline">
-									{account.clientName}
+									{accountTitle(account)}
 								</Link>
-								<p className="text-muted-foreground text-xs">{account.clientEmail}</p>
-								{account.companyName ? (
-									<p className="text-muted-foreground text-xs">{account.companyName}</p>
+								{account.clientName ? (
+									<p className="text-muted-foreground text-xs">
+										Legacy client account · {account.clientName}
+										{account.clientEmail ? ` · ${account.clientEmail}` : ""}
+									</p>
 								) : null}
 								<p className="mt-2 text-sm">
 									Outside fees not yet on a statement: {formatPhp(account.arrangementUnbilledPhp)}
@@ -91,7 +97,7 @@ export function BillingAccountsContent() {
 										onClick={() =>
 											updateAccount.mutate(
 												{ accountId: account.id, status: "suspended" },
-												{ onError: () => toast.error("Could not update the account") }
+												{ onError: () => toast.error("Could not update the company") }
 											)
 										}
 									>
@@ -106,7 +112,7 @@ export function BillingAccountsContent() {
 										onClick={() =>
 											updateAccount.mutate(
 												{ accountId: account.id, status: "active" },
-												{ onError: () => toast.error("Could not update the account") }
+												{ onError: () => toast.error("Could not update the company") }
 											)
 										}
 									>
@@ -118,29 +124,24 @@ export function BillingAccountsContent() {
 					</li>
 				))}
 			</ul>
-			<GrantBillingAccountDialog open={grantOpen} onOpenChange={setGrantOpen} />
+			<GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
 		</div>
 	)
 }
 
-function GrantBillingAccountDialog({
+function GrantBillingCompanyDialog({
 	open,
 	onOpenChange,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 }) {
-	const [search, setSearch] = React.useState("")
-	const [selected, setSelected] = React.useState<ClientBillingEligibleClient | null>(null)
 	const [companyName, setCompanyName] = React.useState("")
 	const [notes, setNotes] = React.useState("")
-	const clientsQ = useBillingEligibleClientsQuery(search, open)
 	const grant = useGrantBillingAccountMutation()
 
 	React.useEffect(() => {
 		if (!open) {
-			setSearch("")
-			setSelected(null)
 			setCompanyName("")
 			setNotes("")
 		}
@@ -150,42 +151,15 @@ function GrantBillingAccountDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Grant a billing account</DialogTitle>
+					<DialogTitle>Grant a billing company</DialogTitle>
 					<DialogDescription>
-						The client can accept billing-arrangement quotes without paying on the platform.
+						Any client you quote can draw from this company&apos;s monthly retainer. Set the
+						retainer on the company detail page after granting.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-3">
 					<div className="space-y-1">
-						<Label htmlFor="billing-client-search">Client</Label>
-						<Input
-							id="billing-client-search"
-							value={search}
-							placeholder="Search name or email"
-							onChange={event => setSearch(event.target.value)}
-						/>
-					</div>
-					<ul className="max-h-40 space-y-1 overflow-y-auto">
-						{(clientsQ.data?.items ?? []).map(client => (
-							<li key={client.clientUserId}>
-								<button
-									type="button"
-									className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${
-										selected?.clientUserId === client.clientUserId ? "bg-muted" : "hover:bg-muted/60"
-									}`}
-									onClick={() => setSelected(client)}
-								>
-									{client.name}
-									<span className="text-muted-foreground block text-xs">
-										{client.email}
-										{client.hasAccount ? " · already has an account" : ""}
-									</span>
-								</button>
-							</li>
-						))}
-					</ul>
-					<div className="space-y-1">
-						<Label htmlFor="billing-account-company">Company</Label>
+						<Label htmlFor="billing-account-company">Company name</Label>
 						<Input
 							id="billing-account-company"
 							value={companyName}
@@ -206,29 +180,31 @@ function GrantBillingAccountDialog({
 					</div>
 					<Button
 						type="button"
-						disabled={!selected || grant.isPending}
+						disabled={!companyName.trim() || grant.isPending}
 						onClick={() => {
-							if (!selected) return
+							const name = companyName.trim()
+							if (!name) return
 							grant.mutate(
 								{
-									clientUserId: selected.clientUserId,
+									companyName: name,
 									termsDays: 30,
 									notes: notes.trim() || undefined,
-									...(companyName.trim() ? { companyName: companyName.trim() } : {}),
 								},
 								{
 									onSuccess: () => {
-										toast.success("Billing account granted")
+										toast.success("Billing company granted")
 										onOpenChange(false)
 									},
 									onError: error => {
-										toast.error(error instanceof Error ? error.message : "Could not grant the account")
+										toast.error(
+											error instanceof Error ? error.message : "Could not grant the company"
+										)
 									},
 								}
 							)
 						}}
 					>
-						Grant account
+						Grant company
 					</Button>
 				</div>
 			</DialogContent>

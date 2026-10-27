@@ -22,12 +22,18 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 	if (statementQ.isLoading) return <p className="text-muted-foreground text-sm">Loading statement…</p>
 	if (!detail) return <p className="text-destructive text-sm">Billing statement not found.</p>
 
+	const accountLabel =
+		detail.account.companyName?.trim() ||
+		detail.account.clientName?.trim() ||
+		"Billing company"
 	const exportInput = {
 		periodLabel: detail.statement.periodLabel,
-		clientName: detail.account.clientName,
+		clientName: accountLabel,
 		enpName: detail.account.enpName,
 		charges: detail.charges.map(charge => ({
-			description: charge.description,
+			description: charge.usedByClientName
+				? `${charge.description} (${charge.usedByClientName})`
+				: charge.description,
 			amountPhp: charge.amountPhp,
 		})),
 		arrangementPhp: detail.statement.arrangementPhp,
@@ -66,7 +72,7 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 				</Link>
 				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.statement.periodLabel}</h1>
 				<p className="text-muted-foreground text-sm">
-					{detail.account.enpName} · {detail.account.clientName}
+					{detail.account.enpName} · {accountLabel}
 				</p>
 			</div>
 
@@ -82,8 +88,18 @@ export function BillingStatementDetailContent({ statementId }: { statementId: st
 
 			<ul className="space-y-2">
 				{detail.charges.map(charge => (
-					<li key={charge.id} className="flex justify-between rounded-md border px-3 py-2 text-sm">
-						<span>{charge.description}</span>
+					<li
+						key={charge.id}
+						className="flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+					>
+						<span>
+							{charge.description}
+							{charge.usedByClientName ? (
+								<span className="text-muted-foreground block text-xs">
+									Client: {charge.usedByClientName}
+								</span>
+							) : null}
+						</span>
 						<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
 					</li>
 				))}
