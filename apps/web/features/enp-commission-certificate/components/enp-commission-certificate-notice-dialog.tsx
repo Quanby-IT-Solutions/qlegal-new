@@ -22,11 +22,18 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 	const dismiss = useDismissEnpCommissionCertificateNoticeMutation()
 	const [open, setOpen] = React.useState(true)
 	const certificate = profile.enpCommissionCertificate
+	// Existing ENPs created before the commission-certificate upload flow do not
+	// have a fileObjectId. Their legacy certified status is still proof that a
+	// commission certificate was already accepted.
+	const hasExistingCommissionCertificate =
+		certificate?.status === "approved" ||
+		Boolean(certificate?.fileObjectId) ||
+		profile.certificateStatus === "active" ||
+		Boolean(profile.certificateId)
 
 	if (
 		profile.accountRoleBadge !== "lawyer" ||
-		certificate?.status === "approved" ||
-		certificate?.fileObjectId ||
+		hasExistingCommissionCertificate ||
 		certificate?.noticeDismissedAt
 	) {
 		return null
