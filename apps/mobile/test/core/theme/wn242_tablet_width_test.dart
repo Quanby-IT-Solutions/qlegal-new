@@ -232,6 +232,9 @@ void main() {
         // A card only ever placed inside capped hosts: the review step's QFormLayout and
         // the lawyer's quote sheet, which holds its form at 640.
         'lib/features/request/presentation/widgets/consultation_acknowledgment.dart',
+        // FLOW-3: placed only in capped hosts, the quote screen and the pay-directly
+        // screen, both laid out by QFormLayout.
+        'lib/features/request/presentation/widgets/quote_expiry_card.dart',
         'lib/features/request/presentation/widgets/request_fee_card.dart',
         'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
         'lib/features/session/presentation/widgets/session_chat_panel.dart',
