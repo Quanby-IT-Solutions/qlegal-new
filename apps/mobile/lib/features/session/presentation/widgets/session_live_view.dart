@@ -131,7 +131,11 @@ class SessionLiveView extends StatelessWidget {
             unreadMessages: unreadMessages,
           ),
           Expanded(child: _stage(l10n)),
-          _dock(context, theme, l10n),
+          // **Not while the chat is open** (MQA-5 F3). The room cannot scroll, so the
+          // keyboard takes its height from this column; with the dock still standing the
+          // stage the chat is drawn in was squeezed to nothing and the column overflowed.
+          // The chat covers the stage and has its own Close; the dock returns with it.
+          if (chat == null) _dock(context, theme, l10n),
           SessionLiveControls(
             isConsultation: isConsultation,
             state: state,
