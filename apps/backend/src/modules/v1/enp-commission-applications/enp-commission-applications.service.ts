@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import type {
 	DenyEnpCommissionApplication,
@@ -411,6 +411,19 @@ export class EnpCommissionApplicationsService {
 				.update(enpProfiles)
 				.set({
 					commissionValidUntil: termEndDate,
+					// Granting an electronic commission means the ENP already has a certificate;
+					// do not force the separate upload+approve prompt afterward.
+					certificateStatus: "certified",
+					commissionCertificateStatus: "approved",
+					courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
+					...(input.certificateFileObjectId
+						? {
+								commissionCertificateFileObjectId: input.certificateFileObjectId,
+								commissionCertificateSubmittedAt: now,
+								commissionCertificateReviewedAt: now,
+								commissionCertificateReviewedByUserId: ctx.userId,
+							}
+						: {}),
 					updatedAt: now,
 				})
 				.where(eq(enpProfiles.userId, row.applicantUserId))
