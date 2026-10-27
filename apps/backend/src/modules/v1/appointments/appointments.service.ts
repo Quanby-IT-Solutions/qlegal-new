@@ -227,6 +227,7 @@ import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-chi
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
+	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -8627,38 +8628,38 @@ export class AppointmentsService {
 					row.bookingPaymentMethod,
 					"tokens"
 				)
-				if (notarialFeePhp > 0 || outstandingPhp > 0) {
-					if (row.bookingPaymentMethod === "cash") {
-						// Cash bookings are settled in person; no online intent required.
-					} else if (
-						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresOnlinePayment(row.sessionMode)
-					) {
-						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
-						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
-						const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
-						const coveredByTokens = walletApplied >= tokensDuePhp
-						let coveredByCard = false
-						if (!coveredByTokens && paidOnline > 0) {
-							// e-Snapped invoices and direct ENP payments are billed without MDR.
-							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
-								id,
-								undefined,
-								undefined,
-								"card",
-								succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
-							)
-							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
-							coveredByCard = walletApplied + paidOnline >= cardDuePhp
-						}
-						if (!coveredByTokens && !coveredByCard) {
-							throw new ORPCError("FORBIDDEN", {
-								message: isAssignedClient
-									? "Complete payment before you can start this meeting"
-									: "The client must complete payment before you can start this meeting",
-							})
-						}
+				if (
+					meetingStartRequiresOnlinePaymentCoverage({
+						notarialFeePhp,
+						outstandingPhp,
+						bookingPaymentMethod: row.bookingPaymentMethod,
+						sessionMode: row.sessionMode,
+					})
+				) {
+					const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
+					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+					const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
+					const coveredByTokens = walletApplied >= tokensDuePhp
+					let coveredByCard = false
+					if (!coveredByTokens && paidOnline > 0) {
+						// e-Snapped invoices and direct ENP payments are billed without MDR.
+						const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
+							id,
+							undefined,
+							undefined,
+							"card",
+							succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
+						)
+						const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
+						coveredByCard = walletApplied + paidOnline >= cardDuePhp
+					}
+					if (!coveredByTokens && !coveredByCard) {
+						throw new ORPCError("FORBIDDEN", {
+							message: isAssignedClient
+								? "Complete payment before you can start this meeting"
+								: "The client must complete payment before you can start this meeting",
+						})
 					}
 				}
 			}
