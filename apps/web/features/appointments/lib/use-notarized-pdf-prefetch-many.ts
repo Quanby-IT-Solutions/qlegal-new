@@ -103,7 +103,7 @@ export function useNotarizedPdfPrefetchMany(
 					await fetchNotarizedPdfBlob(item.url, {
 						signal: controller.signal,
 						maxAttempts: 1,
-						skipFailureToast: true,
+						skipFailureCooldown: true,
 					})
 					if (cancelled) return
 					setOne(item.id, { isReady: true, isLoading: false, error: null })
