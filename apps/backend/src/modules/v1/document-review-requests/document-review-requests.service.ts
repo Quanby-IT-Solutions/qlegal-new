@@ -1642,6 +1642,8 @@ export class DocumentReviewRequestsService {
 				paymentChannel: input.paymentChannel,
 				externalPayment: input.externalPayment,
 				externalPaidFeePhp: input.externalPaidFeePhp,
+				secretaryName: "",
+				secretaryPhone: "",
 			})
 		} catch (err) {
 			// A quote that never went out leaves nothing for the client; drop the draft.
@@ -2986,9 +2988,14 @@ export class DocumentReviewRequestsService {
 			allowZeroFee: true,
 		})
 		if (quoteFeeTotal > 0) {
+			// Keep billing/waive/cash/external — do not fall through to AltPayNet when line fees
+			// are book/arrangement prices (one-transaction billing) with ₱0 platform due.
 			const channel =
-				updated.quotePaymentChannel === "cash"
-					? "cash"
+				updated.quotePaymentChannel === "cash" ||
+				updated.quotePaymentChannel === "billing_arrangement" ||
+				updated.quotePaymentChannel === "waived" ||
+				updated.quotePaymentChannel === "external"
+					? updated.quotePaymentChannel
 					: useExternalPayment
 						? "external"
 						: "altpaynet"
@@ -3001,6 +3008,11 @@ export class DocumentReviewRequestsService {
 				.where(eq(appointments.id, quoteAppointmentId))
 			if (channel === "cash") {
 				await this.withdrawQuotePayment(quoteAppointmentId, "Cash quote")
+			} else if (channel === "billing_arrangement" || channel === "waived") {
+				await this.withdrawQuotePayment(
+					quoteAppointmentId,
+					channel === "waived" ? "Waived quote" : "Billing arrangement quote"
+				)
 			} else if (hybridSetupAwaitingConfirmation(updated)) {
 				await this.withdrawQuotePayment(quoteAppointmentId, HYBRID_SETUP_PENDING_REASON)
 			} else {

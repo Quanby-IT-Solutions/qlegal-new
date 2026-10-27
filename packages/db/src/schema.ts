@@ -4966,12 +4966,15 @@ export const documentReviewRequests = createTable(
 		 * Not charged again on the platform.
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
-		/** `billing_arrangement` records the outside fee on the client's monthly statement. `waived` collects nothing. */
+		/**
+		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
+		 * records the outside fee on the client's monthly statement; `waived` collects nothing.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
