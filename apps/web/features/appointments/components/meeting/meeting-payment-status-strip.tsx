@@ -29,12 +29,14 @@ export function MeetingPaymentStatusStrip({
 			: paymentStatus.totalFeePhp
 	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
 	const cashDue = !paid && paymentStatus.bookingPaymentMethod === "cash"
+	const billedSettlement = paymentStatus.bookingPaymentMethod === "billed"
+	const settledLook = paid || billedSettlement
 
 	return (
 		<div
 			className={cn(
 				"rounded-md border px-3 py-2 text-xs leading-relaxed",
-				paid
+				settledLook
 					? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
 					: "border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100",
 				className
@@ -42,7 +44,14 @@ export function MeetingPaymentStatusStrip({
 			role="status"
 			aria-live="polite"
 		>
-			{paid ? (
+			{billedSettlement ? (
+				<p>
+					<span className="font-medium">Billing arrangement</span>
+					{" — "}
+					settled outside the platform.
+					{role === "enp" ? " You can end the session when ready." : null}
+				</p>
+			) : paid ? (
 				<p className="font-medium">
 					{role === "enp" ? (
 						creditPaid ? (

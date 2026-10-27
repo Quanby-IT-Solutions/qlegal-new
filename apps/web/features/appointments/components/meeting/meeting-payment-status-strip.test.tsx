@@ -67,6 +67,29 @@ describe("MeetingPaymentStatusStrip", () => {
 		expect(screen.getByText(/Payment tab on the client's screen/)).toBeInTheDocument()
 	})
 
+	it("tells both sides a billed retainer is settled outside the platform", () => {
+		const { rerender } = render(
+			<MeetingPaymentStatusStrip
+				role="enp"
+				paymentStatus={status({ bookingPaymentMethod: "billed", paid: true, amountDuePhp: 0 })}
+			/>
+		)
+
+		expect(screen.getByText("Billing arrangement")).toBeInTheDocument()
+		expect(screen.getByText(/settled outside the platform/)).toBeInTheDocument()
+		expect(screen.queryByText(/Payment tab/)).not.toBeInTheDocument()
+		expect(screen.queryByText("Awaiting client payment")).not.toBeInTheDocument()
+
+		rerender(
+			<MeetingPaymentStatusStrip
+				role="client"
+				paymentStatus={status({ bookingPaymentMethod: "billed", paid: true, amountDuePhp: 0 })}
+			/>
+		)
+		expect(screen.getByText("Billing arrangement")).toBeInTheDocument()
+		expect(screen.queryByText(/You can end the session/)).not.toBeInTheDocument()
+	})
+
 	it("keeps the received copy after a cash quote is marked paid", () => {
 		render(
 			<MeetingPaymentStatusStrip
