@@ -1,13 +1,15 @@
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
-import type { AdminEnpCommissionCertificate } from "@repo/contracts"
+import type {
+	AdminEnpCommissionCertificate,
+	AdminEnpCommissionCertificatesPage,
+	AdminListEnpCommissionCertificatesInput,
+} from "@repo/contracts"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-
-type ListStatus = "pending" | "approved" | "rejected" | "all"
 
 const reviewer = alias(users, "commission_certificate_reviewer")
 
@@ -62,15 +64,47 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 }
 
 export async function listEnpCommissionCertificates(
-	status: ListStatus
-): Promise<AdminEnpCommissionCertificate[]> {
-	const rows =
-		status === "all"
-			? await selectCertificateRows().orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
-			: await selectCertificateRows()
-					.where(eq(enpProfiles.commissionCertificateStatus, status))
-					.orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
-	return rows.map(toAdminCertificate)
+	input: AdminListEnpCommissionCertificatesInput
+): Promise<AdminEnpCommissionCertificatesPage> {
+	const conditions: SQL[] = []
+	if (input.status !== "all") {
+		conditions.push(eq(enpProfiles.commissionCertificateStatus, input.status))
+	}
+	if (input.search) {
+		const pattern = `%${input.search}%`
+		conditions.push(
+			or(
+				ilike(users.email, pattern),
+				ilike(users.name, pattern),
+				ilike(enpProfiles.firstName, pattern),
+				ilike(enpProfiles.lastName, pattern),
+				ilike(enpProfiles.phoneE164, pattern)
+			)!
+		)
+	}
+	const where = conditions.length > 0 ? and(...conditions) : undefined
+	const page = input.page
+	const pageSize = input.pageSize
+	const offset = (page - 1) * pageSize
+
+	const [{ total = 0 } = { total: 0 }] = await db
+		.select({ total: count() })
+		.from(enpProfiles)
+		.innerJoin(users, eq(users.id, enpProfiles.userId))
+		.where(where)
+
+	const rows = await selectCertificateRows()
+		.where(where)
+		.orderBy(desc(enpProfiles.commissionCertificateSubmittedAt))
+		.limit(pageSize)
+		.offset(offset)
+
+	return {
+		items: rows.map(toAdminCertificate),
+		total: Number(total),
+		page,
+		pageSize,
+	}
 }
 
 async function getEnpCommissionCertificate(userId: string): Promise<AdminEnpCommissionCertificate> {

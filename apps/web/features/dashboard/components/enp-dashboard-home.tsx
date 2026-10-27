@@ -27,16 +27,12 @@ import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
-import {
-	surfaceEdge,
-	surfaceMark,
-	surfaceText,
-	type SurfaceTone,
-} from "@/core/lib/surface-palette"
+import { surfaceEdge, surfaceMark, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/start-enp-dashboard-tour-button"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
@@ -168,7 +164,9 @@ function StatCard({
 			<IconMark icon={icon} tone={tone} />
 			<div className="min-w-0 flex-1">
 				<p className="text-muted-foreground text-xs">{label}</p>
-				<p className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}>
+				<p
+					className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}
+				>
 					{loading ? "…" : value}
 				</p>
 				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
@@ -264,7 +262,9 @@ function QuickAction({
 			<IconMark icon={icon} tone={tone} />
 			<span className="min-w-0 flex-1">
 				<span className="text-foreground block text-sm font-medium">{title}</span>
-				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">{description}</span>
+				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
+					{description}
+				</span>
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
@@ -398,7 +398,8 @@ export function EnpDashboardHome({
 					</p>
 					{profile.subOrgName ? (
 						<p className="text-muted-foreground mt-1 text-sm break-words">
-							Notary public at <span className="text-foreground font-medium">{profile.subOrgName}</span>
+							Notary public at{" "}
+							<span className="text-foreground font-medium">{profile.subOrgName}</span>
 						</p>
 					) : null}
 				</div>
@@ -460,7 +461,10 @@ export function EnpDashboardHome({
 					) : visibleAppointments.length === 0 ? (
 						<p className="text-muted-foreground px-1 py-8 text-center text-sm">
 							No client appointments yet. New requests appear in{" "}
-							<Link href={appointmentsHref} className="text-primary font-medium underline-offset-2 hover:underline">
+							<Link
+								href={appointmentsHref}
+								className="text-primary font-medium underline-offset-2 hover:underline"
+							>
 								Appointments
 							</Link>
 							.
@@ -479,7 +483,10 @@ export function EnpDashboardHome({
 										<div className="min-w-0 flex-1">
 											<Link
 												href={detailsHref}
-												className={cn("font-semibold break-words hover:underline", surfaceText.navy)}
+												className={cn(
+													"font-semibold break-words hover:underline",
+													surfaceText.navy
+												)}
 											>
 												{appointment.title}
 											</Link>
@@ -491,7 +498,12 @@ export function EnpDashboardHome({
 														surfaceMark.teal
 													)}
 												>
-													<HugeiconsIcon icon={Video01Icon} className="size-3" strokeWidth={2} aria-hidden />
+													<HugeiconsIcon
+														icon={Video01Icon}
+														className="size-3"
+														strokeWidth={2}
+														aria-hidden
+													/>
 													{sessionPlace(appointment)}
 												</span>
 											</p>
@@ -505,7 +517,10 @@ export function EnpDashboardHome({
 											{canJoin ? (
 												<Link
 													href={appointmentLobbyPath(appointment.id, profile.role)}
-													className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto sm:min-w-28")}
+													className={cn(
+														buttonVariants({ size: "sm" }),
+														"w-full sm:w-auto sm:min-w-28"
+													)}
 												>
 													Join Session
 												</Link>
@@ -544,12 +559,18 @@ export function EnpDashboardHome({
 										? formatPeso(appointment.quoteTotalPhp)
 										: null
 								return (
-									<li key={appointment.id} className="border-border flex items-center gap-3 border-b py-4 last:border-b-0">
+									<li
+										key={appointment.id}
+										className="border-border flex items-center gap-3 border-b py-4 last:border-b-0"
+									>
 										<DateBlock iso={appointment.scheduledAt} />
 										<div className="min-w-0 flex-1">
 											<Link
 												href={`/appointments/${appointment.id}` as Route}
-												className={cn("font-semibold break-words hover:underline", surfaceText.navy)}
+												className={cn(
+													"font-semibold break-words hover:underline",
+													surfaceText.navy
+												)}
 											>
 												{appointment.title}
 											</Link>
@@ -558,11 +579,15 @@ export function EnpDashboardHome({
 											</p>
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
-											<span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}>
+											<span
+												className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}
+											>
 												{pill.label}
 											</span>
 											{amount ? (
-												<span className={cn("text-sm font-semibold", surfaceText.navy)}>{amount}</span>
+												<span className={cn("text-sm font-semibold", surfaceText.navy)}>
+													{amount}
+												</span>
 											) : null}
 										</div>
 									</li>
@@ -576,12 +601,22 @@ export function EnpDashboardHome({
 			<div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
 				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5 xl:order-1">
 					<h2 className={cn("mb-1 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
+						<HugeiconsIcon
+							icon={Shield01FreeIcons}
+							className="size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Practice Status
 					</h2>
-					<p className="text-muted-foreground mb-3 text-sm">Identity, certification, and Supreme Court commission.</p>
+					<p className="text-muted-foreground mb-3 text-sm">
+						Identity, certification, and Supreme Court commission.
+					</p>
 					{identityBlocked ? (
-						<IdentityDuplicateBlockedNotice reference={profile.identityBlockedReference} showSupportLink={false} />
+						<IdentityDuplicateBlockedNotice
+							reference={profile.identityBlockedReference}
+							showSupportLink={false}
+						/>
 					) : null}
 					<ul className="divide-border divide-y">
 						{practiceRows.map(row => (
@@ -593,7 +628,10 @@ export function EnpDashboardHome({
 									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
 										<HugeiconsIcon
 											icon={CheckmarkCircle02Icon}
-											className={cn("size-4 shrink-0", row.done ? surfaceText.teal : surfaceText.crimson)}
+											className={cn(
+												"size-4 shrink-0",
+												row.done ? surfaceText.teal : surfaceText.crimson
+											)}
 											strokeWidth={2}
 											aria-hidden
 										/>
@@ -671,8 +709,8 @@ export function EnpDashboardHome({
 					</h2>
 					<div className="flex flex-1 flex-col justify-between gap-4">
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Questions about a session, a commission filing, or your notarial book? The {brand.shortName}{" "}
-							support team can help.
+							Questions about a session, a commission filing, or your notarial book? The{" "}
+							{brand.shortName} support team can help.
 						</p>
 						<div className="space-y-2 text-sm">
 							<p className="flex items-center gap-2">
@@ -682,7 +720,10 @@ export function EnpDashboardHome({
 									strokeWidth={2}
 									aria-hidden
 								/>
-								<a href={`mailto:${brand.supportEmail}`} className="text-primary break-all hover:underline">
+								<a
+									href={`mailto:${brand.supportEmail}`}
+									className="text-primary break-all hover:underline"
+								>
 									{brand.supportEmail}
 								</a>
 							</p>
@@ -717,7 +758,12 @@ export function EnpDashboardHome({
 					<div className="mt-auto flex flex-wrap gap-2">
 						{canViewCertificate ? (
 							<>
-								<Button type="button" size="sm" disabled={certificateViewDisabled} onClick={onViewCertificate}>
+								<Button
+									type="button"
+									size="sm"
+									disabled={certificateViewDisabled}
+									onClick={onViewCertificate}
+								>
 									View
 								</Button>
 								<Button
@@ -780,21 +826,36 @@ export function EnpDashboardHome({
 									Electronic Notarial Commission
 								</h2>
 								<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-									Submit qualifications, supporting documents, and undertakings to the Electronic Notary
-									Administrator.
+									Submit qualifications, supporting documents, and undertakings to the Electronic
+									Notary Administrator.
 								</p>
 							</div>
 						</div>
-						<Link href={commissionHref} className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit")}>
+						{profile.enpCommissionCertificate?.fileObjectId ? (
+							<EnpCommissionCertificateFileActions
+								fileObjectId={profile.enpCommissionCertificate.fileObjectId}
+							/>
+						) : null}
+						<Link
+							href={commissionHref}
+							className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit")}
+						>
 							{commissionLabel}
 						</Link>
 					</section>
 				) : (
 					<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5">
-						<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Supreme Court commission</h2>
+						<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
+							Supreme Court commission
+						</h2>
 						<p className="text-muted-foreground text-sm leading-relaxed">
 							{scLabel}. {scHint}
 						</p>
+						{profile.enpCommissionCertificate?.fileObjectId ? (
+							<EnpCommissionCertificateFileActions
+								fileObjectId={profile.enpCommissionCertificate.fileObjectId}
+							/>
+						) : null}
 						<Link
 							href={profileHref}
 							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}

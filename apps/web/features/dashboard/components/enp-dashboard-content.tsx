@@ -328,7 +328,10 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
-			{profile.enpCommissionCertificate?.status !== "approved" ? (
+			{!profile.enpCommissionCertificate?.fileObjectId &&
+			profile.accountRoleBadge !== "enp" &&
+			profile.role !== "enp" &&
+			profile.enpCommissionCertificate?.status !== "approved" ? (
 				<EnpCommissionCertificateCard profile={profile} />
 			) : null}
 
