@@ -7,6 +7,8 @@ import {
 	DocumentSigningDetailsSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 } from "./document-review-requests.schema.js"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -215,12 +217,14 @@ describe("resolveCreateFileSigning", () => {
 			{
 				partyIndex: 1,
 				name: "Juan Cruz",
+				email: "juan@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
 			},
 			{
 				partyIndex: 2,
 				name: "Ana Reyes",
+				email: "ana@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
 			},
@@ -366,5 +370,68 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 	it("treats reviews without initiatedBy as client-initiated", () => {
 		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse(undefined)).toBe("client")
 		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse("enp")).toBe("enp")
+	})
+})
+
+describe("witness emails", () => {
+	const parties = [
+		{
+			partyIndex: 0,
+			name: "Client",
+			email: "client@example.com",
+			signedAt: null,
+			signedLocation: null,
+		},
+		{ partyIndex: 1, name: "Ana", signedAt: null, signedLocation: null },
+	]
+
+	it("rejects a remote upload whose additional party has no email", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			sessionMode: "remote",
+			documents: [
+				{
+					fileObjectId: "file-1",
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties,
+					},
+				},
+			],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("keeps older signing details without an email field", () => {
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties,
+			}).success
+		).toBe(true)
+	})
+
+	it("collects one address when two documents name the same witness", () => {
+		const witness = { email: " Ana@Example.com " }
+		expect(
+			witnessEmailsFromSigningDetails(
+				[
+					{ clientSigningDetails: { parties: [{ email: "client@example.com" }, witness] } },
+					{ clientSigningDetails: { parties: [{}, { email: "ana@example.com" }] } },
+				],
+				"client@example.com"
+			)
+		).toEqual(["ana@example.com"])
+		expect(
+			witnessPartyEmailErrors(
+				{ parties: [{}, { email: "client@example.com" }] },
+				"client@example.com"
+			)[0]
+		).toMatch(/not yours/)
 	})
 })
