@@ -8,6 +8,7 @@ import 'package:mobile/features/delivery/presentation/screens/completion_screen.
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 
 /// `WN-265` — the session's own document surfaces were each missing half of the set.
 ///
@@ -51,6 +52,7 @@ void main() {
     String? documentPassword,
   }) => host(
     NotarialSessionScreen(
+      endedOutcome: SessionOutcome.signed,
       // The ended panel, which is where the document lives once the act is over.
       state: const NotarialSessionState(phase: ConnectionPhase.ended),
       notarizedPdfReady: true,

@@ -9,6 +9,7 @@ import 'package:mobile/features/session/presentation/screens/notarial_session_sc
 import 'package:mobile/features/session/presentation/screens/review_and_sign_screen.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 
 import 'notario_screen_entry.dart';
 import 'notario_session_video_fixtures.dart';
@@ -112,6 +113,7 @@ Widget _session(
   Widget? video,
   Widget? selfView,
 }) => NotarialSessionScreen(
+  endedOutcome: SessionOutcome.signed,
   state: state,
   notaryName: 'Atty. Maria Reyes',
   onToggle: _ignoreSessionControl,

@@ -4242,6 +4242,18 @@ class AppL10nEn extends AppL10n {
       'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.';
 
   @override
+  String get vidEndedUnfinishedBody =>
+      'Signing wasn\'t finished before the session ended, so there\'s no notarised document from it. If you still need it notarised, ask your notary or get help.';
+
+  @override
+  String get vidEndedDeclinedBody =>
+      'Someone declined this document, so it couldn\'t be notarised.';
+
+  @override
+  String get vidEndedUnknownBody =>
+      'Check your documents for how your request stands.';
+
+  @override
   String vidEndedWhen(String window) {
     return 'This usually takes $window.';
   }
@@ -14265,6 +14277,18 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidEndedBody =>
       '«Ţĥé ñôţářÿ îš çômpļéţîñğ ÿôûř ðôçûméñţ ñôŵ. Ŵé\'ļļ ñôţîfÿ ÿôû ţĥé môméñţ îţ\'š řéáðÿ, áñð ÿôû\'ļļ fîñð îţ îñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidEndedUnfinishedBody =>
+      '«Šîğñîñğ ŵášñ\'ţ fîñîšĥéð béfôřé ţĥé šéššîôñ éñðéð, šô ţĥéřé\'š ñô ñôţářîšéð ðôçûméñţ fřôm îţ. Îf ÿôû šţîļļ ñééð îţ ñôţářîšéð, ášķ ÿôûř ñôţářÿ ôř ğéţ ĥéļp. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidEndedDeclinedBody =>
+      '«Šôméôñé ðéçļîñéð ţĥîš ðôçûméñţ, šô îţ çôûļðñ\'ţ bé ñôţářîšéð. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidEndedUnknownBody =>
+      '«Çĥéçķ ÿôûř ðôçûméñţš fôř ĥôŵ ÿôûř řéqûéšţ šţáñðš. ng ang mga sa ay at»';
 
   @override
   String vidEndedWhen(String window) {

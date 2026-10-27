@@ -10,6 +10,7 @@ import 'package:mobile/features/ops/presentation/screens/forced_update_screen.da
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 
 import 'support/wn242_public_screen_cases.dart';
 
@@ -127,6 +128,7 @@ void main() {
       ),
       (
         screen: NotarialSessionScreen(
+          endedOutcome: SessionOutcome.signed,
           state: const NotarialSessionState().ended(),
           notaryName: 'Atty. Maria Reyes',
           onToggle: (_) {},

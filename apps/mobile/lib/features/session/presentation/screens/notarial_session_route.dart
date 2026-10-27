@@ -672,6 +672,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // `VideoPhase.disconnected` maps straight to `ConnectionPhase.ended` above, with no
     // server round trip in between — so the completion prefetch has to be triggered from
     // here too, not only from `_readState`'s own callers (`PAL-20`).
+    _readOutcomeAtEnd();
     _maybePrefetchNotarizedDocument();
     // The phase this render just landed on decides whether the fallback poll should be
     // running (`session end` fix). Checked on every room change, not only the ones that
@@ -844,6 +845,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // socket has not said otherwise is the ambiguity FR-VID-04 exists to remove.
       if (remote.status.isOver) {
         setState(() => _state = _state.copyWith(phase: ConnectionPhase.ended));
+        _readOutcomeAtEnd();
         _maybePrefetchNotarizedDocument();
         // Whatever was polling (this read may itself have been one tick of it) has
         // nothing left to watch for once the phase is `ended`.
@@ -866,6 +868,39 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               _journey.notarizedPdfReady) ||
           // MUL-6: in a session of several, any sealed document is a delivery.
           (_documents.length > 1 && _sealedDocumentIds.isNotEmpty));
+
+  /// How the act stood at the end, for the ended panel (FLOW-4).
+  ///
+  /// **Signed is shown as soon as it is known; anything else waits for the read taken at
+  /// the end.** A normal end needs every book entry signed, so a journey still short of
+  /// complete at that moment is usually one the last `signingChanged` has not reached
+  /// yet. Saying "unfinished" from it would be the same false claim in the other
+  /// direction, so until [_readOutcomeAtEnd] returns the panel claims nothing.
+  SessionOutcome get _endedOutcome {
+    final SessionOutcome outcome = SessionOutcome.of(
+      _journey.stage,
+      anySealed: _documents.length > 1 && _sealedDocumentIds.isNotEmpty,
+    );
+    if (outcome == SessionOutcome.signed) return outcome;
+    return _outcomeReadAtEnd ? outcome : SessionOutcome.unknown;
+  }
+
+  /// Whether the signing read taken when the session ended has returned.
+  bool _outcomeReadAtEnd = false;
+  bool _outcomeReadStarted = false;
+
+  /// Reads the signing state once, when the session has just ended (FLOW-4). Both ways
+  /// into `ended` call it; only the first does anything. The read's own failures are
+  /// caught inside [_refreshSigning], which leaves the last answer standing.
+  void _readOutcomeAtEnd() {
+    if (_state.phase != ConnectionPhase.ended || _outcomeReadStarted) return;
+    _outcomeReadStarted = true;
+    unawaited(
+      _refreshSigning().whenComplete(() {
+        if (mounted) setState(() => _outcomeReadAtEnd = true);
+      }),
+    );
+  }
 
   /// Starts the one-time fetch the moment [_showsCompletion] would first be true
   /// (`PAL-20`).
@@ -2118,7 +2153,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // **Whether the completion screen replaces the plain "it's over" state** (`PAL-20`).
       // Both are needed: the notary seals and the file follows, so a session can finish
       // for this signer before the server has produced the PDF.
-      isSigningComplete: _journey.stage == SigningStage.complete,
+      endedOutcome: _endedOutcome,
       notarizedPdfReady: _journey.notarizedPdfReady,
       // **Whether the phone has actually got the bytes** (`PAL-20`), independent of the
       // two above: the server can still refuse the fetch (`WN-232` — a client's session

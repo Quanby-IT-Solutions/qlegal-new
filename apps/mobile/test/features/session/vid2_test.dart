@@ -11,6 +11,7 @@ import 'package:mobile/features/session/presentation/screens/notarial_session_sc
 import 'package:mobile/features/session/presentation/screens/review_and_sign_screen.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 
 import '../../support/evidence.dart';
 import '../../support/harness.dart';
@@ -73,6 +74,7 @@ void main() {
       child: Scaffold(
         key: ValueKey<String>('${state.phase.name}-$isAvailable'),
         body: NotarialSessionScreen(
+          endedOutcome: SessionOutcome.signed,
           state: state,
           notaryName: 'Atty. Reyes',
           documentReadyWindow: window,
@@ -780,6 +782,7 @@ void main() {
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => NotarialSessionScreen(
+          endedOutcome: SessionOutcome.signed,
           state: const NotarialSessionState().ended(),
           notaryName: 'Atty. Reyes',
           onToggle: (SessionControl _) {},

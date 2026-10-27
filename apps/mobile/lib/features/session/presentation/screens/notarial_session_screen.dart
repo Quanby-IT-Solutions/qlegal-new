@@ -6,6 +6,7 @@ import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
@@ -58,7 +59,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.documentPasswordCopied = false,
     this.onCopyDocumentPassword,
     this.onSwitchToAudioOnly,
-    this.isSigningComplete = false,
+    this.endedOutcome = SessionOutcome.unknown,
     this.notarizedPdfReady = false,
     this.isDocumentReady = true,
     this.documentUnavailableReason,
@@ -132,8 +133,11 @@ class NotarialSessionScreen extends StatelessWidget {
   /// meaningless: an audio-only session cannot fall back to audio only.
   final VoidCallback? onSwitchToAudioOnly;
 
-  /// Whether every signer has signed. The processing panel says "signed", not "waiting".
-  final bool isSigningComplete;
+  /// How the act stood when the session ended (FLOW-4). Only [SessionOutcome.signed]
+  /// draws the "everyone has signed" checklist and the document controls; the default
+  /// claims nothing, so a caller that does not know cannot report a signing that did not
+  /// happen.
+  final SessionOutcome endedOutcome;
 
   /// Whether the notarized PDF exists on the server yet.
   final bool notarizedPdfReady;
@@ -193,7 +197,9 @@ class NotarialSessionScreen extends StatelessWidget {
                 : state.phase == ConnectionPhase.ended
                 ? (isConsultation
                       ? _endedConsultation(context, l10n)
-                      : _ended(context, l10n))
+                      : endedOutcome == SessionOutcome.signed
+                      ? _ended(context, l10n)
+                      : _endedWithoutDocument(context, l10n))
                 : _live(),
           ),
         ),
@@ -241,6 +247,46 @@ class NotarialSessionScreen extends StatelessWidget {
       ),
     ],
   );
+
+  /// The ended panel when this session produced no notarised document, or it is not
+  /// known whether it did (FLOW-4): no checklist, no document controls, no "ready by"
+  /// window. Get help is offered only when signing is known to be unfinished, the one
+  /// case with something left to sort out.
+  Widget _endedWithoutDocument(BuildContext context, AppL10n l10n) =>
+      QFormLayout(
+        primaryAction: QButton.primary(
+          key: const Key('session-ended-action'),
+          label: l10n.commonContinue,
+          onPressed: onDone,
+          analyticsAction: 'session_ended_continue',
+        ),
+        secondaryAction: endedOutcome == SessionOutcome.unfinished
+            ? QButton.tertiary(
+                key: const Key('session-ended-help'),
+                label: l10n.docListGetHelp,
+                onPressed: onHelp,
+                fullWidth: true,
+                analyticsAction: 'session_ended_help',
+              )
+            : null,
+        children: <Widget>[
+          Text(
+            l10n.vidEndedTitle,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            switch (endedOutcome) {
+              SessionOutcome.unfinished => l10n.vidEndedUnfinishedBody,
+              SessionOutcome.declined => l10n.vidEndedDeclinedBody,
+              SessionOutcome.signed ||
+              SessionOutcome.unknown => l10n.vidEndedUnknownBody,
+            },
+            key: const Key('session-ended-body'),
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        ],
+      );
 
   Widget _ended(BuildContext context, AppL10n l10n) => QFormLayout(
     primaryAction: QButton.primary(

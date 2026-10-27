@@ -7176,6 +7176,24 @@ abstract class AppL10n {
   /// **'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.'**
   String get vidEndedBody;
 
+  /// FLOW-4 — the ended panel when this signer's part was still owed, as when a REN time block runs out and the system ends the meeting. Replaces vidEndedBody and the signed checklist, which would be false.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing wasn\'t finished before the session ended, so there\'s no notarised document from it. If you still need it notarised, ask your notary or get help.'**
+  String get vidEndedUnfinishedBody;
+
+  /// FLOW-4 — the ended panel when a party declined the document. vidSignDeclinedByParty says the notary is still here, which is no longer true once the session has ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone declined this document, so it couldn\'t be notarised.'**
+  String get vidEndedDeclinedBody;
+
+  /// FLOW-4 — the ended panel when the signing state is not known yet (never read, or still being read after the end). Claims nothing about signing; Continue goes to the documents list.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your documents for how your request stands.'**
+  String get vidEndedUnknownBody;
+
   /// VID-2 / FR-VID-10 — when the document arrives. Client-owned like ONB-10's review window and REQ-1's on-demand wait: omitted entirely until supplied.
   ///
   /// In en, this message translates to:

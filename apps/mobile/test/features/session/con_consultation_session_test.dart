@@ -1087,6 +1087,7 @@ void main() {
           onRejoin: () {},
           onDone: () {},
           isConsultation: isConsultation,
+          endedOutcome: SessionOutcome.signed,
           // Everything the notarisation block would draw, supplied anyway: the consultation
           // branch must ignore it rather than merely not receive it.
           notarizedPdfReady: true,

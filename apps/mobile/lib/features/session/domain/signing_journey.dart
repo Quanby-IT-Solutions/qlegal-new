@@ -289,3 +289,45 @@ class SigningJourney {
     notarizedPdfReady: notarizedPdfReady,
   );
 }
+
+/// How the act stood when the session ended, for the ended panel (FLOW-4).
+///
+/// **The server's status cannot say.** A notary can end a session only once every book
+/// entry is signed (`assertReadyToEndSession`), but a REN meeting whose time block ran
+/// out is ended by the system with that check skipped, and both write the same `ended`.
+/// The ended panel used to say "Everyone has signed" for both, so a client whose time
+/// ran out with nothing signed was told their document was being notarised.
+enum SessionOutcome {
+  /// Everything this signer owes is done, or a document of the act is sealed.
+  signed,
+
+  /// A party refused the document.
+  declined,
+
+  /// The session ended with this signer's part still owed.
+  unfinished,
+
+  /// The signing state is not known: never read, still being read after the end, or
+  /// this user is not a signer. The panel claims nothing either way.
+  unknown;
+
+  /// [anySealed] covers a several-document act (MUL-6), where the selected document's
+  /// stage is not the whole answer.
+  static SessionOutcome of(SigningStage stage, {bool anySealed = false}) {
+    if (anySealed) return SessionOutcome.signed;
+    return switch (stage) {
+      SigningStage.complete => SessionOutcome.signed,
+      SigningStage.declined => SessionOutcome.declined,
+      SigningStage.waitingForTurn ||
+      SigningStage.awaitingPlot ||
+      SigningStage.acknowledge ||
+      SigningStage.signDocument ||
+      SigningStage.documentSigned ||
+      SigningStage.signBookEntry => SessionOutcome.unfinished,
+      SigningStage.unknown ||
+      SigningStage.noDocument ||
+      SigningStage.notAssigned ||
+      SigningStage.viewOnly => SessionOutcome.unknown,
+    };
+  }
+}
