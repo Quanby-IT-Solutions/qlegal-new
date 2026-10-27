@@ -4309,6 +4309,8 @@ export const sessionSignerQueue = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		// Concurrent `in_notarization` is allowed (schedule-gated join). The former
+		// partial unique index session_signer_queue_one_active_uidx was dropped.
 		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
 		index("session_signer_queue_appt_status_idx").on(t.appointmentId, t.status),
 		index("session_signer_queue_appt_queue_number_idx").on(t.appointmentId, t.queueNumber),
@@ -5295,6 +5297,7 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
+				email?: string | null
 				signedAt: string | null
 				signedLocation: string | null
 			}[]
