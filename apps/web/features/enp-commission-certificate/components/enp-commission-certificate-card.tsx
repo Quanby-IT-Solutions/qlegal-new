@@ -38,12 +38,20 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
 	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
-	const hasExistingCertificate = Boolean(certificate?.fileObjectId)
+	const hasExistingCertificate =
+		Boolean(certificate?.fileObjectId) ||
+		status === "approved" ||
+		profile.certificateStatus === "active" ||
+		Boolean(profile.certificateId) ||
+		(Boolean(profile.commissionNumber?.trim()) && Boolean(profile.commissionExpiry))
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	const canUpload =
-		!isEnp && !hasExistingCertificate && status !== "pending" && status !== "approved"
+	// `hasExistingCertificate` already covers status === "approved".
+	const canUpload = !isEnp && !hasExistingCertificate && status !== "pending"
 
-	if (isEnp && !hasExistingCertificate) return null
+	if (isEnp && !certificate?.fileObjectId) return null
+	if (!isEnp && hasExistingCertificate && !certificate?.fileObjectId && status === "none") {
+		return null
+	}
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const next = event.target.files?.[0] ?? null
