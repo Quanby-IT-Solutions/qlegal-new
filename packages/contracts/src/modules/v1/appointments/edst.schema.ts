@@ -14,6 +14,24 @@ export const EDST_COUNT_MAX = 10
 /** Default stamps the ENP attaches when composing a quote. */
 export const EDST_COUNT_DEFAULT = 0
 
+/** Acts that always need at least one documentary stamp on the quote. */
+const NOTARIAL_ACTS_REQUIRING_EDST = new Set(["acknowledgment", "jurat"])
+
+export const EDST_REQUIRED_FOR_ACT_MESSAGE =
+	"Acknowledgment and Jurat quotes require at least 1 eDST stamp."
+
+export function notarialActRequiresEdst(act: string | null | undefined): boolean {
+	return typeof act === "string" && NOTARIAL_ACTS_REQUIRING_EDST.has(act)
+}
+
+export function minEdstCountForNotarialAct(act: string | null | undefined): number {
+	return notarialActRequiresEdst(act) ? 1 : EDST_COUNT_MIN
+}
+
+export function defaultEdstCountForNotarialAct(act: string | null | undefined): number {
+	return notarialActRequiresEdst(act) ? 1 : EDST_COUNT_DEFAULT
+}
+
 export const EdstCountSchema = z.number().int().min(EDST_COUNT_MIN).max(EDST_COUNT_MAX)
 
 /** BIR eDST receipt details recorded per instrument after the client pays the quote. */

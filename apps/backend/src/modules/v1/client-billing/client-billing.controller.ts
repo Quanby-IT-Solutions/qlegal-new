@@ -103,6 +103,17 @@ export class ClientBillingController {
 		})
 	}
 
+	@Implement(v1.clientBilling.listAvailableCompanies)
+	async listAvailableCompanies(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.clientBilling.listAvailableCompanies).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.listAvailableCompanies(
+				resolveQlegalContext(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.clientBilling.listMyAccounts)
 	async listMyAccounts(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.listMyAccounts).handler(async ({ context }) => {

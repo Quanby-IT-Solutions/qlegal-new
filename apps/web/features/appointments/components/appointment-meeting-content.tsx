@@ -2248,7 +2248,9 @@ export function AppointmentMeetingContent({
 															sessionFeesSatisfied
 																? apt?.bookingPaymentMethod === "cash"
 																	? "Client will pay cash in person"
-																	: "Client payment received"
+																	: apt?.bookingPaymentMethod === "billed"
+																		? "Billing arrangement — settled outside the platform"
+																		: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden

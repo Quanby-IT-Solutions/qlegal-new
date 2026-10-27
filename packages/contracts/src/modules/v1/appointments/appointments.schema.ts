@@ -33,7 +33,12 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { EdstCountSchema, EDST_ATC_CODE_MAX_LENGTH } from "./edst.schema.js"
+import {
+	EdstCountSchema,
+	EDST_ATC_CODE_MAX_LENGTH,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	notarialActRequiresEdst,
+} from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
@@ -157,6 +162,8 @@ export const AppointmentSchema = z.object({
 	 * The client is not charged this amount on the platform.
 	 */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
 	/** How a sent quote is collected. Null until a quote is sent. */
 	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
@@ -728,6 +735,13 @@ export const BookingQuoteLineItemSchema = z
 	})
 	.superRefine((data, ctx) => {
 		const edstCount = data.edstCount ?? 0
+		if (notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+			ctx.addIssue({
+				code: "custom",
+				message: EDST_REQUIRED_FOR_ACT_MESSAGE,
+				path: ["edstCount"],
+			})
+		}
 		if (edstCount > 0) {
 			if (data.edstAmountPhp === undefined) {
 				ctx.addIssue({
@@ -836,8 +850,11 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	/**
 	 * Required when every line fee is ₱0. The amount the client already paid
 	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
 	 */
 	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)

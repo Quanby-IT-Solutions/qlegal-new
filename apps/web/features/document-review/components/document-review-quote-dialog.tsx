@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	sessionSignerDisplayNames,
 	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
@@ -472,6 +473,30 @@ export function DocumentReviewQuoteDialog({
 														expectedSessionSignerCount={line.expectedSessionSignerCount}
 														sessionSignerRoles={line.sessionSignerRoles}
 														sessionSignerSlots={line.sessionSignerSlots}
+														signerNames={
+															request
+																? sessionSignerDisplayNames({
+																		slots:
+																			line.sessionSignerSlots?.length
+																				? line.sessionSignerSlots
+																				: (line.sessionSignerRoles ?? []).map(role => ({
+																						role,
+																						scheduledAt: "",
+																					})),
+																		signingMode:
+																			line.signingMode ?? request.signingMode ?? "live",
+																		enpName: request.enpName,
+																		clientName: request.clientName,
+																		parties: line.clientSigningDetails?.parties,
+																		hybridParticipantLabels:
+																			request.sessionMode === "hybrid"
+																				? (request.hybridParticipants ?? []).map(
+																						participant => participant.email
+																					)
+																				: null,
+																	})
+																: undefined
+														}
 														showSigningDetails={showSigningDetails}
 													/>
 													{line.clientDocumentType &&

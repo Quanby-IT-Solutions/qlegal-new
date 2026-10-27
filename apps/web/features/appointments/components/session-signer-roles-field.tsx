@@ -178,6 +178,7 @@ export function SessionSignerRolesField({
 	signingMode = "live",
 	sessionMode,
 	sharedSchedule = false,
+	signerNames,
 }: {
 	id?: string
 	value: SessionSignerSlot[]
@@ -188,6 +189,8 @@ export function SessionSignerRolesField({
 	sessionMode?: AppointmentSessionMode
 	/** Shared-room REN: one schedule for every signer on this document. */
 	sharedSchedule?: boolean
+	/** Optional display names aligned to stored slot indexes (ENP, client, witnesses). */
+	signerNames?: Array<string | null | undefined>
 }) {
 	const isPreSigned = signingMode === "pre_signed"
 	const minCount = isPreSigned
@@ -316,6 +319,7 @@ export function SessionSignerRolesField({
 					{rowIndexes.map(index => {
 						const slot = slots[index]!
 						const isEnpRow = index === 0 || slot.role === "enp"
+						const signerName = signerNames?.[index]?.trim() || null
 						const showSchedule =
 							!HIDE_SCHEDULE_TIMES && !sharedSchedule && !(hideEnpSchedule && isEnpRow)
 						return (
@@ -329,7 +333,7 @@ export function SessionSignerRolesField({
 							>
 								<div className="space-y-1.5">
 									<Label htmlFor={`${id}-role-${index}`} className="text-muted-foreground text-xs">
-										Signer {index + 1}
+										{signerName ? `Signer ${index + 1} — ${signerName}` : `Signer ${index + 1}`}
 									</Label>
 									<Select
 										value={index === 0 ? "enp" : slot.role}

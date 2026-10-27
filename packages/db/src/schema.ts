@@ -3839,6 +3839,13 @@ export const appointments = createTable(
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/**
+		 * Company billing account drawn for a billing-arrangement (monthly retainer) quote.
+		 * Points at `client_billing_accounts.id` for a company-scoped account.
+		 */
+		quoteBillingCompanyId: t
+			.text("quote_billing_company_id")
+			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
+		/**
 		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
 		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
 		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
@@ -4968,8 +4975,15 @@ export const documentReviewRequests = createTable(
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
 		/**
+		 * Company billing account drawn for a billing-arrangement (monthly retainer) quote.
+		 * Points at `client_billing_accounts.id` for a company-scoped account.
+		 */
+		quoteBillingCompanyId: t
+			.text("quote_billing_company_id")
+			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
+		/**
 		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
-		 * records the outside fee on the client's monthly statement; `waived` collects nothing.
+		 * draws from a company monthly retainer; `waived` collects nothing.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
@@ -5162,7 +5176,11 @@ export type ClientBillingChargeKind = "charge" | "adjustment" | "retainer_usage"
 export type ClientBillingStatementStatus = "issued" | "void"
 export type ClientBillingRetainerStatus = "active" | "ended"
 
-/** ENP-granted account. Arrangement fees are paid outside QLegal; the platform amount due is ₱0. */
+/**
+ * ENP-granted billing company (or legacy per-client account).
+ * New grants are company-scoped: `companyName` set, `clientUserId` null.
+ * Legacy rows keep `clientUserId` until closed. Arrangement fees stay off-platform (₱0 due).
+ */
 export const clientBillingAccounts = createTable(
 	"client_billing_accounts",
 	t => ({
@@ -5177,14 +5195,17 @@ export const clientBillingAccounts = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/**
+		 * Legacy per-client accounts only. Company accounts leave this null;
+		 * usage attribution lives on charge rows (`usedByClientUserId`).
+		 */
 		clientUserId: t
 			.text("client_user_id")
-			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
-		/** Optional company / organization label for this billing relationship. */
+		/** Company name for company-scoped retainers (required on new grants). */
 		companyName: t.text("company_name"),
 		notes: t.text("notes"),
 		createdByUserId: t
@@ -5194,7 +5215,12 @@ export const clientBillingAccounts = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("client_billing_accounts_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		uniqueIndex("client_billing_accounts_enp_client_uidx")
+			.on(t.enpUserId, t.clientUserId)
+			.where(sql`${t.clientUserId} IS NOT NULL`),
+		uniqueIndex("client_billing_accounts_enp_company_uidx")
+			.on(t.enpUserId, sql`lower(trim(${t.companyName}))`)
+			.where(sql`${t.companyName} IS NOT NULL AND length(trim(${t.companyName})) > 0`),
 		index("client_billing_accounts_client_idx").on(t.clientUserId),
 	]
 )
@@ -5254,6 +5280,12 @@ export const clientBillingCharges = createTable(
 		amountPhp: t.integer("amount_php").notNull(),
 		description: t.text("description").notNull(),
 		chargedAt: t.timestamp("charged_at").notNull().defaultNow(),
+		/** Client who drew from a company retainer (usage lines). */
+		usedByClientUserId: t
+			.text("used_by_client_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Snapshot of the client display name at charge time. */
+		usedByClientName: t.text("used_by_client_name"),
 		statementId: t
 			.text("statement_id")
 			.references(() => clientBillingStatements.id, { onDelete: "set null" }),
@@ -5264,6 +5296,7 @@ export const clientBillingCharges = createTable(
 	}),
 	t => [
 		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
+		index("client_billing_charges_used_by_client_idx").on(t.usedByClientUserId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
 			.where(

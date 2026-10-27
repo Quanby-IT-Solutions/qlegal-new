@@ -133,9 +133,8 @@ describe("AppointmentsController source contract", () => {
 		)
 		expect(acceptQuote).toContain('quotePaymentChannel === "waived"')
 		expect(acceptQuote).toContain('quotePaymentChannel === "billing_arrangement"')
-		expect(acceptQuote.indexOf('quotePaymentChannel === "waived"')).toBeLessThan(
-			acceptQuote.indexOf("recordOutsideArrangement")
-		)
+		expect(acceptQuote).toContain("recordRetainerUsage")
+		expect(acceptQuote).toContain("billingCompanyId")
 		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
 		expect(acceptQuote).toContain("return this.finalizeBookingQuoteAcceptance(row, null)")
 	})

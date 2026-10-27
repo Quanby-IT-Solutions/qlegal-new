@@ -127,7 +127,14 @@ const input = {
 	quoteProposedSlots: [],
 	paymentChannel: "altpaynet" as const,
 	lineItems: [
-		{ fileObjectId: "file-1", notarizationType: "jurat", feePhp: 500, edstCount: 1 },
+		{
+			fileObjectId: "file-1",
+			notarizationType: "jurat",
+			feePhp: 500,
+			edstCount: 1,
+			edstAmountPhp: 30,
+			edstAtcCode: "DS200",
+		},
 	],
 }
 
@@ -156,7 +163,6 @@ function makeService() {
 		| "assertClientUploadFiles"
 		| "assertFreshEnpUploadsForClient"
 		| "sendQuote"
-		| "notifyClientOfEnpUpload"
 		| "notifySecretaryUsersForEnp"
 		| "shapeMany"
 		| "releaseUploadToOpenPool",
@@ -169,7 +175,6 @@ function makeService() {
 		id: args.id,
 		status: "quote_sent",
 	}))
-	internals.notifyClientOfEnpUpload = jest.fn(async () => undefined)
 	internals.notifySecretaryUsersForEnp = jest.fn()
 	internals.shapeMany = jest.fn(async (rows: unknown[]) => rows)
 	internals.releaseUploadToOpenPool = jest.fn()
@@ -230,7 +235,7 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 				secretaryPhone: "",
 			})
 		)
-		expect(internals.notifyClientOfEnpUpload).toHaveBeenCalledWith(result)
+		// Client/ENP quote emails come from sendQuote → notifyQuoteSent.
 		expect(result).toMatchObject({ id: "rev-new", status: "quote_sent" })
 	})
 
@@ -272,7 +277,7 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 			"Insufficient Qredits"
 		)
 		expect(state.deletes).toEqual([documentReviewRequests])
-		expect(internals.notifyClientOfEnpUpload).not.toHaveBeenCalled()
+		expect(internals.sendQuote).toHaveBeenCalled()
 	})
 
 	it("rejects non-ENPs", async () => {

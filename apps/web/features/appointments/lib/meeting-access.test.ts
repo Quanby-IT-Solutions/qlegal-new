@@ -202,6 +202,68 @@ describe("isMeetingDocumentUploadLocked", () => {
 	})
 })
 
+describe("isMeetingNotarizedPdfLocked", () => {
+	it("locks clients when fees are required and unpaid", async () => {
+		const { isMeetingNotarizedPdfLocked } = await import("./meeting-access")
+		expect(
+			isMeetingNotarizedPdfLocked(
+				{
+					appointmentId: "apt-1",
+					required: true,
+					paid: false,
+					totalFeePhp: 300,
+					amountDuePhp: 300,
+					bookingPaymentMethod: "online",
+					status: null,
+					paymentIntentId: null,
+					qrCode: null,
+					checkoutUrl: null,
+					breakdown: {
+						notarialFeePhp: 300,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: 300,
+					},
+				},
+				false
+			)
+		).toBe(true)
+	})
+
+	it("unlocks billed retainers even when book fees remain on the quote", async () => {
+		const { isMeetingNotarizedPdfLocked } = await import("./meeting-access")
+		expect(
+			isMeetingNotarizedPdfLocked(
+				{
+					appointmentId: "apt-1",
+					required: true,
+					paid: false,
+					totalFeePhp: 300,
+					amountDuePhp: 300,
+					bookingPaymentMethod: "billed",
+					status: null,
+					paymentIntentId: null,
+					qrCode: null,
+					checkoutUrl: null,
+					breakdown: {
+						notarialFeePhp: 300,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: 300,
+					},
+				},
+				false
+			)
+		).toBe(false)
+	})
+})
+
 describe("buildIenSignHref", () => {
 	it("omits documentFileId when none is known (sign page resolves a default)", () => {
 		expect(buildIenSignHref({ appointmentId: "apt_1", role: "principal" })).toBe(
