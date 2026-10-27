@@ -113,6 +113,7 @@ class _PendingClaimSectionState extends ConsumerState<PendingClaimSection> {
             key: const Key('claim-deny'),
             label: l10n.claimDeny,
             onPressed: _busy ? null : _deny,
+            disabledReason: _busy ? l10n.claimDeciding : null,
             fullWidth: true,
             analyticsAction: 'claim_deny',
           ),

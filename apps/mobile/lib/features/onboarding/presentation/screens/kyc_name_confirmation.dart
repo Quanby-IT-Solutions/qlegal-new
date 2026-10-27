@@ -113,7 +113,9 @@ class _KycNameConfirmationState extends ConsumerState<KycNameConfirmation> {
           secondaryAction: QButton.tertiary(
             key: const Key('kyc-name-sign-out'),
             label: l10n.setSignOut,
-            onPressed: _saving ? null : widget.onSignOut,
+            // Always available, as on the review screen (MQA-2 F1): leaving is never
+            // blocked by a save in flight.
+            onPressed: widget.onSignOut,
             fullWidth: true,
             analyticsAction: 'kyc_name_sign_out',
           ),

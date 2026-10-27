@@ -4026,6 +4026,12 @@ abstract class AppL10n {
   /// **'Decline notary'**
   String get claimDeny;
 
+  /// FLOW-7 — why Decline notary is unavailable while Accept is being saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your choice…'**
+  String get claimDeciding;
+
   /// FLOW-7 — confirmation before deny-enp.
   ///
   /// In en, this message translates to:

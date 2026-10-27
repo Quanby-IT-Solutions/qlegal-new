@@ -2350,6 +2350,9 @@ class AppL10nEn extends AppL10n {
   String get claimDeny => 'Decline notary';
 
   @override
+  String get claimDeciding => 'Saving your choice…';
+
+  @override
   String get claimDenyTitle => 'Decline this notary?';
 
   @override
@@ -12314,6 +12317,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get claimDeny => '«Ðéçļîñé ñôţářÿ ng ang»';
+
+  @override
+  String get claimDeciding => '«Šávîñğ ÿôûř çĥôîçé… ng ang mga»';
 
   @override
   String get claimDenyTitle => '«Ðéçļîñé ţĥîš ñôţářÿ? ng ang mga»';

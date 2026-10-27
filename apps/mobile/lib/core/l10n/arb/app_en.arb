@@ -3013,6 +3013,10 @@
   "@claimDeny": {
     "description": "FLOW-7 — POST deny-enp; back to the open pool, and that notary is kept off it for 30 minutes."
   },
+  "claimDeciding": "Saving your choice…",
+  "@claimDeciding": {
+    "description": "FLOW-7 — why Decline notary is unavailable while Accept is being saved."
+  },
   "claimDenyTitle": "Decline this notary?",
   "@claimDenyTitle": {
     "description": "FLOW-7 — confirmation before deny-enp."
