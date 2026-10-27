@@ -21,5 +21,7 @@ describe("who the admission control says it is admitting", () => {
 
 		expect(labels.heading).toBe("Signer admission (REN)")
 		expect(labels.sharedRoom).toBe("Shared room (all signers together)")
+		expect(labels.queued).toMatch(/join at scheduled times/i)
+		expect(labels.queued).not.toMatch(/admitted by the ENP/i)
 	})
 })
