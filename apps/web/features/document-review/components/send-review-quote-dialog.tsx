@@ -89,6 +89,7 @@ import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { useQueuedSignerAdmissionStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
 import {
@@ -110,6 +111,7 @@ import {
 } from "../api/document-review.hooks"
 import { admissionModeLabels } from "../lib/admission-mode-labels"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
+import { showSignerAdmissionSelect } from "../lib/signer-admission-select-visibility"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
@@ -251,6 +253,8 @@ export function SendReviewQuoteDialog({
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
 		React.useState<SignerAdmissionMode>("shared_room")
+	const queuedAdmissionQ = useQueuedSignerAdmissionStatusQuery()
+	const queuedAdmissionEnabled = queuedAdmissionQ.data?.enabled === true
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
@@ -432,8 +436,18 @@ export function SendReviewQuoteDialog({
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
-		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
-	}, [open, request, defaultAct, actRatesKey])
+		setSignerAdmissionMode(
+			queuedAdmissionEnabled && request.signerAdmissionMode === "queued_1to1"
+				? "queued_1to1"
+				: "shared_room"
+		)
+	}, [open, request, defaultAct, actRatesKey, queuedAdmissionEnabled])
+
+	React.useEffect(() => {
+		if (!queuedAdmissionEnabled && signerAdmissionMode === "queued_1to1") {
+			setSignerAdmissionMode("shared_room")
+		}
+	}, [queuedAdmissionEnabled, signerAdmissionMode])
 
 	// Hybrid: re-seat live lines whenever the saved participant list changes.
 	React.useEffect(() => {
@@ -554,9 +568,10 @@ export function SendReviewQuoteDialog({
 			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 				? enpRecordingRequested
 				: false,
-			signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
-				? signerAdmissionMode
-				: "shared_room",
+			signerAdmissionMode:
+				queuedAdmissionEnabled && sessionUsesVideoMeeting(request.sessionMode)
+					? signerAdmissionMode
+					: "shared_room",
 			lineItems: quoteDraft.lineItems as never,
 			...(needsMeetingAddress ? { meetingAddress: meetingAddress.trim() } : {}),
 			...(quoteDraft.consultationFeePhp !== undefined
@@ -800,36 +815,40 @@ export function SendReviewQuoteDialog({
 		appointmentPurpose: request?.appointmentPurpose,
 	})
 	// Chosen before any meeting time. Shared room uses one schedule; queued admission uses one per signer.
-	const signerAdmissionFields = isVideoMeeting ? (
-		<div className="space-y-2">
-			{/*
-			 * Nobody signs anything in a consultation — there is a client and a
-			 * lawyer in a video call — so the control that admits them says so.
-			 */}
-			<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
-			<Select
-				value={signerAdmissionMode}
-				onValueChange={value => {
-					if (value === "shared_room" || value === "queued_1to1") {
-						setSignerAdmissionMode(value)
-					}
-				}}
-			>
-				<SelectTrigger id="rq-signer-admission" className="w-full">
-					<span className="truncate">
-						{signerAdmissionMode === "queued_1to1" ? admission.queued : admission.sharedRoom}
-					</span>
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
-					<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
-				</SelectContent>
-			</Select>
-			<p className="text-muted-foreground text-xs">
-				Waiting participants join the live video session at their own scheduled times.
-			</p>
-		</div>
-	) : null
+	// When the platform flag is off there is nothing to choose — force shared room and hide the control.
+	const signerAdmissionFields = showSignerAdmissionSelect({
+		isVideoMeeting,
+		queuedAdmissionEnabled,
+	}) ? (
+			<div className="space-y-2">
+				{/*
+				 * Nobody signs anything in a consultation — there is a client and a
+				 * lawyer in a video call — so the control that admits them says so.
+				 */}
+				<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
+				<Select
+					value={signerAdmissionMode}
+					onValueChange={value => {
+						if (value === "shared_room" || value === "queued_1to1") {
+							setSignerAdmissionMode(value)
+						}
+					}}
+				>
+					<SelectTrigger id="rq-signer-admission" className="w-full">
+						<span className="truncate">
+							{signerAdmissionMode === "queued_1to1" ? admission.queued : admission.sharedRoom}
+						</span>
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
+						<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
+					</SelectContent>
+				</Select>
+				<p className="text-muted-foreground text-xs">
+					Waiting participants join the live video session at their own scheduled times.
+				</p>
+			</div>
+		) : null
 
 	const draftSessionSignerCount = isConsultationQuote
 		? 2

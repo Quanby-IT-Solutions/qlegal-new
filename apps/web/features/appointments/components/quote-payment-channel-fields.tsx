@@ -287,7 +287,7 @@ export function QuotePaymentChannelFields({
 		? "Loading billing companies…"
 		: !canUseBilling
 			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
-			: "Client pays ₱0 on the platform. Select the company whose monthly retainer covers this quote."
+			: "Select the company whose monthly retainer covers this quote."
 
 	const selectedBillingCompany = availableCompanies.find(
 		company => company.id === billingCompanyId

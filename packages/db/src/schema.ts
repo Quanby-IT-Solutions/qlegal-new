@@ -2697,6 +2697,14 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 */
 	enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
 	/**
+	 * When true, send-quote (and related mutators) may select queued one-at-a-time signer admission.
+	 * When false, that option is hidden and API rejects `queued_1to1`.
+	 */
+	queuedSignerAdmissionEnabled: t
+		.boolean("queued_signer_admission_enabled")
+		.notNull()
+		.default(false),
+	/**
 	 * Default email OTP MFA for new sign-ups. Toggling it also applies the value to every
 	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
 	 */
