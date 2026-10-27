@@ -2845,6 +2845,35 @@
   "@enpQuoteJuratLiveOnly": {
     "description": "FLOW-2 — under the signing mode of a jurat line in the ENP quote sheet, where Pre-signed is disabled."
   },
+  "reqQuoteTimeLeft": "Time left to pay",
+  "@reqQuoteTimeLeft": {
+    "description": "FLOW-3 — heading of the countdown card on a priced quote; the server cancels it 30 minutes after it is sent if unpaid."
+  },
+  "reqQuoteTimeLeftBody": "If it is not paid in time, the quote is cancelled and your notary is told.",
+  "@reqQuoteTimeLeftBody": {
+    "description": "FLOW-3 — under the countdown: what happens when it runs out."
+  },
+  "reqQuoteTimeLeftSpoken": "{minutes, plural, =1{Less than a minute left to pay this quote.} other{About {minutes} minutes left to pay this quote.}}",
+  "@reqQuoteTimeLeftSpoken": {
+    "description": "FLOW-3 — what a screen reader says for the countdown card, in words, instead of the ticking m:ss.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reqQuoteExpiredTitle": "This quote has expired",
+  "@reqQuoteExpiredTitle": {
+    "description": "FLOW-3 — the countdown card once time has run out."
+  },
+  "reqQuoteExpiredBody": "It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.",
+  "@reqQuoteExpiredBody": {
+    "description": "FLOW-3 — under the expired title: why, and where the request now is."
+  },
+  "reqQuoteExpired": "This quote expired before it was paid, so it was cancelled.",
+  "@reqQuoteExpired": {
+    "description": "FLOW-3 — said when the time runs out on the quote or pay screen, or when Accept, Pay or Submit proof is refused after the deadline; the screen then returns to the request."
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."

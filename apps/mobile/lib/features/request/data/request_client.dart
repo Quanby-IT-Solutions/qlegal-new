@@ -319,6 +319,11 @@ List<HybridParticipant> _hybridParticipantsFrom(Object? raw) =>
             ),
     ];
 
+/// How long a priced quote waits for payment before the server cancels it (FLOW-3).
+///
+/// `QUOTE_PAYMENT_WINDOW_MINUTES` in `packages/contracts` (`appointments.schema.ts`).
+const Duration quotePaymentWindow = Duration(minutes: 30);
+
 class BookingQuote {
   const BookingQuote({
     required this.appointmentId,
@@ -341,9 +346,18 @@ class BookingQuote {
     this.paymentReference,
     this.paysDirectly = false,
     this.declineReturnsToPool = false,
+    this.expiresAt,
   });
 
   final String appointmentId;
+
+  /// When an unpaid quote is cancelled by the server (FLOW-3).
+  ///
+  /// `expireUnpaidQuotes` cancels an appointment still in `quote_sent` [quotePaymentWindow]
+  /// after `quoteSentAt`. A review quote has such an appointment only once it is priced
+  /// (`quoteAppointmentId`); without one nothing expires, so this is null — which is also
+  /// how web's countdown decides.
+  final DateTime? expiresAt;
 
   /// Whether declining hands the request to other notaries rather than closing it (MQA-4).
   ///
@@ -584,6 +598,7 @@ class BookingQuote {
     paymentReference: charge.paymentReference,
     paysDirectly: charge.isExternal,
     declineReturnsToPool: declineReturnsToPool,
+    expiresAt: expiresAt,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -871,6 +886,12 @@ class HttpRequestClient implements RequestClient {
       totalFeePhp: total is num ? total.toInt() : 0,
       isPaid: false,
       status: body['status'] as String?,
+      expiresAt: switch ((body['quoteAppointmentId'], body['quoteSentAt'])) {
+        (final String _, final String sent) => DateTime.tryParse(
+          sent,
+        )?.add(quotePaymentWindow),
+        _ => null,
+      },
       declineReturnsToPool: switch (body['initiatedBy']) {
         final String by => by != 'enp',
         _ => false,

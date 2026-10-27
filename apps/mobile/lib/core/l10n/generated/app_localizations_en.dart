@@ -2221,6 +2221,35 @@ class AppL10nEn extends AppL10n {
       'A jurat is signed during the session, so it cannot be pre-signed.';
 
   @override
+  String get reqQuoteTimeLeft => 'Time left to pay';
+
+  @override
+  String get reqQuoteTimeLeftBody =>
+      'If it is not paid in time, the quote is cancelled and your notary is told.';
+
+  @override
+  String reqQuoteTimeLeftSpoken(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'About $minutes minutes left to pay this quote.',
+      one: 'Less than a minute left to pay this quote.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reqQuoteExpiredTitle => 'This quote has expired';
+
+  @override
+  String get reqQuoteExpiredBody =>
+      'It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.';
+
+  @override
+  String get reqQuoteExpired =>
+      'This quote expired before it was paid, so it was cancelled.';
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12038,6 +12067,35 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpQuoteJuratLiveOnly =>
       '«Á ĵûřáţ îš šîğñéð ðûřîñğ ţĥé šéššîôñ, šô îţ çáññôţ bé přé-šîğñéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteTimeLeft => '«Ţîmé ļéfţ ţô páÿ ng ang»';
+
+  @override
+  String get reqQuoteTimeLeftBody =>
+      '«Îf îţ îš ñôţ páîð îñ ţîmé, ţĥé qûôţé îš çáñçéļļéð áñð ÿôûř ñôţářÿ îš ţôļð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String reqQuoteTimeLeftSpoken(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Ábôûţ $minutes mîñûţéš ļéfţ ţô páÿ ţĥîš qûôţé.',
+      one: 'Ļéšš ţĥáñ á mîñûţé ļéfţ ţô páÿ ţĥîš qûôţé.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get reqQuoteExpiredTitle => '«Ţĥîš qûôţé ĥáš éxpîřéð ng ang mga»';
+
+  @override
+  String get reqQuoteExpiredBody =>
+      '«Îţ ŵáš ñôţ páîð ŵîţĥîñ 30 mîñûţéš, šô îţ ŵáš çáñçéļļéð. Ÿôû çáñ fîñð ţĥé řéqûéšţ îñ Řéqûéšţš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get reqQuoteExpired =>
+      '«Ţĥîš qûôţé éxpîřéð béfôřé îţ ŵáš páîð, šô îţ ŵáš çáñçéļļéð. ng ang mga sa ay at ito»';
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';

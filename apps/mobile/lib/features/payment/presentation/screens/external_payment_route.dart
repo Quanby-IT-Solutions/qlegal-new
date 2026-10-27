@@ -13,7 +13,9 @@ import 'package:mobile/features/payment/data/external_payment_client.dart';
 import 'package:mobile/features/payment/domain/external_payment.dart';
 import 'package:mobile/features/payment/presentation/widgets/external_payment_panel.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/features/request/presentation/widgets/quote_expiry_card.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -67,6 +69,10 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
   final TextEditingController _reference = TextEditingController();
 
   QuotePayment? _payment;
+
+  /// When the server cancels this quote if unpaid (FLOW-3). Best-effort: a failed read
+  /// draws no countdown rather than an error.
+  DateTime? _expiresAt;
   Object? _loadError;
   bool _loading = true;
   bool _checking = false;
@@ -112,9 +118,20 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
       final QuotePayment next = await ref
           .read(requestClientProvider)
           .quotePaymentStatus(widget.appointmentId);
+      DateTime? expiresAt;
+      if (!next.isPaid) {
+        try {
+          expiresAt = await ref
+              .read(externalPaymentClientProvider)
+              .quoteExpiresAt(widget.appointmentId);
+        } on Object {
+          expiresAt = null;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _payment = next;
+        _expiresAt = expiresAt;
         _loadError = null;
         _loading = false;
       });
@@ -213,10 +230,21 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
       _say(l10n.payExtSent);
     } on Object catch (error) {
       if (!mounted) return;
+      final DateTime? at = _expiresAt;
+      if (at != null && !DateTime.now().isBefore(at)) return _expired();
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
       if (mounted) setState(() => _phase = ExternalProofPhase.idle);
     }
+  }
+
+  /// Says the quote expired and leaves for the request (FLOW-3). On 10/26 a proof sent at
+  /// the deadline met a screen that did not change at all.
+  void _expired() {
+    if (!mounted) return;
+    _say(context.l10n.reqQuoteExpired);
+    unawaited(ref.read(documentListControllerProvider.notifier).refresh());
+    widget.onBack();
   }
 
   void _say(String message) => ScaffoldMessenger.maybeOf(
@@ -324,6 +352,14 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    if (_expiresAt case final DateTime expiresAt
+                        when !isPaid) ...<Widget>[
+                      QuoteExpiryCard(
+                        expiresAt: expiresAt,
+                        onExpired: _expired,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                     ExternalPaymentPanel(
                       payment: details,
                       amountText: PhFormats.currency(

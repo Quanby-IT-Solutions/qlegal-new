@@ -3816,6 +3816,42 @@ abstract class AppL10n {
   /// **'A jurat is signed during the session, so it cannot be pre-signed.'**
   String get enpQuoteJuratLiveOnly;
 
+  /// FLOW-3 — heading of the countdown card on a priced quote; the server cancels it 30 minutes after it is sent if unpaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Time left to pay'**
+  String get reqQuoteTimeLeft;
+
+  /// FLOW-3 — under the countdown: what happens when it runs out.
+  ///
+  /// In en, this message translates to:
+  /// **'If it is not paid in time, the quote is cancelled and your notary is told.'**
+  String get reqQuoteTimeLeftBody;
+
+  /// FLOW-3 — what a screen reader says for the countdown card, in words, instead of the ticking m:ss.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Less than a minute left to pay this quote.} other{About {minutes} minutes left to pay this quote.}}'**
+  String reqQuoteTimeLeftSpoken(int minutes);
+
+  /// FLOW-3 — the countdown card once time has run out.
+  ///
+  /// In en, this message translates to:
+  /// **'This quote has expired'**
+  String get reqQuoteExpiredTitle;
+
+  /// FLOW-3 — under the expired title: why, and where the request now is.
+  ///
+  /// In en, this message translates to:
+  /// **'It was not paid within 30 minutes, so it was cancelled. You can find the request in Requests.'**
+  String get reqQuoteExpiredBody;
+
+  /// FLOW-3 — said when the time runs out on the quote or pay screen, or when Accept, Pay or Submit proof is refused after the deadline; the screen then returns to the request.
+  ///
+  /// In en, this message translates to:
+  /// **'This quote expired before it was paid, so it was cancelled.'**
+  String get reqQuoteExpired;
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:

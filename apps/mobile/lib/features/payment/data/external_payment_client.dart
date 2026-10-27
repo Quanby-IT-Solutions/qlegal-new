@@ -28,6 +28,12 @@ abstract interface class ExternalPaymentClient {
     required String proofFileObjectId,
     required String referenceNo,
   });
+
+  /// When the server cancels this quote if it is still unpaid (FLOW-3), or null when it
+  /// no longer waits for payment.
+  ///
+  /// `quoteExpiresAt` from `GET /appointments/{id}`; the payment payload does not carry it.
+  Future<DateTime?> quoteExpiresAt(String appointmentId);
 }
 
 /// The shipped transport.
@@ -94,5 +100,16 @@ class HttpExternalPaymentClient implements ExternalPaymentClient {
       response.data,
       fallbackId: appointmentId,
     );
+  }
+
+  @override
+  Future<DateTime?> quoteExpiresAt(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/$appointmentId',
+    );
+    final Object? body = response.data;
+    if (body is! Map || body['status'] != 'quote_sent') return null;
+    final Object? at = body['quoteExpiresAt'];
+    return at is String ? DateTime.tryParse(at) : null;
   }
 }

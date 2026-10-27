@@ -10,6 +10,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
+import 'package:mobile/features/request/presentation/widgets/quote_expiry_card.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -58,7 +59,11 @@ class BookingQuoteScreen extends StatefulWidget {
     this.onCancelBooking,
     this.isChargePending = false,
     this.chargeFailureMessage,
+    this.onQuoteExpired,
   });
+
+  /// Called once when [BookingQuote.expiresAt] passes with the quote unpaid (FLOW-3).
+  final VoidCallback? onQuoteExpired;
 
   /// Accepts the quote to be settled in cash at the session (NPR-2).
   ///
@@ -269,6 +274,15 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.sm),
+                  // FLOW-3: the server cancels an unpaid priced quote after 30 minutes.
+                  if (value?.expiresAt case final DateTime expiresAt
+                      when !widget.isAccepted && !value!.isPaid) ...<Widget>[
+                    QuoteExpiryCard(
+                      expiresAt: expiresAt,
+                      onExpired: widget.onQuoteExpired,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   BookingQuoteContent(
                     quote: value,
                     selectedSlot: _slot,

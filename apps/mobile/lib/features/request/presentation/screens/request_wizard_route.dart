@@ -893,6 +893,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             onCancelBooking: canCancelBooking ? _cancelBooking : null,
             onCancel: _cancel,
             onBack: widget.onBack,
+            onQuoteExpired: _expired,
           ),
         );
       },
@@ -944,6 +945,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       // it as fatal, OBS-1 filed a crash, and the user saw nothing happen at all. Whatever
       // the server says, the answer belongs on this screen.
       if (!mounted) return;
+      if (_quoteHasExpired) return _expired();
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(FailureCopy.of(l10n, FailureMapper.map(error)).body),
@@ -1066,6 +1068,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       });
     } on Object catch (error) {
       if (!mounted) return;
+      if (_quoteHasExpired) return _expired();
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
       if (mounted) setState(() => _busy = null);
@@ -1098,6 +1101,30 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     } finally {
       if (mounted) setState(() => _busy = null);
     }
+  }
+
+  /// Whether the quote's payment window has closed (FLOW-3).
+  bool get _quoteHasExpired {
+    final DateTime? at = ref
+        .read(reviewQuoteProvider(widget.appointmentId))
+        .value
+        ?.expiresAt;
+    return at != null && !DateTime.now().isBefore(at);
+  }
+
+  /// Says the quote expired and leaves for the request (FLOW-3).
+  ///
+  /// For the countdown running out and for a refusal after the deadline alike: the server
+  /// has cancelled the quote (or is about to), and the only true thing left to offer is the
+  /// request, which a refresh shows as cancelled.
+  void _expired() {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(context.l10n.reqQuoteExpired)));
+    ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+    unawaited(ref.read(documentListControllerProvider.notifier).refresh());
+    widget.onBack();
   }
 
   void _say(String message) {

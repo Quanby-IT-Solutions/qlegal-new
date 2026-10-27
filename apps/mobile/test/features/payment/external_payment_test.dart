@@ -812,6 +812,11 @@ class _FakeRequestClient extends UnavailableRequestClient {
 }
 
 class _FakePaymentClient implements ExternalPaymentClient {
+  DateTime? expiresAt;
+
+  @override
+  Future<DateTime?> quoteExpiresAt(String appointmentId) async => expiresAt;
+
   _FakePaymentClient(this._after);
 
   final QuotePayment _after;
