@@ -44,12 +44,27 @@ function pickString(...values: unknown[]): string | null {
 	return null
 }
 
-function pickNumber(...values: unknown[]): number | null {
+function pickInt(...values: unknown[]): number | null {
 	for (const value of values) {
 		if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value)
 		if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) {
 			return Math.trunc(Number(value))
 		}
+	}
+	return null
+}
+
+/** Money in PHP — keep centavos (2 dp), never truncate to whole pesos. */
+function pickMoney(...values: unknown[]): number | null {
+	for (const value of values) {
+		const n =
+			typeof value === "number"
+				? value
+				: typeof value === "string" && value.trim()
+					? Number(value)
+					: NaN
+		if (!Number.isFinite(n)) continue
+		return Math.round(n * 100) / 100
 	}
 	return null
 }
@@ -72,10 +87,11 @@ function parseLines(value: unknown): NotarioBillingInvoiceLine[] {
 		const row = asRecord(item)
 		if (!row) continue
 		const description = pickString(row.description, row.label) ?? "Charge"
-		const quantity = pickNumber(row.quantity, row.qty, row.qredits) ?? 1
-		const unitPricePhp = pickNumber(row.unit_price_php, row.unitPricePhp, row.unit_price) ?? 0
+		const quantity = pickInt(row.quantity, row.qty, row.qredits) ?? 1
+		const unitPricePhp = pickMoney(row.unit_price_php, row.unitPricePhp, row.unit_price) ?? 0
 		const amountPhp =
-			pickNumber(row.amount_php, row.amountPhp, row.amount) ?? quantity * unitPricePhp
+			pickMoney(row.amount_php, row.amountPhp, row.amount) ??
+			Math.round(quantity * unitPricePhp * 100) / 100
 		lines.push({ description, quantity, unitPricePhp, amountPhp })
 	}
 	return lines
@@ -119,11 +135,11 @@ export function parseNotarioBillingWebhookPayload(json: unknown): ParsedNotarioB
 	const enpEmail = pickString(data.enp_email, data.enpEmail, enp?.email, data.customer_email)
 	if (!enpId && !enpEmail) throw new Error("Missing enp_id or enp_email")
 
-	const subtotalPhp = pickNumber(data.subtotal_php, data.subtotalPhp, data.subtotal) ?? 0
-	const vatPhp = pickNumber(data.vat_php, data.vatPhp, data.vat) ?? 0
+	const subtotalPhp = pickMoney(data.subtotal_php, data.subtotalPhp, data.subtotal) ?? 0
+	const vatPhp = pickMoney(data.vat_php, data.vatPhp, data.vat) ?? 0
 	const totalPhp =
-		pickNumber(data.total_php, data.totalPhp, data.total, data.amount_due_php) ??
-		subtotalPhp + vatPhp
+		pickMoney(data.total_php, data.totalPhp, data.total, data.amount_due_php) ??
+		Math.round((subtotalPhp + vatPhp) * 100) / 100
 
 	return {
 		eventId,

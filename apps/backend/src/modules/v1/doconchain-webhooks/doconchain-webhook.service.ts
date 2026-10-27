@@ -18,7 +18,6 @@ import {
 	parseDoconchainWebhookPayload,
 	readHeader,
 	readSignatureHeader,
-	shouldFetchNotarizedFromWebhook,
 	verifyDoconchainWebhookSignature,
 	type DoconchainWebhookSigningMode,
 	type QuicksignLocalStatus,
@@ -182,19 +181,15 @@ export class DoconchainWebhookService implements OnModuleInit {
 
 		const completed =
 			parsed.eventType.toLowerCase() === "project.completed" ||
-			remoteStatus.toLowerCase() === "completed" ||
-			Boolean(parsed.completedAt?.trim())
-		const fetchNotarized = shouldFetchNotarizedFromWebhook(parsed)
+			remoteStatus.toLowerCase() === "completed"
 		this.log.log(
-			`[DC-WEBHOOK] follow-up quicksign=${project.id} completed=${completed} fetchNotarized=${fetchNotarized}${fetchNotarized ? " (one vault fetch; no View fallback)" : ""}`
+			`[DC-WEBHOOK] follow-up quicksign=${project.id} completed=${completed}${completed ? " (starting notarized PDF archive)" : ""}`
 		)
-		void this.meetingSigners
-			.handleDoconchainProjectWebhook(project.id, { completed, fetchNotarized })
-			.catch(e => {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`[DC-WEBHOOK] follow-up failed event=${eventId} quicksign=${project.id}: ${msg.slice(0, 200)}`
-				)
-			})
+		void this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed }).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`[DC-WEBHOOK] follow-up failed event=${eventId} quicksign=${project.id}: ${msg.slice(0, 200)}`
+			)
+		})
 	}
 }

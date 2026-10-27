@@ -2281,9 +2281,10 @@ export const notarioBillingInvoices = createTable(
 		periodEnd: t.timestamp("period_end"),
 		dueAt: t.timestamp("due_at"),
 		issuedAt: t.timestamp("issued_at"),
-		subtotalPhp: t.integer("subtotal_php").notNull().default(0),
-		vatPhp: t.integer("vat_php").notNull().default(0),
-		totalPhp: t.integer("total_php").notNull().default(0),
+		/** PHP amounts keep centavos (2 dp) — Billing may send fractional pesos. */
+		subtotalPhp: t.doublePrecision("subtotal_php").notNull().default(0),
+		vatPhp: t.doublePrecision("vat_php").notNull().default(0),
+		totalPhp: t.doublePrecision("total_php").notNull().default(0),
 		currency: t.text("currency").notNull().default("PHP"),
 		payUrl: t.text("pay_url"),
 		qrCodeUrl: t.text("qr_code_url"),
