@@ -168,6 +168,8 @@ void main() {
               name: 'Maria Santos',
               email: 'maria@example.ph',
               identityStatus: IdentityStatus.verified,
+              // FLOW-1: the wizard asks for a number first when the profile has none.
+              phone: '+639171234567',
             ),
           ),
         ],
@@ -262,6 +264,8 @@ void main() {
               name: 'Maria Santos',
               email: 'maria@example.ph',
               identityStatus: IdentityStatus.verified,
+              // FLOW-1: the wizard asks for a number first when the profile has none.
+              phone: '+639171234567',
             ),
           ),
         ],

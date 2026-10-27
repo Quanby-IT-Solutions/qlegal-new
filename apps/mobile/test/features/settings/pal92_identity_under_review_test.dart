@@ -693,6 +693,10 @@ class _Client implements ProfileClient {
   Future<UserProfile> updateName(String name) => throw UnimplementedError();
 
   @override
+  Future<UserProfile> updatePhone(String phoneE164) =>
+      throw UnimplementedError();
+
+  @override
   Future<void> ensureClientProfile() => throw UnimplementedError();
 
   @override

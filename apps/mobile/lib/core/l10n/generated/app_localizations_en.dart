@@ -2213,6 +2213,29 @@ class AppL10nEn extends AppL10n {
       'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.';
 
   @override
+  String get reqPhoneTitle => 'Add your mobile number';
+
+  @override
+  String get reqPhoneBody =>
+      'We need a Philippine mobile number before you send a request. It is saved to your profile.';
+
+  @override
+  String get reqPhoneLabel => 'Mobile number';
+
+  @override
+  String get reqPhoneHint => '0917 123 4567';
+
+  @override
+  String get reqPhoneRequired => 'Enter your mobile number.';
+
+  @override
+  String get reqPhoneInvalid =>
+      'Enter a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.';
+
+  @override
+  String get reqPhoneSave => 'Save and continue';
+
+  @override
   String get reqQuoteDeclineConsequenceToPool =>
       'Your notary will be told, and your request goes back to the open list so another notary can quote it. Nothing is charged.';
 
@@ -11999,6 +12022,29 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteDeclineConsequence =>
       '«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';
+
+  @override
+  String get reqPhoneBody =>
+      '«Ŵé ñééð á Pĥîļîppîñé môbîļé ñûmbéř béfôřé ÿôû šéñð á řéqûéšţ. Îţ îš šávéð ţô ÿôûř přôfîļé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqPhoneLabel => '«Môbîļé ñûmbéř ng ang»';
+
+  @override
+  String get reqPhoneHint => '«0917 123 4567 ng ang»';
+
+  @override
+  String get reqPhoneRequired => '«Éñţéř ÿôûř môbîļé ñûmbéř. ng ang mga»';
+
+  @override
+  String get reqPhoneInvalid =>
+      '«Éñţéř á Pĥîļîppîñé môbîļé ñûmbéř, ļîķé 0917 123 4567 ôř +63 917 123 4567. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqPhoneSave => '«Šávé áñð çôñţîñûé ng ang»';
 
   @override
   String get reqQuoteDeclineConsequenceToPool =>

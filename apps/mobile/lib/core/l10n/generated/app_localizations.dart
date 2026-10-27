@@ -3804,6 +3804,48 @@ abstract class AppL10n {
   /// **'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.'**
   String get reqQuoteDeclineConsequence;
 
+  /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your mobile number'**
+  String get reqPhoneTitle;
+
+  /// FLOW-1 — why the number is asked for, and where it goes.
+  ///
+  /// In en, this message translates to:
+  /// **'We need a Philippine mobile number before you send a request. It is saved to your profile.'**
+  String get reqPhoneBody;
+
+  /// FLOW-1 — the field's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get reqPhoneLabel;
+
+  /// FLOW-1 — example in the empty field: a Philippine mobile number in local form.
+  ///
+  /// In en, this message translates to:
+  /// **'0917 123 4567'**
+  String get reqPhoneHint;
+
+  /// FLOW-1 — Save pressed with the field empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your mobile number.'**
+  String get reqPhoneRequired;
+
+  /// FLOW-1 — the number fails the server's rule (09XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.'**
+  String get reqPhoneInvalid;
+
+  /// FLOW-1 — saves the number to the profile, then opens the request wizard.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and continue'**
+  String get reqPhoneSave;
+
   /// MQA-4 — the consequence before declining a quote on a request the client started: the server returns it to the open pool for other notaries rather than closing it.
   ///
   /// In en, this message translates to:

@@ -36,6 +36,8 @@ import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
+import 'package:mobile/features/request/presentation/widgets/request_phone_gate.dart';
+import 'package:mobile/features/settings/domain/philippine_mobile.dart';
 
 part 'request_wizard_route.g.dart';
 
@@ -289,6 +291,12 @@ class RequestWizardRoute extends ConsumerWidget {
     if (failure.kind == FailureKind.forbidden) {
       ref.invalidate(currentProfileProvider);
     }
+    // FLOW-1: the same for a refusal over the mobile number. A number removed elsewhere
+    // since sign-in reads as present here; re-reading brings [RequestPhoneGate] back.
+    if (failure.kind == FailureKind.validation &&
+        failure.serverMessage?.contains('mobile number') == true) {
+      ref.invalidate(currentProfileProvider);
+    }
 
     final String message = copy.recovery == FailureRecovery.contactSupport
         ? '${copy.body}\n${copy.supportCode}'
@@ -375,6 +383,14 @@ class RequestWizardRoute extends ConsumerWidget {
         // a verified user on a bad connection is not marched back through onboarding.
         onRetry: () => ref.invalidate(currentProfileProvider),
       );
+    }
+
+    // **No number, no request** (FLOW-1). The server refuses a client's request without a
+    // Philippine mobile number on the profile; asked here, before step 1, so the wizard is
+    // never filled only to be refused at Send. The same rule as the server's, so the two
+    // cannot disagree about which numbers count.
+    if (normalizePhilippineMobile(profile.value?.phone ?? '') == null) {
+      return const RequestPhoneGate();
     }
 
     final AsyncValue<RequestDraft> draft = ref.watch(

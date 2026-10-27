@@ -2837,6 +2837,34 @@
   "@reqQuoteDeclineConsequence": {
     "description": "REQ-2 / SF-24 — the consequence stated before the action. Declining a quote costs nothing, unlike cancelling a booked appointment, and says the document is not lost."
   },
+  "reqPhoneTitle": "Add your mobile number",
+  "@reqPhoneTitle": {
+    "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."
+  },
+  "reqPhoneBody": "We need a Philippine mobile number before you send a request. It is saved to your profile.",
+  "@reqPhoneBody": {
+    "description": "FLOW-1 — why the number is asked for, and where it goes."
+  },
+  "reqPhoneLabel": "Mobile number",
+  "@reqPhoneLabel": {
+    "description": "FLOW-1 — the field's label."
+  },
+  "reqPhoneHint": "0917 123 4567",
+  "@reqPhoneHint": {
+    "description": "FLOW-1 — example in the empty field: a Philippine mobile number in local form."
+  },
+  "reqPhoneRequired": "Enter your mobile number.",
+  "@reqPhoneRequired": {
+    "description": "FLOW-1 — Save pressed with the field empty."
+  },
+  "reqPhoneInvalid": "Enter a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.",
+  "@reqPhoneInvalid": {
+    "description": "FLOW-1 — the number fails the server's rule (09XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX)."
+  },
+  "reqPhoneSave": "Save and continue",
+  "@reqPhoneSave": {
+    "description": "FLOW-1 — saves the number to the profile, then opens the request wizard."
+  },
   "reqQuoteDeclineConsequenceToPool": "Your notary will be told, and your request goes back to the open list so another notary can quote it. Nothing is charged.",
   "@reqQuoteDeclineConsequenceToPool": {
     "description": "MQA-4 — the consequence before declining a quote on a request the client started: the server returns it to the open pool for other notaries rather than closing it."

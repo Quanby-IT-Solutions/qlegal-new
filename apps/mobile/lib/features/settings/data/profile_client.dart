@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/settings/domain/philippine_mobile.dart';
 
 /// Who the signed-in user is, for display (WIR-11, FR-SET-06, FR-NAV-04).
 ///
@@ -255,6 +256,12 @@ abstract interface class ProfileClient {
   /// its own request shows the new name after a refusal.
   Future<UserProfile> updateName(String name);
 
+  /// Saves the contact number (FLOW-1), as the E.164 [normalizePhilippineMobile] returns.
+  ///
+  /// The server refuses a client's request without one (`resolveClientUploadPhone`), and
+  /// this was the only way to give it from the phone.
+  Future<UserProfile> updatePhone(String phoneE164);
+
   /// Creates the client profile row a new account needs (`WN-100`).
   ///
   /// `apps/web` calls this immediately after sign-up, and mobile did not — so an account
@@ -313,6 +320,15 @@ class HttpProfileClient implements ProfileClient {
     ),
   );
 
+  @override
+  Future<UserProfile> updatePhone(String phoneE164) async => _profile(
+    // Only the field being changed, for the reason [updateName] gives.
+    await _dio.put<Object?>(
+      endpoint,
+      data: <String, String>{'phone': phoneE164},
+    ),
+  );
+
   static UserProfile _profile(Response<Object?> response) {
     final Object? body = response.data;
     final UserProfile? parsed = body is Map<String, Object?>
@@ -359,6 +375,10 @@ class UnavailableProfileClient implements ProfileClient {
 
   @override
   Future<UserProfile> updateName(String name) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<UserProfile> updatePhone(String phoneE164) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
