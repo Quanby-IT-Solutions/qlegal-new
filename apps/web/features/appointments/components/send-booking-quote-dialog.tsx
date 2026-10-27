@@ -421,11 +421,14 @@ export function SendBookingQuoteDialog({
 	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
 	const needsPaymentChannel =
 		clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
+	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
+	const showOutrightPayments =
+		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
 	const allowCashQuote =
 		appointment?.sessionMode === "remote" &&
 		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
 	const showPaymentFields =
-		needsPaymentChannel ||
+		showOutrightPayments ||
 		totalPhp === 0 ||
 		isArrangementChannel ||
 		Boolean(billingEligibilityQ.data?.eligible)
@@ -748,7 +751,7 @@ export function SendBookingQuoteDialog({
 									state={paymentChannel}
 									disabled={sendQuote.isPending}
 									idPrefix="booking-quote-payment"
-									showOutright={needsPaymentChannel}
+									showOutright={showOutrightPayments}
 									showWaiver={totalPhp === 0}
 									altpaynetEnabled={altpaynetEnabled}
 									allowCash={allowCashQuote}

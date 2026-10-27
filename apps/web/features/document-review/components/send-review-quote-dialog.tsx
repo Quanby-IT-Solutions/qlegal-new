@@ -931,8 +931,10 @@ export function SendReviewQuoteDialog({
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
 	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
 	const needsPaymentChannel = clientPaysOnPlatform
+	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
+	const showOutrightPayments = totalPhp > 0
 	const showPaymentFields =
-		needsPaymentChannel ||
+		showOutrightPayments ||
 		totalPhp === 0 ||
 		isArrangementChannel ||
 		Boolean(billingEligibilityQ.data?.eligible)
@@ -1696,7 +1698,7 @@ export function SendReviewQuoteDialog({
 										state={paymentChannel}
 										disabled={sendPending}
 										idPrefix="review-quote-payment"
-										showOutright={needsPaymentChannel}
+										showOutright={showOutrightPayments}
 										showWaiver={totalPhp === 0}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}

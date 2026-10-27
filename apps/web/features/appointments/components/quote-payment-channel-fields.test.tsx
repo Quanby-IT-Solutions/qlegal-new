@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import type { ExternalPaymentDetails } from "@repo/contracts"
+import type { ClientBillingEligibility, ExternalPaymentDetails } from "@repo/contracts"
 
 import {
 	QuotePaymentChannelFields,
@@ -13,15 +13,49 @@ import {
 	type QuotePaymentSelection,
 } from "./quote-payment-channel-fields"
 
+const ELIGIBLE_BILLING: ClientBillingEligibility = {
+	eligible: true,
+	reason: null,
+	account: {
+		id: "acct-1",
+		enpUserId: "enp-1",
+		enpName: "Atty. Test",
+		clientUserId: "client-1",
+		clientName: "Client",
+		clientEmail: "client@example.com",
+		status: "active",
+		termsDays: 30,
+		notes: null,
+		arrangementUnbilledPhp: 0,
+		platformDuePhp: 0,
+		activeRetainer: {
+			id: "ret-1",
+			accountId: "acct-1",
+			monthlyAmountPhp: 20000,
+			coverage: "Notarial acts",
+			startsAt: "2026-01-01T00:00:00.000Z",
+			endsAt: null,
+			status: "active",
+		},
+		createdAt: "2026-01-01T00:00:00.000Z",
+	},
+}
+
 function Harness({
 	saved,
 	altpaynetEnabled = true,
 	allowCash = false,
+	showOutright = true,
+	showWaiver = false,
+	eligibility,
 	onResolve,
 }: {
 	saved?: ExternalPaymentDetails | null
 	altpaynetEnabled?: boolean
 	allowCash?: boolean
+	showOutright?: boolean
+	showWaiver?: boolean
+	eligibility?: ClientBillingEligibility | null
 	onResolve: (selection: QuotePaymentSelection | null) => void
 }) {
 	const state = useQuotePaymentChannelDraft({ open: true, saved, altpaynetEnabled })
@@ -32,6 +66,9 @@ function Harness({
 				idPrefix="test"
 				altpaynetEnabled={altpaynetEnabled}
 				allowCash={allowCash}
+				showOutright={showOutright}
+				showWaiver={showWaiver}
+				eligibility={eligibility}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
 				Resolve
@@ -109,6 +146,32 @@ describe("QuotePaymentChannelFields", () => {
 
 		await user.click(screen.getByRole("button", { name: "Resolve" }))
 		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "external", externalPayment: SAVED })
+	})
+
+	it("keeps Cash and External available after selecting billing arrangement when showOutright is on", async () => {
+		const user = userEvent.setup()
+		const onResolve = vi.fn()
+		render(
+			<Harness
+				allowCash
+				showOutright
+				eligibility={ELIGIBLE_BILLING}
+				onResolve={onResolve}
+			/>
+		)
+
+		await user.click(
+			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		)
+		expect(screen.getByRole("radio", { name: "Cash" })).toBeInTheDocument()
+		expect(
+			screen.getByRole("radio", { name: "External (GCash, Maya, bank transfer)" })
+		).toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Monthly retainer" })).toBeInTheDocument()
+
+		await user.click(screen.getByRole("radio", { name: "Cash" }))
+		await user.click(screen.getByRole("button", { name: "Resolve" }))
+		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "cash" })
 	})
 })
 
