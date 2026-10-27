@@ -32,6 +32,8 @@ import {
 	validateSessionSignerRolesForSigningMode,
 	validateSignerAdmissionMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -75,6 +77,7 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
+	sessionRoomGuestInvites,
 	fileObjects,
 	hypervergeTransactions,
 	paymentIntents,
@@ -106,6 +109,7 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { SessionsService } from "../sessions/sessions.service"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -387,6 +391,8 @@ export class DocumentReviewRequestsService {
 		private readonly clientBilling: ClientBillingService,
 		@Inject(forwardRef(() => HybridSignerSetupService))
 		private readonly hybridSignerSetup: HybridSignerSetupService,
+		@Inject(forwardRef(() => SessionsService))
+		private readonly sessions: SessionsService,
 		private readonly messages: MessagesService
 	) {}
 
@@ -495,6 +501,94 @@ export class DocumentReviewRequestsService {
 			// when the QuickSign bootstrap above throws, because finalize does not run again after
 			// payment. It never throws, so the QuickSign error (if any) still propagates unchanged.
 			await this.provisionHybridParticipantsAfterFinalize(args)
+			await this.provisionWitnessInvitesFromSigningDetails({
+				reviewId: args.reviewId,
+				appointmentId: args.parentAppointmentId,
+			})
+		}
+	}
+
+	/** Additional parties on a remote or in-person upload must name a witness email. */
+	private async assertWitnessEmails(
+		files: Array<{ clientSigningDetails: { parties: { email?: string | null }[] } | null }>,
+		clientUserId: string,
+		sessionMode: string,
+		appointmentPurpose: string
+	): Promise<void> {
+		if (sessionMode === "hybrid" || appointmentPurpose === "consultation") return
+		const [clientUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, clientUserId))
+			.limit(1)
+		for (const file of files) {
+			if (!file.clientSigningDetails) continue
+			const message = witnessPartyEmailErrors(file.clientSigningDetails, clientUser?.email)[0]
+			if (message) throw new ORPCError("BAD_REQUEST", { message })
+		}
+	}
+
+	/** Emails each uploaded witness once the remote or in-person session is confirmed. */
+	private async provisionWitnessInvitesFromSigningDetails(args: {
+		reviewId: string
+		appointmentId: string
+	}): Promise<void> {
+		try {
+			const [review] = await db
+				.select({
+					sessionMode: documentReviewRequests.sessionMode,
+				})
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, args.reviewId))
+				.limit(1)
+			if (!review || review.sessionMode === "hybrid") return
+			if (review.sessionMode !== "remote" && review.sessionMode !== "in_person") return
+
+			const [apt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, args.appointmentId))
+				.limit(1)
+			if (!apt || (apt.status !== "confirmed" && apt.status !== "in_session")) return
+
+			const files = await this.loadOrderedReviewFiles(args.reviewId)
+			const [clientUser] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, apt.clientUserId))
+				.limit(1)
+			const emails = witnessEmailsFromSigningDetails(files, clientUser?.email)
+			if (emails.length === 0) return
+
+			const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+			const existing = await db
+				.select({ inviteeEmail: sessionRoomGuestInvites.inviteeEmail })
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			const existingEmails = new Set(existing.map(row => row.inviteeEmail.trim().toLowerCase()))
+
+			for (const email of emails) {
+				if (existingEmails.has(email)) continue
+				try {
+					await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+						recipientEmail: email,
+						intendedRole: "witness",
+					})
+					existingEmails.add(email)
+				} catch (error) {
+					this.log.error(
+						`Witness invite failed appointment=${apt.id} email=${email}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				}
+			}
+		} catch (error) {
+			this.log.error(
+				`Witness invites failed appointment=${args.appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
 		}
 	}
 
@@ -995,6 +1089,12 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			ctx.userId,
+			input.sessionMode,
+			appointmentPurpose
+		)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -1287,6 +1387,12 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			clientUserId,
+			input.sessionMode,
+			appointmentPurpose
+		)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -2614,8 +2720,13 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
 		if (isBillingArrangement) {
-			this.clientBilling.assertPlatformFeeIsZero(inputQuoteTotalPhp)
-			await this.clientBilling.assertActiveRetainer(requireAssignedEnpUserId(row), row.clientUserId)
+			const enpUserId = requireAssignedEnpUserId(row)
+			if (inputQuoteTotalPhp > 0) {
+				// One-transaction: line fees are notarial book / statement amounts; client pays ₱0.
+				await this.clientBilling.assertActiveAccount(enpUserId, row.clientUserId)
+			} else {
+				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+			}
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
@@ -2624,7 +2735,7 @@ export class DocumentReviewRequestsService {
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
 			)
-		} else if (inputQuoteTotalPhp > 0 && !isCash) {
+		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -3369,9 +3480,6 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
-			if (feeTotal > 0) {
-				this.clientBilling.assertPlatformFeeIsZero(feeTotal)
-			}
 			const outsideFee = row.quoteExternalPaidFeePhp
 			if (typeof outsideFee === "number" && outsideFee >= 1) {
 				await this.clientBilling.recordOutsideArrangement({
@@ -3398,7 +3506,23 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote appointment missing" })
 			}
 
-			if (input.paymentMethod === "cash") {
+			if (row.quotePaymentChannel === "billing_arrangement") {
+				// One-transaction: book prices on documents, client pays ₱0 — confirm as billed.
+				if (apt.status !== "confirmed" || apt.bookingPaymentMethod !== "billed") {
+					const now = new Date()
+					await db
+						.update(appointments)
+						.set({
+							status: "confirmed",
+							bookingPaymentMethod: "billed",
+							confirmedAt: now,
+							scheduledAt,
+							canStart: true,
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, quoteAppointmentId))
+				}
+			} else if (input.paymentMethod === "cash") {
 				if (!bookingQuoteCashAllowed(row.sessionMode, row.quotePaymentChannel)) {
 					throw new ORPCError("BAD_REQUEST", {
 						message: "Remote sessions must be paid online before acceptance",
@@ -3522,6 +3646,10 @@ export class DocumentReviewRequestsService {
 						parentAppointmentId: apt.id,
 					})
 				}
+				await this.provisionWitnessInvitesFromSigningDetails({
+					reviewId,
+					appointmentId: apt.id,
+				})
 				const [approved] = await db
 					.select()
 					.from(documentReviewRequests)
@@ -3614,6 +3742,10 @@ export class DocumentReviewRequestsService {
 					status: "confirmed",
 				})
 			}
+			await this.provisionWitnessInvitesFromSigningDetails({
+				reviewId: row.id,
+				appointmentId: paidQuoteAppointmentId,
+			})
 		}
 
 		this.events.emitToUser(enpUserId, "document-review:updated", {
@@ -4108,6 +4240,10 @@ export class DocumentReviewRequestsService {
 				parentAppointmentId: createdAppt.id,
 			})
 		}
+		await this.provisionWitnessInvitesFromSigningDetails({
+			reviewId: row.id,
+			appointmentId: createdAppt.id,
+		})
 
 		const [clientUser] = await db
 			.select({ email: users.email })

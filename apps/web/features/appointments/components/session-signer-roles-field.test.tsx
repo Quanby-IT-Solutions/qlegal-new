@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -95,7 +95,9 @@ describe("SessionSignerRolesField", () => {
 		)
 
 		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
-		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Signs last — schedule follows the last client or witness/i)
+		).toBeInTheDocument()
 
 		fireEvent.change(screen.getByLabelText("Schedule time"), {
 			target: { value: differentTimeText() },
@@ -146,6 +148,34 @@ describe("SessionSignerRolesField", () => {
 		expect(new Set(lastCall.map(slot => slot.scheduledAt)).size).toBe(1)
 		expect(lastCall[0]?.scheduledAt).not.toBe(FIXED_SCHEDULE)
 		expect(lastCall.every(slot => slot.scheduledAt === lastCall[0]?.scheduledAt)).toBe(true)
+	})
+
+	it("lists the earliest queued signer first and keeps the ENP last without a time picker", () => {
+		const later = new Date(Date.parse(FIXED_SCHEDULE) + 60 * 60_000).toISOString()
+
+		render(
+			<SessionSignerRolesField
+				value={[
+					{ role: "enp", scheduledAt: later },
+					{ role: "principal", scheduledAt: later },
+					{ role: "witness", scheduledAt: FIXED_SCHEDULE },
+				]}
+				onChange={() => {}}
+				sessionMode="remote"
+			/>
+		)
+
+		const items = screen.getAllByRole("listitem")
+		expect(items).toHaveLength(3)
+		expect(items[0]).toHaveTextContent("Witness")
+		expect(items[0]).toHaveTextContent(/Signs first/i)
+		expect(items[1]).toHaveTextContent("Client (principal)")
+		expect(items[2]).toHaveTextContent("ENP (you)")
+		expect(items[2]).toHaveTextContent(/Signs last — schedule follows the last client or witness/i)
+		expect(within(items[0]!).getByLabelText("Schedule time")).toBeInTheDocument()
+		expect(within(items[1]!).getByLabelText("Schedule time")).toBeInTheDocument()
+		expect(within(items[2]!).queryByLabelText("Schedule")).not.toBeInTheDocument()
+		expect(within(items[2]!).queryByLabelText("Schedule time")).not.toBeInTheDocument()
 	})
 
 	it("collapses different signer times onto the earliest when the room is shared", () => {
