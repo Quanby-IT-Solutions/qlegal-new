@@ -72,6 +72,7 @@ import {
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
+import { NotarioBillingInvoicesCard } from "./notario-billing-invoices-card"
 import { PostpaidBillingCard } from "./postpaid-billing-card"
 import { TokenCoinMark } from "./token-coin-mark"
 import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
@@ -768,6 +769,7 @@ export function TokensContent({
 			</section>
 
 			<PostpaidBillingCard compact={isSummary} />
+			<NotarioBillingInvoicesCard compact={isSummary} />
 
 			{grantFromSubOrg && !postpaidActive && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">

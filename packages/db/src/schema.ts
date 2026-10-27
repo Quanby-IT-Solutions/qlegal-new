@@ -2218,6 +2218,79 @@ export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/**
+ * Idempotency log for Notario Billing → NotarioPH invoice webhooks.
+ * `event_id` is the billing system's delivery id; duplicates return 2xx without reprocessing.
+ */
+export const notarioBillingWebhookEvents = createTable("notario_billing_webhook_events", t => ({
+	eventId: t.text("event_id").primaryKey(),
+	eventType: t.text("event_type").notNull(),
+	invoiceNumber: t.text("invoice_number"),
+	receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+}))
+
+export type NotarioBillingInvoiceStatus = "issued" | "paid" | "void" | "overdue"
+
+/**
+ * Invoices pushed from billing.notario.ph so ENPs can see and pay them in NotarioPH.
+ * Source of truth for pay links / QR is billing; NotarioPH only mirrors for the dashboard.
+ */
+export const notarioBillingInvoices = createTable(
+	"notario_billing_invoices",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Billing invoice number, e.g. NPH-202610-7OGUYW. Unique. */
+		invoiceNumber: t.text("invoice_number").notNull().unique(),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		enpEmail: t.text("enp_email"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("issued")
+			.$type<NotarioBillingInvoiceStatus>(),
+		periodStart: t.timestamp("period_start"),
+		periodEnd: t.timestamp("period_end"),
+		dueAt: t.timestamp("due_at"),
+		issuedAt: t.timestamp("issued_at"),
+		subtotalPhp: t.integer("subtotal_php").notNull().default(0),
+		vatPhp: t.integer("vat_php").notNull().default(0),
+		totalPhp: t.integer("total_php").notNull().default(0),
+		currency: t.text("currency").notNull().default("PHP"),
+		payUrl: t.text("pay_url"),
+		qrCodeUrl: t.text("qr_code_url"),
+		publicUrl: t.text("public_url"),
+		lines: t
+			.jsonb("lines")
+			.$type<
+				{
+					description: string
+					quantity: number
+					unitPricePhp: number
+					amountPhp: number
+				}[]
+			>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		/** When Billing last sent us an `invoice.reminder` (emails are owned by Billing). */
+		lastReminderSentAt: t.timestamp("last_reminder_sent_at"),
+		/** When we reported a local payment to billing (`POST …/payments`). */
+		paymentReportedAt: t.timestamp("payment_reported_at"),
+		rawPayload: t.jsonb("raw_payload").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("notario_billing_invoices_enp_user_id_idx").on(t.enpUserId),
+		index("notario_billing_invoices_status_idx").on(t.status, t.dueAt),
+	]
+)
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
@@ -6500,6 +6573,9 @@ export const relations = defineRelations(
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		dmsUserProvisioning,
+		notarioBillingWebhookEvents,
+		notarioBillingInvoices,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -7908,6 +7984,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		dmsUserProvisioning,
+		notarioBillingWebhookEvents,
+		notarioBillingInvoices,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

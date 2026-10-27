@@ -299,7 +299,7 @@ export class AdminController {
 	@Implement(v1.admin.listEnpCommissionCertificates)
 	listEnpCommissionCertificates() {
 		return implement(v1.admin.listEnpCommissionCertificates).handler(async ({ input }) =>
-			this.service.listEnpCommissionCertificates(input.status)
+			this.service.listEnpCommissionCertificates(input)
 		)
 	}
 

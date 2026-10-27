@@ -159,6 +159,25 @@ export const env = createEnv({
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
+		/**
+		 * Shared secret with billing.notario.ph for invoice webhooks
+		 * (`POST /api/v1/webhooks/notario-billing`, header `x-notario-billing-signature`).
+		 */
+		NOTARIO_BILLING_WEBHOOK_SECRET: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		/** Billing API base for payment reports, e.g. https://billing.notario.ph/api/v1 */
+		NOTARIO_BILLING_API_BASE_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** API key / bearer for `POST {NOTARIO_BILLING_API_BASE_URL}/payments`. */
+		NOTARIO_BILLING_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+
 		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
 		HITPAY_API_KEY: z.string().optional(),
 		HITPAY_API_URL: z.string().url().optional(),

@@ -486,6 +486,7 @@ export type {
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
+export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -1040,6 +1041,7 @@ export {
 	AdminApproveEnpCommissionCertificateSchema,
 	AdminEnpCommissionCertificateSchema,
 	AdminListEnpCommissionCertificatesInputSchema,
+	AdminEnpCommissionCertificatesPageSchema,
 	AdminRejectEnpCommissionCertificateSchema,
 	EnpCommissionCertificateSchema,
 	EnpCommissionCertificateStatusEnum,
@@ -1048,6 +1050,7 @@ export type {
 	AdminApproveEnpCommissionCertificateInput,
 	AdminEnpCommissionCertificate,
 	AdminListEnpCommissionCertificatesInput,
+	AdminEnpCommissionCertificatesPage,
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
