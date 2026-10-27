@@ -570,7 +570,13 @@ void main() {
         );
         await tickAndAccept(tester);
 
-        expect(terms.calls, 1);
+        // Accept cannot be pressed while the review runs, and says why: on the phone an
+        // enabled Accept that was refused again looked like a dead button.
+        expect(terms.calls, 0);
+        expect(
+          find.text("Still being checked. We'll notify you when it's done."),
+          findsWidgets,
+        );
         expect(find.text('identity-screen'), findsNothing);
         expect(
           find.byKey(const Key('terms-gate-under-review')),

@@ -160,8 +160,18 @@ class _TermsAcceptanceScreenState extends State<TermsAcceptanceScreen> {
                 QButton.primary(
                   key: const Key('terms-gate-accept'),
                   label: l10n.termsGateAccept,
-                  onPressed: _agreed ? widget.onAccept : null,
-                  disabledReason: _agreed ? null : l10n.termsGateAcceptDisabled,
+                  // **Disabled while under review, with the reason** (MQA-2). The server
+                  // refuses the acceptance until the review ends; an enabled button that
+                  // sent it anyway looked dead on the phone, the second time this step
+                  // had a control that could not succeed.
+                  onPressed: _agreed && !widget.isUnderReview
+                      ? widget.onAccept
+                      : null,
+                  disabledReason: widget.isUnderReview
+                      ? l10n.identityReviewStill
+                      : _agreed
+                      ? null
+                      : l10n.termsGateAcceptDisabled,
                   isLoading: widget.isSubmitting,
                   loadingLabel: l10n.shellLoadingLabel,
                   analyticsAction: 'terms_gate_accept',
