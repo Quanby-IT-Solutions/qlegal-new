@@ -84,6 +84,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import {
 	useClientBillingEligibilityQuery,
+	useGrantBillingAccountMutation,
 	useSetBillingRetainerMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
@@ -232,8 +233,12 @@ export function SendReviewQuoteDialog({
 	draft,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
+	const grantAccount = useGrantBillingAccountMutation()
 	const setRetainer = useSetBillingRetainerMutation()
-	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
+	const sendPending =
+		(draft ? draft.pending : sendQuote.isPending) ||
+		setRetainer.isPending ||
+		grantAccount.isPending
 	const profileQ = useAuthProfileMeQuery()
 	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
@@ -259,16 +264,22 @@ export function SendReviewQuoteDialog({
 		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
+	const needsGrantAccount =
+		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "retainer" &&
+		billingEligibilityQ.data?.reason === "no_account"
 	const needsNewRetainer =
 		paymentChannel.channel === "billing_arrangement" &&
 		paymentChannel.billingArrangementKind === "retainer" &&
-		Boolean(billingEligibilityQ.data?.eligible) &&
+		(Boolean(billingEligibilityQ.data?.eligible) || needsGrantAccount) &&
 		!billingEligibilityQ.data?.account?.activeRetainer
 	const isOneTransactionBilling =
 		paymentChannel.channel === "billing_arrangement" &&
 		paymentChannel.billingArrangementKind === "one_transaction"
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
+	const retainerRemainingPhp =
+		billingEligibilityQ.data?.account?.activeRetainer?.remainingPhp ?? null
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
@@ -535,15 +546,12 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		if (needsNewRetainer && !options?.retainerSaved) {
-			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft)
+		function saveRetainerThenContinue(accountId: string) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
 			if (!retainer.ok) {
 				toast.error(retainer.message)
-				return
-			}
-			const accountId = billingEligibilityQ.data?.account?.id
-			if (!accountId) {
-				toast.error("Set a monthly retainer on this client's billing account first.")
 				return
 			}
 			setRetainer.mutate(
@@ -552,6 +560,7 @@ export function SendReviewQuoteDialog({
 					monthlyAmountPhp: retainer.monthlyAmountPhp,
 					coverage: retainer.coverage,
 					startsOn: retainer.startsOn,
+					...(retainer.companyName ? { companyName: retainer.companyName } : {}),
 				},
 				{
 					onSuccess: () => sendReviewQuote(quoteDraft, { retainerSaved: true }),
@@ -559,6 +568,38 @@ export function SendReviewQuoteDialog({
 						toast.error(getOrpcMutationErrorMessage(error, "Could not save the retainer.")),
 				}
 			)
+		}
+
+		if (needsNewRetainer && !options?.retainerSaved) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
+			if (!retainer.ok) {
+				toast.error(retainer.message)
+				return
+			}
+			const accountId = billingEligibilityQ.data?.account?.id
+			if (!accountId) {
+				if (!request.clientId) {
+					toast.error("Set a monthly retainer on this client's billing account first.")
+					return
+				}
+				grantAccount.mutate(
+					{
+						clientUserId: request.clientId,
+						...(retainer.companyName ? { companyName: retainer.companyName } : {}),
+					},
+					{
+						onSuccess: account => saveRetainerThenContinue(account.id),
+						onError: error =>
+							toast.error(
+								getOrpcMutationErrorMessage(error, "Could not grant the billing account.")
+							),
+					}
+				)
+				return
+			}
+			saveRetainerThenContinue(accountId)
 			return
 		}
 
@@ -568,14 +609,21 @@ export function SendReviewQuoteDialog({
 				totalPhp === 0 ||
 				totalPhp > 0 ||
 				isArrangementChannel ||
-				billingEligibilityQ.data?.eligible
+				billingEligibilityQ.data?.eligible ||
+				needsGrantAccount
 					? paymentChannel.resolve()
 					: { paymentChannel: "altpaynet" },
-			billingEligible: Boolean(billingEligibilityQ.data?.eligible),
+			billingEligible:
+				Boolean(billingEligibilityQ.data?.eligible) ||
+				needsGrantAccount ||
+				Boolean(options?.retainerSaved),
 			hasActiveRetainer:
 				Boolean(options?.retainerSaved) ||
 				Boolean(billingEligibilityQ.data?.account?.activeRetainer),
 			billingArrangementKind: paymentChannel.billingArrangementKind,
+			retainerRemainingPhp: options?.retainerSaved
+				? Number.parseInt(paymentChannel.retainerDraft.monthlyAmountPhp, 10)
+				: retainerRemainingPhp,
 		})
 		if (!payment.ok) {
 			toast.error(payment.message)
@@ -1015,7 +1063,13 @@ export function SendReviewQuoteDialog({
 		) {
 			blockers.push("Add the meeting address for this in-person session.")
 		}
-		if (needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) {
+		if (
+			needsNewRetainer &&
+			!quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany:
+					needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			}).ok
+		) {
 			blockers.push("Complete the client's monthly retainer details.")
 		}
 		if (esnappedBlocked) {
@@ -1044,7 +1098,9 @@ export function SendReviewQuoteDialog({
 		lawyerDisclaimerAccepted,
 		lines,
 		meetingAddress,
+		needsGrantAccount,
 		needsNewRetainer,
+		billingEligibilityQ.data?.account?.companyName,
 		paymentChannel.retainerDraft,
 		qreditPreviewQ.insufficientQredits,
 		qreditPreviewQ.preview,
