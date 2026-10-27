@@ -98,7 +98,7 @@ const secretaryPageHeaders = [
 		path: "/secretary/appointments",
 		title: "Session signing",
 		description:
-			"Add Blockchain signers and plot signature fields before or during the meeting (confirmed or in-session).",
+			"Set up eDST, then add Blockchain signers and plot signature fields before or during the meeting (confirmed or in-session).",
 	},
 	{
 		path: "/secretary/requests",

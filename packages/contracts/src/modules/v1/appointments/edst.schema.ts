@@ -16,7 +16,7 @@ export const EDST_COUNT_DEFAULT = 0
 
 export const EdstCountSchema = z.number().int().min(EDST_COUNT_MIN).max(EDST_COUNT_MAX)
 
-/** BIR eDST receipt details the ENP records per instrument after the client pays the quote. */
+/** BIR eDST receipt details recorded per instrument after the client pays the quote. */
 export const AppointmentEdstDocumentSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
@@ -44,7 +44,7 @@ export const ListAppointmentEdstDocumentsSchema = z.object({
 })
 
 export const AppointmentEdstDocumentsResponseSchema = z.object({
-	/** True while the ENP can still edit (quote paid, session not ended). */
+	/** True while the ENP or assigned secretary can still edit (quote paid, session not ended). */
 	editable: z.boolean(),
 	documents: z.array(AppointmentEdstDocumentSchema),
 })

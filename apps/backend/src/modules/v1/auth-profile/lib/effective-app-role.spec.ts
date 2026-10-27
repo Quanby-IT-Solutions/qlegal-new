@@ -135,8 +135,22 @@ describe("effectiveAppRole", () => {
 
 	it("keeps course-only applicants out of the ENP API role", () => {
 		expect(
-			effectiveAppRole("none", createEnp({ commissionCertificateStatus: "none" }), createClient())
+			effectiveAppRole(
+				"none",
+				createEnp({ certificateStatus: "none", commissionCertificateStatus: "none" }),
+				createClient()
+			)
 		).toBe("client")
+	})
+
+	it("grants ENP role to legacy certified profiles without the new upload status", () => {
+		expect(
+			effectiveAppRole(
+				"none",
+				createEnp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
+				createClient()
+			)
+		).toBe("enp")
 	})
 
 	it("keeps client when enp profile exists but onboarding is incomplete", () => {

@@ -57,6 +57,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { brand } from "@/core/brand/brand"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
@@ -83,6 +84,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import {
 	useClientBillingEligibilityQuery,
+	useGrantBillingAccountMutation,
 	useSetBillingRetainerMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
@@ -231,8 +233,12 @@ export function SendReviewQuoteDialog({
 	draft,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
+	const grantAccount = useGrantBillingAccountMutation()
 	const setRetainer = useSetBillingRetainerMutation()
-	const sendPending = (draft ? draft.pending : sendQuote.isPending) || setRetainer.isPending
+	const sendPending =
+		(draft ? draft.pending : sendQuote.isPending) ||
+		setRetainer.isPending ||
+		grantAccount.isPending
 	const profileQ = useAuthProfileMeQuery()
 	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
@@ -258,10 +264,22 @@ export function SendReviewQuoteDialog({
 		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(request?.clientId, open)
+	const needsGrantAccount =
+		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "retainer" &&
+		billingEligibilityQ.data?.reason === "no_account"
 	const needsNewRetainer =
 		paymentChannel.channel === "billing_arrangement" &&
-		Boolean(billingEligibilityQ.data?.eligible) &&
+		paymentChannel.billingArrangementKind === "retainer" &&
+		(Boolean(billingEligibilityQ.data?.eligible) || needsGrantAccount) &&
 		!billingEligibilityQ.data?.account?.activeRetainer
+	const isOneTransactionBilling =
+		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "one_transaction"
+	const isArrangementChannel =
+		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
+	const retainerRemainingPhp =
+		billingEligibilityQ.data?.account?.activeRetainer?.remainingPhp ?? null
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
@@ -528,15 +546,12 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		if (needsNewRetainer && !options?.retainerSaved) {
-			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft)
+		function saveRetainerThenContinue(accountId: string) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
 			if (!retainer.ok) {
 				toast.error(retainer.message)
-				return
-			}
-			const accountId = billingEligibilityQ.data?.account?.id
-			if (!accountId) {
-				toast.error("Set a monthly retainer on this client's billing account first.")
 				return
 			}
 			setRetainer.mutate(
@@ -545,6 +560,7 @@ export function SendReviewQuoteDialog({
 					monthlyAmountPhp: retainer.monthlyAmountPhp,
 					coverage: retainer.coverage,
 					startsOn: retainer.startsOn,
+					...(retainer.companyName ? { companyName: retainer.companyName } : {}),
 				},
 				{
 					onSuccess: () => sendReviewQuote(quoteDraft, { retainerSaved: true }),
@@ -552,24 +568,71 @@ export function SendReviewQuoteDialog({
 						toast.error(getOrpcMutationErrorMessage(error, "Could not save the retainer.")),
 				}
 			)
+		}
+
+		if (needsNewRetainer && !options?.retainerSaved) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
+			if (!retainer.ok) {
+				toast.error(retainer.message)
+				return
+			}
+			const accountId = billingEligibilityQ.data?.account?.id
+			if (!accountId) {
+				if (!request.clientId) {
+					toast.error("Set a monthly retainer on this client's billing account first.")
+					return
+				}
+				grantAccount.mutate(
+					{
+						clientUserId: request.clientId,
+						termsDays: 30,
+						...(retainer.companyName ? { companyName: retainer.companyName } : {}),
+					},
+					{
+						onSuccess: account => saveRetainerThenContinue(account.id),
+						onError: error =>
+							toast.error(
+								getOrpcMutationErrorMessage(error, "Could not grant the billing account.")
+							),
+					}
+				)
+				return
+			}
+			saveRetainerThenContinue(accountId)
 			return
 		}
 
 		const payment = quoteSendPaymentSelection({
 			totalPhp,
 			selection:
-				totalPhp === 0 || totalPhp > 0 || billingEligibilityQ.data?.eligible
+				totalPhp === 0 ||
+				totalPhp > 0 ||
+				isArrangementChannel ||
+				billingEligibilityQ.data?.eligible ||
+				needsGrantAccount
 					? paymentChannel.resolve()
 					: { paymentChannel: "altpaynet" },
-			billingEligible: Boolean(billingEligibilityQ.data?.eligible),
+			billingEligible:
+				Boolean(billingEligibilityQ.data?.eligible) ||
+				needsGrantAccount ||
+				Boolean(options?.retainerSaved),
 			hasActiveRetainer:
 				Boolean(options?.retainerSaved) ||
 				Boolean(billingEligibilityQ.data?.account?.activeRetainer),
+			billingArrangementKind: paymentChannel.billingArrangementKind,
+			retainerRemainingPhp: options?.retainerSaved
+				? Number.parseInt(paymentChannel.retainerDraft.monthlyAmountPhp, 10)
+				: retainerRemainingPhp,
 		})
 		if (!payment.ok) {
 			toast.error(payment.message)
 			return
 		}
+
+		const clientPaysOnPlatform =
+			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
 
 		const quote: DraftQuotePayload = {
 			...payment.payment,
@@ -582,8 +645,8 @@ export function SendReviewQuoteDialog({
 				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
 				: {}),
 			notes: quoteDraft.notes,
-			secretaryName: totalPhp > 0 ? secretaryName.trim() : "",
-			secretaryPhone: totalPhp > 0 ? secretaryPhone.trim() : "",
+			secretaryName: clientPaysOnPlatform ? secretaryName.trim() : "",
+			secretaryPhone: clientPaysOnPlatform ? secretaryPhone.trim() : "",
 			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 				? enpRecordingRequested
 				: false,
@@ -822,6 +885,37 @@ export function SendReviewQuoteDialog({
 		sessionMode: request?.sessionMode,
 		appointmentPurpose: request?.appointmentPurpose,
 	})
+	// Chosen before any meeting time. Shared room uses one schedule; queued admission uses one per signer.
+	const signerAdmissionFields = isVideoMeeting ? (
+		<div className="space-y-2">
+			{/*
+			 * Nobody signs anything in a consultation — there is a client and a
+			 * lawyer in a video call — so the control that admits them says so.
+			 */}
+			<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
+			<Select
+				value={signerAdmissionMode}
+				onValueChange={value => {
+					if (value === "shared_room" || value === "queued_1to1") {
+						setSignerAdmissionMode(value)
+					}
+				}}
+			>
+				<SelectTrigger id="rq-signer-admission" className="w-full">
+					<span className="truncate">
+						{signerAdmissionMode === "queued_1to1" ? admission.queued : admission.sharedRoom}
+					</span>
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
+					<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
+				</SelectContent>
+			</Select>
+			<p className="text-muted-foreground text-xs">
+				Waiting participants join the live video session at their own scheduled times.
+			</p>
+		</div>
+	) : null
 
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
@@ -884,11 +978,29 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
+	const needsPaymentChannel = clientPaysOnPlatform
+	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
+	const showOutrightPayments = totalPhp > 0
 	const showPaymentFields =
-		totalPhp > 0 || totalPhp === 0 || Boolean(billingEligibilityQ.data?.eligible)
+		showOutrightPayments ||
+		totalPhp === 0 ||
+		isArrangementChannel ||
+		Boolean(billingEligibilityQ.data?.eligible)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
-		totalPhp > 0 && paymentChannel.channel === "altpaynet"
+		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
+	const feeFieldHelper = isOneTransactionBilling
+		? `Client pays ₱0 on ${brand.shortName}. This amount appears on the notarial book and the billing statement.`
+		: ZERO_PLATFORM_FEE_HELPER
+	const documentFeeLabel = isOneTransactionBilling
+		? "Notarial book / arrangement price (PHP)"
+		: isConsultationQuote
+			? "Consultation fee (PHP)"
+			: "Fee (PHP)"
+	const consultationFeeLabel = isOneTransactionBilling
+		? "Notarial book / arrangement price (PHP)"
+		: "Consultation fee (PHP)"
 	const quoteBlockers = React.useMemo(() => {
 		if (!request) return []
 
@@ -952,7 +1064,13 @@ export function SendReviewQuoteDialog({
 		) {
 			blockers.push("Add the meeting address for this in-person session.")
 		}
-		if (needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) {
+		if (
+			needsNewRetainer &&
+			!quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany:
+					needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			}).ok
+		) {
 			blockers.push("Complete the client's monthly retainer details.")
 		}
 		if (esnappedBlocked) {
@@ -981,7 +1099,9 @@ export function SendReviewQuoteDialog({
 		lawyerDisclaimerAccepted,
 		lines,
 		meetingAddress,
+		needsGrantAccount,
 		needsNewRetainer,
+		billingEligibilityQ.data?.account?.companyName,
 		paymentChannel.retainerDraft,
 		qreditPreviewQ.insufficientQredits,
 		qreditPreviewQ.preview,
@@ -1011,6 +1131,7 @@ export function SendReviewQuoteDialog({
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
 								{isConsultationQuote ? (
 									<section className="space-y-3">
+										{signerAdmissionFields}
 										<div>
 											<h3 className="text-sm font-medium">Meeting time</h3>
 											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
@@ -1059,7 +1180,7 @@ export function SendReviewQuoteDialog({
 												. Confirm or adjust the fee before sending.
 											</p>
 											<div className="space-y-2">
-												<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
+												<Label htmlFor="rq-consultation-fee">{consultationFeeLabel}</Label>
 												<Input
 													id="rq-consultation-fee"
 													type="number"
@@ -1070,7 +1191,7 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{ZERO_PLATFORM_FEE_HELPER}</p>
+												<p className="text-muted-foreground text-xs">{feeFieldHelper}</p>
 												<FeeRemarksField
 													id="rq-consultation-fee-remarks"
 													value={consultationFeeRemarks}
@@ -1319,7 +1440,7 @@ export function SendReviewQuoteDialog({
 															) : null}
 															<div className="space-y-2">
 																<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
-																	{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
+																	{documentFeeLabel}
 																</Label>
 																<Input
 																	id={`rq-fee-${line.fileObjectId}`}
@@ -1334,11 +1455,11 @@ export function SendReviewQuoteDialog({
 																	}
 																/>
 																<p className="text-muted-foreground text-xs">
-																	{isConsultationQuote
-																		? ZERO_PLATFORM_FEE_HELPER
-																		: line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-																			? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${ZERO_PLATFORM_FEE_HELPER}`
-																			: ZERO_PLATFORM_FEE_HELPER}
+																	{!isOneTransactionBilling &&
+																	line.edstCount > 0 &&
+																	parseEdstAmountPhp(line.edstAmountPhp) > 0
+																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
+																		: feeFieldHelper}
 																</p>
 																<FeeRemarksField
 																	id={`rq-fee-remarks-${line.fileObjectId}`}
@@ -1403,6 +1524,7 @@ export function SendReviewQuoteDialog({
 																		I confirm this signing status is correct.
 																	</Label>
 																</div>
+																{index === 0 ? signerAdmissionFields : null}
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
 																	value={line.sessionSignerSlots}
@@ -1543,7 +1665,7 @@ export function SendReviewQuoteDialog({
 									</section>
 								) : null}
 
-								{totalPhp > 0 ? (
+								{clientPaysOnPlatform ? (
 									<>
 										<section className="space-y-2">
 											<Label htmlFor="rq-secretary-name">Secretary name (optional)</Label>
@@ -1595,40 +1717,6 @@ export function SendReviewQuoteDialog({
 									/>
 								) : null}
 
-								{isVideoMeeting ? (
-									<div className="space-y-2">
-										{/*
-										 * Nobody signs anything in a consultation — there is a client and a
-										 * lawyer in a video call — so the control that admits them says so.
-										 */}
-										<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
-										<Select
-											value={signerAdmissionMode}
-											onValueChange={value => {
-												if (value === "shared_room" || value === "queued_1to1") {
-													setSignerAdmissionMode(value)
-												}
-											}}
-										>
-											<SelectTrigger id="rq-signer-admission" className="w-full">
-												<span className="truncate">
-													{signerAdmissionMode === "queued_1to1"
-														? admission.queued
-														: admission.sharedRoom}
-												</span>
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
-												<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
-											</SelectContent>
-										</Select>
-										<p className="text-muted-foreground text-xs">
-											Keep waiting participants out of the live video session until the ENP / lawyer
-											admits them.
-										</p>
-									</div>
-								) : null}
-
 								{canRecordSession ? (
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
@@ -1667,14 +1755,14 @@ export function SendReviewQuoteDialog({
 										state={paymentChannel}
 										disabled={sendPending}
 										idPrefix="review-quote-payment"
-										showOutright={totalPhp > 0}
+										showOutright={showOutrightPayments}
 										showWaiver={totalPhp === 0}
 										altpaynetEnabled={altpaynetEnabled}
 										allowCash={allowCashQuote}
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}
-								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
+								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
 									<QuoteEinvoiceRequirementNotice
 										error={draft ? draft.error : sendQuote.error}
 										blocked={esnappedBlocked}
@@ -1698,10 +1786,30 @@ export function SendReviewQuoteDialog({
 
 					<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
 						<p className="text-muted-foreground text-sm leading-none">
-							Total quoted{" "}
-							<span className="text-foreground text-base font-semibold tabular-nums">
-								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
-							</span>
+							{isArrangementChannel ? (
+								<>
+									Platform due{" "}
+									<span className="text-foreground text-base font-semibold tabular-nums">
+										{formatPhpLabel(0)}
+									</span>
+									{isOneTransactionBilling && totalPhp > 0 ? (
+										<>
+											{" "}
+											· Notarial book / arrangement{" "}
+											<span className="text-foreground text-base font-semibold tabular-nums">
+												{formatPhpLabel(totalPhp)}
+											</span>
+										</>
+									) : null}
+								</>
+							) : (
+								<>
+									Total quoted{" "}
+									<span className="text-foreground text-base font-semibold tabular-nums">
+										{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
+									</span>
+								</>
+							)}
 						</p>
 						<div className="flex shrink-0 flex-row justify-end gap-2">
 							<Button

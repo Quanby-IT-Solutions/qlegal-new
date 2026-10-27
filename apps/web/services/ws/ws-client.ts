@@ -74,6 +74,14 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** ENP: a super admin approved or rejected their postpaid reload request */
 	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
+	/** ENP: invoice pushed from billing.notario.ph */
+	"notario-billing:invoice-updated": (payload: {
+		invoiceNumber: string
+		event: string
+		totalPhp: number
+		dueAt: string | null
+		payUrl: string | null
+	}) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
@@ -341,6 +349,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("postpaid:statement-settled")
 	forward("postpaid:limit-warning")
 	forward("postpaid:reload-decided")
+	forward("notario-billing:invoice-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")

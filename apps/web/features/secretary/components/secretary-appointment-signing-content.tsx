@@ -33,6 +33,7 @@ import type { SignerParticipant } from "@/features/appointments/components/meeti
 import { DynamicPlotConfirmDialog } from "@/features/appointments/components/meeting/meeting-dynamic-panels"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
 
 function needsSigningProject(att: AppointmentAttachment): boolean {
@@ -232,8 +233,8 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 						<h1 className="text-xl font-semibold tracking-tight">{apt.title}</h1>
 						<p className="text-muted-foreground text-sm">
 							{canPrepSigning && !inSession
-								? "Prepare Blockchain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
-								: "Add Blockchain signers and plot signature fields for this session. The ENP still signs the notarial seal."}
+								? "Enter eDST receipt details first when stamps are attached, then add Blockchain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
+								: "Enter eDST receipt details when stamps are attached, then add Blockchain signers and plot signature fields. The ENP still signs the notarial seal."}
 						</p>
 					</div>
 				</div>
@@ -246,13 +247,15 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Signer assignment and plotting are available after the booking is{" "}
+							eDST setup, signer assignment, and plotting are available after the booking is{" "}
 							<span className="font-medium">confirmed</span> (pre-meeting prep) or while it is{" "}
 							<span className="font-medium">in session</span>.
 						</p>
 					</CardContent>
 				</Card>
 			) : null}
+
+			{canPrepSigning ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
 
 			{canPrepSigning && attachments.length === 0 ? (
 				<Card>

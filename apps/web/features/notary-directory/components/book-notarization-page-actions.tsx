@@ -68,13 +68,22 @@ export function BookNotarizationPageActions({
 
 	React.useEffect(() => {
 		if (!listenForInvite) return
+
+		// `autoOpenedRef` only guards Strict Mode double-firing for one `upload=1` URL.
+		// Once that flag is gone (after open or after dismiss), the next Find a Notary /
+		// Find a Lawyer continue must be allowed to open again without a full page refresh.
+		const shouldAutoOpen = searchParams.get("upload") === "1"
+		if (!shouldAutoOpen) {
+			autoOpenedRef.current = false
+		}
+
 		const target = resolveLockedEnpFromSearchParams(searchParams)
 		if (!target) return
 
 		setLockedEnp(target)
 		writeEnpClientInviteTarget(target)
 
-		if (searchParams.get("upload") === "1" && !autoOpenedRef.current) {
+		if (shouldAutoOpen && !autoOpenedRef.current) {
 			autoOpenedRef.current = true
 			setOpen(true)
 			const params = new URLSearchParams(searchParams.toString())
@@ -87,6 +96,7 @@ export function BookNotarizationPageActions({
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
 		if (!next) {
+			autoOpenedRef.current = false
 			clearEnpClientInviteTarget()
 			setLockedEnp(null)
 			const params = new URLSearchParams(searchParams.toString())

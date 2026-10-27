@@ -2241,6 +2241,80 @@ export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/**
+ * Idempotency log for Notario Billing → NotarioPH invoice webhooks.
+ * `event_id` is the billing system's delivery id; duplicates return 2xx without reprocessing.
+ */
+export const notarioBillingWebhookEvents = createTable("notario_billing_webhook_events", t => ({
+	eventId: t.text("event_id").primaryKey(),
+	eventType: t.text("event_type").notNull(),
+	invoiceNumber: t.text("invoice_number"),
+	receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+}))
+
+export type NotarioBillingInvoiceStatus = "issued" | "paid" | "void" | "overdue"
+
+/**
+ * Invoices pushed from billing.notario.ph so ENPs can see and pay them in NotarioPH.
+ * Source of truth for pay links / QR is billing; NotarioPH only mirrors for the dashboard.
+ */
+export const notarioBillingInvoices = createTable(
+	"notario_billing_invoices",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Billing invoice number, e.g. NPH-202610-7OGUYW. Unique. */
+		invoiceNumber: t.text("invoice_number").notNull().unique(),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		enpEmail: t.text("enp_email"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("issued")
+			.$type<NotarioBillingInvoiceStatus>(),
+		periodStart: t.timestamp("period_start"),
+		periodEnd: t.timestamp("period_end"),
+		dueAt: t.timestamp("due_at"),
+		issuedAt: t.timestamp("issued_at"),
+		/** PHP amounts keep centavos (2 dp) — Billing may send fractional pesos. */
+		subtotalPhp: t.doublePrecision("subtotal_php").notNull().default(0),
+		vatPhp: t.doublePrecision("vat_php").notNull().default(0),
+		totalPhp: t.doublePrecision("total_php").notNull().default(0),
+		currency: t.text("currency").notNull().default("PHP"),
+		payUrl: t.text("pay_url"),
+		qrCodeUrl: t.text("qr_code_url"),
+		publicUrl: t.text("public_url"),
+		lines: t
+			.jsonb("lines")
+			.$type<
+				{
+					description: string
+					quantity: number
+					unitPricePhp: number
+					amountPhp: number
+				}[]
+			>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		/** When Billing last sent us an `invoice.reminder` (emails are owned by Billing). */
+		lastReminderSentAt: t.timestamp("last_reminder_sent_at"),
+		/** When we reported a local payment to billing (`POST …/payments`). */
+		paymentReportedAt: t.timestamp("payment_reported_at"),
+		rawPayload: t.jsonb("raw_payload").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("notario_billing_invoices_enp_user_id_idx").on(t.enpUserId),
+		index("notario_billing_invoices_status_idx").on(t.status, t.dueAt),
+	]
+)
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
@@ -4335,6 +4409,8 @@ export const sessionSignerQueue = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		// Concurrent `in_notarization` is allowed (schedule-gated join). The former
+		// partial unique index session_signer_queue_one_active_uidx was dropped.
 		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
 		index("session_signer_queue_appt_status_idx").on(t.appointmentId, t.status),
 		index("session_signer_queue_appt_queue_number_idx").on(t.appointmentId, t.queueNumber),
@@ -4891,12 +4967,15 @@ export const documentReviewRequests = createTable(
 		 * Not charged again on the platform.
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
-		/** `billing_arrangement` records the outside fee on the client's monthly statement. `waived` collects nothing. */
+		/**
+		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
+		 * records the outside fee on the client's monthly statement; `waived` collects nothing.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -5078,7 +5157,8 @@ export const documentReviewOffers = createTable(
 )
 
 export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
-export type ClientBillingChargeKind = "charge" | "adjustment"
+/** `retainer_usage` draws against the monthly credit pool; excluded from statement arrangement totals. */
+export type ClientBillingChargeKind = "charge" | "adjustment" | "retainer_usage"
 export type ClientBillingStatementStatus = "issued" | "void"
 export type ClientBillingRetainerStatus = "active" | "ended"
 
@@ -5104,6 +5184,8 @@ export const clientBillingAccounts = createTable(
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
+		/** Optional company / organization label for this billing relationship. */
+		companyName: t.text("company_name"),
 		notes: t.text("notes"),
 		createdByUserId: t
 			.text("created_by_user_id")
@@ -5184,10 +5266,14 @@ export const clientBillingCharges = createTable(
 		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
-			.where(sql`${t.kind} = 'charge' AND ${t.appointmentId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_review_uidx")
 			.on(t.documentReviewRequestId)
-			.where(sql`${t.kind} = 'charge' AND ${t.documentReviewRequestId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.documentReviewRequestId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_retainer_period_uidx")
 			.on(t.retainerId, t.retainerPeriodStart)
 			.where(sql`${t.retainerId} IS NOT NULL AND ${t.retainerPeriodStart} IS NOT NULL`),
@@ -5323,6 +5409,7 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
+				email?: string | null
 				signedAt: string | null
 				signedLocation: string | null
 			}[]
@@ -6525,6 +6612,9 @@ export const relations = defineRelations(
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		dmsUserProvisioning,
+		notarioBillingWebhookEvents,
+		notarioBillingInvoices,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -7933,6 +8023,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		integrationAuthorizationCodes,
 		integrationWebhookDeliveries,
 		partnerDocumentHandoffs,
+		dmsUserProvisioning,
+		notarioBillingWebhookEvents,
+		notarioBillingInvoices,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

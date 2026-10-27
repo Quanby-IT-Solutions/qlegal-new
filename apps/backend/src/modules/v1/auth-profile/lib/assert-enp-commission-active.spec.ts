@@ -156,13 +156,29 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("blocks an ENP whose commission certificate is not approved", async () => {
-		mockSelectSequence([[createCommissionRow({ commissionCertificateStatus: "none" })]])
+		mockSelectSequence([
+			[createCommissionRow({ commissionCertificateStatus: "none", certificateStatus: "none" })],
+		])
 
 		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({
 			ok: false,
 			detail:
 				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
 		})
+	})
+
+	it("allows notarization for legacy certified ENPs without the new upload status", async () => {
+		mockSelectSequence([
+			[
+				createCommissionRow({
+					commissionCertificateStatus: "none",
+					certificateStatus: "certified",
+				}),
+			],
+			[{ id: "commission-1" }],
+		])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({ ok: true })
 	})
 
 	it("blocks when profile is valid but ENA has not granted accreditation yet", async () => {

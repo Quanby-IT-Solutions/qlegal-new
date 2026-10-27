@@ -460,6 +460,8 @@ export {
 	normalizeSignerScheduleMinuteKey,
 	sessionSignerSlotsFromRoles,
 	syncEnpScheduledAtFromNonEnpSigners,
+	queuedSigningOrderIndexes,
+	orderQueuedSignersBySchedule,
 	sessionParticipantRolesFromSignerRoles,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRoles,
@@ -484,6 +486,7 @@ export type {
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
+export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -1019,8 +1022,11 @@ export type {
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	normalizeWitnessEmail,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

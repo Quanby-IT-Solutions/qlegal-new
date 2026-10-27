@@ -29,7 +29,7 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement. Remarks are required for the notarial book.`
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive or a billing arrangement (monthly retainer, or one transaction with notarial book prices). Remarks are required for the notarial book.`
 
 export function FeeRemarksField({
 	id,

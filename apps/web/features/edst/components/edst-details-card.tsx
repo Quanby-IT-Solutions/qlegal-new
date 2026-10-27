@@ -223,7 +223,7 @@ function EdstReceiptForm({
 	)
 }
 
-/** ENP enters BIR eDST receipt details after the client pays; printed on the notarial certificate. */
+/** ENP or assigned secretary enters BIR eDST receipt details after the client pays; printed on the certificate. */
 export function EdstDetailsCard({ source, id }: { source: EdstDocumentsSource; id: string }) {
 	const edstQ = useEdstDocumentsQuery(source, id)
 	const documents = edstQ.data?.documents ?? []

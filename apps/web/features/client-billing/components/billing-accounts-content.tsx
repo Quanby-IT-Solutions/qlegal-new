@@ -66,12 +66,16 @@ export function BillingAccountsContent() {
 									{account.clientName}
 								</Link>
 								<p className="text-muted-foreground text-xs">{account.clientEmail}</p>
+								{account.companyName ? (
+									<p className="text-muted-foreground text-xs">{account.companyName}</p>
+								) : null}
 								<p className="mt-2 text-sm">
 									Outside fees not yet on a statement: {formatPhp(account.arrangementUnbilledPhp)}
 								</p>
 								{account.activeRetainer ? (
 									<p className="text-sm">
-										Retainer: {formatPhp(account.activeRetainer.monthlyAmountPhp)} / month
+										Retainer: {formatPhp(account.activeRetainer.remainingPhp)} of{" "}
+										{formatPhp(account.activeRetainer.monthlyAmountPhp)} left this month
 									</p>
 								) : null}
 								<p className="text-sm">Due on the platform: {formatPhp(account.platformDuePhp)}</p>
@@ -128,6 +132,7 @@ function GrantBillingAccountDialog({
 }) {
 	const [search, setSearch] = React.useState("")
 	const [selected, setSelected] = React.useState<ClientBillingEligibleClient | null>(null)
+	const [companyName, setCompanyName] = React.useState("")
 	const [notes, setNotes] = React.useState("")
 	const clientsQ = useBillingEligibleClientsQuery(search, open)
 	const grant = useGrantBillingAccountMutation()
@@ -136,6 +141,7 @@ function GrantBillingAccountDialog({
 		if (!open) {
 			setSearch("")
 			setSelected(null)
+			setCompanyName("")
 			setNotes("")
 		}
 	}, [open])
@@ -179,6 +185,16 @@ function GrantBillingAccountDialog({
 						))}
 					</ul>
 					<div className="space-y-1">
+						<Label htmlFor="billing-account-company">Company</Label>
+						<Input
+							id="billing-account-company"
+							value={companyName}
+							maxLength={200}
+							placeholder="e.g. Acme Holdings Inc."
+							onChange={event => setCompanyName(event.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
 						<Label htmlFor="billing-account-notes">Notes</Label>
 						<Textarea
 							id="billing-account-notes"
@@ -198,6 +214,7 @@ function GrantBillingAccountDialog({
 									clientUserId: selected.clientUserId,
 									termsDays: 30,
 									notes: notes.trim() || undefined,
+									...(companyName.trim() ? { companyName: companyName.trim() } : {}),
 								},
 								{
 									onSuccess: () => {

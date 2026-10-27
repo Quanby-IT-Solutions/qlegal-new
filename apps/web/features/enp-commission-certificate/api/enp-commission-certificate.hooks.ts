@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	AdminEnpCommissionCertificate,
@@ -37,9 +37,10 @@ export function useDismissEnpCommissionCertificateNoticeMutation() {
 export function useAdminEnpCommissionCertificatesQuery(
 	input: Pick<AdminListEnpCommissionCertificatesInput, "status" | "search" | "page" | "pageSize">
 ) {
-	return useQuery<AdminEnpCommissionCertificatesPage>(
-		api.admin.listEnpCommissionCertificates.queryOptions({ input })
-	)
+	return useQuery<AdminEnpCommissionCertificatesPage>({
+		...api.admin.listEnpCommissionCertificates.queryOptions({ input }),
+		placeholderData: keepPreviousData,
+	})
 }
 
 function useInvalidateCertificates() {

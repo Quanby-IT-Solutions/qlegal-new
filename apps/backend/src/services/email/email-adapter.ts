@@ -37,6 +37,8 @@ export type TransactionalEmailTemplate =
 	| "client_denied_assigned_enp"
 	| "client_billing_account_opened"
 	| "client_billing_statement_issued"
+	| "notario_billing_invoice_issued"
+	| "notario_billing_invoice_reminder"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -136,6 +138,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	client_denied_assigned_enp: "The client chose a different notary",
 	client_billing_account_opened: "Your notary opened a billing account",
 	client_billing_statement_issued: "Your billing statement is ready",
+	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",
+	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
 }
 
 /**

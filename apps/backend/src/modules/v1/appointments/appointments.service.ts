@@ -227,6 +227,7 @@ import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-chi
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
+	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -2581,6 +2582,7 @@ export class AppointmentsService {
 					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 					edstAtcCode: appointmentDocuments.edstAtcCode,
 					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
+					sessionSignerSlots: appointmentDocuments.sessionSignerSlots,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -2619,7 +2621,10 @@ export class AppointmentsService {
 							inArray(quicksignProjects.documentFileObjectId, fileIds)
 						)
 					)
-					.orderBy(desc(quicksignProjects.createdAt))
+					.orderBy(
+						desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+						desc(quicksignProjects.createdAt)
+					)
 
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
@@ -2718,6 +2723,7 @@ export class AppointmentsService {
 					if (atcCode) out.edstAtcCode = atcCode
 				}
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
+				if (r.sessionSignerSlots?.length) out.sessionSignerSlots = r.sessionSignerSlots
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -4174,11 +4180,33 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
 		if (isBillingArrangement) {
-			this.clientBilling.assertPlatformFeeIsZero(quotedTotalPhp)
-			await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+			const oneTransaction =
+				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
+			if (oneTransaction) {
+				// One-transaction: document fees are statement charges; client pays ₱0 on-platform.
+				if (quoteExternalPaidFeePhp === null || quoteExternalPaidFeePhp < 1) {
+					quoteExternalPaidFeePhp = quotedTotalPhp
+				}
+				await this.clientBilling.assertActiveAccount(row.enpUserId, row.clientUserId)
+			} else if (quotedTotalPhp > 0) {
+				// Retainer credit pool: book fees deduct from the monthly remaining balance.
+				await this.clientBilling.assertRetainerCoverage(
+					row.enpUserId,
+					row.clientUserId,
+					quotedTotalPhp
+				)
+				quoteExternalPaidFeePhp = null
+			} else {
+				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+				quoteExternalPaidFeePhp = null
+			}
 		}
 		const needsOnlinePayment =
-			quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash" && !isBillingArrangement && !isCash
+			quotedTotalPhp > 0 &&
+			row.bookingPaymentMethod !== "cash" &&
+			!isBillingArrangement &&
+			!isWaived &&
+			!isCash
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
@@ -4324,6 +4352,15 @@ export class AppointmentsService {
 					appointmentId: row.id,
 					amountPhp: outsideFee,
 					description: row.title?.trim() || "Billing arrangement",
+					actorUserId: ctx.userId,
+				})
+			} else if (notarialFeePhp > 0) {
+				await this.clientBilling.recordRetainerUsage({
+					enpUserId: row.enpUserId,
+					clientUserId: row.clientUserId,
+					appointmentId: row.id,
+					amountPhp: notarialFeePhp,
+					description: row.title?.trim() || "Retainer usage",
 					actorUserId: ctx.userId,
 				})
 			} else {
@@ -8622,38 +8659,38 @@ export class AppointmentsService {
 					row.bookingPaymentMethod,
 					"tokens"
 				)
-				if (notarialFeePhp > 0 || outstandingPhp > 0) {
-					if (row.bookingPaymentMethod === "cash") {
-						// Cash bookings are settled in person; no online intent required.
-					} else if (
-						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresOnlinePayment(row.sessionMode)
-					) {
-						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
-						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
-						const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
-						const coveredByTokens = walletApplied >= tokensDuePhp
-						let coveredByCard = false
-						if (!coveredByTokens && paidOnline > 0) {
-							// e-Snapped invoices and direct ENP payments are billed without MDR.
-							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
-								id,
-								undefined,
-								undefined,
-								"card",
-								succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
-							)
-							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
-							coveredByCard = walletApplied + paidOnline >= cardDuePhp
-						}
-						if (!coveredByTokens && !coveredByCard) {
-							throw new ORPCError("FORBIDDEN", {
-								message: isAssignedClient
-									? "Complete payment before you can start this meeting"
-									: "The client must complete payment before you can start this meeting",
-							})
-						}
+				if (
+					meetingStartRequiresOnlinePaymentCoverage({
+						notarialFeePhp,
+						outstandingPhp,
+						bookingPaymentMethod: row.bookingPaymentMethod,
+						sessionMode: row.sessionMode,
+					})
+				) {
+					const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
+					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+					const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
+					const coveredByTokens = walletApplied >= tokensDuePhp
+					let coveredByCard = false
+					if (!coveredByTokens && paidOnline > 0) {
+						// e-Snapped invoices and direct ENP payments are billed without MDR.
+						const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
+							id,
+							undefined,
+							undefined,
+							"card",
+							succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
+						)
+						const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
+						coveredByCard = walletApplied + paidOnline >= cardDuePhp
+					}
+					if (!coveredByTokens && !coveredByCard) {
+						throw new ORPCError("FORBIDDEN", {
+							message: isAssignedClient
+								? "Complete payment before you can start this meeting"
+								: "The client must complete payment before you can start this meeting",
+						})
 					}
 				}
 			}
@@ -9232,6 +9269,9 @@ export class AppointmentsService {
 			displayName: args.documentName,
 		})
 
+		// Prefer a DocOnChain-backed QuickSign row when duplicates exist (draft placeholder +
+		// provisioned project). An unordered limit(1) can land on the UUID-less draft and race-create
+		// another project, or skip password/appointment linking on the real row.
 		const [existingQs] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -9247,6 +9287,10 @@ export class AppointmentsService {
 					eq(quicksignProjects.enpUserId, args.enpUserId),
 					eq(quicksignProjects.documentFileObjectId, fileObjectId)
 				)
+			)
+			.orderBy(
+				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(quicksignProjects.updatedAt)
 			)
 			.limit(1)
 

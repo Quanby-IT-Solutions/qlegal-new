@@ -98,7 +98,9 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
@@ -158,7 +160,6 @@ import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SignerQueueEnpPanel } from "./meeting/signer-queue-enp-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
@@ -318,6 +319,10 @@ export function AppointmentMeetingContent({
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const isRenSessionMode = apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"
+	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
+		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
+	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
@@ -339,11 +344,6 @@ export function AppointmentMeetingContent({
 		onTakeoverRequested: handleTabTakeover,
 	})
 
-	React.useEffect(() => {
-		if (isEnp && isQueuedAdmission) {
-			setMeetingSidebarTab(prev => (prev === "docs" ? "queue" : prev))
-		}
-	}, [isEnp, isQueuedAdmission])
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
@@ -1439,6 +1439,10 @@ export function AppointmentMeetingContent({
 			)
 			return
 		}
+		if (notarizedPdfEndSessionGate.blocked) {
+			toast.error(notarizedPdfEndSessionGate.message)
+			return
+		}
 		const confirmVariant = endSessionConfirmVariant({
 			sessionMode: apt?.sessionMode,
 			clientHasJoinedRoom,
@@ -1771,6 +1775,27 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showEndSessionAction = isEnp
+	const endSessionDisabled =
+		startSession.isPending ||
+		paymentBlocked ||
+		enbSigningBlocked ||
+		notarizedPdfEndSessionGate.blocked
+	const showNotarizedPdfEndSessionBanner =
+		showEndSessionAction &&
+		!isConsultation &&
+		isRenSessionMode &&
+		!paymentBlocked &&
+		!enbSigningBlocked &&
+		notarizedPdfEndSessionGate.blocked
+	const endSessionTitle = paymentBlocked
+		? "Client must complete QRPH payment before ending the session"
+		: enbSigningBlocked
+			? waitingForSealedPdfPublish
+				? "Waiting for the sealed notarized PDF — open the document with View, then end the session"
+				: "All signers — including you — must finish document and notarial book signing"
+			: notarizedPdfEndSessionGate.blocked
+				? notarizedPdfEndSessionGate.message
+				: "End the meeting for everyone and register completed acts"
 	const hasMobileMeetingActions =
 		showEnbSignAction ||
 		showCompleteNotarization ||
@@ -1863,7 +1888,7 @@ export function AppointmentMeetingContent({
 									{showEndSessionAction ? (
 										<DropdownMenuItem
 											variant="destructive"
-											disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
+											disabled={endSessionDisabled}
 											onClick={() => void onEndSessionForEnp()}
 										>
 											End session
@@ -1955,17 +1980,9 @@ export function AppointmentMeetingContent({
 							<Button
 								variant="destructive"
 								size="sm"
-								disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
+								disabled={endSessionDisabled}
 								onClick={() => void onEndSessionForEnp()}
-								title={
-									paymentBlocked
-										? "Client must complete QRPH payment before ending the session"
-										: enbSigningBlocked
-											? waitingForSealedPdfPublish
-												? "Waiting for the sealed notarized PDF — open the document with View, then end the session"
-												: "All signers — including you — must finish document and notarial book signing"
-											: "End the meeting for everyone and register completed acts"
-								}
+								title={endSessionTitle}
 							>
 								End session
 							</Button>
@@ -2026,11 +2043,21 @@ export function AppointmentMeetingContent({
 					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
 				) : null}
 
+				{showNotarizedPdfEndSessionBanner ? (
+					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until each
+						notarized document has finished fetching and View is available in Documents
+						{notarizedPdfEndSessionGate.awaitingCount > 1
+							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
+							: ""}
+						.
+					</div>
+				) : null}
+
 				{isEnp && isQueuedAdmission ? (
 					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
-						<span className="font-medium">Queued signer admission is on.</span> Use the{" "}
-						<span className="font-medium">Queue</span> tab to call the next signer. Waiting signers
-						cannot join LiveKit until you call them.
+						<span className="font-medium">Queued signer admission is on.</span>{" "}
+						{QUEUED_ENP_ADMISSION_BANNER}
 					</div>
 				) : null}
 
@@ -2185,35 +2212,26 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isEnp && isQueuedAdmission
+											isGuestParticipant
 												? showRecordingsTab
-													? "grid-cols-6"
-													: "grid-cols-5"
-												: isGuestParticipant
+													? "grid-cols-4"
+													: "grid-cols-3"
+												: isClient
 													? showRecordingsTab
-														? "grid-cols-4"
-														: "grid-cols-3"
-													: isClient
+														? "grid-cols-5"
+														: "grid-cols-4"
+													: isEnp
 														? showRecordingsTab
 															? "grid-cols-5"
 															: "grid-cols-4"
-														: isEnp
-															? showRecordingsTab
-																? "grid-cols-5"
-																: "grid-cols-4"
-															: showRecordingsTab
-																? "grid-cols-4"
-																: "grid-cols-3"
+														: showRecordingsTab
+															? "grid-cols-4"
+															: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
-										{isEnp && isQueuedAdmission ? (
-											<TabsTrigger value="queue" className="text-xs">
-												Queue
-											</TabsTrigger>
-										) : null}
 										<TabsTrigger value="chat" className="text-xs">
 											Chat
 										</TabsTrigger>
@@ -2257,14 +2275,6 @@ export function AppointmentMeetingContent({
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
-									{isEnp && isQueuedAdmission ? (
-										<TabsContent
-											value="queue"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<SignerQueueEnpPanel appointmentId={appointmentId} />
-										</TabsContent>
-									) : null}
 									<TabsContent
 										value="chat"
 										keepMounted

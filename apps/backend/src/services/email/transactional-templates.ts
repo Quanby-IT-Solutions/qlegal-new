@@ -1115,6 +1115,45 @@ function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): Render
 	})
 }
 
+function renderNotarioBillingInvoiceEmail(
+	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
+	const amountPhp = vars.amountPhp?.trim() || "0"
+	const dueDate = vars.dueDate?.trim() || ""
+	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const brand = currentBrand().name
+	if (template === "notario_billing_invoice_reminder") {
+		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
+		const text = [
+			`Hello ${name},`,
+			"",
+			`This is a reminder that invoice ${invoiceNumber} (PHP ${amountPhp}) is still unpaid on ${brand}.`,
+			dueDate ? `It is due on ${dueDate}.` : null,
+			"",
+			`Pay here: ${payUrl}`,
+		]
+			.filter(line => line !== null)
+			.join("\n")
+		return { subject, text }
+	}
+	const subject = subjectFallback ?? `Invoice ${invoiceNumber} is ready`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Notario Billing issued invoice ${invoiceNumber} for PHP ${amountPhp}.`,
+		dueDate ? `Please pay by ${dueDate}.` : null,
+		"",
+		`View and pay: ${payUrl}`,
+	]
+		.filter(line => line !== null)
+		.join("\n")
+	return { subject, text }
+}
+
 function renderClientBillingEmail(
 	template: "client_billing_account_opened" | "client_billing_statement_issued",
 	vars: Vars,
@@ -1240,6 +1279,13 @@ export function renderTransactionalEmail(
 		template === "client_billing_statement_issued"
 	) {
 		return renderClientBillingEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "notario_billing_invoice_issued" ||
+		template === "notario_billing_invoice_reminder"
+	) {
+		return renderNotarioBillingInvoiceEmail(template, vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

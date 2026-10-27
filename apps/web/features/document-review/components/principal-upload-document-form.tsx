@@ -314,7 +314,12 @@ export function PrincipalUploadDocumentForm({
 	const attachedSigningDetails = uploadedDocs.map(doc => signingDetailsFor(doc.fileObjectId))
 	const signingDetailsValid =
 		uploadedDocs.length > 0 &&
-		attachedSigningDetails.every(details => validateSigningDetails(details).valid)
+		attachedSigningDetails.every(details =>
+			validateSigningDetails(details, {
+				clientEmail: profile?.email,
+				requireWitnessEmail: sessionMode !== "hybrid",
+			}).valid
+		)
 
 	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
@@ -738,6 +743,7 @@ export function PrincipalUploadDocumentForm({
 									setSigningByFile(current => ({ ...current, [doc.fileObjectId]: next }))
 								}
 								principalName={profile?.name}
+								clientEmail={profile?.email}
 								sessionMode={sessionMode ?? undefined}
 								disabled={createMutation.isPending}
 							/>

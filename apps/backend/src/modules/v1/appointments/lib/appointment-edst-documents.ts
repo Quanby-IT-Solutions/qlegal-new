@@ -24,6 +24,7 @@ import {
 	loadAllocationCursor,
 	lockEnpEntryAllocation,
 } from "@/modules/v1/registry/lib/enb-entry-allocation.db"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 /** Quote paid and the certificate not yet sealed. */
 const EDST_EDITABLE_APPOINTMENT_STATUSES = new Set(["confirmed", "in_session"])
@@ -219,7 +220,7 @@ async function lockMissingEntryNumbers(
 }
 
 /** Split REN children share the parent's instruments; edit them from the parent. */
-async function loadEnpOwnedAppointment(enpUserId: string, appointmentId: string) {
+async function loadManagedAppointment(actorUserId: string, appointmentId: string) {
 	const [row] = await db
 		.select({
 			id: appointments.id,
@@ -232,8 +233,10 @@ async function loadEnpOwnedAppointment(enpUserId: string, appointmentId: string)
 		.where(eq(appointments.id, appointmentId))
 		.limit(1)
 	if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-	if (row.enpUserId !== enpUserId) {
-		throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can manage eDST details" })
+	if (row.enpUserId !== actorUserId && !(await secretaryCanActForEnp(actorUserId, row.enpUserId))) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the session ENP or an assigned secretary can manage eDST details",
+		})
 	}
 	return row
 }
@@ -253,10 +256,11 @@ async function referenceDateForReview(review: {
 }
 
 export async function listAppointmentEdstDocuments(
-	enpUserId: string,
+	actorUserId: string,
 	appointmentId: string
 ): Promise<AppointmentEdstDocumentsResponse> {
-	const appointment = await loadEnpOwnedAppointment(enpUserId, appointmentId)
+	const appointment = await loadManagedAppointment(actorUserId, appointmentId)
+	const enpUserId = appointment.enpUserId
 	const rows = await db
 		.select(appointmentEdstColumns)
 		.from(appointmentDocuments)
@@ -276,10 +280,10 @@ export async function listAppointmentEdstDocuments(
 }
 
 export async function updateAppointmentDocumentEdst(
-	enpUserId: string,
+	actorUserId: string,
 	input: UpdateAppointmentDocumentEdst
 ): Promise<AppointmentEdstDocument> {
-	const appointment = await loadEnpOwnedAppointment(enpUserId, input.id)
+	const appointment = await loadManagedAppointment(actorUserId, input.id)
 	if (!EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status)) {
 		throw new ORPCError("BAD_REQUEST", {
 			message:
@@ -287,6 +291,7 @@ export async function updateAppointmentDocumentEdst(
 		})
 	}
 
+	const enpUserId = appointment.enpUserId
 	const rootId = appointment.parentAppointmentId ?? appointment.id
 	return db.transaction(async tx => {
 		await lockEnpEntryAllocation(tx, enpUserId)
@@ -340,7 +345,7 @@ export async function updateAppointmentDocumentEdst(
 	})
 }
 
-async function loadEnpOwnedReviewRequest(enpUserId: string, reviewRequestId: string) {
+async function loadManagedReviewRequest(actorUserId: string, reviewRequestId: string) {
 	const [row] = await db
 		.select({
 			enpUserId: documentReviewRequests.enpUserId,
@@ -352,17 +357,23 @@ async function loadEnpOwnedReviewRequest(enpUserId: string, reviewRequestId: str
 		.where(eq(documentReviewRequests.id, reviewRequestId))
 		.limit(1)
 	if (!row) throw new ORPCError("NOT_FOUND", { message: `Upload ${reviewRequestId} not found` })
-	if (row.enpUserId !== enpUserId) {
-		throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can manage eDST details" })
+	const enpUserId = row.enpUserId
+	if (
+		!enpUserId ||
+		(enpUserId !== actorUserId && !(await secretaryCanActForEnp(actorUserId, enpUserId)))
+	) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the assigned ENP or secretary can manage eDST details",
+		})
 	}
-	return row
+	return { ...row, enpUserId }
 }
 
 export async function listReviewRequestEdstDocuments(
-	enpUserId: string,
+	actorUserId: string,
 	reviewRequestId: string
 ): Promise<AppointmentEdstDocumentsResponse> {
-	const review = await loadEnpOwnedReviewRequest(enpUserId, reviewRequestId)
+	const review = await loadManagedReviewRequest(actorUserId, reviewRequestId)
 	const referenceDate = await referenceDateForReview(review)
 	const rows = await db
 		.select(reviewFileEdstColumns)
@@ -374,7 +385,7 @@ export async function listReviewRequestEdstDocuments(
 			)
 		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
-	const cursor = await loadAllocationCursor(enpUserId, referenceDate)
+	const cursor = await loadAllocationCursor(review.enpUserId, referenceDate)
 
 	return {
 		editable: review.status === "approved",
@@ -383,15 +394,16 @@ export async function listReviewRequestEdstDocuments(
 }
 
 export async function updateReviewRequestDocumentEdst(
-	enpUserId: string,
+	actorUserId: string,
 	input: UpdateAppointmentDocumentEdst
 ): Promise<AppointmentEdstDocument> {
-	const review = await loadEnpOwnedReviewRequest(enpUserId, input.id)
+	const review = await loadManagedReviewRequest(actorUserId, input.id)
 	if (review.status !== "approved") {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "eDST details can only be entered after the client pays the quote",
 		})
 	}
+	const enpUserId = review.enpUserId
 	const referenceDate = await referenceDateForReview(review)
 
 	return db.transaction(async tx => {

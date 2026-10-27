@@ -8,6 +8,10 @@ export const EXTERNAL_PAID_FEE_REQUIRED_MESSAGE =
 export const BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE =
 	"A billing arrangement is ₱0 on the platform. Enter the fee the client paid outside QLegal."
 
+/** One-transaction billing arrangement: book prices on documents, client still pays ₱0. */
+export const BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE =
+	"Enter the notarial book price for this one-transaction billing arrangement."
+
 export const EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE =
 	"Remove the externally paid fee when the client still owes a fee on QLegal."
 
@@ -55,6 +59,8 @@ function outsideAmountIssue(
 /**
  * A ₱0 quote with no payment channel still needs an outside amount.
  * Waive, quote statement, and a retainer-backed billing arrangement do not.
+ * One-transaction billing arrangement sends a positive externalPaidFeePhp (book prices).
+ * Retainer + document fees omits externalPaidFeePhp; fees draw from the monthly credit pool.
  */
 export function externalPaidFeeQuoteIssue(input: {
 	platformTotalPhp: number
@@ -62,6 +68,11 @@ export function externalPaidFeeQuoteIssue(input: {
 	paymentChannel?: string | null
 }): { path: "externalPaidFeePhp"; message: string } | null {
 	const raw = input.externalPaidFeePhp
+	if (input.paymentChannel === "billing_arrangement") {
+		// Omitted outside amount = retainer pool (any line total). Provided = one transaction.
+		if (raw === undefined || raw === null) return null
+		return outsideAmountIssue(raw)
+	}
 	if (input.platformTotalPhp > 0) {
 		if (raw !== undefined && raw !== null) {
 			return { path: "externalPaidFeePhp", message: EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE }
@@ -88,29 +99,44 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 		}
 		return null
 	}
+	if (input.paymentChannel === "billing_arrangement") {
+		const raw = input.externalPaidFeePhp
+		if (raw === undefined || raw === null) return null
+		const issue = outsideAmountIssue(raw)
+		if (issue) throw new Error(issue.message)
+		return raw
+	}
 	const issue = externalPaidFeeQuoteIssue(input)
 	if (issue) throw new Error(issue.message)
 	if (input.platformTotalPhp > 0) return null
 	return input.externalPaidFeePhp ?? null
 }
 
-/** A billing-arrangement quote cannot leave a balance for the client to pay on QLegal. */
+/**
+ * Billing arrangement never collects on the platform.
+ * One-transaction sends externalPaidFeePhp; retainer (with or without document fees) omits it.
+ * Kept for callers that still refine billing quotes; no longer requires an outside amount
+ * when line fees are positive (retainer credit pool).
+ */
 export function refineBillingArrangementPlatformFee(
 	value: {
 		paymentChannel?: string
 		lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 		consultationFeePhp?: number | null
+		externalPaidFeePhp?: number | null
 	},
 	ctx: z.RefinementCtx
 ) {
 	if (value.paymentChannel !== "billing_arrangement") return
-	const platformTotalPhp = platformFeePhpFromQuoteInput(value)
-	if (platformTotalPhp === null || platformTotalPhp === 0) return
-	ctx.addIssue({
-		code: "custom",
-		message: BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
-		path: ["paymentChannel"],
-	})
+	const raw = value.externalPaidFeePhp
+	if (raw === undefined || raw === null) return
+	if (!Number.isInteger(raw) || raw < 1) {
+		ctx.addIssue({
+			code: "custom",
+			message: BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
+			path: ["externalPaidFeePhp"],
+		})
+	}
 }
 
 /** A waived quote collects nothing: platform total ₱0 and no outside amount. */

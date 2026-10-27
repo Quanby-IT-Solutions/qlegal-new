@@ -142,6 +142,8 @@ export function AppointmentGuestInviteActions({
 	const invitedGuests = ((participantsQ.data ?? []) as MeetingSignerParticipant[]).filter(
 		p => p.role === "guest_signer"
 	)
+	const invitedWitnesses = invitedGuests.filter(guest => guest.intendedSignerRole === "witness")
+	let invitedWitnessCursor = 0
 
 	return (
 		<>
@@ -154,36 +156,42 @@ export function AppointmentGuestInviteActions({
 						{inviteableRows.map(row => {
 							const guestRole = guestRoleForSignerSlot(row.role)!
 							const roleLabel = roleLabelForSignerSchedule(row.role)
+							const invitedWitness =
+								row.role === "witness" ? invitedWitnesses[invitedWitnessCursor++] : undefined
 							return (
 								<li key={row.key} className="flex flex-wrap items-center justify-between gap-2">
 									<span className="text-sm">
 										<span className="font-medium">{row.label}</span>
 										<span className="text-muted-foreground">
 											{" "}
-											· invite as {roleLabel}
+											· {invitedWitness ? "invited" : `invite as ${roleLabel}`}
 											{row.scheduledAt && !HIDE_SCHEDULE_TIMES
 												? ` · ${formatSignerScheduleLabel(row.scheduledAt)}`
 												: ""}
 										</span>
 									</span>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onClick={() =>
-											setInviteTarget({
-												appointmentId: row.appointmentId,
-												defaultRole: guestRole,
-												lockRole: true,
-												title:
-													guestRole === "principal"
-														? `Invite Client for ${row.label}`
-														: `Invite Witness for ${row.label}`,
-											})
-										}
-									>
-										Invite {guestRole === "principal" ? "Client" : "Witness"}
-									</Button>
+									{invitedWitness ? (
+										<span className="text-sm font-medium break-all">{invitedWitness.email}</span>
+									) : (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() =>
+												setInviteTarget({
+													appointmentId: row.appointmentId,
+													defaultRole: guestRole,
+													lockRole: true,
+													title:
+														guestRole === "principal"
+															? `Invite Client for ${row.label}`
+															: `Invite Witness for ${row.label}`,
+												})
+											}
+										>
+											Invite {guestRole === "principal" ? "Client" : "Witness"}
+										</Button>
+									)}
 								</li>
 							)
 						})}

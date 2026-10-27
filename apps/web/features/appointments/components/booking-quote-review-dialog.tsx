@@ -96,7 +96,10 @@ export function BookingQuoteReviewDialog({
 		attachments?.filter((att: AppointmentAttachment) => typeof att.feePhp === "number") ?? []
 
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
-	const feeRequired = quoteTotalPhp > 0
+	const isBillingArrangement = liveAppointment?.quotePaymentChannel === "billing_arrangement"
+	const isWaivedQuote = liveAppointment?.quotePaymentChannel === "waived"
+	/** Platform collection — billing arrangement / waive never charge the client on-platform. */
+	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
 	const externalPaidFeePhp =
 		typeof liveAppointment?.quoteExternalPaidFeePhp === "number" &&
 		liveAppointment.quoteExternalPaidFeePhp > 0
@@ -230,8 +233,15 @@ export function BookingQuoteReviewDialog({
 
 					{!feeRequired &&
 					externalPaidFeePhp === null &&
-					liveAppointment?.quotePaymentChannel !== "waived" ? (
+					!isWaivedQuote &&
+					!isBillingArrangement ? (
 						<QuoteStatementOnlyNotice />
+					) : null}
+
+					{!feeRequired && isBillingArrangement && externalPaidFeePhp === null ? (
+						<p className="text-muted-foreground text-sm">
+							This quote is covered by your billing arrangement. Nothing is due on the platform.
+						</p>
 					) : null}
 
 					{!feeRequired && externalPaidFeePhp !== null ? (
@@ -261,10 +271,14 @@ export function BookingQuoteReviewDialog({
 							showVat={quoteVatApplied}
 						/>
 					) : attachmentsQ.isLoading ? null : (
-						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
+						<p className="text-sm font-semibold">
+							{isBillingArrangement || isWaivedQuote
+								? `Platform due: ${formatPhp(0)}`
+								: `Total: ${formatPhp(quoteTotalPhp)}`}
+						</p>
 					)}
 
-					{quoteTotalPhp > 0 ? (
+					{feeRequired ? (
 						<QuoteClientNotice
 							secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
 							secretaryPhone={

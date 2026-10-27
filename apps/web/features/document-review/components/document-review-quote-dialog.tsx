@@ -117,7 +117,10 @@ export function DocumentReviewQuoteDialog({
 
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
-	const feeRequired = quoteTotalPhp > 0
+	const isBillingArrangement = request?.quotePaymentChannel === "billing_arrangement"
+	const isWaivedQuote = request?.quotePaymentChannel === "waived"
+	/** Platform collection — billing arrangement / waive never charge the client on-platform. */
+	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
 	const externalPaidFeePhp =
 		typeof request?.quoteExternalPaidFeePhp === "number" && request.quoteExternalPaidFeePhp > 0
 			? request.quoteExternalPaidFeePhp
@@ -163,9 +166,9 @@ export function DocumentReviewQuoteDialog({
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const enpInitiated = request?.initiatedBy === "enp"
 	const alreadyPaidCopy =
-		externalPaidFeePhp !== null
+		isBillingArrangement || externalPaidFeePhp !== null
 			? "This quote is on a billing arrangement. Nothing is due on the platform."
-			: request?.quotePaymentChannel === "waived"
+			: isWaivedQuote
 				? "The notarial fee is waived. Nothing is due on the platform."
 				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
 	const reviewDescription =
@@ -531,8 +534,15 @@ export function DocumentReviewQuoteDialog({
 
 							{!feeRequired &&
 							externalPaidFeePhp === null &&
-							request?.quotePaymentChannel !== "waived" ? (
+							!isWaivedQuote &&
+							!isBillingArrangement ? (
 								<QuoteStatementOnlyNotice />
+							) : null}
+
+							{!feeRequired && isBillingArrangement && externalPaidFeePhp === null ? (
+								<p className="text-muted-foreground text-left text-sm">
+									This quote is covered by your billing arrangement. Nothing is due on the platform.
+								</p>
 							) : null}
 
 							{!feeRequired && externalPaidFeePhp !== null ? (
@@ -567,11 +577,13 @@ export function DocumentReviewQuoteDialog({
 								/>
 							) : (
 								<p className="text-left text-sm font-semibold tabular-nums">
-									Total: {formatPhp(quoteTotalPhp)}
+									{isBillingArrangement || isWaivedQuote
+										? `Platform due: ${formatPhp(0)}`
+										: `Total: ${formatPhp(quoteTotalPhp)}`}
 								</p>
 							)}
 
-							{quoteTotalPhp > 0 ? (
+							{feeRequired ? (
 								<QuoteClientNotice
 									secretaryName={request?.quoteSecretaryName}
 									secretaryPhone={request?.quoteSecretaryPhone}

@@ -1,0 +1,89 @@
+/**
+ * REN End Session should stay disabled until each sealed notarized PDF can actually be
+ * fetched/viewed (DocOnChain may report signing complete before vault bytes are ready).
+ */
+
+export type RenNotarizedPdfGateSigners = {
+	completed?: boolean
+	totalCount?: number
+	signedCount?: number
+	doconchainDeclined?: boolean
+	doconchainProjectUuid?: string | null
+	notarizedStoredInDb?: boolean
+	notarizedPdfReady?: boolean
+	signingMode?: "live" | "pre_signed" | null
+}
+
+export type RenNotarizedPdfGateDoc = {
+	fileObjectId: string
+	/** Attachment-level mode when signers payload is still loading. */
+	signingMode?: "live" | "pre_signed" | null
+	attachmentHasDoconchainProject: boolean
+	signers?: RenNotarizedPdfGateSigners | null
+	/** True once client prefetch successfully loaded PDF bytes. */
+	prefetchReady?: boolean
+	prefetchError?: string | null
+}
+
+export function isDocumentSigningCompleteForNotarizedPdf(
+	signers: RenNotarizedPdfGateSigners | null | undefined
+): boolean {
+	if (!signers || signers.doconchainDeclined === true) return false
+	if (signers.completed === true) return true
+	return (
+		signers.totalCount !== undefined &&
+		signers.totalCount > 0 &&
+		signers.signedCount === signers.totalCount
+	)
+}
+
+export function documentIsPreSignedForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	return doc.signingMode === "pre_signed" || doc.signers?.signingMode === "pre_signed"
+}
+
+export function documentHasDoconchainProjectForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	return (
+		doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
+	)
+}
+
+/** Signing finished and a sealed PDF is expected for this instrument. */
+export function documentExpectsNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	if (!isDocumentSigningCompleteForNotarizedPdf(doc.signers)) return false
+	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
+	const hasProject = documentHasDoconchainProjectForNotarizedPdf(doc)
+	return !isPreSigned || hasProject
+}
+
+/** Backend reports bytes are available enough to start fetching. */
+export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): boolean {
+	if (!documentExpectsNotarizedPdf(doc)) return false
+	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
+	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
+	return isPreSigned || sealedPdfStored
+}
+
+/**
+ * Still waiting on store and/or client fetch before View would work.
+ * Prefetch hard-errors do not keep End Session blocked forever.
+ */
+export function documentAwaitingNotarizedPdfView(doc: RenNotarizedPdfGateDoc): boolean {
+	if (!documentExpectsNotarizedPdf(doc)) return false
+	if (doc.prefetchError) return false
+	if (!documentNotarizedPdfFetchable(doc)) return true
+	return doc.prefetchReady !== true
+}
+
+export function renEndSessionNotarizedPdfGate(docs: RenNotarizedPdfGateDoc[]): {
+	blocked: boolean
+	awaitingCount: number
+} {
+	let awaitingCount = 0
+	for (const doc of docs) {
+		if (documentAwaitingNotarizedPdfView(doc)) awaitingCount += 1
+	}
+	return { blocked: awaitingCount > 0, awaitingCount }
+}
+
+export const REN_END_SESSION_NOTARIZED_PDF_MESSAGE =
+	"End session can't be used until each notarized document has finished fetching and can be viewed in Documents."
