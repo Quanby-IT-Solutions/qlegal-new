@@ -1287,7 +1287,17 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
+		const shaped = (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
+		if (targetEnpId) {
+			void this.notifyUploadNeedsQuote(shaped).catch(err => {
+				this.log.warn(
+					`upload-needs-quote email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
+		}
+		return shaped
 	}
 
 	/**
@@ -1497,7 +1507,15 @@ export class DocumentReviewRequestsService {
 			clientId: clientUserId,
 		})
 
-		return (await this.shapeMany([inserted]))[0]!
+		const shaped = (await this.shapeMany([inserted]))[0]!
+		void this.notifyUploadNeedsQuote(shaped).catch(err => {
+			this.log.warn(
+				`upload-needs-quote email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		return shaped
 	}
 
 	async listEnpClients(
@@ -1652,12 +1670,7 @@ export class DocumentReviewRequestsService {
 			throw err
 		}
 
-		void this.notifyClientOfEnpUpload(quoted).catch(err => {
-			this.log.warn(
-				`ENP upload email failed for review=${quoted.id}: ${err instanceof Error ? err.message : String(err)}`
-			)
-		})
-
+		// Quote emails (client + ENP) are sent from sendQuote via notifyQuoteSent.
 		return quoted
 	}
 
@@ -1747,22 +1760,75 @@ export class DocumentReviewRequestsService {
 		)
 	}
 
-	private async notifyClientOfEnpUpload(review: DocumentReviewRequest): Promise<void> {
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, review.clientId))
-			.limit(1)
-		if (!clientUser?.email) return
-		await this.email.sendTransactional(clientUser.email, "enp_document_ready_to_pay", {
+	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const clientEmail = await this.emailForUser(review.clientId)
+		if (!clientEmail) return
+		await this.email.sendTransactional(clientEmail, "upload_needs_quote", {
 			name: review.clientName,
-			enpName: review.enpName ?? "Your notary",
+			enpName: enpName ?? `Your ${roleLabel}`,
 			title: review.title,
-			totalPhp:
-				typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
-					? review.quoteTotalPhp.toLocaleString("en-PH")
-					: "",
-			reviewUrl: `${publicAppUrl()}/upload-document/${review.id}`,
+			roleLabel,
+			reviewUrl,
+		})
+	}
+
+	/** Client + assigned ENP: upload is pending and waiting for a quote. */
+	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+
+		await this.notifyClientUploadNeedsQuote(review)
+
+		if (!review.enpId || review.enpId === review.clientId) return
+		const enpEmail = await this.emailForUser(review.enpId)
+		if (!enpEmail) return
+		await this.email.sendTransactional(enpEmail, "upload_needs_quote_enp", {
+			name: enpName ?? `Your ${roleLabel}`,
+			clientName: review.clientName,
+			title: review.title,
+			reviewUrl,
+		})
+	}
+
+	/**
+	 * Client + assigned ENP: a quote was just sent.
+	 * ENP-prepared uploads keep the specialized "ready to pay" client copy.
+	 */
+	private async notifyQuoteSent(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const totalPhp =
+			typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
+				? review.quoteTotalPhp.toLocaleString("en-PH")
+				: ""
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+
+		const clientEmail = await this.emailForUser(review.clientId)
+		if (clientEmail) {
+			const clientTemplate =
+				(review.initiatedBy ?? "client") === "enp" ? "enp_document_ready_to_pay" : "quote_sent"
+			await this.email.sendTransactional(clientEmail, clientTemplate, {
+				name: review.clientName,
+				enpName: enpName ?? `Your ${roleLabel}`,
+				title: review.title,
+				totalPhp,
+				reviewUrl,
+			})
+		}
+
+		if (!review.enpId || review.enpId === review.clientId) return
+		const enpEmail = await this.emailForUser(review.enpId)
+		if (!enpEmail) return
+		await this.email.sendTransactional(enpEmail, "quote_sent_enp", {
+			name: enpName ?? `Your ${roleLabel}`,
+			clientName: review.clientName,
+			title: review.title,
+			totalPhp,
+			reviewUrl,
 		})
 	}
 
@@ -2008,6 +2074,14 @@ export class DocumentReviewRequestsService {
 		void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
 			this.log.warn(
 				`ENP acceptance email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		// ENP already got the "send the quote" email above; confirm to the client only.
+		void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
+			this.log.warn(
+				`upload-needs-quote client email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
 				}`
 			)
@@ -2973,7 +3047,15 @@ export class DocumentReviewRequestsService {
 		if (!refreshed) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 		}
-		return (await this.shapeMany([refreshed]))[0]!
+		const shaped = (await this.shapeMany([refreshed]))[0]!
+		void this.notifyQuoteSent(shaped).catch(err => {
+			this.log.warn(
+				`quote-sent email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		return shaped
 	}
 
 	/**

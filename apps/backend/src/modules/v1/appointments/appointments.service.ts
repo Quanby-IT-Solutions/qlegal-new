@@ -4294,6 +4294,17 @@ export class AppointmentsService {
 			appointmentId,
 			status: "quote_sent",
 		})
+		void this.notifyBookingQuoteSent(updated, {
+			enpName: shaped.enpName,
+			clientName: shaped.clientName,
+			totalPhp: shaped.quoteTotalPhp,
+		}).catch(err => {
+			this.log.error(
+				`quote-sent email failed for appointment ${appointmentId}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
 		return shaped
 	}
 
@@ -4455,6 +4466,62 @@ export class AppointmentsService {
 				uidDomain: new URL(publicAppUrl()).host,
 			}),
 		]
+	}
+
+	/** Client + ENP: booking quote was just sent. */
+	private async notifyBookingQuoteSent(
+		row: typeof appointments.$inferSelect,
+		opts: {
+			enpName?: string | null
+			clientName?: string | null
+			totalPhp?: number | null
+		} = {}
+	): Promise<void> {
+		try {
+			const recipientIds = [row.clientUserId, row.enpUserId].filter(
+				(id, i, all) => Boolean(id) && all.indexOf(id) === i
+			)
+			const recipients = await db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(inArray(users.id, recipientIds))
+
+			const appointmentUrl = `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`
+			const totalPhp =
+				typeof opts.totalPhp === "number" && opts.totalPhp > 0
+					? opts.totalPhp.toLocaleString("en-PH")
+					: ""
+			const enpName = opts.enpName?.trim() || "Your notary"
+			const clientName = opts.clientName?.trim() || "the client"
+			const title = row.title
+
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				if (recipient.id === row.clientUserId) {
+					await this.email.sendTransactional(recipient.email, "quote_sent", {
+						name: clientName,
+						enpName,
+						title,
+						totalPhp,
+						reviewUrl: appointmentUrl,
+					})
+				} else if (recipient.id === row.enpUserId) {
+					await this.email.sendTransactional(recipient.email, "quote_sent_enp", {
+						name: enpName,
+						clientName,
+						title,
+						totalPhp,
+						reviewUrl: appointmentUrl,
+					})
+				}
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send quote-sent email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
 	}
 
 	private async notifyAppointmentLifecycle(
