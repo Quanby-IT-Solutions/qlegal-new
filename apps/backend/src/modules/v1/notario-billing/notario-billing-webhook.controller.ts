@@ -5,9 +5,9 @@ import type { Request, Response } from "express"
 import { NotarioBillingService } from "./notario-billing.service"
 
 /**
- * Receives invoice events from billing.notario.ph.
- * Register this URL as NOTARIO_WEBHOOK_URL on the billing server:
- *   https://notario.ph/api/v1/webhooks/notario-billing
+ * Receives invoice events from billing.notario.ph (`invoice.issued`, optional `invoice.reminder`).
+ * Day-3 / day-6 reminder emails are owned by Billing — this endpoint stores/upserts only.
+ * Register as NOTARIO_WEBHOOK_URL, e.g. https://notario.ph/api/v1/webhooks/notario-billing
  */
 @Controller({ path: "webhooks/notario-billing", version: "1" })
 @AllowAnonymous()

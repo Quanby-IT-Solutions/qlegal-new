@@ -275,6 +275,9 @@ export class NotarioBillingService {
 			)
 		}
 
+		// Day-3 / day-6 reminders are owned by Notario Billing — do not email from NotarioPH.
+		if (parsed.eventType !== "invoice.issued") return
+
 		const [user] = await db
 			.select({ name: users.name, email: users.email })
 			.from(users)
@@ -282,12 +285,7 @@ export class NotarioBillingService {
 			.limit(1)
 		if (!user?.email) return
 
-		const template =
-			parsed.eventType === "invoice.reminder"
-				? "notario_billing_invoice_reminder"
-				: "notario_billing_invoice_issued"
-
-		await this.email.sendTransactional(user.email, template, {
+		await this.email.sendTransactional(user.email, "notario_billing_invoice_issued", {
 			name: user.name ?? "ENP",
 			invoiceNumber: parsed.invoiceNumber,
 			amountPhp: parsed.totalPhp.toLocaleString("en-PH"),

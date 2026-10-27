@@ -2273,7 +2273,7 @@ export const notarioBillingInvoices = createTable(
 			>()
 			.notNull()
 			.default(sql`'[]'::jsonb`),
-		/** Last reminder email we sent for this invoice (billing also fires day 3 / day 6). */
+		/** When Billing last sent us an `invoice.reminder` (emails are owned by Billing). */
 		lastReminderSentAt: t.timestamp("last_reminder_sent_at"),
 		/** When we reported a local payment to billing (`POST …/payments`). */
 		paymentReportedAt: t.timestamp("payment_reported_at"),
