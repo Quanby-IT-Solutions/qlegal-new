@@ -315,12 +315,12 @@ export function SecretaryUploadForClientDialog() {
 								<SelectContent>
 									<SelectItem value="shared_room">Shared room (all signers together)</SelectItem>
 									<SelectItem value="queued_1to1">
-										Queued one-at-a-time (one ENP, many signers)
+										Queued one-at-a-time (join at scheduled times)
 									</SelectItem>
 								</SelectContent>
 							</Select>
 							<p className="text-muted-foreground text-xs">
-								Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
+								Queued mode lets each signer join LiveKit at their scheduled time.
 							</p>
 						</div>
 					) : null}
