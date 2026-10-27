@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile/features/request/presentation/widgets/pending_claim_section.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -876,10 +877,25 @@ class DocumentListRoute extends ConsumerWidget {
           // signed-documents list resolved above and draws nothing unless the server
           // has a row for this document, which is a better answer than any guess
           // this screen could make about whether a certified copy may be asked for.
-          lifecycle: NotarizedDocumentSection(
-            appointmentId: document.id,
-            documentTitle: document.title,
-            onGetHelp: onGetHelp,
+          lifecycle: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              // FLOW-7 (`dev`): accept or deny the notary who claimed this upload.
+              // Draws nothing unless the server says a decision is owed.
+              if (document.kind == DocumentRowKind.reviewRequest)
+                PendingClaimSection(
+                  requestId: document.id,
+                  onDecided: () => unawaited(
+                    ref.read(documentListControllerProvider.notifier).refresh(),
+                  ),
+                ),
+              NotarizedDocumentSection(
+                appointmentId: document.id,
+                documentTitle: document.title,
+                onGetHelp: onGetHelp,
+              ),
+            ],
           ),
           onGetHelp: onGetHelp,
         );

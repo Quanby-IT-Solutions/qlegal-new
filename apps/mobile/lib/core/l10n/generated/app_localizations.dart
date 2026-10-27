@@ -3996,6 +3996,66 @@ abstract class AppL10n {
   /// **'This is my name'**
   String get kycNameConfirm;
 
+  /// FLOW-7 — on a client's request a notary claimed; on dev the notary cannot quote until the client accepts them.
+  ///
+  /// In en, this message translates to:
+  /// **'{notary} picked up your request'**
+  String claimTitle(String notary);
+
+  /// FLOW-7 — as claimTitle, when the server gives no notary name.
+  ///
+  /// In en, this message translates to:
+  /// **'A notary picked up your request'**
+  String get claimTitleUnnamed;
+
+  /// FLOW-7 — what each choice does (deny returns the upload to the open pool).
+  ///
+  /// In en, this message translates to:
+  /// **'Accept them to get their quote, or decline to send your request back to other notaries.'**
+  String get claimBody;
+
+  /// FLOW-7 — POST accept-enp; the notary may then send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept notary'**
+  String get claimAccept;
+
+  /// FLOW-7 — POST deny-enp; back to the open pool, and that notary is kept off it for 30 minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline notary'**
+  String get claimDeny;
+
+  /// FLOW-7 — confirmation before deny-enp.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline this notary?'**
+  String get claimDenyTitle;
+
+  /// FLOW-7 — the consequence, as the server's contract states it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request goes back to other notaries. This notary can\'t pick it up again for 30 minutes.'**
+  String get claimDenyBody;
+
+  /// FLOW-7 — optional reason sent with deny-enp, up to 500 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (optional)'**
+  String get claimDenyReason;
+
+  /// FLOW-7 — ENP side: on dev a claimed client upload cannot be quoted until the client accepts the notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client to accept you. You can send the quote once they do.'**
+  String get enpApptsWaitingForClient;
+
+  /// FLOW-7 — ENP side: after a client denial the notary is kept off the upload for 30 minutes (reclaimAvailableAt).
+  ///
+  /// In en, this message translates to:
+  /// **'The client declined you. You can pick this up again at {time}.'**
+  String enpApptsDeniedUntil(String time);
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:

@@ -2332,6 +2332,43 @@ class AppL10nEn extends AppL10n {
   String get kycNameConfirm => 'This is my name';
 
   @override
+  String claimTitle(String notary) {
+    return '$notary picked up your request';
+  }
+
+  @override
+  String get claimTitleUnnamed => 'A notary picked up your request';
+
+  @override
+  String get claimBody =>
+      'Accept them to get their quote, or decline to send your request back to other notaries.';
+
+  @override
+  String get claimAccept => 'Accept notary';
+
+  @override
+  String get claimDeny => 'Decline notary';
+
+  @override
+  String get claimDenyTitle => 'Decline this notary?';
+
+  @override
+  String get claimDenyBody =>
+      'Your request goes back to other notaries. This notary can\'t pick it up again for 30 minutes.';
+
+  @override
+  String get claimDenyReason => 'Reason (optional)';
+
+  @override
+  String get enpApptsWaitingForClient =>
+      'Waiting for the client to accept you. You can send the quote once they do.';
+
+  @override
+  String enpApptsDeniedUntil(String time) {
+    return 'The client declined you. You can pick this up again at $time.';
+  }
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12258,6 +12295,44 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get kycNameConfirm => '«Ţĥîš îš mÿ ñámé ng ang»';
+
+  @override
+  String claimTitle(String notary) {
+    return '«$notary pîçķéð ûp ÿôûř řéqûéšţ ng ang mga»';
+  }
+
+  @override
+  String get claimTitleUnnamed =>
+      '«Á ñôţářÿ pîçķéð ûp ÿôûř řéqûéšţ ng ang mga sa»';
+
+  @override
+  String get claimBody =>
+      '«Áççépţ ţĥém ţô ğéţ ţĥéîř qûôţé, ôř ðéçļîñé ţô šéñð ÿôûř řéqûéšţ báçķ ţô ôţĥéř ñôţářîéš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get claimAccept => '«Áççépţ ñôţářÿ ng ang»';
+
+  @override
+  String get claimDeny => '«Ðéçļîñé ñôţářÿ ng ang»';
+
+  @override
+  String get claimDenyTitle => '«Ðéçļîñé ţĥîš ñôţářÿ? ng ang mga»';
+
+  @override
+  String get claimDenyBody =>
+      '«Ÿôûř řéqûéšţ ğôéš báçķ ţô ôţĥéř ñôţářîéš. Ţĥîš ñôţářÿ çáñ\'ţ pîçķ îţ ûp áğáîñ fôř 30 mîñûţéš. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get claimDenyReason => '«Řéášôñ (ôpţîôñáļ) ng ang»';
+
+  @override
+  String get enpApptsWaitingForClient =>
+      '«Ŵáîţîñğ fôř ţĥé çļîéñţ ţô áççépţ ÿôû. Ÿôû çáñ šéñð ţĥé qûôţé ôñçé ţĥéÿ ðô. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String enpApptsDeniedUntil(String time) {
+    return '«Ţĥé çļîéñţ ðéçļîñéð ÿôû. Ÿôû çáñ pîçķ ţĥîš ûp áğáîñ áţ $time. ng ang mga sa ay at ito»';
+  }
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';
