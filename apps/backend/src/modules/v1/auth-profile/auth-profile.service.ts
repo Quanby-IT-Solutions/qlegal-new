@@ -821,7 +821,12 @@ export class AuthProfileService {
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
 			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
-			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			// Legacy certified ENPs predate the upload+approve flow; treat them as approved.
+			commissionCertificateStatus:
+				enpRow?.commissionCertificateStatus === "approved" ||
+				enpRow?.certificateStatus === "certified"
+					? "approved"
+					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
@@ -1239,7 +1244,11 @@ export class AuthProfileService {
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
 			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
-			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			commissionCertificateStatus:
+				enpRow?.commissionCertificateStatus === "approved" ||
+				enpRow?.certificateStatus === "certified"
+					? "approved"
+					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
