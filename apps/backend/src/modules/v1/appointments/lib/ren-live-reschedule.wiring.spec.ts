@@ -24,4 +24,11 @@ describe("REN live reschedule wiring", () => {
 		)
 		expect(appointmentsSource).toMatch(/canRejoin:\s*false/)
 	})
+
+	it("skips online payment coverage for billed billing-arrangement starts", () => {
+		expect(appointmentsSource).toContain("meetingStartRequiresOnlinePaymentCoverage")
+		expect(appointmentsSource).toMatch(
+			/meetingStartRequiresOnlinePaymentCoverage\([\s\S]*bookingPaymentMethod:\s*row\.bookingPaymentMethod/
+		)
+	})
 })
