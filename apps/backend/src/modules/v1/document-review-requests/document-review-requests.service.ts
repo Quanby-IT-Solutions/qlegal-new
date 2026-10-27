@@ -32,6 +32,8 @@ import {
 	validateSessionSignerRolesForSigningMode,
 	validateSignerAdmissionMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -75,6 +77,7 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
+	sessionRoomGuestInvites,
 	fileObjects,
 	hypervergeTransactions,
 	paymentIntents,
@@ -106,6 +109,7 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { SessionsService } from "../sessions/sessions.service"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -387,6 +391,8 @@ export class DocumentReviewRequestsService {
 		private readonly clientBilling: ClientBillingService,
 		@Inject(forwardRef(() => HybridSignerSetupService))
 		private readonly hybridSignerSetup: HybridSignerSetupService,
+		@Inject(forwardRef(() => SessionsService))
+		private readonly sessions: SessionsService,
 		private readonly messages: MessagesService
 	) {}
 
@@ -495,6 +501,94 @@ export class DocumentReviewRequestsService {
 			// when the QuickSign bootstrap above throws, because finalize does not run again after
 			// payment. It never throws, so the QuickSign error (if any) still propagates unchanged.
 			await this.provisionHybridParticipantsAfterFinalize(args)
+			await this.provisionWitnessInvitesFromSigningDetails({
+				reviewId: args.reviewId,
+				appointmentId: args.parentAppointmentId,
+			})
+		}
+	}
+
+	/** Additional parties on a remote or in-person upload must name a witness email. */
+	private async assertWitnessEmails(
+		files: Array<{ clientSigningDetails: { parties: { email?: string | null }[] } | null }>,
+		clientUserId: string,
+		sessionMode: string,
+		appointmentPurpose: string
+	): Promise<void> {
+		if (sessionMode === "hybrid" || appointmentPurpose === "consultation") return
+		const [clientUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, clientUserId))
+			.limit(1)
+		for (const file of files) {
+			if (!file.clientSigningDetails) continue
+			const message = witnessPartyEmailErrors(file.clientSigningDetails, clientUser?.email)[0]
+			if (message) throw new ORPCError("BAD_REQUEST", { message })
+		}
+	}
+
+	/** Emails each uploaded witness once the remote or in-person session is confirmed. */
+	private async provisionWitnessInvitesFromSigningDetails(args: {
+		reviewId: string
+		appointmentId: string
+	}): Promise<void> {
+		try {
+			const [review] = await db
+				.select({
+					sessionMode: documentReviewRequests.sessionMode,
+				})
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, args.reviewId))
+				.limit(1)
+			if (!review || review.sessionMode === "hybrid") return
+			if (review.sessionMode !== "remote" && review.sessionMode !== "in_person") return
+
+			const [apt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, args.appointmentId))
+				.limit(1)
+			if (!apt || (apt.status !== "confirmed" && apt.status !== "in_session")) return
+
+			const files = await this.loadOrderedReviewFiles(args.reviewId)
+			const [clientUser] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, apt.clientUserId))
+				.limit(1)
+			const emails = witnessEmailsFromSigningDetails(files, clientUser?.email)
+			if (emails.length === 0) return
+
+			const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+			const existing = await db
+				.select({ inviteeEmail: sessionRoomGuestInvites.inviteeEmail })
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			const existingEmails = new Set(existing.map(row => row.inviteeEmail.trim().toLowerCase()))
+
+			for (const email of emails) {
+				if (existingEmails.has(email)) continue
+				try {
+					await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+						recipientEmail: email,
+						intendedRole: "witness",
+					})
+					existingEmails.add(email)
+				} catch (error) {
+					this.log.error(
+						`Witness invite failed appointment=${apt.id} email=${email}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				}
+			}
+		} catch (error) {
+			this.log.error(
+				`Witness invites failed appointment=${args.appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
 		}
 	}
 
@@ -995,6 +1089,12 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			ctx.userId,
+			input.sessionMode,
+			appointmentPurpose
+		)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -1287,6 +1387,12 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			clientUserId,
+			input.sessionMode,
+			appointmentPurpose
+		)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -3543,6 +3649,10 @@ export class DocumentReviewRequestsService {
 						parentAppointmentId: apt.id,
 					})
 				}
+				await this.provisionWitnessInvitesFromSigningDetails({
+					reviewId,
+					appointmentId: apt.id,
+				})
 				const [approved] = await db
 					.select()
 					.from(documentReviewRequests)
@@ -3635,6 +3745,10 @@ export class DocumentReviewRequestsService {
 					status: "confirmed",
 				})
 			}
+			await this.provisionWitnessInvitesFromSigningDetails({
+				reviewId: row.id,
+				appointmentId: paidQuoteAppointmentId,
+			})
 		}
 
 		this.events.emitToUser(enpUserId, "document-review:updated", {
@@ -4129,6 +4243,10 @@ export class DocumentReviewRequestsService {
 				parentAppointmentId: createdAppt.id,
 			})
 		}
+		await this.provisionWitnessInvitesFromSigningDetails({
+			reviewId: row.id,
+			appointmentId: createdAppt.id,
+		})
 
 		const [clientUser] = await db
 			.select({ email: users.email })

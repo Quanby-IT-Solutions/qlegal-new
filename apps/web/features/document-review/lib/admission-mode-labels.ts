@@ -14,11 +14,11 @@ export function admissionModeLabels(isConsultation: boolean): {
 		? {
 				heading: "Client Admission",
 				sharedRoom: "Shared room (all parties together)",
-				queued: "Queued one-at-a-time (admitted by the ENP / lawyer)",
+				queued: "Queued one-at-a-time (join at scheduled times)",
 			}
 		: {
 				heading: "Signer admission (REN)",
 				sharedRoom: "Shared room (all signers together)",
-				queued: "Queued one-at-a-time (one ENP, many signers)",
+				queued: "Queued one-at-a-time (join at scheduled times)",
 			}
 }

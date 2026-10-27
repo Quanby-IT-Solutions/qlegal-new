@@ -10,6 +10,8 @@ import type {
 	IenAttestationRole,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
+	SessionSignerSlot,
+	SignerAdmissionMode,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -79,6 +81,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	clientAppearanceMode,
 	expectedSessionSignerCount,
 	documentExpectedSessionSignerCount,
+	signerAdmissionMode,
+	sessionSignerSlots,
 }: {
 	meetingId: string
 	documentId: string
@@ -112,6 +116,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	expectedSessionSignerCount?: number
 	/** Per-document signer cap from the quote. */
 	documentExpectedSessionSignerCount?: number
+	signerAdmissionMode?: SignerAdmissionMode
+	sessionSignerSlots?: SessionSignerSlot[]
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
@@ -438,6 +444,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 					clientAppearanceMode={clientAppearanceMode}
 					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
+					signerAdmissionMode={signerAdmissionMode}
+					sessionSignerSlots={sessionSignerSlots}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}

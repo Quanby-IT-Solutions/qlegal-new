@@ -63,6 +63,7 @@ vi.mock("@/features/sub-org-tokens/api/sub-org-tokens.hooks", () => ({
 }))
 vi.mock("./token-purchase-supplement-dialog", () => ({ TokenPurchaseSupplementDialog: () => null }))
 vi.mock("./postpaid-billing-card", () => ({ PostpaidBillingCard: () => null }))
+vi.mock("./notario-billing-invoices-card", () => ({ NotarioBillingInvoicesCard: () => null }))
 vi.mock("../api/tokens.hooks", () => ({
 	OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY: ["tokens", "external-purchase", "open"],
 	clearStoredLastTokenPurchaseIntentId: vi.fn(),

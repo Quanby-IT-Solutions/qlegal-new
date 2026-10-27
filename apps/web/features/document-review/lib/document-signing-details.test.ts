@@ -41,4 +41,46 @@ describe("document signing details", () => {
 			principalCapacity: "representative",
 		})
 	})
+
+	it("requires a unique witness email that is not the client's", () => {
+		const details = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{ ...createEmptyParty(0), name: "Maria Santos" },
+				{ ...createEmptyParty(1), name: "Ana Cruz", email: "" },
+				{ ...createEmptyParty(2), name: "Juan Cruz", email: "not-an-email" },
+			],
+		}
+
+		expect(validateSigningDetails(details).errors).toEqual([
+			"Party 2: enter the witness email.",
+			"Party 3: enter a valid witness email.",
+		])
+
+		expect(
+			validateSigningDetails(
+				{
+					...details,
+					parties: [
+						details.parties[0]!,
+						{ ...createEmptyParty(1), name: "Ana Cruz", email: "Client@Example.com" },
+					],
+				},
+				{ clientEmail: "client@example.com" }
+			).errors[0]
+		).toMatch(/not yours/)
+
+		expect(
+			validateSigningDetails({
+				...details,
+				parties: [
+					details.parties[0]!,
+					{ ...createEmptyParty(1), name: "Ana Cruz", email: "ana@example.com" },
+					{ ...createEmptyParty(2), name: "Juan Cruz", email: "Ana@Example.com" },
+				],
+			}).errors[0]
+		).toMatch(/already used/)
+	})
 })

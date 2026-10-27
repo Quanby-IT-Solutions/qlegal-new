@@ -481,6 +481,8 @@ function DocumentInstrumentCard({
 	clientUserId,
 	clientAppearanceMode,
 	expectedSessionSignerCount,
+	signerAdmissionMode,
+	sessionSignerSlots,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -511,6 +513,8 @@ function DocumentInstrumentCard({
 	clientUserId?: string
 	clientAppearanceMode?: "in_person" | "remote" | null
 	expectedSessionSignerCount?: number
+	signerAdmissionMode?: Appointment["signerAdmissionMode"]
+	sessionSignerSlots?: Appointment["sessionSignerSlots"]
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -1296,6 +1300,12 @@ function DocumentInstrumentCard({
 									clientAppearanceMode={clientAppearanceMode}
 									expectedSessionSignerCount={expectedSessionSignerCount}
 									documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
+									signerAdmissionMode={signerAdmissionMode}
+									sessionSignerSlots={
+										attachment.sessionSignerSlots?.length
+											? attachment.sessionSignerSlots
+											: sessionSignerSlots
+									}
 								/>
 							) : null}
 						</>
@@ -1703,6 +1713,8 @@ export function SessionDocumentsPanel({
 				clientUserId={appointment?.clientId}
 				clientAppearanceMode={appointment?.clientAppearanceMode}
 				expectedSessionSignerCount={appointment?.expectedSessionSignerCount}
+				signerAdmissionMode={appointment?.signerAdmissionMode}
+				sessionSignerSlots={appointment?.sessionSignerSlots}
 			/>
 		))
 	}

@@ -36,6 +36,8 @@ interface DocumentSigningDetailsStepProps {
 	/** Keeps field ids unique when several documents are on the same step. */
 	idPrefix?: string
 	principalName?: string
+	/** Booking client's email. Additional parties cannot reuse it. */
+	clientEmail?: string | null
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	disabled?: boolean
 }
@@ -46,6 +48,7 @@ export function DocumentSigningDetailsStep({
 	documentName,
 	idPrefix = "",
 	principalName = "",
+	clientEmail = null,
 	sessionMode,
 	disabled = false,
 }: DocumentSigningDetailsStepProps) {
@@ -57,7 +60,10 @@ export function DocumentSigningDetailsStep({
 			index === 0 && principalName.trim() ? { ...party, name: principalName.trim() } : party
 		),
 	})
-	const validation = validateSigningDetails(normalized)
+	const validation = validateSigningDetails(normalized, {
+		clientEmail,
+		requireWitnessEmail: sessionMode !== "hybrid",
+	})
 
 	function update(next: DocumentSigningDetails) {
 		onChange(normalizeSigningDetails(next))
@@ -202,6 +208,19 @@ export function DocumentSigningDetailsStep({
 									</Button>
 								) : null}
 							</div>
+							{index > 0 && sessionMode !== "hybrid" ? (
+								<div className="space-y-1.5">
+									<Label htmlFor={`${idPrefix}upload-party-email-${index}`}>Witness email</Label>
+									<Input
+										id={`${idPrefix}upload-party-email-${index}`}
+										type="email"
+										autoComplete="email"
+										value={party.email ?? ""}
+										onChange={event => updateParty(index, { email: event.target.value })}
+										disabled={disabled}
+									/>
+								</div>
+							) : null}
 							{normalized.mode === "pre_signed" ? (
 								<div className="grid gap-4 sm:grid-cols-2">
 									<div className="space-y-1.5">

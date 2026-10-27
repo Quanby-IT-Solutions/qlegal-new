@@ -186,9 +186,13 @@ export const DocumentReviewFileVersionSchema = z.object({
 	createdAt: z.string(),
 })
 
+const witnessEmailSchema = z.string().trim().toLowerCase().email()
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
 	name: z.string().trim().min(1).max(255),
+	/** Witness address for parties after the booking client. Omitted on older rows. */
+	email: z.string().trim().max(255).nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })
@@ -237,6 +241,73 @@ export const DocumentSigningDetailsSchema = z
 
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
 export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
+
+/** Trimmed lowercase email, or null when the field is empty or not a valid address. */
+export function normalizeWitnessEmail(value: string | null | undefined): string | null {
+	const email = value?.trim().toLowerCase() ?? ""
+	if (!email) return null
+	const parsed = witnessEmailSchema.safeParse(email)
+	return parsed.success ? parsed.data : null
+}
+
+/**
+ * Additional parties are witnesses. Each one needs a unique email that is not the
+ * booking client's. The principal row is skipped.
+ */
+export function witnessPartyEmailErrors(
+	details: { parties: ReadonlyArray<{ email?: string | null }> },
+	clientEmail?: string | null
+): string[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const errors: string[] = []
+	details.parties.forEach((party, index) => {
+		if (index === 0) return
+		const raw = party.email?.trim().toLowerCase() ?? ""
+		if (!raw) {
+			errors.push(`Party ${index + 1}: enter the witness email.`)
+			return
+		}
+		const email = normalizeWitnessEmail(raw)
+		if (!email) {
+			errors.push(`Party ${index + 1}: enter a valid witness email.`)
+			return
+		}
+		if (reserved && email === reserved) {
+			errors.push(`Party ${index + 1}: use an email that is not yours.`)
+			return
+		}
+		if (seen.has(email)) {
+			errors.push(`Party ${index + 1}: that email is already used for another witness.`)
+			return
+		}
+		seen.add(email)
+	})
+	return errors
+}
+
+/** Unique witness emails across a review's files, omitting the booking client. */
+export function witnessEmailsFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: { parties?: ReadonlyArray<{ email?: string | null }> } | null
+	}>,
+	clientEmail?: string | null
+): string[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const emails: string[] = []
+	for (const file of files) {
+		const parties = file.clientSigningDetails?.parties ?? []
+		parties.forEach((party, index) => {
+			if (index === 0) return
+			const email = normalizeWitnessEmail(party.email)
+			if (!email || email === reserved || seen.has(email)) return
+			seen.add(email)
+			emails.push(email)
+		})
+	}
+	return emails
+}
 
 export type CreatedFileSigning = {
 	signingMode: "live" | "pre_signed"
@@ -673,6 +744,25 @@ export const CreateDocumentReviewRequestSchema = z
 				path: ["durationMinutes"],
 				message: "durationMinutes is only allowed for consultation requests.",
 			})
+		}
+		const requireWitnessEmail =
+			(value.sessionMode ?? "remote") !== "hybrid" &&
+			(value.appointmentPurpose ?? "notarization") !== "consultation"
+		if (requireWitnessEmail) {
+			const details = [
+				value.documentSigningDetails,
+				...value.documents.map(doc => doc.signingDetails),
+			].filter((detail): detail is NonNullable<typeof detail> => Boolean(detail))
+			for (const detail of details) {
+				const message = witnessPartyEmailErrors(detail)[0]
+				if (!message) continue
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents"],
+					message,
+				})
+				break
+			}
 		}
 	})
 

@@ -822,6 +822,37 @@ export function SendReviewQuoteDialog({
 		sessionMode: request?.sessionMode,
 		appointmentPurpose: request?.appointmentPurpose,
 	})
+	// Chosen before any meeting time. Shared room uses one schedule; queued admission uses one per signer.
+	const signerAdmissionFields = isVideoMeeting ? (
+		<div className="space-y-2">
+			{/*
+			 * Nobody signs anything in a consultation — there is a client and a
+			 * lawyer in a video call — so the control that admits them says so.
+			 */}
+			<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
+			<Select
+				value={signerAdmissionMode}
+				onValueChange={value => {
+					if (value === "shared_room" || value === "queued_1to1") {
+						setSignerAdmissionMode(value)
+					}
+				}}
+			>
+				<SelectTrigger id="rq-signer-admission" className="w-full">
+					<span className="truncate">
+						{signerAdmissionMode === "queued_1to1" ? admission.queued : admission.sharedRoom}
+					</span>
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
+					<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
+				</SelectContent>
+			</Select>
+			<p className="text-muted-foreground text-xs">
+				Waiting participants join the live video session at their own scheduled times.
+			</p>
+		</div>
+	) : null
 
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
@@ -1011,6 +1042,7 @@ export function SendReviewQuoteDialog({
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
 								{isConsultationQuote ? (
 									<section className="space-y-3">
+										{signerAdmissionFields}
 										<div>
 											<h3 className="text-sm font-medium">Meeting time</h3>
 											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
@@ -1403,6 +1435,7 @@ export function SendReviewQuoteDialog({
 																		I confirm this signing status is correct.
 																	</Label>
 																</div>
+																{index === 0 ? signerAdmissionFields : null}
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
 																	value={line.sessionSignerSlots}
@@ -1593,40 +1626,6 @@ export function SendReviewQuoteDialog({
 										onChange={setMeetingAddress}
 										disabled={sendQuote.isPending}
 									/>
-								) : null}
-
-								{isVideoMeeting ? (
-									<div className="space-y-2">
-										{/*
-										 * Nobody signs anything in a consultation — there is a client and a
-										 * lawyer in a video call — so the control that admits them says so.
-										 */}
-										<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
-										<Select
-											value={signerAdmissionMode}
-											onValueChange={value => {
-												if (value === "shared_room" || value === "queued_1to1") {
-													setSignerAdmissionMode(value)
-												}
-											}}
-										>
-											<SelectTrigger id="rq-signer-admission" className="w-full">
-												<span className="truncate">
-													{signerAdmissionMode === "queued_1to1"
-														? admission.queued
-														: admission.sharedRoom}
-												</span>
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
-												<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
-											</SelectContent>
-										</Select>
-										<p className="text-muted-foreground text-xs">
-											Keep waiting participants out of the live video session until the ENP / lawyer
-											admits them.
-										</p>
-									</div>
 								) : null}
 
 								{canRecordSession ? (

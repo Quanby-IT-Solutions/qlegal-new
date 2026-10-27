@@ -103,4 +103,39 @@ describe("AppointmentGuestInviteActions", () => {
 		expect(screen.queryByRole("button", { name: "Invite Witness" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Email guests anytime/)).not.toBeInTheDocument()
 	})
+
+	it("hides the invite button when the witness email is already invited", () => {
+		participants.data = [
+			{
+				userId: "witness-1",
+				displayName: "Ana Cruz",
+				email: "ana@example.com",
+				role: "guest_signer",
+				intendedSignerRole: "witness",
+				pendingJoin: true,
+			},
+		]
+		const scheduledAt = "2026-10-20T03:15:00.000Z"
+
+		render(
+			<AppointmentGuestInviteActions
+				appointment={{
+					id: "apt_witness",
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					status: "confirmed",
+					sessionSignerSlots: [
+						{ role: "enp", scheduledAt },
+						{ role: "principal", scheduledAt },
+						{ role: "witness", scheduledAt },
+						{ role: "witness", scheduledAt: "2026-10-20T05:15:00.000Z" },
+					],
+				}}
+			/>
+		)
+
+		expect(screen.getAllByRole("button", { name: "Invite Witness" })).toHaveLength(1)
+		expect(screen.getAllByText("ana@example.com").length).toBeGreaterThan(0)
+		participants.data = []
+	})
 })

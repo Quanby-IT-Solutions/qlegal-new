@@ -56,6 +56,46 @@ describe("moveSigningOrder", () => {
 		expect(moveSigningOrder(order, 3, -1, hybrid)).toEqual(order)
 	})
 
+	it("orders a queued session by schedule instead of pinning the hybrid uploader first", () => {
+		const early = "2026-10-27T02:00:00.000Z"
+		const late = "2026-10-27T04:00:00.000Z"
+		const opts = {
+			...hybrid,
+			signerAdmissionMode: "queued_1to1" as const,
+			roleByUserId: { client: "principal" as const, witness: "witness" as const },
+			sessionSignerSlots: [
+				{ role: "enp" as const, scheduledAt: late },
+				{ role: "principal" as const, scheduledAt: late },
+				{ role: "witness" as const, scheduledAt: early },
+			],
+		}
+		expect(buildSigningOrder(["client", "witness", "enp"], opts)).toEqual([
+			"witness",
+			"client",
+			"enp",
+		])
+		expect(moveSigningOrder(["witness", "client", "enp"], 0, 1, opts)).toEqual([
+			"witness",
+			"client",
+			"enp",
+		])
+	})
+
+	it("keeps shared-room remote order when schedules differ", () => {
+		expect(
+			buildSigningOrder(["witness", "client", "enp"], {
+				...hybrid,
+				sessionMode: "remote",
+				signerAdmissionMode: "shared_room",
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: "2026-10-27T04:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2026-10-27T04:00:00.000Z" },
+					{ role: "witness", scheduledAt: "2026-10-27T02:00:00.000Z" },
+				],
+			})
+		).toEqual(["witness", "client", "enp"])
+	})
+
 	it("lets remote and in-person sessions move a witness above the client", () => {
 		for (const sessionMode of ["remote", "in_person"] as const) {
 			expect(moveSigningOrder(order, 1, -1, { ...hybrid, sessionMode })).toEqual([

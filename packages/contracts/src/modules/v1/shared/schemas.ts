@@ -149,6 +149,71 @@ export function syncEnpScheduledAtFromNonEnpSigners(
 	return slots.map(slot => (slot.role === "enp" ? { ...slot, scheduledAt: latest } : slot))
 }
 
+function signerScheduleTime(iso: string): number {
+	const time = Date.parse(iso)
+	return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER
+}
+
+/**
+ * Original slot indexes in queued signing order.
+ * Non-ENP slots go by `scheduledAt` ascending, then original index.
+ * ENP indexes stay last, even when their time matches the latest client or witness.
+ */
+export function queuedSigningOrderIndexes(slots: SessionSignerSlot[]): number[] {
+	const nonEnp: number[] = []
+	const enp: number[] = []
+	slots.forEach((slot, index) => {
+		if (slot.role === "enp") enp.push(index)
+		else nonEnp.push(index)
+	})
+	nonEnp.sort((a, b) => {
+		const diff = signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
+		return diff !== 0 ? diff : a - b
+	})
+	return [...nonEnp, ...enp]
+}
+
+/**
+ * Queued admission: pair people to quote seats, then sort by those seat times.
+ * `signers` is seat order (selection order), not the signing sequence.
+ * The same role consumes the next matching non-ENP slot. The ENP is omitted;
+ * callers append them last. Re-running this on the sorted result is not valid.
+ */
+export function orderQueuedSignersBySchedule<T extends { userId: string; role: string }>(
+	signers: T[],
+	slots: SessionSignerSlot[],
+	enpUserId: string
+): T[] {
+	const seats = slots
+		.map((slot, index) => ({ slot, index }))
+		.filter(entry => entry.slot.role !== "enp")
+	const used = new Set<number>()
+	const matched: { signer: T; time: number; index: number }[] = []
+	const unmatched: T[] = []
+
+	for (const signer of signers) {
+		if (signer.userId === enpUserId || signer.role === "notary" || signer.role === "enp") continue
+		const role = signer.role === "witness" ? "witness" : "principal"
+		const seatIndex = seats.findIndex(
+			(entry, index) => !used.has(index) && entry.slot.role === role
+		)
+		if (seatIndex < 0) {
+			unmatched.push(signer)
+			continue
+		}
+		used.add(seatIndex)
+		const seat = seats[seatIndex]!
+		matched.push({
+			signer,
+			time: signerScheduleTime(seat.slot.scheduledAt),
+			index: seat.index,
+		})
+	}
+
+	matched.sort((a, b) => a.time - b.time || a.index - b.index)
+	return [...matched.map(entry => entry.signer), ...unmatched]
+}
+
 export function sessionSignerSlotsFromRoles(
 	roles: SessionSignerRole[],
 	scheduledAt: string
