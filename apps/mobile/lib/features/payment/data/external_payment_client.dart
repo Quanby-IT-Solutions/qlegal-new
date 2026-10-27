@@ -109,7 +109,14 @@ class HttpExternalPaymentClient implements ExternalPaymentClient {
     );
     final Object? body = response.data;
     if (body is! Map || body['status'] != 'quote_sent') return null;
-    final Object? at = body['quoteExpiresAt'];
-    return at is String ? DateTime.tryParse(at) : null;
+    // `quoteExpiresAt` where the server sends it; the deployed staging read does not
+    // (measured 10/27), so the same sum it makes: `quoteSentAt` plus the window.
+    if (body['quoteExpiresAt'] case final String at) {
+      return DateTime.tryParse(at);
+    }
+    if (body['quoteSentAt'] case final String sent) {
+      return DateTime.tryParse(sent)?.add(quotePaymentWindow);
+    }
+    return null;
   }
 }

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/payment/data/external_payment_client.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/quote_expiry_card.dart';
@@ -46,6 +47,44 @@ void main() {
 
     test('a quote with no appointment does not expire', () async {
       expect((await read(<String, Object?>{})).expiresAt, isNull);
+    });
+  });
+
+  group('the pay-directly screen reads the appointment', () {
+    Future<DateTime?> read(Map<String, Object?> body) =>
+        HttpExternalPaymentClient(
+          shellLike(_Answer(body)),
+        ).quoteExpiresAt('a1');
+
+    test('quoteExpiresAt where the server sends it', () async {
+      expect(
+        await read(<String, Object?>{
+          'status': 'quote_sent',
+          'quoteSentAt': '2026-10-27T05:44:51.034Z',
+          'quoteExpiresAt': '2026-10-27T06:00:00.000Z',
+        }),
+        DateTime.parse('2026-10-27T06:00:00.000Z'),
+      );
+    });
+
+    test('quoteSentAt plus the window where it does not (staging)', () async {
+      expect(
+        await read(<String, Object?>{
+          'status': 'quote_sent',
+          'quoteSentAt': '2026-10-27T05:44:51.034Z',
+        }),
+        DateTime.parse('2026-10-27T06:14:51.034Z'),
+      );
+    });
+
+    test('nothing once the quote no longer waits for payment', () async {
+      expect(
+        await read(<String, Object?>{
+          'status': 'confirmed',
+          'quoteSentAt': '2026-10-27T05:44:51.034Z',
+        }),
+        isNull,
+      );
     });
   });
 
