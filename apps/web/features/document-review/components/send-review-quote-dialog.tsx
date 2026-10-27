@@ -849,7 +849,7 @@ export function SendReviewQuoteDialog({
 				</SelectContent>
 			</Select>
 			<p className="text-muted-foreground text-xs">
-				Keep waiting participants out of the live video session until the ENP / lawyer admits them.
+				Waiting participants join the live video session at their own scheduled times.
 			</p>
 		</div>
 	) : null
