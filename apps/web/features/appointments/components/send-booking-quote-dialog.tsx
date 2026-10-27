@@ -423,6 +423,7 @@ export function SendBookingQuoteDialog({
 				grantAccount.mutate(
 					{
 						clientUserId: booking.clientId,
+						termsDays: 30,
 						...(retainer.companyName ? { companyName: retainer.companyName } : {}),
 					},
 					{

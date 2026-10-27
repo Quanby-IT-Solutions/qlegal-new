@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	ClientBillingAccount,
 	ClientBillingAccountDetail,
 	ClientBillingAccountStatus,
 	ClientBillingEligibility,
+	ClientBillingRetainer,
 	ClientBillingStatementDetail,
 	GrantClientBillingAccountInput,
 	ListClientBillingAccountsResult,
@@ -76,7 +78,8 @@ export function useBillingStatementQuery(statementId: string) {
 export function useGrantBillingAccountMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: GrantClientBillingAccountInput) => billingApi().grantAccount(input),
+		mutationFn: (input: GrantClientBillingAccountInput): Promise<ClientBillingAccount> =>
+			billingApi().grantAccount(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},
@@ -86,7 +89,8 @@ export function useGrantBillingAccountMutation() {
 export function useSetBillingRetainerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: SetClientBillingRetainerInput) => billingApi().setRetainer(input),
+		mutationFn: (input: SetClientBillingRetainerInput): Promise<ClientBillingRetainer> =>
+			billingApi().setRetainer(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},
