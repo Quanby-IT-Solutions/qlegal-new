@@ -587,6 +587,7 @@ export function SendReviewQuoteDialog({
 				grantAccount.mutate(
 					{
 						clientUserId: request.clientId,
+						termsDays: 30,
 						...(retainer.companyName ? { companyName: retainer.companyName } : {}),
 					},
 					{
