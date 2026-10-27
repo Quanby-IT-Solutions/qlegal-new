@@ -28,7 +28,8 @@ export const NotarioBillingInvoiceSchema = z.object({
 })
 
 export const ListMyNotarioBillingInvoicesInputSchema = z.object({
-	limit: z.number().int().min(1).max(100).optional(),
+	/** Query strings arrive as text — coerce like other list endpoints. */
+	limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 })
 
 export const ListMyNotarioBillingInvoicesResultSchema = z.object({
