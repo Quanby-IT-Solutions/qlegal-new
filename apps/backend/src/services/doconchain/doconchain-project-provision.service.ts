@@ -276,7 +276,8 @@ export class DoconchainProjectProvisionService {
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
 			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
-		const maxCreateAttempts = 1
+		// One retry after a 401 / "User not found": join the ENP, then mint with the parent client.
+		const maxCreateAttempts = 2
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 

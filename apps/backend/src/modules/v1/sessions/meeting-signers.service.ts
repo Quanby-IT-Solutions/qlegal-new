@@ -3793,6 +3793,10 @@ export class MeetingSignersService {
 		appointmentId?: string
 	) {
 		if (appointmentId) {
+			// A document can end up with more than one QuickSign row (e.g. a draft placeholder plus the
+			// DocOnChain-provisioned project). Without an explicit order the pick is nondeterministic and
+			// can land on the UUID-less draft, which then fails "Initiate the signing process…". Prefer a
+			// project that already has a DocOnChain project, then the most recently updated.
 			const [byAppointmentDoc] = await db
 				.select(this.quicksignProjectSelectFields)
 				.from(quicksignProjects)
@@ -3802,6 +3806,10 @@ export class MeetingSignersService {
 						eq(quicksignProjects.documentFileObjectId, documentId)
 					)
 				)
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(quicksignProjects.updatedAt)
+				)
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
 
@@ -3809,7 +3817,10 @@ export class MeetingSignersService {
 				.select(this.quicksignProjectSelectFields)
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(quicksignProjects.createdAt)
+				)
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentId) return byAppointment
 		}
@@ -3823,7 +3834,10 @@ export class MeetingSignersService {
 					eq(quicksignProjects.documentFileObjectId, documentId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.updatedAt))
+			.orderBy(
+				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(quicksignProjects.updatedAt)
+			)
 			.limit(1)
 		return row
 	}
