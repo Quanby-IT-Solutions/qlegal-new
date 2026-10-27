@@ -106,6 +106,7 @@ export type DoconchainWebhookProjectPayload = {
 	projectUuid: string
 	projectStatus: string | null
 	completedAt: string | null
+	validatedAt: string | null
 }
 
 export function parseDoconchainWebhookPayload(json: unknown): DoconchainWebhookProjectPayload {
@@ -141,7 +142,26 @@ export function parseDoconchainWebhookPayload(json: unknown): DoconchainWebhookP
 		projectUuid,
 		projectStatus: typeof p.status === "string" ? p.status.trim() : null,
 		completedAt: typeof p.completed_at === "string" ? p.completed_at : null,
+		validatedAt: typeof p.validated_at === "string" ? p.validated_at : null,
 	}
+}
+
+/**
+ * DocOnChain: sealed PDF is vault-ready when the project is completed, or when `validated_at` is set.
+ * That is the only signal we use to fetch the notarized document (once) — not View/Download.
+ */
+export function shouldFetchNotarizedFromWebhook(parsed: {
+	eventType: string
+	projectStatus: string | null
+	completedAt: string | null
+	validatedAt: string | null
+}): boolean {
+	const type = parsed.eventType.trim().toLowerCase()
+	const status = (parsed.projectStatus ?? "").trim().toLowerCase()
+	if (type === "project.completed" || status === "completed" || parsed.completedAt?.trim()) {
+		return true
+	}
+	return Boolean(parsed.validatedAt?.trim())
 }
 
 export type QuicksignLocalStatus =

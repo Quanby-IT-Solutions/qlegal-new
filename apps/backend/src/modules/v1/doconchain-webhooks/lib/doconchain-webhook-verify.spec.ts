@@ -4,6 +4,7 @@ import {
 	mapDoconchainEventToQuicksignStatus,
 	parseDoconchainWebhookPayload,
 	readSignatureHeader,
+	shouldFetchNotarizedFromWebhook,
 	verifyDoconchainWebhookSignature,
 } from "./doconchain-webhook-verify"
 
@@ -133,7 +134,24 @@ describe("parseDoconchainWebhookPayload", () => {
 			projectUuid: "uGY2C63M7FS9mjq",
 			projectStatus: "completed",
 			completedAt: "2026-09-14T06:19:53.000Z",
+			validatedAt: null,
 		})
+	})
+
+	it("parses validated_at when present", () => {
+		const parsed = parseDoconchainWebhookPayload({
+			id: "evt_2",
+			type: "project.validated",
+			data: {
+				project: {
+					uuid: "uGY2C63M7FS9mjq",
+					status: "validated",
+					validated_at: "2026-09-14T06:20:00.000Z",
+				},
+			},
+		})
+		expect(parsed.validatedAt).toBe("2026-09-14T06:20:00.000Z")
+		expect(shouldFetchNotarizedFromWebhook(parsed)).toBe(true)
 	})
 
 	it("throws when project uuid is missing", () => {
@@ -144,6 +162,35 @@ describe("parseDoconchainWebhookPayload", () => {
 				data: { project: { status: "completed" } },
 			})
 		).toThrow(/uuid/i)
+	})
+})
+
+describe("shouldFetchNotarizedFromWebhook", () => {
+	it("fetches on completed or when validated_at is set", () => {
+		expect(
+			shouldFetchNotarizedFromWebhook({
+				eventType: "project.completed",
+				projectStatus: "completed",
+				completedAt: "2026-09-14T06:19:53.000Z",
+				validatedAt: null,
+			})
+		).toBe(true)
+		expect(
+			shouldFetchNotarizedFromWebhook({
+				eventType: "project.validated",
+				projectStatus: "validated",
+				completedAt: null,
+				validatedAt: "2026-09-14T06:20:00.000Z",
+			})
+		).toBe(true)
+		expect(
+			shouldFetchNotarizedFromWebhook({
+				eventType: "project.signed",
+				projectStatus: "signed",
+				completedAt: null,
+				validatedAt: null,
+			})
+		).toBe(false)
 	})
 })
 

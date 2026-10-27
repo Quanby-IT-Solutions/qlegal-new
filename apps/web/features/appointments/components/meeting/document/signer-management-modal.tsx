@@ -353,8 +353,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			await onSignersChange(ordered, finalRoles, finalAppearances)
 			onOpenChange(false)
 			toast.success("Signers assigned")
-		} catch {
-			toast.error("Could not save signers.")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not save signers.")
 		} finally {
 			setSaving(false)
 		}

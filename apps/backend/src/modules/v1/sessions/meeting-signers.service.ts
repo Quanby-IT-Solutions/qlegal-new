@@ -2817,7 +2817,7 @@ export class MeetingSignersService {
 	 */
 	async handleDoconchainProjectWebhook(
 		quicksignProjectId: string,
-		opts: { completed: boolean }
+		opts: { completed: boolean; fetchNotarized?: boolean }
 	): Promise<void> {
 		const [qs] = await db
 			.select({
@@ -2851,14 +2851,19 @@ export class MeetingSignersService {
 			}
 		}
 
-		if (opts.completed) {
+		const fetchNotarized = opts.fetchNotarized === true || opts.completed
+		if (opts.completed || fetchNotarized) {
 			const now = new Date()
+			// Archive requires local completed; validated_at / project.completed both mean vault-ready.
 			await db
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
+		}
+
+		if (fetchNotarized) {
 			this.log.log(
-				`[DC-WEBHOOK] project completed quicksign=${qs.id} project_uuid=${projectUuid ?? "-"}: scheduling archive${qs.notarizedPdfEmailedAt ? "" : " + delivery email"}${appointmentId ? " + registry sync" : ""}`
+				`[DC-WEBHOOK] vault-ready quicksign=${qs.id} project_uuid=${projectUuid ?? "-"}: one notarized PDF fetch (no View fallback)${qs.notarizedPdfEmailedAt ? "" : " + delivery email"}${appointmentId ? " + registry sync" : ""}`
 			)
 			this.completedBackgroundJobsScheduled.add(qs.id)
 			this.notarizedArchive.scheduleArchiveToS3(qs.id, {
