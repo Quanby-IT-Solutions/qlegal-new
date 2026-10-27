@@ -32,6 +32,7 @@ import { EnterprisesModule } from "./enterprises/enterprises.module"
 import { EsnappedAccountsModule } from "./esnapped-accounts/esnapped-accounts.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
+import { NotarioBillingModule } from "./notario-billing/notario-billing.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
@@ -76,6 +77,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		HomeModule,
 		IntegrationModule,
 		ExternalApiModule,
+		NotarioBillingModule,
 		PartnerModule,
 		TicketsModule,
 		SalesLeadsModule,
