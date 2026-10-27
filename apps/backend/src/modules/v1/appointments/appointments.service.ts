@@ -227,6 +227,9 @@ import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-chi
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
+	bookingSettlesOutsidePlatform,
+	meetingBaseFeeSettledAsPaid,
+	meetingOnPlatformAmountDuePhp,
 	meetingStartRequiresOnlinePaymentCoverage,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
@@ -6292,7 +6295,7 @@ export class AppointmentsService {
 		}
 	): MeetingPaymentStatus {
 		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
-		const settlesOutside = isCashSettlement || opts?.bookingPaymentMethod === "billed"
+		const settlesOutside = bookingSettlesOutsidePlatform(opts?.bookingPaymentMethod)
 		const extensionBlocks = Math.max(0, Math.floor(opts?.extensionBlocks ?? 0))
 		const outstandingCancellationFeePhp = Math.max(
 			0,
@@ -6305,15 +6308,22 @@ export class AppointmentsService {
 		const totalFeePhp = breakdown.totalPhp + outstandingCancellationFeePhp
 		const tokenCreditAppliedPhp = Math.max(0, Math.floor(opts?.tokenCreditAppliedPhp ?? 0))
 		const tokenCreditAppliedTokens = Math.max(0, Number(opts?.tokenCreditAppliedTokens ?? 0))
-		let amountDuePhp = expectedMeetingChargePhp(totalFeePhp, tokenCreditAppliedPhp)
+		const chargeAfterCredit = expectedMeetingChargePhp(totalFeePhp, tokenCreditAppliedPhp)
+		let amountDuePhp = meetingOnPlatformAmountDuePhp({
+			bookingPaymentMethod: opts?.bookingPaymentMethod,
+			chargePhp: chargeAfterCredit,
+		})
 		let required = breakdown.notarialFeePhp > 0 || outstandingCancellationFeePhp > 0
 		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
-		/** Token-credit-only (or fully covered) quotes have no succeeded intent — still treat as paid. */
-		let paid =
-			cashReceiptReady ||
-			!required ||
-			intent?.status === "succeeded" ||
-			(required && amountDuePhp <= 0 && tokenCreditAppliedPhp > 0)
+		/** Token-credit-only / billed retainers have no succeeded intent — still treat as paid. */
+		let paid = meetingBaseFeeSettledAsPaid({
+			bookingPaymentMethod: opts?.bookingPaymentMethod,
+			appointmentStatus: opts?.appointmentStatus,
+			required,
+			amountDuePhp,
+			tokenCreditAppliedPhp,
+			intentSucceeded: intent?.status === "succeeded",
+		})
 		const extensionClientPhp =
 			extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
 		if (extensionClientPhp > 0 && !settlesOutside) {
