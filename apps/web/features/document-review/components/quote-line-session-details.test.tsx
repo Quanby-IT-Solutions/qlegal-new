@@ -36,6 +36,21 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText("1 — ENP only (client already signed)")).toBeInTheDocument()
 	})
 
+	it("lists each signer name when provided", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="live"
+				sessionSignerRoles={["enp", "principal"]}
+				signerNames={["Atty. Rivera", "Maria Cruz"]}
+			/>
+		)
+
+		expect(screen.getByText("ENP — Atty. Rivera")).toBeInTheDocument()
+		expect(screen.getByText("Client — Maria Cruz")).toBeInTheDocument()
+		expect(screen.queryByText("2 — you and the principal")).not.toBeInTheDocument()
+	})
+
 	it("hides signing details for consultation quotes", () => {
 		render(<QuoteLineSessionDetails documentType="Affidavit of Loss" showSigningDetails={false} />)
 
