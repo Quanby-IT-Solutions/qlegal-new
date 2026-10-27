@@ -98,6 +98,7 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
@@ -158,7 +159,6 @@ import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SignerQueueEnpPanel } from "./meeting/signer-queue-enp-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
@@ -339,11 +339,6 @@ export function AppointmentMeetingContent({
 		onTakeoverRequested: handleTabTakeover,
 	})
 
-	React.useEffect(() => {
-		if (isEnp && isQueuedAdmission) {
-			setMeetingSidebarTab(prev => (prev === "docs" ? "queue" : prev))
-		}
-	}, [isEnp, isQueuedAdmission])
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
@@ -2021,9 +2016,8 @@ export function AppointmentMeetingContent({
 
 				{isEnp && isQueuedAdmission ? (
 					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
-						<span className="font-medium">Queued signer admission is on.</span> Use the{" "}
-						<span className="font-medium">Queue</span> tab to call the next signer. Waiting signers
-						cannot join LiveKit until you call them.
+						<span className="font-medium">Queued signer admission is on.</span>{" "}
+						{QUEUED_ENP_ADMISSION_BANNER}
 					</div>
 				) : null}
 
@@ -2178,35 +2172,26 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isEnp && isQueuedAdmission
+											isGuestParticipant
 												? showRecordingsTab
-													? "grid-cols-6"
-													: "grid-cols-5"
-												: isGuestParticipant
+													? "grid-cols-4"
+													: "grid-cols-3"
+												: isClient
 													? showRecordingsTab
-														? "grid-cols-4"
-														: "grid-cols-3"
-													: isClient
+														? "grid-cols-5"
+														: "grid-cols-4"
+													: isEnp
 														? showRecordingsTab
 															? "grid-cols-5"
 															: "grid-cols-4"
-														: isEnp
-															? showRecordingsTab
-																? "grid-cols-5"
-																: "grid-cols-4"
-															: showRecordingsTab
-																? "grid-cols-4"
-																: "grid-cols-3"
+														: showRecordingsTab
+															? "grid-cols-4"
+															: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
-										{isEnp && isQueuedAdmission ? (
-											<TabsTrigger value="queue" className="text-xs">
-												Queue
-											</TabsTrigger>
-										) : null}
 										<TabsTrigger value="chat" className="text-xs">
 											Chat
 										</TabsTrigger>
@@ -2250,14 +2235,6 @@ export function AppointmentMeetingContent({
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
-									{isEnp && isQueuedAdmission ? (
-										<TabsContent
-											value="queue"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<SignerQueueEnpPanel appointmentId={appointmentId} />
-										</TabsContent>
-									) : null}
 									<TabsContent
 										value="chat"
 										keepMounted

@@ -1,13 +1,14 @@
-import type {
-	DocumentSigningDetails,
-	DocumentSigningPartyDetail,
-	SigningMode,
+import {
+	witnessPartyEmailErrors,
+	type DocumentSigningDetails,
+	type DocumentSigningPartyDetail,
+	type SigningMode,
 } from "@repo/contracts"
 
 export type SigningDetailsValidation = { valid: boolean; errors: string[] }
 
 export function createEmptyParty(index: number): DocumentSigningPartyDetail {
-	return { partyIndex: index, name: "", signedAt: null, signedLocation: null }
+	return { partyIndex: index, name: "", email: null, signedAt: null, signedLocation: null }
 }
 
 export function createDefaultSigningDetails(principalName = ""): DocumentSigningDetails {
@@ -24,6 +25,7 @@ export function normalizeSigningDetails(value: DocumentSigningDetails): Document
 		...party,
 		partyIndex: index,
 		name: party.name.trim(),
+		email: index === 0 ? null : party.email?.trim().toLowerCase() || null,
 		signedAt: party.signedAt?.trim() || null,
 		signedLocation: party.signedLocation?.trim() || null,
 	}))
@@ -51,7 +53,10 @@ export function switchSigningMode(
 	}
 }
 
-export function validateSigningDetails(value: DocumentSigningDetails): SigningDetailsValidation {
+export function validateSigningDetails(
+	value: DocumentSigningDetails,
+	options?: { clientEmail?: string | null; requireWitnessEmail?: boolean }
+): SigningDetailsValidation {
 	const normalized = normalizeSigningDetails(value)
 	const errors: string[] = []
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
@@ -61,5 +66,8 @@ export function validateSigningDetails(value: DocumentSigningDetails): SigningDe
 			errors.push(`Party ${index + 1}: enter the name, signing date, and signing location.`)
 		}
 	})
+	if (options?.requireWitnessEmail !== false) {
+		errors.push(...witnessPartyEmailErrors(normalized, options?.clientEmail))
+	}
 	return { valid: errors.length === 0, errors }
 }

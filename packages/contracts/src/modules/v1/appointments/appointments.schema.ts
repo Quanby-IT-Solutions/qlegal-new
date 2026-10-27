@@ -373,6 +373,8 @@ export const AppointmentAttachmentSchema = z.object({
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Per-signer schedule for this instrument. Queued admission signs in this order. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })

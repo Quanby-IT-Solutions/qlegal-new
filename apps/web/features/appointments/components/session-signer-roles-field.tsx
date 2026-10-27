@@ -14,6 +14,7 @@ import {
 	migrateSessionSignerSlotsToSigningMode,
 	nonEnpSessionSignerSlots,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
+	queuedSigningOrderIndexes,
 	resizeSessionSignerRoles,
 	rolesFromSessionSignerSlots,
 	sessionSignerSlotsFromRoles,
@@ -214,6 +215,14 @@ export function SessionSignerRolesField({
 	const hasNonEnpSigners = nonEnpSessionSignerSlots(slots).length > 0
 	/** ENP always signs last — hide their schedule picker when other signers exist (REN + IEN). */
 	const hideEnpSchedule = (isRenMeeting || isIenMeeting) && hasNonEnpSigners
+	/** Queued REN: show the earliest client or witness first and the ENP last. Stored slots stay put. */
+	const queueBySchedule = isRenMeeting && !sharedSchedule && hasNonEnpSigners
+	const rowIndexes = queueBySchedule
+		? queuedSigningOrderIndexes(slots)
+		: slots.map((_, index) => index)
+	const firstSignerIndex = queueBySchedule
+		? rowIndexes.find(index => slots[index]?.role !== "enp")
+		: undefined
 	const scheduleCompareSlots = hideEnpSchedule ? nonEnpSessionSignerSlots(slots) : slots
 	const schedulesShared = areSignerSchedulesShared(sharedSchedule ? slots : scheduleCompareSlots)
 	const scheduleMin = minDatetimeLocalValue()
@@ -293,16 +302,19 @@ export function SessionSignerRolesField({
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{sharedSchedule
 							? "One REN meeting and one document. Everyone joins at the same time."
-							: hideEnpSchedule
-								? isRenMeeting
-									? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
-									: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-								: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
+							: queueBySchedule
+								? "Each signer joins at their own time. The earliest schedule signs first. You sign last, after the last client or witness."
+								: hideEnpSchedule
+									? isRenMeeting
+										? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
+										: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
+									: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
 						{sharedSchedule || schedulesShared ? null : " Different schedules detected."}
 					</p>
 				)}
 				<ul className="space-y-2">
-					{slots.map((slot, index) => {
+					{rowIndexes.map(index => {
+						const slot = slots[index]!
 						const isEnpRow = index === 0 || slot.role === "enp"
 						const showSchedule =
 							!HIDE_SCHEDULE_TIMES && !sharedSchedule && !(hideEnpSchedule && isEnpRow)
@@ -350,9 +362,16 @@ export function SessionSignerRolesField({
 											))}
 										</SelectContent>
 									</Select>
+									{!HIDE_SCHEDULE_TIMES && queueBySchedule && index === firstSignerIndex ? (
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											Signs first — earliest schedule.
+										</p>
+									) : null}
 									{!HIDE_SCHEDULE_TIMES && !sharedSchedule && hideEnpSchedule && isEnpRow ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
-											Signs last — schedule follows the other signers.
+											{queueBySchedule
+												? "Signs last — schedule follows the last client or witness."
+												: "Signs last — schedule follows the other signers."}
 										</p>
 									) : null}
 								</div>
