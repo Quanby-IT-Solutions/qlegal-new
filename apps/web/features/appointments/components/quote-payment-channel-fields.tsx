@@ -157,6 +157,11 @@ export const RETAINER_EXCEEDS_REMAINING_MESSAGE =
 export const BILLING_COMPANY_REQUIRED_MESSAGE =
 	"Select a billing company with a monthly retainer."
 
+function billingCompanySelectLabel(company: ClientBillingAvailableCompany): string {
+	const remaining = company.activeRetainer.remainingPhp.toLocaleString("en-PH")
+	return `${company.companyName} · ₱${remaining} left`
+}
+
 export function quoteSendPaymentSelection(args: {
 	totalPhp: number
 	selection: QuotePaymentSelection | null
@@ -284,6 +289,10 @@ export function QuotePaymentChannelFields({
 			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
 			: "Client pays ₱0 on the platform. Select the company whose monthly retainer covers this quote."
 
+	const selectedBillingCompany = availableCompanies.find(
+		company => company.id === billingCompanyId
+	)
+
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
 			<legend className="px-1 text-sm font-medium">
@@ -348,8 +357,7 @@ export function QuotePaymentChannelFields({
 						<span>
 							<span className="font-medium">Waive notarial fee</span>
 							<span className="text-muted-foreground block text-xs">
-								Nothing is collected. The notarial book shows ₱0 and your remarks. No invoice and
-								no statement line.
+								Nothing is collected.
 							</span>
 						</span>
 					</label>
@@ -373,33 +381,34 @@ export function QuotePaymentChannelFields({
 			</RadioGroup>
 
 			{showCompanyPicker ? (
-				<RadioGroup
-					value={billingCompanyId ?? ""}
-					onValueChange={value => setBillingCompanyId(String(value))}
-					className="ml-6 gap-2 border-l pl-3"
-					aria-label="Billing company"
-				>
-					{availableCompanies.map(company => {
-						const retainer = company.activeRetainer
-						return (
-							<label key={company.id} className="flex items-start gap-2 text-sm">
-								<RadioGroupItem
-									value={company.id}
-									aria-label={company.companyName}
-									className="mt-0.5"
-								/>
-								<span>
-									<span className="font-medium">{company.companyName}</span>
-									<span className="text-muted-foreground block text-xs">
-										₱{retainer.remainingPhp.toLocaleString("en-PH")} of ₱
-										{retainer.monthlyAmountPhp.toLocaleString("en-PH")} left this month. Document
-										fees deduct from this pool; client pays ₱0 on the platform.
-									</span>
-								</span>
-							</label>
-						)
-					})}
-				</RadioGroup>
+				<div className="ml-6 space-y-1 border-l pl-3">
+					<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
+						Billing company
+					</Label>
+					<Select
+						value={billingCompanyId ?? ""}
+						onValueChange={value => setBillingCompanyId(String(value))}
+					>
+						<SelectTrigger
+							id={`${idPrefix}-billing-company`}
+							className="w-full min-w-0"
+							aria-label="Billing company"
+						>
+							<span className="truncate text-left">
+								{selectedBillingCompany
+									? billingCompanySelectLabel(selectedBillingCompany)
+									: "Select company"}
+							</span>
+						</SelectTrigger>
+						<SelectContent>
+							{availableCompanies.map(company => (
+								<SelectItem key={company.id} value={company.id}>
+									{billingCompanySelectLabel(company)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
 			) : null}
 
 			{channel === "external" ? (
