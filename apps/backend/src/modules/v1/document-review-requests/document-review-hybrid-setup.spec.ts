@@ -602,6 +602,59 @@ describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 
 		expect(quoteEinvoice.issueForAppointment).toHaveBeenCalledWith("appt-1")
 	})
+
+	it("does not require AltPayNet for a one-transaction billing arrangement with document fees", async () => {
+		const { assertPaymentsModuleEnabled } = jest.requireMock(
+			"../platform-modules/lib/payments-module"
+		) as { assertPaymentsModuleEnabled: jest.Mock }
+		assertPaymentsModuleEnabled.mockClear()
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+
+		await prepare(service)(
+			{
+				...hybridRow,
+				sessionMode: "remote",
+				quotePaymentChannel: "billing_arrangement",
+				quoteExternalPaidFeePhp: 500,
+			},
+			false
+		)
+
+		expect(assertPaymentsModuleEnabled).not.toHaveBeenCalled()
+		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteEinvoice.supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "appt-1" },
+			"Billing arrangement quote"
+		)
+		expect(quoteExternalPayment.supersedeOpen).toHaveBeenCalledWith(
+			"appt-1",
+			"Billing arrangement quote"
+		)
+		const shellUpdate = state.updates.find(u => u.table === appointments)
+		expect(shellUpdate?.values).toMatchObject({ quotePaymentChannel: "billing_arrangement" })
+	})
+
+	it("does not require AltPayNet when a waived quote somehow has a positive fee total", async () => {
+		const { assertPaymentsModuleEnabled } = jest.requireMock(
+			"../platform-modules/lib/payments-module"
+		) as { assertPaymentsModuleEnabled: jest.Mock }
+		assertPaymentsModuleEnabled.mockClear()
+		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
+
+		await prepare(service)(
+			{ ...hybridRow, sessionMode: "remote", quotePaymentChannel: "waived" },
+			false
+		)
+
+		expect(assertPaymentsModuleEnabled).not.toHaveBeenCalled()
+		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteExternalPayment.issueForAppointment).not.toHaveBeenCalled()
+		expect(quoteEinvoice.supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "appt-1" },
+			"Waived quote"
+		)
+	})
 })
 
 describe("sendQuote while a checkout is in progress", () => {
