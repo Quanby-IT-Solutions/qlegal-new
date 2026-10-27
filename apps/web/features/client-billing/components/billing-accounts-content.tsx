@@ -83,8 +83,7 @@ export function BillingAccountsContent() {
 										Retainer: {formatPhp(account.activeRetainer.remainingPhp)} of{" "}
 										{formatPhp(account.activeRetainer.monthlyAmountPhp)} left this month
 									</p>
-								) : null}
-								<p className="text-sm">Due on the platform: {formatPhp(account.platformDuePhp)}</p>
+								) : null}						
 							</div>
 							<div className="flex flex-wrap gap-2">
 								<span className="text-muted-foreground text-xs capitalize">{account.status}</span>

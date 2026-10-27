@@ -134,6 +134,10 @@ import { GoogleCalendarService } from "../google-calendar/google-calendar.servic
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
+import {
+	isQueuedSignerAdmissionEnabled,
+	QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+} from "../platform-modules/lib/queued-signer-admission-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -1061,6 +1065,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			if (!targetEnpId) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Queued signer admission requires a designated ENP",
@@ -1375,6 +1384,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			const modeError = validateSignerAdmissionMode({
 				mode: signerAdmissionMode,
 				sessionMode: input.sessionMode,
@@ -2964,6 +2978,11 @@ export class DocumentReviewRequestsService {
 		if (input.signerAdmissionMode !== undefined) {
 			signerAdmissionMode = input.signerAdmissionMode
 			if (signerAdmissionMode === "queued_1to1") {
+				if (!(await isQueuedSignerAdmissionEnabled())) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+					})
+				}
 				const modeError = validateSignerAdmissionMode({
 					mode: signerAdmissionMode,
 					sessionMode: row.sessionMode,
