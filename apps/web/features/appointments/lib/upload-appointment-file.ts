@@ -250,12 +250,14 @@ export async function uploadDocumentReviewFileOnBehalf(args: {
 export async function uploadDocumentReviewFileForClient(args: {
 	file: File
 	clientUserId: string
+	clientEmail?: string
 }): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
 	form.append("file", file)
 	form.append("client_user_id", args.clientUserId)
+	if (args.clientEmail) form.append("client_email", args.clientEmail)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const url = `${base}/v1/files/for-client`

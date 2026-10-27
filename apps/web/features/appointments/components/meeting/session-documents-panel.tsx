@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
+	FEE_REMARKS_REQUIRED_MESSAGE,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -15,7 +16,6 @@ import {
 	type ListMeetingDocumentSignersResult,
 	type MeetingPaymentStatus,
 	type MeetingSignerParticipant,
-	FEE_REMARKS_REQUIRED_MESSAGE,
 	type UserProfile,
 } from "@repo/contracts"
 
@@ -151,125 +151,6 @@ function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): bo
 }
 
 /** Explicit 0 is already paid. null means the fee was never set. */
-function resolveInitiationFeePhp(
-	att: AppointmentAttachment,
-	bookedTypes: AppointmentBookedDocumentType[]
-): number | null {
-	if (typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0) {
-		return Math.floor(att.feePhp)
-	}
-	if (att.enpDocumentTypeId) {
-		const booked = bookedTypes.find(t => t.id === att.enpDocumentTypeId)
-		if (booked && booked.pricePhpSnapshot > 0) return booked.pricePhpSnapshot
-	}
-	return null
-}
-
-function InitiateAllSigningDialog({
-	open,
-	onOpenChange,
-	documents,
-	feeDrafts,
-	feeErrors,
-	feeRemarks,
-	onFeeChange,
-	onFeeRemarksChange,
-	isSubmitting,
-	progress,
-	onConfirm,
-}: {
-	open: boolean
-	onOpenChange: (open: boolean) => void
-	documents: { fileObjectId: string; displayName: string }[]
-	feeDrafts: Record<string, string>
-	feeErrors: Record<string, string | undefined>
-	feeRemarks: Record<string, string>
-	onFeeChange: (fileObjectId: string, value: string) => void
-	onFeeRemarksChange: (fileObjectId: string, value: string) => void
-	isSubmitting: boolean
-	progress: { current: number; total: number; name: string } | null
-	onConfirm: () => void
-}) {
-	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-md">
-				<DialogHeader>
-					<DialogTitle>Initiate all signing projects</DialogTitle>
-					<DialogDescription>
-						Create one Blockchain project per document, in order, before plotting or signing.
-						A pre-signed file and an unsigned file each keep their own project, so both stay in
-						the session.
-					</DialogDescription>
-				</DialogHeader>
-				{progress ? (
-					<div className="flex items-center gap-2 rounded-md border px-3 py-2.5 text-xs">
-						<Spinner className="size-4 shrink-0" />
-						<span>
-							Creating project {progress.current} of {progress.total}:{" "}
-							<strong className="font-medium">{progress.name}</strong>
-						</span>
-					</div>
-				) : (
-					<div className="max-h-[min(40vh,16rem)] space-y-3 overflow-y-auto pr-1">
-						{documents.map(doc => (
-							<div key={doc.fileObjectId} className="space-y-1.5">
-								<Label htmlFor={`initiate-all-fee-${doc.fileObjectId}`} className="text-xs">
-									{doc.displayName}
-								</Label>
-								<Input
-									id={`initiate-all-fee-${doc.fileObjectId}`}
-									type="number"
-									min={0}
-									step={1}
-									inputMode="numeric"
-									value={feeDrafts[doc.fileObjectId] ?? ""}
-									onChange={e => onFeeChange(doc.fileObjectId, e.target.value)}
-									placeholder="Fee (PHP)"
-									disabled={isSubmitting}
-								/>
-								{parseFeePhpInput(feeDrafts[doc.fileObjectId] ?? "") === 0 ? (
-									<FeeRemarksField
-										id={`initiate-all-remarks-${doc.fileObjectId}`}
-										value={feeRemarks[doc.fileObjectId] ?? ""}
-										onChange={value => onFeeRemarksChange(doc.fileObjectId, value)}
-										required
-										disabled={isSubmitting}
-									/>
-								) : null}
-								{feeErrors[doc.fileObjectId] ? (
-									<p className="text-destructive text-xs" role="alert">
-										{feeErrors[doc.fileObjectId]}
-									</p>
-								) : null}
-							</div>
-						))}
-					</div>
-				)}
-				<DialogFooter className="gap-2 sm:gap-0">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => onOpenChange(false)}
-						disabled={isSubmitting}
-					>
-						Cancel
-					</Button>
-					<Button type="button" disabled={isSubmitting} onClick={onConfirm}>
-						{isSubmitting ? (
-							<>
-								<Spinner className="size-4" />
-								Initiating…
-							</>
-						) : (
-							`Initiate ${documents.length} document${documents.length === 1 ? "" : "s"}`
-						)}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
-	)
-}
-
 function formatFeePhp(amountPhp: number): string {
 	return `₱${amountPhp.toLocaleString("en-PH")}`
 }
@@ -342,7 +223,9 @@ function MeetingDocumentsPosTotal({
 					aria-label="Toggle session charges"
 				>
 					<div className="min-w-0 flex-1">
-						<p className="text-[0.625rem] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+						<p className="text-[0.625rem] font-semibold uppercase tracking-[0.2em]">
+							Session charges
+						</p>
 						<p className="mt-0.5 text-sm font-semibold tabular-nums">
 							{formatFeePhp(headerTotalPhp)}
 							{paymentStatus?.paid ? (
@@ -353,7 +236,7 @@ function MeetingDocumentsPosTotal({
 					<HugeiconsIcon
 						icon={ArrowDown01Icon}
 						strokeWidth={2}
-						className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+						className="text-muted-foreground group-data-panel-open:rotate-180 size-4 shrink-0 transition-transform duration-200"
 					/>
 				</CollapsibleTrigger>
 				{canDownloadSessionChargesReceipt(paymentStatus) ? (
@@ -391,7 +274,7 @@ function MeetingDocumentsPosTotal({
 									key={att.id}
 									className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
 								>
-									<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
+									<span className="text-foreground line-clamp-2 min-w-0 flex-1 break-words font-sans leading-snug">
 										{name}
 									</span>
 									<span
@@ -436,7 +319,7 @@ function MeetingDocumentsPosTotal({
 						</div>
 					) : (
 						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-							<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+							<span className="text-muted-foreground font-sans text-xs font-semibold uppercase tracking-wide">
 								Notarial subtotal
 							</span>
 							<span className="text-base font-semibold tabular-nums">
@@ -833,7 +716,7 @@ function DocumentInstrumentCard({
 				<CardHeader className="gap-1 px-3 pb-0">
 					<div className="flex items-start justify-between gap-2">
 						<div className="min-w-0 flex-1">
-							<CardTitle className="text-sm leading-snug font-semibold break-words">
+							<CardTitle className="break-words text-sm font-semibold leading-snug">
 								{docName}
 							</CardTitle>
 							<CardDescription className="text-xs leading-relaxed">{metaLine}</CardDescription>
@@ -857,7 +740,7 @@ function DocumentInstrumentCard({
 						) : null}
 					</div>
 				</CardHeader>
-				<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
+				<CardContent className="flex flex-1 flex-col gap-3 px-3 pb-4 pt-0">
 					{isConsultationViewOnly ? (
 						<div className="flex flex-wrap items-center gap-2">
 							{useInAppOriginalPreview ? (
@@ -948,9 +831,7 @@ function DocumentInstrumentCard({
 							) : savedFeePhp !== null ? (
 								<p className="text-muted-foreground text-[0.6875rem]">
 									Saved: {formatFeePhp(savedFeePhp)}
-									{savedFeePhp === 0 && attachment.feeRemarks
-										? ` · ${attachment.feeRemarks}`
-										: ""}
+									{savedFeePhp === 0 && attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
 								</p>
 							) : null}
 						</div>
@@ -1402,18 +1283,6 @@ export function SessionDocumentsPanel({
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
 		undefined
 	)
-	const [initiateAllOpen, setInitiateAllOpen] = React.useState(false)
-	const [initiateAllFees, setInitiateAllFees] = React.useState<Record<string, string>>({})
-	const [initiateAllRemarks, setInitiateAllRemarks] = React.useState<Record<string, string>>({})
-	const [initiateAllFeeErrors, setInitiateAllFeeErrors] = React.useState<
-		Record<string, string | undefined>
-	>({})
-	const [isInitiatingAll, setIsInitiatingAll] = React.useState(false)
-	const [initiateAllProgress, setInitiateAllProgress] = React.useState<{
-		current: number
-		total: number
-		name: string
-	} | null>(null)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
 	const isConsultationViewOnly =
@@ -1498,119 +1367,6 @@ export function SessionDocumentsPanel({
 	})
 	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
-
-	const pendingInitiationDocs = React.useMemo(
-		() => (isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation)),
-		[items, isConsultationViewOnly]
-	)
-	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
-	const pendingInitiationDialogDocs = React.useMemo(
-		() =>
-			pendingInitiationDocs.map((att, idx) => ({
-				fileObjectId: att.fileObjectId,
-				displayName: meetingDocumentDisplayName(att, idx),
-			})),
-		[pendingInitiationDocs]
-	)
-
-	async function runInitiateAllSigning(
-		docs: { fileObjectId: string; feePhp: number; feeRemarks?: string }[]
-	): Promise<void> {
-		if (docs.length === 0) return
-
-		setIsInitiatingAll(true)
-		let succeeded = 0
-		try {
-			for (let i = 0; i < docs.length; i++) {
-				const { fileObjectId, feePhp, feeRemarks } = docs[i]!
-				const att = items.find(a => a.fileObjectId === fileObjectId)
-				const name = att ? meetingDocumentDisplayName(att, items.indexOf(att)) : `Document ${i + 1}`
-				setInitiateAllProgress({ current: i + 1, total: docs.length, name })
-				await createProject.mutateAsync({ fileObjectId, feePhp, feeRemarks })
-				succeeded++
-			}
-			toast.success(
-				`Signing projects created for ${succeeded} document${succeeded === 1 ? "" : "s"}. Add signers, then plot and sign.`
-			)
-			setInitiateAllOpen(false)
-		} catch (e) {
-			const base = getOrpcMutationErrorMessage(e, "Could not create signing projects.")
-			if (succeeded > 0) {
-				toast.error(`${succeeded} of ${docs.length} projects created. ${base}`)
-			} else {
-				toast.error(base)
-			}
-		} finally {
-			setIsInitiatingAll(false)
-			setInitiateAllProgress(null)
-		}
-	}
-
-	function openInitiateAllFlow() {
-		const fees: Record<string, string> = {}
-		const remarks: Record<string, string> = {}
-		for (const att of pendingInitiationDocs) {
-			const resolved = resolveInitiationFeePhp(att, bookedTypes)
-			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
-			if (att.feeRemarks) remarks[att.fileObjectId] = att.feeRemarks
-		}
-		setInitiateAllFees(fees)
-		setInitiateAllRemarks(remarks)
-		setInitiateAllFeeErrors({})
-
-		const allReady = pendingInitiationDocs.every(att => {
-			const fee = resolveInitiationFeePhp(att, bookedTypes)
-			if (fee === null || fee < 0) return false
-			if (fee === 0) return Boolean(att.feeRemarks?.trim())
-			return true
-		})
-		if (allReady) {
-			void runInitiateAllSigning(
-				pendingInitiationDocs.map(att => {
-					const feePhp = resolveInitiationFeePhp(att, bookedTypes)!
-					return {
-						fileObjectId: att.fileObjectId,
-						feePhp,
-						...(feePhp === 0 && att.feeRemarks ? { feeRemarks: att.feeRemarks } : {}),
-					}
-				})
-			)
-			return
-		}
-
-		setInitiateAllOpen(true)
-	}
-
-	function confirmInitiateAllFromDialog() {
-		const errors: Record<string, string | undefined> = {}
-		const docs: { fileObjectId: string; feePhp: number; feeRemarks?: string }[] = []
-
-		for (const att of pendingInitiationDocs) {
-			const raw = (initiateAllFees[att.fileObjectId] ?? "").trim()
-			const feePhp = parseFeePhpInput(raw)
-			if (feePhp === null) {
-				errors[att.fileObjectId] = "Enter a fee of zero or greater (PHP)."
-				continue
-			}
-			if (feePhp === 0) {
-				const feeRemarks = (initiateAllRemarks[att.fileObjectId] ?? "").trim()
-				if (!feeRemarks) {
-					errors[att.fileObjectId] = FEE_REMARKS_REQUIRED_MESSAGE
-					continue
-				}
-				docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
-				continue
-			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp })
-		}
-
-		if (Object.keys(errors).length > 0) {
-			setInitiateAllFeeErrors(errors)
-			return
-		}
-
-		void runInitiateAllSigning(docs)
-	}
 
 	React.useEffect(() => {
 		if (uploadsLocked && uploadOpen) {
@@ -1724,7 +1480,7 @@ export function SessionDocumentsPanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
+			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
@@ -1765,7 +1521,7 @@ export function SessionDocumentsPanel({
 									{items.length > 0 || hasBookedSections ? (
 										<>
 											<span className="font-medium">Initiate signing:</span> create the Blockchain
-											project for each document (use Initiate All when there are multiple).
+											project for each document using its Initiate Signing Process button.
 											Pre-signed uploads still need this step before plotting.
 										</>
 									) : (
@@ -1786,30 +1542,6 @@ export function SessionDocumentsPanel({
 								</li>
 							</ol>
 						</details>
-					) : null}
-					{showInitiateAllButton ? (
-						<div className="rounded-md border border-dashed px-3 py-2.5">
-							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
-								These documents were attached when the booking was approved. Create all signing
-								projects before plotting or signing to avoid Blockchain display issues.
-							</p>
-							<Button
-								type="button"
-								size="sm"
-								className="w-full sm:w-auto"
-								disabled={isInitiatingAll || createProject.isPending}
-								onClick={() => openInitiateAllFlow()}
-							>
-								{isInitiatingAll ? (
-									<>
-										<Spinner className="size-4" />
-										Initiating…
-									</>
-								) : (
-									`Initiate All Signing (${pendingInitiationDocs.length})`
-								)}
-							</Button>
-						</div>
 					) : null}
 					{canUploadDocuments && !hasBookedSections && !uploadsLocked ? (
 						<Button
@@ -1946,28 +1678,6 @@ export function SessionDocumentsPanel({
 					onSubmit={handleUpload}
 				/>
 			) : null}
-
-			<InitiateAllSigningDialog
-				open={initiateAllOpen}
-				onOpenChange={open => {
-					if (!isInitiatingAll) setInitiateAllOpen(open)
-				}}
-				documents={pendingInitiationDialogDocs}
-				feeDrafts={initiateAllFees}
-				feeErrors={initiateAllFeeErrors}
-				feeRemarks={initiateAllRemarks}
-				onFeeChange={(fileObjectId, value) => {
-					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
-					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
-				}}
-				onFeeRemarksChange={(fileObjectId, value) => {
-					setInitiateAllRemarks(prev => ({ ...prev, [fileObjectId]: value }))
-					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
-				}}
-				isSubmitting={isInitiatingAll}
-				progress={initiateAllProgress}
-				onConfirm={confirmInitiateAllFromDialog}
-			/>
 		</div>
 	)
 }

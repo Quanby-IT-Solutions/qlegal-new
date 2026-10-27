@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	AdminEnpCommissionCertificate,
+	AdminEnpCommissionCertificatesPage,
 	AdminListEnpCommissionCertificatesInput,
 	AdminRejectEnpCommissionCertificateInput,
 } from "@repo/contracts"
@@ -22,11 +23,22 @@ export function useUploadEnpCommissionCertificateMutation() {
 	})
 }
 
+export function useDismissEnpCommissionCertificateNoticeMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.authProfile.dismissEnpCommissionCertificateNotice.mutationOptions({
+			onSettled: () => {
+				void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+			},
+		})
+	)
+}
+
 export function useAdminEnpCommissionCertificatesQuery(
-	status: AdminListEnpCommissionCertificatesInput["status"]
+	input: Pick<AdminListEnpCommissionCertificatesInput, "status" | "search" | "page" | "pageSize">
 ) {
-	return useQuery<AdminEnpCommissionCertificate[]>(
-		api.admin.listEnpCommissionCertificates.queryOptions({ input: { status } })
+	return useQuery<AdminEnpCommissionCertificatesPage>(
+		api.admin.listEnpCommissionCertificates.queryOptions({ input })
 	)
 }
 

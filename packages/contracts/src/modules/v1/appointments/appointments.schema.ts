@@ -190,8 +190,8 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
-	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-	 * Default keeps today's shared multi-participant room.
+	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
@@ -1027,9 +1027,9 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
-	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	/** `lawyers` = Find a Lawyer (course-completed, not yet commissioned). */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
-	/** `consultation` lists certified professionals who offer consultations. */
+	/** `consultation` lists course-completed lawyers and certified professionals who offer consultations. */
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 

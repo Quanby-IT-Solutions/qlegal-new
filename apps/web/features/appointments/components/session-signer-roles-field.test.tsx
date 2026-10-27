@@ -112,6 +112,65 @@ describe("SessionSignerRolesField", () => {
 		expect(lastCall[0]?.scheduledAt).toBe(lastCall[1]?.scheduledAt)
 	})
 
+	it("uses one schedule for every signer in a shared REN room", () => {
+		const onChange = vi.fn()
+
+		render(
+			<SessionSignerRolesField
+				value={[
+					{ role: "enp", scheduledAt: FIXED_SCHEDULE },
+					{ role: "principal", scheduledAt: FIXED_SCHEDULE },
+					{ role: "witness", scheduledAt: FIXED_SCHEDULE },
+				]}
+				onChange={onChange}
+				sessionMode="remote"
+				sharedSchedule
+			/>
+		)
+
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getAllByLabelText("Schedule time")).toHaveLength(1)
+		expect(screen.queryByText(/Signs last/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/Everyone joins at the same time/i)).toBeInTheDocument()
+		expect(onChange).not.toHaveBeenCalled()
+
+		fireEvent.change(screen.getByLabelText("Schedule time"), {
+			target: { value: differentTimeText() },
+		})
+
+		const lastCall = onChange.mock.calls.at(-1)?.[0] as Array<{
+			role: string
+			scheduledAt: string
+		}>
+		expect(lastCall).toHaveLength(3)
+		expect(new Set(lastCall.map(slot => slot.scheduledAt)).size).toBe(1)
+		expect(lastCall[0]?.scheduledAt).not.toBe(FIXED_SCHEDULE)
+		expect(lastCall.every(slot => slot.scheduledAt === lastCall[0]?.scheduledAt)).toBe(true)
+	})
+
+	it("collapses different signer times onto the earliest when the room is shared", () => {
+		const onChange = vi.fn()
+		const later = new Date(Date.parse(FIXED_SCHEDULE) + 60 * 60_000).toISOString()
+
+		render(
+			<SessionSignerRolesField
+				value={[
+					{ role: "enp", scheduledAt: later },
+					{ role: "principal", scheduledAt: later },
+					{ role: "witness", scheduledAt: FIXED_SCHEDULE },
+				]}
+				onChange={onChange}
+				sessionMode="remote"
+				sharedSchedule
+			/>
+		)
+
+		expect(onChange).toHaveBeenCalled()
+		const collapsed = onChange.mock.calls.at(-1)?.[0] as Array<{ scheduledAt: string }>
+		expect(collapsed).toHaveLength(3)
+		expect(collapsed.every(slot => slot.scheduledAt === FIXED_SCHEDULE)).toBe(true)
+	})
+
 	it("hides ENP schedule for IEN meetings and syncs ENP to signer time", () => {
 		const onChange = vi.fn()
 

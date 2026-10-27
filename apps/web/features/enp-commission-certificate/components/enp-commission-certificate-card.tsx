@@ -16,8 +16,8 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { openCommissionApplicationFile } from "@/features/enp-commission-application/lib/commission-application-file-actions"
 import { useUploadEnpCommissionCertificateMutation } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import {
 	ENP_COMMISSION_CERTIFICATE_ACCEPT,
 	validateEnpCommissionCertificateFile,
@@ -37,8 +37,13 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
+	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
+	const hasExistingCertificate = Boolean(certificate?.fileObjectId)
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	const canUpload = status !== "pending" && status !== "approved"
+	const canUpload =
+		!isEnp && !hasExistingCertificate && status !== "pending" && status !== "approved"
+
+	if (isEnp && !hasExistingCertificate) return null
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const next = event.target.files?.[0] ?? null
@@ -63,23 +68,20 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 			)
 	}
 
-	const viewUploaded = () => {
-		if (!certificate?.fileObjectId) return
-		void openCommissionApplicationFile(certificate.fileObjectId).catch((e: unknown) =>
-			toast.error(e instanceof Error ? e.message : "Could not open your certificate")
-		)
-	}
-
 	return (
-		<Card className="border-border/80 w-full shadow-md">
+		<Card
+			id="profile-commission-certificate"
+			className="border-border/80 w-full scroll-mt-24 shadow-md"
+		>
 			<CardHeader className="space-y-1">
 				<div className="flex items-center justify-between gap-3">
-					<CardTitle className="text-xl">Already a commissioned ENP?</CardTitle>
+					<CardTitle className="text-xl">Supreme Court commission certificate</CardTitle>
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					Upload your commission status certificate (PDF or photo). Once an admin approves it, you
-					skip the certification course and become an ENP right away.
+					{isEnp
+						? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
+						: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
@@ -89,7 +91,7 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 						{certificate?.submittedAt
 							? ` on ${new Date(certificate.submittedAt).toLocaleString()}`
 							: ""}
-						. You can keep going with setup while an admin reviews it.
+						. It is pending Superadmin review.
 					</p>
 				) : null}
 				{status === "rejected" && certificate?.rejectionReason ? (
@@ -114,9 +116,7 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 				{error ? <p className="text-destructive text-sm">{error}</p> : null}
 				<div className="flex flex-wrap items-center justify-end gap-3">
 					{certificate?.fileObjectId ? (
-						<Button type="button" variant="outline" onClick={viewUploaded}>
-							View uploaded certificate
-						</Button>
+						<EnpCommissionCertificateFileActions fileObjectId={certificate.fileObjectId} />
 					) : null}
 					{canUpload ? (
 						<Button

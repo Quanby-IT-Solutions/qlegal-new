@@ -35,7 +35,7 @@ import {
 	resolveTlpeTransactionIdForAppointment,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { useQlegalSocketConnected } from "@/services/ws/ws-client"
+import { subscribeQlegalEvent, useQlegalSocketConnected } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -79,12 +79,29 @@ export function selectAppointmentList(data: unknown): AppointmentListResponse | 
 }
 
 export function useAppointmentQuery(appointmentId: string | undefined) {
+	const queryClient = useQueryClient()
+	const socketConnected = useQlegalSocketConnected()
+
+	React.useEffect(() => {
+		if (!appointmentId) return
+		return subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		})
+	}, [appointmentId, queryClient])
+
 	return useQuery<Appointment>({
 		...api.appointment.get.queryOptions({
 			input: { id: appointmentId ?? "__none__" },
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
+		// Socket events are the primary refresh path. Poll only while disconnected so
+		// a client does not remain stale after an ENP starts a REN offline/reconnecting.
+		refetchInterval: socketConnected ? false : 12_000,
+		refetchIntervalInBackground: false,
 	})
 }
 

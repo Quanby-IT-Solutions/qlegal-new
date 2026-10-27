@@ -2,17 +2,18 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificatesPageSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+} from "../enp-commission-certificates/enp-commission-certificates.schema.js"
+import {
 	GetIntegrationEnpInputSchema,
 	IntegrationEnpProfileSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "../external-api/external-api.schema.js"
-import {
-	AdminApproveEnpCommissionCertificateSchema,
-	AdminEnpCommissionCertificateSchema,
-	AdminListEnpCommissionCertificatesInputSchema,
-	AdminRejectEnpCommissionCertificateSchema,
-} from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
@@ -61,8 +62,6 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
-	AdminSyncIdentityAuditResultSchema,
-	AdminSyncIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -112,6 +111,8 @@ import {
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminSyncIdentityAuditResultSchema,
+	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
 	AdminTicketAnalyticsResultSchema,
 	AdminTicketIdSchema,
@@ -375,7 +376,8 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/users/account-tier",
-			summary: "Set a user's account tier (normal / enterprise). Does not control consultation access",
+			summary:
+				"Set a user's account tier (normal / enterprise). Does not control consultation access",
 			tags: ["Admin"],
 		})
 		.input(AdminSetUserAccountTierSchema)
@@ -395,11 +397,12 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/enp-commission-certificates",
-			summary: "List commission status certificates uploaded by ENP applicants",
+			summary:
+				"List all ENP commission certificate records, including ENPs who have not submitted one",
 			tags: ["Admin"],
 		})
 		.input(AdminListEnpCommissionCertificatesInputSchema)
-		.output(z.array(AdminEnpCommissionCertificateSchema)),
+		.output(AdminEnpCommissionCertificatesPageSchema),
 
 	approveEnpCommissionCertificate: oc
 		.route({

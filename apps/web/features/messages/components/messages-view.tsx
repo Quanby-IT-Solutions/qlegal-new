@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { usePathname } from "next/navigation"
 
 import { cn } from "@/core/lib/utils"
@@ -29,8 +30,13 @@ function MessagesContent() {
 	const { loadingConversations, selectedId } = useMessagesContext()
 	const pathname = usePathname()
 	const isClientQChat = pathname === "/messages"
+	const [hydrated, setHydrated] = React.useState(false)
 
-	if (loadingConversations) {
+	React.useEffect(() => {
+		setHydrated(true)
+	}, [])
+
+	if (!hydrated || loadingConversations) {
 		return (
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
 				<MessagesPageHeader />

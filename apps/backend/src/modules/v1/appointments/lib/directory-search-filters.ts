@@ -1,4 +1,4 @@
-import { and, eq, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, eq, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
@@ -56,14 +56,24 @@ export function buildDirectoryLawyerOnlyFilter(): SQL {
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
-	const conditions: SQL[] = [
-		eq(enpProfiles.certificateStatus, "certified"),
-		isNull(users.deletedAt),
-	]
+	const conditions: SQL[] = [isNull(users.deletedAt)]
 
-	/** Client "Find a Lawyer" lists consultation-capable lawyers, not commissioned ENPs. */
+	/**
+	 * Lawyers become consultation-capable after finishing the certification course. Their
+	 * commission certificate is a separate ENP/notarization gate and may still be pending.
+	 */
 	if (input.listing === "lawyers") {
+		conditions.push(isNotNull(enpProfiles.courseCompletedAt))
 		conditions.push(buildDirectoryLawyerOnlyFilter())
+	} else if (input.purpose === "consultation") {
+		conditions.push(
+			or(
+				eq(enpProfiles.certificateStatus, "certified"),
+				isNotNull(enpProfiles.courseCompletedAt)
+			) ?? sql`true`
+		)
+	} else {
+		conditions.push(eq(enpProfiles.certificateStatus, "certified"))
 	}
 
 	if (input.purpose) {

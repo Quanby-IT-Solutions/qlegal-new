@@ -2116,8 +2116,8 @@ export class AdminService {
 		return result
 	}
 
-	listEnpCommissionCertificates(status: "pending" | "approved" | "rejected" | "all") {
-		return listEnpCommissionCertificates(status)
+	listEnpCommissionCertificates(input: Parameters<typeof listEnpCommissionCertificates>[0]) {
+		return listEnpCommissionCertificates(input)
 	}
 
 	async approveEnpCommissionCertificate(userId: string, actorUserId: string) {

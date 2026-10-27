@@ -93,6 +93,7 @@ export function BookNotarizationPageActions({
 			if (
 				params.has("enpId") ||
 				params.has("enpName") ||
+				params.has("enpInviteToken") ||
 				params.has("upload") ||
 				params.has("scheduledAt") ||
 				params.has("purpose") ||
@@ -101,6 +102,7 @@ export function BookNotarizationPageActions({
 			) {
 				params.delete("enpId")
 				params.delete("enpName")
+				params.delete("enpInviteToken")
 				params.delete("upload")
 				params.delete("scheduledAt")
 				params.delete("purpose")
@@ -145,7 +147,13 @@ export function BookNotarizationPageActions({
 					open={open}
 					onOpenChange={handleOpenChange}
 					lockedEnp={
-						lockedEnp ? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName } : null
+						lockedEnp
+							? {
+									id: lockedEnp.enpId,
+									displayName: lockedEnp.enpDisplayName,
+									inviteToken: lockedEnp.inviteToken,
+								}
+							: null
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}

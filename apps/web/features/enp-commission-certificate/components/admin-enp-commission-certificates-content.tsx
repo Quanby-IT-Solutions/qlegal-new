@@ -25,7 +25,15 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Pagination,
+	PaginationContent,
+	PaginationItem,
+	PaginationNext,
+	PaginationPrevious,
+} from "@/core/components/ui/pagination"
 import {
 	Table,
 	TableBody,
@@ -62,10 +70,27 @@ function formatDate(value: string | null): string {
 
 export function AdminEnpCommissionCertificatesContent() {
 	const [filter, setFilter] = React.useState<StatusFilter>("pending")
+	const [searchInput, setSearchInput] = React.useState("")
+	const [search, setSearch] = React.useState<string | undefined>()
+	const [page, setPage] = React.useState(1)
 	const [rejecting, setRejecting] = React.useState<AdminEnpCommissionCertificate | null>(null)
 	const [reason, setReason] = React.useState("")
 
-	const listQ = useAdminEnpCommissionCertificatesQuery(filter)
+	React.useEffect(() => {
+		const timer = window.setTimeout(() => {
+			const trimmed = searchInput.trim()
+			setSearch(trimmed.length >= 2 ? trimmed : undefined)
+			setPage(1)
+		}, 250)
+		return () => window.clearTimeout(timer)
+	}, [searchInput])
+
+	const listQ = useAdminEnpCommissionCertificatesQuery({
+		status: filter,
+		search,
+		page,
+		pageSize: 10,
+	})
 	const approve = useApproveEnpCommissionCertificateMutation()
 	const reject = useRejectEnpCommissionCertificateMutation()
 
@@ -113,8 +138,14 @@ export function AdminEnpCommissionCertificatesContent() {
 		)
 	}
 
-	const rows = listQ.data ?? []
+	const rows = listQ.data?.items ?? []
+	const total = listQ.data?.total ?? 0
+	const totalPages = Math.max(1, Math.ceil(total / 10))
 	const busy = approve.isPending || reject.isPending
+
+	React.useEffect(() => {
+		if (page > totalPages) setPage(totalPages)
+	}, [page, totalPages])
 
 	return (
 		<Card>
@@ -123,18 +154,33 @@ export function AdminEnpCommissionCertificatesContent() {
 					<div className="space-y-1.5">
 						<CardTitle>Commission certificates</CardTitle>
 						<CardDescription>
-							Approving a certificate marks the applicant&apos;s course complete, so they skip
-							QLearn and become an ENP right away.
+							Review the commission certificate for every ENP. An approved certificate is required
+							for ENP status and notarization; ENPs without one can be identified in the All tab.
 						</CardDescription>
 					</div>
-					<Tabs value={filter} onValueChange={value => setFilter(value as StatusFilter)}>
+					<Tabs
+						value={filter}
+						onValueChange={value => {
+							setFilter(value as StatusFilter)
+							setPage(1)
+						}}
+					>
 						<TabsList>
 							<TabsTrigger value="pending">Pending</TabsTrigger>
 							<TabsTrigger value="approved">Approved</TabsTrigger>
 							<TabsTrigger value="rejected">Rejected</TabsTrigger>
-							<TabsTrigger value="all">All</TabsTrigger>
+							<TabsTrigger value="all">All ENPs</TabsTrigger>
 						</TabsList>
 					</Tabs>
+				</div>
+				<div className="max-w-md">
+					<Input
+						value={searchInput}
+						onChange={event => setSearchInput(event.target.value)}
+						placeholder="Search by name, email, or phone"
+						aria-label="Search commission certificates"
+					/>
+					<p className="text-muted-foreground mt-1 text-xs">Search starts after 2 characters.</p>
 				</div>
 			</CardHeader>
 			<CardContent>
@@ -150,7 +196,7 @@ export function AdminEnpCommissionCertificatesContent() {
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Applicant</TableHead>
+								<TableHead>ENP</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead>Submitted</TableHead>
 								<TableHead>Reviewed</TableHead>
@@ -221,6 +267,45 @@ export function AdminEnpCommissionCertificatesContent() {
 						</TableBody>
 					</Table>
 				)}
+				{totalPages > 1 ? (
+					<div className="mt-4 flex flex-col items-center gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+						<p className="text-muted-foreground text-xs">
+							Page {page} of {totalPages} · {total.toLocaleString("en-PH")} certificates
+						</p>
+						<Pagination className="mx-0 w-auto">
+							<PaginationContent>
+								<PaginationItem>
+									<PaginationPrevious
+										href="#"
+										text="Previous"
+										className={
+											page <= 1 || listQ.isFetching ? "pointer-events-none opacity-50" : undefined
+										}
+										onClick={event => {
+											event.preventDefault()
+											if (page > 1 && !listQ.isFetching) setPage(page - 1)
+										}}
+									/>
+								</PaginationItem>
+								<PaginationItem>
+									<PaginationNext
+										href="#"
+										text="Next"
+										className={
+											page >= totalPages || listQ.isFetching
+												? "pointer-events-none opacity-50"
+												: undefined
+										}
+										onClick={event => {
+											event.preventDefault()
+											if (page < totalPages && !listQ.isFetching) setPage(page + 1)
+										}}
+									/>
+								</PaginationItem>
+							</PaginationContent>
+						</Pagination>
+					</div>
+				) : null}
 			</CardContent>
 
 			<Dialog

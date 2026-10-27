@@ -223,16 +223,20 @@ describe("LocationVerificationService.verifyLocation", () => {
 		expect(result.reason).toBe("outside_philippines")
 	})
 
-	it("rejects a GPS fix that is too imprecise before any IP lookup", async () => {
+	it("allows a low-accuracy GPS fix when reverse geocoding confirms the Philippines", async () => {
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi())
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(proxycheck())
+
 		const result = await service.verifyLocation(ctx, request(), {
 			...MANILA,
 			accuracyMeters: 950,
 			appointmentId: APPOINTMENT_ID,
 		})
 
-		expect(result.reason).toBe("gps_accuracy_low")
-		expect(checkIpApi).not.toHaveBeenCalled()
-		expect(checkVpnStatus).not.toHaveBeenCalled()
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(checkIpApi).toHaveBeenCalled()
+		expect(checkVpnStatus).toHaveBeenCalled()
 	})
 
 	it("persists the hosting signal for diagnosis even though it never blocks", async () => {

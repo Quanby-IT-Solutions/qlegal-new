@@ -7,6 +7,7 @@ import {
 	clampPreSignedSessionSignerCount,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRoles,
+	earliestSessionSignerScheduledAt,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	HYBRID_MIN_SESSION_SIGNERS,
@@ -162,6 +163,12 @@ export function clampScheduleToNotPast(iso: string, now: Date = new Date()): str
 	return date.toISOString()
 }
 
+/** One meeting time for a shared room: the earliest non-ENP slot, else the first slot. */
+function sharedMeetingTime(slots: SessionSignerSlot[], fallback: string): string {
+	const nonEnp = nonEnpSessionSignerSlots(slots)
+	return earliestSessionSignerScheduledAt(nonEnp.length > 0 ? nonEnp : slots) || fallback
+}
+
 export function SessionSignerRolesField({
 	id = "session-signer-roles",
 	value,
@@ -169,6 +176,7 @@ export function SessionSignerRolesField({
 	disabled,
 	signingMode = "live",
 	sessionMode,
+	sharedSchedule = false,
 }: {
 	id?: string
 	value: SessionSignerSlot[]
@@ -177,6 +185,8 @@ export function SessionSignerRolesField({
 	signingMode?: SessionSigningMode
 	/** When remote/hybrid (REN) or in-person (IEN), ENP schedule is derived — they sign last. */
 	sessionMode?: AppointmentSessionMode
+	/** Shared-room REN: one schedule for every signer on this document. */
+	sharedSchedule?: boolean
 }) {
 	const isPreSigned = signingMode === "pre_signed"
 	const minCount = isPreSigned
@@ -205,8 +215,9 @@ export function SessionSignerRolesField({
 	/** ENP always signs last — hide their schedule picker when other signers exist (REN + IEN). */
 	const hideEnpSchedule = (isRenMeeting || isIenMeeting) && hasNonEnpSigners
 	const scheduleCompareSlots = hideEnpSchedule ? nonEnpSessionSignerSlots(slots) : slots
-	const schedulesShared = areSignerSchedulesShared(scheduleCompareSlots)
+	const schedulesShared = areSignerSchedulesShared(sharedSchedule ? slots : scheduleCompareSlots)
 	const scheduleMin = minDatetimeLocalValue()
+	const meetingTime = sharedMeetingTime(slots, fallbackScheduledAt)
 
 	const emitSlots = (next: SessionSignerSlot[]) => {
 		onChange(
@@ -215,6 +226,17 @@ export function SessionSignerRolesField({
 				: next
 		)
 	}
+
+	const scheduleKey = slots.map(slot => `${slot.role}:${slot.scheduledAt}`).join("|")
+
+	// Shared room is one meeting. Collapse leftover per-signer times onto the earliest one.
+	React.useEffect(() => {
+		if (!sharedSchedule || disabled || HIDE_SCHEDULE_TIMES || slots.length === 0) return
+		if (areSignerSchedulesShared(slots)) return
+		const sharedAt = sharedMeetingTime(slots, fallbackScheduledAt)
+		emitSlots(slots.map(slot => ({ ...slot, scheduledAt: sharedAt })))
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- only when the shared flag or times change
+	}, [sharedSchedule, disabled, scheduleKey])
 
 	// Hybrid quotes need at least three signers; lift an existing 2-signer draft to the minimum.
 	React.useEffect(() => {
@@ -269,18 +291,21 @@ export function SessionSignerRolesField({
 				</p>
 				{HIDE_SCHEDULE_TIMES ? null : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						{hideEnpSchedule
-							? isRenMeeting
-								? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
-								: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-							: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
-						{schedulesShared ? null : " Different schedules detected."}
+						{sharedSchedule
+							? "One REN meeting and one document. Everyone joins at the same time."
+							: hideEnpSchedule
+								? isRenMeeting
+									? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
+									: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
+								: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
+						{sharedSchedule || schedulesShared ? null : " Different schedules detected."}
 					</p>
 				)}
 				<ul className="space-y-2">
 					{slots.map((slot, index) => {
 						const isEnpRow = index === 0 || slot.role === "enp"
-						const showSchedule = !HIDE_SCHEDULE_TIMES && !(hideEnpSchedule && isEnpRow)
+						const showSchedule =
+							!HIDE_SCHEDULE_TIMES && !sharedSchedule && !(hideEnpSchedule && isEnpRow)
 						return (
 							<li
 								key={`${id}-signer-${index}`}
@@ -325,7 +350,7 @@ export function SessionSignerRolesField({
 											))}
 										</SelectContent>
 									</Select>
-									{!HIDE_SCHEDULE_TIMES && hideEnpSchedule && isEnpRow ? (
+									{!HIDE_SCHEDULE_TIMES && !sharedSchedule && hideEnpSchedule && isEnpRow ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											Signs last — schedule follows the other signers.
 										</p>
@@ -368,6 +393,28 @@ export function SessionSignerRolesField({
 						)
 					})}
 				</ul>
+				{sharedSchedule && !HIDE_SCHEDULE_TIMES ? (
+					<div className="max-w-md space-y-1.5">
+						<Label htmlFor={`${id}-schedule`} className="text-muted-foreground text-xs">
+							Schedule
+						</Label>
+						<DateTimeLocalPicker
+							id={`${id}-schedule`}
+							dateLabel={null}
+							timeLabel={null}
+							ariaLabel="Schedule"
+							disabled={disabled}
+							min={scheduleMin}
+							value={toDatetimeLocalValue(meetingTime)}
+							onChange={nextValue => {
+								const scheduledAt = nextValue
+									? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+									: ""
+								emitSlots(slots.map(slot => ({ ...slot, scheduledAt })))
+							}}
+						/>
+					</div>
+				) : null}
 			</div>
 			{validationMessage ? (
 				<p className="text-destructive text-xs leading-relaxed">{validationMessage}</p>

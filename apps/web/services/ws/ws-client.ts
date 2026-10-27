@@ -196,6 +196,7 @@ export type QlegalServerToClientEvents = {
 		lastMessagePreview: string
 		lastMessageAt: string
 	}) => void
+	"dm:conversation-deleted": (payload: { conversationId: string }) => void
 	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
 	"dm:typing": (payload: {
 		conversationId: string
@@ -375,6 +376,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("commission-hearing:opposition-updated")
 	forward("dm:message")
 	forward("dm:conversation-updated")
+	forward("dm:conversation-deleted")
 	forward("dm:read")
 	forward("dm:typing")
 }

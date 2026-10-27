@@ -111,6 +111,15 @@ export const authProfileContract = {
 		})
 		.output(z.object({ ok: z.literal(true) })),
 
+	dismissEnpCommissionCertificateNotice: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/commission-certificate-notice-dismiss",
+			summary: "Dismiss the one-time ENP commission certificate advisory",
+			tags: ["Auth Profile"],
+		})
+		.output(z.object({ ok: z.literal(true) })),
+
 	dismissCommissionExpiryWarning: oc
 		.route({
 			method: "POST",

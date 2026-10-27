@@ -16,6 +16,7 @@ function message(id: string): Message {
 		ticketId: null,
 		ticketCode: null,
 		isRead: true,
+		isDeletedForEveryone: false,
 		createdAt: new Date("2026-08-19T00:00:00.000Z"),
 		updatedAt: new Date("2026-08-19T00:00:00.000Z"),
 	}

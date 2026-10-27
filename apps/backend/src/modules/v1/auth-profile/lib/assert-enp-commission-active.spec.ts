@@ -56,6 +56,7 @@ jest.mock("./enp-commission-validation", () => {
 })
 
 type CommissionRow = {
+	commissionCertificateStatus: "none" | "pending" | "approved" | "rejected"
 	certificateStatus: "none" | "certified" | "revoked"
 	commissionValidUntil: Date | null
 	commissionExpiryNoticeDismissals: string[]
@@ -82,6 +83,7 @@ type CommissionRow = {
 
 function createCommissionRow(overrides?: Partial<CommissionRow>): CommissionRow {
 	return {
+		commissionCertificateStatus: "approved",
 		certificateStatus: "certified",
 		commissionValidUntil: new Date("2030-01-01T12:00:00.000Z"),
 		commissionExpiryNoticeDismissals: [],
@@ -150,6 +152,16 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 		await expect(assertEnpCommissionAllowsNotarialActs("missing")).resolves.toEqual({
 			ok: false,
 			detail: "ENP profile is required.",
+		})
+	})
+
+	it("blocks an ENP whose commission certificate is not approved", async () => {
+		mockSelectSequence([[createCommissionRow({ commissionCertificateStatus: "none" })]])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({
+			ok: false,
+			detail:
+				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
 		})
 	})
 

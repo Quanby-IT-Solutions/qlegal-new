@@ -642,7 +642,7 @@ export const env = createEnv({
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
 		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
-		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
+		/** GPS accuracy (metres) threshold used for advisory logging; country verification does not reject low-accuracy fixes. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
 		/** Max distance (metres) between a signer and the ENP anchor for in-person IEN signing. */
 		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(50),
