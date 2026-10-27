@@ -62,7 +62,7 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		const method = source.slice(start, end)
 
 		expect(method).toMatch(
-			/if \(fetchNotarized\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true,\s*webhookFetch: true/
+			/if \(opts\.completed\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true/
 		)
 	})
 })
@@ -73,21 +73,7 @@ describe("DocOnChain notarized PDF fetching", () => {
 	it("routes completed webhooks to the meeting signers follow-up", () => {
 		const source = read("../doconchain-webhooks/doconchain-webhook.service.ts")
 		expect(source).toMatch(/"project\.completed"/)
-		expect(source).toMatch(
-			/handleDoconchainProjectWebhook\(project\.id, \{ completed, fetchNotarized \}\)/
-		)
-	})
-
-	it("fetches the vault PDF once on completed/validated webhook with no View fallback", () => {
-		const source = read("../../../services/notarized-pdf/notarized-pdf-archive.service.ts")
-		expect(source).toMatch(/WEBHOOK_ARCHIVE_RETRY_DELAYS_MS = \[0\]/)
-		expect(source).toMatch(/pendingWebhookFetch/)
-		expect(source).toMatch(/notarized PDF stored without View/)
-		expect(source).toMatch(/no View fallback/)
-		expect(source).toMatch(/drainPendingWebhookFetch/)
-		expect(source).toMatch(
-			/DocOnChain sealed PDFs are fetched once from the completed\/validated webhook only/
-		)
+		expect(source).toMatch(/handleDoconchainProjectWebhook\(project\.id, \{ completed \}\)/)
 	})
 
 	it("only fetches from the DocOnChain vault inside the archive job for completed projects", () => {

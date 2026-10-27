@@ -29,6 +29,32 @@ describe("parseNotarioBillingWebhookPayload", () => {
 		expect(parsed.lines).toHaveLength(1)
 	})
 
+	it("keeps centavos on money fields instead of truncating to whole pesos", () => {
+		const parsed = parseNotarioBillingWebhookPayload({
+			event_id: "evt_money",
+			event: "invoice.issued",
+			data: {
+				invoice_number: "NPH-CENTS",
+				enp_email: "enp@example.com",
+				subtotal_php: 300.5,
+				vat_php: 36.06,
+				total_php: 336.56,
+				lines: [
+					{
+						description: "Partial",
+						quantity: 1,
+						unit_price_php: 300.5,
+						amount_php: 300.5,
+					},
+				],
+			},
+		})
+		expect(parsed.subtotalPhp).toBe(300.5)
+		expect(parsed.vatPhp).toBe(36.06)
+		expect(parsed.totalPhp).toBe(336.56)
+		expect(parsed.lines[0]?.unitPricePhp).toBe(300.5)
+	})
+
 	it("requires event_id, supported event, invoice number, and ENP identity", () => {
 		expect(() => parseNotarioBillingWebhookPayload({})).toThrow(/event_id/)
 		expect(() =>
