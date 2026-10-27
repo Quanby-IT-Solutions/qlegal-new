@@ -78,7 +78,7 @@ class _Video implements SessionVideo {
 
 /// The socket, with its events stream in the test's hands.
 class _Events extends SocketSessionEvents {
-  _Events() : super(readToken: () async => null);
+  _Events() : super(readHeaders: () async => const <String, String>{});
 
   final StreamController<SessionEvent> feed =
       StreamController<SessionEvent>.broadcast();
@@ -131,7 +131,10 @@ void main() {
           sessionRuntimeProvider.overrideWithValue(runtime),
           sessionVideoProvider.overrideWithValue(video),
           sessionEventsProvider.overrideWithValue(
-            events ?? SocketSessionEvents(readToken: () async => null),
+            events ??
+                SocketSessionEvents(
+                  readHeaders: () async => const <String, String>{},
+                ),
           ),
         ],
         child: MaterialApp(

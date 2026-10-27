@@ -69,17 +69,19 @@ abstract final class LiveEvents {
 /// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
 ///
 /// The gateway's handshake resolves the session with the **same `getSession` call** the
-/// HTTP layer uses, so the bearer token BEN-1 enabled authenticates it too — the token is
-/// sent as an `Authorization` header on the handshake rather than as a query parameter,
-/// which would put a session capability in server access logs (SEC-03).
+/// HTTP layer uses, so whatever authenticates HTTP authenticates it too — the same
+/// `Session.authHeaders` (bearer, and the cookie on a backend without BEN-1) are sent as
+/// handshake headers rather than as a query parameter, which would put a session
+/// capability in server access logs (SEC-03).
 class SocketSessionEvents implements SessionEvents {
   SocketSessionEvents({
-    required Future<String?> Function() readToken,
+    required Future<Map<String, String>> Function() readHeaders,
     io.Socket Function(String url, Map<String, Object?> options)? connect,
-  }) : _readToken = readToken,
+  }) : _readHeaders = readHeaders,
        _connect = connect ?? _defaultConnect;
 
-  final Future<String?> Function() _readToken;
+  /// The session's credential headers (`Session.authHeaders`), read at connect time.
+  final Future<Map<String, String>> Function() _readHeaders;
   final io.Socket Function(String url, Map<String, Object?> options) _connect;
 
   static io.Socket _defaultConnect(String url, Map<String, Object?> options) =>
@@ -133,13 +135,13 @@ class SocketSessionEvents implements SessionEvents {
 
   /// Connects and joins the session room.
   ///
-  /// Throws when there is no token: an unauthenticated handshake is disconnected by the
+  /// Throws when there is no credential: an unauthenticated handshake is disconnected by the
   /// gateway, and reporting a connection that will be dropped a moment later would show a
   /// live view that is not live.
   @override
   Future<void> connect(String roomName) async {
-    final String? token = await _readToken();
-    if (token == null || token.isEmpty) {
+    final Map<String, String> headers = await _readHeaders();
+    if (headers.isEmpty) {
       throw FailureMapper.of(FailureKind.unauthorized);
     }
 
@@ -151,9 +153,10 @@ class SocketSessionEvents implements SessionEvents {
       'transports': <String>['websocket'],
       // Explicit, so a connect that races the token read cannot happen.
       'autoConnect': false,
-      // A header, never a query parameter: a query string lands in access logs, and this
-      // token is a session capability (SEC-03).
-      'extraHeaders': <String, String>{'Authorization': 'Bearer $token'},
+      // Headers, never a query parameter: a query string lands in access logs, and these
+      // are session capabilities (SEC-03). The cookie travels too (MQA-5 F1): the
+      // deployed backend disconnects a bearer-only handshake.
+      'extraHeaders': headers,
       // Backoff rather than a tight loop — the failure this guards against is correlated,
       // exactly as `NetworkPolicy`'s jitter does for HTTP.
       'reconnection': true,

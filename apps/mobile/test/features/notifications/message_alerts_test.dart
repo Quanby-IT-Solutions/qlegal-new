@@ -94,7 +94,9 @@ void main() {
     store = NotificationStore(InMemorySecureStore());
     alerts = MessageAlerts(
       delivery: PushDelivery(gateway: PushGateway(store), presenter: presenter),
-      readToken: () async => 'tok',
+      readHeaders: () async => const <String, String>{
+        'Authorization': 'Bearer tok',
+      },
       // The conversation has something unread unless a test says otherwise; `WN-268`'s
       // own cases override it.
       isUnread: (String _) async => unreadAnswer,
@@ -263,7 +265,7 @@ void main() {
           gateway: PushGateway(store),
           presenter: presenter,
         ),
-        readToken: () async => null,
+        readHeaders: () async => const <String, String>{},
         isUnread: (String _) async => true,
         redactedPreview: () => redacted,
         buildPayload: (String id, DateTime at) => PushPayload(

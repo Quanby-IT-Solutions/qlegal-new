@@ -79,7 +79,7 @@ class _Video implements SessionVideo {
 }
 
 class _Events extends SocketSessionEvents {
-  _Events() : super(readToken: () async => null);
+  _Events() : super(readHeaders: () async => const <String, String>{});
 
   final StreamController<SessionEvent> feed =
       StreamController<SessionEvent>.broadcast();

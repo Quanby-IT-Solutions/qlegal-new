@@ -21,8 +21,9 @@ void main() {
     );
     final String dio = read('lib/services/api/api_client.dart');
 
-    // Control: the HTTP client is known to authenticate from TokenStore's session.
-    expect(dio, contains('session.accessToken'));
+    // Control: the HTTP client is known to authenticate from TokenStore's session, and
+    // since MQA-5 F1 both read the same `authHeaders` (bearer, plus the cookie).
+    expect(dio, contains('session?.authHeaders'));
 
     expect(
       route,
@@ -36,7 +37,7 @@ void main() {
       isNot(contains('getSessionToken')),
       reason: 'reading the second store is the defect',
     );
-    expect(route, contains('accessToken'));
+    expect(route, contains('authHeaders'));
   });
 
   test('the second store has no reader left', () {

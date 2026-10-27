@@ -57,12 +57,17 @@ class _FakeSocket implements io.Socket {
 void main() {
   late _FakeSocket socket;
 
-  SocketSessionEvents eventsWith({String? token = 'tok-1'}) =>
-      SocketSessionEvents(
-        readToken: () async => token,
-        connect: (String url, Map<String, Object?> options) =>
-            socket = _FakeSocket(url, options),
-      );
+  SocketSessionEvents eventsWith({
+    String? token = 'tok-1',
+    String cookie = '',
+  }) => SocketSessionEvents(
+    readHeaders: () async => <String, String>{
+      if (token != null) 'Authorization': 'Bearer $token',
+      if (cookie.isNotEmpty) 'Cookie': cookie,
+    },
+    connect: (String url, Map<String, Object?> options) =>
+        socket = _FakeSocket(url, options),
+  );
 
   // ───────────────────────────────────────────────────────────────────────────────────
   // AC 1 — the handshake authenticates with the same token as the HTTP client.
@@ -86,6 +91,21 @@ void main() {
           socket.options['extraHeaders']! as Map<String, String>;
       expect(headers['Authorization'], 'Bearer tok-1');
       expect(socket.url, isNot(contains('tok-1')));
+      await events.dispose();
+    });
+
+    test('the session cookie travels on the handshake too (MQA-5 F1)', () async {
+      // The deployed backend has no bearer plugin and disconnects a bearer-only
+      // handshake; the cookie is the credential it accepts, as it is for HTTP.
+      final SocketSessionEvents events = eventsWith(
+        cookie: 'better-auth.session_token=c-1',
+      );
+      await events.connect('room-1');
+      final Map<String, String> headers =
+          socket.options['extraHeaders']! as Map<String, String>;
+      expect(headers['Cookie'], 'better-auth.session_token=c-1');
+      expect(headers['Authorization'], 'Bearer tok-1');
+      expect(socket.url, isNot(contains('c-1')));
       await events.dispose();
     });
 

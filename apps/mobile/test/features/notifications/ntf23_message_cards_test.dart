@@ -199,7 +199,9 @@ void main() {
           gateway: PushGateway(NotificationStore(InMemorySecureStore())),
           presenter: _Presenter(),
         ),
-        readToken: () async => 'tok',
+        readHeaders: () async => const <String, String>{
+          'Authorization': 'Bearer tok',
+        },
         isUnread: (String _) async => false,
         redactedPreview: () =>
             const LockScreenPreview(title: 'NotarioPH', body: 'New message'),

@@ -115,7 +115,9 @@ void main() {
             sessionRuntimeProvider.overrideWithValue(_RecordingRuntime()),
             sessionVideoProvider.overrideWithValue(_IdleVideo(connected: true)),
             sessionEventsProvider.overrideWithValue(
-              SocketSessionEvents(readToken: () async => null),
+              SocketSessionEvents(
+                readHeaders: () async => const <String, String>{},
+              ),
             ),
           ],
           child: MaterialApp(

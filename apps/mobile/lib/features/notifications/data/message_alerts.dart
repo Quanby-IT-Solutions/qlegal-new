@@ -39,7 +39,7 @@ import 'package:mobile/features/notifications/domain/record_alerts.dart';
 class MessageAlerts implements DmEvents {
   MessageAlerts({
     required PushDelivery delivery,
-    required Future<String?> Function() readToken,
+    required Future<Map<String, String>> Function() readHeaders,
     required LockScreenPreview Function() redactedPreview,
     required PushPayload Function(String conversationId, DateTime at)
     buildPayload,
@@ -57,7 +57,7 @@ class MessageAlerts implements DmEvents {
        _isForeground = isForeground ?? _bindingSaysForeground,
        _isUnread = isUnread,
        _onUpdated = onConversationUpdated,
-       _readToken = readToken,
+       _readHeaders = readHeaders,
        _redacted = redactedPreview,
        _buildPayload = buildPayload,
        _buildRecordPayload = buildRecordPayload,
@@ -68,7 +68,9 @@ class MessageAlerts implements DmEvents {
        _now = now ?? DateTime.now;
 
   final PushDelivery _delivery;
-  final Future<String?> Function() _readToken;
+
+  /// The session's credential headers (`Session.authHeaders`), read at start.
+  final Future<Map<String, String>> Function() _readHeaders;
   final LockScreenPreview Function() _redacted;
 
   /// What the notification *says*, supplied by a caller that has the string catalogue.
@@ -188,16 +190,17 @@ class MessageAlerts implements DmEvents {
   Future<void> start() async {
     if (_socket != null) return;
 
-    final String? token = await _readToken();
-    if (token == null || token.isEmpty) return;
+    final Map<String, String> headers = await _readHeaders();
+    if (headers.isEmpty) return;
 
     final io.Socket socket = _connect(namespaceUrl, <String, Object?>{
       'path': '/socket.io',
       'transports': <String>['websocket'],
       'autoConnect': false,
-      // A header, never a query parameter: this token is a session capability and a query
-      // string lands in access logs (SEC-03) — the same rule `SocketSessionEvents` follows.
-      'extraHeaders': <String, String>{'Authorization': 'Bearer $token'},
+      // Headers, never a query parameter: these are session capabilities and a query
+      // string lands in access logs (SEC-03) — the same rule `SocketSessionEvents` follows,
+      // with the same cookie for a backend without bearer (MQA-5 F1).
+      'extraHeaders': headers,
       'reconnection': true,
     });
     _socket = socket;

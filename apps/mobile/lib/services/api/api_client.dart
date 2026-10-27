@@ -96,21 +96,17 @@ Future<Dio> createDio(
         final bool needsCookie = !options.headers.containsKey('Cookie');
         if (needsBearer || needsCookie) {
           final Session? session = await tokens.read();
-          if (session != null) {
-            if (needsBearer && session.accessToken.isNotEmpty) {
-              options.headers['Authorization'] =
-                  'Bearer ${session.accessToken}';
-            }
-            // **The cookie, for a backend that speaks nothing else** (`WN-301`).
-            //
-            // Empty against a BEN-1 deployment, so that path is byte-for-byte what it
-            // was. Against the deployed staging backend it is the only credential the
-            // server accepts, and attaching it here — rather than in each caller — is
-            // what makes `refresh` and `revoke` work without widening `AuthClient`.
-            if (needsCookie && session.hasSessionCookie) {
-              options.headers['Cookie'] = session.sessionCookie;
-            }
-          }
+          // **The cookie, for a backend that speaks nothing else** (`WN-301`).
+          //
+          // Empty against a BEN-1 deployment, so that path is byte-for-byte what it
+          // was. Against the deployed staging backend it is the only credential the
+          // server accepts, and attaching it here — rather than in each caller — is
+          // what makes `refresh` and `revoke` work without widening `AuthClient`.
+          // A header the caller set wins: refresh and revoke pass a refresh token.
+          session?.authHeaders.forEach(
+            (String name, String value) =>
+                options.headers.putIfAbsent(name, () => value),
+          );
         }
         handler.next(options);
       },

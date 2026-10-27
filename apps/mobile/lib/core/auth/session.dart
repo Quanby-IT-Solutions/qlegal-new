@@ -41,6 +41,19 @@ class Session {
   /// Whether this session carries a cookie credential.
   bool get hasSessionCookie => sessionCookie.isNotEmpty;
 
+  /// Every credential header this session can present, for HTTP and Socket.IO alike.
+  ///
+  /// **One answer for both transports** (MQA-5 F1). `67c1e8c64` taught the HTTP client to
+  /// send the cookie, but the three sockets kept building `Authorization: Bearer` by hand,
+  /// and the deployed backend drops a bearer-only handshake: the session room never heard
+  /// the notary plot or sign. Sending both is safe on either backend (measured against
+  /// stg-qlegal-docusign on 2026-10-27: bearer alone is disconnected, cookie alone and
+  /// bearer plus cookie both authenticate). Empty when there is nothing to send.
+  Map<String, String> get authHeaders => <String, String>{
+    if (accessToken.isNotEmpty) 'Authorization': 'Bearer $accessToken',
+    if (hasSessionCookie) 'Cookie': sessionCookie,
+  };
+
   /// Long-lived, rotated on use. The one thing on the device worth stealing, which is
   /// why it lives only in Keychain/Keystore (SEC-02).
   final String refreshToken;

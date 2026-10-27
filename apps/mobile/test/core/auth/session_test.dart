@@ -89,26 +89,23 @@ void main() {
       expect(Session.fromJson(original.toJson()), original);
     });
 
-    test(
-      'a record missing any field reads as no session, never a partial one',
-      () {
-        final Map<String, String> complete = sessionAt(now).toJson();
-        for (final String field in complete.keys) {
-          if (field == 'accountReference') continue;
-          // `WN-301` — optional by design, and asserted as such below. Records written
-          // before the cookie existed must still read, or upgrading the app would sign
-          // out everyone holding a bearer session that is working perfectly well.
-          if (field == 'sessionCookie') continue;
-          final Map<String, Object?> broken = Map<String, Object?>.of(complete)
-            ..remove(field);
-          expect(
-            Session.fromJson(broken),
-            isNull,
-            reason: 'missing $field must not yield a half-built session',
-          );
-        }
-      },
-    );
+    test('a record missing any field reads as no session, never a partial one', () {
+      final Map<String, String> complete = sessionAt(now).toJson();
+      for (final String field in complete.keys) {
+        if (field == 'accountReference') continue;
+        // `WN-301` — optional by design, and asserted as such below. Records written
+        // before the cookie existed must still read, or upgrading the app would sign
+        // out everyone holding a bearer session that is working perfectly well.
+        if (field == 'sessionCookie') continue;
+        final Map<String, Object?> broken = Map<String, Object?>.of(complete)
+          ..remove(field);
+        expect(
+          Session.fromJson(broken),
+          isNull,
+          reason: 'missing $field must not yield a half-built session',
+        );
+      }
+    });
 
     test('a record predating the cookie reads as a session without one', () {
       final Map<String, Object?> older = Map<String, Object?>.of(
@@ -128,4 +125,29 @@ void main() {
       expect(Session.fromJson(broken), isNull);
     });
   });
+
+  group(
+    'MQA-5 F1 — one set of credential headers for HTTP and the sockets',
+    () {
+      test('a bearer-only session sends only the bearer', () {
+        expect(sessionAt(now).authHeaders, <String, String>{
+          'Authorization': 'Bearer access-token-value',
+        });
+      });
+
+      test('a cookie session sends the cookie as well', () {
+        final Session cookie = Session(
+          accessToken: 'access-token-value',
+          refreshToken: 'refresh-token-value',
+          expiresAt: now,
+          accountReference: 'acct_opaque_1',
+          sessionCookie: 'better-auth.session_token=c-1',
+        );
+        expect(cookie.authHeaders, <String, String>{
+          'Authorization': 'Bearer access-token-value',
+          'Cookie': 'better-auth.session_token=c-1',
+        });
+      });
+    },
+  );
 }

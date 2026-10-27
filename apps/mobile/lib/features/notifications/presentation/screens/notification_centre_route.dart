@@ -146,7 +146,9 @@ PushPayload supportMessagePayload(
 @Riverpod(keepAlive: true)
 MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
   delivery: ref.watch(pushDeliveryProvider),
-  readToken: () async => (await createTokenStore().read())?.accessToken,
+  readHeaders: () async =>
+      (await createTokenStore().read())?.authHeaders ??
+      const <String, String>{},
   // **Resolved without a `BuildContext`, deliberately.** This fires while the user is
   // anywhere — another tab, the background, no screen at all — so there is no widget to
   // read the catalogue from. `lookupAppL10n` is the generated synchronous lookup, and

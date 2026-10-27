@@ -110,8 +110,9 @@ SocketSessionEvents sessionEvents(Ref ref) {
     // HTTP kept working throughout, because it reads the store that is actually
     // populated. Two sources of truth for one credential, and only one of them true —
     // the same shape as `WN-206`'s two room ids and `WN-196`'s eight keychains.
-    readToken: () async =>
-        (await ref.read(tokenStoreProvider).read())?.accessToken,
+    readHeaders: () async =>
+        (await ref.read(tokenStoreProvider).read())?.authHeaders ??
+        const <String, String>{},
   );
   ref.onDispose(events.dispose);
   return events;

@@ -285,7 +285,9 @@ void main() {
 
     MessageAlerts build({bool withRecords = true}) => MessageAlerts(
       delivery: PushDelivery(gateway: PushGateway(store), presenter: presenter),
-      readToken: () async => 'tok',
+      readHeaders: () async => const <String, String>{
+        'Authorization': 'Bearer tok',
+      },
       isUnread: (String _) async => true,
       redactedPreview: () =>
           const LockScreenPreview(title: 'NotarioPH', body: 'New message.'),

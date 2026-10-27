@@ -32,8 +32,10 @@ final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
   final store = ref.watch(tokenStoreProvider);
   unawaited(() async {
     try {
-      final token = (await store.read())?.accessToken;
-      if (disposed || token == null || token.isEmpty) return;
+      // Bearer and, on a backend without it, the cookie (MQA-5 F1).
+      final headers =
+          (await store.read())?.authHeaders ?? const <String, String>{};
+      if (disposed || headers.isEmpty) return;
       final connection = io.io(
         '${Uri.parse(ApiConstants.baseUrl).origin}/events',
         {
@@ -41,7 +43,7 @@ final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
           'transports': ['websocket'],
           'autoConnect': false,
           'forceNew': true,
-          'extraHeaders': {'Authorization': 'Bearer $token'},
+          'extraHeaders': headers,
           'reconnection': true,
           'reconnectionDelay': 1000,
           'reconnectionDelayMax': 10000,

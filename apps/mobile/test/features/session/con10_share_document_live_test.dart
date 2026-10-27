@@ -78,7 +78,7 @@ class _Video implements SessionVideo {
 }
 
 class _Events extends SocketSessionEvents {
-  _Events() : super(readToken: () async => null);
+  _Events() : super(readHeaders: () async => const <String, String>{});
 
   final StreamController<SessionEvent> feed =
       StreamController<SessionEvent>.broadcast();
@@ -367,7 +367,9 @@ void main() {
     test('the event carries its appointment id out of the gateway', () async {
       late _FakeSocket socket;
       final SocketSessionEvents live = SocketSessionEvents(
-        readToken: () async => 'tok',
+        readHeaders: () async => const <String, String>{
+          'Authorization': 'Bearer tok',
+        },
         connect: (String url, Map<String, Object?> options) =>
             socket = _FakeSocket(),
       );
