@@ -98,7 +98,7 @@ export function BookingQuoteReviewDialog({
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
 	const isBillingArrangement = liveAppointment?.quotePaymentChannel === "billing_arrangement"
 	const isWaivedQuote = liveAppointment?.quotePaymentChannel === "waived"
-	/** Platform collection — billing arrangement / waive never charge the client on QLegal. */
+	/** Platform collection — billing arrangement / waive never charge the client on-platform. */
 	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
 	const externalPaidFeePhp =
 		typeof liveAppointment?.quoteExternalPaidFeePhp === "number" &&
