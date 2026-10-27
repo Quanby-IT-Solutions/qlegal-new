@@ -4938,12 +4938,15 @@ export const documentReviewRequests = createTable(
 		 * Not charged again on the platform.
 		 */
 		quoteExternalPaidFeePhp: t.integer("quote_external_paid_fee_php"),
-		/** `billing_arrangement` records the outside fee on the client's monthly statement. `waived` collects nothing. */
+		/**
+		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
+		 * records the outside fee on the client's monthly statement; `waived` collects nothing.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "billing_arrangement" | "waived">(),
+			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -5125,7 +5128,8 @@ export const documentReviewOffers = createTable(
 )
 
 export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
-export type ClientBillingChargeKind = "charge" | "adjustment"
+/** `retainer_usage` draws against the monthly credit pool; excluded from statement arrangement totals. */
+export type ClientBillingChargeKind = "charge" | "adjustment" | "retainer_usage"
 export type ClientBillingStatementStatus = "issued" | "void"
 export type ClientBillingRetainerStatus = "active" | "ended"
 
@@ -5151,6 +5155,8 @@ export const clientBillingAccounts = createTable(
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
+		/** Optional company / organization label for this billing relationship. */
+		companyName: t.text("company_name"),
 		notes: t.text("notes"),
 		createdByUserId: t
 			.text("created_by_user_id")
@@ -5231,10 +5237,14 @@ export const clientBillingCharges = createTable(
 		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
-			.where(sql`${t.kind} = 'charge' AND ${t.appointmentId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_review_uidx")
 			.on(t.documentReviewRequestId)
-			.where(sql`${t.kind} = 'charge' AND ${t.documentReviewRequestId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.documentReviewRequestId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_retainer_period_uidx")
 			.on(t.retainerId, t.retainerPeriodStart)
 			.where(sql`${t.retainerId} IS NOT NULL AND ${t.retainerPeriodStart} IS NOT NULL`),

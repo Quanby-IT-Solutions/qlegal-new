@@ -15,6 +15,7 @@ import {
 	useBillingAccountQuery,
 	useEndBillingRetainerMutation,
 	useSetBillingRetainerMutation,
+	useUpdateBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 
 function formatPhp(amount: number): string {
@@ -31,10 +32,25 @@ function formatWhen(iso: string | null): string {
 	})
 }
 
-function RetainerSummary({ retainer }: { retainer: ClientBillingRetainer }) {
+function RetainerSummary({
+	retainer,
+	showPool = false,
+}: {
+	retainer: ClientBillingRetainer
+	showPool?: boolean
+}) {
 	return (
 		<div className="space-y-1 text-sm">
 			<p className="font-medium">{formatPhp(retainer.monthlyAmountPhp)} / month</p>
+			{showPool ? (
+				<p className="text-sm">
+					{formatPhp(retainer.remainingPhp)} of {formatPhp(retainer.monthlyAmountPhp)} left this
+					month
+					{retainer.usedPhp > 0
+						? ` · ${formatPhp(retainer.usedPhp)} used`
+						: ""}
+				</p>
+			) : null}
 			<p>{retainer.coverage}</p>
 			<p className="text-muted-foreground text-xs">
 				{formatWhen(retainer.startsAt)} – {formatWhen(retainer.endsAt)}
@@ -47,12 +63,31 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	const accountQ = useBillingAccountQuery(accountId)
 	const setRetainer = useSetBillingRetainerMutation()
 	const endRetainer = useEndBillingRetainerMutation()
+	const updateAccount = useUpdateBillingAccountMutation()
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
 	const [coverage, setCoverage] = React.useState("")
 	const [startsOn, setStartsOn] = React.useState("")
+	const [companyName, setCompanyName] = React.useState("")
 	const detail = accountQ.data
 	const active = detail?.account.activeRetainer ?? null
 	const history = (detail?.retainers ?? []).filter(retainer => retainer.status === "ended")
+
+	React.useEffect(() => {
+		if (detail?.account.companyName != null) {
+			setCompanyName(detail.account.companyName)
+		}
+	}, [detail?.account.companyName])
+
+	function saveCompany() {
+		updateAccount.mutate(
+			{ accountId, companyName: companyName.trim() || null },
+			{
+				onSuccess: () => toast.success("Company saved."),
+				onError: error =>
+					toast.error(getOrpcMutationErrorMessage(error, "Could not save the company.")),
+			}
+		)
+	}
 
 	function saveRetainer() {
 		const amount = Number.parseInt(monthlyAmountPhp, 10)
@@ -69,7 +104,13 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 			return
 		}
 		setRetainer.mutate(
-			{ accountId, monthlyAmountPhp: amount, coverage: coverage.trim(), startsOn },
+			{
+				accountId,
+				monthlyAmountPhp: amount,
+				coverage: coverage.trim(),
+				startsOn,
+				...(companyName.trim() ? { companyName: companyName.trim() } : {}),
+			},
 			{
 				onSuccess: () => {
 					setMonthlyAmountPhp("")
@@ -93,20 +134,54 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 					Billing accounts
 				</Link>
 				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.account.clientName}</h1>
+				{detail.account.companyName ? (
+					<p className="text-muted-foreground text-sm">{detail.account.companyName}</p>
+				) : null}
 				<p className="text-muted-foreground text-sm">
 					Due on the platform: {formatPhp(detail.account.platformDuePhp)}. Arrangement fees are paid
 					outside.
 				</p>
+				{active ? (
+					<p className="text-sm">
+						Retainer pool: {formatPhp(active.remainingPhp)} of {formatPhp(active.monthlyAmountPhp)}{" "}
+						left this month
+					</p>
+				) : null}
 			</div>
+
+			<section className="space-y-3 rounded-lg border p-4">
+				<h2 className="text-sm font-medium">Company</h2>
+				<div className="flex flex-wrap items-end gap-3">
+					<div className="min-w-[12rem] flex-1 space-y-1">
+						<Label htmlFor="billing-company">Company name</Label>
+						<Input
+							id="billing-company"
+							maxLength={200}
+							placeholder="e.g. Acme Holdings Inc."
+							value={companyName}
+							onChange={event => setCompanyName(event.target.value)}
+						/>
+					</div>
+					<Button
+						type="button"
+						variant="outline"
+						disabled={updateAccount.isPending}
+						onClick={saveCompany}
+					>
+						Save company
+					</Button>
+				</div>
+			</section>
 
 			<section className="space-y-3 rounded-lg border p-4">
 				<h2 className="text-sm font-medium">Retainer</h2>
 				<p className="text-muted-foreground text-xs">
-					The monthly fee this client already pays you. Each covered month adds one line to the
-					statement. Notarial acts with no separate charge stay ₱0.
+					Monthly amount is a credit pool for the current Manila month. Document fees on retainer
+					quotes deduct from the remaining balance; the client still pays ₱0 on the platform. The
+					flat monthly retainer line still posts on the statement.
 				</p>
 				{active ? (
-					<RetainerSummary retainer={active} />
+					<RetainerSummary retainer={active} showPool />
 				) : (
 					<p className="text-muted-foreground text-sm">No active retainer.</p>
 				)}
@@ -129,6 +204,16 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				) : null}
 				{detail.account.status === "active" ? (
 					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1 sm:col-span-2">
+							<Label htmlFor="retainer-company">Company</Label>
+							<Input
+								id="retainer-company"
+								maxLength={200}
+								placeholder="e.g. Acme Holdings Inc."
+								value={companyName}
+								onChange={event => setCompanyName(event.target.value)}
+							/>
+						</div>
 						<div className="space-y-1">
 							<Label htmlFor="retainer-amount">Monthly amount (PHP)</Label>
 							<Input

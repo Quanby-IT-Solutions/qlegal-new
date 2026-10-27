@@ -110,7 +110,10 @@ export class DocumentReviewRequestsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
 			const key = req.headers["idempotency-key"]
-			if (key && key !== input.dmsBatchId)
+			// Only a DMS batch ties the key to dmsBatchId. The mobile app sends an
+			// Idempotency-Key on every create without a DMS batch; refusing those
+			// meant no request could be created from the phone.
+			if (key && input.dmsBatchId && key !== input.dmsBatchId)
 				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
 			return this.service.create(qlegal, input)
 		})
