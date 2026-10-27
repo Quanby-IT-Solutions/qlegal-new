@@ -157,7 +157,14 @@ class SettingsScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             key: const Key('settings-screen-scroll'),
-            padding: AppLayout.pagePadding,
+            // **The bottom inset as scroll padding** (MQA-2, 2026-10-27). Settings is a
+            // pushed screen now (`WN-159`), so the help pill is drawn over it, and the
+            // `bottom: false` above (from when it was a tab) left Sign out under the pill
+            // at the end of the page. Rows still scroll beneath the pill; the last one
+            // stops clear of it.
+            padding:
+                AppLayout.pagePadding +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
