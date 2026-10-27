@@ -4179,27 +4179,32 @@ export class AppointmentsService {
 		if (isWaived && quotedTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
+		const billingCompanyId = input.billingCompanyId?.trim() || null
 		if (isBillingArrangement) {
-			const oneTransaction =
-				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
-			if (oneTransaction) {
-				// One-transaction: document fees are statement charges; client pays ₱0 on-platform.
-				if (quoteExternalPaidFeePhp === null || quoteExternalPaidFeePhp < 1) {
-					quoteExternalPaidFeePhp = quotedTotalPhp
-				}
-				await this.clientBilling.assertActiveAccount(row.enpUserId, row.clientUserId)
-			} else if (quotedTotalPhp > 0) {
-				// Retainer credit pool: book fees deduct from the monthly remaining balance.
+			if (!billingCompanyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Select a billing company with a monthly retainer.",
+				})
+			}
+			if (typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Billing arrangement uses a company monthly retainer only. Remove the outside fee amount.",
+				})
+			}
+			if (quotedTotalPhp > 0) {
 				await this.clientBilling.assertRetainerCoverage(
 					row.enpUserId,
-					row.clientUserId,
+					billingCompanyId,
 					quotedTotalPhp
 				)
-				quoteExternalPaidFeePhp = null
 			} else {
-				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
-				quoteExternalPaidFeePhp = null
+				await this.clientBilling.assertActiveRetainerForCompany(
+					row.enpUserId,
+					billingCompanyId
+				)
 			}
+			quoteExternalPaidFeePhp = null
 		}
 		const needsOnlinePayment =
 			quotedTotalPhp > 0 &&
@@ -4268,6 +4273,7 @@ export class AppointmentsService {
 				quoteSecretaryName: input.secretaryName.trim() || null,
 				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
 				quoteExternalPaidFeePhp,
+				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
 				quotePaymentChannel: isBillingArrangement
 					? "billing_arrangement"
 					: isWaived
@@ -4347,19 +4353,16 @@ export class AppointmentsService {
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
-			const outsideFee = row.quoteExternalPaidFeePhp
-			if (typeof outsideFee === "number" && outsideFee >= 1) {
-				await this.clientBilling.recordOutsideArrangement({
-					enpUserId: row.enpUserId,
-					clientUserId: row.clientUserId,
-					appointmentId: row.id,
-					amountPhp: outsideFee,
-					description: row.title?.trim() || "Billing arrangement",
-					actorUserId: ctx.userId,
+			const companyId = row.quoteBillingCompanyId?.trim()
+			if (!companyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This quote is missing a billing company. Ask the notary to resend it.",
 				})
-			} else if (notarialFeePhp > 0) {
+			}
+			if (notarialFeePhp > 0) {
 				await this.clientBilling.recordRetainerUsage({
 					enpUserId: row.enpUserId,
+					billingCompanyId: companyId,
 					clientUserId: row.clientUserId,
 					appointmentId: row.id,
 					amountPhp: notarialFeePhp,
@@ -4367,7 +4370,7 @@ export class AppointmentsService {
 					actorUserId: ctx.userId,
 				})
 			} else {
-				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+				await this.clientBilling.assertActiveRetainerForCompany(row.enpUserId, companyId)
 			}
 			return this.finalizeBookingQuoteAcceptance(row, "billed")
 		}
@@ -5006,6 +5009,8 @@ export class AppointmentsService {
 					quoteSecretaryName: source.quoteSecretaryName,
 					quoteSecretaryPhone: source.quoteSecretaryPhone,
 					quoteExternalPaidFeePhp: source.quoteExternalPaidFeePhp,
+					quoteBillingCompanyId: source.quoteBillingCompanyId,
+					quotePaymentChannel: source.quotePaymentChannel,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
 							? (source.bookingPaymentMethod ?? "online")
@@ -9771,6 +9776,7 @@ export class AppointmentsService {
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
 						: (reviewFeeByAppointmentId.get(row.id) ?? null),
+				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel: row.quotePaymentChannel ?? null,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
