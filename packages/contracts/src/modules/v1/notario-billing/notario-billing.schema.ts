@@ -5,8 +5,9 @@ export const NotarioBillingInvoiceStatusEnum = z.enum(["issued", "paid", "void",
 export const NotarioBillingInvoiceLineSchema = z.object({
 	description: z.string(),
 	quantity: z.number().int(),
-	unitPricePhp: z.number().int(),
-	amountPhp: z.number().int(),
+	/** PHP with centavos allowed (2 dp). */
+	unitPricePhp: z.number(),
+	amountPhp: z.number(),
 })
 
 export const NotarioBillingInvoiceSchema = z.object({
@@ -17,9 +18,10 @@ export const NotarioBillingInvoiceSchema = z.object({
 	periodEnd: z.string().nullable(),
 	dueAt: z.string().nullable(),
 	issuedAt: z.string().nullable(),
-	subtotalPhp: z.number().int(),
-	vatPhp: z.number().int(),
-	totalPhp: z.number().int(),
+	/** PHP with centavos allowed (2 dp). */
+	subtotalPhp: z.number(),
+	vatPhp: z.number(),
+	totalPhp: z.number(),
 	currency: z.string(),
 	payUrl: z.string().nullable(),
 	qrCodeUrl: z.string().nullable(),
