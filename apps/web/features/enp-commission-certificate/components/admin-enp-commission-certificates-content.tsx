@@ -28,13 +28,6 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
-	Pagination,
-	PaginationContent,
-	PaginationItem,
-	PaginationNext,
-	PaginationPrevious,
-} from "@/core/components/ui/pagination"
-import {
 	Table,
 	TableBody,
 	TableCell,
@@ -275,38 +268,26 @@ export function AdminEnpCommissionCertificatesContent() {
 						<p className="text-muted-foreground text-xs">
 							Page {page} of {totalPages} · {total.toLocaleString("en-PH")} certificates
 						</p>
-						<Pagination className="mx-0 w-auto">
-							<PaginationContent>
-								<PaginationItem>
-									<PaginationPrevious
-										href="#"
-										text="Previous"
-										className={
-											page <= 1 || listQ.isFetching ? "pointer-events-none opacity-50" : undefined
-										}
-										onClick={event => {
-											event.preventDefault()
-											if (page > 1 && !listQ.isFetching) setPage(page - 1)
-										}}
-									/>
-								</PaginationItem>
-								<PaginationItem>
-									<PaginationNext
-										href="#"
-										text="Next"
-										className={
-											page >= totalPages || listQ.isFetching
-												? "pointer-events-none opacity-50"
-												: undefined
-										}
-										onClick={event => {
-											event.preventDefault()
-											if (page < totalPages && !listQ.isFetching) setPage(page + 1)
-										}}
-									/>
-								</PaginationItem>
-							</PaginationContent>
-						</Pagination>
+						<div className="flex items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={page <= 1 || listQ.isFetching}
+								onClick={() => setPage(current => Math.max(1, current - 1))}
+							>
+								Previous
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={page >= totalPages || listQ.isFetching}
+								onClick={() => setPage(current => Math.min(totalPages, current + 1))}
+							>
+								Next
+							</Button>
+						</div>
 					</div>
 				) : null}
 			</CardContent>
