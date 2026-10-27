@@ -83,6 +83,19 @@ describe("SessionSignerRolesField", () => {
 		)
 	})
 
+	it("shows each signer name on the role label when provided", () => {
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				onChange={() => {}}
+				signerNames={["Atty. Rivera", "Maria Cruz"]}
+			/>
+		)
+
+		expect(screen.getByText("Signer 1 — Atty. Rivera")).toBeInTheDocument()
+		expect(screen.getByText("Signer 2 — Maria Cruz")).toBeInTheDocument()
+	})
+
 	it("hides ENP schedule for REN meetings and syncs ENP to signer time", () => {
 		const onChange = vi.fn()
 

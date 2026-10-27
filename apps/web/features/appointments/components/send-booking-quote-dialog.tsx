@@ -7,10 +7,13 @@ import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstAmount,
-	EDST_COUNT_DEFAULT,
+	defaultEdstCountForNotarialAct,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	minEdstCountForNotarialAct,
 	normalizeEdstAtcCode,
 	notarialActRateFor,
+	notarialActRequiresEdst,
 	parseEdstAmountPhp,
 	parseQuotedFeePhp,
 	resolveQuotedFeeAndEdst,
@@ -203,6 +206,7 @@ export function SendBookingQuoteDialog({
 		const seedFeePhp = defaultType
 			? defaultType.pricePhpSnapshot
 			: (notarialActRateFor(rates, defaultAct) ?? 0)
+		const seededEdstCount = defaultEdstCountForNotarialAct(defaultAct)
 		setLines(
 			attachments.map(att => ({
 				fileObjectId: att.fileObjectId,
@@ -211,7 +215,7 @@ export function SendBookingQuoteDialog({
 				feePhp: String(seedQuotedFeePhp(seedFeePhp, 0)),
 				feeRemarks: "",
 				enpDocumentTypeId: defaultType?.id ?? "",
-				edstCount: EDST_COUNT_DEFAULT,
+				edstCount: seededEdstCount,
 				edstAmountPhp: "",
 				edstAtcCode: "",
 			}))
@@ -290,6 +294,14 @@ export function SendBookingQuoteDialog({
 		)
 		if (missingRemarks) {
 			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
+			return
+		}
+
+		const missingEdst = lines.find(
+			line => notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1
+		)
+		if (missingEdst) {
+			toast.error(`${missingEdst.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`)
 			return
 		}
 
@@ -571,14 +583,21 @@ export function SendBookingQuoteDialog({
 														onValueChange={v => {
 															const act = v as NotarizationType
 															const rate = notarialActRateFor(actRates, act)
+															const nextEdstCount = Math.max(
+																line.edstCount,
+																minEdstCountForNotarialAct(act)
+															)
 															patchLine(line.fileObjectId, {
 																notarizationType: act,
+																...(nextEdstCount !== line.edstCount
+																	? { edstCount: nextEdstCount }
+																	: {}),
 																...(rate !== null && !line.enpDocumentTypeId
 																	? {
 																			feePhp: String(
 																				seedQuotedFeePhp(
 																					rate,
-																					line.edstCount > 0
+																					nextEdstCount > 0
 																						? parseEdstAmountPhp(line.edstAmountPhp)
 																						: 0
 																				)
@@ -662,6 +681,7 @@ export function SendBookingQuoteDialog({
 												amountPhp={line.edstAmountPhp}
 												atcCode={line.edstAtcCode}
 												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
+												minCount={minEdstCountForNotarialAct(line.notarizationType)}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount => {
 													const previousAmount =
