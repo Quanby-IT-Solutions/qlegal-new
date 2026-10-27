@@ -28,6 +28,7 @@ const ELIGIBLE_BILLING: ClientBillingEligibility = {
 		notes: null,
 		arrangementUnbilledPhp: 0,
 		platformDuePhp: 0,
+		companyName: "Acme Holdings",
 		activeRetainer: {
 			id: "ret-1",
 			accountId: "acct-1",
@@ -36,6 +37,8 @@ const ELIGIBLE_BILLING: ClientBillingEligibility = {
 			startsAt: "2026-01-01T00:00:00.000Z",
 			endsAt: null,
 			status: "active",
+			usedPhp: 2800,
+			remainingPhp: 17200,
 		},
 		createdAt: "2026-01-01T00:00:00.000Z",
 	},
@@ -173,6 +176,18 @@ describe("QuotePaymentChannelFields", () => {
 		await user.click(screen.getByRole("button", { name: "Resolve" }))
 		expect(onResolve).toHaveBeenCalledWith({ paymentChannel: "cash" })
 	})
+
+	it("shows the retainer remaining pool when an active retainer exists", async () => {
+		const user = userEvent.setup()
+		render(
+			<Harness allowCash showOutright eligibility={ELIGIBLE_BILLING} onResolve={vi.fn()} />
+		)
+
+		await user.click(
+			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
+		)
+		expect(screen.getByText(/₱17,200 of ₱20,000 left this month/i)).toBeInTheDocument()
+	})
 })
 
 describe("quoteSendPaymentSelection", () => {
@@ -191,17 +206,34 @@ describe("quoteSendPaymentSelection", () => {
 		})
 	})
 
-	it("refuses a retainer billing arrangement when document fees are above ₱0", () => {
+	it("accepts a retainer billing arrangement when document fees are within the remaining pool", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 1500,
+				selection: { paymentChannel: "billing_arrangement" },
+				billingEligible: true,
+				hasActiveRetainer: true,
+				billingArrangementKind: "retainer",
+				retainerRemainingPhp: 7200,
+			})
+		).toEqual({
+			ok: true,
+			payment: { paymentChannel: "billing_arrangement" },
+		})
+	})
+
+	it("refuses a retainer billing arrangement when document fees exceed remaining", () => {
 		const result = quoteSendPaymentSelection({
-			totalPhp: 1500,
+			totalPhp: 8000,
 			selection: { paymentChannel: "billing_arrangement" },
 			billingEligible: true,
 			hasActiveRetainer: true,
 			billingArrangementKind: "retainer",
+			retainerRemainingPhp: 7200,
 		})
 		expect(result.ok).toBe(false)
 		if (!result.ok) {
-			expect(result.message).toMatch(/retainer-backed/i)
+			expect(result.message).toMatch(/exceed the retainer remaining/i)
 		}
 	})
 
@@ -298,12 +330,14 @@ describe("quoteRetainerDraft", () => {
 				monthlyAmountPhp: "20000",
 				coverage: "  secretaries cert  ",
 				startsOn: "2026-10-01",
+				companyName: "  Acme  ",
 			})
 		).toEqual({
 			ok: true,
 			monthlyAmountPhp: 20000,
 			coverage: "secretaries cert",
 			startsOn: "2026-10-01",
+			companyName: "Acme",
 		})
 	})
 
@@ -313,13 +347,38 @@ describe("quoteRetainerDraft", () => {
 				monthlyAmountPhp: "",
 				coverage: "Certificates",
 				startsOn: "2026-10-01",
+				companyName: "",
 			}).ok
 		).toBe(false)
 		expect(
-			quoteRetainerDraft({ monthlyAmountPhp: "20000", coverage: "  ", startsOn: "2026-10-01" }).ok
+			quoteRetainerDraft({
+				monthlyAmountPhp: "20000",
+				coverage: "  ",
+				startsOn: "2026-10-01",
+				companyName: "",
+			}).ok
 		).toBe(false)
 		expect(
-			quoteRetainerDraft({ monthlyAmountPhp: "20000", coverage: "Certificates", startsOn: "" }).ok
+			quoteRetainerDraft({
+				monthlyAmountPhp: "20000",
+				coverage: "Certificates",
+				startsOn: "",
+				companyName: "",
+			}).ok
+		).toBe(false)
+	})
+
+	it("requires company when asked", () => {
+		expect(
+			quoteRetainerDraft(
+				{
+					monthlyAmountPhp: "20000",
+					coverage: "Certificates",
+					startsOn: "2026-10-01",
+					companyName: "",
+				},
+				{ requireCompany: true }
+			).ok
 		).toBe(false)
 	})
 })

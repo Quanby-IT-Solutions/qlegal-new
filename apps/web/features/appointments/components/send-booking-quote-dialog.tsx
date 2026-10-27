@@ -68,6 +68,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import {
 	useClientBillingEligibilityQuery,
+	useGrantBillingAccountMutation,
 	useSetBillingRetainerMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -118,6 +119,7 @@ export function SendBookingQuoteDialog({
 	onSent,
 }: SendBookingQuoteDialogProps) {
 	const sendQuote = useSendBookingQuoteMutation()
+	const grantAccount = useGrantBillingAccountMutation()
 	const setRetainer = useSetBillingRetainerMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
@@ -134,16 +136,22 @@ export function SendBookingQuoteDialog({
 		altpaynetEnabled,
 	})
 	const billingEligibilityQ = useClientBillingEligibilityQuery(appointment?.clientId, open)
+	const needsGrantAccount =
+		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "retainer" &&
+		billingEligibilityQ.data?.reason === "no_account"
 	const needsNewRetainer =
 		paymentChannel.channel === "billing_arrangement" &&
 		paymentChannel.billingArrangementKind === "retainer" &&
-		Boolean(billingEligibilityQ.data?.eligible) &&
+		(Boolean(billingEligibilityQ.data?.eligible) || needsGrantAccount) &&
 		!billingEligibilityQ.data?.account?.activeRetainer
 	const isOneTransactionBilling =
 		paymentChannel.channel === "billing_arrangement" &&
 		paymentChannel.billingArrangementKind === "one_transaction"
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
+	const retainerRemainingPhp =
+		billingEligibilityQ.data?.account?.activeRetainer?.remainingPhp ?? null
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -266,7 +274,14 @@ export function SendBookingQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!appointment || sendQuote.isPending || setRetainer.isPending || esnappedBlocked) return
+		if (
+			!appointment ||
+			sendQuote.isPending ||
+			setRetainer.isPending ||
+			grantAccount.isPending ||
+			esnappedBlocked
+		)
+			return
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
@@ -305,19 +320,26 @@ export function SendBookingQuoteDialog({
 			})
 		}
 
-		function sendBookingQuote(hasActiveRetainer: boolean) {
+		function sendBookingQuote(hasActiveRetainer: boolean, remainingPhp?: number | null) {
 			const payment = quoteSendPaymentSelection({
 				totalPhp,
 				selection:
 					totalPhp === 0 ||
 					needsPaymentChannel ||
 					isArrangementChannel ||
-					billingEligibilityQ.data?.eligible
+					billingEligibilityQ.data?.eligible ||
+					needsGrantAccount
 						? paymentChannel.resolve()
 						: { paymentChannel: "altpaynet" },
-				billingEligible: Boolean(billingEligibilityQ.data?.eligible),
+				billingEligible:
+					Boolean(billingEligibilityQ.data?.eligible) || needsGrantAccount || hasActiveRetainer,
 				hasActiveRetainer,
 				billingArrangementKind: paymentChannel.billingArrangementKind,
+				retainerRemainingPhp:
+					remainingPhp ??
+					(hasActiveRetainer && needsNewRetainer
+						? Number.parseInt(paymentChannel.retainerDraft.monthlyAmountPhp, 10)
+						: retainerRemainingPhp),
 			})
 			if (!payment.ok) {
 				toast.error(payment.message)
@@ -360,15 +382,12 @@ export function SendBookingQuoteDialog({
 			)
 		}
 
-		if (needsNewRetainer) {
-			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft)
+		function saveRetainerThenSend(accountId: string) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
 			if (!retainer.ok) {
 				toast.error(retainer.message)
-				return
-			}
-			const accountId = billingEligibilityQ.data?.account?.id
-			if (!accountId) {
-				toast.error("Set a monthly retainer on this client's billing account first.")
 				return
 			}
 			setRetainer.mutate(
@@ -377,13 +396,46 @@ export function SendBookingQuoteDialog({
 					monthlyAmountPhp: retainer.monthlyAmountPhp,
 					coverage: retainer.coverage,
 					startsOn: retainer.startsOn,
+					...(retainer.companyName ? { companyName: retainer.companyName } : {}),
 				},
 				{
-					onSuccess: () => sendBookingQuote(true),
+					onSuccess: () => sendBookingQuote(true, retainer.monthlyAmountPhp),
 					onError: error =>
 						toast.error(getOrpcMutationErrorMessage(error, "Could not save the retainer.")),
 				}
 			)
+		}
+
+		if (needsNewRetainer) {
+			const retainer = quoteRetainerDraft(paymentChannel.retainerDraft, {
+				requireCompany: needsGrantAccount || !billingEligibilityQ.data?.account?.companyName,
+			})
+			if (!retainer.ok) {
+				toast.error(retainer.message)
+				return
+			}
+			const accountId = billingEligibilityQ.data?.account?.id
+			if (!accountId) {
+				if (!booking.clientId) {
+					toast.error("Set a monthly retainer on this client's billing account first.")
+					return
+				}
+				grantAccount.mutate(
+					{
+						clientUserId: booking.clientId,
+						...(retainer.companyName ? { companyName: retainer.companyName } : {}),
+					},
+					{
+						onSuccess: account => saveRetainerThenSend(account.id),
+						onError: error =>
+							toast.error(
+								getOrpcMutationErrorMessage(error, "Could not grant the billing account.")
+							),
+					}
+				)
+				return
+			}
+			saveRetainerThenSend(accountId)
 			return
 		}
 
@@ -776,8 +828,14 @@ export function SendBookingQuoteDialog({
 							disabled={
 								sendQuote.isPending ||
 								setRetainer.isPending ||
+								grantAccount.isPending ||
 								esnappedBlocked ||
-								(needsNewRetainer && !quoteRetainerDraft(paymentChannel.retainerDraft).ok) ||
+								(needsNewRetainer &&
+									!quoteRetainerDraft(paymentChannel.retainerDraft, {
+										requireCompany:
+											needsGrantAccount ||
+											!billingEligibilityQ.data?.account?.companyName,
+									}).ok) ||
 								lines.some(
 									line =>
 										parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0

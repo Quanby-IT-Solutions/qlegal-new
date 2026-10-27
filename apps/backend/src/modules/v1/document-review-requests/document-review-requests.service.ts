@@ -2703,7 +2703,7 @@ export class DocumentReviewRequestsService {
 					sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 				0
 			)
-		const quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
+		let quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
 			platformTotalPhp: inputQuoteTotalPhp,
 			externalPaidFeePhp: input.externalPaidFeePhp,
 			paymentChannel: input.paymentChannel,
@@ -2731,11 +2731,22 @@ export class DocumentReviewRequestsService {
 		}
 		if (isBillingArrangement) {
 			const enpUserId = requireAssignedEnpUserId(row)
-			if (inputQuoteTotalPhp > 0) {
-				// One-transaction: line fees are notarial book / statement amounts; client pays ₱0.
+			const oneTransaction =
+				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
+			if (oneTransaction) {
+				// One-transaction: line fees are statement charges; client pays ₱0 on-platform.
 				await this.clientBilling.assertActiveAccount(enpUserId, row.clientUserId)
+			} else if (inputQuoteTotalPhp > 0) {
+				await this.clientBilling.assertRetainerCoverage(
+					enpUserId,
+					row.clientUserId,
+					inputQuoteTotalPhp
+				)
+				// Retainer draws are tracked separately; do not post as one-transaction statement charges.
+				quoteExternalPaidFeePhp = null
 			} else {
 				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+				quoteExternalPaidFeePhp = null
 			}
 		}
 		const useExternalPayment =
@@ -3521,6 +3532,15 @@ export class DocumentReviewRequestsService {
 					documentReviewRequestId: row.id,
 					amountPhp: outsideFee,
 					description: row.title?.trim() || "Billing arrangement",
+					actorUserId: ctx.userId,
+				})
+			} else if (feeTotal > 0) {
+				await this.clientBilling.recordRetainerUsage({
+					enpUserId,
+					clientUserId: row.clientUserId,
+					documentReviewRequestId: row.id,
+					amountPhp: feeTotal,
+					description: row.title?.trim() || "Retainer usage",
 					actorUserId: ctx.userId,
 				})
 			} else {

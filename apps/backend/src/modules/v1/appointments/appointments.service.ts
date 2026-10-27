@@ -4177,14 +4177,25 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
 		if (isBillingArrangement) {
-			if (quotedTotalPhp > 0) {
-				// One-transaction: document fees are notarial book / statement amounts; client pays ₱0.
+			const oneTransaction =
+				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
+			if (oneTransaction) {
+				// One-transaction: document fees are statement charges; client pays ₱0 on-platform.
 				if (quoteExternalPaidFeePhp === null || quoteExternalPaidFeePhp < 1) {
 					quoteExternalPaidFeePhp = quotedTotalPhp
 				}
 				await this.clientBilling.assertActiveAccount(row.enpUserId, row.clientUserId)
+			} else if (quotedTotalPhp > 0) {
+				// Retainer credit pool: book fees deduct from the monthly remaining balance.
+				await this.clientBilling.assertRetainerCoverage(
+					row.enpUserId,
+					row.clientUserId,
+					quotedTotalPhp
+				)
+				quoteExternalPaidFeePhp = null
 			} else {
 				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+				quoteExternalPaidFeePhp = null
 			}
 		}
 		const needsOnlinePayment =
@@ -4338,6 +4349,15 @@ export class AppointmentsService {
 					appointmentId: row.id,
 					amountPhp: outsideFee,
 					description: row.title?.trim() || "Billing arrangement",
+					actorUserId: ctx.userId,
+				})
+			} else if (notarialFeePhp > 0) {
+				await this.clientBilling.recordRetainerUsage({
+					enpUserId: row.enpUserId,
+					clientUserId: row.clientUserId,
+					appointmentId: row.id,
+					amountPhp: notarialFeePhp,
+					description: row.title?.trim() || "Retainer usage",
 					actorUserId: ctx.userId,
 				})
 			} else {
