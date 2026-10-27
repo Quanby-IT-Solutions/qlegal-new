@@ -67,7 +67,9 @@ describe("QuotePaymentChannelFields", () => {
 		await user.click(
 			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
 		)
-		expect(screen.getByRole("radio", { name: "Acme Holdings" })).toBeInTheDocument()
+		expect(screen.getByRole("combobox", { name: "Billing company" })).toHaveTextContent(
+			/Acme Holdings.*₱20,000 left/
+		)
 		expect(screen.queryByRole("radio", { name: "One transaction" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("radio", { name: "Monthly retainer" })).not.toBeInTheDocument()
 	})
