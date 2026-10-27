@@ -59,8 +59,8 @@ function outsideAmountIssue(
 /**
  * A ₱0 quote with no payment channel still needs an outside amount.
  * Waive, quote statement, and a retainer-backed billing arrangement do not.
- * One-transaction billing arrangement uses positive line fees as book prices and requires
- * an outside/arrangement amount (usually equal to the line total).
+ * One-transaction billing arrangement sends a positive externalPaidFeePhp (book prices).
+ * Retainer + document fees omits externalPaidFeePhp; fees draw from the monthly credit pool.
  */
 export function externalPaidFeeQuoteIssue(input: {
 	platformTotalPhp: number
@@ -69,15 +69,7 @@ export function externalPaidFeeQuoteIssue(input: {
 }): { path: "externalPaidFeePhp"; message: string } | null {
 	const raw = input.externalPaidFeePhp
 	if (input.paymentChannel === "billing_arrangement") {
-		if (input.platformTotalPhp > 0) {
-			if (raw === undefined || raw === null) {
-				return {
-					path: "externalPaidFeePhp",
-					message: BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
-				}
-			}
-			return outsideAmountIssue(raw)
-		}
+		// Omitted outside amount = retainer pool (any line total). Provided = one transaction.
 		if (raw === undefined || raw === null) return null
 		return outsideAmountIssue(raw)
 	}
@@ -107,8 +99,9 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 		}
 		return null
 	}
-	if (input.paymentChannel === "billing_arrangement" && input.platformTotalPhp > 0) {
-		const raw = input.externalPaidFeePhp ?? input.platformTotalPhp
+	if (input.paymentChannel === "billing_arrangement") {
+		const raw = input.externalPaidFeePhp
+		if (raw === undefined || raw === null) return null
 		const issue = outsideAmountIssue(raw)
 		if (issue) throw new Error(issue.message)
 		return raw
@@ -121,8 +114,9 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 
 /**
  * Billing arrangement never collects on the platform.
- * Positive line fees are one-transaction notarial book prices and need an arrangement amount.
- * Zero line fees are the retainer path (no outside amount required here).
+ * One-transaction sends externalPaidFeePhp; retainer (with or without document fees) omits it.
+ * Kept for callers that still refine billing quotes; no longer requires an outside amount
+ * when line fees are positive (retainer credit pool).
  */
 export function refineBillingArrangementPlatformFee(
 	value: {
@@ -134,14 +128,15 @@ export function refineBillingArrangementPlatformFee(
 	ctx: z.RefinementCtx
 ) {
 	if (value.paymentChannel !== "billing_arrangement") return
-	const platformTotalPhp = platformFeePhpFromQuoteInput(value)
-	if (platformTotalPhp === null || platformTotalPhp === 0) return
-	if (value.externalPaidFeePhp !== undefined && value.externalPaidFeePhp !== null) return
-	ctx.addIssue({
-		code: "custom",
-		message: BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
-		path: ["externalPaidFeePhp"],
-	})
+	const raw = value.externalPaidFeePhp
+	if (raw === undefined || raw === null) return
+	if (!Number.isInteger(raw) || raw < 1) {
+		ctx.addIssue({
+			code: "custom",
+			message: BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
+			path: ["externalPaidFeePhp"],
+		})
+	}
 }
 
 /** A waived quote collects nothing: platform total ₱0 and no outside amount. */

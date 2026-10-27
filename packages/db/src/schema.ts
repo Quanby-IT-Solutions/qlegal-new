@@ -5128,7 +5128,8 @@ export const documentReviewOffers = createTable(
 )
 
 export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
-export type ClientBillingChargeKind = "charge" | "adjustment"
+/** `retainer_usage` draws against the monthly credit pool; excluded from statement arrangement totals. */
+export type ClientBillingChargeKind = "charge" | "adjustment" | "retainer_usage"
 export type ClientBillingStatementStatus = "issued" | "void"
 export type ClientBillingRetainerStatus = "active" | "ended"
 
@@ -5154,6 +5155,8 @@ export const clientBillingAccounts = createTable(
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
+		/** Optional company / organization label for this billing relationship. */
+		companyName: t.text("company_name"),
 		notes: t.text("notes"),
 		createdByUserId: t
 			.text("created_by_user_id")
@@ -5234,10 +5237,14 @@ export const clientBillingCharges = createTable(
 		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
-			.where(sql`${t.kind} = 'charge' AND ${t.appointmentId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_review_uidx")
 			.on(t.documentReviewRequestId)
-			.where(sql`${t.kind} = 'charge' AND ${t.documentReviewRequestId} IS NOT NULL`),
+			.where(
+				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.documentReviewRequestId} IS NOT NULL`
+			),
 		uniqueIndex("client_billing_charges_retainer_period_uidx")
 			.on(t.retainerId, t.retainerPeriodStart)
 			.where(sql`${t.retainerId} IS NOT NULL AND ${t.retainerPeriodStart} IS NOT NULL`),

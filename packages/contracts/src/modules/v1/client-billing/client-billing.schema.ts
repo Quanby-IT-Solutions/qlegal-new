@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 export const ClientBillingAccountStatusEnum = z.enum(["active", "suspended", "closed"])
-export const ClientBillingChargeKindEnum = z.enum(["charge", "adjustment"])
+export const ClientBillingChargeKindEnum = z.enum(["charge", "adjustment", "retainer_usage"])
 export const ClientBillingStatementStatusEnum = z.enum(["issued", "void"])
 export const ClientBillingRetainerStatusEnum = z.enum(["active", "ended"])
 
@@ -25,6 +25,10 @@ export const ClientBillingRetainerSchema = z.object({
 	startsAt: z.string(),
 	endsAt: z.string().nullable(),
 	status: ClientBillingRetainerStatusEnum,
+	/** Document fees drawn against this retainer in the current Manila month. */
+	usedPhp: z.number().int().nonnegative().default(0),
+	/** monthlyAmountPhp − usedPhp for the current Manila month. */
+	remainingPhp: z.number().int().nonnegative().default(0),
 })
 
 export const ClientBillingAccountSchema = z.object({
@@ -36,6 +40,8 @@ export const ClientBillingAccountSchema = z.object({
 	clientEmail: z.string().nullable(),
 	status: ClientBillingAccountStatusEnum,
 	termsDays: z.number().int(),
+	/** Optional company / organization label for this billing relationship. */
+	companyName: z.string().nullable().default(null),
 	notes: z.string().nullable(),
 	/** Outside fees accepted but not yet on a statement. */
 	arrangementUnbilledPhp: z.number().int().nonnegative(),
@@ -113,6 +119,7 @@ export const ListClientBillingAccountsResultSchema = z.object({
 export const GrantClientBillingAccountInputSchema = z.object({
 	clientUserId: z.string().min(1),
 	termsDays: z.number().int().min(1).max(120).default(30),
+	companyName: z.string().trim().max(200).optional(),
 	notes: z.string().trim().max(500).optional(),
 })
 
@@ -122,6 +129,8 @@ export const SetClientBillingRetainerInputSchema = z.object({
 	coverage: z.string().trim().min(1).max(500),
 	/** Calendar date the agreement starts (YYYY-MM-DD), Asia/Manila. */
 	startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+	/** When set, updates the billing account company label. */
+	companyName: z.string().trim().max(200).optional(),
 })
 
 export const EndClientBillingRetainerInputSchema = z.object({
@@ -132,6 +141,7 @@ export const UpdateClientBillingAccountInputSchema = z.object({
 	accountId: z.string().min(1),
 	status: ClientBillingAccountStatusEnum.optional(),
 	termsDays: z.number().int().min(1).max(120).optional(),
+	companyName: z.string().trim().max(200).nullable().optional(),
 	notes: z.string().trim().max(500).nullable().optional(),
 })
 

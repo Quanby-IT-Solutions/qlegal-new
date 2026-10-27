@@ -7,7 +7,6 @@ import {
 } from "../appointments/appointments.schema.js"
 import { SendDocumentReviewQuoteSchema } from "../document-review-requests/document-review-requests.schema.js"
 import {
-	BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
 	EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE,
 	EXTERNAL_PAID_FEE_REQUIRED_MESSAGE,
 	resolveConsultationPlatformFeePhp,
@@ -68,13 +67,16 @@ describe("resolveQuoteExternalPaidFeePhp", () => {
 		).toBeNull()
 	})
 
-	it("uses document fees as the arrangement amount for a one-transaction billing quote", () => {
+	it("returns null for retainer billing with document fees when no outside amount is sent", () => {
 		expect(
 			resolveQuoteExternalPaidFeePhp({
 				platformTotalPhp: 1500,
 				paymentChannel: "billing_arrangement",
 			})
-		).toBe(1500)
+		).toBeNull()
+	})
+
+	it("uses the outside amount for a one-transaction billing quote", () => {
 		expect(
 			resolveQuoteExternalPaidFeePhp({
 				platformTotalPhp: 1500,
@@ -248,15 +250,18 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 		}
 	})
 
-	it("requires an arrangement amount when billing arrangement has positive document fees", () => {
+	it("accepts a retainer billing arrangement with document fees and no outside amount", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [PAID_LINE],
 			paymentChannel: "billing_arrangement",
 		})
-		expect(result.success).toBe(false)
-		expect(messages(result)).toContain(BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE)
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("billing_arrangement")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
 	})
 
 	it("accepts a one-transaction billing arrangement with document fees and an arrangement amount", () => {
