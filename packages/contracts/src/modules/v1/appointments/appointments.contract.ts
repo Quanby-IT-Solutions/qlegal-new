@@ -392,7 +392,8 @@ export const appointmentsContract = {
 		.route({
 			method: "GET",
 			path: "/appointments/{id}/edst-documents",
-			summary: "ENP lists instruments with eDST stamps and their BIR receipt details",
+			summary:
+				"ENP or assigned secretary lists instruments with eDST stamps and their BIR receipt details",
 			tags: ["Appointments"],
 		})
 		.input(ListAppointmentEdstDocumentsSchema)
@@ -402,7 +403,8 @@ export const appointmentsContract = {
 		.route({
 			method: "PUT",
 			path: "/appointments/{id}/edst-documents/{fileObjectId}",
-			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			summary:
+				"ENP or assigned secretary records BIR eDST receipt details printed on the notarial certificate",
 			tags: ["Appointments"],
 		})
 		.input(UpdateAppointmentDocumentEdstSchema)

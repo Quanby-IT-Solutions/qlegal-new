@@ -69,7 +69,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "GET",
 			path: "/document-review-requests/{id}/edst-documents",
-			summary: "ENP lists uploaded instruments with eDST stamps and their BIR receipt details",
+			summary:
+				"ENP or assigned secretary lists uploaded instruments with eDST stamps and their BIR receipt details",
 			tags: ["Document Review Requests"],
 		})
 		.input(ListAppointmentEdstDocumentsSchema)
@@ -79,7 +80,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "PUT",
 			path: "/document-review-requests/{id}/edst-documents/{fileObjectId}",
-			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			summary:
+				"ENP or assigned secretary records BIR eDST receipt details printed on the notarial certificate",
 			tags: ["Document Review Requests"],
 		})
 		.input(UpdateAppointmentDocumentEdstSchema)
