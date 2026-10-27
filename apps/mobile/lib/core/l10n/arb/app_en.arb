@@ -2837,6 +2837,14 @@
   "@reqQuoteDeclineConsequence": {
     "description": "REQ-2 / SF-24 — the consequence stated before the action. Declining a quote costs nothing, unlike cancelling a booked appointment, and says the document is not lost."
   },
+  "reqDocumentJuratUnsigned": "If your document is a jurat (a sworn statement), upload it unsigned. You sign it during the session with your notary.",
+  "@reqDocumentJuratUnsigned": {
+    "description": "FLOW-2 — on the add-document step of a notarization request. The server refuses a pre-signed jurat; web says the same at upload."
+  },
+  "enpQuoteJuratLiveOnly": "A jurat is signed during the session, so it cannot be pre-signed.",
+  "@enpQuoteJuratLiveOnly": {
+    "description": "FLOW-2 — under the signing mode of a jurat line in the ENP quote sheet, where Pre-signed is disabled."
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."

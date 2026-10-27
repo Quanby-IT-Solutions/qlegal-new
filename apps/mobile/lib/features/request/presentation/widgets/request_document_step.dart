@@ -127,6 +127,16 @@ class RequestDocumentStep extends StatelessWidget {
               : theme.textTheme.headlineMedium,
         ),
         SizedBox(height: asksFields ? AppSpacing.xs : AppSpacing.md),
+        // FLOW-2: said before the file is picked, as web's upload step does. The server
+        // refuses a pre-signed jurat, so a signed one would come back at quote time.
+        if (draft.effectivePurpose.requiresDocument) ...<Widget>[
+          Text(
+            l10n.reqDocumentJuratUnsigned,
+            key: const Key('request-document-jurat-notice'),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         // **Every document, in the order they will be sent** (MUL-3). One card each: the
         // name the notary will see, what it was stored as, and the way to change it.
         for (final (int index, RequestDocument document)

@@ -111,10 +111,16 @@ class _QuoteLine {
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
       stamps = TextEditingController(text: '${file['edstCount'] ?? 0}'),
       act = file['notarizationType'] as String? ?? 'acknowledgment',
-      signing = file['signingMode'] as String? ?? 'live',
+      // A jurat is never pre-signed (FLOW-2); one that arrives so starts live.
+      signing = file['notarizationType'] == 'jurat'
+          ? 'live'
+          : file['signingMode'] as String? ?? 'live',
       roles =
-          (file['sessionSignerRoles'] as List?)?.cast<String>().toList() ??
-          ['enp', 'principal'];
+          file['notarizationType'] == 'jurat' &&
+              file['signingMode'] == 'pre_signed'
+          ? ['enp', 'principal']
+          : (file['sessionSignerRoles'] as List?)?.cast<String>().toList() ??
+                ['enp', 'principal'];
   final Map<String, dynamic> file;
   final TextEditingController fee, instrument, stamps;
 
@@ -668,6 +674,20 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
 
   /// One "I confirm" tick (SHIP-14). The label wraps, so it stays readable at the
   /// largest text size, and the whole row is the tap target.
+  /// Sets a line's signing mode and everything that follows from it.
+  ///
+  /// One place for the notary's own choice and for a jurat forcing Live (FLOW-2): the mode
+  /// decides who signs in the session, and a mode the notary did not tick is not confirmed.
+  void _setSigning(_QuoteLine l, String mode) {
+    l.signing = mode;
+    l.signingConfirmed = false;
+    l.roles = mode == 'pre_signed' ? ['enp'] : ['enp', 'principal'];
+    final at = l.schedules.first;
+    l.schedules
+      ..clear()
+      ..addAll(List.filled(l.roles.length, at));
+  }
+
   Widget _confirmation({
     required Key key,
     required String label,
@@ -1057,7 +1077,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       .toList(),
                                   onChanged: _sending
                                       ? null
-                                      : (v) => setState(() => l.act = v!),
+                                      : (v) => setState(() {
+                                          l.act = v!;
+                                          // As web does: a jurat is live, and a mode the
+                                          // notary did not choose is not confirmed.
+                                          if (v == 'jurat' &&
+                                              l.signing != 'live') {
+                                            _setSigning(l, 'live');
+                                          }
+                                        }),
                                 ),
                               if (!widget.record.isConsultation)
                                 TextFormField(
@@ -1082,6 +1110,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                               if (!widget.bookingQuote &&
                                   !widget.record.isConsultation) ...[
                                 DropdownButtonFormField<String>(
+                                  // Keyed on the mode, so a change made by the act (a jurat
+                                  // forces Live) is drawn: `initialValue` is read once.
+                                  key: ValueKey(
+                                    'enp-quote-signing-${l.file['fileObjectId']}-${l.signing}',
+                                  ),
                                   initialValue: l.signing,
                                   isExpanded: true,
                                   isDense: false,
@@ -1097,8 +1130,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                         context.l10n.enpQuoteModeLive,
                                       ),
                                     ),
+                                    // FLOW-2: a jurat is signed in the session; the server refuses
+                                    // it pre-signed (`appointments.schema.ts`, 10/24).
                                     DropdownMenuItem(
                                       value: 'pre_signed',
+                                      enabled: l.act != 'jurat',
                                       child: Text(
                                         context.l10n.enpQuoteModePreSigned,
                                       ),
@@ -1106,20 +1142,24 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   ],
                                   onChanged: _sending
                                       ? null
-                                      : (v) => setState(() {
-                                          l.signing = v!;
-                                          l.signingConfirmed = false;
-                                          l.roles = v == 'pre_signed'
-                                              ? ['enp']
-                                              : ['enp', 'principal'];
-                                          final at = l.schedules.first;
-                                          l.schedules
-                                            ..clear()
-                                            ..addAll(
-                                              List.filled(l.roles.length, at),
-                                            );
-                                        }),
+                                      : (v) =>
+                                            setState(() => _setSigning(l, v!)),
                                 ),
+                                if (l.act == 'jurat')
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.xs,
+                                    ),
+                                    child: Text(
+                                      context.l10n.enpQuoteJuratLiveOnly,
+                                      key: ValueKey(
+                                        'enp-quote-jurat-live-only-${l.file['fileObjectId']}',
+                                      ),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ),
                                 _confirmation(
                                   key: ValueKey(
                                     'enp-quote-confirm-signing-${l.file['fileObjectId']}',

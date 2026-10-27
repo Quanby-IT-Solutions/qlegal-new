@@ -2213,6 +2213,14 @@ class AppL10nEn extends AppL10n {
       'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.';
 
   @override
+  String get reqDocumentJuratUnsigned =>
+      'If your document is a jurat (a sworn statement), upload it unsigned. You sign it during the session with your notary.';
+
+  @override
+  String get enpQuoteJuratLiveOnly =>
+      'A jurat is signed during the session, so it cannot be pre-signed.';
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12022,6 +12030,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteDeclineConsequence =>
       '«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqDocumentJuratUnsigned =>
+      '«Îf ÿôûř ðôçûméñţ îš á ĵûřáţ (á šŵôřñ šţáţéméñţ), ûpļôáð îţ ûñšîğñéð. Ÿôû šîğñ îţ ðûřîñğ ţĥé šéššîôñ ŵîţĥ ÿôûř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteJuratLiveOnly =>
+      '«Á ĵûřáţ îš šîğñéð ðûřîñğ ţĥé šéššîôñ, šô îţ çáññôţ bé přé-šîğñéð. ng ang mga sa ay at ito para»';
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';

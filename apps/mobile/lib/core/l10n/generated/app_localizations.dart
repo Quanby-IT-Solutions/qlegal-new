@@ -3804,6 +3804,18 @@ abstract class AppL10n {
   /// **'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.'**
   String get reqQuoteDeclineConsequence;
 
+  /// FLOW-2 — on the add-document step of a notarization request. The server refuses a pre-signed jurat; web says the same at upload.
+  ///
+  /// In en, this message translates to:
+  /// **'If your document is a jurat (a sworn statement), upload it unsigned. You sign it during the session with your notary.'**
+  String get reqDocumentJuratUnsigned;
+
+  /// FLOW-2 — under the signing mode of a jurat line in the ENP quote sheet, where Pre-signed is disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'A jurat is signed during the session, so it cannot be pre-signed.'**
+  String get enpQuoteJuratLiveOnly;
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:

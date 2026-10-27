@@ -619,6 +619,8 @@
   "reqQuoteAcceptedInPersonAt": "«Áççépţéð. Pļéášé vîšîţ ÿôûř ñôţářÿ ôñ {time} ţô šîğñ îñ péřšôñ. ng ang mga sa ay at ito»",
   "reqQuoteDeclineTitle": "«Ðéçļîñé ţĥîš qûôţé? ng ang mga»",
   "reqQuoteDeclineConsequence": "«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "reqDocumentJuratUnsigned": "«Îf ÿôûř ðôçûméñţ îš á ĵûřáţ (á šŵôřñ šţáţéméñţ), ûpļôáð îţ ûñšîğñéð. Ÿôû šîğñ îţ ðûřîñğ ţĥé šéššîôñ ŵîţĥ ÿôûř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
+  "enpQuoteJuratLiveOnly": "«Á ĵûřáţ îš šîğñéð ðûřîñğ ţĥé šéššîôñ, šô îţ çáññôţ bé přé-šîğñéð. ng ang mga sa ay at ito para»",
   "reqPhoneTitle": "«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»",
   "reqPhoneBody": "«Ŵé ñééð á Pĥîļîppîñé môbîļé ñûmbéř béfôřé ÿôû šéñð á řéqûéšţ. Îţ îš šávéð ţô ÿôûř přôfîļé. ng ang mga sa ay at ito para ng ang»",
   "reqPhoneLabel": "«Môbîļé ñûmbéř ng ang»",
