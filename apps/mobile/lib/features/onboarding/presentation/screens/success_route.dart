@@ -70,7 +70,13 @@ class _SuccessRouteState extends ConsumerState<SuccessRoute> {
           ? _checkAgain
           : null,
       isCheckingAgain: _checking,
-      onSignOut: () => confirmAndSignOut(context, ref),
+      // **Leaves for sign-in itself**, as Settings does. This is an onboarding route, which
+      // the router lets a signed-out user stay on, so a sign-out that only cleared the
+      // session left the user looking at their review (MQA-2, 2026-10-27).
+      onSignOut: () async {
+        final bool signedOut = await confirmAndSignOut(context, ref);
+        if (signedOut && context.mounted) context.go(AppRoutes.login);
+      },
       onContinue: (String destination) async {
         if (outcome == OnboardingOutcome.verified) {
           await ref.read(onboardingStateProvider.notifier).completeOnboarding();

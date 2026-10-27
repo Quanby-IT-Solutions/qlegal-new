@@ -5,6 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/local_data_owner.dart';
+import 'package:mobile/core/auth/session_controller.dart';
+import 'package:mobile/core/auth/sign_out_purge.dart';
+import 'package:mobile/core/auth/token_store.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/completion_source.dart';
@@ -16,6 +23,7 @@ import 'package:mobile/features/onboarding/presentation/screens/success_route.da
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
 
@@ -40,6 +48,15 @@ void main() {
         onboardingProgressStorageProvider.overrideWithValue(
           InMemorySecureStore(),
         ),
+        sessionControllerProvider.overrideWith((Ref ref) {
+          final InMemorySecureStore vault = InMemorySecureStore();
+          return SessionController(
+            store: TokenStore(vault),
+            client: _Auth(),
+            purge: _Purge(),
+            owner: LocalDataOwner(vault),
+          );
+        }),
       ],
     );
     addTearDown(container.dispose);
@@ -58,6 +75,11 @@ void main() {
           path: '/success',
           builder: (BuildContext context, GoRouterState state) =>
               SuccessRoute(outcome: outcome),
+        ),
+        GoRoute(
+          path: AppRoutes.login,
+          builder: (BuildContext context, GoRouterState state) =>
+              const Scaffold(body: Text('sign in')),
         ),
         for (final String destination in IntentDestination.all.values.toSet())
           GoRoute(
@@ -174,6 +196,31 @@ void main() {
       );
     });
 
+    // MQA-2, 2026-10-27: Sign out on the review screen cleared the session and left the
+    // user on "We're checking your details". The review screen is an onboarding route, and
+    // the router lets a signed-out user stay on one, so nothing moved them.
+    testWidgets('signing out from the review leaves for sign-in', (
+      WidgetTester tester,
+    ) async {
+      await pumpRoute(
+        tester,
+        intent: OnboardingIntent.notarize,
+        outcome: OnboardingOutcome.pendingReview,
+      );
+
+      await tester.tap(find.byKey(const Key('success-sign-out')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(QConfirmationDialog),
+          matching: find.widgetWithText(QButton, 'Sign out'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('sign in'), findsOneWidget);
+    });
+
     testWidgets('a flag already set is left alone', (
       WidgetTester tester,
     ) async {
@@ -200,6 +247,19 @@ void main() {
       );
     });
   });
+}
+
+class _Auth implements AuthClient {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Purge implements SignOutPurge {
+  @override
+  Future<void> run() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final Map<WidgetTester, ProviderContainer> _containers =
