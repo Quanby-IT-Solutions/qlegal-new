@@ -919,6 +919,16 @@ export class AuthProfileService {
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
 				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
+				enpCommissionCertificate: {
+					status: enpRow.commissionCertificateStatus,
+					fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+					submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+					reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+					rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+					noticeDismissedAt: dateToIsoOrNull(
+						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
+					),
+				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
