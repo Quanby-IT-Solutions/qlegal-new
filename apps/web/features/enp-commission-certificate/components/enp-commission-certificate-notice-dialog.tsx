@@ -26,6 +26,7 @@ export function EnpCommissionCertificateNoticeDialog({ profile }: { profile: Use
 	if (
 		profile.accountRoleBadge !== "lawyer" ||
 		certificate?.status === "approved" ||
+		certificate?.fileObjectId ||
 		certificate?.noticeDismissedAt
 	) {
 		return null
