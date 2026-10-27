@@ -374,11 +374,13 @@ void main() {
     late bool accepted;
     late int profileReads;
     late ProviderContainer container;
+    late IdentityStatus identity;
 
     setUp(() {
       terms = _FakeTerms();
       accepted = false;
       profileReads = 0;
+      identity = IdentityStatus.unverified;
     });
 
     /// A router that applies the real rules, reading the same provider the app's does.
@@ -398,10 +400,14 @@ void main() {
                 email: 'juan@example.ph',
                 role: 'client',
                 owesTermsAcceptance: !accepted,
+                identityStatus: identity,
               ),
             );
           }),
           termsAcceptanceClientProvider.overrideWithValue(terms),
+          profileClientProvider.overrideWithValue(
+            const UnavailableProfileClient(),
+          ),
         ],
         retry: (int _, Object _) => null,
       );
@@ -466,8 +472,12 @@ void main() {
     }
 
     Future<void> tickAndAccept(WidgetTester tester) async {
+      // Scrolled to, as a thumb would: the under-review notice (MQA-2) pushes both below
+      // the fold of a 402x874 phone.
+      await tester.ensureVisible(find.byKey(const Key('terms-gate-agree')));
       await tester.tap(find.byKey(const Key('terms-gate-agree')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('terms-gate-accept')));
       await tester.tap(find.byKey(const Key('terms-gate-accept')));
       await tester.pumpAndSettle();
     }
@@ -540,6 +550,59 @@ void main() {
       expect(terms.calls, 1);
       expect(find.text('identity-screen'), findsOneWidget);
       expect(find.text('home-screen'), findsNothing);
+    });
+
+    // MQA-5 pass, 2026-10-27, Miguel's iPhone: after the selfie went to manual review,
+    // "Go to NotarioPH" led to this step, Accept was refused (403 "Complete identity
+    // verification before entering the platform.") and the step sent him back to the
+    // identity steps, which ended at the same pending screen: a loop with no way to wait.
+    testWidgets(
+      'MQA-2: under review, the step waits with Check again instead of '
+      'sending the user back through verification',
+      (WidgetTester tester) async {
+        identity = IdentityStatus.pending;
+        terms.result = TermsAcceptance.identityRequired;
+        await pump(tester, owes: true);
+
+        expect(
+          find.byKey(const Key('terms-gate-under-review')),
+          findsOneWidget,
+        );
+        await tickAndAccept(tester);
+
+        expect(terms.calls, 1);
+        expect(find.text('identity-screen'), findsNothing);
+        expect(
+          find.byKey(const Key('terms-gate-under-review')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('terms-gate-check-again')), findsOneWidget);
+      },
+    );
+
+    testWidgets('MQA-2: once the review passes, Check again goes on to Home', (
+      WidgetTester tester,
+    ) async {
+      identity = IdentityStatus.pending;
+      terms.result = TermsAcceptance.identityRequired;
+      await pump(tester, owes: true);
+      await tester.ensureVisible(find.byKey(const Key('terms-gate-agree')));
+      await tester.tap(find.byKey(const Key('terms-gate-agree')));
+      await tester.pumpAndSettle();
+
+      identity = IdentityStatus.verified;
+      terms.result = TermsAcceptance.accepted;
+      await tester.ensureVisible(
+        find.byKey(const Key('terms-gate-check-again')),
+      );
+      await tester.tap(find.byKey(const Key('terms-gate-check-again')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('terms-gate-under-review')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('terms-gate-accept')));
+      await tester.tap(find.byKey(const Key('terms-gate-accept')));
+      await tester.pumpAndSettle();
+      expect(find.text('home-screen'), findsOneWidget);
     });
 
     testWidgets('a failed acceptance says so on the step and can be retried', (
