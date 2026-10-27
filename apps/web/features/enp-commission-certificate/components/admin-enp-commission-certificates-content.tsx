@@ -144,8 +144,11 @@ export function AdminEnpCommissionCertificatesContent() {
 	const busy = approve.isPending || reject.isPending
 
 	React.useEffect(() => {
+		// Only clamp after we have a real total. While the next page is loading,
+		// `total` can briefly look like 0 and would otherwise snap back to page 1.
+		if (!listQ.isFetched || listQ.isPlaceholderData) return
 		if (page > totalPages) setPage(totalPages)
-	}, [page, totalPages])
+	}, [page, totalPages, listQ.isFetched, listQ.isPlaceholderData])
 
 	return (
 		<Card>
