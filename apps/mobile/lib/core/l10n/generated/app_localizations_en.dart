@@ -2280,6 +2280,23 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String enpQuoteIncludesDst(int amount) {
+    return 'Includes ₱$amount DST in the notarial fee.';
+  }
+
+  @override
+  String get enpQuoteEdstAmountLabel => 'eDST amount paid (₱)';
+
+  @override
+  String get enpQuoteEdstAmountNeeded => 'Enter the eDST amount paid.';
+
+  @override
+  String get enpQuoteEdstAtcLabel => 'eDST ATC code';
+
+  @override
+  String get enpQuoteEdstAtcNeeded => 'Enter the eDST ATC code.';
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -8283,11 +8300,6 @@ class AppL10nEn extends AppL10n {
       'Attached stamps stay on the document. The quoted fee is ₱0.';
 
   @override
-  String enpQuoteIncludesCount30Dst(Object count) {
-    return 'Includes $count × ₱30 DST in the notarial fee.';
-  }
-
-  @override
   String get enpQuoteDocument => 'Document';
 
   @override
@@ -12158,6 +12170,24 @@ class AppL10nEnXa extends AppL10nEn {
   String enpQuotePurpose(String purpose) {
     return '«Pûřpôšé: $purpose ng ang»';
   }
+
+  @override
+  String enpQuoteIncludesDst(int amount) {
+    return '«Îñçļûðéš ₱$amount ÐŠŢ îñ ţĥé ñôţářîáļ féé. ng ang mga sa»';
+  }
+
+  @override
+  String get enpQuoteEdstAmountLabel => '«éÐŠŢ ámôûñţ páîð (₱) ng ang mga»';
+
+  @override
+  String get enpQuoteEdstAmountNeeded =>
+      '«Éñţéř ţĥé éÐŠŢ ámôûñţ páîð. ng ang mga»';
+
+  @override
+  String get enpQuoteEdstAtcLabel => '«éÐŠŢ ÁŢÇ çôðé ng ang»';
+
+  @override
+  String get enpQuoteEdstAtcNeeded => '«Éñţéř ţĥé éÐŠŢ ÁŢÇ çôðé. ng ang mga»';
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';
@@ -18352,11 +18382,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpQuoteAttachedStampsStayOn =>
       '«Áţţáçĥéð šţámpš šţáÿ ôñ ţĥé ðôçûméñţ. Ţĥé qûôţéð féé îš ₱0. ng ang mga sa ay at ito»';
-
-  @override
-  String enpQuoteIncludesCount30Dst(Object count) {
-    return '«Îñçļûðéš $count × ₱30 ÐŠŢ îñ ţĥé ñôţářîáļ féé. ng ang mga sa ay»';
-  }
 
   @override
   String get enpQuoteDocument => '«Ðôçûméñţ ng ang»';

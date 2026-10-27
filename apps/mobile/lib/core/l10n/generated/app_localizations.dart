@@ -3900,6 +3900,36 @@ abstract class AppL10n {
   /// **'Purpose: {purpose}'**
   String enpQuotePurpose(String purpose);
 
+  /// FLOW-8 — under the eDST stamps: the DST amount the notary typed, which the fee must cover. Replaces the fixed ₱30-per-stamp line.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes ₱{amount} DST in the notarial fee.'**
+  String enpQuoteIncludesDst(int amount);
+
+  /// FLOW-8 — with stamps attached: what was paid for them, in whole pesos.
+  ///
+  /// In en, this message translates to:
+  /// **'eDST amount paid (₱)'**
+  String get enpQuoteEdstAmountLabel;
+
+  /// FLOW-8 — the server's wording when stamps are attached without an amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the eDST amount paid.'**
+  String get enpQuoteEdstAmountNeeded;
+
+  /// FLOW-8 — the BIR ATC code for the stamps; letters and numbers, up to 16.
+  ///
+  /// In en, this message translates to:
+  /// **'eDST ATC code'**
+  String get enpQuoteEdstAtcLabel;
+
+  /// FLOW-8 — the server's wording when stamps are attached without an ATC code.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the eDST ATC code.'**
+  String get enpQuoteEdstAtcNeeded;
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:
@@ -14063,12 +14093,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Attached stamps stay on the document. The quoted fee is ₱0.'**
   String get enpQuoteAttachedStampsStayOn;
-
-  /// ENP quote sheet (PAL-131): Includes $count × ₱30 DST in the notarial fee.
-  ///
-  /// In en, this message translates to:
-  /// **'Includes {count} × ₱30 DST in the notarial fee.'**
-  String enpQuoteIncludesCount30Dst(Object count);
 
   /// ENP quote sheet (PAL-131): Document
   ///

@@ -2918,6 +2918,31 @@
       }
     }
   },
+  "enpQuoteIncludesDst": "Includes ₱{amount} DST in the notarial fee.",
+  "@enpQuoteIncludesDst": {
+    "description": "FLOW-8 — under the eDST stamps: the DST amount the notary typed, which the fee must cover. Replaces the fixed ₱30-per-stamp line.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "enpQuoteEdstAmountLabel": "eDST amount paid (₱)",
+  "@enpQuoteEdstAmountLabel": {
+    "description": "FLOW-8 — with stamps attached: what was paid for them, in whole pesos."
+  },
+  "enpQuoteEdstAmountNeeded": "Enter the eDST amount paid.",
+  "@enpQuoteEdstAmountNeeded": {
+    "description": "FLOW-8 — the server's wording when stamps are attached without an amount."
+  },
+  "enpQuoteEdstAtcLabel": "eDST ATC code",
+  "@enpQuoteEdstAtcLabel": {
+    "description": "FLOW-8 — the BIR ATC code for the stamps; letters and numbers, up to 16."
+  },
+  "enpQuoteEdstAtcNeeded": "Enter the eDST ATC code.",
+  "@enpQuoteEdstAtcNeeded": {
+    "description": "FLOW-8 — the server's wording when stamps are attached without an ATC code."
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."
@@ -10692,15 +10717,6 @@
   "enpQuoteAttachedStampsStayOn": "Attached stamps stay on the document. The quoted fee is ₱0.",
   "@enpQuoteAttachedStampsStayOn": {
     "description": "ENP quote sheet (PAL-131): Attached stamps stay on the document. The quoted fee is ₱0."
-  },
-  "enpQuoteIncludesCount30Dst": "Includes {count} × ₱30 DST in the notarial fee.",
-  "@enpQuoteIncludesCount30Dst": {
-    "description": "ENP quote sheet (PAL-131): Includes $count × ₱30 DST in the notarial fee.",
-    "placeholders": {
-      "count": {
-        "type": "Object"
-      }
-    }
   },
   "enpQuoteDocument": "Document",
   "@enpQuoteDocument": {

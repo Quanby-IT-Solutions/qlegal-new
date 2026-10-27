@@ -40,6 +40,9 @@ void main() {
                   'documentType': 'Affidavit of Loss',
                   'feePhp': 0,
                   'edstCount': 2,
+                  // FLOW-8: stamps carry what was paid and the ATC code.
+                  'edstAmountPhp': 60,
+                  'edstAtcCode': 'DS114',
                 },
               ],
             }),
@@ -87,6 +90,8 @@ void main() {
     expect(sent, isNotNull);
     expect(sent!['lineItems'][0]['feePhp'], 0);
     expect(sent!['lineItems'][0]['edstCount'], 2);
+    expect(sent!['lineItems'][0]['edstAmountPhp'], 60);
+    expect(sent!['lineItems'][0]['edstAtcCode'], 'DS114');
   });
   testWidgets('backend rejection remains visible and form can be retried', (
     tester,

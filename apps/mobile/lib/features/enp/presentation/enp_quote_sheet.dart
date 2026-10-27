@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'enp_quote_document_type.dart';
 import 'enp_quote_fee_remarks.dart';
 import 'enp_quote_payment_channel.dart';
@@ -110,6 +111,12 @@ class _QuoteLine {
       remarks = TextEditingController(),
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
       stamps = TextEditingController(text: '${file['edstCount'] ?? 0}'),
+      edstAmount = TextEditingController(
+        text: file['edstAmountPhp'] == null ? '' : '${file['edstAmountPhp']}',
+      ),
+      edstAtc = TextEditingController(
+        text: (file['edstAtcCode'] as String?) ?? '',
+      ),
       act = file['notarizationType'] as String? ?? 'acknowledgment',
       // A jurat is never pre-signed (FLOW-2); one that arrives so starts live.
       signing = file['notarizationType'] == 'jurat'
@@ -123,6 +130,13 @@ class _QuoteLine {
                 ['enp', 'principal'];
   final Map<String, dynamic> file;
   final TextEditingController fee, instrument, stamps;
+
+  /// What was paid for the stamps, and the BIR ATC code (FLOW-8). Asked only when stamps
+  /// are attached; the server on `dev` requires both then, and no longer assumes ₱30 each.
+  final TextEditingController edstAmount, edstAtc;
+
+  /// The DST already counted in [fee], so a change moves the fee by the difference.
+  int edstApplied = 0;
 
   /// Why this document's fee is ₱0, for the notarial book (SHIP-16). Read only while the
   /// fee is ₱0.
@@ -138,6 +152,8 @@ class _QuoteLine {
   /// server refuses a review quote line without both, so they start unticked every time.
   bool typeConfirmed = false, signingConfirmed = false;
   void dispose() {
+    edstAmount.dispose();
+    edstAtc.dispose();
     fee.dispose();
     remarks.dispose();
     instrument.dispose();
@@ -436,8 +452,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       // document, and the price is the lawyer's fee alone.
       if (widget.record.isConsultation) return;
       final type = _catalog.firstWhere((t) => t['id'] == value);
+      // `seedQuotedFeePhp`: the service fee plus the DST the notary typed (FLOW-8).
       line.fee.text =
-          '${(type['pricePhp'] as num).toInt() + (int.tryParse(line.stamps.text) ?? 0) * 30}';
+          '${(type['pricePhp'] as num).toInt() + _edstAmount(line)}';
+      line.edstApplied = _edstAmount(line);
     } else {
       line.selectedType = value;
       line.instrument.text = value == quoteOtherInstrument ? '' : value;
@@ -454,7 +472,24 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     }
     final fee = int.tryParse(line.fee.text) ?? 0;
     if (fee == 0) return fee;
-    return math.max(fee, (int.tryParse(line.stamps.text) ?? 0) * 30);
+    // `quotedFeePhpWithEdstFloor`: the fee covers the DST typed, not ₱30 a stamp (FLOW-8).
+    return math.max(fee, _edstAmount(line));
+  }
+
+  /// The DST the notary typed for this line, or 0 with no stamps or nothing typed.
+  int _edstAmount(_QuoteLine line) => (int.tryParse(line.stamps.text) ?? 0) == 0
+      ? 0
+      : int.tryParse(line.edstAmount.text.trim()) ?? 0;
+
+  /// `adjustQuotedFeePhpForEdstAmount`: a changed amount moves the fee by the difference,
+  /// never below the new amount; a ₱0 fee stays ₱0.
+  void _edstAmountChanged(_QuoteLine line) {
+    final previous = line.edstApplied;
+    final next = _edstAmount(line);
+    line.edstApplied = next;
+    final fee = int.tryParse(line.fee.text) ?? 0;
+    if (fee == 0 || next == previous) return;
+    line.fee.text = '${math.max(next, fee + (next - previous))}';
   }
 
   int get _consultationFee => int.tryParse(_fee.text.trim()) ?? 0;
@@ -587,6 +622,12 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             'edstCount': widget.record.isConsultation
                 ? 0
                 : int.parse(l.stamps.text.trim()),
+            // FLOW-8: required by `dev` with stamps; today's staging drops both.
+            if (!widget.record.isConsultation &&
+                (int.tryParse(l.stamps.text.trim()) ?? 0) > 0) ...{
+              'edstAmountPhp': int.parse(l.edstAmount.text.trim()),
+              'edstAtcCode': l.edstAtc.text.trim().toUpperCase(),
+            },
             if (!widget.bookingQuote &&
                 _catalog.isEmpty &&
                 l.instrument.text.trim().isNotEmpty)
@@ -831,10 +872,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   Widget _stampPicker(_QuoteLine line) {
     final count = int.tryParse(line.stamps.text) ?? 0;
     void change(int next) => setState(() {
-      final fee = int.tryParse(line.fee.text) ?? 0;
-      line.fee.text =
-          '${fee == 0 ? 0 : math.max(next * 30, fee + (next - count) * 30)}';
       line.stamps.text = '$next';
+      // No stamps, no DST; stamps again, the typed amount counts again (FLOW-8).
+      _edstAmountChanged(line);
     });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -843,7 +883,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         Text(
           _lineFee(line) == 0
               ? context.l10n.enpQuoteAttachedStampsStayOn
-              : context.l10n.enpQuoteIncludesCount30Dst(count),
+              : context.l10n.enpQuoteIncludesDst(_edstAmount(line)),
         ),
         Row(
           children: [
@@ -864,6 +904,39 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             ),
           ],
         ),
+        // FLOW-8: with stamps attached, what was paid and the ATC code, both required.
+        if (count > 0) ...[
+          TextFormField(
+            key: ValueKey('enp-quote-edst-amount-${line.file['fileObjectId']}'),
+            controller: line.edstAmount,
+            enabled: !_sending,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: context.l10n.enpQuoteEdstAmountLabel,
+            ),
+            onChanged: (_) => setState(() => _edstAmountChanged(line)),
+            validator: (v) => (int.tryParse(v?.trim() ?? '') ?? 0) > 0
+                ? null
+                : context.l10n.enpQuoteEdstAmountNeeded,
+          ),
+          TextFormField(
+            key: ValueKey('enp-quote-edst-atc-${line.file['fileObjectId']}'),
+            controller: line.edstAtc,
+            enabled: !_sending,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+              LengthLimitingTextInputFormatter(16),
+            ],
+            decoration: InputDecoration(
+              labelText: context.l10n.enpQuoteEdstAtcLabel,
+            ),
+            validator: (v) => (v?.trim() ?? '').isEmpty
+                ? context.l10n.enpQuoteEdstAtcNeeded
+                : null,
+          ),
+        ],
       ],
     );
   }
