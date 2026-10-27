@@ -1006,7 +1006,18 @@ class HttpRequestClient implements RequestClient {
   Future<void> cancelReviewRequest(String requestId) async {
     // The id travels in the path, and the contract's input is the id alone — so there is
     // no body to send.
-    await _dio.post<Object?>(cancelReviewRequestEndpoint(requestId));
+    final Response<Object?> first = await _dio.post<Object?>(
+      cancelReviewRequestEndpoint(requestId),
+    );
+    // **A withdrawal, not a hand-off** (MQA-4, 2026-10-27, Miguel's call). `cancel` on a
+    // request sent to one notary releases it to the open pool (`open`), and only cancels
+    // an unassigned open one; the user had pressed "Delete ... cannot be undone" and found
+    // the request still waiting for a notary. Once released it is unassigned, so the
+    // second call is the one that withdraws it. Never more than two.
+    final Object? body = first.data;
+    if (body is Map && body['status'] == 'open') {
+      await _dio.post<Object?>(cancelReviewRequestEndpoint(requestId));
+    }
   }
 
   @override
