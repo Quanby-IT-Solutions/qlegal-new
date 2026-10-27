@@ -45,8 +45,8 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 		Boolean(profile.certificateId) ||
 		(Boolean(profile.commissionNumber?.trim()) && Boolean(profile.commissionExpiry))
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	const canUpload =
-		!isEnp && !hasExistingCertificate && status !== "pending" && status !== "approved"
+	// `hasExistingCertificate` already covers status === "approved".
+	const canUpload = !isEnp && !hasExistingCertificate && status !== "pending"
 
 	if (isEnp && !certificate?.fileObjectId) return null
 	if (!isEnp && hasExistingCertificate && !certificate?.fileObjectId && status === "none") {
