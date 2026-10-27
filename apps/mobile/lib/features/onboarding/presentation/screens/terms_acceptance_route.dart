@@ -105,7 +105,13 @@ class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
         ),
       ),
       onAccept: _accept,
-      onSignOut: () => confirmAndSignOut(context, ref),
+      // **Leaves for sign-in itself**, as Settings and the review screen do. Left to the
+      // router, a phone with an unfinished sign-up of its own resumed it, and the user who
+      // had signed out landed on "Step 1 of 4, creating your account" (MQA-2, 2026-10-27).
+      onSignOut: () async {
+        final bool signedOut = await confirmAndSignOut(context, ref);
+        if (signedOut && context.mounted) context.go(AppRoutes.login);
+      },
     );
   }
 }
