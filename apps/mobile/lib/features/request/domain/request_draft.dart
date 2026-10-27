@@ -180,7 +180,12 @@ class RequestDocument {
     required this.title,
     this.mimeType,
     this.sizeBytes = 0,
+    this.purpose = '',
   });
+
+  /// Why the client needs it notarized (FLOW-5), sent as `purposeOfNotarization` and
+  /// written to the notarial register. Required on a notarization, as on web.
+  final String purpose;
 
   /// The stored files, in page order.
   final List<String> fileObjectIds;
@@ -200,13 +205,25 @@ class RequestDocument {
     title: next,
     mimeType: mimeType,
     sizeBytes: sizeBytes,
+    purpose: purpose,
   );
+
+  RequestDocument withPurpose(String next) => RequestDocument(
+    fileObjectIds: fileObjectIds,
+    title: title,
+    mimeType: mimeType,
+    sizeBytes: sizeBytes,
+    purpose: next,
+  );
+
+  bool get hasPurpose => purpose.trim().isNotEmpty;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'fileObjectIds': fileObjectIds,
     'title': title,
     'mimeType': mimeType,
     'sizeBytes': sizeBytes,
+    'purpose': purpose,
   };
 
   static RequestDocument? fromJson(Object? raw) {
@@ -218,6 +235,7 @@ class RequestDocument {
       title: raw['title'] as String? ?? '',
       mimeType: raw['mimeType'] as String?,
       sizeBytes: (raw['sizeBytes'] as num?)?.toInt() ?? 0,
+      purpose: raw['purpose'] as String? ?? '',
     );
   }
 
@@ -227,11 +245,17 @@ class RequestDocument {
       other.title == title &&
       other.mimeType == mimeType &&
       other.sizeBytes == sizeBytes &&
+      other.purpose == purpose &&
       _sameIds(other.fileObjectIds, fileObjectIds);
 
   @override
-  int get hashCode =>
-      Object.hash(title, mimeType, sizeBytes, Object.hashAll(fileObjectIds));
+  int get hashCode => Object.hash(
+    title,
+    mimeType,
+    sizeBytes,
+    purpose,
+    Object.hashAll(fileObjectIds),
+  );
 
   static bool _sameIds(List<String> a, List<String> b) {
     if (a.length != b.length) return false;
@@ -540,8 +564,11 @@ class RequestDraft {
     // **A consultation may have nothing to read yet** (NPR-2). The create contract refuses
     // a notarisation with no documents and allows a consultation with none, so the step
     // that collects one is satisfied either by a document or by the purpose not needing it.
+    // FLOW-5: on a notarization every document also says why (web requires it too).
     RequestStep.document =>
-      documents.isNotEmpty || !effectivePurpose.requiresDocument,
+      !effectivePurpose.requiresDocument ||
+          (documents.isNotEmpty &&
+              documents.every((RequestDocument d) => d.hasPurpose)),
     RequestStep.mode =>
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&

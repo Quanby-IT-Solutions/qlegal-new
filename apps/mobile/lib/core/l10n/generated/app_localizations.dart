@@ -3870,6 +3870,36 @@ abstract class AppL10n {
   /// **'Secretary phone (optional)'**
   String get enpQuoteSecretaryPhone;
 
+  /// FLOW-5 — per document on the add-document step; sent as purposeOfNotarization and written to the notarial register. Required, as on web.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose of notarization'**
+  String get reqDocumentPurposeLabel;
+
+  /// FLOW-5 — placeholder in the purpose field (web's wording).
+  ///
+  /// In en, this message translates to:
+  /// **'Why do you need this notarized?'**
+  String get reqDocumentPurposeHint;
+
+  /// FLOW-5 — under the purpose field (web's wording).
+  ///
+  /// In en, this message translates to:
+  /// **'A short reason is enough, like a bank requirement or a property transfer.'**
+  String get reqDocumentPurposeHelper;
+
+  /// FLOW-5 — why Continue is held on the document step when a document has no purpose.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the purpose of each document to continue.'**
+  String get reqDocumentPurposeNeeded;
+
+  /// FLOW-5 — under a document in the ENP quote sheet: the client's purpose of notarization.
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose: {purpose}'**
+  String enpQuotePurpose(String purpose);
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:

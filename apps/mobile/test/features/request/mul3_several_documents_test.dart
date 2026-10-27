@@ -27,12 +27,16 @@ import 'wir14_test.dart' show shellLike;
 /// builds the list, what leaves the phone, and the review that confirms it.
 
 const RequestDocument _deed = RequestDocument(
+  // FLOW-5: a notarization document says why.
+  purpose: 'Bank requirement',
   fileObjectIds: <String>['file-deed'],
   title: 'Deed of Sale',
   mimeType: 'application/pdf',
   sizeBytes: 10 * 1024 * 1024,
 );
 const RequestDocument _affidavit = RequestDocument(
+  // FLOW-5: a notarization document says why.
+  purpose: 'Bank requirement',
   fileObjectIds: <String>['file-aff-1', 'file-aff-2'],
   title: 'Affidavit of Loss',
   sizeBytes: 4 * 1024 * 1024,
@@ -124,7 +128,11 @@ void main() {
         for (int i = 0; i < RequestDraft.maxFiles; i++) {
           expect(draft.canAttachMore, isTrue);
           draft = draft.withDocument(
-            RequestDocument(fileObjectIds: <String>['f$i'], title: 'Doc $i'),
+            RequestDocument(
+              fileObjectIds: <String>['f$i'],
+              title: 'Doc $i',
+              purpose: 'Bank requirement',
+            ),
           );
         }
         expect(draft.canAttachMore, isFalse);
@@ -140,7 +148,11 @@ void main() {
       );
       expect(
         requestTitleFor(const <RequestDocument>[
-          RequestDocument(fileObjectIds: <String>['x'], title: ' '),
+          RequestDocument(
+            fileObjectIds: <String>['x'],
+            title: ' ',
+            purpose: 'Bank requirement',
+          ),
           _deed,
         ]),
         'Document + 1 more',
@@ -179,14 +191,20 @@ void main() {
         <String, Object?>{
           'fileObjectId': 'file-deed',
           'displayName': 'Deed of Sale',
+          // FLOW-5: each row carries its document's purpose.
+          'purposeOfNotarization': 'Bank requirement',
         },
         <String, Object?>{
           'fileObjectId': 'file-aff-1',
           'displayName': 'Affidavit of Loss',
+          // FLOW-5: each row carries its document's purpose.
+          'purposeOfNotarization': 'Bank requirement',
         },
         <String, Object?>{
           'fileObjectId': 'file-aff-2',
           'displayName': 'Affidavit of Loss',
+          // FLOW-5: each row carries its document's purpose.
+          'purposeOfNotarization': 'Bank requirement',
         },
       ]);
     });

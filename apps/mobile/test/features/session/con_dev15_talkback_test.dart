@@ -148,6 +148,8 @@ void main() {
         purpose: AppointmentPurpose.notarization,
         documents: <RequestDocument>[
           RequestDocument(
+            // FLOW-5: a notarization document says why.
+            purpose: 'Bank requirement',
             fileObjectIds: <String>['f1'],
             title: 'Affidavit of Loss',
           ),
@@ -300,6 +302,8 @@ void main() {
           purpose: AppointmentPurpose.notarization,
           documents: <RequestDocument>[
             RequestDocument(
+              // FLOW-5: a notarization document says why.
+              purpose: 'Bank requirement',
               fileObjectIds: <String>['f1'],
               title: 'Affidavit of Loss',
             ),

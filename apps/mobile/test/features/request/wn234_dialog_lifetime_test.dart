@@ -45,7 +45,11 @@ void main() {
           // labelling a document nobody picked is a question about nothing.
           draft: const RequestDraft(
             documents: <RequestDocument>[
-              RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+              RequestDocument(
+                fileObjectIds: <String>['doc-1'],
+                title: '',
+                purpose: 'Bank requirement',
+              ),
             ],
           ),
           onBack: () {},
@@ -74,7 +78,7 @@ void main() {
     await tester.tap(find.text(l10n.reqInstrumentOther));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Affidavit of Loss');
+    await tester.enterText(find.byType(TextField).last, 'Affidavit of Loss');
     // Scoped to the dialog: the wizard's own Continue is on screen behind it.
     await tester.tap(
       find.descendant(
@@ -103,7 +107,7 @@ void main() {
     await tester.tap(find.text(l10n.reqInstrumentOther));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'typed then abandoned');
+    await tester.enterText(find.byType(TextField).last, 'typed then abandoned');
     await tester.tap(
       find.descendant(
         of: find.byType(AlertDialog),

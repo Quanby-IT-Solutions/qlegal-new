@@ -2261,6 +2261,25 @@ class AppL10nEn extends AppL10n {
   String get enpQuoteSecretaryPhone => 'Secretary phone (optional)';
 
   @override
+  String get reqDocumentPurposeLabel => 'Purpose of notarization';
+
+  @override
+  String get reqDocumentPurposeHint => 'Why do you need this notarized?';
+
+  @override
+  String get reqDocumentPurposeHelper =>
+      'A short reason is enough, like a bank requirement or a property transfer.';
+
+  @override
+  String get reqDocumentPurposeNeeded =>
+      'Add the purpose of each document to continue.';
+
+  @override
+  String enpQuotePurpose(String purpose) {
+    return 'Purpose: $purpose';
+  }
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12119,6 +12138,26 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpQuoteSecretaryPhone =>
       '«Šéçřéţářÿ pĥôñé (ôpţîôñáļ) ng ang mga»';
+
+  @override
+  String get reqDocumentPurposeLabel => '«Pûřpôšé ôf ñôţářîžáţîôñ ng ang mga»';
+
+  @override
+  String get reqDocumentPurposeHint =>
+      '«Ŵĥÿ ðô ÿôû ñééð ţĥîš ñôţářîžéð? ng ang mga sa»';
+
+  @override
+  String get reqDocumentPurposeHelper =>
+      '«Á šĥôřţ řéášôñ îš éñôûğĥ, ļîķé á báñķ řéqûîřéméñţ ôř á přôpéřţÿ ţřáñšféř. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqDocumentPurposeNeeded =>
+      '«Áðð ţĥé pûřpôšé ôf éáçĥ ðôçûméñţ ţô çôñţîñûé. ng ang mga sa ay at»';
+
+  @override
+  String enpQuotePurpose(String purpose) {
+    return '«Pûřpôšé: $purpose ng ang»';
+  }
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';

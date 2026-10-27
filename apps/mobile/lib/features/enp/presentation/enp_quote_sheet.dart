@@ -999,6 +999,17 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
+                              // FLOW-5: the client's purpose, as web's quote dialog shows it.
+                              if ((l.file['purposeOfNotarization'] as String?)
+                                      ?.trim()
+                                  case final String purpose
+                                  when purpose.isNotEmpty)
+                                Text(
+                                  context.l10n.enpQuotePurpose(purpose),
+                                  key: ValueKey(
+                                    'enp-quote-purpose-${l.file['fileObjectId']}',
+                                  ),
+                                ),
                               if (!widget.bookingQuote || _catalog.isNotEmpty)
                                 EnpQuoteDocumentType(
                                   value: _catalog.isNotEmpty

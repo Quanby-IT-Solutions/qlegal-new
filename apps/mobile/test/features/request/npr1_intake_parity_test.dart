@@ -25,13 +25,19 @@ import 'package:mobile/features/request/domain/request_draft.dart';
 ///     ladder and both of its endpoints were removed.
 void main() {
   group('NPR1 — the ENP classifies the instrument, not the client', () {
-    test('a file alone completes the document step', () {
+    // FLOW-5: and the purpose of notarization, which the register needs; still no
+    // instrument.
+    test('a file and its purpose complete the document step', () {
       const RequestDraft fileOnly = RequestDraft(
         // The purpose is answered too: it is the step before, and a draft that has not
         // answered it opens there rather than on the document (NPR-2).
         purpose: AppointmentPurpose.notarization,
         documents: <RequestDocument>[
-          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+          RequestDocument(
+            fileObjectIds: <String>['f1'],
+            title: '',
+            purpose: 'Bank requirement',
+          ),
         ],
       );
 

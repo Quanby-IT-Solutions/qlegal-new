@@ -2892,6 +2892,32 @@
   "@enpQuoteSecretaryPhone": {
     "description": "FLOW-6 — ENP quote sheet: the secretary's number for the client. Only when the quote has a fee."
   },
+  "reqDocumentPurposeLabel": "Purpose of notarization",
+  "@reqDocumentPurposeLabel": {
+    "description": "FLOW-5 — per document on the add-document step; sent as purposeOfNotarization and written to the notarial register. Required, as on web."
+  },
+  "reqDocumentPurposeHint": "Why do you need this notarized?",
+  "@reqDocumentPurposeHint": {
+    "description": "FLOW-5 — placeholder in the purpose field (web's wording)."
+  },
+  "reqDocumentPurposeHelper": "A short reason is enough, like a bank requirement or a property transfer.",
+  "@reqDocumentPurposeHelper": {
+    "description": "FLOW-5 — under the purpose field (web's wording)."
+  },
+  "reqDocumentPurposeNeeded": "Add the purpose of each document to continue.",
+  "@reqDocumentPurposeNeeded": {
+    "description": "FLOW-5 — why Continue is held on the document step when a document has no purpose."
+  },
+  "enpQuotePurpose": "Purpose: {purpose}",
+  "@enpQuotePurpose": {
+    "description": "FLOW-5 — under a document in the ENP quote sheet: the client's purpose of notarization.",
+    "placeholders": {
+      "purpose": {
+        "type": "String",
+        "example": "Bank requirement"
+      }
+    }
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."

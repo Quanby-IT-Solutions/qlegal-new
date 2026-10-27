@@ -105,6 +105,8 @@ class RequestDocumentStep extends StatelessWidget {
               ? null
               : draft.documents.isEmpty
               ? l10n.reqDocumentNeeded
+              : draft.documents.any((RequestDocument d) => !d.hasPurpose)
+              ? l10n.reqDocumentPurposeNeeded
               : l10n.reqInstrumentNeeded,
           analyticsAction: 'request_document_chosen',
         ),
@@ -150,6 +152,26 @@ class RequestDocumentStep extends StatelessWidget {
                 ? null
                 : () => _change(context, index),
           ),
+          // FLOW-5: why it is notarized, for the register; outside the card, whose
+          // semantics are merged into one stop.
+          if (draft.effectivePurpose.requiresDocument &&
+              onDraftChanged != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            _PurposeField(
+              key: ValueKey<String>(
+                'request-document-purpose-${document.fileObjectIds.join(',')}',
+              ),
+              index: index,
+              initial: document.purpose,
+              onChanged: (String next) {
+                final List<RequestDocument> documents = <RequestDocument>[
+                  ...draft.documents,
+                ];
+                documents[index] = documents[index].withPurpose(next);
+                onDraftChanged!(draft.copyWith(documents: documents));
+              },
+            ),
+          ],
         ],
         if (draft.documents.isEmpty)
           QGuidanceSlot(
@@ -545,6 +567,52 @@ class _InstrumentDialogState extends State<_InstrumentDialog> {
           child: Text(l10n.commonContinue),
         ),
       ],
+    );
+  }
+}
+
+/// One document's purpose of notarization (FLOW-5), as web asks it.
+class _PurposeField extends StatefulWidget {
+  const _PurposeField({
+    super.key,
+    required this.index,
+    required this.initial,
+    required this.onChanged,
+  });
+
+  final int index;
+  final String initial;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_PurposeField> createState() => _PurposeFieldState();
+}
+
+class _PurposeFieldState extends State<_PurposeField> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return QTextField(
+      key: Key('request-document-purpose-${widget.index}'),
+      label: l10n.reqDocumentPurposeLabel,
+      controller: _text,
+      hintText: l10n.reqDocumentPurposeHint,
+      helperText: l10n.reqDocumentPurposeHelper,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: <TextInputFormatter>[
+        LengthLimitingTextInputFormatter(255),
+      ],
+      onChanged: widget.onChanged,
     );
   }
 }

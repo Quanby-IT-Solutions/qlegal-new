@@ -1327,6 +1327,10 @@ class HttpRequestClient implements RequestClient {
                 if (document.title.trim() case final String name
                     when name.isNotEmpty)
                   'displayName': name,
+                // FLOW-5: the register's purpose, per document as web sends it.
+                if (document.purpose.trim() case final String purpose
+                    when purpose.isNotEmpty)
+                  'purposeOfNotarization': purpose,
                 // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
                 // send the quote. Sending a client-chosen value here is what made mobile ask
                 // the question at all, and the answer was overwritten at quote time anyway.

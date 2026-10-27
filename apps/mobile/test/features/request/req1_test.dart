@@ -36,6 +36,8 @@ void main() {
     purpose: AppointmentPurpose.notarization,
     documents: <RequestDocument>[
       RequestDocument(
+        // FLOW-5: a notarization document says why.
+        purpose: 'Bank requirement',
         fileObjectIds: <String>['doc-1'],
         title: 'Deed of Sale.pdf',
       ),
@@ -60,6 +62,8 @@ void main() {
     purpose: AppointmentPurpose.notarization,
     documents: <RequestDocument>[
       RequestDocument(
+        // FLOW-5: a notarization document says why.
+        purpose: 'Bank requirement',
         fileObjectIds: <String>['doc-1'],
         title: 'Deed of Sale.pdf',
       ),
@@ -378,7 +382,11 @@ void main() {
         const RequestDraft(
           purpose: AppointmentPurpose.notarization,
           documents: <RequestDocument>[
-            RequestDocument(fileObjectIds: <String>['d'], title: ''),
+            RequestDocument(
+              fileObjectIds: <String>['d'],
+              title: '',
+              purpose: 'Bank requirement',
+            ),
           ],
         ).firstIncomplete,
         RequestStep.mode,
@@ -390,19 +398,32 @@ void main() {
       expect(filled.isReadyForReview, isTrue);
     });
 
-    test('a file alone finishes the document step', () {
+    test('a file and its purpose finish the document step', () {
       // **The instrument is no longer asked of the client.** This test used to assert the
       // opposite: `documents[].documentType` was required at submit, so a file alone was
       // half an answer. The ENP sets it when they send the quote — a client naming the
       // instrument was making a legal characterisation they are not qualified to make —
       // so the file is the whole of the step, and nothing is deferred to submit.
+      //
+      // FLOW-5 adds the purpose of notarization, which web requires per document and the
+      // register records: a file without one is not yet the whole step.
       const RequestDraft fileOnly = RequestDraft(
         purpose: AppointmentPurpose.notarization,
         documents: <RequestDocument>[
           RequestDocument(fileObjectIds: <String>['file_1'], title: ''),
         ],
       );
-      expect(fileOnly.isComplete(RequestStep.document), isTrue);
+      expect(fileOnly.isComplete(RequestStep.document), isFalse);
+      expect(
+        fileOnly
+            .copyWith(
+              documents: <RequestDocument>[
+                fileOnly.documents.single.withPurpose('Bank requirement'),
+              ],
+            )
+            .isComplete(RequestStep.document),
+        isTrue,
+      );
       expect(
         const RequestDraft(
           purpose: AppointmentPurpose.notarization,

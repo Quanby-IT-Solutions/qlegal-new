@@ -108,7 +108,11 @@ RequestDraft completeDraft({
   // Answered, like every other step the fixture completes (NPR-2).
   purpose: AppointmentPurpose.notarization,
   documents: <RequestDocument>[
-    RequestDocument(fileObjectIds: files, title: 'Deed of Sale'),
+    RequestDocument(
+      fileObjectIds: files,
+      title: 'Deed of Sale',
+      purpose: 'Bank requirement',
+    ),
   ],
   documentType: documentType,
   mode: SessionMode.remote,
@@ -190,6 +194,8 @@ void main() {
         <String, Object?>{
           'fileObjectId': 'file-1',
           'displayName': 'Deed of Sale',
+          // FLOW-5: the document's purpose, for the register.
+          'purposeOfNotarization': 'Bank requirement',
         },
       ]);
       // The ENP sets services and times at quote time; the client states neither.
