@@ -123,10 +123,9 @@ class SuccessScreen extends StatelessWidget {
                       ? QButton.tertiary(
                           key: const Key('success-sign-out'),
                           label: l10n.setSignOut,
-                          onPressed: isCheckingAgain ? null : onSignOut,
-                          disabledReason: isCheckingAgain
-                              ? l10n.shellLoadingLabel
-                              : null,
+                          // Always available: signing out is safe mid-check, and a disabled Sign out
+                          // repeated the check's "Just a moment" under it (MQA-2, iPhone).
+                          onPressed: onSignOut,
                           fullWidth: true,
                           analyticsAction: 'review_sign_out',
                         )
