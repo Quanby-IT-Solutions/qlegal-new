@@ -2943,6 +2943,50 @@
   "@enpQuoteEdstAtcNeeded": {
     "description": "FLOW-8 — the server's wording when stamps are attached without an ATC code."
   },
+  "kycNameTitle": "Confirm your name",
+  "@kycNameTitle": {
+    "description": "FLOW-9 — after the first identity check, before the terms: the name read from the ID, to confirm or correct."
+  },
+  "kycNameBody": "This is the name we read from your ID. Correct anything that's wrong: it's the name on your notarized documents.",
+  "@kycNameBody": {
+    "description": "FLOW-9 — why the name is asked for and what it is used for."
+  },
+  "kycNameReadingTitle": "Reading your ID",
+  "@kycNameReadingTitle": {
+    "description": "FLOW-9 — the ID's name is still being read (OCR), so there is nothing to confirm yet."
+  },
+  "kycNameReadingBody": "We're reading the name on your ID. This usually takes a moment.",
+  "@kycNameReadingBody": {
+    "description": "FLOW-9 — while OCR is still working."
+  },
+  "kycNameCheckAgain": "Check again",
+  "@kycNameCheckAgain": {
+    "description": "FLOW-9 — re-reads the profile to see whether the ID's name is ready."
+  },
+  "kycNameFirstLabel": "First name",
+  "@kycNameFirstLabel": {
+    "description": "FLOW-9 — name confirmation field."
+  },
+  "kycNameMiddleLabel": "Middle name (optional)",
+  "@kycNameMiddleLabel": {
+    "description": "FLOW-9 — name confirmation field."
+  },
+  "kycNameLastLabel": "Last name",
+  "@kycNameLastLabel": {
+    "description": "FLOW-9 — name confirmation field."
+  },
+  "kycNameFirstNeeded": "Enter your first name.",
+  "@kycNameFirstNeeded": {
+    "description": "FLOW-9 — the first name is required."
+  },
+  "kycNameLastNeeded": "Enter your last name.",
+  "@kycNameLastNeeded": {
+    "description": "FLOW-9 — the last name is required."
+  },
+  "kycNameConfirm": "This is my name",
+  "@kycNameConfirm": {
+    "description": "FLOW-9 — saves the name and goes on to the terms step."
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."

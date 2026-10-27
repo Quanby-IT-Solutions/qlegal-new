@@ -64,6 +64,8 @@ class UserProfile {
     this.firstName,
     this.middleName,
     this.lastName,
+    this.kycNameReviewRequired = false,
+    this.kycNameCaptureSettled = true,
     this.phone,
     this.residentialAddress,
     this.residentialBarangay,
@@ -93,6 +95,17 @@ class UserProfile {
   final String? firstName;
   final String? middleName;
   final String? lastName;
+
+  /// The name read from the ID waits for the user to confirm it (FLOW-9, `dev`).
+  ///
+  /// Set on the account's first passed identity check; cleared when the parts are saved
+  /// with `PUT /profile/me`, the one write the platform guard lets through before terms.
+  /// Absent on today's staging, which reads as false.
+  final bool kycNameReviewRequired;
+
+  /// Whether the ID's name has been read yet; false while OCR is still working, and the
+  /// confirmation then has nothing to show. Absent reads as true.
+  final bool kycNameCaptureSettled;
 
   /// The contact number, E.164 as the server normalises it (`+639XXXXXXXXX`). Null when
   /// the account has none — which is most new accounts, since nothing asks for it.
@@ -205,6 +218,8 @@ class UserProfile {
       firstName: json['firstName'] as String?,
       middleName: json['middleName'] as String?,
       lastName: json['lastName'] as String?,
+      kycNameReviewRequired: json['kycNameReviewRequired'] == true,
+      kycNameCaptureSettled: json['kycNameCaptureSettled'] != false,
       // Nulls stay null and are drawn as "Not set": an empty string would render as a
       // blank row that reads like the app lost something (SET-2).
       phone: _text(json['phone']),

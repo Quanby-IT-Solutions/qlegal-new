@@ -2297,6 +2297,41 @@ class AppL10nEn extends AppL10n {
   String get enpQuoteEdstAtcNeeded => 'Enter the eDST ATC code.';
 
   @override
+  String get kycNameTitle => 'Confirm your name';
+
+  @override
+  String get kycNameBody =>
+      'This is the name we read from your ID. Correct anything that\'s wrong: it\'s the name on your notarized documents.';
+
+  @override
+  String get kycNameReadingTitle => 'Reading your ID';
+
+  @override
+  String get kycNameReadingBody =>
+      'We\'re reading the name on your ID. This usually takes a moment.';
+
+  @override
+  String get kycNameCheckAgain => 'Check again';
+
+  @override
+  String get kycNameFirstLabel => 'First name';
+
+  @override
+  String get kycNameMiddleLabel => 'Middle name (optional)';
+
+  @override
+  String get kycNameLastLabel => 'Last name';
+
+  @override
+  String get kycNameFirstNeeded => 'Enter your first name.';
+
+  @override
+  String get kycNameLastNeeded => 'Enter your last name.';
+
+  @override
+  String get kycNameConfirm => 'This is my name';
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12188,6 +12223,41 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpQuoteEdstAtcNeeded => '«Éñţéř ţĥé éÐŠŢ ÁŢÇ çôðé. ng ang mga»';
+
+  @override
+  String get kycNameTitle => '«Çôñfîřm ÿôûř ñámé ng ang»';
+
+  @override
+  String get kycNameBody =>
+      '«Ţĥîš îš ţĥé ñámé ŵé řéáð fřôm ÿôûř ÎÐ. Çôřřéçţ áñÿţĥîñğ ţĥáţ\'š ŵřôñğ: îţ\'š ţĥé ñámé ôñ ÿôûř ñôţářîžéð ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get kycNameReadingTitle => '«Řéáðîñğ ÿôûř ÎÐ ng ang»';
+
+  @override
+  String get kycNameReadingBody =>
+      '«Ŵé\'řé řéáðîñğ ţĥé ñámé ôñ ÿôûř ÎÐ. Ţĥîš ûšûáļļÿ ţáķéš á môméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get kycNameCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get kycNameFirstLabel => '«Fîřšţ ñámé ng ang»';
+
+  @override
+  String get kycNameMiddleLabel => '«Mîððļé ñámé (ôpţîôñáļ) ng ang mga»';
+
+  @override
+  String get kycNameLastLabel => '«Ļášţ ñámé ng ang»';
+
+  @override
+  String get kycNameFirstNeeded => '«Éñţéř ÿôûř fîřšţ ñámé. ng ang mga»';
+
+  @override
+  String get kycNameLastNeeded => '«Éñţéř ÿôûř ļášţ ñámé. ng ang mga»';
+
+  @override
+  String get kycNameConfirm => '«Ţĥîš îš mÿ ñámé ng ang»';
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';

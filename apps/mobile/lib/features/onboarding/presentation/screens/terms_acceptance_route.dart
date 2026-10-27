@@ -9,6 +9,7 @@ import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/terms_acceptance_client.dart';
 import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
+import 'package:mobile/features/onboarding/presentation/screens/kyc_name_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/screens/terms_acceptance_screen.dart';
 import 'package:mobile/features/onboarding/presentation/terms_acceptance.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
@@ -93,6 +94,18 @@ class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
 
   @override
   Widget build(BuildContext context) {
+    Future<void> signOut() async {
+      final bool signedOut = await confirmAndSignOut(context, ref);
+      if (signedOut && context.mounted) context.go(AppRoutes.login);
+    }
+
+    // FLOW-9 (`dev`): the name read from the ID is confirmed before the terms, the order
+    // the server's guard allows. Absent on today's staging, so nothing changes there.
+    final UserProfile? profile = ref.watch(currentProfileProvider).value;
+    if (profile != null && profile.kycNameReviewRequired) {
+      return KycNameConfirmation(profile: profile, onSignOut: signOut);
+    }
+
     return TermsAcceptanceScreen(
       isSubmitting: _submitting,
       errorMessage: _error,
@@ -108,10 +121,7 @@ class _TermsAcceptanceRouteState extends ConsumerState<TermsAcceptanceRoute> {
       // **Leaves for sign-in itself**, as Settings and the review screen do. Left to the
       // router, a phone with an unfinished sign-up of its own resumed it, and the user who
       // had signed out landed on "Step 1 of 4, creating your account" (MQA-2, 2026-10-27).
-      onSignOut: () async {
-        final bool signedOut = await confirmAndSignOut(context, ref);
-        if (signedOut && context.mounted) context.go(AppRoutes.login);
-      },
+      onSignOut: signOut,
     );
   }
 }

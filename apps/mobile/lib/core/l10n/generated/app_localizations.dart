@@ -3930,6 +3930,72 @@ abstract class AppL10n {
   /// **'Enter the eDST ATC code.'**
   String get enpQuoteEdstAtcNeeded;
 
+  /// FLOW-9 — after the first identity check, before the terms: the name read from the ID, to confirm or correct.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your name'**
+  String get kycNameTitle;
+
+  /// FLOW-9 — why the name is asked for and what it is used for.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the name we read from your ID. Correct anything that\'s wrong: it\'s the name on your notarized documents.'**
+  String get kycNameBody;
+
+  /// FLOW-9 — the ID's name is still being read (OCR), so there is nothing to confirm yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading your ID'**
+  String get kycNameReadingTitle;
+
+  /// FLOW-9 — while OCR is still working.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re reading the name on your ID. This usually takes a moment.'**
+  String get kycNameReadingBody;
+
+  /// FLOW-9 — re-reads the profile to see whether the ID's name is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get kycNameCheckAgain;
+
+  /// FLOW-9 — name confirmation field.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get kycNameFirstLabel;
+
+  /// FLOW-9 — name confirmation field.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle name (optional)'**
+  String get kycNameMiddleLabel;
+
+  /// FLOW-9 — name confirmation field.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get kycNameLastLabel;
+
+  /// FLOW-9 — the first name is required.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your first name.'**
+  String get kycNameFirstNeeded;
+
+  /// FLOW-9 — the last name is required.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your last name.'**
+  String get kycNameLastNeeded;
+
+  /// FLOW-9 — saves the name and goes on to the terms step.
+  ///
+  /// In en, this message translates to:
+  /// **'This is my name'**
+  String get kycNameConfirm;
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:
