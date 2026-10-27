@@ -2728,8 +2728,13 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
 		if (isBillingArrangement) {
-			this.clientBilling.assertPlatformFeeIsZero(inputQuoteTotalPhp)
-			await this.clientBilling.assertActiveRetainer(requireAssignedEnpUserId(row), row.clientUserId)
+			const enpUserId = requireAssignedEnpUserId(row)
+			if (inputQuoteTotalPhp > 0) {
+				// One-transaction: line fees are notarial book / statement amounts; client pays ₱0.
+				await this.clientBilling.assertActiveAccount(enpUserId, row.clientUserId)
+			} else {
+				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+			}
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
@@ -2738,7 +2743,7 @@ export class DocumentReviewRequestsService {
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
 			)
-		} else if (inputQuoteTotalPhp > 0 && !isCash) {
+		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -3496,9 +3501,6 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
-			if (feeTotal > 0) {
-				this.clientBilling.assertPlatformFeeIsZero(feeTotal)
-			}
 			const outsideFee = row.quoteExternalPaidFeePhp
 			if (typeof outsideFee === "number" && outsideFee >= 1) {
 				await this.clientBilling.recordOutsideArrangement({
@@ -3525,7 +3527,23 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote appointment missing" })
 			}
 
-			if (input.paymentMethod === "cash") {
+			if (row.quotePaymentChannel === "billing_arrangement") {
+				// One-transaction: book prices on documents, client pays ₱0 — confirm as billed.
+				if (apt.status !== "confirmed" || apt.bookingPaymentMethod !== "billed") {
+					const now = new Date()
+					await db
+						.update(appointments)
+						.set({
+							status: "confirmed",
+							bookingPaymentMethod: "billed",
+							confirmedAt: now,
+							scheduledAt,
+							canStart: true,
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, quoteAppointmentId))
+				}
+			} else if (input.paymentMethod === "cash") {
 				if (!bookingQuoteCashAllowed(row.sessionMode, row.quotePaymentChannel)) {
 					throw new ORPCError("BAD_REQUEST", {
 						message: "Remote sessions must be paid online before acceptance",

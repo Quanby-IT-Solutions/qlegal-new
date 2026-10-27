@@ -4176,11 +4176,22 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
 		if (isBillingArrangement) {
-			this.clientBilling.assertPlatformFeeIsZero(quotedTotalPhp)
-			await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+			if (quotedTotalPhp > 0) {
+				// One-transaction: document fees are notarial book / statement amounts; client pays ₱0.
+				if (quoteExternalPaidFeePhp === null || quoteExternalPaidFeePhp < 1) {
+					quoteExternalPaidFeePhp = quotedTotalPhp
+				}
+				await this.clientBilling.assertActiveAccount(row.enpUserId, row.clientUserId)
+			} else {
+				await this.clientBilling.assertActiveRetainer(row.enpUserId, row.clientUserId)
+			}
 		}
 		const needsOnlinePayment =
-			quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash" && !isBillingArrangement && !isCash
+			quotedTotalPhp > 0 &&
+			row.bookingPaymentMethod !== "cash" &&
+			!isBillingArrangement &&
+			!isWaived &&
+			!isCash
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)

@@ -120,6 +120,7 @@ describe("quoteSendPaymentSelection", () => {
 				selection: { paymentChannel: "billing_arrangement" },
 				billingEligible: true,
 				hasActiveRetainer: true,
+				billingArrangementKind: "retainer",
 			})
 		).toEqual({
 			ok: true,
@@ -127,12 +128,43 @@ describe("quoteSendPaymentSelection", () => {
 		})
 	})
 
-	it("refuses a billing arrangement when the client still owes a platform fee", () => {
+	it("refuses a retainer billing arrangement when document fees are above ₱0", () => {
 		const result = quoteSendPaymentSelection({
 			totalPhp: 1500,
 			selection: { paymentChannel: "billing_arrangement" },
 			billingEligible: true,
 			hasActiveRetainer: true,
+			billingArrangementKind: "retainer",
+		})
+		expect(result.ok).toBe(false)
+		if (!result.ok) {
+			expect(result.message).toMatch(/retainer-backed/i)
+		}
+	})
+
+	it("accepts a one-transaction billing arrangement with document book prices", () => {
+		expect(
+			quoteSendPaymentSelection({
+				totalPhp: 1500,
+				selection: { paymentChannel: "billing_arrangement" },
+				billingEligible: true,
+				hasActiveRetainer: false,
+				billingArrangementKind: "one_transaction",
+			})
+		).toEqual({
+			ok: true,
+			payment: { paymentChannel: "billing_arrangement" },
+			externalPaidFeePhp: 1500,
+		})
+	})
+
+	it("refuses a one-transaction billing arrangement without document book prices", () => {
+		const result = quoteSendPaymentSelection({
+			totalPhp: 0,
+			selection: { paymentChannel: "billing_arrangement" },
+			billingEligible: true,
+			hasActiveRetainer: false,
+			billingArrangementKind: "one_transaction",
 		})
 		expect(result.ok).toBe(false)
 	})
@@ -168,12 +200,13 @@ describe("quoteSendPaymentSelection", () => {
 		expect(result.ok).toBe(false)
 	})
 
-	it("refuses a billing arrangement when no retainer is active", () => {
+	it("refuses a retainer billing arrangement when no retainer is active", () => {
 		const result = quoteSendPaymentSelection({
 			totalPhp: 0,
 			selection: { paymentChannel: "billing_arrangement" },
 			billingEligible: true,
 			hasActiveRetainer: false,
+			billingArrangementKind: "retainer",
 		})
 		expect(result.ok).toBe(false)
 		if (!result.ok) {

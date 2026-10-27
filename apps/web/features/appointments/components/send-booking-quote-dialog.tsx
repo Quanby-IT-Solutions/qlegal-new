@@ -36,6 +36,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { brand } from "@/core/brand/brand"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useSendBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -135,8 +136,14 @@ export function SendBookingQuoteDialog({
 	const billingEligibilityQ = useClientBillingEligibilityQuery(appointment?.clientId, open)
 	const needsNewRetainer =
 		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "retainer" &&
 		Boolean(billingEligibilityQ.data?.eligible) &&
 		!billingEligibilityQ.data?.account?.activeRetainer
+	const isOneTransactionBilling =
+		paymentChannel.channel === "billing_arrangement" &&
+		paymentChannel.billingArrangementKind === "one_transaction"
+	const isArrangementChannel =
+		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -302,16 +309,23 @@ export function SendBookingQuoteDialog({
 			const payment = quoteSendPaymentSelection({
 				totalPhp,
 				selection:
-					totalPhp === 0 || needsPaymentChannel || billingEligibilityQ.data?.eligible
+					totalPhp === 0 ||
+					needsPaymentChannel ||
+					isArrangementChannel ||
+					billingEligibilityQ.data?.eligible
 						? paymentChannel.resolve()
 						: { paymentChannel: "altpaynet" },
 				billingEligible: Boolean(billingEligibilityQ.data?.eligible),
 				hasActiveRetainer,
+				billingArrangementKind: paymentChannel.billingArrangementKind,
 			})
 			if (!payment.ok) {
 				toast.error(payment.message)
 				return
 			}
+
+			const clientPaysOnPlatform =
+				totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
 
 			sendQuote.mutate(
 				{
@@ -321,8 +335,8 @@ export function SendBookingQuoteDialog({
 						? { externalPaidFeePhp: payment.externalPaidFeePhp }
 						: {}),
 					notes: notes.trim() || undefined,
-					secretaryName: totalPhp > 0 ? secretaryName.trim() : "",
-					secretaryPhone: totalPhp > 0 ? secretaryPhone.trim() : "",
+					secretaryName: clientPaysOnPlatform ? secretaryName.trim() : "",
+					secretaryPhone: clientPaysOnPlatform ? secretaryPhone.trim() : "",
 					enpRecordingRequested: sessionUsesVideoMeeting(booking.sessionMode)
 						? enpRecordingRequested
 						: false,
@@ -404,15 +418,26 @@ export function SendBookingQuoteDialog({
 		vatApplicable: enpVatRegistered,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
-	const needsPaymentChannel = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
+	const needsPaymentChannel =
+		clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
 	const allowCashQuote =
 		appointment?.sessionMode === "remote" &&
 		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
 	const showPaymentFields =
-		needsPaymentChannel || totalPhp === 0 || Boolean(billingEligibilityQ.data?.eligible)
+		needsPaymentChannel ||
+		totalPhp === 0 ||
+		isArrangementChannel ||
+		Boolean(billingEligibilityQ.data?.eligible)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
+	const feeFieldLabel = isOneTransactionBilling
+		? "Notarial book / arrangement price (PHP)"
+		: "Fee (PHP)"
+	const feeFieldHelper = isOneTransactionBilling
+		? `Client pays ₱0 on ${brand.shortName}. This amount appears on the notarial book and the billing statement.`
+		: ZERO_PLATFORM_FEE_HELPER
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -527,7 +552,7 @@ export function SendBookingQuoteDialog({
 													</Select>
 												</div>
 												<div className="space-y-1">
-													<Label className="text-xs">Fee (PHP)</Label>
+													<Label className="text-xs">{feeFieldLabel}</Label>
 													<Input
 														type="number"
 														min={0}
@@ -539,8 +564,8 @@ export function SendBookingQuoteDialog({
 													/>
 													<p className="text-muted-foreground text-xs">
 														{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${ZERO_PLATFORM_FEE_HELPER}`
-															: ZERO_PLATFORM_FEE_HELPER}
+															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
+															: feeFieldHelper}
 													</p>
 													<FeeRemarksField
 														id={`booking-quote-fee-remarks-${line.fileObjectId}`}
@@ -634,7 +659,7 @@ export function SendBookingQuoteDialog({
 								})}
 							</div>
 
-							{totalPhp > 0 ? (
+							{clientPaysOnPlatform ? (
 								<>
 									<div className="space-y-1.5">
 										<Label htmlFor="quote-secretary-name">Secretary name (optional)</Label>
@@ -710,7 +735,13 @@ export function SendBookingQuoteDialog({
 							) : null}
 
 							<p className="text-sm font-medium">
-								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
+								{isArrangementChannel
+									? `Platform due: ${formatPhpLabel(0)}${
+											isOneTransactionBilling && totalPhp > 0
+												? ` · Notarial book / arrangement: ${formatPhpLabel(totalPhp)}`
+												: ""
+										}`
+									: `Total quoted: ${formatPhpLabel(quotedClientTotalPhp)}`}
 							</p>
 							{showPaymentFields ? (
 								<QuotePaymentChannelFields

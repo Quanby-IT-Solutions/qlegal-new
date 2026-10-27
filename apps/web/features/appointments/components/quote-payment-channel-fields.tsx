@@ -3,7 +3,6 @@
 import * as React from "react"
 
 import {
-	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
 	CLIENT_BILLING_INELIGIBLE_REASON_LABELS,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	EXTERNAL_PAYMENT_METHOD_LABELS,
@@ -38,6 +37,9 @@ export type QuoteRetainerDraftInput = {
 	coverage: string
 	startsOn: string
 }
+
+/** Monthly retainer covers the act; one transaction records per-document book prices. */
+export type BillingArrangementKind = "retainer" | "one_transaction"
 
 function manilaToday(): string {
 	return new Intl.DateTimeFormat("en-CA", {
@@ -114,6 +116,8 @@ export function useQuotePaymentChannelDraft({
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [retainerDraft, setRetainerDraft] = React.useState<QuoteRetainerDraftInput>(emptyRetainerDraft)
+	const [billingArrangementKind, setBillingArrangementKind] =
+		React.useState<BillingArrangementKind>("retainer")
 
 	React.useEffect(() => {
 		altpaynetEnabledRef.current = altpaynetEnabled
@@ -126,6 +130,7 @@ export function useQuotePaymentChannelDraft({
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setRetainerDraft(emptyRetainerDraft())
+		setBillingArrangementKind("retainer")
 	}, [open, savedKey])
 
 	React.useEffect(() => {
@@ -180,6 +185,8 @@ export function useQuotePaymentChannelDraft({
 		resolve,
 		retainerDraft,
 		patchRetainerDraft,
+		billingArrangementKind,
+		setBillingArrangementKind,
 	}
 }
 
@@ -196,11 +203,19 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
 	"Set a monthly retainer on this client's billing account first."
 
+export const RETAINER_REQUIRES_ZERO_FEE_MESSAGE =
+	"A retainer-backed billing arrangement needs ₱0 document fees. Use one transaction to record book prices."
+
+export const ONE_TRANSACTION_REQUIRES_FEE_MESSAGE =
+	"Enter a notarial book price on each document for a one-transaction billing arrangement."
+
 export function quoteSendPaymentSelection(args: {
 	totalPhp: number
 	selection: QuotePaymentSelection | null
 	billingEligible: boolean
 	hasActiveRetainer: boolean
+	/** Required when selection is billing_arrangement. Defaults to retainer for older callers. */
+	billingArrangementKind?: BillingArrangementKind
 }):
 	| { ok: true; payment: QuotePaymentSelection; externalPaidFeePhp?: number }
 	| { ok: false; message: string } {
@@ -214,8 +229,19 @@ export function quoteSendPaymentSelection(args: {
 		if (!args.billingEligible) {
 			return { ok: false, message: CLIENT_BILLING_INELIGIBLE_REASON_LABELS.no_account }
 		}
+		const kind = args.billingArrangementKind ?? "retainer"
+		if (kind === "one_transaction") {
+			if (args.totalPhp < 1) {
+				return { ok: false, message: ONE_TRANSACTION_REQUIRES_FEE_MESSAGE }
+			}
+			return {
+				ok: true,
+				payment: { paymentChannel: "billing_arrangement" },
+				externalPaidFeePhp: args.totalPhp,
+			}
+		}
 		if (args.totalPhp !== 0) {
-			return { ok: false, message: BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE }
+			return { ok: false, message: RETAINER_REQUIRES_ZERO_FEE_MESSAGE }
 		}
 		if (!args.hasActiveRetainer) {
 			return { ok: false, message: RETAINER_REQUIRED_FOR_BILLING_MESSAGE }
@@ -227,6 +253,11 @@ export function quoteSendPaymentSelection(args: {
 	}
 	if (!args.selection) return { ok: false, message: "Check the payment details before sending" }
 	return { ok: true, payment: args.selection }
+}
+
+/** Settlement UI that keeps billing/waive visible even when one-transaction fees are > ₱0. */
+export function isBillingArrangementSettlement(channel: QuotePaymentChannel): boolean {
+	return channel === "billing_arrangement" || channel === "waived"
 }
 
 export function QuotePaymentChannelFields({
@@ -251,13 +282,27 @@ export function QuotePaymentChannelFields({
 	allowCash?: boolean
 	eligibility?: ClientBillingEligibility | null
 }) {
-	const { channel, setChannel, draft, patchDraft, errors, retainerDraft, patchRetainerDraft } =
-		state
+	const {
+		channel,
+		setChannel,
+		draft,
+		patchDraft,
+		errors,
+		retainerDraft,
+		patchRetainerDraft,
+		billingArrangementKind,
+		setBillingArrangementKind,
+	} = state
 	const isBank = draft.method === "bank_transfer"
 	const retainer = eligibility?.account?.activeRetainer ?? null
 	const billingEligible = Boolean(eligibility?.eligible)
 	const showBilling = eligibility !== undefined && eligibility !== null
-	const showRetainerForm = channel === "billing_arrangement" && billingEligible && retainer === null
+	const showRetainerForm =
+		channel === "billing_arrangement" &&
+		billingEligible &&
+		billingArrangementKind === "retainer" &&
+		retainer === null
+	const showArrangementKinds = channel === "billing_arrangement" && billingEligible
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
@@ -284,13 +329,15 @@ export function QuotePaymentChannelFields({
 		showWaiver,
 	])
 
-	const billingHint = retainer
-		? `Covered by the monthly retainer (₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}). Nothing else is added to the statement. The platform total stays ₱0.`
-		: billingEligible
-			? "This quote will be covered by the retainer you enter. Nothing else is added to the statement. The platform total stays ₱0."
-			: eligibility?.reason
-				? `${CLIENT_BILLING_INELIGIBLE_REASON_LABELS[eligibility.reason]}.`
-				: "Checking the client's billing account..."
+	const billingHint = !billingEligible
+		? eligibility?.reason
+			? `${CLIENT_BILLING_INELIGIBLE_REASON_LABELS[eligibility.reason]}.`
+			: "Checking the client's billing account..."
+		: "Client pays ₱0 on the platform. Choose monthly retainer or one transaction."
+
+	const retainerHint = retainer
+		? `Covered by the monthly retainer (₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}). Nothing else is added to the statement. The notarial book stays ₱0.`
+		: "This quote will be covered by the retainer you enter. Nothing else is added to the statement. The notarial book stays ₱0."
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
@@ -379,6 +426,37 @@ export function QuotePaymentChannelFields({
 					</label>
 				) : null}
 			</RadioGroup>
+
+			{showArrangementKinds ? (
+				<RadioGroup
+					value={billingArrangementKind}
+					onValueChange={value => setBillingArrangementKind(value as BillingArrangementKind)}
+					className="ml-6 gap-2 border-l pl-3"
+					aria-label="Billing arrangement kind"
+				>
+					<label className="flex items-start gap-2 text-sm">
+						<RadioGroupItem value="retainer" aria-label="Monthly retainer" className="mt-0.5" />
+						<span>
+							<span className="font-medium">Monthly retainer</span>
+							<span className="text-muted-foreground block text-xs">{retainerHint}</span>
+						</span>
+					</label>
+					<label className="flex items-start gap-2 text-sm">
+						<RadioGroupItem
+							value="one_transaction"
+							aria-label="One transaction"
+							className="mt-0.5"
+						/>
+						<span>
+							<span className="font-medium">One transaction</span>
+							<span className="text-muted-foreground block text-xs">
+								Set a price on each document. The client still pays ₱0 on the platform; those
+								amounts appear on the notarial book and the billing statement.
+							</span>
+						</span>
+					</label>
+				</RadioGroup>
+			) : null}
 
 			{showRetainerForm ? (
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
