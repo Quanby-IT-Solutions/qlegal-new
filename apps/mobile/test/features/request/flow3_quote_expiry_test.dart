@@ -54,7 +54,7 @@ void main() {
     Future<DateTime?> read(Map<String, Object?> body) =>
         HttpExternalPaymentClient(
           shellLike(_Answer(body)),
-        ).quoteExpiresAt('a1');
+        ).quoteTerms('a1').then((t) => t.expiresAt);
 
     test('quoteExpiresAt where the server sends it', () async {
       expect(

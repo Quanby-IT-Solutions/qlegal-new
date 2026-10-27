@@ -2250,6 +2250,17 @@ class AppL10nEn extends AppL10n {
       'This quote expired before it was paid, so it was cancelled.';
 
   @override
+  String reqQuoteSecretaryContact(String contact) {
+    return 'After you pay, contact your notary\'s secretary at $contact, or message your notary, to confirm your booking.';
+  }
+
+  @override
+  String get enpQuoteSecretaryName => 'Secretary name (optional)';
+
+  @override
+  String get enpQuoteSecretaryPhone => 'Secretary phone (optional)';
+
+  @override
   String get reqPhoneTitle => 'Add your mobile number';
 
   @override
@@ -12096,6 +12107,18 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteExpired =>
       '«Ţĥîš qûôţé éxpîřéð béfôřé îţ ŵáš páîð, šô îţ ŵáš çáñçéļļéð. ng ang mga sa ay at ito»';
+
+  @override
+  String reqQuoteSecretaryContact(String contact) {
+    return '«Áfţéř ÿôû páÿ, çôñţáçţ ÿôûř ñôţářÿ\'š šéçřéţářÿ áţ $contact, ôř méššáğé ÿôûř ñôţářÿ, ţô çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get enpQuoteSecretaryName => '«Šéçřéţářÿ ñámé (ôpţîôñáļ) ng ang mga»';
+
+  @override
+  String get enpQuoteSecretaryPhone =>
+      '«Šéçřéţářÿ pĥôñé (ôpţîôñáļ) ng ang mga»';
 
   @override
   String get reqPhoneTitle => '«Áðð ÿôûř môbîļé ñûmbéř ng ang mga»';

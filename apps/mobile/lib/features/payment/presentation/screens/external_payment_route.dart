@@ -73,6 +73,9 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
   /// When the server cancels this quote if unpaid (FLOW-3). Best-effort: a failed read
   /// draws no countdown rather than an error.
   DateTime? _expiresAt;
+
+  /// Who to contact after paying (FLOW-6). Best-effort, as [_expiresAt].
+  String? _secretaryContact;
   Object? _loadError;
   bool _loading = true;
   bool _checking = false;
@@ -118,20 +121,22 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
       final QuotePayment next = await ref
           .read(requestClientProvider)
           .quotePaymentStatus(widget.appointmentId);
-      DateTime? expiresAt;
-      if (!next.isPaid) {
-        try {
-          expiresAt = await ref
-              .read(externalPaymentClientProvider)
-              .quoteExpiresAt(widget.appointmentId);
-        } on Object {
-          expiresAt = null;
-        }
+      ({DateTime? expiresAt, String? secretaryContact}) terms = (
+        expiresAt: null,
+        secretaryContact: null,
+      );
+      try {
+        terms = await ref
+            .read(externalPaymentClientProvider)
+            .quoteTerms(widget.appointmentId);
+      } on Object {
+        // Neither is needed to pay; a failed read draws neither.
       }
       if (!mounted) return;
       setState(() {
         _payment = next;
-        _expiresAt = expiresAt;
+        _expiresAt = next.isPaid ? null : terms.expiresAt;
+        _secretaryContact = terms.secretaryContact;
         _loadError = null;
         _loading = false;
       });
@@ -357,6 +362,15 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
                       QuoteExpiryCard(
                         expiresAt: expiresAt,
                         onExpired: _expired,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    if (_secretaryContact case final String contact
+                        when payment.totalFeePhp > 0) ...<Widget>[
+                      Text(
+                        l10n.reqQuoteSecretaryContact(contact),
+                        key: const Key('external-payment-secretary-contact'),
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],

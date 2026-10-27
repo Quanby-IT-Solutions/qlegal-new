@@ -148,6 +148,10 @@ class _QuoteLine {
 class _EnpQuoteSheetState extends State<_QuoteForm> {
   final _form = GlobalKey<FormState>();
   final _notes = TextEditingController();
+
+  /// Who the client contacts after paying (FLOW-6), optional, sent only with a fee.
+  final _secretaryName = TextEditingController();
+  final _secretaryPhone = TextEditingController();
   late final TextEditingController _fee;
   late final List<_QuoteLine> _lines;
   late int _duration;
@@ -474,6 +478,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   @override
   void dispose() {
     _notes.dispose();
+    _secretaryName.dispose();
+    _secretaryPhone.dispose();
     _meetingAddress.dispose();
     _consultationRemarks.dispose();
     _fee.dispose();
@@ -610,6 +616,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       await widget.onSend({
         'lineItems': items,
         'notes': _notes.text.trim(),
+        // As web does: the contact means nothing on a ₱0 quote, so it is cleared there.
+        'secretaryName': _total > 0 ? _secretaryName.text.trim() : '',
+        'secretaryPhone': _total > 0 ? _secretaryPhone.text.trim() : '',
         if (!widget.bookingQuote)
           'quoteProposedSlots': widget.record.isConsultation
               ? <String>[_consultationAt.toUtc().toIso8601String()]
@@ -1261,6 +1270,33 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                       ),
                     ),
+                    // FLOW-6: shown to the client as who to contact after paying.
+                    if (_total > 0) ...[
+                      _capped(
+                        TextFormField(
+                          key: const Key('enp-quote-secretary-name'),
+                          controller: _secretaryName,
+                          enabled: !_sending,
+                          maxLength: 120,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: InputDecoration(
+                            labelText: context.l10n.enpQuoteSecretaryName,
+                          ),
+                        ),
+                      ),
+                      _capped(
+                        TextFormField(
+                          key: const Key('enp-quote-secretary-phone'),
+                          controller: _secretaryPhone,
+                          enabled: !_sending,
+                          maxLength: 40,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText: context.l10n.enpQuoteSecretaryPhone,
+                          ),
+                        ),
+                      ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: AppSpacing.md,

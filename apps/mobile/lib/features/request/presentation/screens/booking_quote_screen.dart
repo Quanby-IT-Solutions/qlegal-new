@@ -294,6 +294,16 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     onHybridConfirmed: (bool value) =>
                         setState(() => _hybridConfirmed = value),
                   ),
+                  // FLOW-6: who to contact after paying, as web's quote notice says.
+                  if (value?.secretaryContact case final String contact
+                      when value!.totalFeePhp > 0) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      l10n.reqQuoteSecretaryContact(contact),
+                      key: const Key('quote-secretary-contact'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
                   // **Before the price is accepted, not after.** Accepting settles the booking;
                   // this is the last screen on which someone can still decline because they have
                   // no ID to hand.

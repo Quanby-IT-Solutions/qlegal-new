@@ -3852,6 +3852,24 @@ abstract class AppL10n {
   /// **'This quote expired before it was paid, so it was cancelled.'**
   String get reqQuoteExpired;
 
+  /// FLOW-6 — on a priced quote and on the pay screen when the notary gave a secretary contact; web's quote notice says the same.
+  ///
+  /// In en, this message translates to:
+  /// **'After you pay, contact your notary\'s secretary at {contact}, or message your notary, to confirm your booking.'**
+  String reqQuoteSecretaryContact(String contact);
+
+  /// FLOW-6 — ENP quote sheet: shown to the client as who to contact after paying. Only when the quote has a fee.
+  ///
+  /// In en, this message translates to:
+  /// **'Secretary name (optional)'**
+  String get enpQuoteSecretaryName;
+
+  /// FLOW-6 — ENP quote sheet: the secretary's number for the client. Only when the quote has a fee.
+  ///
+  /// In en, this message translates to:
+  /// **'Secretary phone (optional)'**
+  String get enpQuoteSecretaryPhone;
+
   /// FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one.
   ///
   /// In en, this message translates to:

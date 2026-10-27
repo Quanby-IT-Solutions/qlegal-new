@@ -29,11 +29,15 @@ abstract interface class ExternalPaymentClient {
     required String referenceNo,
   });
 
-  /// When the server cancels this quote if it is still unpaid (FLOW-3), or null when it
-  /// no longer waits for payment.
+  /// What the quote says beyond the charge, from `GET /appointments/{id}` (the payment
+  /// payload carries neither):
   ///
-  /// `quoteExpiresAt` from `GET /appointments/{id}`; the payment payload does not carry it.
-  Future<DateTime?> quoteExpiresAt(String appointmentId);
+  /// * `expiresAt` — when the server cancels it if still unpaid (FLOW-3), or null once it
+  ///   no longer waits for payment;
+  /// * `secretaryContact` — who to contact after paying (FLOW-6), or null.
+  Future<({DateTime? expiresAt, String? secretaryContact})> quoteTerms(
+    String appointmentId,
+  );
 }
 
 /// The shipped transport.
@@ -103,12 +107,25 @@ class HttpExternalPaymentClient implements ExternalPaymentClient {
   }
 
   @override
-  Future<DateTime?> quoteExpiresAt(String appointmentId) async {
+  Future<({DateTime? expiresAt, String? secretaryContact})> quoteTerms(
+    String appointmentId,
+  ) async {
     final Response<Object?> response = await _dio.get<Object?>(
       '${ApiConstants.versionedUrl}/appointments/$appointmentId',
     );
     final Object? body = response.data;
-    if (body is! Map || body['status'] != 'quote_sent') return null;
+    if (body is! Map) return (expiresAt: null, secretaryContact: null);
+    return (
+      expiresAt: _expiresAt(body),
+      secretaryContact: secretaryContactOf(
+        body['quoteSecretaryName'],
+        body['quoteSecretaryPhone'],
+      ),
+    );
+  }
+
+  static DateTime? _expiresAt(Map<Object?, Object?> body) {
+    if (body['status'] != 'quote_sent') return null;
     // `quoteExpiresAt` where the server sends it; the deployed staging read does not
     // (measured 10/27), so the same sum it makes: `quoteSentAt` plus the window.
     if (body['quoteExpiresAt'] case final String at) {

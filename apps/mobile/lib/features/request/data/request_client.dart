@@ -319,6 +319,17 @@ List<HybridParticipant> _hybridParticipantsFrom(Object? raw) =>
             ),
     ];
 
+/// The secretary contact web shows the client: "name / phone", or whichever is set, or
+/// null (FLOW-6, `quote-client-notice.tsx`).
+String? secretaryContactOf(Object? name, Object? phone) {
+  final String n = name is String ? name.trim() : '';
+  final String p = phone is String ? phone.trim() : '';
+  if (n.isNotEmpty && p.isNotEmpty) return '$n / $p';
+  if (p.isNotEmpty) return p;
+  if (n.isNotEmpty) return n;
+  return null;
+}
+
 /// How long a priced quote waits for payment before the server cancels it (FLOW-3).
 ///
 /// `QUOTE_PAYMENT_WINDOW_MINUTES` in `packages/contracts` (`appointments.schema.ts`).
@@ -347,9 +358,14 @@ class BookingQuote {
     this.paysDirectly = false,
     this.declineReturnsToPool = false,
     this.expiresAt,
+    this.secretaryContact,
   });
 
   final String appointmentId;
+
+  /// Who to contact after paying, as web words it: "name / phone", or whichever is set
+  /// (FLOW-6). Null when the notary gave neither.
+  final String? secretaryContact;
 
   /// When an unpaid quote is cancelled by the server (FLOW-3).
   ///
@@ -599,6 +615,7 @@ class BookingQuote {
     paysDirectly: charge.isExternal,
     declineReturnsToPool: declineReturnsToPool,
     expiresAt: expiresAt,
+    secretaryContact: secretaryContact,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -886,6 +903,10 @@ class HttpRequestClient implements RequestClient {
       totalFeePhp: total is num ? total.toInt() : 0,
       isPaid: false,
       status: body['status'] as String?,
+      secretaryContact: secretaryContactOf(
+        body['quoteSecretaryName'],
+        body['quoteSecretaryPhone'],
+      ),
       expiresAt: switch ((body['quoteAppointmentId'], body['quoteSentAt'])) {
         (final String _, final String sent) => DateTime.tryParse(
           sent,

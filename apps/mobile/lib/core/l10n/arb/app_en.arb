@@ -2874,6 +2874,24 @@
   "@reqQuoteExpired": {
     "description": "FLOW-3 — said when the time runs out on the quote or pay screen, or when Accept, Pay or Submit proof is refused after the deadline; the screen then returns to the request."
   },
+  "reqQuoteSecretaryContact": "After you pay, contact your notary's secretary at {contact}, or message your notary, to confirm your booking.",
+  "@reqQuoteSecretaryContact": {
+    "description": "FLOW-6 — on a priced quote and on the pay screen when the notary gave a secretary contact; web's quote notice says the same.",
+    "placeholders": {
+      "contact": {
+        "type": "String",
+        "example": "Ana Cruz / 0917 123 4567"
+      }
+    }
+  },
+  "enpQuoteSecretaryName": "Secretary name (optional)",
+  "@enpQuoteSecretaryName": {
+    "description": "FLOW-6 — ENP quote sheet: shown to the client as who to contact after paying. Only when the quote has a fee."
+  },
+  "enpQuoteSecretaryPhone": "Secretary phone (optional)",
+  "@enpQuoteSecretaryPhone": {
+    "description": "FLOW-6 — ENP quote sheet: the secretary's number for the client. Only when the quote has a fee."
+  },
   "reqPhoneTitle": "Add your mobile number",
   "@reqPhoneTitle": {
     "description": "FLOW-1 — the screen before the request wizard when the profile has no Philippine mobile number; the server refuses a client's request without one."
