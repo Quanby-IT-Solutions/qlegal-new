@@ -1035,6 +1035,7 @@ export {
 	AdminApproveEnpCommissionCertificateSchema,
 	AdminEnpCommissionCertificateSchema,
 	AdminListEnpCommissionCertificatesInputSchema,
+	AdminEnpCommissionCertificatesPageSchema,
 	AdminRejectEnpCommissionCertificateSchema,
 	EnpCommissionCertificateSchema,
 	EnpCommissionCertificateStatusEnum,
@@ -1043,6 +1044,7 @@ export type {
 	AdminApproveEnpCommissionCertificateInput,
 	AdminEnpCommissionCertificate,
 	AdminListEnpCommissionCertificatesInput,
+	AdminEnpCommissionCertificatesPage,
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"

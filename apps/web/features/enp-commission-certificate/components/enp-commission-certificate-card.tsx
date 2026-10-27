@@ -37,8 +37,13 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 
 	const certificate = profile.enpCommissionCertificate
 	const status = certificate?.status ?? "none"
+	const isEnp = profile.accountRoleBadge === "enp" || profile.role === "enp"
+	const hasExistingCertificate = Boolean(certificate?.fileObjectId)
 	const badge = status === "none" ? null : STATUS_BADGE[status]
-	const canUpload = status !== "pending" && status !== "approved"
+	const canUpload =
+		!isEnp && !hasExistingCertificate && status !== "pending" && status !== "approved"
+
+	if (isEnp && !hasExistingCertificate) return null
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const next = event.target.files?.[0] ?? null
@@ -74,8 +79,9 @@ export function EnpCommissionCertificateCard({ profile }: { profile: UserProfile
 					{badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
 				</div>
 				<CardDescription>
-					Keep your current Supreme Court ENP Commission Certificate on file. You can view or
-					download the certificate below, or upload a replacement when needed.
+					{isEnp
+						? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
+						: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
