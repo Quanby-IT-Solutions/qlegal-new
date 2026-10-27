@@ -119,6 +119,10 @@ abstract interface class SessionEvents {
   /// and the receiver must tell its own appointment from another's, so the id travels.
   Stream<String> get documentAdded;
 
+  /// A REN meeting's booked end moved (`session:meeting-time-block`, FLOW-4): the notary
+  /// added a block. Carries ids, since this socket hears about other appointments too.
+  Stream<MeetingTimeBlock> get meetingTimeBlocks;
+
   Future<void> connect(String roomName);
   Future<void> disconnect();
 }
@@ -196,9 +200,47 @@ class UnavailableSessionEvents implements SessionEvents {
   Stream<String> get documentAdded => const Stream<String>.empty();
 
   @override
+  Stream<MeetingTimeBlock> get meetingTimeBlocks =>
+      const Stream<MeetingTimeBlock>.empty();
+
+  @override
   Future<void> connect(String roomName) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<void> disconnect() async {}
+}
+
+/// A REN meeting's new booked end, from `session:meeting-time-block` (FLOW-4).
+class MeetingTimeBlock {
+  const MeetingTimeBlock({
+    required this.meetingEndsAt,
+    this.appointmentId,
+    this.sessionRoomId,
+  });
+
+  final DateTime meetingEndsAt;
+  final String? appointmentId;
+  final String? sessionRoomId;
+
+  /// Null when the payload carries no readable end: there is nothing to move the clock to.
+  static MeetingTimeBlock? fromJson(Object? data) {
+    if (data is! Map) return null;
+    final DateTime? endsAt = DateTime.tryParse(
+      data['meetingEndsAt'] as String? ?? '',
+    );
+    if (endsAt == null) return null;
+    final Object? appointmentId = data['appointmentId'];
+    final Object? sessionRoomId = data['sessionRoomId'];
+    return MeetingTimeBlock(
+      meetingEndsAt: endsAt,
+      appointmentId: appointmentId is String ? appointmentId : null,
+      sessionRoomId: sessionRoomId is String ? sessionRoomId : null,
+    );
+  }
+
+  /// Whether this is about the given session, by either id, as web matches it.
+  bool isFor({String? appointmentId, String? sessionRoomId}) =>
+      (sessionRoomId != null && this.sessionRoomId == sessionRoomId) ||
+      (appointmentId != null && this.appointmentId == appointmentId);
 }

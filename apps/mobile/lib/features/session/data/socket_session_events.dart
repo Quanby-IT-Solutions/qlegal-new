@@ -64,6 +64,10 @@ abstract final class LiveEvents {
   /// it the lawyer's list would show the document only after leaving and reopening it.
   static const String meetingDocumentAdded =
       'appointments:meeting-document-added';
+
+  /// A REN meeting's booked end moved: the notary added a block (FLOW-4). Emitted to the
+  /// client and the notary by `sessions.service.ts` and `appointments.service.ts`.
+  static const String meetingTimeBlock = 'session:meeting-time-block';
 }
 
 /// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
@@ -94,6 +98,9 @@ class SocketSessionEvents implements SessionEvents {
 
   final StreamController<String> _documentAdded =
       StreamController<String>.broadcast();
+
+  final StreamController<MeetingTimeBlock> _timeBlocks =
+      StreamController<MeetingTimeBlock>.broadcast();
 
   final StreamController<SessionEvent> _events =
       StreamController<SessionEvent>.broadcast();
@@ -127,6 +134,9 @@ class SocketSessionEvents implements SessionEvents {
 
   @override
   Stream<String> get documentAdded => _documentAdded.stream;
+
+  @override
+  Stream<MeetingTimeBlock> get meetingTimeBlocks => _timeBlocks.stream;
 
   /// The channel's own health, for the screen that must say when it is not live.
   Stream<LiveChannelState> get channelState => _states.stream;
@@ -234,6 +244,10 @@ class SocketSessionEvents implements SessionEvents {
           _documentAdded.add(id);
         }
       })
+      ..on(LiveEvents.meetingTimeBlock, (Object? data) {
+        final MeetingTimeBlock? block = MeetingTimeBlock.fromJson(data);
+        if (block != null && !_timeBlocks.isClosed) _timeBlocks.add(block);
+      })
       // **`session:chat` was declared and never subscribed** (`WN-205`). The event name
       // sat in `LiveEvents` from the start; nothing listened, so a message the notary
       // typed reached the device and was dropped on the floor.
@@ -315,6 +329,7 @@ class SocketSessionEvents implements SessionEvents {
     await _events.close();
     await _chat.close();
     await _documentAdded.close();
+    await _timeBlocks.close();
     await _states.close();
   }
 }

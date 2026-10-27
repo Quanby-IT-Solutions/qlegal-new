@@ -5129,6 +5129,37 @@
     "description": "VID-2 — the session header, verbatim from Annex A-2 screen 7."
   },
   "vidSessionSecure": "Secure",
+  "vidTimeLeft": "{time} left",
+  "@vidTimeLeft": {
+    "description": "FLOW-4 — a REN room's header in place of the elapsed time: what is left of the booked 30-minute block. {time} is 24:31, or 1:05:00 past an hour.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vidTimeLeftSpoken": "{minutes, plural, =0{Less than a minute left in this session} =1{1 minute left in this session} other{{minutes} minutes left in this session}}",
+  "@vidTimeLeftSpoken": {
+    "description": "FLOW-4 — the screen reader's reading of vidTimeLeft, in whole minutes rather than digits.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "vidTimeWarning": "{minutes, plural, =0{Less than a minute left.} =1{1 minute left.} other{{minutes} minutes left.}} Finish signing: the session ends on its own when time is up.",
+  "@vidTimeWarning": {
+    "description": "FLOW-4 — the REN room's banner for the last five minutes of the booked block. Web's warning, with the minutes counting down. The server ends the meeting about two minutes after zero unless the notary adds a block.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "vidTimeUp": "Time is up. Your notary can add 30 minutes, or the session ends shortly.",
+  "@vidTimeUp": {
+    "description": "FLOW-4 — the REN room's banner once the booked block reaches zero. Web's wording."
+  },
   "@vidSessionSecure": {
     "description": "VID-2 — the security indicator, verbatim from Annex A-2 screen 7."
   },

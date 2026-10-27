@@ -4001,6 +4001,39 @@ class AppL10nEn extends AppL10n {
   String get vidSessionSecure => 'Secure';
 
   @override
+  String vidTimeLeft(String time) {
+    return '$time left';
+  }
+
+  @override
+  String vidTimeLeftSpoken(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes left in this session',
+      one: '1 minute left in this session',
+      zero: 'Less than a minute left in this session',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String vidTimeWarning(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes left.',
+      one: '1 minute left.',
+      zero: 'Less than a minute left.',
+    );
+    return '$_temp0 Finish signing: the session ends on its own when time is up.';
+  }
+
+  @override
+  String get vidTimeUp =>
+      'Time is up. Your notary can add 30 minutes, or the session ends shortly.';
+
+  @override
   String vidSessionElapsed(String duration) {
     return 'In session for $duration';
   }
@@ -14027,6 +14060,39 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidSessionSecure => '«Šéçûřé ng»';
+
+  @override
+  String vidTimeLeft(String time) {
+    return '«$time ļéfţ ng»';
+  }
+
+  @override
+  String vidTimeLeftSpoken(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes mîñûţéš ļéfţ îñ ţĥîš šéššîôñ',
+      one: '1 mîñûţé ļéfţ îñ ţĥîš šéššîôñ',
+      zero: 'Ļéšš ţĥáñ á mîñûţé ļéfţ îñ ţĥîš šéššîôñ',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa»';
+  }
+
+  @override
+  String vidTimeWarning(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes mîñûţéš ļéfţ.',
+      one: '1 mîñûţé ļéfţ.',
+      zero: 'Ļéšš ţĥáñ á mîñûţé ļéfţ.',
+    );
+    return '«$_temp0 Fîñîšĥ šîğñîñğ: ţĥé šéššîôñ éñðš ôñ îţš ôŵñ ŵĥéñ ţîmé îš ûp. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+  }
+
+  @override
+  String get vidTimeUp =>
+      '«Ţîmé îš ûp. Ÿôûř ñôţářÿ çáñ áðð 30 mîñûţéš, ôř ţĥé šéššîôñ éñðš šĥôřţļÿ. ng ang mga sa ay at ito para»';
 
   @override
   String vidSessionElapsed(String duration) {

@@ -87,6 +87,7 @@ class NotarialSessionState {
     this.isBatteryLow = false,
     this.hasAcknowledgedRecording = false,
     this.isCheckingEnd = false,
+    this.timeLeft,
   });
 
   final ConnectionPhase phase;
@@ -132,6 +133,23 @@ class NotarialSessionState {
   /// room cannot tell "left" from "ended", so the screen says it is checking rather than
   /// "their connection dropped" until the server answers.
   final bool isCheckingEnd;
+
+  /// What is left of a REN meeting's booked block (FLOW-4), from the join ticket's
+  /// `meetingEndsAt`. Null for a session with no booked end (IEN, consultations), which
+  /// keeps the elapsed time. Never negative: zero is "time is up".
+  final Duration? timeLeft;
+
+  /// How urgent [timeLeft] is: web's thresholds, amber from five minutes and red from two.
+  TimeLeftTone get timeLeftTone {
+    final Duration? left = timeLeft;
+    if (left == null || left > timeLeftWarnFrom) return TimeLeftTone.normal;
+    if (left <= Duration.zero) return TimeLeftTone.expired;
+    if (left <= timeLeftDangerFrom) return TimeLeftTone.danger;
+    return TimeLeftTone.warning;
+  }
+
+  static const Duration timeLeftWarnFrom = Duration(minutes: 5);
+  static const Duration timeLeftDangerFrom = Duration(minutes: 2);
 
   /// How many times the app retries before handing the decision back to the user.
   ///
@@ -192,6 +210,15 @@ class NotarialSessionState {
         '${two(elapsed.inSeconds % 60)}';
   }
 
+  /// `24:31`, or `1:05:00` past an hour, as web's countdown draws it.
+  static String formatTimeLeft(Duration left) {
+    final Duration clamped = left.isNegative ? Duration.zero : left;
+    String two(int value) => value.toString().padLeft(2, '0');
+    final String mmss =
+        '${two(clamped.inMinutes % 60)}:${two(clamped.inSeconds % 60)}';
+    return clamped.inHours > 0 ? '${clamped.inHours}:$mmss' : mmss;
+  }
+
   NotarialSessionState copyWith({
     ConnectionPhase? phase,
     bool? isMicrophoneOn,
@@ -205,6 +232,7 @@ class NotarialSessionState {
     bool? isBatteryLow,
     bool? hasAcknowledgedRecording,
     bool? isCheckingEnd,
+    Duration? timeLeft,
   }) => NotarialSessionState(
     phase: phase ?? this.phase,
     isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
@@ -219,6 +247,7 @@ class NotarialSessionState {
     hasAcknowledgedRecording:
         hasAcknowledgedRecording ?? this.hasAcknowledgedRecording,
     isCheckingEnd: isCheckingEnd ?? this.isCheckingEnd,
+    timeLeft: timeLeft ?? this.timeLeft,
   );
 
   /// The user's own connection dropped.
@@ -241,3 +270,6 @@ class NotarialSessionState {
 
   NotarialSessionState ended() => copyWith(phase: ConnectionPhase.ended);
 }
+
+/// How close a REN meeting is to the end of its booked block (FLOW-4).
+enum TimeLeftTone { normal, warning, danger, expired }

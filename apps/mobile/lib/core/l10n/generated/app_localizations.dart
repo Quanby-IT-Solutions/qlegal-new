@@ -6774,6 +6774,30 @@ abstract class AppL10n {
   /// **'Secure'**
   String get vidSessionSecure;
 
+  /// FLOW-4 — a REN room's header in place of the elapsed time: what is left of the booked 30-minute block. {time} is 24:31, or 1:05:00 past an hour.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} left'**
+  String vidTimeLeft(String time);
+
+  /// FLOW-4 — the screen reader's reading of vidTimeLeft, in whole minutes rather than digits.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =0{Less than a minute left in this session} =1{1 minute left in this session} other{{minutes} minutes left in this session}}'**
+  String vidTimeLeftSpoken(int minutes);
+
+  /// FLOW-4 — the REN room's banner for the last five minutes of the booked block. Web's warning, with the minutes counting down. The server ends the meeting about two minutes after zero unless the notary adds a block.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =0{Less than a minute left.} =1{1 minute left.} other{{minutes} minutes left.}} Finish signing: the session ends on its own when time is up.'**
+  String vidTimeWarning(int minutes);
+
+  /// FLOW-4 — the REN room's banner once the booked block reaches zero. Web's wording.
+  ///
+  /// In en, this message translates to:
+  /// **'Time is up. Your notary can add 30 minutes, or the session ends shortly.'**
+  String get vidTimeUp;
+
   /// VID-2 — the elapsed timer's accessible form. Annex A-2 draws 00:08:24; a screen reader announcing eight digits is noise, so the label says it in words.
   ///
   /// In en, this message translates to:

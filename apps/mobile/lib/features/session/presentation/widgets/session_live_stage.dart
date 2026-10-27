@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -76,16 +77,22 @@ class SessionLiveHeader extends StatelessWidget {
             runSpacing: AppSpacing.xxs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              Semantics(
-                label: state.spokenElapsedOf(l10n),
-                excludeSemantics: true,
-                child: Text(
-                  NotarialSessionState.formatElapsed(state.elapsed),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onInverseSurface,
+              // **A REN meeting counts down, not up** (FLOW-4, Miguel's call). Its block
+              // ends on the server's clock whatever is left unsigned, so the number that
+              // matters is what is left; a session with no booked end keeps the elapsed.
+              if (state.timeLeft case final Duration left)
+                SessionTimeLeftPill(left: left, tone: state.timeLeftTone)
+              else
+                Semantics(
+                  label: state.spokenElapsedOf(l10n),
+                  excludeSemantics: true,
+                  child: Text(
+                    NotarialSessionState.formatElapsed(state.elapsed),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onInverseSurface,
+                    ),
                   ),
                 ),
-              ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -105,7 +112,130 @@ class SessionLiveHeader extends StatelessWidget {
               ),
             ],
           ),
+          if (state.timeLeft case final Duration left
+              when state.timeLeftTone != TimeLeftTone.normal) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            SessionTimeWarning(left: left, tone: state.timeLeftTone),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// The REN block's countdown in the room header (FLOW-4).
+///
+/// **On a filled pill once it turns, never as coloured text on the dark header.** The
+/// semantic colours are measured against their own containers (`tokenPairings`), not
+/// against `inverseSurface`; the pill carries its own background so its contrast is the
+/// token's, whatever the header is drawn on.
+class SessionTimeLeftPill extends StatelessWidget {
+  const SessionTimeLeftPill({
+    super.key,
+    required this.left,
+    required this.tone,
+  });
+
+  final Duration left;
+  final TimeLeftTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final (Color? fill, Color ink) = switch (tone) {
+      TimeLeftTone.normal => (null, theme.colorScheme.onInverseSurface),
+      TimeLeftTone.warning => (
+        context.semanticColors.warning,
+        context.semanticColors.onWarning,
+      ),
+      TimeLeftTone.danger || TimeLeftTone.expired => (
+        theme.colorScheme.error,
+        theme.colorScheme.onError,
+      ),
+    };
+    return Semantics(
+      key: const Key('session-time-left'),
+      label: l10n.vidTimeLeftSpoken(left.inMinutes),
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Padding(
+          padding: fill == null
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          child: Text(
+            l10n.vidTimeLeft(NotarialSessionState.formatTimeLeft(left)),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: ink,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The last five minutes of a REN block, said in words under the header (FLOW-4).
+///
+/// Web shows a banner over the video and a toast at 5, 2 and 0 minutes. The room keeps
+/// nothing translucent over the video (the dock's contrast note), so this is an opaque
+/// strip under the header instead; a live region stands in for the toasts, read out when
+/// the minute changes and once more at zero.
+class SessionTimeWarning extends StatelessWidget {
+  const SessionTimeWarning({super.key, required this.left, required this.tone});
+
+  final Duration left;
+  final TimeLeftTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final bool urgent = tone != TimeLeftTone.warning;
+    final Color fill = urgent
+        ? theme.colorScheme.errorContainer
+        : context.semanticColors.warningContainer;
+    final Color ink = urgent
+        ? theme.colorScheme.onErrorContainer
+        : context.semanticColors.warning;
+    return Semantics(
+      key: const Key('session-time-warning'),
+      liveRegion: true,
+      container: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ExcludeSemantics(
+                child: QIcon(
+                  QIcons.warning,
+                  size: AppSizing.iconSm,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  tone == TimeLeftTone.expired
+                      ? l10n.vidTimeUp
+                      : l10n.vidTimeWarning(left.inMinutes),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: ink),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

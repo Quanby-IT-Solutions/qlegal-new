@@ -456,10 +456,30 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _clock = Timer.periodic(const Duration(seconds: 1), (Timer _) {
       final DateTime? start = _joinedAt;
       if (!mounted || start == null) return;
+      final DateTime now = clock.now();
       setState(
-        () => _state = _state.copyWith(elapsed: clock.now().difference(start)),
+        () => _state = _state.copyWith(
+          elapsed: now.difference(start),
+          timeLeft: _timeLeftAt(now),
+        ),
       );
     });
+  }
+
+  /// The REN block's booked end (FLOW-4): the join ticket's, then each block the notary
+  /// adds (`session:meeting-time-block`). Null for a session with no booked end.
+  late DateTime? _meetingEndsAt = widget.ticket?.meetingEndsAt;
+
+  StreamSubscription<MeetingTimeBlock>? _timeBlockFeed;
+
+  /// Derived from the server's end time on every tick, never counted down by the ticker,
+  /// for the same reason as [_joinedAt]: a backgrounded app would otherwise come back
+  /// showing time it does not have.
+  Duration? _timeLeftAt(DateTime now) {
+    final DateTime? endsAt = _meetingEndsAt;
+    if (endsAt == null) return null;
+    final Duration left = endsAt.difference(now);
+    return left.isNegative ? Duration.zero : left;
   }
 
   Future<void> _start() async {
@@ -501,6 +521,19 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // others watched a view that could not change — and a turn that arrived was visible
     // only to whoever thought to try the button. The event carries no detail on purpose;
     // it is a nudge to re-read the answers the server owns.
+    _timeBlockFeed = _events.meetingTimeBlocks.listen((MeetingTimeBlock block) {
+      if (!mounted ||
+          !block.isFor(
+            appointmentId: widget.appointmentId,
+            sessionRoomId: room,
+          )) {
+        return;
+      }
+      setState(() {
+        _meetingEndsAt = block.meetingEndsAt;
+        _state = _state.copyWith(timeLeft: _timeLeftAt(clock.now()));
+      });
+    });
     _signingFeed = _events.events.listen((SessionEvent event) {
       if (!mounted) return;
       switch (event) {
@@ -973,6 +1006,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_chatFeed?.cancel());
     unawaited(_signingFeed?.cancel());
     unawaited(_documentAddedFeed?.cancel());
+    unawaited(_timeBlockFeed?.cancel());
     _share?.dispose();
     _documentsRevision.dispose();
     _clock?.cancel();
