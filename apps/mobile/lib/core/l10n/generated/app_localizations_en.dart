@@ -610,7 +610,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbChooseOptionListLabel =>
-      'What would you like to do? Four options';
+      'What would you like to do? Three options';
 
   @override
   String onbIntentSelected(String option) {
@@ -10345,7 +10345,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbChooseOptionListLabel =>
-      '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô? Fôûř ôpţîôñš ng ang mga sa ay»';
+      '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô? Ţĥřéé ôpţîôñš ng ang mga sa ay»';
 
   @override
   String onbIntentSelected(String option) {

@@ -1158,10 +1158,10 @@ abstract class AppL10n {
   /// **'I\'m just exploring'**
   String get onbIntentExplore;
 
-  /// ONB-3 — SF-30: names the option group so a screen reader introduces four choices rather than reading four loose phrases. Developer-authored pending the Copy Deck.
+  /// ONB-3 — SF-30: names the option group so a screen reader introduces the choices rather than reading loose phrases. Three since MQA-2 removed Just exploring. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'What would you like to do? Four options'**
+  /// **'What would you like to do? Three options'**
   String get onbChooseOptionListLabel;
 
   /// ONB-3 — announced when a choice is made, so a screen-reader user learns the tap registered before the screen changes (SF-30). Developer-authored pending the Copy Deck.

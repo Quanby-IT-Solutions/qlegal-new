@@ -80,12 +80,9 @@ class ChooseOptionScreen extends StatelessWidget {
             l10n.onbIntentInvited,
             l10n.onbIntentInvitedDetail,
           ),
-          (
-            OnboardingIntent.explore,
-            QIcons.search,
-            l10n.onbIntentExplore,
-            l10n.onbIntentExploreDetail,
-          ),
+          // **No "Just exploring"** (MQA-2, Miguel 2026-10-27). It skipped identity, and
+          // the deployed server lets no client in before its ID is verified (Vencent: KYC
+          // happens now), so the choice promised a browse mode that ends at verification.
         ];
 
     return QAnalyticsStep(
@@ -172,7 +169,7 @@ class ChooseOptionScreen extends StatelessWidget {
                                     )
                                     in options) ...<Widget>[
                                   QJourneyRow(
-                                    key: intent == OnboardingIntent.explore
+                                    key: intent == OnboardingIntent.invited
                                         ? const Key(
                                             'choose-option-last-content',
                                           )
@@ -197,7 +194,7 @@ class ChooseOptionScreen extends StatelessWidget {
                                   // block. AC4 asked for 16; at 16 the fourth choice
                                   // drops below the fold on a 390x844 phone (ONB3-T06),
                                   // and seeing every choice at once matters more here.
-                                  if (intent != OnboardingIntent.explore)
+                                  if (intent != OnboardingIntent.invited)
                                     const SizedBox(height: AppSpacing.sm),
                                 ],
                               ],

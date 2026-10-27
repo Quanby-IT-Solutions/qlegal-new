@@ -72,8 +72,8 @@ void main() {
     return c;
   }
 
-  group('ONB3-T01 — exactly four options, as attached (AC 1)', () {
-    testWidgets('all four, verbatim, and no fifth', (
+  group('ONB3-T01 — exactly three options (AC 1; Just exploring removed, MQA-2)', () {
+    testWidgets('all three, verbatim, and no fourth', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(screen());
@@ -95,19 +95,22 @@ void main() {
         'Notarize a document',
         'Sign a document',
         'I was invited to sign',
-        "I'm just exploring",
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      // Four choices and nothing else. The help row that used to follow them is gone:
+      // MQA-2 (Miguel, 2026-10-27): no browse-first choice. The deployed server lets no
+      // client in before its ID is verified, so "Look around first. No ID needed yet."
+      // promised something the server refuses.
+      expect(find.text("I'm just exploring"), findsNothing);
+      // Three choices and nothing else. The help row that used to follow them is gone:
       // FND-4's pill floats over every route, and a second offer of the same thing reads
-      // as a fifth option on a screen whose whole job is to present four.
-      expect(find.byType(QJourneyRow), findsNWidgets(4));
+      // as one more option on a screen whose whole job is to present the choices.
+      expect(find.byType(QJourneyRow), findsNWidgets(3));
       expect(
         tester
             .widgetList<QJourneyRow>(find.byType(QJourneyRow))
             .where((QJourneyRow r) => r.selected != null),
-        hasLength(4),
+        hasLength(3),
       );
     });
 
@@ -301,7 +304,7 @@ void main() {
   );
 
   group('ONB3-T04 — each option is individually focusable and announced (AC 4)', () {
-    testWidgets('four separate semantic nodes, one per option', (
+    testWidgets('three separate semantic nodes, one per option', (
       WidgetTester tester,
     ) async {
       final SemanticsHandle handle = tester.ensureSemantics();
@@ -313,7 +316,6 @@ void main() {
           'Notarize a document Start a new online notarization request.',
           'Sign a document Sign a document that is ready for you.',
           'I was invited to sign Open a signing invitation sent to you.',
-          "I'm just exploring Look around first. No ID needed yet.",
         ]) {
           expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
         }
@@ -443,7 +445,7 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.byType(QIcon), findsNWidgets(4));
+      expect(find.byType(QIcon), findsNWidgets(3));
       expect(find.byType(QIllustration), findsNothing);
     });
   });

@@ -783,9 +783,9 @@
   "@onbIntentExplore": {
     "description": "Annex A screen 3 — intent (d), verbatim. Routes to NAV-1 browse-only, with identity verification deferred until a real transaction (FR-ON-RES-03)."
   },
-  "onbChooseOptionListLabel": "What would you like to do? Four options",
+  "onbChooseOptionListLabel": "What would you like to do? Three options",
   "@onbChooseOptionListLabel": {
-    "description": "ONB-3 — SF-30: names the option group so a screen reader introduces four choices rather than reading four loose phrases. Developer-authored pending the Copy Deck."
+    "description": "ONB-3 — SF-30: names the option group so a screen reader introduces the choices rather than reading loose phrases. Three since MQA-2 removed Just exploring. Developer-authored pending the Copy Deck."
   },
   "onbIntentSelected": "{option} selected",
   "@onbIntentSelected": {
