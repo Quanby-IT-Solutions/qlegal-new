@@ -3804,6 +3804,18 @@ abstract class AppL10n {
   /// **'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.'**
   String get reqQuoteDeclineConsequence;
 
+  /// MQA-4 — the consequence before declining a quote on a request the client started: the server returns it to the open pool for other notaries rather than closing it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary will be told, and your request goes back to the open list so another notary can quote it. Nothing is charged.'**
+  String get reqQuoteDeclineConsequenceToPool;
+
+  /// MQA-4 — the confirm button of 'Decline this quote?'. Was 'Yes, cancel it', which sat beside a 'Cancel' that keeps the quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline quote'**
+  String get reqQuoteDeclineConfirm;
+
   /// REQ-2 — the decline reason the contract requires. Asked as optional because a user who simply does not want the price should not be made to justify it.
   ///
   /// In en, this message translates to:

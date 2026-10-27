@@ -340,9 +340,17 @@ class BookingQuote {
     this.scheduledAt,
     this.paymentReference,
     this.paysDirectly = false,
+    this.declineReturnsToPool = false,
   });
 
   final String appointmentId;
+
+  /// Whether declining hands the request to other notaries rather than closing it (MQA-4).
+  ///
+  /// `declineQuote` releases a request the client started (`initiatedBy: "client"`) to the
+  /// open pool and closes only one a notary started; web words its message the same way.
+  /// False when the review request does not say, which keeps the closing sentence.
+  final bool declineReturnsToPool;
   final bool isPaymentRequired;
 
   /// The notary asked to be paid directly (GCash, Maya, bank transfer) rather than through
@@ -575,6 +583,7 @@ class BookingQuote {
     scheduledAt: scheduledAt,
     paymentReference: charge.paymentReference,
     paysDirectly: charge.isExternal,
+    declineReturnsToPool: declineReturnsToPool,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -862,6 +871,10 @@ class HttpRequestClient implements RequestClient {
       totalFeePhp: total is num ? total.toInt() : 0,
       isPaid: false,
       status: body['status'] as String?,
+      declineReturnsToPool: switch (body['initiatedBy']) {
+        final String by => by != 'enp',
+        _ => false,
+      },
       notes: body['quoteNotes'] as String?,
       meetingAddress: switch (body['quoteMeetingAddress']) {
         final String address when address.trim().isNotEmpty => address.trim(),

@@ -2213,6 +2213,13 @@ class AppL10nEn extends AppL10n {
       'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.';
 
   @override
+  String get reqQuoteDeclineConsequenceToPool =>
+      'Your notary will be told, and your request goes back to the open list so another notary can quote it. Nothing is charged.';
+
+  @override
+  String get reqQuoteDeclineConfirm => 'Decline quote';
+
+  @override
   String get reqQuoteDeclineReasonPrompt =>
       'Anything you\'d like your notary to know? (optional)';
 
@@ -11992,6 +11999,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteDeclineConsequence =>
       '«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteDeclineConsequenceToPool =>
+      '«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð, áñð ÿôûř řéqûéšţ ğôéš báçķ ţô ţĥé ôpéñ ļîšţ šô áñôţĥéř ñôţářÿ çáñ qûôţé îţ. Ñôţĥîñğ îš çĥářğéð. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get reqQuoteDeclineConfirm => '«Ðéçļîñé qûôţé ng ang»';
 
   @override
   String get reqQuoteDeclineReasonPrompt =>

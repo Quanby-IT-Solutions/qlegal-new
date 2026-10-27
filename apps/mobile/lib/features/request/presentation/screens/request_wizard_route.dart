@@ -1147,8 +1147,17 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     final bool confirmed = await QConfirmationDialog.show(
       context,
       title: l10n.reqQuoteDeclineTitle,
-      consequence: l10n.reqQuoteDeclineConsequence,
-      confirmLabel: l10n.reqCancelConfirm,
+      // **What the server will do, not what it used to** (MQA-4, 2026-10-27): a request the
+      // client started goes back to the open pool; only one a notary started closes.
+      consequence:
+          (ref
+                  .read(reviewQuoteProvider(widget.appointmentId))
+                  .value
+                  ?.declineReturnsToPool ??
+              false)
+          ? l10n.reqQuoteDeclineConsequenceToPool
+          : l10n.reqQuoteDeclineConsequence,
+      confirmLabel: l10n.reqQuoteDeclineConfirm,
       cancelLabel: l10n.commonCancel,
     );
     if (!confirmed || !mounted) return;
