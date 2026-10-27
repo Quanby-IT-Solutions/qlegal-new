@@ -40,6 +40,7 @@ import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { notarizationLogsContract } from "./notarization-logs/notarization-logs.contract.js"
+import { notarioBillingContract } from "./notario-billing/notario-billing.contract.js"
 import { notificationReadStateContract } from "./notification-read-state/notification-read-state.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
@@ -129,6 +130,7 @@ export type V1Contract = {
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
 	notarizationLogs: typeof notarizationLogsContract
+	notarioBilling: typeof notarioBillingContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
 	vouchers: typeof vouchersContract
@@ -197,6 +199,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
 		notarizationLogs: notarizationLogsContract,
+		notarioBilling: notarioBillingContract,
 		wallet: walletContract,
 		tokens: tokensContract,
 		vouchers: vouchersContract,
