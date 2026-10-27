@@ -20,6 +20,9 @@ const PAID_LINE = {
 	fileObjectId: "file-1",
 	notarizationType: "acknowledgment" as const,
 	feePhp: 1500,
+	edstCount: 1,
+	edstAmountPhp: 30,
+	edstAtcCode: "DS200",
 }
 const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
