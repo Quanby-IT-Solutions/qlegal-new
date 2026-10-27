@@ -2581,6 +2581,7 @@ export class AppointmentsService {
 					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 					edstAtcCode: appointmentDocuments.edstAtcCode,
 					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
+					sessionSignerSlots: appointmentDocuments.sessionSignerSlots,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -2718,6 +2719,7 @@ export class AppointmentsService {
 					if (atcCode) out.edstAtcCode = atcCode
 				}
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
+				if (r.sessionSignerSlots?.length) out.sessionSignerSlots = r.sessionSignerSlots
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id

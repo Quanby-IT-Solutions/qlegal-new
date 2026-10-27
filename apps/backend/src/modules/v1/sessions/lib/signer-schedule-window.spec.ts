@@ -1,7 +1,10 @@
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
+	formatSignerScheduleWindowEndedMessage,
+	getSignerLiveKitAdmissionWindowState,
 	isSignerScheduleWindowOpen,
+	signerScheduleWindowEndsAt,
 	signerScheduleWindowOpensAt,
 } from "./signer-schedule-window"
 
@@ -51,5 +54,38 @@ describe("signer schedule window", () => {
 
 	it("formats a soft UI gate message", () => {
 		expect(formatSignerScheduleNotOpenMessage(scheduledAt)).toMatch(/^Available at /)
+	})
+
+	it("gates LiveKit admission from lead open through duration end", () => {
+		expect(signerScheduleWindowEndsAt(scheduledAt, 30)?.toISOString()).toBe(
+			"2026-09-10T10:30:00.000Z"
+		)
+		expect(
+			getSignerLiveKitAdmissionWindowState({
+				scheduledAt,
+				durationMinutes: 30,
+				leadMinutes: 15,
+				now: new Date("2026-09-10T09:44:00.000Z"),
+			})
+		).toBe("before")
+		expect(
+			getSignerLiveKitAdmissionWindowState({
+				scheduledAt,
+				durationMinutes: 30,
+				leadMinutes: 15,
+				now: new Date("2026-09-10T10:00:00.000Z"),
+			})
+		).toBe("open")
+		expect(
+			getSignerLiveKitAdmissionWindowState({
+				scheduledAt,
+				durationMinutes: 30,
+				leadMinutes: 15,
+				now: new Date("2026-09-10T10:30:00.000Z"),
+			})
+		).toBe("ended")
+		expect(formatSignerScheduleWindowEndedMessage(scheduledAt, 30)).toMatch(
+			/joining window ended at /
+		)
 	})
 })
