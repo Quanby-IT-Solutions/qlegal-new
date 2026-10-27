@@ -102,12 +102,19 @@ class QConfirmationDialog extends StatelessWidget {
           ) => QModalScope(
             dismissLabel: cancelLabel,
             onDismiss: () => Navigator.of(dialogContext).pop(false),
-            child: QConfirmationDialog(
-              title: title,
-              consequence: consequence,
-              confirmLabel: confirmLabel,
-              cancelLabel: cancelLabel,
-              isDestructive: isDestructive,
+            // **`SafeArea`, which `showDialog` adds and this route does not** (MQA-2,
+            // 2026-10-27). The help pill's room is reserved as bottom padding
+            // (`SupportScope`), and `AlertDialog` sizes itself from the view insets, not
+            // the padding; at 200% the sign-out confirmation grew to the bottom of a
+            // 375x667 screen and the pill covered its Sign out button.
+            child: SafeArea(
+              child: QConfirmationDialog(
+                title: title,
+                consequence: consequence,
+                confirmLabel: confirmLabel,
+                cancelLabel: cancelLabel,
+                isDestructive: isDestructive,
+              ),
             ),
           ),
     );

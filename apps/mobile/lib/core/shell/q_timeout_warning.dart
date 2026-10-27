@@ -63,11 +63,15 @@ class QTimeoutWarning extends StatelessWidget {
               onExtend();
               Navigator.of(dialogContext).pop();
             },
-            child: QTimeoutWarning(
-              onExtend: () {
-                onExtend();
-                Navigator.of(dialogContext).pop();
-              },
+            // `SafeArea` for the reason `QConfirmationDialog.show` gives: it is what keeps
+            // a tall dialog clear of the help pill's reserved room.
+            child: SafeArea(
+              child: QTimeoutWarning(
+                onExtend: () {
+                  onExtend();
+                  Navigator.of(dialogContext).pop();
+                },
+              ),
             ),
           ),
     );
