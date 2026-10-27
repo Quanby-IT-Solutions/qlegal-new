@@ -1137,6 +1137,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       enabled: l.act != 'jurat',
                                       child: Text(
                                         context.l10n.enpQuoteModePreSigned,
+                                        // Drawn as disabled too: the menu's item does
+                                        // not grey its own label.
+                                        style: l.act == 'jurat'
+                                            ? TextStyle(
+                                                color: Theme.of(
+                                                  context,
+                                                ).disabledColor,
+                                              )
+                                            : null,
                                       ),
                                     ),
                                   ],
