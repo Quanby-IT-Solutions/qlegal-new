@@ -831,6 +831,11 @@ export function EnpDashboardHome({
 								</p>
 							</div>
 						</div>
+						{profile.enpCommissionCertificate?.fileObjectId ? (
+							<EnpCommissionCertificateFileActions
+								fileObjectId={profile.enpCommissionCertificate.fileObjectId}
+							/>
+						) : null}
 						<Link
 							href={commissionHref}
 							className={cn(buttonVariants({ size: "sm" }), "mt-auto w-fit")}
