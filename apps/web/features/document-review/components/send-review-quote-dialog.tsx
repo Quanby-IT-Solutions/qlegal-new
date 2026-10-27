@@ -10,21 +10,25 @@ import {
 	adjustQuotedFeePhpForEdstAmount,
 	alignSlotsWithParticipants,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
-	EDST_COUNT_DEFAULT,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	normalizeEdstAtcCode,
 	parseEdstAmountPhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
+	minEdstCountForNotarialAct,
 	notarialActRateFor,
+	notarialActRequiresEdst,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
+	sessionSignerDisplayNames,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -426,7 +430,7 @@ export function SendReviewQuoteDialog({
 						configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
 					signingMode,
 					sessionSignerSlots,
-					edstCount: EDST_COUNT_DEFAULT,
+					edstCount: defaultEdstCountForNotarialAct(initialAct),
 					edstAmountPhp: "",
 					edstAtcCode: "",
 					documentTypeConfirmed: false,
@@ -797,6 +801,16 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		if (!isConsultation) {
+			const missingEdst = lines.find(
+				line => notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1
+			)
+			if (missingEdst) {
+				toast.error(`${missingEdst.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`)
+				return
+			}
+		}
+
 		const lineItems = []
 		for (const line of lines) {
 			const edstAmountPhp =
@@ -970,6 +984,16 @@ export function SendReviewQuoteDialog({
 		}
 	)
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const profileEnpName = [profileQ.data?.firstName?.trim(), profileQ.data?.lastName?.trim()]
+		.filter(Boolean)
+		.join(" ")
+		.trim()
+	const quoteEnpName =
+		request?.enpName?.trim() ||
+		profileEnpName ||
+		profileQ.data?.name?.trim() ||
+		null
+	const hybridParticipantLabels = (hybridParticipants ?? []).map(participant => participant.email)
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
 		notarialFeePhp: totalPhp,
@@ -1384,31 +1408,40 @@ export function SendReviewQuoteDialog({
 																		value={line.notarizationType}
 																		onValueChange={v => {
 																			const act = v as NotarizationType
-									const rate = notarialActRateFor(actRates, act)
-									const nextSigningMode: SigningMode = act === "jurat" ? "live" : line.signingMode
-									const scheduledAt =
-										line.sessionSignerSlots[0]?.scheduledAt || new Date().toISOString()
+																			const rate = notarialActRateFor(actRates, act)
+																			const nextSigningMode: SigningMode =
+																				act === "jurat" ? "live" : line.signingMode
+																			const scheduledAt =
+																				line.sessionSignerSlots[0]?.scheduledAt ||
+																				new Date().toISOString()
+																			const nextEdstCount = Math.max(
+																				line.edstCount,
+																				minEdstCountForNotarialAct(act)
+																			)
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
-										signingMode: nextSigningMode,
-										sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-											migrateSessionSignerSlotsToSigningMode(
-												line.sessionSignerSlots,
-												nextSigningMode,
-												scheduledAt
-											),
-										nextSigningMode,
-										hybridParticipants
-									),
-									...(nextSigningMode !== line.signingMode
-										? { signingStatusConfirmed: false }
-										: {}),
+																				signingMode: nextSigningMode,
+																				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
+																					migrateSessionSignerSlotsToSigningMode(
+																						line.sessionSignerSlots,
+																						nextSigningMode,
+																						scheduledAt
+																					),
+																					nextSigningMode,
+																					hybridParticipants
+																				),
+																				...(nextSigningMode !== line.signingMode
+																					? { signingStatusConfirmed: false }
+																					: {}),
+																				...(nextEdstCount !== line.edstCount
+																					? { edstCount: nextEdstCount }
+																					: {}),
 																				...(rate !== null
 																					? {
 																							feePhp: String(
 																								seedQuotedFeePhp(
 																									rate,
-																									line.edstCount > 0
+																									nextEdstCount > 0
 																										? parseEdstAmountPhp(line.edstAmountPhp)
 																										: 0
 																								)
@@ -1533,6 +1566,19 @@ export function SendReviewQuoteDialog({
 																	sharedSchedule={
 																		isVideoMeeting && signerAdmissionMode === "shared_room"
 																	}
+																	signerNames={sessionSignerDisplayNames({
+																		slots: line.sessionSignerSlots,
+																		signingMode: line.signingMode,
+																		enpName: quoteEnpName,
+																		clientName: request.clientName,
+																		parties: request.files.find(
+																			file => file.fileObjectId === line.fileObjectId
+																		)?.clientSigningDetails?.parties,
+																		hybridParticipantLabels:
+																			request.sessionMode === "hybrid"
+																				? hybridParticipantLabels
+																				: null,
+																	})}
 																	onChange={sessionSignerSlots =>
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
@@ -1547,6 +1593,7 @@ export function SendReviewQuoteDialog({
 																amountPhp={line.edstAmountPhp}
 																atcCode={line.edstAtcCode}
 																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
+																minCount={minEdstCountForNotarialAct(line.notarizationType)}
 																documentType={line.documentType || line.label}
 																onCountChange={edstCount => {
 																	const previousAmount =

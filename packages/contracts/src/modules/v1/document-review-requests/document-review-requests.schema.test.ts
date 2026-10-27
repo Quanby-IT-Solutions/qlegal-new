@@ -90,6 +90,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
 					signingMode: "live",
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})
@@ -113,6 +116,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					notarizationType: "acknowledgment",
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})
@@ -134,6 +140,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
 					documentTypeConfirmed: true,
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})

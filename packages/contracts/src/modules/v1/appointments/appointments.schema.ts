@@ -33,7 +33,12 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { EdstCountSchema, EDST_ATC_CODE_MAX_LENGTH } from "./edst.schema.js"
+import {
+	EdstCountSchema,
+	EDST_ATC_CODE_MAX_LENGTH,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	notarialActRequiresEdst,
+} from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
@@ -728,6 +733,13 @@ export const BookingQuoteLineItemSchema = z
 	})
 	.superRefine((data, ctx) => {
 		const edstCount = data.edstCount ?? 0
+		if (notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+			ctx.addIssue({
+				code: "custom",
+				message: EDST_REQUIRED_FOR_ACT_MESSAGE,
+				path: ["edstCount"],
+			})
+		}
 		if (edstCount > 0) {
 			if (data.edstAmountPhp === undefined) {
 				ctx.addIssue({
