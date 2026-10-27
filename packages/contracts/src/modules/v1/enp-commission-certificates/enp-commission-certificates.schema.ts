@@ -33,6 +33,16 @@ export const AdminEnpCommissionCertificateSchema = z.object({
 
 export const AdminListEnpCommissionCertificatesInputSchema = z.object({
 	status: z.enum(["pending", "approved", "rejected", "all"]).default("pending"),
+	search: z.string().trim().min(2).max(120).optional(),
+	page: z.coerce.number().int().min(1).default(1),
+	pageSize: z.coerce.number().int().min(1).max(10).default(10),
+})
+
+export const AdminEnpCommissionCertificatesPageSchema = z.object({
+	items: z.array(AdminEnpCommissionCertificateSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().positive(),
+	pageSize: z.number().int().positive().max(10),
 })
 
 export const AdminApproveEnpCommissionCertificateSchema = z.object({
@@ -48,6 +58,9 @@ export type EnpCommissionCertificate = z.infer<typeof EnpCommissionCertificateSc
 export type AdminEnpCommissionCertificate = z.infer<typeof AdminEnpCommissionCertificateSchema>
 export type AdminListEnpCommissionCertificatesInput = z.infer<
 	typeof AdminListEnpCommissionCertificatesInputSchema
+>
+export type AdminEnpCommissionCertificatesPage = z.infer<
+	typeof AdminEnpCommissionCertificatesPageSchema
 >
 export type AdminApproveEnpCommissionCertificateInput = z.infer<
 	typeof AdminApproveEnpCommissionCertificateSchema
