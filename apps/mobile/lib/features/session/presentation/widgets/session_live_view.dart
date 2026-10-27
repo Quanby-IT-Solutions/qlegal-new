@@ -219,6 +219,10 @@ class SessionLiveView extends StatelessWidget {
         !signIsPrimary && !readIsPrimary && onManageDocuments != null;
 
     final List<Widget> notices = <Widget>[
+      // FLOW-4: first, because it says how long everything below it has left.
+      if (state.timeLeft case final Duration left
+          when state.timeLeftTone != TimeLeftTone.normal)
+        SessionTimeWarning(left: left, tone: state.timeLeftTone),
       // **Above the status line and the button, because it is their subject**
       // (`WN-294`). Pressing Sign signs the row marked current, and a signer with two
       // documents has to see which one that is before they press it.

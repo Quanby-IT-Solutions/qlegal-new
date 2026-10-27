@@ -112,11 +112,6 @@ class SessionLiveHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (state.timeLeft case final Duration left
-              when state.timeLeftTone != TimeLeftTone.normal) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            SessionTimeWarning(left: left, tone: state.timeLeftTone),
-          ],
         ],
       ),
     );
@@ -180,12 +175,14 @@ class SessionTimeLeftPill extends StatelessWidget {
   }
 }
 
-/// The last five minutes of a REN block, said in words under the header (FLOW-4).
+/// The last five minutes of a REN block, said in words (FLOW-4).
 ///
 /// Web shows a banner over the video and a toast at 5, 2 and 0 minutes. The room keeps
 /// nothing translucent over the video (the dock's contrast note), so this is an opaque
-/// strip under the header instead; a live region stands in for the toasts, read out when
-/// the minute changes and once more at zero.
+/// card at the top of the dock; a live region stands in for the toasts, read out when the
+/// minute changes and once more at zero. **Not under the header:** the room cannot
+/// scroll, and at 2.0 text on a 375x667 phone a strip there overflowed it by 221 px. The
+/// dock scrolls inside its cap, which is what it is for.
 class SessionTimeWarning extends StatelessWidget {
   const SessionTimeWarning({super.key, required this.left, required this.tone});
 

@@ -5,7 +5,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_stage.dart';
+
+import '../../support/harness.dart';
 
 /// FLOW-4 (PAL-191) — a REN room counts down its booked block.
 ///
@@ -81,7 +84,7 @@ void main() {
     });
   });
 
-  group('the room header', () {
+  group('the room', () {
     Future<void> pump(WidgetTester tester, NotarialSessionState state) async {
       await tester.binding.setSurfaceSize(const Size(375, 667));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -92,13 +95,14 @@ void main() {
           localizationsDelegates: AppL10n.localizationsDelegates,
           supportedLocales: AppLocale.supported,
           home: Scaffold(
-            body: ColoredBox(
-              color: Colors.black,
-              child: SessionLiveHeader(
-                state: state,
-                onOpenChat: null,
-                unreadMessages: 0,
-              ),
+            body: NotarialSessionScreen(
+              state: state,
+              notaryName: 'Atty. Reyes',
+              onToggle: (_) {},
+              onHelp: () {},
+              onLeave: () {},
+              onRejoin: () {},
+              onDone: () {},
             ),
           ),
         ),
@@ -178,5 +182,34 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('the room still fits at 375x667 and 2.0 text with the strip up', (
+    WidgetTester tester,
+  ) async {
+    await pumpComponent(
+      tester,
+      NotarialSessionScreen(
+        state: const NotarialSessionState(timeLeft: Duration.zero),
+        notaryName: 'Atty. Reyes',
+        onToggle: (_) {},
+        onHelp: () {},
+        onLeave: () {},
+        onRejoin: () {},
+        onDone: () {},
+        onManageDocuments: () {},
+      ),
+      chrome: PumpChrome.page,
+      theme: AppTheme.light(),
+      textScale: 2.0,
+      surfaceSize: kSmallestSupportedScreen,
+    );
+    // An overflow is reported to the test as an error.
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('session-time-warning')), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(SessionVideoPlaceholder)).height,
+      greaterThan(0),
+    );
   });
 }
