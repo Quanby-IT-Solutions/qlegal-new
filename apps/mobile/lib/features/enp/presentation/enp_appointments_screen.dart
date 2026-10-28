@@ -16,6 +16,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
@@ -927,7 +928,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     ),
                   ),
                   onPressed: () => _changeTab(entry.key),
-                  child: Text(entry.value, textAlign: TextAlign.center),
+                  // MQA-10: the first segment is narrower than "Sessions" with its
+                  // padding on a 375 dp phone, and a plain Text split the word.
+                  child: QWordSafeText(
+                    entry.value,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ),

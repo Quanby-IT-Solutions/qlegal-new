@@ -196,14 +196,21 @@ void main() {
       scale: 2,
     );
     await tester.dragUntilVisible(
-      find.text('In-person sessions'),
+      _tabText('In-person sessions'),
       find.byType(ListView).first,
       const Offset(0, -200),
     );
-    expect(find.text('Sessions'), findsOneWidget);
-    expect(find.text('Document reviews'), findsOneWidget);
-    expect(find.text('In-person sessions'), findsOneWidget);
+    expect(_tabText('Sessions'), findsOneWidget);
+    expect(_tabText('Document reviews'), findsOneWidget);
+    expect(_tabText('In-person sessions'), findsOneWidget);
     expect(find.text('In-Person Session'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
+
+/// A tab label as the user reads it. The tabs use `QWordSafeText`, which at large text
+/// puts an invisible word joiner (U+2060) after a hyphen so "In-person" cannot break at
+/// it; this matches the visible words either way.
+Finder _tabText(String label) => find.byWidgetPredicate(
+  (Widget w) => w is Text && w.data?.replaceAll('\u2060', '') == label,
+);

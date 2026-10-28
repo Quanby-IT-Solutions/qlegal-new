@@ -332,8 +332,8 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('In-person sessions'), findsOneWidget);
-      await tester.tap(find.text('In-person sessions'));
+      expect(_tabText('In-person sessions'), findsOneWidget);
+      await tester.tap(_tabText('In-person sessions'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('No sessions found'),
@@ -532,3 +532,10 @@ void main() {
     expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
   });
 }
+
+/// A tab label as the user reads it. The tabs use `QWordSafeText`, which at large text
+/// puts an invisible word joiner (U+2060) after a hyphen so "In-person" cannot break at
+/// it; this matches the visible words either way.
+Finder _tabText(String label) => find.byWidgetPredicate(
+  (Widget w) => w is Text && w.data?.replaceAll('\u2060', '') == label,
+);
