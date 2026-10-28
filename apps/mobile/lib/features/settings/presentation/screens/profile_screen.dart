@@ -65,7 +65,12 @@ class ProfileScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             key: const Key('profile-screen-scroll'),
-            padding: AppLayout.pagePadding,
+            // The bottom inset as end padding, as Settings has had since MQA-2 F4: the help
+            // pill is drawn over pushed screens, and at 200% it covered the last control
+            // with no scroll left to clear it (MQA-9, 10/29).
+            padding:
+                AppLayout.pagePadding +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

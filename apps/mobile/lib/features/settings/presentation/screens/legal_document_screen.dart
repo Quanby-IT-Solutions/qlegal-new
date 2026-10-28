@@ -67,7 +67,12 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
           bottom: false,
           child: SingleChildScrollView(
             key: Key('legal-document-scroll-${document.kind.slug}'),
-            padding: AppLayout.pagePadding,
+            // The bottom inset as end padding, as Settings has had since MQA-2 F4: the help
+            // pill is drawn over pushed screens, and at 200% it covered the last control
+            // with no scroll left to clear it (MQA-9, 10/29).
+            padding:
+                AppLayout.pagePadding +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
