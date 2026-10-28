@@ -33,6 +33,10 @@ import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
+	CLIENT_REQUESTED_TIME_LABEL,
+	formatClientRequestedTime,
+} from "../lib/client-requested-time"
+import {
 	formatBytes,
 	formatSlotIso,
 	notarizationLabel,
@@ -987,19 +991,16 @@ export function DocumentReviewCard({
 						</div>
 					) : null}
 
-					{!HIDE_SCHEDULE_TIMES &&
-						!isConsultation &&
-						r.proposedSlots.length > 0 &&
-						r.status === "pending" && (
-							<div className="flex flex-wrap items-center gap-1.5">
-								<span className="text-muted-foreground text-sm">Preferred times:</span>
-								{r.proposedSlots.map(s => (
-									<Badge key={s} variant="secondary" className="text-[0.625rem] font-normal">
-										{formatSlotIso(s)}
-									</Badge>
-								))}
-							</div>
-						)}
+					{!HIDE_SCHEDULE_TIMES && !isConsultation && r.proposedSlots.length > 0 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-sm">{CLIENT_REQUESTED_TIME_LABEL}</span>
+							{r.proposedSlots.map(s => (
+								<Badge key={s} variant="secondary" className="text-[0.625rem] font-normal">
+									{formatClientRequestedTime(s)}
+								</Badge>
+							))}
+						</div>
+					) : null}
 
 					{!isNotarizationComplete && r.files.length > 0 ? (
 						<ReviewRequestFilesList

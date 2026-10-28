@@ -118,7 +118,8 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
-import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
+import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
+import { isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
@@ -1057,7 +1058,7 @@ export function SendReviewQuoteDialog({
 											<h3 className="text-sm font-medium">Meeting time</h3>
 											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
 												{request.proposedSlots?.[0]
-													? `Client requested ${formatConsultationSchedule(request.proposedSlots[0])}. Keep it or propose another time (Philippine time).`
+													? clientRequestedScheduleSentence(request.proposedSlots[0])
 													: "Set the consultation time (Philippine time)."}
 											</p>
 										</div>
@@ -1167,6 +1168,11 @@ export function SendReviewQuoteDialog({
 										</div>
 									) : (
 										<div className="space-y-4">
+											{request.proposedSlots?.[0] && !HIDE_SCHEDULE_TIMES ? (
+												<p className="text-muted-foreground text-xs leading-relaxed">
+													{clientRequestedScheduleSentence(request.proposedSlots[0])}
+												</p>
+											) : null}
 											{lines.map((line, index) => {
 												const isViewBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"

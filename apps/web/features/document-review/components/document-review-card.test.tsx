@@ -448,6 +448,51 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText(/waiting time of 10 minutes/)).not.toBeInTheDocument()
 	})
 
+	it("shows the client's requested notarization time while the request is pending", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "pending",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Client requested:")).toBeInTheDocument()
+		expect(screen.getByText("Thu, Oct 22 · 9:00 AM")).toBeInTheDocument()
+		expect(screen.queryByText("Preferred times:")).not.toBeInTheDocument()
+	})
+
+	it("keeps the client requested time visible after the quote is sent", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "quote_sent",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Client requested:")).toBeInTheDocument()
+	})
+
+	it("does not label a consultation schedule as a notarization client request", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "pending",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.queryByText("Client requested:")).not.toBeInTheDocument()
+	})
+
 	it("shows the meeting address on a pending in-person quote", () => {
 		render(
 			<DocumentReviewCard

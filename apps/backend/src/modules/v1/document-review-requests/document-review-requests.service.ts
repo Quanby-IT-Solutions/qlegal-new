@@ -185,6 +185,7 @@ import {
 	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
 	areSignerSchedulesShared,
@@ -1106,12 +1107,10 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose
 		)
 
-		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
-			const d = new Date(iso)
-			if (Number.isNaN(d.getTime())) {
-				throw new ORPCError("BAD_REQUEST", { message: `Invalid proposed slot timestamp: ${iso}` })
-			}
-			return d.toISOString()
+		const proposedSlots = resolveCreateProposedSlots({
+			appointmentPurpose,
+			proposedSlots: input.proposedSlots,
+			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
 
 		if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
@@ -1419,12 +1418,10 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose
 		)
 
-		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
-			const d = new Date(iso)
-			if (Number.isNaN(d.getTime())) {
-				throw new ORPCError("BAD_REQUEST", { message: `Invalid proposed slot timestamp: ${iso}` })
-			}
-			return d.toISOString()
+		const proposedSlots = resolveCreateProposedSlots({
+			appointmentPurpose,
+			proposedSlots: input.proposedSlots,
+			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
 
 		if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {

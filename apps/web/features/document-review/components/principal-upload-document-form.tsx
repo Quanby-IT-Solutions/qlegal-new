@@ -419,14 +419,15 @@ export function PrincipalUploadDocumentForm({
 		if (participantsToSend === null) return
 
 		try {
+			const preferredNotarizationAtIso = isConsultation
+				? undefined
+				: new Date(notarizationRequest.scheduledNotarizationAt).toISOString()
 			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
 				signingMode: "live",
-				scheduledNotarizationAt: isConsultation
-					? undefined
-					: new Date(notarizationRequest.scheduledNotarizationAt).toISOString(),
+				scheduledNotarizationAt: preferredNotarizationAtIso,
 				appointmentPurpose,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				hybridParticipants: participantsToSend,
@@ -449,7 +450,11 @@ export function PrincipalUploadDocumentForm({
 								}),
 					}
 				}),
-				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
+				proposedSlots: scheduledSlotIso
+					? [scheduledSlotIso]
+					: preferredNotarizationAtIso
+						? [preferredNotarizationAtIso]
+						: [],
 				...(appointmentPurpose === "consultation"
 					? {
 							durationMinutes: consultationDurationMinutes,
