@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
-import { bearer, emailOTP, openAPI } from "better-auth/plugins"
+import { emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -986,15 +986,6 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					],
 				},
 			},
-			/**
-			 * BEN-1: bearer-token authentication for native clients. The mobile app cannot
-			 * hold a browser cookie; this plugin turns `Authorization: Bearer <token>` into the
-			 * session cookie `getSession` already reads, and returns the token in the
-			 * `set-auth-token` response header. Cookie clients are unaffected.
-			 * `requireSignature: false` is deliberate (WN-072): the token is a bearer secret
-			 * over TLS, like the web session cookie.
-			 */
-			bearer({ requireSignature: false }),
 			/**
 			 * BEN-6: passwordless sign-in and onboarding for the mobile app. Adds
 			 * `POST /email-otp/send-verification-otp` and `POST /sign-in/email-otp`; password
