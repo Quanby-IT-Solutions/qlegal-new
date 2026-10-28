@@ -3,10 +3,12 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { toast } from "sonner"
 
 import {
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	type Appointment,
+	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
@@ -14,6 +16,7 @@ import { Progress } from "@/core/components/ui/progress"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
+	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
@@ -44,7 +47,10 @@ function formatRemaining(seconds: number): string {
 type PendingQuote = Pick<
 	Appointment,
 	"id" | "title" | "status" | "scheduledAt" | "quoteSentAt" | "quoteExpiresAt" | "quoteTotalPhp"
-> & { reviewRequest?: DocumentReviewRequest }
+> & {
+	quotePaymentChannel?: Appointment["quotePaymentChannel"]
+	reviewRequest?: DocumentReviewRequest
+}
 
 function isPendingQuote(appointment: Pick<Appointment, "status" | "quoteSentAt">): boolean {
 	return appointment.status === "quote_sent" && Boolean(appointment.quoteSentAt)
@@ -61,6 +67,7 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 		quoteSentAt: review.quoteSentAt,
 		quoteExpiresAt: null,
 		quoteTotalPhp: review.quoteTotalPhp ?? 0,
+		quotePaymentChannel: review.quotePaymentChannel,
 		reviewRequest: review,
 	}
 }
@@ -92,6 +99,7 @@ export function ClientPendingQuoteCountdown() {
 			quoteSentAt: item.quoteSentAt,
 			quoteExpiresAt: item.quoteExpiresAt,
 			quoteTotalPhp: item.quoteTotalPhp,
+			quotePaymentChannel: item.quotePaymentChannel,
 		}))
 		const reviewItems = (reviewsQ.data ?? [])
 			.map(reviewQuoteAsPendingQuote)
@@ -113,8 +121,50 @@ export function ClientPendingQuoteCountdown() {
 				.sort((left, right) => left.expiresAt - right.expiresAt)[0] ?? null
 		)
 	}, [appointmentsQ.data, nowMs, reviewsQ.data])
+	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(
+		appointment?.item.quotePaymentChannel === "external" ? appointment.item.id : undefined,
+		{
+			enabled: appointment?.item.quotePaymentChannel === "external",
+			pollWhileUnpaid: false,
+		}
+	)
+	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
+	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
+	React.useEffect(() => {
+		if (
+			externalPaymentProofStatus === "rejected" &&
+			previousExternalPaymentStatusRef.current === "submitted"
+		) {
+			toast.error(
+				`The ENP rejected your payment${externalPaymentStatus?.externalPayment?.rejectionReason ? `: ${externalPaymentStatus.externalPayment.rejectionReason}` : "."}`
+			)
+		}
+		if (externalPaymentProofStatus)
+			previousExternalPaymentStatusRef.current = externalPaymentProofStatus
+	}, [externalPaymentProofStatus, externalPaymentStatus?.externalPayment?.rejectionReason])
 
 	if (!appointment) return null
+
+	if (externalPaymentProofStatus === "submitted") {
+		return (
+			<aside
+				aria-label="Payment awaiting ENP approval"
+				className="bg-card text-card-foreground fixed right-3 bottom-3 z-50 w-[min(19rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-lg ring-1 ring-black/5 dark:ring-white/10"
+			>
+				<p className="text-primary text-[0.6rem] font-semibold tracking-[0.14em] uppercase">
+					Payment submitted
+				</p>
+				<h2 className="mt-0.5 truncate text-xs font-semibold">
+					Waiting for the ENP&apos;s approval
+				</h2>
+				<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+					Your proof of payment was sent. The Review and pay timer is paused until the ENP confirms
+					or rejects it.
+				</p>
+			</aside>
+		)
+	}
 
 	const secondsLeft = Math.max(0, Math.ceil((appointment.expiresAt - nowMs) / 1000))
 	const quoteStartedAt = new Date(appointment.item.quoteSentAt as string).getTime()

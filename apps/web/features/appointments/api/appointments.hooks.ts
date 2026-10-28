@@ -298,7 +298,7 @@ export function useBookingQuotePaymentStatusQuery(
 	 */
 	const stableInput = { id: appointmentId ?? "__skip__" }
 
-	return useQuery({
+	const query = useQuery({
 		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input: stableInput }),
 		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- stable key; paymentOptionCode read from ref in queryFn
 		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: stableInput }),
@@ -336,6 +336,16 @@ export function useBookingQuotePaymentStatusQuery(
 			return unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined)
 		},
 	})
+	const { refetch } = query
+
+	React.useEffect(() => {
+		if (!appointmentId || options?.enabled === false) return
+		return subscribeQlegalEvent("appointments:payment-updated", event => {
+			if (event.appointmentId === appointmentId) void refetch()
+		})
+	}, [appointmentId, options?.enabled, refetch])
+
+	return query
 }
 
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */

@@ -17,13 +17,14 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { sessionUsesVideoMeeting } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -506,6 +507,18 @@ export function DocumentReviewCard({
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
+	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(r.quoteAppointmentId ?? undefined, {
+		enabled:
+			!isEnp &&
+			r.status === "quote_sent" &&
+			r.quotePaymentChannel === "external" &&
+			Boolean(r.quoteAppointmentId),
+		pollWhileUnpaid: false,
+	})
+	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
+	const externalPaymentPending = externalPaymentProofStatus === "submitted"
+	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
 	// The client sees it too. Their consultations and notarizations sat in one list looking
 	// identical — same card, same statuses — and the word for which service this was appeared
 	// only on the notary's side of the same component.
@@ -572,7 +585,10 @@ export function DocumentReviewCard({
 
 	const hasCardActions =
 		awaitingClientDecision ||
-		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
+		(!isEnp &&
+			(r.status === "pending" ||
+				r.status === "open" ||
+				(r.status === "quote_sent" && !externalPaymentPending))) ||
 		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
@@ -621,7 +637,7 @@ export function DocumentReviewCard({
 					Cancel
 				</Button>
 			)}
-			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
+			{!isEnp && r.status === "quote_sent" && !externalPaymentPending && onReviewQuote && (
 				<Button size="default" onClick={() => onReviewQuote(r)}>
 					Review quote
 				</Button>
@@ -895,6 +911,25 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
+
+					{!isEnp && r.status === "quote_sent" && externalPaymentPending ? (
+						<ReviewCallout className="border-primary/30 bg-primary/5">
+							<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+							<p className="text-muted-foreground mt-0.5">
+								Your proof of payment was submitted. The Review quote button will return if the ENP
+								rejects the payment.
+							</p>
+						</ReviewCallout>
+					) : null}
+					{!isEnp && r.status === "quote_sent" && externalPaymentRejected ? (
+						<ReviewCallout className="border-destructive/30 bg-destructive/5">
+							<p className="font-medium">Payment rejected by the ENP</p>
+							<p className="text-muted-foreground mt-0.5">
+								{quotePaymentStatus?.externalPayment?.rejectionReason ??
+									"Please review the payment details and submit a new proof."}
+							</p>
+						</ReviewCallout>
+					) : null}
 
 					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
 						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />

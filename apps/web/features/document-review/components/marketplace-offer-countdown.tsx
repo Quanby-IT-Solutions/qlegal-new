@@ -19,6 +19,8 @@ interface MarketplaceOfferCountdownProps {
 	/** Compact inline badge vs callout block. */
 	variant?: "badge" | "callout"
 	isEnp?: boolean
+	/** Hide the countdown while the selected ENP is reviewing a submitted payment. */
+	paused?: boolean
 }
 
 /**
@@ -29,6 +31,7 @@ export function MarketplaceOfferCountdown({
 	className,
 	variant = "callout",
 	isEnp = false,
+	paused = false,
 }: MarketplaceOfferCountdownProps) {
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
@@ -40,7 +43,7 @@ export function MarketplaceOfferCountdown({
 		return () => window.clearInterval(id)
 	}, [untilMs])
 
-	if (!Number.isFinite(untilMs)) return null
+	if (paused || !Number.isFinite(untilMs)) return null
 
 	const remaining = untilMs - nowMs
 	const open = remaining > 0
