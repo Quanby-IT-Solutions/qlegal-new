@@ -48,7 +48,6 @@ export function switchSigningMode(
 		parties: normalized.parties.map(party => ({
 			...party,
 			signedAt: null,
-			signedLocation: null,
 		})),
 	}
 }
@@ -62,8 +61,11 @@ export function validateSigningDetails(
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
 	normalized.parties.forEach((party, index) => {
 		if (!party.name) errors.push(`Party ${index + 1}: enter the party name.`)
-		if (normalized.mode === "pre_signed" && (!party.signedAt || !party.signedLocation)) {
-			errors.push(`Party ${index + 1}: enter the name, signing date, and signing location.`)
+		if (!party.signedLocation) {
+			errors.push(`Party ${index + 1}: Place of signing is required.`)
+		}
+		if (normalized.mode === "pre_signed" && !party.signedAt) {
+			errors.push(`Party ${index + 1}: enter the signing date.`)
 		}
 	})
 	if (options?.requireWitnessEmail !== false) {

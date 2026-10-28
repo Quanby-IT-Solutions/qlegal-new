@@ -204,6 +204,38 @@ describe("DocumentSigningDetailsSchema", () => {
 		})
 		expect(result.success).toBe(false)
 	})
+
+	it("requires a place of signing for a live document", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			mode: "live",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signedLocation"],
+					message: "Place of signing is required.",
+				})
+			)
+		}
+	})
+
+	it("accepts a live document when every party has a place of signing", () => {
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Quezon City" },
+				],
+			}).success
+		).toBe(true)
+	})
 })
 
 describe("resolveCreateFileSigning", () => {
@@ -211,7 +243,7 @@ describe("resolveCreateFileSigning", () => {
 		mode: "live" as const,
 		partyStructure: "individual" as const,
 		principalCapacity: "individual" as const,
-		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" }],
 	}
 	const preSigned = {
 		mode: "pre_signed" as const,
@@ -390,9 +422,9 @@ describe("witness emails", () => {
 			name: "Client",
 			email: "client@example.com",
 			signedAt: null,
-			signedLocation: null,
+			signedLocation: "Manila",
 		},
-		{ partyIndex: 1, name: "Ana", signedAt: null, signedLocation: null },
+		{ partyIndex: 1, name: "Ana", signedAt: null, signedLocation: "Quezon City" },
 	]
 
 	it("rejects a remote upload whose additional party has no email", () => {

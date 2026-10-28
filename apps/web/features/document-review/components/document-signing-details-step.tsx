@@ -221,8 +221,8 @@ export function DocumentSigningDetailsStep({
 									/>
 								</div>
 							) : null}
-							{normalized.mode === "pre_signed" ? (
-								<div className="grid gap-4 sm:grid-cols-2">
+							<div className="grid gap-4 sm:grid-cols-2">
+								{normalized.mode === "pre_signed" ? (
 									<div className="space-y-1.5">
 										<Label htmlFor={`${idPrefix}upload-party-date-${index}`}>
 											Date document was signed
@@ -235,19 +235,27 @@ export function DocumentSigningDetailsStep({
 											disabled={disabled}
 										/>
 									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor={`${idPrefix}upload-party-location-${index}`}>
-											Location when signed
-										</Label>
-										<Input
-											id={`${idPrefix}upload-party-location-${index}`}
-											value={party.signedLocation ?? ""}
-											onChange={event => updateParty(index, { signedLocation: event.target.value })}
-											disabled={disabled}
-										/>
-									</div>
+								) : null}
+								<div className="space-y-1.5">
+									<Label htmlFor={`${idPrefix}upload-party-location-${index}`}>
+										{normalized.mode === "pre_signed"
+											? "Location where this was signed"
+											: "Place of signing (city / province)"}
+									</Label>
+									<Input
+										id={`${idPrefix}upload-party-location-${index}`}
+										value={party.signedLocation ?? ""}
+										onChange={event => updateParty(index, { signedLocation: event.target.value })}
+										disabled={disabled}
+									/>
+									{normalized.mode === "live" ? (
+										<p className="text-muted-foreground text-xs">
+											Where this signer will be when they sign. This is printed in the notarial
+											register.
+										</p>
+									) : null}
 								</div>
-							) : null}
+							</div>
 						</div>
 					))}
 					{normalized.partyStructure === "multiple" && normalized.parties.length < 20 ? (
@@ -269,7 +277,7 @@ export function DocumentSigningDetailsStep({
 
 				{normalized.mode === "live" ? (
 					<p className="bg-muted/40 text-muted-foreground rounded-md border p-3 text-sm">
-						The actual signing date and location will be captured during the notarization session.
+						The signing date is captured during the notarization session.
 					</p>
 				) : null}
 				{!validation.valid ? (

@@ -22,6 +22,8 @@ export type PurposeReviewFile = {
 	displayName: string | null
 	purposeOfNotarization: string | null
 	sha256: string | null
+	/** Client places of signing for this document, in party order. */
+	signedLocations?: string[]
 }
 
 export type PurposeAppointmentDocument = {
@@ -109,8 +111,7 @@ function resolveOne(
 	}
 
 	const meetingDocument = input.appointmentDocuments.find(
-		doc =>
-			doc.fileObjectId === act.documentFileObjectId && appointmentIdSet.has(doc.appointmentId)
+		doc => doc.fileObjectId === act.documentFileObjectId && appointmentIdSet.has(doc.appointmentId)
 	)
 	const meetingName = trimmed(meetingDocument?.displayName)
 	if (meetingName) {
@@ -161,4 +162,111 @@ export function resolvePurposesOfNotarization(input: {
 		)
 	}
 	return purposes
+}
+
+function uniquePlaces(files: PurposeReviewFile[]): string[] {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const file of files) {
+		for (const raw of file.signedLocations ?? []) {
+			const place = trimmed(raw)
+			if (!place || seen.has(place)) continue
+			seen.add(place)
+			places.push(place)
+		}
+	}
+	return places
+}
+
+function matchedReviewFiles(
+	act: PurposeActRef,
+	input: {
+		parentByAppointmentId: Map<string, string | null>
+		reviews: PurposeReviewLink[]
+		reviewFiles: PurposeReviewFile[]
+		appointmentDocuments: PurposeAppointmentDocument[]
+		hashByFileId: Map<string, string>
+	}
+): PurposeReviewFile[] {
+	const appointmentIds = linkAppointmentIds(act, input.parentByAppointmentId)
+	if (appointmentIds.length === 0) return []
+	const appointmentIdSet = new Set(appointmentIds)
+	const reviewIds = new Set(
+		input.reviews
+			.filter(
+				review =>
+					(review.approvedAppointmentId && appointmentIdSet.has(review.approvedAppointmentId)) ||
+					(review.quoteAppointmentId && appointmentIdSet.has(review.quoteAppointmentId))
+			)
+			.map(review => review.reviewRequestId)
+	)
+	if (reviewIds.size === 0) return []
+	const files = input.reviewFiles.filter(file => reviewIds.has(file.reviewRequestId))
+
+	const byFileId = files.find(file => file.fileObjectId === act.documentFileObjectId)
+	if (byFileId) return [byFileId]
+
+	const meetingHash = act.documentFileObjectId
+		? input.hashByFileId.get(act.documentFileObjectId)
+		: undefined
+	if (meetingHash) {
+		const hashed = files.filter(file => file.sha256 === meetingHash)
+		if (hashed.length === 1 || solePurpose(hashed)) return hashed
+	}
+
+	const meetingDocument = input.appointmentDocuments.find(
+		doc => doc.fileObjectId === act.documentFileObjectId && appointmentIdSet.has(doc.appointmentId)
+	)
+	const meetingName = trimmed(meetingDocument?.displayName)
+	if (meetingName) {
+		const named = files.filter(file => trimmed(file.displayName) === meetingName)
+		if (named.length === 1 || solePurpose(named)) return named
+	}
+
+	const parentId = act.appointmentId
+		? (input.parentByAppointmentId.get(act.appointmentId) ?? null)
+		: null
+	if (documentCount(act, parentId, input.appointmentDocuments) !== 1) return []
+	const withPlaces = files.filter(file => uniquePlaces([file]).length > 0)
+	if (withPlaces.length === 1) return withPlaces
+	return files.length === 1 ? files : []
+}
+
+/**
+ * Client places of signing for the document behind each act.
+ * Session location verification is applied separately and still wins at export.
+ */
+export function resolvePartySigningLocations(input: {
+	acts: PurposeActRef[]
+	appointments: PurposeAppointmentParent[]
+	reviews: PurposeReviewLink[]
+	reviewFiles: PurposeReviewFile[]
+	appointmentDocuments: PurposeAppointmentDocument[]
+	fileHashes: PurposeFileHash[]
+}): Map<string, string[]> {
+	const parentByAppointmentId = new Map(
+		input.appointments.map(row => [row.id, row.parentAppointmentId])
+	)
+	const hashByFileId = new Map(
+		input.fileHashes.flatMap(file => {
+			const hash = trimmed(file.sha256)
+			return hash ? [[file.id, hash] as const] : []
+		})
+	)
+	const locations = new Map<string, string[]>()
+	for (const act of input.acts) {
+		locations.set(
+			act.id,
+			uniquePlaces(
+				matchedReviewFiles(act, {
+					parentByAppointmentId,
+					reviews: input.reviews,
+					reviewFiles: input.reviewFiles,
+					appointmentDocuments: input.appointmentDocuments,
+					hashByFileId,
+				})
+			)
+		)
+	}
+	return locations
 }

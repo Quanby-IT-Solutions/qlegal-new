@@ -100,6 +100,8 @@ export interface RegistryAct {
 	signingMode: "live" | "pre_signed" | null
 	/** Geolocation or venue text captured at notarization (SC col. 8). */
 	notarizationLocation: string | null
+	/** Client places of signing. Used when no session location was verified. */
+	partySigningLocations?: string[]
 	principals: RegistryPrincipal[]
 	/** Principal ENB e-signatures from the live session (Rule §4). */
 	principalEnbSignatures: {

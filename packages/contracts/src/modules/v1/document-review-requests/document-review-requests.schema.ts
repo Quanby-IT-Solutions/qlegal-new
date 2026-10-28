@@ -220,21 +220,19 @@ export const DocumentSigningDetailsSchema = z
 					message: "Party name is required",
 				})
 			}
-			if (value.mode === "pre_signed") {
-				if (!party.signedAt) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedAt"],
-						message: "Signing date is required",
-					})
-				}
-				if (!party.signedLocation) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedLocation"],
-						message: "Signing location is required",
-					})
-				}
+			if (!party.signedLocation) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedLocation"],
+					message: "Place of signing is required.",
+				})
+			}
+			if (value.mode === "pre_signed" && !party.signedAt) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedAt"],
+					message: "Signing date is required",
+				})
 			}
 		})
 	})
