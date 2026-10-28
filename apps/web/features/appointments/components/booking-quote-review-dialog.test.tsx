@@ -28,7 +28,9 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { paymentsModuleEnabled: true } }),
+	useAuthProfileMeQuery: () => ({
+		data: { id: "client_1", paymentsModuleEnabled: true },
+	}),
 }))
 
 vi.mock("@/features/edst/components/edst-quote-attach", () => ({
@@ -48,6 +50,7 @@ describe("BookingQuoteReviewDialog", () => {
 				appointment={
 					{
 						id: "apt_1",
+						clientId: "client_1",
 						quotePaymentChannel: "billing_arrangement",
 						quoteTotalPhp: 1800,
 						quoteExternalPaidFeePhp: 1800,
