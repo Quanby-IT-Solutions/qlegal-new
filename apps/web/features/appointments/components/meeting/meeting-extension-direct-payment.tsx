@@ -97,7 +97,7 @@ export function MeetingExtensionDirectPayment({
 	return (
 		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				Pay ₱50 directly to the notary. The next 30 minutes start after they confirm the payment.
+				Pay ₱50 directly to the notary for the extra 30 minutes.
 			</p>
 			<ExternalPaymentDetailsList summary={summary} amountDuePhp={amountDuePhp} />
 			{summary.details.instructions ? (

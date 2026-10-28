@@ -64,8 +64,9 @@ import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/m
 import {
 	isRenMeetingExtensionPayment,
 	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
 	REN_MEETING_EXTENSION_PHP,
+	renExtensionClockAlreadyApplied,
+	renMeetingExtensionOfferOpen,
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
@@ -2547,9 +2548,10 @@ export class TokensService {
 	}
 
 	/**
-	 * Read the current REN timer. When `confirmExtension` is set, record that the ENP
-	 * asked for another 30 minutes. A positive quote waits for the ₱50 before the clock
-	 * and the Qredit move. A ₱0 quote starts the block immediately and charges 1 Qredit.
+	 * Read the current REN timer. When `confirmExtension` is set, the ENP adds another
+	 * 30 minutes immediately and 1 Qredit is charged. A positive quote records ₱50 on
+	 * the ledger for audit; that amount is paid outside the meeting and does not open
+	 * a checkout. A ₱0 quote records no client fee.
 	 */
 	async syncMeetingTimeBlocks(
 		appointmentId: string,
@@ -2623,69 +2625,29 @@ export class TokensService {
 		}
 
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		if (notarialFeePhp <= 0) {
-			return this.startZeroQuoteRenExtension({
-				appointmentId,
-				roomId: row.roomId,
-				meetingEndsAt: row.meetingEndsAt,
-				timeBlocksCharged: row.timeBlocksCharged ?? 0,
-				extensionAlreadyRequested: Boolean(row.extensionRequestedAt),
-				wallet,
-			})
-		}
-
-		const waiting = {
-			charged: false,
-			blocksChargedTotal: row.timeBlocksCharged ?? 0,
-			blocksJustCharged: 0,
-			tokensCharged: 0,
-			meetingEndsAt: row.meetingEndsAt.toISOString(),
-			nextBlockWillChargeTokens: 1,
-			message: `Waiting for the client to pay ₱${REN_MEETING_EXTENSION_PHP}. The next 30 minutes start after that payment, and 1 Qredit is charged then.`,
-			...wallet,
-			sessionRoomId: row.roomId,
-		}
-		if (row.extensionRequestedAt) return waiting
-
-		const nowMs = Date.now()
-		const endsMs = row.meetingEndsAt.getTime()
-		if (nowMs < endsMs - 15_000) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "You can add 30 minutes once this block is about to end",
-			})
-		}
-		if (nowMs > endsMs + REN_MEETING_EXTENSION_DECISION_MS) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This block has already ended and can no longer be extended",
-			})
-		}
-
-		const now = new Date()
-		const [updated] = await db
-			.update(sessionRooms)
-			.set({ extensionRequestedAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(sessionRooms.id, row.roomId),
-					isNull(sessionRooms.extensionRequestedAt),
-					isNull(sessionRooms.endedAt)
-				)
-			)
-			.returning({ id: sessionRooms.id })
-		if (!updated) return waiting
-		return waiting
+		return this.startRenMeetingExtension({
+			appointmentId,
+			roomId: row.roomId,
+			meetingEndsAt: row.meetingEndsAt,
+			timeBlocksCharged: row.timeBlocksCharged ?? 0,
+			extensionAlreadyRequested: Boolean(row.extensionRequestedAt),
+			extensionPhp: notarialFeePhp > 0 ? REN_MEETING_EXTENSION_PHP : 0,
+			wallet,
+		})
 	}
 
 	/**
-	 * A ₱0 quote has no client add-on. Claim the extension, debit 1 Qredit, and start
-	 * the block. A failed debit clears the request so no ₱50 checkout is left open.
+	 * Claim the extension, debit 1 Qredit, and start the block. A positive quote
+	 * records `extensionPhp` on the ledger for audit. The client pays that outside
+	 * the meeting, so a failed debit clears the request and leaves no checkout open.
 	 */
-	private async startZeroQuoteRenExtension(input: {
+	private async startRenMeetingExtension(input: {
 		appointmentId: string
 		roomId: string
 		meetingEndsAt: Date
 		timeBlocksCharged: number
 		extensionAlreadyRequested: boolean
+		extensionPhp: number
 		wallet: { availableTokens: number; tokenDebt: number }
 	}): Promise<{
 		charged: boolean
@@ -2702,14 +2664,12 @@ export class TokensService {
 		if (!input.extensionAlreadyRequested) {
 			const nowMs = Date.now()
 			const endsMs = input.meetingEndsAt.getTime()
-			if (nowMs < endsMs - 15_000) {
+			if (!renMeetingExtensionOfferOpen({ nowMs, meetingEndsAtMs: endsMs })) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "You can add 30 minutes once this block is about to end",
-				})
-			}
-			if (nowMs > endsMs + REN_MEETING_EXTENSION_DECISION_MS) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "This block has already ended and can no longer be extended",
+					message:
+						nowMs < endsMs
+							? "You can add 30 minutes in the last 5 minutes of this block"
+							: "This block has already ended and can no longer be extended",
 				})
 			}
 
@@ -2728,7 +2688,7 @@ export class TokensService {
 
 		try {
 			const granted = await this.grantPendingRenMeetingExtension(input.appointmentId, {
-				extensionPhp: 0,
+				extensionPhp: input.extensionPhp,
 			})
 			if (granted) {
 				return {
@@ -2765,7 +2725,12 @@ export class TokensService {
 				tokensCharged: blocksJustCharged,
 				meetingEndsAt: fresh?.meetingEndsAt?.toISOString() ?? input.meetingEndsAt.toISOString(),
 				nextBlockWillChargeTokens: 1,
-				message: blocksJustCharged > 0 ? "Added 30 minutes. 1 Qredit was charged." : null,
+				message:
+					blocksJustCharged > 0
+						? input.extensionPhp > 0
+							? `Added 30 minutes. ₱${input.extensionPhp} is recorded for audit. The client pays you outside this meeting.`
+							: "Added 30 minutes. 1 Qredit was charged."
+						: null,
 				...input.wallet,
 				sessionRoomId: input.roomId,
 			}
@@ -2776,9 +2741,9 @@ export class TokensService {
 	}
 
 	/**
-	 * Start a requested 30-minute block after the ₱50 is paid. Charges 1 Qredit.
-	 * A ₱0 quote passes `extensionPhp: 0` and starts the block without a client fee.
-	 * Returns null when nothing is waiting.
+	 * Start a requested 30-minute block and charge 1 Qredit. A positive quote records
+	 * `extensionPhp` for audit; that amount is not collected in the meeting.
+	 * A ₱0 quote passes `extensionPhp: 0`. Returns null when nothing is waiting.
 	 */
 	async grantPendingRenMeetingExtension(
 		appointmentId: string,
@@ -2814,6 +2779,10 @@ export class TokensService {
 		)
 		const blocksCharged = row.timeBlocksCharged ?? 0
 		const nextBlocks = blocksCharged + 1
+		const clockAlreadyApplied = renExtensionClockAlreadyApplied({
+			extensionRequestedAtMs: row.extensionRequestedAt.getTime(),
+			meetingEndsAtMs: row.meetingEndsAt?.getTime() ?? Date.now(),
+		})
 		const plan = await this.prepareEnpSpend({
 			userId: row.enpUserId,
 			workspaceSubOrgId,
@@ -2838,8 +2807,10 @@ export class TokensService {
 				})
 			}
 
-			const baseMs = Math.max(now.getTime(), row.meetingEndsAt?.getTime() ?? now.getTime())
-			const nextEnds = new Date(baseMs + REN_MEETING_BLOCK_MS)
+			const endsMs = row.meetingEndsAt?.getTime() ?? now.getTime()
+			const nextEnds = clockAlreadyApplied
+				? new Date(endsMs)
+				: new Date(Math.max(now.getTime(), endsMs) + REN_MEETING_BLOCK_MS)
 			const [updated] = await tx
 				.update(sessionRooms)
 				.set({
@@ -2914,9 +2885,12 @@ export class TokensService {
 			availableTokens: extended.availableTokens,
 			tokenDebt: extended.tokenDebt,
 			sessionRoomId: row.roomId,
-			message:
-				extensionPhp > 0
-					? `Added 30 minutes. 1 Qredit was charged, and ₱${extensionPhp} was added to the client's session fee.`
+			message: clockAlreadyApplied
+				? extensionPhp > 0
+					? `₱${extensionPhp} is recorded for the extra 30 minutes, and 1 Qredit was charged. The client pays you outside this meeting.`
+					: "1 Qredit was charged for the extra 30 minutes."
+				: extensionPhp > 0
+					? `Added 30 minutes. ₱${extensionPhp} is recorded for audit, and 1 Qredit was charged. The client pays you outside this meeting.`
 					: "Added 30 minutes. 1 Qredit was charged.",
 		}
 	}
