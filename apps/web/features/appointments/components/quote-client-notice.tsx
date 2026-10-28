@@ -2,6 +2,16 @@
 
 import { brand } from "@/core/brand/brand"
 
+/** Client-facing replacement for billing-arrangement peso figures. */
+export const BILLING_ARRANGEMENT_CLIENT_NOTICE =
+	"Your ENP will send you a billing arrangement internally. Nothing is due on the platform."
+
+export function BillingArrangementClientNotice() {
+	return (
+		<p className="text-muted-foreground text-left text-sm">{BILLING_ARRANGEMENT_CLIENT_NOTICE}</p>
+	)
+}
+
 interface QuoteClientNoticeProps {
 	secretaryName?: string | null
 	secretaryPhone?: string | null

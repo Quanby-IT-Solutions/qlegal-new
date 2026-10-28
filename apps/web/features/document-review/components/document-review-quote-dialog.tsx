@@ -31,7 +31,10 @@ import {
 	QuoteStatementOnlyNotice,
 	WaivedNotarialFeeNotice,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
+import {
+	BillingArrangementClientNotice,
+	QuoteClientNotice,
+} from "@/features/appointments/components/quote-client-notice"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -116,7 +119,9 @@ export function DocumentReviewQuoteDialog({
 	/** The server only serves the payment screen once the confirmation is stamped. */
 	const hybridPaymentReady = hybridGateOpen && !(showHybridSetup && serverNeedsHybridConfirm)
 
-	const quotedLines = (request?.files ?? []).filter(file => !file.removedAt && !file.removedReason?.trim())
+	const quotedLines = (request?.files ?? []).filter(
+		file => !file.removedAt && !file.removedReason?.trim()
+	)
 	const removedLines = (request?.files ?? []).filter(file => Boolean(file.removedReason?.trim()))
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const isBillingArrangement = request?.quotePaymentChannel === "billing_arrangement"
@@ -477,15 +482,13 @@ export function DocumentReviewQuoteDialog({
 														signerNames={
 															request
 																? sessionSignerDisplayNames({
-																		slots:
-																			line.sessionSignerSlots?.length
-																				? line.sessionSignerSlots
-																				: (line.sessionSignerRoles ?? []).map(role => ({
-																						role,
-																						scheduledAt: "",
-																					})),
-																		signingMode:
-																			line.signingMode ?? request.signingMode ?? "live",
+																		slots: line.sessionSignerSlots?.length
+																			? line.sessionSignerSlots
+																			: (line.sessionSignerRoles ?? []).map(role => ({
+																					role,
+																					scheduledAt: "",
+																				})),
+																		signingMode: line.signingMode ?? request.signingMode ?? "live",
 																		enpName: request.enpName,
 																		clientName: request.clientName,
 																		parties: line.clientSigningDetails?.parties,
@@ -515,17 +518,21 @@ export function DocumentReviewQuoteDialog({
 														</p>
 													) : null}
 												</div>
-												<p className="shrink-0 text-right font-medium tabular-nums">
-													{formatPhp(line.feePhp ?? 0)}
-												</p>
+												{isBillingArrangement ? null : (
+													<p className="shrink-0 text-right font-medium tabular-nums">
+														{formatPhp(line.feePhp ?? 0)}
+													</p>
+												)}
 											</div>
-											<EdstQuoteAttach
-												count={line.edstCount ?? 0}
-												amountPhp={line.edstAmountPhp}
-												atcCode={line.edstAtcCode}
-												documentType={line.documentType ?? line.displayName}
-												feeWaived={(line.feePhp ?? 0) <= 0}
-											/>
+											{isBillingArrangement ? null : (
+												<EdstQuoteAttach
+													count={line.edstCount ?? 0}
+													amountPhp={line.edstAmountPhp}
+													atcCode={line.edstAtcCode}
+													documentType={line.documentType ?? line.displayName}
+													feeWaived={(line.feePhp ?? 0) <= 0}
+												/>
+											)}
 										</li>
 									))}
 									{removedLines.map(line => (
@@ -576,13 +583,9 @@ export function DocumentReviewQuoteDialog({
 								<QuoteStatementOnlyNotice />
 							) : null}
 
-							{!feeRequired && isBillingArrangement && externalPaidFeePhp === null ? (
-								<p className="text-muted-foreground text-left text-sm">
-									This quote is covered by your billing arrangement. Nothing is due on the platform.
-								</p>
-							) : null}
+							{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
 
-							{!feeRequired && externalPaidFeePhp !== null ? (
+							{!feeRequired && !isBillingArrangement && externalPaidFeePhp !== null ? (
 								<ExternalPaidQuoteStatement
 									lines={
 										quotedLines.length > 0
@@ -612,9 +615,9 @@ export function DocumentReviewQuoteDialog({
 									onlineFacilityHint={null}
 									showVat={quoteVatApplied}
 								/>
-							) : (
+							) : isBillingArrangement ? null : (
 								<p className="text-left text-sm font-semibold tabular-nums">
-									{isBillingArrangement || isWaivedQuote
+									{isWaivedQuote
 										? `Platform due: ${formatPhp(0)}`
 										: `Total: ${formatPhp(quoteTotalPhp)}`}
 								</p>

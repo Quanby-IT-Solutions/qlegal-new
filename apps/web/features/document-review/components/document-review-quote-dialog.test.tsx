@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { BILLING_ARRANGEMENT_CLIENT_NOTICE } from "@/features/appointments/components/quote-client-notice"
 
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
@@ -129,6 +130,39 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
 		expect(screen.queryByText(/platform fee is strictly non-refundable/i)).not.toBeInTheDocument()
+	})
+
+	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {
+		const arranged = {
+			...requestFixture,
+			quotePaymentChannel: "billing_arrangement",
+			quoteTotalPhp: 1500,
+			quoteExternalPaidFeePhp: 1500,
+			files: [
+				{
+					...requestFixture.files[0],
+					feePhp: 1500,
+					edstCount: 1,
+					edstAmountPhp: 30,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={arranged} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText(BILLING_ARRANGEMENT_CLIENT_NOTICE)).toBeVisible()
+		expect(
+			screen.queryByText(
+				"This quote is covered by your billing arrangement. Nothing is due on the platform."
+			)
+		).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
+		expect(screen.queryByText("Quotation for review")).not.toBeInTheDocument()
+		expect(screen.queryByText("Platform due: ₱0")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Billing arrangement receipt")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("edst-attach")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
 	})
 
 	describe("hybrid signing setup", () => {
