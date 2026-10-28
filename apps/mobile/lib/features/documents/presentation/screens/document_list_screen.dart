@@ -30,9 +30,16 @@ class DocumentListScreen extends StatefulWidget {
     this.pendingSignings = const <PendingIenSigning>[],
     this.onSignPending,
     this.onScanNotaryCode,
+    this.connectionNoticeShown = false,
   });
 
   final DocumentList list;
+
+  /// Whether the app-wide connection banner is already showing (MQA-3).
+  ///
+  /// Offline, that banner and this list's own card said the same thing twice, each with a
+  /// Try again. While it is up the list keeps only its sentence about cached information.
+  final bool connectionNoticeShown;
 
   /// Opens the notifications centre from the header bell. Null draws no bell.
   final VoidCallback? onOpenNotifications;
@@ -364,7 +371,15 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
                       // is read before the rows it qualifies rather than after them.
                       if (_list.isStale) ...<Widget>[
-                        _OfflineBanner(onRetry: widget.onRefresh),
+                        if (widget.connectionNoticeShown)
+                          Text(
+                            l10n.docListOfflineBody,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          )
+                        else
+                          _OfflineBanner(onRetry: widget.onRefresh),
                         const SizedBox(height: AppSpacing.md),
                       ],
 

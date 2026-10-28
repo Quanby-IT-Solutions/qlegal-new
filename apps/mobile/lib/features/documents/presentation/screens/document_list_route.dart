@@ -235,6 +235,9 @@ class DocumentListRoute extends ConsumerWidget {
       data: (DocumentList value) => RefreshSigningsOnResume(
         child: DocumentListScreen(
           list: value,
+          connectionNoticeShown: ref
+              .watch(connectivityStatusControllerProvider)
+              .isOffline,
           viewerUserId: ref.watch(currentUserProvider)?.id,
           pendingSignings:
               ref.watch(pendingIenSigningsProvider).value ??
