@@ -3,19 +3,43 @@ import { describe, expect, it } from "vitest"
 import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
 import {
 	adjustQuotedFeePhpForEdstAmount,
+	defaultEdstCountForNotarialAct,
 	EDST_AMOUNT_PHP,
+	EDST_COUNT_DEFAULT,
 	EDST_COUNT_MAX,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	edstInclusiveFeePhp,
 	feePhpIncludesAttachedEdst,
 	legacyEdstFeePhp,
+	minEdstCountForNotarialAct,
 	normalizeEdstAtcCode,
 	normalizeEdstCount,
+	notarialActRequiresEdst,
 	notarialBookFeePhp,
 	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 } from "./edst.schema.js"
+
+describe("notarialActRequiresEdst", () => {
+	it("requires stamps for acknowledgment and jurat only", () => {
+		expect(notarialActRequiresEdst("acknowledgment")).toBe(true)
+		expect(notarialActRequiresEdst("jurat")).toBe(true)
+		expect(notarialActRequiresEdst("oath_affirmation")).toBe(false)
+		expect(notarialActRequiresEdst("copy_certification")).toBe(false)
+		expect(notarialActRequiresEdst("signature_witnessing")).toBe(false)
+		expect(notarialActRequiresEdst(null)).toBe(false)
+	})
+
+	it("defaults and floors stamp counts for those acts", () => {
+		expect(defaultEdstCountForNotarialAct("acknowledgment")).toBe(1)
+		expect(defaultEdstCountForNotarialAct("jurat")).toBe(1)
+		expect(defaultEdstCountForNotarialAct("oath_affirmation")).toBe(EDST_COUNT_DEFAULT)
+		expect(minEdstCountForNotarialAct("jurat")).toBe(1)
+		expect(minEdstCountForNotarialAct("copy_certification")).toBe(0)
+	})
+})
 
 describe("normalizeEdstCount", () => {
 	it("clamps invalid values to 0", () => {
@@ -137,6 +161,9 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			notarizationType: "acknowledgment",
 			feePhp: 0,
 			feeRemarks: "  Paid outside the platform  ",
+			edstCount: 1,
+			edstAmountPhp: 30,
+			edstAtcCode: "DS200",
 		})
 		expect(result.feePhp).toBe(0)
 		expect(result.feeRemarks).toBe("Paid outside the platform")
@@ -147,6 +174,9 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 0,
+			edstCount: 1,
+			edstAmountPhp: 30,
+			edstAtcCode: "DS200",
 		})
 		expect(result.success).toBe(false)
 	})
@@ -156,17 +186,38 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 500,
+			edstCount: 1,
+			edstAmountPhp: 30,
+			edstAtcCode: "DS200",
 		})
 		expect(result.feeRemarks).toBeUndefined()
 	})
 
-	it("defaults omitted stamp count to 0", () => {
-		const result = BookingQuoteLineItemSchema.parse({
+	it("requires at least one stamp for acknowledgment and jurat", () => {
+		const omitted = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 1500,
 		})
-		expect(result.edstCount).toBe(0)
+		expect(omitted.success).toBe(false)
+		expect(omitted.success ? null : omitted.error.issues.some(issue => issue.message === EDST_REQUIRED_FOR_ACT_MESSAGE)).toBe(
+			true
+		)
+
+		const zero = BookingQuoteLineItemSchema.safeParse({
+			fileObjectId: "file-1",
+			notarizationType: "jurat",
+			feePhp: 1500,
+			edstCount: 0,
+		})
+		expect(zero.success).toBe(false)
+
+		const otherAct = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "oath_affirmation",
+			feePhp: 1500,
+		})
+		expect(otherAct.edstCount).toBe(0)
 	})
 
 	it("requires the ENP amount and ATC when stamps are attached", () => {
@@ -199,6 +250,9 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			signingMode: "pre_signed",
 			expectedSessionSignerCount: 1,
 			sessionSignerRoles: ["enp"],
+			edstCount: 1,
+			edstAmountPhp: 30,
+			edstAtcCode: "DS200",
 		})
 		expect(result.sessionSignerRoles).toEqual(["enp"])
 	})

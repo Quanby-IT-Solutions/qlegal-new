@@ -147,6 +147,25 @@ export class PlatformModulesController {
 		})
 	}
 
+	@Implement(v1.platformModules.getQueuedSignerAdmission)
+	@AllowAnonymous()
+	async getQueuedSignerAdmission() {
+		return implement(v1.platformModules.getQueuedSignerAdmission).handler(async () => {
+			return this.service.getQueuedSignerAdmission()
+		})
+	}
+
+	@Implement(v1.platformModules.setQueuedSignerAdmission)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setQueuedSignerAdmission(@Session() session: UserSession) {
+		return implement(v1.platformModules.setQueuedSignerAdmission).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setQueuedSignerAdmission(input, actorId)
+		})
+	}
+
 	@Implement(v1.platformModules.getPostpaidBilling)
 	@AllowAnonymous()
 	async getPostpaidBilling() {

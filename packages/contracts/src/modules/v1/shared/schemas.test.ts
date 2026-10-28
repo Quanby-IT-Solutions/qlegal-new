@@ -8,6 +8,7 @@ import {
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
 	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerDisplayNames,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
@@ -43,6 +44,40 @@ describe("session signer slots", () => {
 				parties: [{}, {}],
 			})
 		).toBe(2)
+	})
+
+	it("maps ENP and party names onto quote signer slots", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [
+					{ role: "enp" },
+					{ role: "principal" },
+					{ role: "witness" },
+				],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Maria Cruz",
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "Atty. Rivera",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Ana Reyes"])
 	})
 
 	it("treats same-minute schedules as shared", () => {

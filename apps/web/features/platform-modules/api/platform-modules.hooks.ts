@@ -29,6 +29,8 @@ type PlatformModulesClient = {
 		setAltPayNet: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getQueuedSignerAdmission: () => Promise<PlatformModuleStatus>
+		setQueuedSignerAdmission: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPostpaidBilling: () => Promise<PlatformModuleStatus>
 		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
@@ -207,6 +209,22 @@ export function useSetEnpApproveLimitMutation() {
 				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
 			])
 		},
+	})
+}
+
+export function useQueuedSignerAdmissionStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getQueuedSignerAdmission.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetQueuedSignerAdmissionMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setQueuedSignerAdmission(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getQueuedSignerAdmission.key()),
 	})
 }
 

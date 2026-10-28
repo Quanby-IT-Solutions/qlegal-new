@@ -37,6 +37,55 @@ export const ExpectedSessionSignerCountSchema = z
 export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
 export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
 
+/**
+ * Display names for quote signer slots (ENP + client parties / hybrid seats).
+ * Live: non-ENP seats follow parties in order (or the booking client name).
+ * Pre-signed: principal already signed, so party names after the first map to witnesses.
+ * Hybrid extras fill remaining non-ENP seats after the booking client.
+ */
+export function sessionSignerDisplayNames(args: {
+	slots: ReadonlyArray<{ role: SessionSignerRole }>
+	signingMode: SessionSigningMode
+	enpName?: string | null
+	clientName?: string | null
+	parties?: ReadonlyArray<{ name?: string | null }> | null
+	/** Labels for hybrid participants after the booking client (often emails). */
+	hybridParticipantLabels?: ReadonlyArray<string | null | undefined> | null
+}): Array<string | null> {
+	const enpName = args.enpName?.trim() || null
+	const clientName = args.clientName?.trim() || null
+	const partyNames = (args.parties ?? [])
+		.map(party => party.name?.trim() || null)
+		.filter((name): name is string => Boolean(name))
+	const hybridLabels = (args.hybridParticipantLabels ?? [])
+		.map(label => label?.trim() || null)
+		.filter((label): label is string => Boolean(label))
+
+	const nonEnpPool: string[] = []
+	if (args.signingMode === "pre_signed") {
+		nonEnpPool.push(...partyNames.slice(1))
+	} else if (partyNames.length > 0) {
+		nonEnpPool.push(...partyNames)
+	} else if (clientName) {
+		nonEnpPool.push(clientName)
+	}
+
+	// Hybrid participants are seats after the booking-client principal.
+	if (hybridLabels.length > 0) {
+		if (nonEnpPool.length === 0 && clientName) nonEnpPool.push(clientName)
+		nonEnpPool.push(...hybridLabels)
+	}
+
+	let nonEnpIndex = 0
+	return args.slots.map(slot => {
+		if (slot.role === "enp") return enpName
+		const fromPool = nonEnpPool[nonEnpIndex++] ?? null
+		if (fromPool) return fromPool
+		if (slot.role === "principal") return clientName
+		return null
+	})
+}
+
 export const SessionSignerRolesSchema = z
 	.array(SessionSignerRoleSchema)
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)

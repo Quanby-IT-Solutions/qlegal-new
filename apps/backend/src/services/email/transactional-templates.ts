@@ -591,6 +591,73 @@ function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string):
 	return { subject, text }
 }
 
+function renderUploadNeedsQuoteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "your notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your upload is waiting for a quote"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`We received "${title}". ${enpName} has been notified to send a quote.`,
+		`You will get another email when the ${roleLabel} sends pricing:`,
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "A client"
+	const title = vars.title?.trim() || "an upload"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "An upload needs a quote from you"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${clientName} submitted "${title}" and it is waiting for your quote.`,
+		"Open the upload to review the documents and send pricing:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderQuoteSentEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your upload"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary sent a quote"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} sent a quote for "${title}"${total ? ` of ₱${total}` : ""}.`,
+		"Review the quote and continue when you are ready:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderQuoteSentEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "the client"
+	const title = vars.title?.trim() || "their upload"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your quote was sent to the client"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your quote for "${title}"${total ? ` (₱${total})` : ""} was sent to ${clientName}.`,
+		"You will be notified when they accept or pay:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderSubOrgTokenAllocationApprovedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -1237,6 +1304,22 @@ export function renderTransactionalEmail(
 
 	if (template === "client_accepted_assigned_enp" || template === "client_denied_assigned_enp") {
 		return renderClientEnpDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_needs_quote") {
+		return renderUploadNeedsQuoteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_needs_quote_enp") {
+		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_sent") {
+		return renderQuoteSentEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_sent_enp") {
+		return renderQuoteSentEnpEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

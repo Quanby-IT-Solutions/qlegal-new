@@ -229,7 +229,8 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 			fake.calls,
 			`${error ? "ERROR" : "OK"} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x\n  toast (280 chars): Could not create DocOnChain project: ${error.slice(0, 280)}`
 		)
-		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
+		// Token 401s are enriched with cross-env guidance (QLegal stg-api2 vs Notario sb-api2).
+		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS|do not share users|DocOnChain refused a token/)
 	})
 
 	it("C. Firm-workspace ENP, sub-org key from another host, NOT a parent member", async () => {
@@ -245,7 +246,7 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		let error = ""
 		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
 		report("C. firm ENP, stale sub-org key", fake.calls, error ? `ERROR: ${error.slice(0, 160)}` : "OK")
-		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
+		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS|do not share users|DocOnChain refused a token/)
 	})
 
 	it("D. Burst: 12 member ENPs click Initiate Signing within one minute", async () => {

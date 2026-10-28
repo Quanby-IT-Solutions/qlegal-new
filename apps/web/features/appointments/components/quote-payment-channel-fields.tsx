@@ -3,11 +3,10 @@
 import * as React from "react"
 
 import {
-	CLIENT_BILLING_INELIGIBLE_REASON_LABELS,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	EXTERNAL_PAYMENT_METHOD_LABELS,
 	ExternalPaymentDetailsSchema,
-	type ClientBillingEligibility,
+	type ClientBillingAvailableCompany,
 	type ExternalPaymentDetails,
 	type ExternalPaymentMethod,
 	type QuotePaymentChannel,
@@ -32,72 +31,6 @@ type ExternalPaymentDraft = {
 
 type DraftErrors = Partial<Record<keyof ExternalPaymentDraft, string>>
 
-export type QuoteRetainerDraftInput = {
-	monthlyAmountPhp: string
-	coverage: string
-	startsOn: string
-	companyName: string
-}
-
-/** Monthly retainer is a credit pool; one transaction records per-document book prices. */
-export type BillingArrangementKind = "retainer" | "one_transaction"
-
-function manilaToday(): string {
-	return new Intl.DateTimeFormat("en-CA", {
-		timeZone: "Asia/Manila",
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).format(new Date())
-}
-
-function emptyRetainerDraft(): QuoteRetainerDraftInput {
-	return { monthlyAmountPhp: "", coverage: "", startsOn: manilaToday(), companyName: "" }
-}
-
-/** Parsed retainer for a quote that has no agreement yet, or the first field error. */
-export function quoteRetainerDraft(
-	input: QuoteRetainerDraftInput,
-	opts?: { requireCompany?: boolean }
-):
-	| {
-			ok: true
-			monthlyAmountPhp: number
-			coverage: string
-			startsOn: string
-			companyName: string | null
-	  }
-	| { ok: false; message: string } {
-	const amount = Number.parseInt(input.monthlyAmountPhp, 10)
-	if (!Number.isInteger(amount) || amount < 1) {
-		return { ok: false, message: "Enter the monthly retainer amount." }
-	}
-	const coverage = input.coverage.trim()
-	if (coverage.length === 0) {
-		return { ok: false, message: "Describe what the retainer covers." }
-	}
-	if (coverage.length > 500) {
-		return { ok: false, message: "Coverage must be 500 characters or fewer." }
-	}
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startsOn)) {
-		return { ok: false, message: "Choose the date the retainer starts." }
-	}
-	const companyName = input.companyName.trim()
-	if (opts?.requireCompany && companyName.length === 0) {
-		return { ok: false, message: "Enter the company name." }
-	}
-	if (companyName.length > 200) {
-		return { ok: false, message: "Company must be 200 characters or fewer." }
-	}
-	return {
-		ok: true,
-		monthlyAmountPhp: amount,
-		coverage,
-		startsOn: input.startsOn,
-		companyName: companyName || null,
-	}
-}
-
 function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): ExternalPaymentDraft {
 	return {
 		method: saved?.method ?? "gcash",
@@ -112,7 +45,7 @@ export type QuotePaymentSelection =
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
 	| { paymentChannel: "cash" }
-	| { paymentChannel: "billing_arrangement" }
+	| { paymentChannel: "billing_arrangement"; billingCompanyId: string }
 	| { paymentChannel: "waived" }
 
 /**
@@ -136,9 +69,7 @@ export function useQuotePaymentChannelDraft({
 	)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
-	const [retainerDraft, setRetainerDraft] = React.useState<QuoteRetainerDraftInput>(emptyRetainerDraft)
-	const [billingArrangementKind, setBillingArrangementKind] =
-		React.useState<BillingArrangementKind>("retainer")
+	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
 		altpaynetEnabledRef.current = altpaynetEnabled
@@ -150,18 +81,13 @@ export function useQuotePaymentChannelDraft({
 		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
-		setRetainerDraft(emptyRetainerDraft())
-		setBillingArrangementKind("retainer")
+		setBillingCompanyId(null)
 	}, [open, savedKey])
 
 	React.useEffect(() => {
 		if (altpaynetEnabled) return
 		setChannel(current => (current === "altpaynet" ? "external" : current))
 	}, [altpaynetEnabled])
-
-	const patchRetainerDraft = React.useCallback((patch: Partial<QuoteRetainerDraftInput>) => {
-		setRetainerDraft(current => ({ ...current, ...patch }))
-	}, [])
 
 	const patchDraft = React.useCallback((patch: Partial<ExternalPaymentDraft>) => {
 		setDraft(current => ({ ...current, ...patch }))
@@ -176,7 +102,10 @@ export function useQuotePaymentChannelDraft({
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
 		if (channel === "cash") return { paymentChannel: "cash" }
-		if (channel === "billing_arrangement") return { paymentChannel: "billing_arrangement" }
+		if (channel === "billing_arrangement") {
+			if (!billingCompanyId) return null
+			return { paymentChannel: "billing_arrangement", billingCompanyId }
+		}
 		if (channel === "waived") return { paymentChannel: "waived" }
 		const parsed = ExternalPaymentDetailsSchema.safeParse({
 			method: draft.method,
@@ -195,7 +124,7 @@ export function useQuotePaymentChannelDraft({
 			return null
 		}
 		return { paymentChannel: "external", externalPayment: parsed.data }
-	}, [channel, draft])
+	}, [billingCompanyId, channel, draft])
 
 	return {
 		channel,
@@ -204,10 +133,8 @@ export function useQuotePaymentChannelDraft({
 		patchDraft,
 		errors,
 		resolve,
-		retainerDraft,
-		patchRetainerDraft,
-		billingArrangementKind,
-		setBillingArrangementKind,
+		billingCompanyId,
+		setBillingCompanyId,
 	}
 }
 
@@ -222,25 +149,29 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
-	"Set a monthly retainer on this client's billing account first."
-
-export const ONE_TRANSACTION_REQUIRES_FEE_MESSAGE =
-	"Enter a notarial book price on each document for a one-transaction billing arrangement."
+	"Grant a billing company and set a monthly retainer first."
 
 export const RETAINER_EXCEEDS_REMAINING_MESSAGE =
 	"Document fees exceed the retainer remaining this month."
 
+export const BILLING_COMPANY_REQUIRED_MESSAGE =
+	"Select a billing company with a monthly retainer."
+
+function billingCompanySelectLabel(company: ClientBillingAvailableCompany): string {
+	const remaining = company.activeRetainer.remainingPhp.toLocaleString("en-PH")
+	return `${company.companyName} · ₱${remaining} left`
+}
+
 export function quoteSendPaymentSelection(args: {
 	totalPhp: number
 	selection: QuotePaymentSelection | null
-	billingEligible: boolean
-	hasActiveRetainer: boolean
-	/** Required when selection is billing_arrangement. Defaults to retainer for older callers. */
-	billingArrangementKind?: BillingArrangementKind
-	/** Remaining credit when an active retainer exists. Ignored when setting up a new retainer. */
-	retainerRemainingPhp?: number | null
+	availableCompanies: ClientBillingAvailableCompany[]
 }):
-	| { ok: true; payment: QuotePaymentSelection; externalPaidFeePhp?: number }
+	| {
+			ok: true
+			payment: QuotePaymentSelection
+			billingCompanyId?: string
+	  }
 	| { ok: false; message: string } {
 	if (args.selection?.paymentChannel === "waived") {
 		if (args.totalPhp !== 0) {
@@ -249,34 +180,32 @@ export function quoteSendPaymentSelection(args: {
 		return { ok: true, payment: { paymentChannel: "waived" } }
 	}
 	if (args.selection?.paymentChannel === "billing_arrangement") {
-		if (!args.billingEligible) {
-			return { ok: false, message: CLIENT_BILLING_INELIGIBLE_REASON_LABELS.no_account }
+		const companyId = args.selection.billingCompanyId?.trim()
+		if (!companyId) {
+			return { ok: false, message: BILLING_COMPANY_REQUIRED_MESSAGE }
 		}
-		const kind = args.billingArrangementKind ?? "retainer"
-		if (kind === "one_transaction") {
-			if (args.totalPhp < 1) {
-				return { ok: false, message: ONE_TRANSACTION_REQUIRES_FEE_MESSAGE }
-			}
-			return {
-				ok: true,
-				payment: { paymentChannel: "billing_arrangement" },
-				externalPaidFeePhp: args.totalPhp,
-			}
-		}
-		if (!args.hasActiveRetainer) {
-			return { ok: false, message: RETAINER_REQUIRED_FOR_BILLING_MESSAGE }
-		}
-		if (
-			args.totalPhp > 0 &&
-			typeof args.retainerRemainingPhp === "number" &&
-			args.totalPhp > args.retainerRemainingPhp
-		) {
+		const company = args.availableCompanies.find(item => item.id === companyId)
+		if (!company) {
 			return {
 				ok: false,
-				message: `${RETAINER_EXCEEDS_REMAINING_MESSAGE} ₱${args.retainerRemainingPhp.toLocaleString("en-PH")} left this month.`,
+				message:
+					args.availableCompanies.length === 0
+						? RETAINER_REQUIRED_FOR_BILLING_MESSAGE
+						: BILLING_COMPANY_REQUIRED_MESSAGE,
 			}
 		}
-		return { ok: true, payment: { paymentChannel: "billing_arrangement" } }
+		const remaining = company.activeRetainer.remainingPhp
+		if (args.totalPhp > 0 && args.totalPhp > remaining) {
+			return {
+				ok: false,
+				message: `${RETAINER_EXCEEDS_REMAINING_MESSAGE} ₱${remaining.toLocaleString("en-PH")} left this month.`,
+			}
+		}
+		return {
+			ok: true,
+			payment: { paymentChannel: "billing_arrangement", billingCompanyId: companyId },
+			billingCompanyId: companyId,
+		}
 	}
 	if (args.totalPhp === 0) {
 		return { ok: false, message: "Choose waive or a billing arrangement for a ₱0 quote." }
@@ -285,7 +214,7 @@ export function quoteSendPaymentSelection(args: {
 	return { ok: true, payment: args.selection }
 }
 
-/** Settlement UI that keeps billing/waive visible even when one-transaction fees are > ₱0. */
+/** Settlement UI that keeps billing/waive visible even when document fees are > ₱0. */
 export function isBillingArrangementSettlement(channel: QuotePaymentChannel): boolean {
 	return channel === "billing_arrangement" || channel === "waived"
 }
@@ -298,7 +227,8 @@ export function QuotePaymentChannelFields({
 	showWaiver = false,
 	altpaynetEnabled = true,
 	allowCash = false,
-	eligibility,
+	availableCompanies = [],
+	companiesLoading = false,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -310,31 +240,15 @@ export function QuotePaymentChannelFields({
 	altpaynetEnabled?: boolean
 	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
-	eligibility?: ClientBillingEligibility | null
+	availableCompanies?: ClientBillingAvailableCompany[]
+	companiesLoading?: boolean
 }) {
-	const {
-		channel,
-		setChannel,
-		draft,
-		patchDraft,
-		errors,
-		retainerDraft,
-		patchRetainerDraft,
-		billingArrangementKind,
-		setBillingArrangementKind,
-	} = state
+	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
+		state
 	const isBank = draft.method === "bank_transfer"
-	const retainer = eligibility?.account?.activeRetainer ?? null
-	const billingEligible = Boolean(eligibility?.eligible)
-	const canGrantBilling = eligibility?.reason === "no_account"
-	const canUseBilling = billingEligible || canGrantBilling
-	const showBilling = eligibility !== undefined && eligibility !== null
-	const showRetainerForm =
-		channel === "billing_arrangement" &&
-		canUseBilling &&
-		billingArrangementKind === "retainer" &&
-		retainer === null
-	const showArrangementKinds = channel === "billing_arrangement" && canUseBilling
+	const canUseBilling = availableCompanies.length > 0
+	const showBilling = true
+	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
 
 	React.useEffect(() => {
 		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
@@ -347,7 +261,7 @@ export function QuotePaymentChannelFields({
 		if (!allowCash && channel === "cash") {
 			setChannel(altpaynetEnabled ? "altpaynet" : "external")
 		}
-		if (channel === "billing_arrangement" && eligibility && !canUseBilling) {
+		if (channel === "billing_arrangement" && !companiesLoading && !canUseBilling) {
 			setChannel(showOutright ? (altpaynetEnabled ? "altpaynet" : "external") : "waived")
 		}
 	}, [
@@ -355,34 +269,29 @@ export function QuotePaymentChannelFields({
 		altpaynetEnabled,
 		canUseBilling,
 		channel,
-		eligibility,
+		companiesLoading,
 		setChannel,
 		showOutright,
 		showWaiver,
 	])
 
 	React.useEffect(() => {
-		const existingCompany = eligibility?.account?.companyName?.trim()
-		if (!showRetainerForm || !existingCompany || retainerDraft.companyName.trim()) return
-		patchRetainerDraft({ companyName: existingCompany })
-	}, [
-		eligibility?.account?.companyName,
-		patchRetainerDraft,
-		retainerDraft.companyName,
-		showRetainerForm,
-	])
+		if (!showCompanyPicker) return
+		if (billingCompanyId && availableCompanies.some(company => company.id === billingCompanyId)) {
+			return
+		}
+		setBillingCompanyId(availableCompanies[0]?.id ?? null)
+	}, [availableCompanies, billingCompanyId, setBillingCompanyId, showCompanyPicker])
 
-	const billingHint = !canUseBilling
-		? eligibility?.reason
-			? `${CLIENT_BILLING_INELIGIBLE_REASON_LABELS[eligibility.reason]}.`
-			: "Checking the client's billing account..."
-		: canGrantBilling
-			? "Grant a billing account and set a monthly retainer below. Client pays ₱0 on the platform."
-			: "Client pays ₱0 on the platform. Choose monthly retainer or one transaction."
+	const billingHint = companiesLoading
+		? "Loading billing companies…"
+		: !canUseBilling
+			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
+			: "Select the company whose monthly retainer covers this quote."
 
-	const retainerHint = retainer
-		? `₱${(retainer.remainingPhp ?? retainer.monthlyAmountPhp).toLocaleString("en-PH")} of ₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")} left this month. Document fees deduct from this pool; client pays ₱0 on the platform.`
-		: "Set the monthly credit pool below. Document fees on each quote deduct from the remaining balance; client pays ₱0 on the platform."
+	const selectedBillingCompany = availableCompanies.find(
+		company => company.id === billingCompanyId
+	)
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
@@ -448,21 +357,20 @@ export function QuotePaymentChannelFields({
 						<span>
 							<span className="font-medium">Waive notarial fee</span>
 							<span className="text-muted-foreground block text-xs">
-								Nothing is collected. The notarial book shows ₱0 and your remarks. No invoice and
-								no statement line.
+								Nothing is collected.
 							</span>
 						</span>
 					</label>
 				) : null}
 				{showBilling ? (
 					<label
-						className={`flex items-start gap-2 text-sm ${canUseBilling ? "" : "opacity-60"}`}
+						className={`flex items-start gap-2 text-sm ${canUseBilling || companiesLoading ? "" : "opacity-60"}`}
 					>
 						<RadioGroupItem
 							value="billing_arrangement"
 							aria-label={`Billing arrangement (paid outside ${brand.shortName})`}
 							className="mt-0.5"
-							disabled={!canUseBilling}
+							disabled={!canUseBilling && !companiesLoading}
 						/>
 						<span>
 							<span className="font-medium">Billing arrangement (paid outside {brand.shortName})</span>
@@ -472,90 +380,34 @@ export function QuotePaymentChannelFields({
 				) : null}
 			</RadioGroup>
 
-			{showArrangementKinds ? (
-				<RadioGroup
-					value={billingArrangementKind}
-					onValueChange={value => setBillingArrangementKind(value as BillingArrangementKind)}
-					className="ml-6 gap-2 border-l pl-3"
-					aria-label="Billing arrangement kind"
-				>
-					<label className="flex items-start gap-2 text-sm">
-						<RadioGroupItem value="retainer" aria-label="Monthly retainer" className="mt-0.5" />
-						<span>
-							<span className="font-medium">Monthly retainer</span>
-							<span className="text-muted-foreground block text-xs">{retainerHint}</span>
-						</span>
-					</label>
-					<label className="flex items-start gap-2 text-sm">
-						<RadioGroupItem
-							value="one_transaction"
-							aria-label="One transaction"
-							className="mt-0.5"
-						/>
-						<span>
-							<span className="font-medium">One transaction</span>
-							<span className="text-muted-foreground block text-xs">
-								Set a price on each document. The client still pays ₱0 on the platform; those
-								amounts appear on the notarial book and the billing statement.
+			{showCompanyPicker ? (
+				<div className="ml-6 space-y-1 border-l pl-3">
+					<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
+						Billing company
+					</Label>
+					<Select
+						value={billingCompanyId ?? ""}
+						onValueChange={value => setBillingCompanyId(String(value))}
+					>
+						<SelectTrigger
+							id={`${idPrefix}-billing-company`}
+							className="w-full min-w-0"
+							aria-label="Billing company"
+						>
+							<span className="truncate text-left">
+								{selectedBillingCompany
+									? billingCompanySelectLabel(selectedBillingCompany)
+									: "Select company"}
 							</span>
-						</span>
-					</label>
-				</RadioGroup>
-			) : null}
-
-			{showRetainerForm ? (
-				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-					<div className="space-y-1 sm:col-span-2">
-						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-company`}>
-							Company
-						</Label>
-						<Input
-							id={`${idPrefix}-retainer-company`}
-							maxLength={200}
-							placeholder="e.g. Acme Holdings Inc."
-							value={retainerDraft.companyName}
-							onChange={event => patchRetainerDraft({ companyName: event.target.value })}
-						/>
-					</div>
-					<div className="space-y-1">
-						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-amount`}>
-							Monthly amount (PHP)
-						</Label>
-						<Input
-							id={`${idPrefix}-retainer-amount`}
-							type="number"
-							min={1}
-							step={1}
-							inputMode="numeric"
-							placeholder="e.g. 10000"
-							value={retainerDraft.monthlyAmountPhp}
-							onChange={event => patchRetainerDraft({ monthlyAmountPhp: event.target.value })}
-						/>
-					</div>
-					<div className="space-y-1">
-						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-start`}>
-							Starts
-						</Label>
-						<Input
-							id={`${idPrefix}-retainer-start`}
-							type="date"
-							value={retainerDraft.startsOn}
-							onChange={event => patchRetainerDraft({ startsOn: event.target.value })}
-						/>
-					</div>
-					<div className="space-y-1 sm:col-span-2">
-						<Label className="text-xs" htmlFor={`${idPrefix}-retainer-coverage`}>
-							What it covers
-						</Label>
-						<Textarea
-							id={`${idPrefix}-retainer-coverage`}
-							rows={2}
-							maxLength={500}
-							placeholder="Secretary’s certificates, board resolutions, bank signature cards"
-							value={retainerDraft.coverage}
-							onChange={event => patchRetainerDraft({ coverage: event.target.value })}
-						/>
-					</div>
+						</SelectTrigger>
+						<SelectContent>
+							{availableCompanies.map(company => (
+								<SelectItem key={company.id} value={company.id}>
+									{billingCompanySelectLabel(company)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</div>
 			) : null}
 
