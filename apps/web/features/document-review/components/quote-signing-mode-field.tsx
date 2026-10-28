@@ -9,6 +9,11 @@ export const QUOTE_SIGNING_MODE_LABELS: Record<SigningMode, string> = {
 	pre_signed: "Signed",
 }
 
+export const CLIENT_SIGNING_STATUS_HEADING = "Client signing status"
+
+export const CLIENT_SIGNING_STATUS_CONFIRM_LABEL =
+	"I confirm this client signing status is correct."
+
 const OPTIONS: { value: SigningMode; label: string; description: string }[] = [
 	{
 		value: "live",
@@ -39,7 +44,7 @@ export function QuoteSigningModeField({
 
 	return (
 		<div className="space-y-2">
-			<p className="text-sm font-medium">Signing status</p>
+			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
 			<div className="grid gap-2 sm:grid-cols-2">
 				{OPTIONS.map(option => {
 					const selected = value === option.value

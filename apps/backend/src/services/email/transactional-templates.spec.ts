@@ -189,6 +189,15 @@ describe("appointment lifecycle and void emails", () => {
 		})
 		expect(declined.text).toContain("Reason given: Fully booked that week")
 
+		const rebook = renderTransactionalEmail("appointment_declined", {
+			...VARS,
+			declineReason: "This notary did not proceed",
+			appointmentUrl: "https://example.com/book-appointments?tab=find-notary",
+			ctaLabel: "Find a Notary",
+		})
+		expect(rebook.text).toContain("Find a Notary")
+		expect(rebook.text).toContain("https://example.com/book-appointments?tab=find-notary")
+
 		const cancelled = renderTransactionalEmail("appointment_cancelled", {
 			...VARS,
 			reason: "Client requested a different date",

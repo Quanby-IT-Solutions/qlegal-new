@@ -18,11 +18,25 @@ describe("reviewSessionModesForPurpose", () => {
 		])
 	})
 
+	it("describes notarization modes as where the people are", () => {
+		expect(REVIEW_SESSION_MODES.map(mode => [mode.value, mode.description])).toEqual([
+			["remote", "You and the notary are in different locations."],
+			["in_person", "You and the notary are in the same location."],
+			[
+				"hybrid",
+				"You, the notary and the other signers may each be in the same location or in different locations.",
+			],
+		])
+	})
+
 	it("returns consultation-specific session modes", () => {
 		expect(reviewSessionModesForPurpose("consultation")).toEqual(REVIEW_CONSULTATION_SESSION_MODES)
 		expect(reviewSessionModesForPurpose("consultation")).toHaveLength(1)
 		expect(reviewSessionModesForPurpose("consultation")[0]?.value).toBe("remote")
 		expect(reviewSessionModesForPurpose("consultation")[0]?.label).toBe("Remote (REN)")
+		expect(reviewSessionModesForPurpose("consultation")[0]?.description).toBe(
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available."
+		)
 	})
 })
 

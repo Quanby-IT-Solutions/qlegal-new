@@ -77,6 +77,7 @@ jest.mock("drizzle-orm", () => ({
 	and: (...args: unknown[]) => ({ and: args }),
 	eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
 	asc: (a: unknown) => ({ asc: a }),
+	isNull: (column: unknown) => ({ isNull: column }),
 }))
 
 function mockSelectLimit(rows: unknown[]) {

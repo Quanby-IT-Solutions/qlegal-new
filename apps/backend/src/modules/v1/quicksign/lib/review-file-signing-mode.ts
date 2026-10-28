@@ -1,9 +1,10 @@
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 
 import type { SigningMode } from "@repo/contracts"
 import { documentReviewRequestFiles, documentReviewRequests, fileObjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { activeReviewFileSql } from "@/modules/v1/document-review-requests/lib/active-review-file"
 
 /**
  * Signing mode for one meeting file. A review can mix pre-signed and unsigned
@@ -23,7 +24,9 @@ export async function reviewFileSigningModeForAppointmentFile(
 			documentReviewRequests,
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
-		.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+		.where(
+			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+		)
 
 	if (files.length === 0) return { mode: null, mixed: false }
 

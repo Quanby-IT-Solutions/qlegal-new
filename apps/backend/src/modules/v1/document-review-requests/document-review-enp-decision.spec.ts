@@ -19,7 +19,9 @@ describe("client accept or deny assigned ENP", () => {
 		const create = section("async create(", "async createOnBehalfOfClient(")
 		expect(create).toContain("enpClientInviteToken")
 		expect(create).toContain("directEnpBooking = true")
+		expect(create).toContain("enpSelectedByClient")
 		expect(create).toContain("clientAcceptedEnpAt: directEnpBooking ? now : null")
+		expect(create).toContain("directEnpUserId: directEnpBooking ? targetEnpId : null")
 		expect(create).toContain("enpProfiles.clientJoinToken")
 		expect(create).toContain("enpProfiles.personalClientJoinToken")
 	})
@@ -40,12 +42,37 @@ describe("client accept or deny assigned ENP", () => {
 		expect(accept).toContain('notifyEnpOfClientDecision(shaped, "accepted")')
 	})
 
-	it("deny records the cooldown and returns the upload to the open pool", () => {
+	it("deny records the cooldown and closes or returns the upload", () => {
 		const deny = section("async denyAssignedEnp(", "private async sendMarketplaceOffer")
 		expect(deny).toContain("clientDeniedAt: now")
-		expect(deny).toContain("releaseUploadToOpenPool")
+		expect(deny).toContain("closeOrPoolUpload")
 		expect(deny).toContain('clientEnpDecision: "denied"')
 		expect(deny).toContain('notifyEnpOfClientDecision(shaped, "denied"')
+	})
+
+	it("cancels a directory booking instead of returning it to the open pool", () => {
+		const helper = section("private async closeOrPoolUpload(", "private async cancelDirectEnpBooking(")
+		expect(helper.indexOf('row.initiatedBy === "enp"')).toBeLessThan(helper.indexOf("row.directEnpUserId"))
+		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+			helper.indexOf("cancelDirectEnpBooking")
+		)
+		expect(helper.indexOf("cancelDirectEnpBooking")).toBeLessThan(
+			helper.indexOf("releaseUploadToOpenPool")
+		)
+		const direct = section(
+			"private async cancelDirectEnpBooking(",
+			"private async notifyClientDirectBookingClosed("
+		)
+		expect(direct).toContain('status: "cancelled"')
+		expect(direct).not.toContain("enpUserId: null")
+		expect(direct).not.toContain("directEnpUserId: null")
+		expect(direct).not.toContain("advanceDeck")
+		const notice = section(
+			"private async notifyClientDirectBookingClosed(",
+			"private async closeEnpInitiatedReview("
+		)
+		expect(notice).toContain("Find a Notary")
+		expect(notice).toContain("/book-appointments?tab=find-notary")
 	})
 
 	it("claim blocks an active denial, then clears it when the cooldown has elapsed", () => {

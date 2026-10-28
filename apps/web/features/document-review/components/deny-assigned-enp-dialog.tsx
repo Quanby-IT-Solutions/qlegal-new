@@ -31,6 +31,7 @@ interface DenyAssignedEnpDialogProps {
 export function DenyAssignedEnpDialog({ request, open, onOpenChange }: DenyAssignedEnpDialogProps) {
 	const deny = useDenyAssignedEnpMutation()
 	const [reason, setReason] = React.useState("")
+	const directBooking = Boolean(request?.directEnpUserId)
 	const roleLabel = request ? assignedEnpRoleLabel(request) : "notary"
 
 	React.useEffect(() => {
@@ -45,7 +46,11 @@ export function DenyAssignedEnpDialog({ request, open, onOpenChange }: DenyAssig
 				id: request.id,
 				...(trimmed ? { reason: trimmed } : {}),
 			})
-			toast.success(`Denied — the upload is back in the pool for another ${roleLabel}`)
+			toast.success(
+				directBooking
+					? `Denied — this request will be cancelled. You can book another ${roleLabel}.`
+					: `Denied — the upload is back in the pool for another ${roleLabel}`
+			)
 			onOpenChange(false)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, `Could not deny this ${roleLabel}`))
@@ -58,8 +63,9 @@ export function DenyAssignedEnpDialog({ request, open, onOpenChange }: DenyAssig
 				<DialogHeader>
 					<DialogTitle>Deny this {roleLabel}</DialogTitle>
 					<DialogDescription>
-						{request?.enpName ?? `This ${roleLabel}`} will be released, and the upload returns to
-						the open pool. They can approve it again after 30 minutes.
+						{directBooking
+							? `${request?.enpName ?? `This ${roleLabel}`} will not continue with this request. It will be cancelled, and you can book another ${roleLabel}.`
+							: `${request?.enpName ?? `This ${roleLabel}`} will be released, and the upload returns to the open pool. They can approve it again after 30 minutes.`}
 					</DialogDescription>
 				</DialogHeader>
 

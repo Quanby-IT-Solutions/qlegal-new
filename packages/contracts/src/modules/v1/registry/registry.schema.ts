@@ -87,6 +87,11 @@ export const RegistryActSchema = z.object({
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
 	notarizationLocation: z.string().nullable(),
+	/**
+	 * Places the client entered for each signer. Used when no session location was verified.
+	 * Session verification still wins over these.
+	 */
+	partySigningLocations: z.array(z.string()).default([]),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
 	/** IEN checkbox acknowledgments captured before DocOnChain signing. */

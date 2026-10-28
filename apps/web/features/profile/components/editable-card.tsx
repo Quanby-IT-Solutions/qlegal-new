@@ -88,3 +88,13 @@ export function EditableCard({
 		</Card>
 	)
 }
+
+/** Read-only label and value. Contact details uses this instead of the edit action. */
+export function ReadOnlyDetail({ label, value }: { label: string; value: string }) {
+	return (
+		<div className="min-w-0 space-y-1">
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
+			<p className="text-sm font-medium whitespace-pre-wrap">{value.trim() || "—"}</p>
+		</div>
+	)
+}

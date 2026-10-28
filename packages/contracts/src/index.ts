@@ -258,6 +258,8 @@ export type { HybridParticipant } from "./modules/v1/appointments/hybrid-partici
 export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
+	NewBookingSignerAdmissionModeSchema,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	SignerAdmissionModeEnum,
 	validateSignerAdmissionMode,
 } from "./modules/v1/appointments/signer-admission-mode.js"
@@ -488,6 +490,10 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export {
+	composeCanonicalDisplayName,
+	type CanonicalUserName,
+} from "./modules/v1/shared/canonical-display-name.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
@@ -1019,6 +1025,7 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	RemoveDocumentReviewFile,
 	UploadDocumentReviewFileVersion,
 	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
@@ -1027,7 +1034,10 @@ export type {
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	composedSigningPartyName,
 	normalizeWitnessEmail,
+	signingPartyLegalNameError,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,

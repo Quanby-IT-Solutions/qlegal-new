@@ -839,6 +839,7 @@ export class AppointmentsService {
 				specializations: enpProfiles.directorySpecializations,
 				legalSpecializations: enpProfiles.legalSpecializations,
 				bionote: enpProfiles.bionote,
+				paymentCancellationPolicy: enpProfiles.paymentCancellationPolicy,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
@@ -870,6 +871,7 @@ export class AppointmentsService {
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
 				legalSpecializations: r.legalSpecializations ?? [],
 				bionote: r.bionote?.trim() || null,
+				paymentCancellationPolicy: r.paymentCancellationPolicy?.trim() || null,
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 0,
@@ -2651,7 +2653,12 @@ export class AppointmentsService {
 					documentReviewRequests,
 					eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 				)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.where(
+					and(
+						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+						isNull(documentReviewRequestFiles.removedAt)
+					)
+				)
 			const reviewModes = new Set(reviewFiles.map(file => file.signingMode))
 			const reviewModesMixed = reviewModes.size > 1
 			const fileModeBySha = new Map<string, "live" | "pre_signed">()
@@ -9269,7 +9276,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, review.id),
-					isNull(fileObjects.deletedAt)
+					isNull(fileObjects.deletedAt),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
@@ -9733,6 +9741,22 @@ export class AppointmentsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter(Boolean))]
+		const policyByEnpId = new Map<string, string>()
+		if (enpIds.length > 0) {
+			const policyRows = await db
+				.select({
+					userId: enpProfiles.userId,
+					paymentCancellationPolicy: enpProfiles.paymentCancellationPolicy,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, enpIds))
+			for (const policyRow of policyRows) {
+				const text = policyRow.paymentCancellationPolicy?.trim()
+				if (text) policyByEnpId.set(policyRow.userId, text)
+			}
+		}
+
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
 
@@ -9757,6 +9781,7 @@ export class AppointmentsService {
 					null,
 				enpId: row.enpUserId,
 				enpName,
+				paymentCancellationPolicy: policyByEnpId.get(row.enpUserId) ?? null,
 				title: row.title,
 				description: row.description,
 				status: row.status,

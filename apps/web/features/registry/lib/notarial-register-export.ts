@@ -1,11 +1,10 @@
 import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
-import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 export { formatScEntryNo } from "./sc-entry-number"
 
@@ -192,8 +191,29 @@ function resolveFeeColumn(act: RegistryAct): string {
 	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
 }
 
+function partySigningPlace(act: RegistryAct): string {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const raw of act.partySigningLocations ?? []) {
+		const place = raw.trim()
+		if (!place || seen.has(place)) continue
+		seen.add(place)
+		places.push(place)
+	}
+	return places.join("; ")
+}
+
+/** Book/page text and the empty dash are not a place of signing. */
+function listedLocation(act: RegistryAct): string {
+	const listed = act.location?.trim() ?? ""
+	if (!listed || listed === "—") return ""
+	if (listed.startsWith("Book ")) return ""
+	return listed
+}
+
 function locationCell(act: RegistryAct): string {
-	const geolocation = act.notarizationLocation?.trim() || act.location?.trim() || ""
+	const geolocation =
+		act.notarizationLocation?.trim() || listedLocation(act) || partySigningPlace(act) || ""
 	const abroad = /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)
 	const items = abroad
 		? [`Party is abroad (${geolocation})`]

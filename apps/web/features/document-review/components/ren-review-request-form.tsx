@@ -24,6 +24,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
@@ -256,6 +257,11 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							/>
 						</ClientUploadPhoneGate>
 					</div>
+
+					<EnpSessionPolicyNotice
+						enpName={`${notary.firstName} ${notary.lastName}`.trim()}
+						enpPolicy={notary.paymentCancellationPolicy}
+					/>
 
 					<div className="flex justify-end gap-2 pt-2">
 						<Button type="button" variant="outline" onClick={onCancel}>

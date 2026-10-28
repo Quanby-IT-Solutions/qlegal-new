@@ -15,7 +15,6 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
@@ -85,10 +84,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
 	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
-	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
-	const [highlightRecording, setHighlightRecording] = React.useState(false)
-	const recordingNudgeShownRef = React.useRef(false)
-	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -126,21 +121,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 		e.preventDefault()
 		if (!isValid || !sessionMode || docsUploading || isSaving) return
 
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode,
-				recordingRequested: clientRecordingRequested,
-				appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
-			return
-		}
-
 		let participantsToSave: HybridParticipant[] = []
 		if (sessionMode === "hybrid") {
 			const prepared = prepareHybridParticipantsForSubmit(hybridParticipants)
@@ -158,8 +138,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				sessionMode,
 				clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : undefined,
 				hybridParticipants: sessionMode === "hybrid" ? participantsToSave : undefined,
-				clientRecordingRequested:
-					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				durationMinutes:
 					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
 				legalSpecializations:
@@ -199,9 +177,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					onAppointmentPurposeChange={purpose => {
 						setAppointmentPurpose(purpose)
 						setSessionMode(purpose === "consultation" ? "remote" : null)
-						setClientRecordingRequested(false)
-						setHighlightRecording(false)
-						recordingNudgeShownRef.current = false
 					}}
 					onSessionModeChange={mode => {
 						if (appointmentPurpose === "consultation" && mode !== "remote") return
@@ -210,9 +185,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 							setClientAppearanceMode("in_person")
 							setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 						}
-						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
-						setHighlightRecording(false)
-						recordingNudgeShownRef.current = false
 					}}
 					clientAppearanceMode={clientAppearanceMode}
 					onClientAppearanceModeChange={mode => {
@@ -222,13 +194,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					hybridParticipants={hybridParticipants}
 					onHybridParticipantsChange={setHybridParticipants}
 					hybridParticipantsDisabled={isSaving}
-					clientRecordingRequested={clientRecordingRequested}
-					onClientRecordingRequestedChange={checked => {
-						setClientRecordingRequested(checked)
-						if (checked) setHighlightRecording(false)
-					}}
-					recordingHighlighted={highlightRecording}
-					recordingCheckboxRef={recordingCheckboxRef}
 				/>
 
 				{isConsultation ? (
