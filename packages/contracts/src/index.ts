@@ -258,6 +258,8 @@ export type { HybridParticipant } from "./modules/v1/appointments/hybrid-partici
 export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
+	NewBookingSignerAdmissionModeSchema,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	SignerAdmissionModeEnum,
 	validateSignerAdmissionMode,
 } from "./modules/v1/appointments/signer-admission-mode.js"

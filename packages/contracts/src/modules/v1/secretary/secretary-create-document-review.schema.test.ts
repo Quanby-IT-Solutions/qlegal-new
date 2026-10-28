@@ -35,7 +35,7 @@ describe("CreateSecretaryDocumentReviewInputSchema", () => {
 		expect(parsed.success).toBe(false)
 	})
 
-	it("accepts queued signer admission for firm REN setup", () => {
+	it("rejects queued signer admission for a new booking", () => {
 		const parsed = CreateSecretaryDocumentReviewInputSchema.safeParse({
 			clientUserId: "client-1",
 			enpId: "enp-1",
@@ -44,9 +44,11 @@ describe("CreateSecretaryDocumentReviewInputSchema", () => {
 			signerAdmissionMode: "queued_1to1",
 			documents: [{ fileObjectId: "file-1", displayName: "deed.pdf" }],
 		})
-		expect(parsed.success).toBe(true)
-		if (parsed.success) {
-			expect(parsed.data.signerAdmissionMode).toBe("queued_1to1")
+		expect(parsed.success).toBe(false)
+		if (!parsed.success) {
+			expect(parsed.error.issues.some(issue => issue.message.includes("no longer offered"))).toBe(
+				true
+			)
 		}
 	})
 })

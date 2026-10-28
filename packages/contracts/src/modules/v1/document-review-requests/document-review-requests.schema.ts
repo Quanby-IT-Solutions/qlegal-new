@@ -11,7 +11,10 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import {
+	NewBookingSignerAdmissionModeSchema,
+	SignerAdmissionModeEnum,
+} from "../appointments/signer-admission-mode.js"
 import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -756,8 +759,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * the button proves nothing six months later; a timestamp on the row does.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
-		/** Queued 1:1 on remote or hybrid video; rejected for in-person sessions. */
-		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
+		signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	})
 	.superRefine((value, ctx) => {
 		if (value.dmsBatchId) {
@@ -920,10 +923,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
-	 * Shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
-	 * Omitted keeps the review's existing mode. Queued mode requires a remote or hybrid video session.
+	 * New quotes are a shared room. Omitted keeps the review's existing mode so a
+	 * legacy queued session can still be quoted without flipping it. Sending
+	 * `queued_1to1` is rejected.
 	 */
-	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.

@@ -17,6 +17,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import { HybridParticipantsEditor } from "./hybrid-participants-editor"
+import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 function ChoiceCard({
 	selected,
@@ -122,7 +123,7 @@ export function UploadModeSection({
 	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
+				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
 					<p className="text-sm font-semibold tracking-tight">
 						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
@@ -133,13 +134,14 @@ export function UploadModeSection({
 							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
 					</p>
 				</div>
+				<SharedSessionAdmissionNotice />
 			</section>
 		)
 	}
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
-			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
+			<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
 			<div className="space-y-3">
 				{lockedPurpose ? null : (
 					<div className="grid gap-2 sm:grid-cols-2">
@@ -165,9 +167,12 @@ export function UploadModeSection({
 						/>
 					))}
 				</div>
+				{sessionMode === "remote" || sessionMode === "hybrid" ? (
+					<SharedSessionAdmissionNotice />
+				) : null}
 				{showHybridAppearance ? (
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Your appearance
 						</p>
 						<div className="grid gap-2 sm:grid-cols-2">

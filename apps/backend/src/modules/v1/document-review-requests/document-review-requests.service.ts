@@ -30,8 +30,8 @@ import {
 	sessionUsesVideoMeeting,
 	syncParticipantsToClientMode,
 	validateHybridParticipants,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	validateSessionSignerRolesForSigningMode,
-	validateSignerAdmissionMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
@@ -135,10 +135,6 @@ import { GoogleCalendarService } from "../google-calendar/google-calendar.servic
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
-import {
-	isQueuedSignerAdmissionEnabled,
-	QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
-} from "../platform-modules/lib/queued-signer-admission-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -401,6 +397,15 @@ function fileNameFromS3Key(key: string): string {
 		return decodeURIComponent(base)
 	} catch {
 		return base
+	}
+}
+
+/** New create and send-quote calls cannot open a queued session. Legacy rows stay queued. */
+function rejectRetiredQueuedAdmission(mode: unknown): void {
+	if (mode === "queued_1to1") {
+		throw new ORPCError("BAD_REQUEST", {
+			message: QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
+		})
 	}
 }
 
@@ -1100,28 +1105,8 @@ export class DocumentReviewRequestsService {
 			}
 		)
 
-		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
-		if (signerAdmissionMode === "queued_1to1") {
-			if (!(await isQueuedSignerAdmissionEnabled())) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
-				})
-			}
-			if (!targetEnpId) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Queued signer admission requires a designated ENP",
-				})
-			}
-			const modeError = validateSignerAdmissionMode({
-				mode: signerAdmissionMode,
-				sessionMode: input.sessionMode,
-			})
-			if (modeError) {
-				throw new ORPCError("BAD_REQUEST", { message: modeError })
-			}
-		} else {
-			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
-		}
+		rejectRetiredQueuedAdmission(input.signerAdmissionMode)
+		const signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
@@ -1418,23 +1403,8 @@ export class DocumentReviewRequestsService {
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
-		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
-		if (signerAdmissionMode === "queued_1to1") {
-			if (!(await isQueuedSignerAdmissionEnabled())) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
-				})
-			}
-			const modeError = validateSignerAdmissionMode({
-				mode: signerAdmissionMode,
-				sessionMode: input.sessionMode,
-			})
-			if (modeError) {
-				throw new ORPCError("BAD_REQUEST", { message: modeError })
-			}
-		} else {
-			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
-		}
+		rejectRetiredQueuedAdmission(input.signerAdmissionMode)
+		const signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter(doc => {
@@ -3020,25 +2990,10 @@ export class DocumentReviewRequestsService {
 			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
 		const quoteSigningMode = deriveReviewSigningModeFromQuoteLineItems(input.lineItems)
 
+		rejectRetiredQueuedAdmission(input.signerAdmissionMode)
 		let signerAdmissionMode = row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (input.signerAdmissionMode !== undefined) {
-			signerAdmissionMode = input.signerAdmissionMode
-			if (signerAdmissionMode === "queued_1to1") {
-				if (!(await isQueuedSignerAdmissionEnabled())) {
-					throw new ORPCError("BAD_REQUEST", {
-						message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
-					})
-				}
-				const modeError = validateSignerAdmissionMode({
-					mode: signerAdmissionMode,
-					sessionMode: row.sessionMode,
-				})
-				if (modeError) {
-					throw new ORPCError("BAD_REQUEST", { message: modeError })
-				}
-			} else {
-				signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
-			}
+			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 		}
 
 		const [updated] = await db

@@ -150,14 +150,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
 	})
 
-	it("rejects queued_1to1 when the platform flag is off", () => {
-		expect(source).toContain("isQueuedSignerAdmissionEnabled")
-		expect(source).toContain("QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE")
+	it("rejects queued_1to1 on create and send-quote", () => {
+		expect(source).toContain("QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE")
+		expect(source).toContain('mode === "queued_1to1"')
+		const create = source.slice(source.indexOf("async create("), source.indexOf("async sendQuote("))
 		const sendQuote = source.slice(
 			source.indexOf("async sendQuote("),
 			source.indexOf("async acceptQuote(")
 		)
-		expect(sendQuote).toContain("isQueuedSignerAdmissionEnabled")
+		expect(create).toContain("rejectRetiredQueuedAdmission")
+		expect(sendQuote).toContain("rejectRetiredQueuedAdmission")
+		expect(create).not.toContain("isQueuedSignerAdmissionEnabled")
+		expect(sendQuote).not.toContain("isQueuedSignerAdmissionEnabled")
 	})
 
 	it("records when the client accepted the consultation disclaimer", () => {
