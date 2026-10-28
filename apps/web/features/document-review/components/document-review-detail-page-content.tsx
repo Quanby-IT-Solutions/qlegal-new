@@ -12,6 +12,7 @@ import {
 	nonEnpSessionSignerSlots,
 	sessionUsesVideoMeeting,
 	type Appointment,
+	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -31,21 +32,25 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
+import {
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
-import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
+import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import {
 	buildIenSignHref,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -86,6 +91,7 @@ import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
@@ -419,6 +425,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}, [refetchReviewRequest])
 
 	const request = requestQ.data
+	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
+		request?.quoteAppointmentId ?? undefined,
+		{
+			enabled: isEnp && request?.status === "quote_sent" && Boolean(request?.quoteAppointmentId),
+			pollWhileUnpaid: false,
+		}
+	)
+	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentSubmitted = quotePaymentStatus?.externalPayment?.proofStatus === "submitted"
 	const approvedMeetingAppointmentId =
 		request?.status === "approved" &&
 		request.approvedPath === "meeting" &&
@@ -1259,6 +1274,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							issuedAt={request.quoteSentAt}
 							canDownload={approvedMeeting?.status === "ended"}
 						/>
+					) : null}
+
+					{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (
+						<>
+							<MarketplaceOfferCountdown
+								offersOpenUntil={request.offersOpenUntil}
+								isEnp
+								paused={externalPaymentSubmitted}
+							/>
+							<ExternalPaymentReviewCard appointmentId={request.quoteAppointmentId} />
+						</>
 					) : null}
 
 					<Card>
