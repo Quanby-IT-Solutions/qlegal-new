@@ -652,6 +652,8 @@ export function SendBookingQuoteDialog({
 											secretaryName={secretaryName.trim()}
 											secretaryPhone={secretaryPhone.trim()}
 											feeRequired
+											enpName={profileQ.data?.name}
+											enpPolicy={profileQ.data?.paymentCancellationPolicy}
 										/>
 									</div>
 								</>

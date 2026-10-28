@@ -7,6 +7,13 @@ import { toast } from "sonner"
 import type { ClientBillingRetainer } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -23,7 +30,6 @@ import {
 	useBillingAccountQuery,
 	useEndBillingRetainerMutation,
 	useSetBillingRetainerMutation,
-	useUpdateBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 
 function formatPhp(amount: number): string {
@@ -80,14 +86,15 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	const accountQ = useBillingAccountQuery(accountId)
 	const setRetainer = useSetBillingRetainerMutation()
 	const endRetainer = useEndBillingRetainerMutation()
-	const updateAccount = useUpdateBillingAccountMutation()
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
 	const [coverage, setCoverage] = React.useState("")
 	const [startsOn, setStartsOn] = React.useState("")
 	const [companyName, setCompanyName] = React.useState("")
+	const [retainerDialogOpen, setRetainerDialogOpen] = React.useState(false)
 	const detail = accountQ.data
 	const active = detail?.account.activeRetainer ?? null
 	const history = (detail?.retainers ?? []).filter(retainer => retainer.status === "ended")
+	const retainerActionLabel = active ? "Replace retainer" : "Set retainer"
 
 	React.useEffect(() => {
 		const name = detail?.account.companyName
@@ -95,17 +102,6 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 			setCompanyName(name)
 		}
 	}, [detail?.account.companyName])
-
-	function saveCompany() {
-		updateAccount.mutate(
-			{ accountId, companyName: companyName.trim() || null },
-			{
-				onSuccess: () => toast.success("Company saved."),
-				onError: error =>
-					toast.error(getOrpcMutationErrorMessage(error, "Could not save the company.")),
-			}
-		)
-	}
 
 	function saveRetainer() {
 		const amount = Number.parseInt(monthlyAmountPhp, 10)
@@ -134,6 +130,7 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 					setMonthlyAmountPhp("")
 					setCoverage("")
 					setStartsOn("")
+					setRetainerDialogOpen(false)
 					toast.success("Retainer saved.")
 				},
 				onError: error =>
@@ -175,30 +172,6 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 			</div>
 
 			<section className="space-y-3 rounded-lg border p-4">
-				<h2 className="text-sm font-medium">Company</h2>
-				<div className="flex flex-wrap items-end gap-3">
-					<div className="min-w-[12rem] flex-1 space-y-1">
-						<Label htmlFor="billing-company">Company name</Label>
-						<Input
-							id="billing-company"
-							maxLength={200}
-							placeholder="e.g. Acme Holdings Inc."
-							value={companyName}
-							onChange={event => setCompanyName(event.target.value)}
-						/>
-					</div>
-					<Button
-						type="button"
-						variant="outline"
-						disabled={updateAccount.isPending}
-						onClick={saveCompany}
-					>
-						Save company
-					</Button>
-				</div>
-			</section>
-
-			<section className="space-y-3 rounded-lg border p-4">
 				<h2 className="text-sm font-medium">Retainer</h2>
 				<p className="text-muted-foreground text-xs">
 					Monthly amount is a credit pool for the current Manila month. Document fees on retainer
@@ -228,6 +201,39 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 					</Button>
 				) : null}
 				{detail.account.status === "active" ? (
+					<div>
+						<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
+							{retainerActionLabel}
+						</Button>
+					</div>
+				) : (
+					<p className="text-muted-foreground text-sm">
+						Reactivate this account before setting a retainer.
+					</p>
+				)}
+				{history.length > 0 ? (
+					<div className="space-y-2">
+						<h3 className="text-muted-foreground text-xs font-medium">Earlier agreements</h3>
+						<ul className="space-y-2">
+							{history.map(retainer => (
+								<li key={retainer.id} className="rounded-md border px-3 py-2">
+									<RetainerSummary retainer={retainer} />
+								</li>
+							))}
+						</ul>
+					</div>
+				) : null}
+			</section>
+
+			<Dialog open={retainerDialogOpen} onOpenChange={setRetainerDialogOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>{retainerActionLabel}</DialogTitle>
+						<DialogDescription>
+							Monthly amount is a credit pool for the current Manila month. Document fees deduct
+							from the remaining balance; the client still pays ₱0 on the platform.
+						</DialogDescription>
+					</DialogHeader>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="space-y-1 sm:col-span-2">
 							<Label htmlFor="retainer-company">Company</Label>
@@ -272,30 +278,14 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 								onChange={event => setCoverage(event.target.value)}
 							/>
 						</div>
-						<div>
+						<div className="sm:col-span-2">
 							<Button type="button" disabled={setRetainer.isPending} onClick={saveRetainer}>
-								{active ? "Replace retainer" : "Set retainer"}
+								{retainerActionLabel}
 							</Button>
 						</div>
 					</div>
-				) : (
-					<p className="text-muted-foreground text-sm">
-						Reactivate this account before setting a retainer.
-					</p>
-				)}
-				{history.length > 0 ? (
-					<div className="space-y-2">
-						<h3 className="text-muted-foreground text-xs font-medium">Earlier agreements</h3>
-						<ul className="space-y-2">
-							{history.map(retainer => (
-								<li key={retainer.id} className="rounded-md border px-3 py-2">
-									<RetainerSummary retainer={retainer} />
-								</li>
-							))}
-						</ul>
-					</div>
-				) : null}
-			</section>
+				</DialogContent>
+			</Dialog>
 
 			<section className="space-y-2">
 				<h2 className="text-sm font-medium">Retainer usage</h2>

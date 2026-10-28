@@ -8,6 +8,14 @@ export type SignerAdmissionMode = z.infer<typeof SignerAdmissionModeEnum>
 
 export const DEFAULT_SIGNER_ADMISSION_MODE: SignerAdmissionMode = "shared_room"
 
+/** New create and quote payloads. Existing rows still use {@link SignerAdmissionModeEnum}. */
+export const QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE =
+	"Queued one-at-a-time sessions are no longer offered."
+
+export const NewBookingSignerAdmissionModeSchema = z.literal("shared_room", {
+	error: QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
+})
+
 /**
  * Queued 1:1 is only meaningful for video REN/hybrid sessions.
  * Returns an error message when the combination is invalid; otherwise null.

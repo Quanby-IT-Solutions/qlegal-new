@@ -34,7 +34,12 @@ interface UploadDocumentDialogProps {
 	/** Landing-page guests can prepare an upload before creating an account. */
 	guestMode?: boolean
 	/** Independent ENP invite QR — lock upload to this notary. */
-	lockedEnp?: { id: string; displayName: string; inviteToken?: string } | null
+	lockedEnp?: {
+		id: string
+		displayName: string
+		inviteToken?: string
+		source?: "invite" | "directory"
+	} | null
 	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */

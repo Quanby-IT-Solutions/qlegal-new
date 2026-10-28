@@ -1,5 +1,6 @@
-import type { UserProfile } from "@repo/contracts"
 import { describe, expect, it } from "vitest"
+
+import type { UserProfile } from "@repo/contracts"
 
 import type { RegistryAct } from "./fixtures"
 import { buildNotarialRegisterHtml } from "./notarial-register-export"
@@ -100,6 +101,42 @@ describe("buildNotarialRegisterHtml ENP remarks", () => {
 		)
 
 		expect(html).toContain("Re-notarization after the notary's own error")
+	})
+
+	it("prints the client's place of signing when the session has no verified location", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					sessionMode: "in_person",
+					notarizationLocation: null,
+					location: "",
+					partySigningLocations: ["Quezon City"],
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Quezon City")
+		expect(html).toContain("All parties are within the Philippines")
+	})
+
+	it("keeps a verified session location ahead of the client's place of signing", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					sessionMode: "in_person",
+					notarizationLocation: "Within the Philippines (Pasay City)",
+					location: "Within the Philippines (Pasay City)",
+					partySigningLocations: ["Quezon City"],
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Within the Philippines (Pasay City)")
+		expect(html).not.toContain("Quezon City")
 	})
 
 	it("does not invent a remark for a paid row", () => {

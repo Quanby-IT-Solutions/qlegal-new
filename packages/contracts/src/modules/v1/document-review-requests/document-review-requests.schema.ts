@@ -11,7 +11,10 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import {
+	NewBookingSignerAdmissionModeSchema,
+	SignerAdmissionModeEnum,
+} from "../appointments/signer-admission-mode.js"
 import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -19,6 +22,7 @@ import {
 	SigningModeEnum,
 } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
+import { composeCanonicalDisplayName } from "../shared/canonical-display-name.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
@@ -188,9 +192,59 @@ export const DocumentReviewFileVersionSchema = z.object({
 
 const witnessEmailSchema = z.string().trim().toLowerCase().email()
 
+/** At least two letters. Rejects a single initial such as "J". */
+const SIGNING_PARTY_NAME_PART = /^[A-Za-zÑñ][A-Za-zÑñ'\-. ]{1,}$/
+
+export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
+
+function cleanSigningNamePart(value: string | null | undefined): string {
+	return value?.trim().replace(/\s+/g, " ") ?? ""
+}
+
+type SigningPartyNameParts = {
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+}
+
+/** Composed display name, or null when first or last name is missing. */
+export function composedSigningPartyName(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (!firstName || !lastName) return null
+	return composeCanonicalDisplayName({
+		firstName,
+		middleName: cleanSigningNamePart(party.middleName),
+		lastName,
+		suffix: cleanSigningNamePart(party.suffix) || null,
+	})
+}
+
+/** Additional parties need a full first and last name. The principal uses the verified profile. */
+export function signingPartyLegalNameError(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (
+		!firstName ||
+		!lastName ||
+		!SIGNING_PARTY_NAME_PART.test(firstName) ||
+		!SIGNING_PARTY_NAME_PART.test(lastName)
+	) {
+		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+	}
+	return null
+}
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
+	/** Composed display name. Additional parties derive this from the structured parts. */
 	name: z.string().trim().min(1).max(255),
+	/** Additional parties only. The principal stays the verified profile name. */
+	firstName: z.string().trim().max(100).optional(),
+	middleName: z.string().trim().max(100).nullable().optional(),
+	lastName: z.string().trim().max(100).optional(),
+	suffix: z.string().trim().max(100).nullable().optional(),
 	/** Witness address for parties after the booking client. Omitted on older rows. */
 	email: z.string().trim().max(255).nullable().optional(),
 	signedAt: z.string().trim().nullable(),
@@ -213,28 +267,35 @@ export const DocumentSigningDetailsSchema = z
 			})
 		}
 		value.parties.forEach((party, index) => {
-			if (!party.name) {
+			if (index > 0) {
+				const legalName = signingPartyLegalNameError(party)
+				if (legalName) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "firstName"],
+						message: legalName,
+					})
+				}
+			} else if (!party.name) {
 				ctx.addIssue({
 					code: "custom",
 					path: ["parties", index, "name"],
 					message: "Party name is required",
 				})
 			}
-			if (value.mode === "pre_signed") {
-				if (!party.signedAt) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedAt"],
-						message: "Signing date is required",
-					})
-				}
-				if (!party.signedLocation) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedLocation"],
-						message: "Signing location is required",
-					})
-				}
+			if (!party.signedLocation) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedLocation"],
+					message: "Place of signing is required.",
+				})
+			}
+			if (value.mode === "pre_signed" && !party.signedAt) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedAt"],
+					message: "Signing date is required",
+				})
 			}
 		})
 	})
@@ -316,6 +377,18 @@ export type CreatedFileSigning = {
 	clientSigningDetails: DocumentSigningDetails | null
 }
 
+function withComposedAdditionalPartyNames(details: DocumentSigningDetails): DocumentSigningDetails {
+	let changed = false
+	const parties = details.parties.map((party, index) => {
+		if (index === 0) return party
+		const composed = composedSigningPartyName(party)
+		if (!composed || composed === party.name) return party
+		changed = true
+		return { ...party, name: composed }
+	})
+	return changed ? { ...details, parties } : details
+}
+
 /**
  * Per-file signing choices win. A request-level answer is copied onto every file
  * only when no document carries its own details.
@@ -332,6 +405,8 @@ export function resolveCreateFileSigning(input: {
 	files: CreatedFileSigning[]
 } {
 	const fallbackDetails = input.documentSigningDetails
+		? withComposedAdditionalPartyNames(input.documentSigningDetails)
+		: input.documentSigningDetails
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
 		input.expectedSessionSignerCount ??
@@ -352,7 +427,8 @@ export function resolveCreateFileSigning(input: {
 	}
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
-		const details = doc.signingDetails ?? fallbackDetails
+		const rawDetails = doc.signingDetails ?? fallbackDetails
+		const details = rawDetails ? withComposedAdditionalPartyNames(rawDetails) : rawDetails
 		if (!details) {
 			return {
 				signingMode: fallbackMode,
@@ -431,6 +507,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
 	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
+	/** Set when the ENP soft-removed this document from the quote. The file is kept. */
+	removedAt: z.string().nullable().optional(),
+	/** Reason shown to the client: "Removed — {reason}". */
+	removedReason: z.string().nullable().optional(),
 	createdAt: z.string(),
 })
 
@@ -453,6 +533,8 @@ export const DocumentReviewRequestSchema = z.object({
 	clientPhone: z.string().nullable().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
@@ -594,6 +676,11 @@ export const DocumentReviewRequestSchema = z.object({
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
+	/**
+	 * ENP the client targeted at creation. Null for open-pool uploads.
+	 * Read-only; a direct booking is cancelled instead of returning to the pool.
+	 */
+	directEnpUserId: z.string().nullable().optional(),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -608,6 +695,11 @@ export const CreateDocumentReviewRequestSchema = z
 		enpId: z.string().min(1).optional(),
 		/** Present only when the client entered through that ENP's direct upload invite. */
 		enpClientInviteToken: z.string().min(8).max(200).optional(),
+		/**
+		 * The client picked this ENP from the directory or their firm.
+		 * Do not ask them to accept the same notary twice.
+		 */
+		enpSelectedByClient: z.boolean().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
@@ -669,8 +761,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * the button proves nothing six months later; a timestamp on the row does.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
-		/** Queued 1:1 on remote or hybrid video; rejected for in-person sessions. */
-		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
+		signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	})
 	.superRefine((value, ctx) => {
 		if (value.dmsBatchId) {
@@ -833,10 +925,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
-	 * Shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
-	 * Omitted keeps the review's existing mode. Queued mode requires a remote or hybrid video session.
+	 * New quotes are a shared room. Omitted keeps the review's existing mode so a
+	 * legacy queued session can still be quoted without flipping it. Sending
+	 * `queued_1to1` is rejected.
 	 */
-	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
@@ -1024,6 +1117,12 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	displayName: z.string().max(255).optional(),
 })
 
+/** Assigned ENP soft-removes one document. The stored file is kept. */
+export const RemoveDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	fileObjectId: z.string().min(1),
+	reason: z.string().trim().min(5).max(500),
+})
+
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
@@ -1098,6 +1197,7 @@ export type AcceptAssignedEnp = z.infer<typeof AcceptAssignedEnpSchema>
 export type DenyAssignedEnp = z.infer<typeof DenyAssignedEnpSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
+export type RemoveDocumentReviewFile = z.infer<typeof RemoveDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

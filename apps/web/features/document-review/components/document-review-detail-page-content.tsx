@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -54,7 +54,6 @@ import { ClientIenSignActions } from "@/features/document-review/components/clie
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
-import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
 	useAcceptAssignedEnpMutation,
@@ -69,7 +68,6 @@ import {
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
-	sessionModeLabel,
 } from "../lib/constants"
 import { formatConsultationDurationLabel } from "../lib/consultation-duration"
 import {
@@ -85,6 +83,7 @@ import {
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { ContactDetailsCard } from "./contact-details-card"
 import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
@@ -92,18 +91,13 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
 	UploadReviewFileVersionButton,
 } from "./upload-review-file-version-button"
-
-function formatTimestamp(iso: string | Date): string {
-	const date = typeof iso === "string" ? new Date(iso) : iso
-	if (Number.isNaN(date.getTime())) return ""
-	return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-}
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -115,21 +109,25 @@ type DocumentPreviewRow = {
 	latest: boolean
 	sizeLabel: string | null
 	feePhp: number | null
+	removedReason: string | null
 }
 
 /** Newest version of each document first. `fileObjectId` on the request file is that version. */
 function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
-	return files.flatMap(file => {
+	return files.flatMap((file): DocumentPreviewRow[] => {
 		const versions = file.versions ?? []
-		const feePhp = typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : null
-		if (versions.length === 0) {
+		const removedReason = file.removedReason?.trim() || null
+		const feePhp =
+			removedReason || typeof file.feePhp !== "number" || file.feePhp <= 0 ? null : file.feePhp
+		if (versions.length === 0 || removedReason) {
 			return [
 				{
 					fileObjectId: file.fileObjectId,
 					displayName: file.displayName,
-					latest: true,
+					latest: !removedReason,
 					sizeLabel: formatBytes(file.sizeBytes),
 					feePhp,
+					removedReason,
 				},
 			]
 		}
@@ -141,6 +139,7 @@ function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPre
 				latest,
 				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
 				feePhp: latest ? feePhp : null,
+				removedReason: null,
 			}
 		})
 	})
@@ -167,17 +166,6 @@ function requestTotalPhp(request: DocumentReviewRequest): number | null {
 		0
 	)
 	return total > 0 ? total : null
-}
-
-/** `stopped`: the booking was cancelled at this step (e.g. a no-show), so nothing follows. */
-type TimelineItemState = "complete" | "current" | "pending" | "stopped"
-
-interface ReviewProgressStep {
-	key: "uploaded" | "quoted" | "paid" | "session"
-	title: string
-	description: string
-	timestamp: string | Date | null
-	state: TimelineItemState
 }
 
 /**
@@ -422,6 +410,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
+	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
@@ -714,6 +703,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					isAssignedEnp,
 					approvedMeeting,
 				})
+	const canDeclineReview =
+		isEnp &&
+		(request.status === "open" || request.status === "pending" || request.status === "quote_sent")
+	const viewerIsAssignedEnp = Boolean(profile?.id && profile.id === request.enpId)
 	const showClientStartIen =
 		!isEnp &&
 		request.status === "approved" &&
@@ -851,6 +844,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onOpenChange={setSendQuoteOpen}
 				onSent={() => void requestQ.refetch()}
 			/>
+			<RejectReviewDialog
+				request={request}
+				open={declineOpen}
+				onOpenChange={setDeclineOpen}
+				onSuccess={() => router.push("/appointments?tab=reviews" as Route)}
+			/>
 
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
@@ -959,6 +958,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					{isEnp && request.status === "pending" && !clientMustDecideAssignedEnp(request) ? (
 						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
 							Send quote
+						</Button>
+					) : null}
+					{canDeclineReview ? (
+						<Button
+							type="button"
+							variant="outline"
+							className="hover:border-destructive hover:text-destructive"
+							onClick={() => setDeclineOpen(true)}
+						>
+							{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
 						</Button>
 					) : null}
 					{!isEnp && approvedMeeting ? (
@@ -1120,10 +1129,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											onClick={() => setSelectedFileId(row.fileObjectId)}
 											className={cn(
 												"flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
-												row.latest
-													? "border-primary bg-primary/10 ring-primary/40 ring-1"
-													: "bg-muted/30 opacity-70",
-												selected && "ring-primary ring-2"
+												row.removedReason
+													? "bg-muted/40 text-muted-foreground opacity-70"
+													: row.latest
+														? "border-primary bg-primary/10 ring-primary/40 ring-1"
+														: "bg-muted/30 opacity-70",
+												selected && !row.removedReason && "ring-primary ring-2"
 											)}
 										>
 											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
@@ -1131,10 +1142,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											</div>
 											<div className="min-w-0 flex-1">
 												<div className="flex flex-wrap items-center gap-2">
-													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
-													{row.latest ? <Badge>Used for signing</Badge> : null}
+													<p
+														className={cn(
+															"truncate font-medium",
+															row.removedReason && "line-through"
+														)}
+													>
+														{row.displayName ?? "Document"}
+													</p>
+													{row.latest && !row.removedReason ? (
+														<Badge>Used for signing</Badge>
+													) : null}
 												</div>
-												{row.sizeLabel ? (
+												{row.removedReason ? (
+													<p className="text-muted-foreground text-xs">
+														Removed — {row.removedReason}
+													</p>
+												) : null}
+												{row.sizeLabel && !row.removedReason ? (
 													<p className="text-muted-foreground text-xs">
 														{row.sizeLabel}
 														{row.latest ? " · Latest version" : ""}
@@ -1159,129 +1184,141 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								/>
 							</div>
 						) : null}
+						{isClientForApprovedMeeting &&
+						approvedMeeting?.status === "cancelled" &&
+						approvedMeeting.activeReassignmentProposal ? (
+							<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+						) : null}
+						{!approvedMeeting ? (
+							<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+						) : null}
+						{showClientClaimShare ? (
+							<DocumentReviewClaimShare
+								reviewRequestId={request.id}
+								claimToken={request.claimToken}
+								variant="panel"
+							/>
+						) : null}
 					</CardContent>
 				</Card>
-			) : null}
+			) : (
+				<div className="space-y-4">
+					{isClientForApprovedMeeting &&
+					approvedMeeting?.status === "cancelled" &&
+					approvedMeeting.activeReassignmentProposal ? (
+						<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+					) : null}
+					{!approvedMeeting ? (
+						<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+					{showClientClaimShare ? (
+						<DocumentReviewClaimShare
+							reviewRequestId={request.id}
+							claimToken={request.claimToken}
+							variant="panel"
+						/>
+					) : null}
+				</div>
+			)}
 
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
-				<div className="min-w-0 space-y-4">
-					<Card>
-						<CardHeader>
-							<CardTitle>Upload details</CardTitle>
-							<CardDescription>
-								{HIDE_SCHEDULE_TIMES ? null : `${formatTimestamp(request.createdAt)} · `}
-								{sessionModeLabel(request.sessionMode, request.clientAppearanceMode)}
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="grid gap-4 sm:grid-cols-2">
-							<div className="space-y-1">
+				<div className="space-y-4">
+					<ContactDetailsCard
+						request={request}
+						enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
+						enpEmail={viewerIsAssignedEnp ? profile?.email : null}
+					>
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: request.quoteSentAt
+											? "No notarial fee"
+											: "Not quoted yet"}
+							</p>
+						</div>
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Documents
+							</p>
+							<p className="text-sm font-medium">
+								{request.files.length} document{request.files.length === 1 ? "" : "s"}
+							</p>
+						</div>
+						{request.quoteMeetingAddress ? (
+							<div className="space-y-1 sm:col-span-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Client
+									Meeting address
 								</p>
-								<p className="text-sm font-medium">{request.clientName}</p>
-								{request.clientPhone ? (
-									<p className="text-muted-foreground text-sm">{request.clientPhone}</p>
-								) : null}
-							</div>
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									ENP
-								</p>
-								<p className="text-sm font-medium">{request.enpName ?? "Not assigned"}</p>
-							</div>
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Quote
-								</p>
-								<p className="text-sm font-medium">
-									{totalPhp
-										? formatPhp(totalPhp)
-										: typeof request.quoteExternalPaidFeePhp === "number" &&
-											  request.quoteExternalPaidFeePhp > 0
-											? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
-											: request.quoteSentAt
-												? "No notarial fee"
-												: "Not quoted yet"}
+								<p className="text-sm font-medium whitespace-pre-wrap">
+									{request.quoteMeetingAddress}
 								</p>
 							</div>
+						) : null}
+						{consultationDurationLabel ? (
 							<div className="space-y-1">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Documents
+									Duration
 								</p>
-								<p className="text-sm font-medium">
-									{request.files.length} document{request.files.length === 1 ? "" : "s"}
+								<p className="text-sm font-medium">{consultationDurationLabel}</p>
+							</div>
+						) : null}
+						{!HIDE_SCHEDULE_TIMES &&
+						isApprovedMeeting &&
+						meetingScheduleIso &&
+						!showSplitSignerSchedules ? (
+							<div className="space-y-1 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Schedule
+								</p>
+								<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
+							</div>
+						) : null}
+						{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
+							<div className="space-y-2 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Signer schedules
+								</p>
+								<ul className="space-y-1.5">
+									{nonEnpSignerSlots.map((slot, index) => (
+										<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
+											<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
+											<span className="text-muted-foreground">
+												{" "}
+												· {formatSignerScheduleLabel(slot.scheduledAt)}
+											</span>
+										</li>
+									))}
+								</ul>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									You sign last in each signer meeting.
 								</p>
 							</div>
-							{request.quoteMeetingAddress ? (
-								<div className="space-y-1 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Meeting address
-									</p>
-									<p className="text-sm font-medium whitespace-pre-wrap">
-										{request.quoteMeetingAddress}
-									</p>
-								</div>
-							) : null}
-							{consultationDurationLabel ? (
-								<div className="space-y-1">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Duration
-									</p>
-									<p className="text-sm font-medium">{consultationDurationLabel}</p>
-								</div>
-							) : null}
-							{!HIDE_SCHEDULE_TIMES &&
-							isApprovedMeeting &&
-							meetingScheduleIso &&
-							!showSplitSignerSchedules ? (
-								<div className="space-y-1 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Schedule
-									</p>
-									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
-								</div>
-							) : null}
-							{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
-								<div className="space-y-2 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Signer schedules
-									</p>
-									<ul className="space-y-1.5">
-										{nonEnpSignerSlots.map((slot, index) => (
-											<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
-												<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
-												<span className="text-muted-foreground">
-													{" "}
-													· {formatSignerScheduleLabel(slot.scheduledAt)}
-												</span>
-											</li>
-										))}
-									</ul>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										You sign last in each signer meeting.
-									</p>
-								</div>
-							) : null}
-							{recordingLabel ? (
-								<div className="space-y-1 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Recording
-									</p>
-									<p className="text-sm font-medium">{recordingLabel}</p>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Only parties who opted in can access the session recording after the meeting.
-									</p>
-								</div>
-							) : null}
-							{showHybridSignerSetup && approvedMeeting ? (
-								<HybridSignerSetupCard
-									appointmentId={approvedMeeting.id}
-									fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
-								/>
-							) : null}
-						</CardContent>
-					</Card>
-
+						) : null}
+						{recordingLabel ? (
+							<div className="space-y-1 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Recording
+								</p>
+								<p className="text-sm font-medium">{recordingLabel}</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Only parties who opted in can access the session recording after the meeting.
+								</p>
+							</div>
+						) : null}
+						{showHybridSignerSetup && approvedMeeting ? (
+							<HybridSignerSetupCard
+								appointmentId={approvedMeeting.id}
+								fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
+							/>
+						) : null}
+					</ContactDetailsCard>
 					{typeof request.quoteExternalPaidFeePhp === "number" &&
 					request.quoteExternalPaidFeePhp > 0 ? (
 						<ExternalPaidQuoteStatement
@@ -1300,7 +1337,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							canDownload={approvedMeeting?.status === "ended"}
 						/>
 					) : null}
-
 					{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (
 						<>
 							<MarketplaceOfferCountdown

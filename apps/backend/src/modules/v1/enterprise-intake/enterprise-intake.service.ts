@@ -945,7 +945,7 @@ export class EnterpriseIntakeService {
 					},
 				],
 				proposedSlots: [],
-				signerAdmissionMode: workflow.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
+				signerAdmissionMode: "shared_room",
 			})
 
 			await db

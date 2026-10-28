@@ -54,6 +54,7 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		baseFee: entry.baseFee,
 		availableModes: entry.availableModes.map(mode => (mode === "in_person" ? "in-person" : mode)),
 		bio: "Registered ENP listed in the verified notary directory.",
+		paymentCancellationPolicy: entry.paymentCancellationPolicy,
 		yearsExperience: 0,
 		isAvailable: entry.isOnline,
 	}

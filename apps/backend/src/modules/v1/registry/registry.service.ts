@@ -129,10 +129,7 @@ import {
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
-import {
-	loadAllocationCursor,
-	lookupLockedEdstEntryNumber,
-} from "./lib/enb-entry-allocation.db"
+import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -143,7 +140,10 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
-import { resolvePurposesOfNotarization } from "./lib/resolve-purpose-of-notarization.js"
+import {
+	resolvePartySigningLocations,
+	resolvePurposesOfNotarization,
+} from "./lib/resolve-purpose-of-notarization.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import {
 	explicitFeePhp,
@@ -478,6 +478,7 @@ function rowToAct(
 		feePhp: row.feePhp ?? null,
 		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
+		partySigningLocations: [],
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
@@ -646,7 +647,8 @@ export class RegistryService {
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, ctx.reviewRequestId),
-					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder)
+					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 
@@ -1821,6 +1823,7 @@ export class RegistryService {
 			ienNotarialAttestations:
 				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
 			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
+			partySigningLocations: withLocations[i]?.partySigningLocations ?? base.partySigningLocations,
 			partyIdentityEvidence:
 				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
@@ -1977,7 +1980,12 @@ export class RegistryService {
 						})
 						.from(documentReviewRequestFiles)
 						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
-						.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+						.where(
+							and(
+								inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+								isNull(documentReviewRequestFiles.removedAt)
+							)
+						)
 
 		const purposes = resolvePurposesOfNotarization({
 			acts: acts.map(act => ({
@@ -2181,20 +2189,129 @@ export class RegistryService {
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
-		const appointmentIds = acts
+		const withPartyPlaces = await this.attachPartySigningLocations(acts)
+		const appointmentIds = withPartyPlaces
 			.map(a => a.appointmentId)
 			.filter((id): id is string => Boolean(id?.trim()))
-		if (!appointmentIds.length) return acts
+		if (!appointmentIds.length) return withPartyPlaces
 
 		const byAppointment = await resolveNotarizationLocationsForAppointments(appointmentIds)
-		if (!byAppointment.size) return acts
+		if (!byAppointment.size) return withPartyPlaces
 
-		return acts.map(act => {
+		return withPartyPlaces.map(act => {
 			if (!act.appointmentId) return act
 			const notarizationLocation = byAppointment.get(act.appointmentId) ?? null
 			if (!notarizationLocation) return act
 			return { ...act, notarizationLocation }
 		})
+	}
+
+	/** Client places of signing. A verified session location is attached separately and wins. */
+	private async attachPartySigningLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = [
+			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
+		]
+		if (appointmentIds.length === 0) {
+			return acts.map(act => ({ ...act, partySigningLocations: [] }))
+		}
+
+		const appointmentRows = await db
+			.select({
+				id: appointments.id,
+				parentAppointmentId: appointments.parentAppointmentId,
+			})
+			.from(appointments)
+			.where(inArray(appointments.id, appointmentIds))
+		const linkIds = [
+			...new Set([
+				...appointmentIds,
+				...appointmentRows
+					.map(row => row.parentAppointmentId)
+					.filter((id): id is string => Boolean(id)),
+			]),
+		]
+		const documentFileIds = [
+			...new Set(
+				acts.map(act => act.documentFileObjectId).filter((id): id is string => Boolean(id))
+			),
+		]
+		const [reviews, fileHashes, appointmentDocumentRows] = await Promise.all([
+			db
+				.select({
+					reviewRequestId: documentReviewRequests.id,
+					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+				})
+				.from(documentReviewRequests)
+				.where(
+					or(
+						inArray(documentReviewRequests.approvedAppointmentId, linkIds),
+						inArray(documentReviewRequests.quoteAppointmentId, linkIds)
+					)
+				),
+			documentFileIds.length === 0
+				? Promise.resolve([])
+				: db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, documentFileIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					displayName: appointmentDocuments.displayName,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, linkIds)),
+		])
+
+		const reviewIds = reviews.map(review => review.reviewRequestId)
+		const reviewFiles =
+			reviewIds.length === 0
+				? []
+				: await db
+						.select({
+							reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+							fileObjectId: documentReviewRequestFiles.fileObjectId,
+							displayName: documentReviewRequestFiles.displayName,
+							sha256: fileObjects.sha256,
+							clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+						})
+						.from(documentReviewRequestFiles)
+						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
+						.where(
+							and(
+								inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+								isNull(documentReviewRequestFiles.removedAt)
+							)
+						)
+
+		const locations = resolvePartySigningLocations({
+			acts: acts.map(act => ({
+				id: act.id,
+				appointmentId: act.appointmentId,
+				documentFileObjectId: act.documentFileObjectId,
+			})),
+			appointments: appointmentRows,
+			reviews,
+			reviewFiles: reviewFiles.map(file => ({
+				reviewRequestId: file.reviewRequestId,
+				fileObjectId: file.fileObjectId,
+				displayName: file.displayName,
+				purposeOfNotarization: null,
+				sha256: file.sha256,
+				signedLocations: (file.clientSigningDetails?.parties ?? [])
+					.map(party => party.signedLocation?.trim() ?? "")
+					.filter(Boolean),
+			})),
+			appointmentDocuments: appointmentDocumentRows,
+			fileHashes,
+		})
+
+		return acts.map(act => ({
+			...act,
+			partySigningLocations: locations.get(act.id) ?? [],
+		}))
 	}
 
 	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {
@@ -4532,7 +4649,8 @@ export class RegistryService {
 
 		const baseWhere = and(
 			eq(quicksignProjects.enpUserId, args.enpUserId),
-			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+			eq(quicksignProjects.documentFileObjectId, fileObjectId),
+			isNull(documentReviewRequestFiles.removedAt)
 		)
 		const appointmentId = args.appointmentId?.trim() || null
 

@@ -173,23 +173,67 @@ export function DocumentSigningDetailsStep({
 					{normalized.parties.map((party, index) => (
 						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
 							<div className="flex items-start justify-between gap-3">
-								<div className="space-y-1.5">
-									<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>
-										{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
-									</Label>
-									<Input
-										id={`${idPrefix}upload-party-name-${index}`}
-										value={party.name}
-										onChange={event => updateParty(index, { name: event.target.value })}
-										readOnly={index === 0}
-										disabled={disabled || index === 0}
-									/>
-									{index === 0 ? (
+								{index === 0 ? (
+									<div className="space-y-1.5">
+										<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>Principal name</Label>
+										<Input
+											id={`${idPrefix}upload-party-name-${index}`}
+											value={party.name}
+											readOnly
+											disabled
+										/>
 										<p className="text-muted-foreground text-xs">
 											Fetched from your verified profile and cannot be edited here.
 										</p>
-									) : null}
-								</div>
+									</div>
+								) : (
+									<div className="grid flex-1 gap-4 sm:grid-cols-2">
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-first-${index}`}>First name</Label>
+											<Input
+												id={`${idPrefix}upload-party-first-${index}`}
+												value={party.firstName ?? ""}
+												onChange={event => updateParty(index, { firstName: event.target.value })}
+												disabled={disabled}
+												autoComplete="given-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-middle-${index}`}>
+												Middle name (optional)
+											</Label>
+											<Input
+												id={`${idPrefix}upload-party-middle-${index}`}
+												value={party.middleName ?? ""}
+												onChange={event => updateParty(index, { middleName: event.target.value })}
+												disabled={disabled}
+												autoComplete="additional-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-last-${index}`}>Last name</Label>
+											<Input
+												id={`${idPrefix}upload-party-last-${index}`}
+												value={party.lastName ?? ""}
+												onChange={event => updateParty(index, { lastName: event.target.value })}
+												disabled={disabled}
+												autoComplete="family-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-suffix-${index}`}>
+												Suffix (optional)
+											</Label>
+											<Input
+												id={`${idPrefix}upload-party-suffix-${index}`}
+												value={party.suffix ?? ""}
+												onChange={event => updateParty(index, { suffix: event.target.value })}
+												disabled={disabled}
+												autoComplete="honorific-suffix"
+											/>
+										</div>
+									</div>
+								)}
 								{index > 0 ? (
 									<Button
 										type="button"
@@ -221,8 +265,8 @@ export function DocumentSigningDetailsStep({
 									/>
 								</div>
 							) : null}
-							{normalized.mode === "pre_signed" ? (
-								<div className="grid gap-4 sm:grid-cols-2">
+							<div className="grid gap-4 sm:grid-cols-2">
+								{normalized.mode === "pre_signed" ? (
 									<div className="space-y-1.5">
 										<Label htmlFor={`${idPrefix}upload-party-date-${index}`}>
 											Date document was signed
@@ -235,19 +279,27 @@ export function DocumentSigningDetailsStep({
 											disabled={disabled}
 										/>
 									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor={`${idPrefix}upload-party-location-${index}`}>
-											Location when signed
-										</Label>
-										<Input
-											id={`${idPrefix}upload-party-location-${index}`}
-											value={party.signedLocation ?? ""}
-											onChange={event => updateParty(index, { signedLocation: event.target.value })}
-											disabled={disabled}
-										/>
-									</div>
+								) : null}
+								<div className="space-y-1.5">
+									<Label htmlFor={`${idPrefix}upload-party-location-${index}`}>
+										{normalized.mode === "pre_signed"
+											? "Location where this was signed"
+											: "Place of signing (city / province)"}
+									</Label>
+									<Input
+										id={`${idPrefix}upload-party-location-${index}`}
+										value={party.signedLocation ?? ""}
+										onChange={event => updateParty(index, { signedLocation: event.target.value })}
+										disabled={disabled}
+									/>
+									{normalized.mode === "live" ? (
+										<p className="text-muted-foreground text-xs">
+											Where this signer will be when they sign. This is printed in the notarial
+											register.
+										</p>
+									) : null}
 								</div>
-							) : null}
+							</div>
 						</div>
 					))}
 					{normalized.partyStructure === "multiple" && normalized.parties.length < 20 ? (
@@ -269,7 +321,7 @@ export function DocumentSigningDetailsStep({
 
 				{normalized.mode === "live" ? (
 					<p className="bg-muted/40 text-muted-foreground rounded-md border p-3 text-sm">
-						The actual signing date and location will be captured during the notarization session.
+						The signing date is captured during the notarization session.
 					</p>
 				) : null}
 				{!validation.valid ? (

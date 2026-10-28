@@ -12,6 +12,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/core/components/ui/sheet"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 
 import { NOTARIZATION_TYPES, SESSION_MODES, type NotaryProfile } from "../lib/fixtures"
 
@@ -76,6 +77,11 @@ export function NotaryProfileSheet({
 
 					{/* Bio */}
 					<p className="text-sm leading-relaxed">{notary.bio}</p>
+
+					<EnpSessionPolicyNotice
+						enpName={`${notary.firstName} ${notary.lastName}`.trim()}
+						enpPolicy={notary.paymentCancellationPolicy}
+					/>
 
 					<Separator />
 

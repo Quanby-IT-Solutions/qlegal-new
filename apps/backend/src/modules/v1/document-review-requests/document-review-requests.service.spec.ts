@@ -81,36 +81,43 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
-	it("releases disagreed uploads back to the open pool instead of terminal decline/reject", () => {
+	it("releases pool uploads and cancels direct bookings instead of a terminal rejected status", () => {
 		expect(source).toContain("releaseUploadToOpenPool")
+		expect(source).toContain("closeOrPoolUpload")
 		expect(source).toContain("Approve this upload first, then send a quote")
 		const declineFn = source.slice(
 			source.indexOf("async declineQuote("),
 			source.indexOf("async advanceQuicksign(")
 		)
-		expect(declineFn).toContain("releaseUploadToOpenPool")
+		expect(declineFn).toContain("closeOrPoolUpload")
 		expect(declineFn).not.toMatch(/\.set\(\{[^}]*status: "declined"/)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		expect(rejectFn).toContain("releaseUploadToOpenPool")
+		expect(rejectFn).toContain("closeOrPoolUpload")
+		expect(rejectFn).toContain('row.status !== "open"')
+		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
 		expect(rejectFn).not.toContain('status: "rejected"')
+		const helper = source.slice(
+			source.indexOf("private async closeOrPoolUpload("),
+			source.indexOf("private async cancelDirectEnpBooking(")
+		)
+		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+			helper.indexOf("releaseUploadToOpenPool")
+		)
+		expect(helper).toContain("row.directEnpUserId")
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {
-		const declineFn = source.slice(
-			source.indexOf("async declineQuote("),
-			source.indexOf("async advanceQuicksign(")
+		const helper = source.slice(
+			source.indexOf("private async closeOrPoolUpload("),
+			source.indexOf("private async cancelDirectEnpBooking(")
 		)
-		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		const cancelFn = source.slice(
-			source.indexOf("async cancel("),
-			source.indexOf("async replaceFile(")
+		expect(helper.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
+		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+			helper.indexOf("row.directEnpUserId")
 		)
-		for (const fn of [declineFn, rejectFn, cancelFn]) {
-			expect(fn.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
-			expect(fn.indexOf("closeEnpInitiatedReview")).toBeLessThan(
-				fn.indexOf("releaseUploadToOpenPool")
-			)
-		}
+		expect(helper.indexOf("cancelDirectEnpBooking")).toBeLessThan(
+			helper.indexOf("releaseUploadToOpenPool")
+		)
 	})
 
 	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {
@@ -143,14 +150,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
 	})
 
-	it("rejects queued_1to1 when the platform flag is off", () => {
-		expect(source).toContain("isQueuedSignerAdmissionEnabled")
-		expect(source).toContain("QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE")
+	it("rejects queued_1to1 on create and send-quote", () => {
+		expect(source).toContain("QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE")
+		expect(source).toContain('mode === "queued_1to1"')
+		const create = source.slice(source.indexOf("async create("), source.indexOf("async sendQuote("))
 		const sendQuote = source.slice(
 			source.indexOf("async sendQuote("),
 			source.indexOf("async acceptQuote(")
 		)
-		expect(sendQuote).toContain("isQueuedSignerAdmissionEnabled")
+		expect(create).toContain("rejectRetiredQueuedAdmission")
+		expect(sendQuote).toContain("rejectRetiredQueuedAdmission")
+		expect(create).not.toContain("isQueuedSignerAdmissionEnabled")
+		expect(sendQuote).not.toContain("isQueuedSignerAdmissionEnabled")
 	})
 
 	it("records when the client accepted the consultation disclaimer", () => {

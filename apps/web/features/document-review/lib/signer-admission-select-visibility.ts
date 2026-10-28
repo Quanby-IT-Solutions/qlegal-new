@@ -1,10 +1,10 @@
 /**
- * Whether send-quote shows the shared-room / queued admission Select.
- * When the platform flag is off there is nothing to choose — force shared room.
+ * New bookings are shared-room only. The admission picker stays hidden even
+ * when a legacy platform flag is still on.
  */
-export function showSignerAdmissionSelect(args: {
+export function showSignerAdmissionSelect(_args: {
 	isVideoMeeting: boolean
 	queuedAdmissionEnabled: boolean
 }): boolean {
-	return args.isVideoMeeting && args.queuedAdmissionEnabled
+	return false
 }

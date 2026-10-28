@@ -122,6 +122,17 @@ interface DmPeerChatSheetProps {
 	peerUserId: string | null
 	peerName: string
 	contextLabel?: string | null
+	/**
+	 * Profile "Chat with me": show an existing thread or an empty state, and
+	 * create the DM only when the user sends. Other callers still open on mount.
+	 */
+	deferCreateUntilSend?: boolean
+	/** Passed to openConversation when the first send creates the thread. */
+	openSource?: "profile_qr"
+	/** Called after the message is stored, with the thread id. */
+	onSent?: (conversationId: string) => void
+	/** QR and profile details kept above the transcript. */
+	headerExtra?: React.ReactNode
 }
 
 export function DmPeerChatSheet({
@@ -130,6 +141,10 @@ export function DmPeerChatSheet({
 	peerUserId,
 	peerName,
 	contextLabel,
+	deferCreateUntilSend = false,
+	openSource,
+	onSent,
+	headerExtra,
 }: DmPeerChatSheetProps) {
 	const queryClient = useQueryClient()
 	const { data: session } = authClient.useSession()
@@ -192,6 +207,16 @@ export function DmPeerChatSheet({
 			return
 		}
 
+		if (deferCreateUntilSend) {
+			if (!listQuery.isLoading) {
+				setConversationId(null)
+				setOpening(false)
+				setOpenError(null)
+				initPeerRef.current = peerUserId
+			}
+			return
+		}
+
 		if (initPeerRef.current === peerUserId) return
 
 		let cancelled = false
@@ -217,7 +242,7 @@ export function DmPeerChatSheet({
 		return () => {
 			cancelled = true
 		}
-	}, [open, peerUserId, conversations, openConversation])
+	}, [open, peerUserId, conversations, openConversation, deferCreateUntilSend, listQuery.isLoading])
 
 	React.useEffect(() => {
 		if (!open) return
@@ -349,33 +374,50 @@ export function DmPeerChatSheet({
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
+	const canCompose =
+		Boolean(userId) && !opening && !openError && (Boolean(conversationId) || deferCreateUntilSend)
+
 	function handleSend() {
 		const text = draft.trim()
 		const file = pendingFile
-		if ((!text && !file) || !conversationId || text.length > DM_MESSAGE_MAX_LENGTH) return
+		if ((!text && !file) || !canCompose || text.length > DM_MESSAGE_MAX_LENGTH) return
+		if (!conversationId && !deferCreateUntilSend) return
 
 		const run = async () => {
 			try {
+				let id = conversationId
+				if (!id) {
+					if (!peerUserId) return
+					setOpening(true)
+					const conversation = await openConversation.mutateAsync(
+						openSource ? { peerUserId, source: openSource } : peerUserId
+					)
+					id = conversation.id
+					setConversationId(id)
+					setOpening(false)
+				}
 				let fileUrl: string | undefined
 				if (file) {
 					setUploading(true)
-					const uploaded = await uploadDmAttachmentFile({ file, conversationId })
+					const uploaded = await uploadDmAttachmentFile({ file, conversationId: id })
 					fileUrl = uploaded.fileUrl
 				}
 				await send.mutateAsync({
-					conversationId,
+					conversationId: id,
 					content: text || (file ? file.name : ""),
 					type: fileUrl ? "file" : "text",
 					fileUrl,
 				})
 				setDraft("")
 				clearPendingFile()
+				onSent?.(id)
 			} catch (error) {
 				toast.error(
 					error instanceof Error && error.message.trim() ? error.message : "Could not send message."
 				)
 			} finally {
 				setUploading(false)
+				setOpening(false)
 			}
 		}
 
@@ -410,6 +452,7 @@ export function DmPeerChatSheet({
 							</SheetDescription>
 						</div>
 					</div>
+					{headerExtra}
 				</SheetHeader>
 
 				<div className="flex min-h-0 flex-1 flex-col">
@@ -420,6 +463,12 @@ export function DmPeerChatSheet({
 							<p className="text-muted-foreground text-xs">Opening conversation…</p>
 						) : openError ? (
 							<p className="text-destructive text-xs">{openError}</p>
+						) : listQuery.isLoading && !conversationId ? (
+							<p className="text-muted-foreground text-xs">Loading messages…</p>
+						) : !conversationId && deferCreateUntilSend ? (
+							<p className="text-muted-foreground text-sm">
+								No messages yet. Send a message to start the conversation.
+							</p>
 						) : messagesQuery.isLoading ? (
 							<p className="text-muted-foreground text-xs">Loading messages…</p>
 						) : (
@@ -439,6 +488,9 @@ export function DmPeerChatSheet({
 												: "Load older messages"}
 										</Button>
 									</div>
+								) : null}
+								{thread.length === 0 ? (
+									<p className="text-muted-foreground text-sm">No messages yet.</p>
 								) : null}
 								{thread.map((message, index) => {
 									const previous = thread[index - 1]
@@ -519,7 +571,7 @@ export function DmPeerChatSheet({
 								variant="ghost"
 								className="size-9 shrink-0"
 								onClick={() => fileInputRef.current?.click()}
-								disabled={!conversationId || opening || Boolean(openError) || uploading}
+								disabled={!canCompose || uploading}
 								aria-label="Attach image or file"
 							>
 								<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
@@ -531,7 +583,7 @@ export function DmPeerChatSheet({
 								maxLength={DM_MESSAGE_MAX_LENGTH}
 								onChange={event => setDraft(event.target.value)}
 								className="flex-1"
-								disabled={!conversationId || opening || Boolean(openError)}
+								disabled={!canCompose}
 							/>
 							<Button
 								type="submit"
@@ -539,7 +591,7 @@ export function DmPeerChatSheet({
 								className="size-9 shrink-0"
 								disabled={
 									(!draft.trim() && !pendingFile) ||
-									!conversationId ||
+									!canCompose ||
 									send.isPending ||
 									uploading ||
 									draft.length > DM_MESSAGE_MAX_LENGTH

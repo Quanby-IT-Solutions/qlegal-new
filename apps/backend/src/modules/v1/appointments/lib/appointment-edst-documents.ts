@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, gt, inArray, or } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm"
 
 import {
 	normalizeEdstAtcCode,
@@ -378,12 +378,13 @@ export async function listReviewRequestEdstDocuments(
 	const rows = await db
 		.select(reviewFileEdstColumns)
 		.from(documentReviewRequestFiles)
-		.where(
-			and(
-				eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
-				gt(documentReviewRequestFiles.edstCount, 0)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
+					gt(documentReviewRequestFiles.edstCount, 0),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
 			)
-		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 	const cursor = await loadAllocationCursor(review.enpUserId, referenceDate)
 
@@ -414,7 +415,8 @@ export async function updateReviewRequestDocumentEdst(
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, input.id),
-					gt(documentReviewRequestFiles.edstCount, 0)
+					gt(documentReviewRequestFiles.edstCount, 0),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 			.orderBy(asc(documentReviewRequestFiles.sortOrder))
