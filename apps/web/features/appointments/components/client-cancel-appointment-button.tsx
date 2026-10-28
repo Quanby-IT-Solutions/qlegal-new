@@ -1,12 +1,15 @@
 "use client"
 
 import { useState } from "react"
+import { Cancel01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 
 import {
 	useCancelAppointmentMutation,
@@ -15,7 +18,14 @@ import {
 import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
-export function ClientCancelAppointmentButton({ appointment }: { appointment: Appointment }) {
+export function ClientCancelAppointmentButton({
+	appointment,
+	appearance = "default",
+}: {
+	appointment: Appointment
+	/** Compact red action used in the client transactions table. */
+	appearance?: "default" | "row"
+}) {
 	const [open, setOpen] = useState(false)
 	const cancel = useCancelAppointmentMutation()
 	const previewQuery = useClientCancelPreviewQuery(appointment.id, open)
@@ -46,7 +56,14 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				variant="outline"
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
+				className={cn(
+					appearance === "row" &&
+						"bg-card text-[#B8001F] hover:bg-[#B8001F]/10 h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap"
+				)}
 			>
+				{appearance === "row" ? (
+					<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden />
+				) : null}
 				Cancel
 			</Button>
 			<CancelAppointmentDialog

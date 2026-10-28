@@ -1,11 +1,12 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
 import {
 	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
 	type ClientBillingAccount,
 	type ClientBillingAccountDetail,
+	type ClientBillingAvailableCompany,
 	type ClientBillingCharge,
 	type ClientBillingEligibility,
 	type ClientBillingEligibleClient,
@@ -16,12 +17,15 @@ import {
 	type EndClientBillingRetainerInput,
 	type GetClientBillingEligibilityInput,
 	type GrantClientBillingAccountInput,
+	type ListAvailableBillingCompaniesInput,
+	type ListAvailableBillingCompaniesResult,
 	type ListClientBillingAccountsInput,
 	type ListClientBillingEligibleClientsInput,
 	type ListMyClientBillingStatementsInput,
 	type ListMyClientBillingStatementsResult,
 	type SetClientBillingRetainerInput,
 	type UpdateClientBillingAccountInput,
+	type UpdateClientBillingRetainerCoverageInput,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -41,8 +45,9 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
-import { billingPeriodLabel, manilaDateStart, previousBillingPeriod } from "./lib/billing-period"
+import { billingPeriodContaining, billingPeriodLabel, manilaDateStart, previousBillingPeriod } from "./lib/billing-period"
 import { retainerChargeToInsert } from "./lib/retainer-agreement"
+import { retainerPoolCoversAmount, retainerPoolRemainingPhp } from "./lib/retainer-pool"
 import { arrangementTotalPhp, PLATFORM_DUE_PHP } from "./lib/statement-math"
 
 type AccountRow = typeof clientBillingAccounts.$inferSelect
@@ -75,10 +80,17 @@ function toChargeView(row: ChargeRow): ClientBillingCharge {
 		description: row.description,
 		chargedAt: iso(row.chargedAt),
 		statementId: row.statementId,
+		usedByClientUserId: row.usedByClientUserId ?? null,
+		usedByClientName: row.usedByClientName ?? null,
 	}
 }
 
-function toRetainerView(row: RetainerRow): ClientBillingRetainer {
+function normalizeCompanyName(name: string): string {
+	return name.trim().replace(/\s+/g, " ")
+}
+
+function toRetainerView(row: RetainerRow, usedPhp = 0): ClientBillingRetainer {
+	const used = Math.max(0, Math.floor(usedPhp))
 	return {
 		id: row.id,
 		accountId: row.accountId,
@@ -87,6 +99,8 @@ function toRetainerView(row: RetainerRow): ClientBillingRetainer {
 		startsAt: iso(row.startsAt),
 		endsAt: row.endsAt ? iso(row.endsAt) : null,
 		status: row.status,
+		usedPhp: used,
+		remainingPhp: retainerPoolRemainingPhp(row.monthlyAmountPhp, used),
 	}
 }
 
@@ -192,30 +206,68 @@ export class ClientBillingService {
 		return byAccount
 	}
 
+	private async retainerUsageByRetainerIds(
+		retainerIds: string[],
+		periodStart: Date,
+		periodEnd: Date
+	): Promise<Map<string, number>> {
+		const used = new Map<string, number>()
+		if (retainerIds.length === 0) return used
+		const rows = await db
+			.select({
+				retainerId: clientBillingCharges.retainerId,
+				total: sql<number>`coalesce(sum(${clientBillingCharges.amountPhp}), 0)`,
+			})
+			.from(clientBillingCharges)
+			.where(
+				and(
+					inArray(clientBillingCharges.retainerId, retainerIds),
+					eq(clientBillingCharges.kind, "retainer_usage"),
+					gte(clientBillingCharges.chargedAt, periodStart),
+					lt(clientBillingCharges.chargedAt, periodEnd)
+				)
+			)
+			.groupBy(clientBillingCharges.retainerId)
+		for (const row of rows) {
+			if (row.retainerId) used.set(row.retainerId, Math.max(0, Number(row.total) || 0))
+		}
+		return used
+	}
+
 	private async accountView(
 		row: AccountRow,
 		names?: Map<string, { name: string; email: string }>,
 		unbilled?: Map<string, number>,
-		activeByAccount?: Map<string, RetainerRow>
+		activeByAccount?: Map<string, RetainerRow>,
+		usageByRetainer?: Map<string, number>
 	): Promise<ClientBillingAccount> {
-		const people = names ?? (await this.namesFor([row.enpUserId, row.clientUserId]))
+		const nameIds = [row.enpUserId, ...(row.clientUserId ? [row.clientUserId] : [])]
+		const people = names ?? (await this.namesFor(nameIds))
 		const unbilledPhp = unbilled ?? (await this.unbilledByAccount([row.id]))
 		const retainers = activeByAccount ?? (await this.activeRetainersByAccount([row.id]))
-		const client = people.get(row.clientUserId)
+		const client = row.clientUserId ? people.get(row.clientUserId) : undefined
 		const active = retainers.get(row.id) ?? null
+		let usedMap = usageByRetainer
+		if (!usedMap && active) {
+			const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+			usedMap = await this.retainerUsageByRetainerIds([active.id], periodStart, periodEnd)
+		}
 		return {
 			id: row.id,
 			enpUserId: row.enpUserId,
 			enpName: people.get(row.enpUserId)?.name ?? "ENP",
-			clientUserId: row.clientUserId,
-			clientName: client?.name ?? "Client",
+			clientUserId: row.clientUserId ?? null,
+			clientName: client?.name ?? null,
 			clientEmail: client?.email ?? null,
 			status: row.status,
 			termsDays: row.termsDays,
+			companyName: row.companyName ?? null,
 			notes: row.notes,
 			arrangementUnbilledPhp: unbilledPhp.get(row.id) ?? 0,
 			platformDuePhp: PLATFORM_DUE_PHP,
-			activeRetainer: active ? toRetainerView(active) : null,
+			activeRetainer: active
+				? toRetainerView(active, usedMap?.get(active.id) ?? 0)
+				: null,
 			createdAt: iso(row.createdAt),
 		}
 	}
@@ -236,16 +288,26 @@ export class ClientBillingService {
 			)
 			.orderBy(desc(clientBillingAccounts.updatedAt))
 		const names = await this.namesFor([
-			...new Set(rows.flatMap(row => [row.enpUserId, row.clientUserId])),
+			...new Set(
+				rows.flatMap(row => [row.enpUserId, ...(row.clientUserId ? [row.clientUserId] : [])])
+			),
 		])
 		const accountIds = rows.map(row => row.id)
 		const [unbilled, activeRetainers] = await Promise.all([
 			this.unbilledByAccount(accountIds),
 			this.activeRetainersByAccount(accountIds),
 		])
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usageByRetainer = await this.retainerUsageByRetainerIds(
+			[...activeRetainers.values()].map(retainer => retainer.id),
+			periodStart,
+			periodEnd
+		)
 		return {
 			items: await Promise.all(
-				rows.map(row => this.accountView(row, names, unbilled, activeRetainers))
+				rows.map(row =>
+					this.accountView(row, names, unbilled, activeRetainers, usageByRetainer)
+				)
 			),
 		}
 	}
@@ -255,17 +317,29 @@ export class ClientBillingService {
 		accountId: string
 	): Promise<ClientBillingAccountDetail> {
 		const account = await this.loadAccountForEnp(ctx, accountId)
-		const [charges, statements, retainers] = await Promise.all([
+		const [charges, usageCharges, statements, retainers] = await Promise.all([
 			db
 				.select()
 				.from(clientBillingCharges)
 				.where(
 					and(
 						eq(clientBillingCharges.accountId, account.id),
-						isNull(clientBillingCharges.statementId)
+						isNull(clientBillingCharges.statementId),
+						eq(clientBillingCharges.kind, "charge")
 					)
 				)
 				.orderBy(desc(clientBillingCharges.chargedAt)),
+			db
+				.select()
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.accountId, account.id),
+						eq(clientBillingCharges.kind, "retainer_usage")
+					)
+				)
+				.orderBy(desc(clientBillingCharges.chargedAt))
+				.limit(100),
 			db
 				.select()
 				.from(clientBillingStatements)
@@ -280,10 +354,19 @@ export class ClientBillingService {
 		const active = new Map<string, RetainerRow>()
 		const current = retainers.find(row => row.status === "active")
 		if (current) active.set(account.id, current)
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usageByRetainer = await this.retainerUsageByRetainerIds(
+			retainers.map(retainer => retainer.id),
+			periodStart,
+			periodEnd
+		)
 		return {
-			account: await this.accountView(account, undefined, undefined, active),
-			retainers: retainers.map(toRetainerView),
+			account: await this.accountView(account, undefined, undefined, active, usageByRetainer),
+			retainers: retainers.map(retainer =>
+				toRetainerView(retainer, usageByRetainer.get(retainer.id) ?? 0)
+			),
 			unbilledCharges: charges.map(toChargeView),
+			retainerUsage: usageCharges.map(toChargeView),
 			statements: statements.map(toStatementView),
 		}
 	}
@@ -304,7 +387,15 @@ export class ClientBillingService {
 			throw new ORPCError("BAD_REQUEST", { message: "Enter a valid start date." })
 		}
 		const coverage = input.coverage.trim()
+		const companyName =
+			input.companyName !== undefined ? input.companyName.trim() || null : undefined
 		const created = await db.transaction(async tx => {
+			if (companyName !== undefined) {
+				await tx
+					.update(clientBillingAccounts)
+					.set({ companyName, updatedAt: new Date() })
+					.where(eq(clientBillingAccounts.id, account.id))
+			}
 			const [active] = await tx
 				.select()
 				.from(clientBillingRetainers)
@@ -342,7 +433,7 @@ export class ClientBillingService {
 			}
 			return row
 		})
-		return toRetainerView(created)
+		return toRetainerView(created, 0)
 	}
 
 	async endRetainer(
@@ -376,21 +467,50 @@ export class ClientBillingService {
 		return toRetainerView(ended)
 	}
 
+	async updateRetainerCoverage(
+		ctx: QlegalSessionContext | null,
+		input: UpdateClientBillingRetainerCoverageInput
+	): Promise<ClientBillingRetainer> {
+		const account = await this.loadAccountForEnp(ctx, input.accountId)
+		const coverage = input.coverage.trim()
+		const [active] = await db
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		if (!active) {
+			throw new ORPCError("NOT_FOUND", { message: "This account has no active retainer." })
+		}
+		const [updated] = await db
+			.update(clientBillingRetainers)
+			.set({ coverage, updatedAt: new Date() })
+			.where(eq(clientBillingRetainers.id, active.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not update retainer coverage.",
+			})
+		}
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usedMap = await this.retainerUsageByRetainerIds([updated.id], periodStart, periodEnd)
+		return toRetainerView(updated, usedMap.get(updated.id) ?? 0)
+	}
+
 	async grantAccount(
 		ctx: QlegalSessionContext | null,
 		input: GrantClientBillingAccountInput
 	): Promise<ClientBillingAccount> {
 		const actorUserId = requireUserId(ctx)
 		const enpUserId = await this.resolveEnpActor(ctx)
-		if (input.clientUserId === enpUserId) {
-			throw new ORPCError("BAD_REQUEST", { message: "You can't open a billing account for yourself" })
+		const companyName = normalizeCompanyName(input.companyName)
+		if (!companyName) {
+			throw new ORPCError("BAD_REQUEST", { message: "Enter the company name." })
 		}
-		const [client] = await db
-			.select({ id: users.id })
-			.from(users)
-			.where(eq(users.id, input.clientUserId))
-			.limit(1)
-		if (!client) throw new ORPCError("NOT_FOUND", { message: "Client not found" })
 
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
@@ -400,33 +520,58 @@ export class ClientBillingService {
 		if (!enp) throw new ORPCError("FORBIDDEN", { message: "Only notaries can open billing accounts" })
 
 		const now = new Date()
-		const values = {
-			status: "active" as const,
-			termsDays: input.termsDays,
-			notes: input.notes?.trim() || null,
-			updatedAt: now,
+		const [existing] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.enpUserId, enpUserId),
+					sql`lower(trim(${clientBillingAccounts.companyName})) = ${companyName.toLowerCase()}`
+				)
+			)
+			.limit(1)
+
+		if (existing) {
+			const [row] = await db
+				.update(clientBillingAccounts)
+				.set({
+					status: "active",
+					termsDays: input.termsDays,
+					notes: input.notes?.trim() || null,
+					companyName,
+					clientUserId: null,
+					updatedAt: now,
+				})
+				.where(eq(clientBillingAccounts.id, existing.id))
+				.returning()
+			this.events.emitToUser(enpUserId, "client-billing:account-updated", { accountId: row!.id })
+			return this.accountView(row!)
 		}
-		const [row] = await db
-			.insert(clientBillingAccounts)
-			.values({
-				enpUserId,
-				clientUserId: input.clientUserId,
-				workspaceSubOrgId: enp.subOrgId ?? null,
-				createdByUserId: actorUserId,
-				...values,
-			})
-			.onConflictDoUpdate({
-				target: [clientBillingAccounts.enpUserId, clientBillingAccounts.clientUserId],
-				set: values,
-			})
-			.returning()
-		const view = await this.accountView(row!)
-		await this.notifyUser(row!.clientUserId, "client_billing_account_opened", {
-			enpName: view.enpName,
-			url: `${publicAppUrl()}/billing-statements`,
-		})
-		this.events.emitToUser(row!.clientUserId, "client-billing:account-updated", { accountId: row!.id })
-		return view
+
+		try {
+			const [row] = await db
+				.insert(clientBillingAccounts)
+				.values({
+					enpUserId,
+					clientUserId: null,
+					workspaceSubOrgId: enp.subOrgId ?? null,
+					createdByUserId: actorUserId,
+					companyName,
+					status: "active",
+					termsDays: input.termsDays,
+					notes: input.notes?.trim() || null,
+				})
+				.returning()
+			this.events.emitToUser(enpUserId, "client-billing:account-updated", { accountId: row!.id })
+			return this.accountView(row!)
+		} catch (error) {
+			if (isUniqueViolation(error)) {
+				throw new ORPCError("CONFLICT", {
+					message: "A billing company with this name already exists.",
+				})
+			}
+			throw error
+		}
 	}
 
 	async updateAccount(
@@ -434,19 +579,44 @@ export class ClientBillingService {
 		input: UpdateClientBillingAccountInput
 	): Promise<ClientBillingAccount> {
 		const account = await this.loadAccountForEnp(ctx, input.accountId)
-		const [row] = await db
-			.update(clientBillingAccounts)
-			.set({
-				...(input.status !== undefined ? { status: input.status } : {}),
-				...(input.termsDays !== undefined ? { termsDays: input.termsDays } : {}),
-				...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}),
-				updatedAt: new Date(),
+		const companyName =
+			input.companyName === undefined
+				? undefined
+				: input.companyName === null
+					? null
+					: normalizeCompanyName(input.companyName) || null
+		if (companyName !== undefined && companyName === null && !account.clientUserId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Company billing accounts need a company name.",
 			})
-			.where(eq(clientBillingAccounts.id, account.id))
-			.returning()
-		this.events.emitToUser(row!.clientUserId, "client-billing:account-updated", { accountId: row!.id })
-		this.events.emitToUser(row!.enpUserId, "client-billing:account-updated", { accountId: row!.id })
-		return this.accountView(row!)
+		}
+		try {
+			const [row] = await db
+				.update(clientBillingAccounts)
+				.set({
+					...(input.status !== undefined ? { status: input.status } : {}),
+					...(input.termsDays !== undefined ? { termsDays: input.termsDays } : {}),
+					...(companyName !== undefined ? { companyName } : {}),
+					...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}),
+					updatedAt: new Date(),
+				})
+				.where(eq(clientBillingAccounts.id, account.id))
+				.returning()
+			if (row!.clientUserId) {
+				this.events.emitToUser(row!.clientUserId, "client-billing:account-updated", {
+					accountId: row!.id,
+				})
+			}
+			this.events.emitToUser(row!.enpUserId, "client-billing:account-updated", { accountId: row!.id })
+			return this.accountView(row!)
+		} catch (error) {
+			if (isUniqueViolation(error)) {
+				throw new ORPCError("CONFLICT", {
+					message: "A billing company with this name already exists.",
+				})
+			}
+			throw error
+		}
 	}
 
 	async listEligibleClients(
@@ -486,7 +656,9 @@ export class ClientBillingService {
 			)
 			.orderBy(users.name)
 			.limit(50)
-		const withAccount = new Set(accounts.map(account => account.clientUserId))
+		const withAccount = new Set(
+			accounts.map(account => account.clientUserId).filter((id): id is string => Boolean(id))
+		)
 		return {
 			items: people.map(person => ({
 				clientUserId: person.id,
@@ -503,6 +675,44 @@ export class ClientBillingService {
 	): Promise<ClientBillingEligibility> {
 		const enpUserId = await this.resolveEnpActor(ctx, input.enpUserId)
 		return this.eligibilityFor(enpUserId, input.clientUserId)
+	}
+
+	async listAvailableCompanies(
+		ctx: QlegalSessionContext | null,
+		input: ListAvailableBillingCompaniesInput
+	): Promise<ListAvailableBillingCompaniesResult> {
+		const enpUserId = await this.resolveEnpActor(ctx, input.enpUserId)
+		const rows = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.enpUserId, enpUserId),
+					eq(clientBillingAccounts.status, "active"),
+					sql`${clientBillingAccounts.companyName} IS NOT NULL AND length(trim(${clientBillingAccounts.companyName})) > 0`
+				)
+			)
+			.orderBy(clientBillingAccounts.companyName)
+		const accountIds = rows.map(row => row.id)
+		const activeRetainers = await this.activeRetainersByAccount(accountIds)
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usageByRetainer = await this.retainerUsageByRetainerIds(
+			[...activeRetainers.values()].map(retainer => retainer.id),
+			periodStart,
+			periodEnd
+		)
+		const items: ClientBillingAvailableCompany[] = []
+		for (const row of rows) {
+			const retainer = activeRetainers.get(row.id)
+			if (!retainer || !row.companyName?.trim()) continue
+			items.push({
+				id: row.id,
+				companyName: row.companyName.trim(),
+				status: row.status,
+				activeRetainer: toRetainerView(retainer, usageByRetainer.get(retainer.id) ?? 0),
+			})
+		}
+		return { items }
 	}
 
 	private async eligibilityFor(
@@ -526,7 +736,38 @@ export class ClientBillingService {
 		return { eligible: reason === null, reason, account }
 	}
 
-	/** Rejects the quote unless this client has an active billing account with the ENP. */
+	/** Active company billing account owned by the ENP. */
+	async assertActiveCompany(enpUserId: string, companyId: string): Promise<AccountRow> {
+		const id = companyId.trim()
+		if (!id) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Select a billing company with a monthly retainer.",
+			})
+		}
+		const [row] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(eq(clientBillingAccounts.id, id), eq(clientBillingAccounts.enpUserId, enpUserId))
+			)
+			.limit(1)
+		if (!row || !row.companyName?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Select a billing company with a monthly retainer.",
+			})
+		}
+		if (row.status !== "active") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					row.status === "suspended"
+						? "This company's billing account is suspended."
+						: "This company's billing account is closed.",
+			})
+		}
+		return row
+	}
+
+	/** @deprecated Prefer assertActiveCompany for new quotes. */
 	async assertActiveAccount(enpUserId: string, clientUserId: string): Promise<AccountRow> {
 		const eligibility = await this.eligibilityFor(enpUserId, clientUserId)
 		if (!eligibility.eligible) {
@@ -553,11 +794,60 @@ export class ClientBillingService {
 		return row
 	}
 
-	/** A billing-arrangement quote is covered by the monthly retainer, not a new charge. */
-	async assertActiveRetainer(enpUserId: string, clientUserId: string): Promise<void> {
-		const account = await this.assertActiveAccount(enpUserId, clientUserId)
+	async findActiveRetainerForCompany(
+		enpUserId: string,
+		companyId: string
+	): Promise<RetainerRow | null> {
+		const account = await this.assertActiveCompany(enpUserId, companyId)
 		const [retainer] = await db
-			.select({ id: clientBillingRetainers.id })
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		return retainer ?? null
+	}
+
+	async findActiveRetainer(
+		enpUserId: string,
+		clientUserId: string
+	): Promise<RetainerRow | null> {
+		const [account] = await db
+			.select()
+			.from(clientBillingAccounts)
+			.where(
+				and(
+					eq(clientBillingAccounts.enpUserId, enpUserId),
+					eq(clientBillingAccounts.clientUserId, clientUserId),
+					eq(clientBillingAccounts.status, "active")
+				)
+			)
+			.limit(1)
+		if (!account) return null
+		const [retainer] = await db
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		return retainer ?? null
+	}
+
+	async assertActiveRetainerForCompany(
+		enpUserId: string,
+		companyId: string
+	): Promise<{ account: AccountRow; retainer: RetainerRow }> {
+		const account = await this.assertActiveCompany(enpUserId, companyId)
+		const [retainer] = await db
+			.select()
 			.from(clientBillingRetainers)
 			.where(
 				and(
@@ -568,8 +858,117 @@ export class ClientBillingService {
 			.limit(1)
 		if (!retainer) {
 			throw new ORPCError("BAD_REQUEST", {
+				message: "Set a monthly retainer on this company first.",
+			})
+		}
+		return { account, retainer }
+	}
+
+	/** @deprecated Prefer assertActiveRetainerForCompany. */
+	async assertActiveRetainer(enpUserId: string, clientUserId: string): Promise<RetainerRow> {
+		await this.assertActiveAccount(enpUserId, clientUserId)
+		const retainer = await this.findActiveRetainer(enpUserId, clientUserId)
+		if (!retainer) {
+			throw new ORPCError("BAD_REQUEST", {
 				message: "Set a monthly retainer on this client's billing account first.",
 			})
+		}
+		return retainer
+	}
+
+	/** Ensures the company monthly retainer pool still covers `amountPhp` document fees. */
+	async assertRetainerCoverage(
+		enpUserId: string,
+		companyId: string,
+		amountPhp: number
+	): Promise<RetainerRow> {
+		const { retainer } = await this.assertActiveRetainerForCompany(enpUserId, companyId)
+		if (!Number.isInteger(amountPhp) || amountPhp < 1) return retainer
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usedMap = await this.retainerUsageByRetainerIds([retainer.id], periodStart, periodEnd)
+		const usedPhp = usedMap.get(retainer.id) ?? 0
+		if (!retainerPoolCoversAmount(retainer.monthlyAmountPhp, usedPhp, amountPhp)) {
+			const remaining = retainerPoolRemainingPhp(retainer.monthlyAmountPhp, usedPhp)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This quote (₱${amountPhp.toLocaleString("en-PH")}) exceeds the retainer remaining this month (₱${remaining.toLocaleString("en-PH")} of ₱${retainer.monthlyAmountPhp.toLocaleString("en-PH")}).`,
+			})
+		}
+		return retainer
+	}
+
+	/**
+	 * Draw document fees from a company monthly retainer credit pool.
+	 * Records which client used the pool. Idempotent per appointment or document review.
+	 */
+	async recordRetainerUsage(args: {
+		enpUserId: string
+		billingCompanyId: string
+		clientUserId: string
+		amountPhp: number
+		description: string
+		appointmentId?: string | null
+		documentReviewRequestId?: string | null
+		actorUserId?: string | null
+	}): Promise<void> {
+		if (!Number.isInteger(args.amountPhp) || args.amountPhp < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter the notarial fee to deduct from the retainer.",
+			})
+		}
+		const { account, retainer } = await this.assertActiveRetainerForCompany(
+			args.enpUserId,
+			args.billingCompanyId
+		)
+		await this.assertRetainerCoverage(args.enpUserId, args.billingCompanyId, args.amountPhp)
+		const appointmentId = args.appointmentId?.trim() || null
+		const documentReviewRequestId = args.documentReviewRequestId?.trim() || null
+		if (appointmentId) {
+			const [existing] = await db
+				.select({ id: clientBillingCharges.id })
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.appointmentId, appointmentId),
+						eq(clientBillingCharges.kind, "retainer_usage")
+					)
+				)
+				.limit(1)
+			if (existing) return
+		}
+		if (documentReviewRequestId) {
+			const [existing] = await db
+				.select({ id: clientBillingCharges.id })
+				.from(clientBillingCharges)
+				.where(
+					and(
+						eq(clientBillingCharges.documentReviewRequestId, documentReviewRequestId),
+						eq(clientBillingCharges.kind, "retainer_usage")
+					)
+				)
+				.limit(1)
+			if (existing) return
+		}
+		const [client] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, args.clientUserId))
+			.limit(1)
+		try {
+			await db.insert(clientBillingCharges).values({
+				accountId: account.id,
+				appointmentId,
+				documentReviewRequestId,
+				retainerId: retainer.id,
+				kind: "retainer_usage",
+				amountPhp: args.amountPhp,
+				description: args.description.trim() || "Retainer usage",
+				usedByClientUserId: args.clientUserId,
+				usedByClientName: client?.name?.trim() || "Client",
+				createdByUserId: args.actorUserId ?? null,
+			})
+		} catch (error) {
+			if (isUniqueViolation(error)) return
+			throw error
 		}
 	}
 
@@ -652,16 +1051,26 @@ export class ClientBillingService {
 			.where(eq(clientBillingAccounts.clientUserId, userId))
 			.orderBy(desc(clientBillingAccounts.updatedAt))
 		const names = await this.namesFor([
-			...new Set(rows.flatMap(row => [row.enpUserId, row.clientUserId])),
+			...new Set(
+				rows.flatMap(row => [row.enpUserId, ...(row.clientUserId ? [row.clientUserId] : [])])
+			),
 		])
 		const accountIds = rows.map(row => row.id)
 		const [unbilled, activeRetainers] = await Promise.all([
 			this.unbilledByAccount(accountIds),
 			this.activeRetainersByAccount(accountIds),
 		])
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usageByRetainer = await this.retainerUsageByRetainerIds(
+			[...activeRetainers.values()].map(retainer => retainer.id),
+			periodStart,
+			periodEnd
+		)
 		return {
 			items: await Promise.all(
-				rows.map(row => this.accountView(row, names, unbilled, activeRetainers))
+				rows.map(row =>
+					this.accountView(row, names, unbilled, activeRetainers, usageByRetainer)
+				)
 			),
 		}
 	}
@@ -719,7 +1128,8 @@ export class ClientBillingService {
 			.limit(1)
 		if (!account) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
 		const canView =
-			account.clientUserId === userId || (await this.canActForEnp(userId, account.enpUserId))
+			(account.clientUserId != null && account.clientUserId === userId) ||
+			(await this.canActForEnp(userId, account.enpUserId))
 		if (!canView) throw new ORPCError("NOT_FOUND", { message: "Billing statement not found" })
 		const charges = await db
 			.select()
@@ -808,13 +1218,18 @@ export class ClientBillingService {
 		if (!issued) return false
 
 		const view = await this.accountView(account)
-		await this.notifyUser(account.clientUserId, "client_billing_statement_issued", {
-			enpName: view.enpName,
-			period: billingPeriodLabel(period.periodStart),
-			arrangementPhp: arrangementPhp.toLocaleString("en-PH"),
-			url: `${publicAppUrl()}/billing-statements/${issued.id}`,
-		})
-		this.events.emitToUser(account.clientUserId, "client-billing:statement-issued", {
+		if (account.clientUserId) {
+			await this.notifyUser(account.clientUserId, "client_billing_statement_issued", {
+				enpName: view.enpName,
+				period: billingPeriodLabel(period.periodStart),
+				arrangementPhp: arrangementPhp.toLocaleString("en-PH"),
+				url: `${publicAppUrl()}/billing-statements/${issued.id}`,
+			})
+			this.events.emitToUser(account.clientUserId, "client-billing:statement-issued", {
+				statementId: issued.id,
+			})
+		}
+		this.events.emitToUser(account.enpUserId, "client-billing:statement-issued", {
 			statementId: issued.id,
 		})
 		return true

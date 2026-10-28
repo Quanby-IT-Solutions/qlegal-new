@@ -4,18 +4,34 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import type { ClientBillingRetainer } from "@repo/contracts"
-
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import {
 	useBillingAccountQuery,
 	useEndBillingRetainerMutation,
 	useSetBillingRetainerMutation,
+	useUpdateBillingRetainerCoverageMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
+
+const TABLE_PAGE_SIZE = 10
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -31,28 +47,73 @@ function formatWhen(iso: string | null): string {
 	})
 }
 
-function RetainerSummary({ retainer }: { retainer: ClientBillingRetainer }) {
-	return (
-		<div className="space-y-1 text-sm">
-			<p className="font-medium">{formatPhp(retainer.monthlyAmountPhp)} / month</p>
-			<p>{retainer.coverage}</p>
-			<p className="text-muted-foreground text-xs">
-				{formatWhen(retainer.startsAt)} – {formatWhen(retainer.endsAt)}
-			</p>
-		</div>
-	)
+function retainerUsageSourceLabel(charge: {
+	appointmentId: string | null
+	documentReviewRequestId: string | null
+}): string {
+	if (charge.appointmentId) return "Appointment"
+	if (charge.documentReviewRequestId) return "Document review"
+	return "—"
 }
 
 export function BillingAccountDetailContent({ accountId }: { accountId: string }) {
 	const accountQ = useBillingAccountQuery(accountId)
 	const setRetainer = useSetBillingRetainerMutation()
 	const endRetainer = useEndBillingRetainerMutation()
+	const updateCoverage = useUpdateBillingRetainerCoverageMutation()
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
 	const [coverage, setCoverage] = React.useState("")
 	const [startsOn, setStartsOn] = React.useState("")
+	const [companyName, setCompanyName] = React.useState("")
+	const [activeCoverage, setActiveCoverage] = React.useState("")
+	const [retainerDialogOpen, setRetainerDialogOpen] = React.useState(false)
+	const [agreementsPage, setAgreementsPage] = React.useState(1)
+	const [usagePage, setUsagePage] = React.useState(1)
 	const detail = accountQ.data
 	const active = detail?.account.activeRetainer ?? null
 	const history = (detail?.retainers ?? []).filter(retainer => retainer.status === "ended")
+	const usage = detail?.retainerUsage ?? []
+	const retainerActionLabel = active ? "Replace retainer" : "Set retainer"
+	const coverageDirty = Boolean(active) && activeCoverage.trim() !== (active?.coverage ?? "").trim()
+	const agreementsTotalPages = Math.max(1, Math.ceil(history.length / TABLE_PAGE_SIZE))
+	const usageTotalPages = Math.max(1, Math.ceil(usage.length / TABLE_PAGE_SIZE))
+	const safeAgreementsPage = Math.min(agreementsPage, agreementsTotalPages)
+	const safeUsagePage = Math.min(usagePage, usageTotalPages)
+
+	React.useEffect(() => {
+		const name = detail?.account.companyName
+		if (typeof name === "string") {
+			setCompanyName(name)
+		}
+	}, [detail?.account.companyName])
+
+	React.useEffect(() => {
+		setActiveCoverage(active?.coverage ?? "")
+	}, [active?.id, active?.coverage])
+
+	React.useEffect(() => {
+		if (agreementsPage !== safeAgreementsPage) setAgreementsPage(safeAgreementsPage)
+	}, [agreementsPage, safeAgreementsPage])
+
+	React.useEffect(() => {
+		if (usagePage !== safeUsagePage) setUsagePage(safeUsagePage)
+	}, [usagePage, safeUsagePage])
+
+	function saveActiveCoverage() {
+		const next = activeCoverage.trim()
+		if (next.length === 0) {
+			toast.error("Describe what the retainer covers.")
+			return
+		}
+		updateCoverage.mutate(
+			{ accountId, coverage: next },
+			{
+				onSuccess: () => toast.success("Coverage updated."),
+				onError: error =>
+					toast.error(getOrpcMutationErrorMessage(error, "Could not update coverage.")),
+			}
+		)
+	}
 
 	function saveRetainer() {
 		const amount = Number.parseInt(monthlyAmountPhp, 10)
@@ -69,12 +130,19 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 			return
 		}
 		setRetainer.mutate(
-			{ accountId, monthlyAmountPhp: amount, coverage: coverage.trim(), startsOn },
+			{
+				accountId,
+				monthlyAmountPhp: amount,
+				coverage: coverage.trim(),
+				startsOn,
+				...(companyName.trim() ? { companyName: companyName.trim() } : {}),
+			},
 			{
 				onSuccess: () => {
 					setMonthlyAmountPhp("")
 					setCoverage("")
 					setStartsOn("")
+					setRetainerDialogOpen(false)
 					toast.success("Retainer saved.")
 				},
 				onError: error =>
@@ -83,52 +151,184 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 		)
 	}
 
-	if (accountQ.isLoading) return <p className="text-muted-foreground text-sm">Loading account…</p>
-	if (!detail) return <p className="text-destructive text-sm">Billing account not found.</p>
+	if (accountQ.isLoading) return <p className="text-muted-foreground text-sm">Loading company…</p>
+	if (!detail) return <p className="text-destructive text-sm">Billing company not found.</p>
+
+	const title =
+		detail.account.companyName?.trim() ||
+		detail.account.clientName?.trim() ||
+		"Billing company"
+	const pagedHistory = history.slice(
+		(safeAgreementsPage - 1) * TABLE_PAGE_SIZE,
+		safeAgreementsPage * TABLE_PAGE_SIZE
+	)
+	const pagedUsage = usage.slice(
+		(safeUsagePage - 1) * TABLE_PAGE_SIZE,
+		safeUsagePage * TABLE_PAGE_SIZE
+	)
 
 	return (
 		<div className="space-y-6">
 			<div>
 				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
-					Billing accounts
+					Billing companies
 				</Link>
-				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{detail.account.clientName}</h1>
-				<p className="text-muted-foreground text-sm">
-					Due on the platform: {formatPhp(detail.account.platformDuePhp)}. Arrangement fees are paid
-					outside.
-				</p>
+				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h1>
+				{detail.account.clientName ? (
+					<p className="text-muted-foreground text-sm">
+						Legacy client account · {detail.account.clientName}
+					</p>
+				) : null}
 			</div>
 
 			<section className="space-y-3 rounded-lg border p-4">
 				<h2 className="text-sm font-medium">Retainer</h2>
-				<p className="text-muted-foreground text-xs">
-					The monthly fee this client already pays you. Each covered month adds one line to the
-					statement. Notarial acts with no separate charge stay ₱0.
-				</p>
 				{active ? (
-					<RetainerSummary retainer={active} />
+					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1">
+							<Label htmlFor="active-retainer-amount">Monthly amount</Label>
+							<Input
+								id="active-retainer-amount"
+								readOnly
+								value={`${formatPhp(active.monthlyAmountPhp)} / month`}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label htmlFor="active-retainer-remaining">Remaining this month</Label>
+							<Input
+								id="active-retainer-remaining"
+								readOnly
+								value={
+									active.usedPhp > 0
+										? `${formatPhp(active.remainingPhp)} of ${formatPhp(active.monthlyAmountPhp)} · ${formatPhp(active.usedPhp)} used`
+										: `${formatPhp(active.remainingPhp)} of ${formatPhp(active.monthlyAmountPhp)}`
+								}
+							/>
+						</div>
+						<div className="space-y-1 sm:col-span-2">
+							<Label htmlFor="active-retainer-period">Period</Label>
+							<Input
+								id="active-retainer-period"
+								readOnly
+								value={`${formatWhen(active.startsAt)} – ${formatWhen(active.endsAt)}`}
+							/>
+						</div>
+						<div className="space-y-1 sm:col-span-2">
+							<Label htmlFor="active-retainer-coverage">What it covers</Label>
+							<Textarea
+								id="active-retainer-coverage"
+								rows={2}
+								maxLength={500}
+								value={activeCoverage}
+								onChange={event => setActiveCoverage(event.target.value)}
+							/>
+						</div>
+						{coverageDirty ? (
+							<div className="sm:col-span-2">
+								<Button
+									type="button"
+									size="sm"
+									disabled={updateCoverage.isPending}
+									onClick={saveActiveCoverage}
+								>
+									Save coverage
+								</Button>
+							</div>
+						) : null}
+					</div>
 				) : (
 					<p className="text-muted-foreground text-sm">No active retainer.</p>
 				)}
-				{active ? (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						disabled={endRetainer.isPending}
-						onClick={() =>
-							endRetainer.mutate(accountId, {
-								onSuccess: () => toast.success("Retainer ended."),
-								onError: error =>
-									toast.error(getOrpcMutationErrorMessage(error, "Could not end the retainer.")),
-							})
-						}
-					>
-						End retainer
-					</Button>
-				) : null}
-				{detail.account.status === "active" ? (
+				<div className="flex flex-wrap gap-2">
+					{active ? (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={endRetainer.isPending}
+							onClick={() =>
+								endRetainer.mutate(accountId, {
+									onSuccess: () => toast.success("Retainer ended."),
+									onError: error =>
+										toast.error(
+											getOrpcMutationErrorMessage(error, "Could not end the retainer.")
+										),
+								})
+							}
+						>
+							End retainer
+						</Button>
+					) : null}
+					{detail.account.status === "active" ? (
+						<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
+							{retainerActionLabel}
+						</Button>
+					) : (
+						<p className="text-muted-foreground text-sm">
+							Reactivate this account before setting a retainer.
+						</p>
+					)}
+				</div>
+			</section>
+
+			{history.length > 0 ? (
+				<section className="space-y-2">
+					<h2 className="text-sm font-medium">Earlier agreements</h2>
+					<div className="overflow-x-auto rounded-lg border">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Monthly amount</TableHead>
+									<TableHead>What it covers</TableHead>
+									<TableHead>Starts</TableHead>
+									<TableHead>Ends</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{pagedHistory.map(retainer => (
+									<TableRow key={retainer.id}>
+										<TableCell className="whitespace-nowrap tabular-nums">
+											{formatPhp(retainer.monthlyAmountPhp)} / month
+										</TableCell>
+										<TableCell>{retainer.coverage}</TableCell>
+										<TableCell className="whitespace-nowrap">
+											{formatWhen(retainer.startsAt)}
+										</TableCell>
+										<TableCell className="whitespace-nowrap">
+											{formatWhen(retainer.endsAt)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
+					<AppointmentsListPagination
+						page={safeAgreementsPage}
+						limit={TABLE_PAGE_SIZE}
+						totalPages={agreementsTotalPages}
+						total={history.length}
+						onPageChange={setAgreementsPage}
+					/>
+				</section>
+			) : null}
+
+			<Dialog open={retainerDialogOpen} onOpenChange={setRetainerDialogOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>{retainerActionLabel}</DialogTitle>
+
+					</DialogHeader>
 					<div className="grid gap-3 sm:grid-cols-2">
+						<div className="space-y-1 sm:col-span-2">
+							<Label htmlFor="retainer-company">Company</Label>
+							<Input
+								id="retainer-company"
+								maxLength={200}
+								placeholder="e.g. Acme Holdings Inc."
+								value={companyName}
+								onChange={event => setCompanyName(event.target.value)}
+							/>
+						</div>
 						<div className="space-y-1">
 							<Label htmlFor="retainer-amount">Monthly amount (PHP)</Label>
 							<Input
@@ -162,29 +362,60 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 								onChange={event => setCoverage(event.target.value)}
 							/>
 						</div>
-						<div>
+						<div className="sm:col-span-2">
 							<Button type="button" disabled={setRetainer.isPending} onClick={saveRetainer}>
-								{active ? "Replace retainer" : "Set retainer"}
+								{retainerActionLabel}
 							</Button>
 						</div>
 					</div>
+				</DialogContent>
+			</Dialog>
+
+			<section className="space-y-2">
+				<h2 className="text-sm font-medium">Retainer usage</h2>
+				{usage.length === 0 ? (
+					<p className="text-muted-foreground text-sm">No draws from this company yet.</p>
 				) : (
-					<p className="text-muted-foreground text-sm">
-						Reactivate this account before setting a retainer.
-					</p>
+					<>
+						<div className="overflow-x-auto rounded-lg border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Date</TableHead>
+										<TableHead>Client</TableHead>
+										<TableHead>Description</TableHead>
+										<TableHead>Source</TableHead>
+										<TableHead>Statement</TableHead>
+										<TableHead className="text-right">Amount</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{pagedUsage.map(charge => (
+										<TableRow key={charge.id}>
+											<TableCell className="whitespace-nowrap">
+												{formatWhen(charge.chargedAt)}
+											</TableCell>
+											<TableCell>{charge.usedByClientName?.trim() || "Client"}</TableCell>
+											<TableCell>{charge.description}</TableCell>
+											<TableCell>{retainerUsageSourceLabel(charge)}</TableCell>
+											<TableCell>{charge.statementId ? "On statement" : "Unbilled"}</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{formatPhp(charge.amountPhp)}
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</div>
+						<AppointmentsListPagination
+							page={safeUsagePage}
+							limit={TABLE_PAGE_SIZE}
+							totalPages={usageTotalPages}
+							total={usage.length}
+							onPageChange={setUsagePage}
+						/>
+					</>
 				)}
-				{history.length > 0 ? (
-					<div className="space-y-2">
-						<h3 className="text-muted-foreground text-xs font-medium">Earlier agreements</h3>
-						<ul className="space-y-2">
-							{history.map(retainer => (
-								<li key={retainer.id} className="rounded-md border px-3 py-2">
-									<RetainerSummary retainer={retainer} />
-								</li>
-							))}
-						</ul>
-					</div>
-				) : null}
 			</section>
 
 			<section className="space-y-2">

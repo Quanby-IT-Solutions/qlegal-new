@@ -15,7 +15,7 @@ export function HypervergeWorkflowFlagsPanel({
 	compact = false,
 }: HypervergeWorkflowFlagsPanelProps) {
 	const userFlags = mapHypervergeWorkflowFlagsForUser(flags)
-	const textSize = compact ? "text-[10px] sm:text-[11px]" : "text-[11px] sm:text-xs"
+	const textSize = compact ? "text-[0.625rem] sm:text-[0.6875rem]" : "text-[0.6875rem] sm:text-xs"
 
 	return (
 		<div

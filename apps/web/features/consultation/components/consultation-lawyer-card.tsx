@@ -10,6 +10,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
+import { ConsultationProfileChatQr } from "./consultation-profile-chat-qr"
 import {
 	ConsultationScheduleGrid,
 	type ConsultationSlotSelection,
@@ -32,6 +33,8 @@ interface ConsultationLawyerCardProps {
 	kind: ConsultationProfessionalKind
 	purpose?: BookingPurpose
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
+	/** Opens the chat modal for this professional over the directory. */
+	onChat?: (lawyer: NotaryDirectoryEntry, kind: ConsultationProfessionalKind) => void
 }
 
 export function ConsultationLawyerCard({
@@ -39,6 +42,7 @@ export function ConsultationLawyerCard({
 	kind,
 	purpose = "consultation",
 	onSelectSlot,
+	onChat,
 }: ConsultationLawyerCardProps) {
 	const displayName = lawyerDisplayName(lawyer)
 	const initials = `${lawyer.firstName.charAt(0)}${lawyer.lastName.charAt(0)}`.toUpperCase() || "?"
@@ -47,7 +51,18 @@ export function ConsultationLawyerCard({
 	return (
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
 			<div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
-				<div className="flex min-w-0 gap-4">
+				<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+					<h2 className="text-foreground min-w-0 text-lg leading-snug font-semibold tracking-tight break-words sm:text-xl">
+						{displayName}
+					</h2>
+					<Badge
+						variant={kind === "enp" ? "default" : "secondary"}
+						className="h-5 shrink-0 px-2 text-[0.7rem]"
+					>
+						{kind === "enp" ? "ENP" : "Lawyer"}
+					</Badge>
+				</div>
+				<div className="flex min-w-0 gap-3 sm:gap-4">
 					<Avatar className="ring-border/60 size-24 shrink-0 rounded-xl ring-1 after:hidden sm:size-32">
 						{lawyer.avatarUrl ? (
 							<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-xl object-cover" />
@@ -56,30 +71,24 @@ export function ConsultationLawyerCard({
 							{initials}
 						</AvatarFallback>
 					</Avatar>
+					<ConsultationProfileChatQr
+						userId={lawyer.id}
+						name={displayName}
+						kind={kind}
+						purpose={purpose}
+						onChat={() => onChat?.(lawyer, kind)}
+					/>
 
 					<div className="min-w-0 flex-1 space-y-2">
-						<div className="space-y-0.5">
-							<div className="flex min-w-0 items-center gap-2">
-								<h2 className="text-foreground truncate text-lg font-semibold tracking-tight sm:text-xl">
-									{displayName}
-								</h2>
-								<Badge
-									variant={kind === "enp" ? "default" : "secondary"}
-									className="h-5 shrink-0 px-2 text-[0.7rem]"
-								>
-									{kind === "enp" ? "ENP" : "Lawyer"}
-								</Badge>
-							</div>
-							<p className="text-muted-foreground flex items-center gap-2 text-sm">
-								{lawyerLocation(lawyer)}
-								{lawyer.isOnline ? (
-									<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-										<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-										Online
-									</span>
-								) : null}
-							</p>
-						</div>
+						<p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm break-words">
+							<span className="min-w-0 break-words">{lawyerLocation(lawyer)}</span>
+							{lawyer.isOnline ? (
+								<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+									<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+									Online
+								</span>
+							) : null}
+						</p>
 
 						{specializations.length > 0 ? (
 							<div className="flex flex-wrap gap-1.5">

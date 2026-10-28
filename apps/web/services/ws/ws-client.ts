@@ -74,6 +74,14 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** ENP: a super admin approved or rejected their postpaid reload request */
 	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
+	/** ENP: invoice pushed from billing.notario.ph */
+	"notario-billing:invoice-updated": (payload: {
+		invoiceNumber: string
+		event: string
+		totalPhp: number
+		dueAt: string | null
+		payUrl: string | null
+	}) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
@@ -98,6 +106,7 @@ export type QlegalServerToClientEvents = {
 		reviewRequestId: string
 		status: string
 		appointmentId?: string
+		clientEnpDecision?: "accepted" | "denied"
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
@@ -187,6 +196,7 @@ export type QlegalServerToClientEvents = {
 		lastMessagePreview: string
 		lastMessageAt: string
 	}) => void
+	"dm:conversation-deleted": (payload: { conversationId: string }) => void
 	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
 	"dm:typing": (payload: {
 		conversationId: string
@@ -339,6 +349,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("postpaid:statement-settled")
 	forward("postpaid:limit-warning")
 	forward("postpaid:reload-decided")
+	forward("notario-billing:invoice-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
@@ -365,6 +376,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("commission-hearing:opposition-updated")
 	forward("dm:message")
 	forward("dm:conversation-updated")
+	forward("dm:conversation-deleted")
 	forward("dm:read")
 	forward("dm:typing")
 }

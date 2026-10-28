@@ -32,8 +32,17 @@ export type TransactionalEmailTemplate =
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
 	| "enp_document_ready_to_pay"
+	| "enp_approved_client_upload"
+	| "client_accepted_assigned_enp"
+	| "client_denied_assigned_enp"
+	| "upload_needs_quote"
+	| "upload_needs_quote_enp"
+	| "quote_sent"
+	| "quote_sent_enp"
 	| "client_billing_account_opened"
 	| "client_billing_statement_issued"
+	| "notario_billing_invoice_issued"
+	| "notario_billing_invoice_reminder"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -128,8 +137,17 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
 	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
+	enp_approved_client_upload: "A notary approved your upload",
+	client_accepted_assigned_enp: "The client accepted you for their upload",
+	client_denied_assigned_enp: "The client chose a different notary",
+	upload_needs_quote: "Your upload is waiting for a quote",
+	upload_needs_quote_enp: "An upload needs a quote from you",
+	quote_sent: "Your notary sent a quote",
+	quote_sent_enp: "Your quote was sent to the client",
 	client_billing_account_opened: "Your notary opened a billing account",
 	client_billing_statement_issued: "Your billing statement is ready",
+	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",
+	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
 }
 
 /**

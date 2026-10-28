@@ -24,6 +24,7 @@ describe("ticket-linked message schemas", () => {
 			content: "Support reply",
 			fileUrl: null,
 			isRead: false,
+			isDeletedForEveryone: false,
 			ticketId: 41,
 			ticketCode: "TECH-41-TICKET",
 			createdAt: new Date("2026-09-14T10:00:00.000Z"),

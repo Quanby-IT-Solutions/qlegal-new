@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -18,6 +20,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
@@ -26,6 +29,7 @@ import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
 } from "./consultation-booking-dialog"
+import { ConsultationChatDialog, type ConsultationChatPeer } from "./consultation-chat-dialog"
 import {
 	ConsultationLawyerCard,
 	lawyerDisplayName,
@@ -46,9 +50,9 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 ]
 
 const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
-	{ value: ANY, label: "Lawyers & ENPs" },
+	{ value: ANY, label: "All" },
 	{ value: "lawyer", label: "Lawyers" },
-	{ value: "enp", label: "Electronic Notaries (ENP)" },
+	{ value: "enp", label: "ENPs" },
 ]
 
 const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
@@ -97,11 +101,18 @@ function compareLawyers(sort: SortOption) {
 export function ConsultationDirectoryContent({
 	isLoggedIn,
 	purpose = "consultation",
+	embedded = false,
 }: {
 	isLoggedIn: boolean
 	purpose?: BookingPurpose
+	/** Dashboard transactions tab: drop the public-page spacing and page title size. */
+	embedded?: boolean
 }) {
 	const isNotarization = purpose === "notarization"
+	const router = useRouter()
+	const pathname = usePathname()
+	const searchParams = useSearchParams()
+	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
 	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
 	const [search, setSearch] = React.useState("")
@@ -112,6 +123,7 @@ export function ConsultationDirectoryContent({
 	const [page, setPage] = React.useState(1)
 	const [pageSize, setPageSize] = React.useState(5)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
+	const [chatPeer, setChatPeer] = React.useState<ConsultationChatPeer | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
 	const lawyerIds = React.useMemo(
@@ -161,6 +173,41 @@ export function ConsultationDirectoryContent({
 		return filtered.slice(start, start + pageSize)
 	}, [filtered, currentPage, pageSize])
 
+	/**
+	 * `?chat=<id>` is where sign-in sends someone who pressed "Chat with me" as a
+	 * guest. Reopen the modal on the professional they picked, then drop the param
+	 * so a reload or a back-navigation does not reopen it.
+	 */
+	const consumedChatParamRef = React.useRef("")
+	React.useEffect(() => {
+		if (!chatParam || !isLoggedIn) return
+		if (consumedChatParamRef.current === chatParam) return
+		if (allQuery.isPending || lawyersQuery.isPending) return
+
+		consumedChatParamRef.current = chatParam
+		const entry = lawyers.find(professional => professional.id === chatParam)
+		setChatPeer({
+			id: chatParam,
+			name: entry ? lawyerDisplayName(entry) : "Profile",
+			kind: entry ? kindOf(entry) : "enp",
+		})
+
+		const next = new URLSearchParams(searchParams.toString())
+		next.delete("chat")
+		const query = next.toString()
+		router.replace((query ? `${pathname}?${query}` : pathname) as Route, { scroll: false })
+	}, [
+		allQuery.isPending,
+		chatParam,
+		isLoggedIn,
+		kindOf,
+		lawyers,
+		lawyersQuery.isPending,
+		pathname,
+		router,
+		searchParams,
+	])
+
 	React.useEffect(() => {
 		setPage(1)
 	}, [search, specialization, kind, region, sort])
@@ -187,12 +234,26 @@ export function ConsultationDirectoryContent({
 		setSelection({ ...slot, enpId: lawyer.id, enpDisplayName: lawyerDisplayName(lawyer) })
 	}
 
+	const Title = embedded ? "h2" : "h1"
+
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
-			<div className="space-y-2 text-center">
-				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
+		<div
+			className={
+				embedded
+					? "w-full space-y-6"
+					: "mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8"
+			}
+		>
+			<div className={embedded ? "space-y-1" : "space-y-2 text-center"}>
+				<Title
+					className={
+						embedded
+							? "text-foreground text-xl font-semibold tracking-tight"
+							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
+					}
+				>
 					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
-				</h1>
+				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Pick an electronic notary and an open time slot for remote notarization."
@@ -217,9 +278,40 @@ export function ConsultationDirectoryContent({
 					/>
 				</div>
 
-				<div
-					className={`grid gap-3 sm:grid-cols-2 ${isNotarization ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
-				>
+				{!isNotarization ? (
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+						<p id="consultation-kind-label" className="text-muted-foreground text-xs font-medium">
+							Professional
+						</p>
+						<div
+							role="group"
+							aria-labelledby="consultation-kind-label"
+							className="bg-muted inline-flex w-full rounded-lg p-1 sm:w-auto"
+						>
+							{KIND_OPTIONS.map(option => {
+								const selected = kind === option.value
+								return (
+									<button
+										key={option.value}
+										type="button"
+										aria-pressed={selected}
+										onClick={() => setKind(option.value)}
+										className={cn(
+											"h-9 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors sm:flex-none sm:px-4",
+											selected
+												? "bg-background text-foreground shadow-sm"
+												: "text-muted-foreground hover:text-foreground"
+										)}
+									>
+										{option.label}
+									</button>
+								)
+							})}
+						</div>
+					</div>
+				) : null}
+
+				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					<FilterField id="consultation-specialization" label="Specialization">
 						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
 							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
@@ -237,30 +329,6 @@ export function ConsultationDirectoryContent({
 							</SelectContent>
 						</Select>
 					</FilterField>
-
-					{!isNotarization ? (
-						<FilterField id="consultation-kind" label="Professional">
-							<Select
-								value={kind}
-								onValueChange={value => setKind((value as KindFilter | null) ?? ANY)}
-							>
-								<SelectTrigger id="consultation-kind" className={TRIGGER_CLASS}>
-									<SelectValue className={VALUE_CLASS}>
-										{(value: KindFilter) =>
-											KIND_OPTIONS.find(option => option.value === value)?.label ?? "Lawyers & ENPs"
-										}
-									</SelectValue>
-								</SelectTrigger>
-								<SelectContent alignItemWithTrigger={false}>
-									{KIND_OPTIONS.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FilterField>
-					) : null}
 
 					<FilterField id="consultation-region" label="Location">
 						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
@@ -366,6 +434,13 @@ export function ConsultationDirectoryContent({
 										kind={kindOf(lawyer)}
 										purpose={purpose}
 										onSelectSlot={handleSelectSlot}
+										onChat={(professional, professionalKind) =>
+											setChatPeer({
+												id: professional.id,
+												name: lawyerDisplayName(professional),
+												kind: professionalKind,
+											})
+										}
 									/>
 								))}
 							</div>
@@ -385,6 +460,10 @@ export function ConsultationDirectoryContent({
 					)}
 				</>
 			)}
+
+			{isLoggedIn ? (
+				<ConsultationChatDialog peer={chatPeer} onClose={() => setChatPeer(null)} />
+			) : null}
 
 			<ConsultationBookingDialog
 				selection={selection}

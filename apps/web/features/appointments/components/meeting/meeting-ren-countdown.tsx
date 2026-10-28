@@ -8,8 +8,11 @@ import { toast } from "sonner"
 
 import { cn } from "@/core/lib/utils"
 
-/** The banner inside the video appears for the last five minutes of the booked time. */
+/** The banner inside the video, and the ENP extend button, appear for the last five minutes. */
 const BANNER_FROM_SECONDS = 5 * 60
+
+/** Matches the server window after zero during which the ENP can still add a block. */
+const EXTEND_AFTER_END_MS = 2 * 60_000
 
 /**
  * Warnings before the booked time runs out, once each per meeting end time. At zero the
@@ -66,6 +69,14 @@ function useMeetingTimeLeft(meetingEndsAt: string | null | undefined) {
 	}
 }
 
+/** True in the last five minutes, and for a short time after the clock hits zero. */
+export function useRenExtendOfferOpen(meetingEndsAt: string | null | undefined): boolean {
+	const { endsAtMs, nowMs } = useMeetingTimeLeft(meetingEndsAt)
+	if (endsAtMs === null) return false
+	const remainingMs = endsAtMs - nowMs
+	return remainingMs <= BANNER_FROM_SECONDS * 1000 && remainingMs >= -EXTEND_AFTER_END_MS
+}
+
 export function MeetingRenCountdown({
 	meetingEndsAt,
 	onBlockExpired,
@@ -114,7 +125,7 @@ export function MeetingRenCountdown({
 	return (
 		<div
 			className={cn(
-				"pointer-events-none inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur",
+				"pointer-events-none inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium shadow-sm backdrop-blur",
 				"bg-background/80 text-foreground border-border/70",
 				isWarn && "border-amber-500/40 bg-amber-500/15 text-amber-50",
 				isDanger && "border-red-500/50 bg-red-500/20 text-red-50",

@@ -408,12 +408,10 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 		`Hello ${name},`,
 		"",
 		`You have been invited to administer ${orgName} on ${brandForRender(vars).shortName}.`,
-		"Create your account with this email (or open the invite link):",
-		registerUrl,
+		"Create your admin account with this link:",
+		inviteUrl,
 		"",
-		`Invite link: ${inviteUrl}`,
-		"",
-		"After you create your account, sign in at /login or /admin/signin with this email.",
+		"Use the invited email address. This invite expires in 7 days.",
 	].join("\n")
 	const html = `<!doctype html>
 <html>
@@ -432,12 +430,12 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
               <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited to administer
                 <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
-                Sign up with this email to become the sub-organization admin. This invite expires in 7 days.
+                Open the link below to create your admin account with this email. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>
@@ -524,6 +522,58 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderEnpApprovedClientUploadEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "A notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "A notary approved your upload"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} approved "${title}".`,
+		`Accept or deny this ${roleLabel} before they can send a quote:`,
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderClientEnpDecisionEmail(
+	template: "client_accepted_assigned_enp" | "client_denied_assigned_enp",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "The client"
+	const title = vars.title?.trim() || "their upload"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const accepted = template === "client_accepted_assigned_enp"
+	const reason = vars.reason?.trim()
+	const subject =
+		subjectFallback ??
+		(accepted ? "The client accepted you for their upload" : "The client chose a different notary")
+	const text = accepted
+		? [
+				`Hello ${name},`,
+				"",
+				`${clientName} accepted you for "${title}".`,
+				"You can send the quote now:",
+				reviewUrl,
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`${clientName} denied you for "${title}". The upload is back in the open pool.`,
+				"You can approve it again in 30 minutes.",
+				reason ? `Their note: ${reason}` : "",
+				reviewUrl,
+			]
+				.filter(line => line !== "")
+				.join("\n")
+	return { subject, text }
+}
+
 function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const enpName = vars.enpName?.trim() || "Your notary"
@@ -536,6 +586,73 @@ function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string):
 		"",
 		`${enpName} uploaded "${title}" for notarization and sent you a quote${total ? ` of ₱${total}` : ""}.`,
 		"Review the document and pay the quote to confirm your session:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderUploadNeedsQuoteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "your notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your upload is waiting for a quote"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`We received "${title}". ${enpName} has been notified to send a quote.`,
+		`You will get another email when the ${roleLabel} sends pricing:`,
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "A client"
+	const title = vars.title?.trim() || "an upload"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "An upload needs a quote from you"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${clientName} submitted "${title}" and it is waiting for your quote.`,
+		"Open the upload to review the documents and send pricing:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderQuoteSentEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your upload"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary sent a quote"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} sent a quote for "${title}"${total ? ` of ₱${total}` : ""}.`,
+		"Review the quote and continue when you are ready:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderQuoteSentEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "the client"
+	const title = vars.title?.trim() || "their upload"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your quote was sent to the client"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your quote for "${title}"${total ? ` (₱${total})` : ""} was sent to ${clientName}.`,
+		"You will be notified when they accept or pay:",
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -593,7 +710,10 @@ type PostpaidStatementTemplate =
 	| "postpaid_statement_settled"
 
 /** Subjects name the billing month, so the adapters' generic fallback is not used. */
-function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars: Vars): RenderedEmail {
+function renderPostpaidStatementEmail(
+	template: PostpaidStatementTemplate,
+	vars: Vars
+): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const period = vars.period?.trim() || "last month"
 	const tokens = vars.tokens?.trim() || "0"
@@ -1034,7 +1154,9 @@ function renderAppointmentLifecycleEmail(
 		...(copy.calloutLabel && reason
 			? { callout: { label: copy.calloutLabel, value: reason } }
 			: {}),
-		...(appointmentUrl ? { cta: { label: "View appointment", url: appointmentUrl } } : {}),
+		...(appointmentUrl
+			? { cta: { label: vars.ctaLabel?.trim() || "View appointment", url: appointmentUrl } }
+			: {}),
 		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
 	})
 }
@@ -1060,6 +1182,45 @@ function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): Render
 		...(reason ? { callout: { label: "Reason given", value: reason } } : {}),
 		...(documentUrl ? { cta: { label: "View document", url: documentUrl } } : {}),
 	})
+}
+
+function renderNotarioBillingInvoiceEmail(
+	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
+	const amountPhp = vars.amountPhp?.trim() || "0"
+	const dueDate = vars.dueDate?.trim() || ""
+	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const brand = currentBrand().name
+	if (template === "notario_billing_invoice_reminder") {
+		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
+		const text = [
+			`Hello ${name},`,
+			"",
+			`This is a reminder that invoice ${invoiceNumber} (PHP ${amountPhp}) is still unpaid on ${brand}.`,
+			dueDate ? `It is due on ${dueDate}.` : null,
+			"",
+			`Pay here: ${payUrl}`,
+		]
+			.filter(line => line !== null)
+			.join("\n")
+		return { subject, text }
+	}
+	const subject = subjectFallback ?? `Invoice ${invoiceNumber} is ready`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Notario Billing issued invoice ${invoiceNumber} for PHP ${amountPhp}.`,
+		dueDate ? `Please pay by ${dueDate}.` : null,
+		"",
+		`View and pay: ${payUrl}`,
+	]
+		.filter(line => line !== null)
+		.join("\n")
+	return { subject, text }
 }
 
 function renderClientBillingEmail(
@@ -1139,6 +1300,30 @@ export function renderTransactionalEmail(
 		return renderEnpDocumentReadyToPayEmail(vars, opts?.subjectFallback)
 	}
 
+	if (template === "enp_approved_client_upload") {
+		return renderEnpApprovedClientUploadEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "client_accepted_assigned_enp" || template === "client_denied_assigned_enp") {
+		return renderClientEnpDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_needs_quote") {
+		return renderUploadNeedsQuoteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_needs_quote_enp") {
+		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_sent") {
+		return renderQuoteSentEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_sent_enp") {
+		return renderQuoteSentEnpEmail(vars, opts?.subjectFallback)
+	}
+
 	if (
 		template === "postpaid_statement_issued" ||
 		template === "postpaid_statement_reminder" ||
@@ -1174,8 +1359,18 @@ export function renderTransactionalEmail(
 		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
 	}
 
-	if (template === "client_billing_account_opened" || template === "client_billing_statement_issued") {
+	if (
+		template === "client_billing_account_opened" ||
+		template === "client_billing_statement_issued"
+	) {
 		return renderClientBillingEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "notario_billing_invoice_issued" ||
+		template === "notario_billing_invoice_reminder"
+	) {
+		return renderNotarioBillingInvoiceEmail(template, vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

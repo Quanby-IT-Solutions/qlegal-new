@@ -7,7 +7,6 @@ import {
 } from "../appointments/appointments.schema.js"
 import { SendDocumentReviewQuoteSchema } from "../document-review-requests/document-review-requests.schema.js"
 import {
-	BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE,
 	EXTERNAL_PAID_FEE_NOT_ALLOWED_MESSAGE,
 	EXTERNAL_PAID_FEE_REQUIRED_MESSAGE,
 	resolveConsultationPlatformFeePhp,
@@ -21,6 +20,9 @@ const PAID_LINE = {
 	fileObjectId: "file-1",
 	notarizationType: "acknowledgment" as const,
 	feePhp: 1500,
+	edstCount: 1,
+	edstAmountPhp: 30,
+	edstAtcCode: "DS200",
 }
 const ZERO_LINE = { ...PAID_LINE, feePhp: 0, feeRemarks: "Paid outside the platform" }
 const REVIEW_FLAGS = { documentTypeConfirmed: true, signingStatusConfirmed: true }
@@ -66,6 +68,25 @@ describe("resolveQuoteExternalPaidFeePhp", () => {
 				paymentChannel: "billing_arrangement",
 			})
 		).toBeNull()
+	})
+
+	it("returns null for retainer billing with document fees when no outside amount is sent", () => {
+		expect(
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 1500,
+				paymentChannel: "billing_arrangement",
+			})
+		).toBeNull()
+	})
+
+	it("rejects an outside amount on a billing-arrangement quote", () => {
+		expect(() =>
+			resolveQuoteExternalPaidFeePhp({
+				platformTotalPhp: 1500,
+				paymentChannel: "billing_arrangement",
+				externalPaidFeePhp: 2000,
+			})
+		).toThrow(/monthly retainer only/i)
 	})
 
 	it("returns null for a quote statement without an outside amount", () => {
@@ -232,7 +253,23 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 		}
 	})
 
-	it("rejects a billing arrangement that still charges a platform fee", () => {
+	it("accepts a company retainer billing arrangement with document fees", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [PAID_LINE],
+			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) {
+			expect(result.data.paymentChannel).toBe("billing_arrangement")
+			expect(result.data.billingCompanyId).toBe("company-1")
+			expect(result.data.externalPaidFeePhp).toBeUndefined()
+		}
+	})
+
+	it("rejects billing arrangement without a company", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
@@ -240,35 +277,34 @@ describe("SendDocumentReviewQuoteSchema external paid fee", () => {
 			paymentChannel: "billing_arrangement",
 		})
 		expect(result.success).toBe(false)
-		expect(messages(result)).toContain(BILLING_ARRANGEMENT_PLATFORM_FEE_MESSAGE)
+		expect(messages(result).join(" ")).toMatch(/billing company/i)
 	})
 
-	it("accepts a billing arrangement without an outside fee", () => {
+	it("rejects one-transaction outside fee on billing arrangement", () => {
+		const result = SendBookingQuoteSchema.safeParse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [PAID_LINE],
+			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
+			externalPaidFeePhp: 1500,
+		})
+		expect(result.success).toBe(false)
+		expect(messages(result).join(" ")).toMatch(/monthly retainer only/i)
+	})
+
+	it("accepts a company retainer billing arrangement at ₱0 document fees", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",
 			...SECRETARY,
 			lineItems: [ZERO_LINE],
 			paymentChannel: "billing_arrangement",
+			billingCompanyId: "company-1",
 		})
 		expect(result.success).toBe(true)
 		if (result.success) {
 			expect(result.data.paymentChannel).toBe("billing_arrangement")
 			expect(result.data.externalPaidFeePhp).toBeUndefined()
-		}
-	})
-
-	it("accepts a billing arrangement when the platform fee is ₱0 and the outside fee is set", () => {
-		const result = SendBookingQuoteSchema.safeParse({
-			id: "apt-1",
-			...SECRETARY,
-			lineItems: [ZERO_LINE],
-			paymentChannel: "billing_arrangement",
-			externalPaidFeePhp: 1500,
-		})
-		expect(result.success).toBe(true)
-		if (result.success) {
-			expect(result.data.paymentChannel).toBe("billing_arrangement")
-			expect(result.data.externalPaidFeePhp).toBe(1500)
 		}
 	})
 

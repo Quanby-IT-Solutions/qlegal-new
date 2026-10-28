@@ -21,7 +21,7 @@ import { BookNotarizationSkeleton } from "@/features/notary-directory/components
 import { ModuleMaintenancePage } from "@/features/platform-modules/components/module-maintenance-page"
 
 const ENABLED_DESCRIPTION =
-	"View and download your notarized documents, request copies directly from your Electronic Notaries Public (ENP), and access your consultation notes — all in one place."
+	"View and manage your notarizations, REN sessions, consultations, and documents — all in one place."
 
 const ENP_ENABLED_DESCRIPTION =
 	"View and manage your notarization and consultation transactions — the ones you notarize and the ones you booked with another notary. Filter by date, search by client or document, and see the status of each."
@@ -39,12 +39,10 @@ export function BookNotarizationGate({
 	const bootstrap = bootstrapQuery.data
 
 	if (bootstrap?.notarizeModuleEnabled === true) {
+		const isEnp = bootstrap.role === "enp"
 		return (
 			<div className="space-y-6">
-				<PageHeader
-					title="Transactions"
-					description={bootstrap.role === "enp" ? ENP_ENABLED_DESCRIPTION : ENABLED_DESCRIPTION}
-				/>
+				{isEnp ? <PageHeader title="Transactions" description={ENP_ENABLED_DESCRIPTION} /> : null}
 				<Suspense fallback={<BookNotarizationSkeleton />}>
 					<BookNotarizationContent />
 				</Suspense>

@@ -2,15 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
 	shouldSplitRenIntoChildMeetings,
+	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
+	type DenyAssignedEnp,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type EnpClient,
 	type RejectDocumentReviewRequest,
+	type RemoveDocumentReviewFile,
 	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
@@ -27,6 +30,9 @@ const api = orpc as any
 function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
 	if (!request) return false
 	if (request.status === "quote_sent") return true
+	// A deck offer reserved for this viewer is on a short clock; keep its
+	// countdown and expiry honest instead of up to 20s stale.
+	if (request.status === "open" && request.deckOfferedToViewer) return true
 	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
 	const slots = request.sessionSignerSlots ?? []
 	if (!shouldSplitRenIntoChildMeetings(slots)) return false
@@ -146,6 +152,18 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useRemoveDocumentReviewFileMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RemoveDocumentReviewFile) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.removeFile(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
@@ -284,11 +302,52 @@ export function useDeclineDocumentReviewQuoteMutation() {
 	})
 }
 
-export function useClaimDocumentReviewRequestMutation() {
+export function useAcceptAssignedEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AcceptAssignedEnp) =>
+			(orpcClient as any).documentReviewRequest.acceptAssignedEnp(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useDenyAssignedEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DenyAssignedEnp) =>
+			(orpcClient as any).documentReviewRequest.denyAssignedEnp(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function usePassDeckOfferMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (id: string) =>
-			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.passDeckOffer({
+				id,
+			}) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useClaimDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: string | { id: string; claimToken?: string }) =>
+			(orpcClient as any).documentReviewRequest.claim(
+				typeof input === "string" ? { id: input } : input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

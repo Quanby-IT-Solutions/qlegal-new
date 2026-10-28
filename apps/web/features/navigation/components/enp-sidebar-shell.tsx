@@ -28,6 +28,7 @@ import { motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -84,6 +85,7 @@ import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-vouch
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
+	phNoticeHidden?: boolean
 	children?: React.ReactNode
 }
 
@@ -150,7 +152,7 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 
 function EnpSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -196,7 +198,7 @@ function EnpNavLink({
 				<span>{item.label}</span>
 			</SidebarMenuButton>
 			{item.href === "/messages" && unreadMsgCount > 0 ? (
-				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[10px]">
+				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[0.625rem]">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>
 			) : null}
@@ -278,7 +280,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
-						<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
+						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{user.email}</p>
 					</div>
 					<HugeiconsIcon
 						icon={UnfoldMoreIcon}
@@ -294,7 +296,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					<div className="px-2 py-1.5">
 						<p className="text-sm font-medium">{user.name}</p>
 						<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-						<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+						<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
 							ENP
 						</Badge>
 					</div>
@@ -351,7 +353,12 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 	)
 }
 
-export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
+export function EnpSidebarShell({
+	user,
+	profile,
+	phNoticeHidden = false,
+	children,
+}: EnpSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
@@ -442,6 +449,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
+							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
+							</div>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

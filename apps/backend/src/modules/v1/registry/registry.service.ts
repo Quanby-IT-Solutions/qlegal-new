@@ -129,10 +129,7 @@ import {
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
-import {
-	loadAllocationCursor,
-	lookupLockedEdstEntryNumber,
-} from "./lib/enb-entry-allocation.db"
+import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -143,6 +140,10 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import {
+	resolvePartySigningLocations,
+	resolvePurposesOfNotarization,
+} from "./lib/resolve-purpose-of-notarization.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import {
 	explicitFeePhp,
@@ -469,6 +470,7 @@ function rowToAct(
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
+		purposeOfNotarization: null,
 		sessionMode,
 		signingMode,
 		bookNo: row.bookNo ?? null,
@@ -476,6 +478,7 @@ function rowToAct(
 		feePhp: row.feePhp ?? null,
 		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
+		partySigningLocations: [],
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
@@ -644,7 +647,8 @@ export class RegistryService {
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, ctx.reviewRequestId),
-					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder)
+					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 
@@ -1219,8 +1223,11 @@ export class RegistryService {
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
 					appointmentDocumentEdstCount: link.edstCount,
+					appointmentDocumentEdstAmountPhp:
+						typeof link.edstAmountCentavos === "number" ? link.edstAmountCentavos / 100 : null,
 					reviewDocumentFeePhp: reviewQuote?.feePhp,
 					reviewDocumentEdstCount: reviewQuote?.edstCount,
+					reviewDocumentEdstAmountPhp: reviewQuote?.edstAmountPhp,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -1797,6 +1804,7 @@ export class RegistryService {
 			withSigningModes,
 			withPasswords,
 			withAccessRequests,
+			withPurposes,
 		] = await Promise.all([
 			this.attachPrincipalEnbSignatures(acts),
 			this.attachIenNotarialAttestations(acts),
@@ -1805,6 +1813,7 @@ export class RegistryService {
 			this.attachSigningModes(acts),
 			this.attachDocumentPasswords(acts),
 			this.attachEnbAccessRequests(enpUserId, acts),
+			this.attachPurposeOfNotarization(acts),
 		])
 
 		return acts.map((base, i) => ({
@@ -1814,11 +1823,13 @@ export class RegistryService {
 			ienNotarialAttestations:
 				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
 			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
+			partySigningLocations: withLocations[i]?.partySigningLocations ?? base.partySigningLocations,
 			partyIdentityEvidence:
 				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
+			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
 		}))
 	}
 
@@ -1894,6 +1905,105 @@ export class RegistryService {
 				pending: Number(pendingRow[0]?.n ?? 0),
 			},
 		}
+	}
+
+	private async attachPurposeOfNotarization(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = [
+			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
+		]
+		if (appointmentIds.length === 0) {
+			return acts.map(act => ({ ...act, purposeOfNotarization: null }))
+		}
+
+		const appointmentRows = await db
+			.select({
+				id: appointments.id,
+				parentAppointmentId: appointments.parentAppointmentId,
+			})
+			.from(appointments)
+			.where(inArray(appointments.id, appointmentIds))
+		const linkIds = [
+			...new Set([
+				...appointmentIds,
+				...appointmentRows
+					.map(row => row.parentAppointmentId)
+					.filter((id): id is string => Boolean(id)),
+			]),
+		]
+
+		const documentFileIds = [
+			...new Set(
+				acts.map(act => act.documentFileObjectId).filter((id): id is string => Boolean(id))
+			),
+		]
+		const [reviews, fileHashes, appointmentDocumentRows] = await Promise.all([
+			db
+				.select({
+					reviewRequestId: documentReviewRequests.id,
+					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+				})
+				.from(documentReviewRequests)
+				.where(
+					or(
+						inArray(documentReviewRequests.approvedAppointmentId, linkIds),
+						inArray(documentReviewRequests.quoteAppointmentId, linkIds)
+					)
+				),
+			documentFileIds.length === 0
+				? Promise.resolve([])
+				: db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, documentFileIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					displayName: appointmentDocuments.displayName,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, linkIds)),
+		])
+
+		const reviewIds = reviews.map(review => review.reviewRequestId)
+		const reviewFiles =
+			reviewIds.length === 0
+				? []
+				: await db
+						.select({
+							reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+							fileObjectId: documentReviewRequestFiles.fileObjectId,
+							displayName: documentReviewRequestFiles.displayName,
+							purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
+							sha256: fileObjects.sha256,
+						})
+						.from(documentReviewRequestFiles)
+						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
+						.where(
+							and(
+								inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+								isNull(documentReviewRequestFiles.removedAt)
+							)
+						)
+
+		const purposes = resolvePurposesOfNotarization({
+			acts: acts.map(act => ({
+				id: act.id,
+				appointmentId: act.appointmentId,
+				documentFileObjectId: act.documentFileObjectId,
+			})),
+			appointments: appointmentRows,
+			reviews,
+			reviewFiles,
+			appointmentDocuments: appointmentDocumentRows,
+			fileHashes,
+		})
+
+		return acts.map(act => ({
+			...act,
+			purposeOfNotarization: purposes.get(act.id) ?? null,
+		}))
 	}
 
 	private async attachEnbAccessRequests(
@@ -2079,20 +2189,129 @@ export class RegistryService {
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
-		const appointmentIds = acts
+		const withPartyPlaces = await this.attachPartySigningLocations(acts)
+		const appointmentIds = withPartyPlaces
 			.map(a => a.appointmentId)
 			.filter((id): id is string => Boolean(id?.trim()))
-		if (!appointmentIds.length) return acts
+		if (!appointmentIds.length) return withPartyPlaces
 
 		const byAppointment = await resolveNotarizationLocationsForAppointments(appointmentIds)
-		if (!byAppointment.size) return acts
+		if (!byAppointment.size) return withPartyPlaces
 
-		return acts.map(act => {
+		return withPartyPlaces.map(act => {
 			if (!act.appointmentId) return act
 			const notarizationLocation = byAppointment.get(act.appointmentId) ?? null
 			if (!notarizationLocation) return act
 			return { ...act, notarizationLocation }
 		})
+	}
+
+	/** Client places of signing. A verified session location is attached separately and wins. */
+	private async attachPartySigningLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = [
+			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
+		]
+		if (appointmentIds.length === 0) {
+			return acts.map(act => ({ ...act, partySigningLocations: [] }))
+		}
+
+		const appointmentRows = await db
+			.select({
+				id: appointments.id,
+				parentAppointmentId: appointments.parentAppointmentId,
+			})
+			.from(appointments)
+			.where(inArray(appointments.id, appointmentIds))
+		const linkIds = [
+			...new Set([
+				...appointmentIds,
+				...appointmentRows
+					.map(row => row.parentAppointmentId)
+					.filter((id): id is string => Boolean(id)),
+			]),
+		]
+		const documentFileIds = [
+			...new Set(
+				acts.map(act => act.documentFileObjectId).filter((id): id is string => Boolean(id))
+			),
+		]
+		const [reviews, fileHashes, appointmentDocumentRows] = await Promise.all([
+			db
+				.select({
+					reviewRequestId: documentReviewRequests.id,
+					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+				})
+				.from(documentReviewRequests)
+				.where(
+					or(
+						inArray(documentReviewRequests.approvedAppointmentId, linkIds),
+						inArray(documentReviewRequests.quoteAppointmentId, linkIds)
+					)
+				),
+			documentFileIds.length === 0
+				? Promise.resolve([])
+				: db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, documentFileIds)),
+			db
+				.select({
+					appointmentId: appointmentDocuments.appointmentId,
+					fileObjectId: appointmentDocuments.fileObjectId,
+					displayName: appointmentDocuments.displayName,
+				})
+				.from(appointmentDocuments)
+				.where(inArray(appointmentDocuments.appointmentId, linkIds)),
+		])
+
+		const reviewIds = reviews.map(review => review.reviewRequestId)
+		const reviewFiles =
+			reviewIds.length === 0
+				? []
+				: await db
+						.select({
+							reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+							fileObjectId: documentReviewRequestFiles.fileObjectId,
+							displayName: documentReviewRequestFiles.displayName,
+							sha256: fileObjects.sha256,
+							clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+						})
+						.from(documentReviewRequestFiles)
+						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
+						.where(
+							and(
+								inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+								isNull(documentReviewRequestFiles.removedAt)
+							)
+						)
+
+		const locations = resolvePartySigningLocations({
+			acts: acts.map(act => ({
+				id: act.id,
+				appointmentId: act.appointmentId,
+				documentFileObjectId: act.documentFileObjectId,
+			})),
+			appointments: appointmentRows,
+			reviews,
+			reviewFiles: reviewFiles.map(file => ({
+				reviewRequestId: file.reviewRequestId,
+				fileObjectId: file.fileObjectId,
+				displayName: file.displayName,
+				purposeOfNotarization: null,
+				sha256: file.sha256,
+				signedLocations: (file.clientSigningDetails?.parties ?? [])
+					.map(party => party.signedLocation?.trim() ?? "")
+					.filter(Boolean),
+			})),
+			appointmentDocuments: appointmentDocumentRows,
+			fileHashes,
+		})
+
+		return acts.map(act => ({
+			...act,
+			partySigningLocations: locations.get(act.id) ?? [],
+		}))
 	}
 
 	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {
@@ -4021,6 +4240,7 @@ export class RegistryService {
 				.select({
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
 					feeRemarks: appointmentDocuments.feeRemarks,
 				})
 				.from(appointmentDocuments)
@@ -4042,11 +4262,19 @@ export class RegistryService {
 				reviewDocumentFeeRemarks: reviewQuote?.feeRemarks,
 			})
 			if (quotedFee !== null) {
-				const edst =
-					explicitFeePhp(docLink?.feePhp) !== null
-						? (docLink?.edstCount ?? 0)
-						: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
-				reservedFeePhp = notarialBookFeePhp(quotedFee, edst)
+				const appointmentFeeSet = explicitFeePhp(docLink?.feePhp) !== null
+				const edst = appointmentFeeSet
+					? (docLink?.edstCount ?? 0)
+					: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
+				const edstAmountPhp = appointmentFeeSet
+					? typeof docLink?.edstAmountCentavos === "number"
+						? docLink.edstAmountCentavos / 100
+						: null
+					: (reviewQuote?.edstAmountPhp ??
+						(typeof docLink?.edstAmountCentavos === "number"
+							? docLink.edstAmountCentavos / 100
+							: null))
+				reservedFeePhp = notarialBookFeePhp(quotedFee, edst, edstAmountPhp)
 			}
 		} else {
 			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4058,7 +4286,11 @@ export class RegistryService {
 			})
 			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
-				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
+				reservedFeePhp = notarialBookFeePhp(
+					quotedFee,
+					reviewQuote?.edstCount ?? 0,
+					reviewQuote?.edstAmountPhp
+				)
 			}
 		}
 
@@ -4405,13 +4637,20 @@ export class RegistryService {
 		enpUserId: string
 		fileObjectId: string
 		appointmentId?: string | null
-	}): Promise<{ feePhp: number | null; edstCount: number; feeRemarks: string | null } | null> {
+	}): Promise<{
+		feePhp: number | null
+		edstCount: number
+		edstAmountPhp: number | null
+		edstAtcCode: string | null
+		feeRemarks: string | null
+	} | null> {
 		const fileObjectId = args.fileObjectId.trim()
 		if (!fileObjectId) return null
 
 		const baseWhere = and(
 			eq(quicksignProjects.enpUserId, args.enpUserId),
-			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+			eq(quicksignProjects.documentFileObjectId, fileObjectId),
+			isNull(documentReviewRequestFiles.removedAt)
 		)
 		const appointmentId = args.appointmentId?.trim() || null
 
@@ -4420,6 +4659,8 @@ export class RegistryService {
 				.select({
 					feePhp: documentReviewRequestFiles.feePhp,
 					edstCount: documentReviewRequestFiles.edstCount,
+					edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+					edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 					feeRemarks: documentReviewRequestFiles.feeRemarks,
 				})
 				.from(quicksignProjects)
@@ -4434,6 +4675,9 @@ export class RegistryService {
 			return {
 				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+				edstAmountPhp:
+					typeof row.edstAmountCentavos === "number" ? row.edstAmountCentavos / 100 : null,
+				edstAtcCode: row.edstAtcCode?.trim() || null,
 				feeRemarks: row.feeRemarks?.trim() || null,
 			}
 		}
@@ -4470,9 +4714,12 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let appointmentEdstAmountPhp: number | null = null
 			let appointmentFeeRemarks: string | null = null
 			let reviewFee: number | null = null
 			let reviewEdstCount = 0
+			let reviewEdstAmountPhp: number | null = null
+			let reviewEdstAtcCode: string | null = null
 			let reviewFeeRemarks: string | null = null
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
@@ -4480,6 +4727,8 @@ export class RegistryService {
 					.select({
 						feePhp: appointmentDocuments.feePhp,
 						edstCount: appointmentDocuments.edstCount,
+						edstAmountCentavos: appointmentDocuments.edstAmountCentavos,
+						edstAtcCode: appointmentDocuments.edstAtcCode,
 						feeRemarks: appointmentDocuments.feeRemarks,
 					})
 					.from(appointmentDocuments)
@@ -4492,6 +4741,8 @@ export class RegistryService {
 					.limit(1)
 				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+				appointmentEdstAmountPhp =
+					typeof docLink?.edstAmountCentavos === "number" ? docLink.edstAmountCentavos / 100 : null
 				appointmentFeeRemarks = docLink?.feeRemarks ?? null
 
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4501,6 +4752,8 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewEdstAmountPhp = reviewQuote?.edstAmountPhp ?? null
+				reviewEdstAtcCode = reviewQuote?.edstAtcCode ?? null
 				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 
 				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
@@ -4512,7 +4765,13 @@ export class RegistryService {
 				) {
 					await db
 						.update(appointmentDocuments)
-						.set({ feePhp: reviewFee, edstCount: reviewEdstCount })
+						.set({
+							feePhp: reviewFee,
+							edstCount: reviewEdstCount,
+							edstAmountCentavos:
+								reviewEdstAmountPhp === null ? null : Math.round(reviewEdstAmountPhp * 100),
+							edstAtcCode: reviewEdstAtcCode,
+						})
 						.where(
 							and(
 								eq(appointmentDocuments.appointmentId, row.appointmentId),
@@ -4521,6 +4780,7 @@ export class RegistryService {
 						)
 					appointmentFee = reviewFee
 					appointmentEdstCount = reviewEdstCount
+					appointmentEdstAmountPhp = reviewEdstAmountPhp
 				}
 			} else if (parsed.documentFileObjectId) {
 				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
@@ -4529,6 +4789,8 @@ export class RegistryService {
 				})
 				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
 				reviewEdstCount = reviewQuote?.edstCount ?? 0
+				reviewEdstAmountPhp = reviewQuote?.edstAmountPhp ?? null
+				reviewEdstAtcCode = reviewQuote?.edstAtcCode ?? null
 				reviewFeeRemarks = reviewQuote?.feeRemarks ?? null
 			}
 
@@ -4559,8 +4821,10 @@ export class RegistryService {
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
 				appointmentDocumentEdstCount: appointmentEdstCount,
+				appointmentDocumentEdstAmountPhp: appointmentEdstAmountPhp,
 				reviewDocumentFeePhp: reviewFee,
 				reviewDocumentEdstCount: reviewEdstCount,
+				reviewDocumentEdstAmountPhp: reviewEdstAmountPhp,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})

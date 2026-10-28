@@ -43,6 +43,9 @@ export function useUpdateAuthProfileMutation() {
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
 			void queryClient.invalidateQueries({
+				queryKey: api.authProfile.bootstrap.queryOptions({}).queryKey,
+			})
+			void queryClient.invalidateQueries({
 				queryKey: api.onboarding.progress.queryOptions().queryKey,
 			})
 		},

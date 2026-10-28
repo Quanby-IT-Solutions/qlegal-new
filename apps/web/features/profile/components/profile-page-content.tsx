@@ -27,11 +27,13 @@ import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
+import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
 import {
 	accountRoleBadgeLabel,
 	isLawyerAccount,
@@ -391,7 +393,8 @@ export function ProfilePageContent({
 			focus !== "tokens" &&
 			focus !== "attestation" &&
 			focus !== "wallet" &&
-			focus !== "esnapped"
+			focus !== "esnapped" &&
+			focus !== "commission-certificate"
 		) {
 			return
 		}
@@ -408,7 +411,9 @@ export function ProfilePageContent({
 								? "profile-attestation-text"
 								: focus === "wallet"
 									? "profile-wallet"
-									: "profile-tokens"
+									: focus === "commission-certificate"
+										? "profile-commission-certificate"
+										: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -1240,6 +1245,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 					</div>
 				}
+				commissionCertificateCard={<EnpCommissionCertificateCard profile={profile} />}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
@@ -1272,6 +1278,7 @@ export function ProfilePageContent({
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						<EnpCommissionCertificateCard profile={profile} />
 						<EsnappedAccountCard />
 					</div>
 				}
@@ -1295,6 +1302,9 @@ export function ProfilePageContent({
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
 				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				paymentPolicyCard={
+					<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />
+				}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">

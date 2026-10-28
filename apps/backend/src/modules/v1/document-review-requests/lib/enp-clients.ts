@@ -6,11 +6,13 @@ import { appointments, clientProfiles, documentReviewRequests, users } from "@re
 import { db } from "@/common/database/database.client"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
-/**
- * Clients an ENP may upload documents for: anyone they already handled a request or
- * appointment for, plus clients of the ENP's firm.
- */
-async function enpClientScope(enpUserId: string): Promise<SQL> {
+/** Shared client predicate used by both the suggestion list and upload authorization. */
+function enpClientBase(enpUserId: string): SQL {
+	return and(ne(clientProfiles.userId, enpUserId), isNull(users.deletedAt))!
+}
+
+/** Clients with an existing relationship to the ENP or membership in their firm. */
+async function enpClientRelationshipScope(enpUserId: string): Promise<SQL> {
 	const firmSubOrgId = await firmSubOrgIdForEnpUser(enpUserId)
 	const pastReviewClients = db
 		.selectDistinct({ id: documentReviewRequests.clientUserId })
@@ -21,14 +23,25 @@ async function enpClientScope(enpUserId: string): Promise<SQL> {
 		.from(appointments)
 		.where(eq(appointments.enpUserId, enpUserId))
 
+	return or(
+		inArray(clientProfiles.userId, pastReviewClients),
+		inArray(clientProfiles.userId, pastAppointmentClients),
+		firmSubOrgId ? eq(clientProfiles.firmSubOrgId, firmSubOrgId) : undefined
+	)!
+}
+
+/**
+ * An exact full-email match is allowed for a new client. The caller must provide the
+ * same email again when uploading so an arbitrary client id cannot bypass this rule.
+ */
+async function enpClientScope(enpUserId: string, exactEmail?: string): Promise<SQL> {
+	const relationshipScope = await enpClientRelationshipScope(enpUserId)
+	const exactEmailScope = exactEmail
+		? sql`lower(${users.email}) = ${exactEmail.trim().toLowerCase()}`
+		: undefined
 	return and(
-		ne(clientProfiles.userId, enpUserId),
-		isNull(users.deletedAt),
-		or(
-			inArray(clientProfiles.userId, pastReviewClients),
-			inArray(clientProfiles.userId, pastAppointmentClients),
-			firmSubOrgId ? eq(clientProfiles.firmSubOrgId, firmSubOrgId) : undefined
-		)
+		enpClientBase(enpUserId),
+		exactEmailScope ? or(relationshipScope, exactEmailScope) : relationshipScope
 	)!
 }
 
@@ -56,7 +69,7 @@ export async function listEnpClients(
 		})
 		.from(clientProfiles)
 		.innerJoin(users, eq(users.id, clientProfiles.userId))
-		.where(and(await enpClientScope(enpUserId), search))
+		.where(and(await enpClientScope(enpUserId, query || undefined), search))
 		.orderBy(users.name)
 		.limit(input.limit)
 
@@ -72,13 +85,19 @@ export async function listEnpClients(
 
 export async function enpCanUploadForClient(
 	enpUserId: string,
-	clientUserId: string
+	clientUserId: string,
+	clientEmail?: string
 ): Promise<boolean> {
 	const [row] = await db
 		.select({ id: clientProfiles.userId })
 		.from(clientProfiles)
 		.innerJoin(users, eq(users.id, clientProfiles.userId))
-		.where(and(eq(clientProfiles.userId, clientUserId), await enpClientScope(enpUserId)))
+		.where(
+			and(
+				eq(clientProfiles.userId, clientUserId),
+				await enpClientScope(enpUserId, clientEmail?.trim() || undefined)
+			)
+		)
 		.limit(1)
 	return Boolean(row)
 }

@@ -5,8 +5,11 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
 	DocumentSigningDetailsSchema,
+	RemoveDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 } from "./document-review-requests.schema.js"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -88,6 +91,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
 					signingMode: "live",
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})
@@ -111,6 +117,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					notarizationType: "acknowledgment",
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})
@@ -132,6 +141,9 @@ describe("SendDocumentReviewQuoteSchema", () => {
 					feePhp: 500,
 					documentType: "Affidavit of Loss",
 					documentTypeConfirmed: true,
+					edstCount: 1,
+					edstAmountPhp: 30,
+					edstAtcCode: "DS200",
 				},
 			],
 		})
@@ -192,6 +204,97 @@ describe("DocumentSigningDetailsSchema", () => {
 		})
 		expect(result.success).toBe(false)
 	})
+
+	it("requires a place of signing for a live document", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			mode: "live",
+			partyStructure: "individual",
+			principalCapacity: "individual",
+			parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signedLocation"],
+					message: "Place of signing is required.",
+				})
+			)
+		}
+	})
+
+	it("rejects an additional party named JD or John alone", () => {
+		for (const loneName of ["JD", "John"]) {
+			const result = DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [
+					{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" },
+					{
+						partyIndex: 1,
+						name: loneName,
+						firstName: loneName,
+						lastName: "",
+						email: "ana@example.com",
+						signedAt: null,
+						signedLocation: "Quezon City",
+					},
+				],
+			})
+
+			expect(result.success).toBe(false)
+			if (!result.success) {
+				expect(result.error.issues).toContainEqual(
+					expect.objectContaining({
+						path: ["parties", 1, "firstName"],
+						message: "Enter the full legal name as it appears on the ID.",
+					})
+				)
+			}
+		}
+	})
+
+	it("rejects a single-letter first or last name", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			mode: "live",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" },
+				{
+					partyIndex: 1,
+					name: "J Cruz",
+					firstName: "J",
+					lastName: "Cruz",
+					email: "ana@example.com",
+					signedAt: null,
+					signedLocation: "Quezon City",
+				},
+			],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.map(issue => issue.message)).toContain(
+				"Enter the full legal name as it appears on the ID."
+			)
+		}
+	})
+
+	it("accepts a live document when every party has a place of signing", () => {
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Quezon City" },
+				],
+			}).success
+		).toBe(true)
+	})
 })
 
 describe("resolveCreateFileSigning", () => {
@@ -199,7 +302,7 @@ describe("resolveCreateFileSigning", () => {
 		mode: "live" as const,
 		partyStructure: "individual" as const,
 		principalCapacity: "individual" as const,
-		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+		parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" }],
 	}
 	const preSigned = {
 		mode: "pre_signed" as const,
@@ -215,12 +318,18 @@ describe("resolveCreateFileSigning", () => {
 			{
 				partyIndex: 1,
 				name: "Juan Cruz",
+				firstName: "Juan",
+				lastName: "Cruz",
+				email: "juan@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
 			},
 			{
 				partyIndex: 2,
 				name: "Ana Reyes",
+				firstName: "Ana",
+				lastName: "Reyes",
+				email: "ana@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
 			},
@@ -283,6 +392,42 @@ describe("resolveCreateFileSigning", () => {
 			},
 		])
 	})
+
+	it("saves the composed display name for an additional party", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [
+				{
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signedAt: null,
+								signedLocation: "Manila",
+							},
+							{
+								partyIndex: 1,
+								name: "ignored",
+								firstName: "Juan",
+								middleName: "Dela",
+								lastName: "Cruz",
+								suffix: "Jr.",
+								email: "juan@example.com",
+								signedAt: null,
+								signedLocation: "Quezon City",
+							},
+						],
+					},
+				},
+			],
+		})
+
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.name).toBe("Juan Dela Cruz Jr.")
+		expect(resolved.files[0]?.clientSigningDetails?.parties[0]?.name).toBe("Maria Santos")
+	})
 })
 
 describe("SendDocumentReviewQuoteSchema meeting address", () => {
@@ -309,6 +454,8 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		notarizationType: "jurat",
 		feePhp: 500,
 		edstCount: 1,
+		edstAmountPhp: 80,
+		edstAtcCode: "DS200",
 		signingMode: "live",
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
@@ -364,5 +511,94 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 	it("treats reviews without initiatedBy as client-initiated", () => {
 		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse(undefined)).toBe("client")
 		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse("enp")).toBe("enp")
+	})
+})
+
+describe("witness emails", () => {
+	const parties = [
+		{
+			partyIndex: 0,
+			name: "Client",
+			email: "client@example.com",
+			signedAt: null,
+			signedLocation: "Manila",
+		},
+		{
+			partyIndex: 1,
+			name: "Ana Reyes",
+			firstName: "Ana",
+			lastName: "Reyes",
+			signedAt: null,
+			signedLocation: "Quezon City",
+		},
+	]
+
+	it("rejects a remote upload whose additional party has no email", () => {
+		const result = CreateDocumentReviewRequestSchema.safeParse({
+			title: "Deed",
+			appointmentPurpose: "notarization",
+			sessionMode: "remote",
+			documents: [
+				{
+					fileObjectId: "file-1",
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties,
+					},
+				},
+			],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("keeps older signing details without an email field", () => {
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties,
+			}).success
+		).toBe(true)
+	})
+
+	it("collects one address when two documents name the same witness", () => {
+		const witness = { email: " Ana@Example.com " }
+		expect(
+			witnessEmailsFromSigningDetails(
+				[
+					{ clientSigningDetails: { parties: [{ email: "client@example.com" }, witness] } },
+					{ clientSigningDetails: { parties: [{}, { email: "ana@example.com" }] } },
+				],
+				"client@example.com"
+			)
+		).toEqual(["ana@example.com"])
+		expect(
+			witnessPartyEmailErrors(
+				{ parties: [{}, { email: "client@example.com" }] },
+				"client@example.com"
+			)[0]
+		).toMatch(/not yours/)
+	})
+})
+
+describe("RemoveDocumentReviewFileSchema", () => {
+	it("requires a reason of at least 5 characters", () => {
+		expect(
+			RemoveDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				fileObjectId: "file-1",
+				reason: "no",
+			}).success
+		).toBe(false)
+		expect(
+			RemoveDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				fileObjectId: "file-1",
+				reason: "  Wrong copy  ",
+			}).success
+		).toBe(true)
 	})
 })

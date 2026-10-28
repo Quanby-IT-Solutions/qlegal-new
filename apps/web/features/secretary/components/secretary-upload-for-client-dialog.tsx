@@ -5,7 +5,7 @@ import { File01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { SecretaryFirmClient, SignerAdmissionMode } from "@repo/contracts"
+import type { SecretaryFirmClient } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -34,6 +34,7 @@ import {
 	DocumentsUploadStep,
 	type UploadedDocument,
 } from "@/features/document-review/components/documents-upload-step"
+import { SharedSessionAdmissionNotice } from "@/features/document-review/components/shared-session-admission-notice"
 import {
 	SESSION_MODE_OPTIONS,
 	type WizardSessionMode,
@@ -59,8 +60,6 @@ export function SecretaryUploadForClientDialog() {
 	const [title, setTitle] = React.useState("")
 	const [note, setNote] = React.useState("")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
-	const [signerAdmissionMode, setSignerAdmissionMode] =
-		React.useState<SignerAdmissionMode>("shared_room")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 
@@ -99,7 +98,6 @@ export function SecretaryUploadForClientDialog() {
 		setTitle("")
 		setNote("")
 		setSessionMode("remote")
-		setSignerAdmissionMode("shared_room")
 		setUploadedDocs([])
 		setDocsUploading(false)
 	}
@@ -133,9 +131,7 @@ export function SecretaryUploadForClientDialog() {
 				signingMode: "live",
 				documentTypeIds: [],
 				proposedSlots: [],
-				signerAdmissionMode: sessionModeUsesVideo(sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
+				signerAdmissionMode: "shared_room",
 				...(note.trim() ? { note: note.trim() } : {}),
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -278,11 +274,7 @@ export function SecretaryUploadForClientDialog() {
 						<Select
 							value={sessionMode}
 							onValueChange={value => {
-								const next = (value ?? "remote") as WizardSessionMode
-								setSessionMode(next)
-								if (!sessionModeUsesVideo(next)) {
-									setSignerAdmissionMode("shared_room")
-								}
+								setSessionMode((value ?? "remote") as WizardSessionMode)
 							}}
 						>
 							<SelectTrigger id="secretary-upload-session-mode" className="w-full">
@@ -298,32 +290,7 @@ export function SecretaryUploadForClientDialog() {
 						</Select>
 					</div>
 
-					{sessionModeUsesVideo(sessionMode) ? (
-						<div className="space-y-2">
-							<Label htmlFor="secretary-upload-signer-admission">Signer admission (REN)</Label>
-							<Select
-								value={signerAdmissionMode}
-								onValueChange={value => {
-									if (value === "shared_room" || value === "queued_1to1") {
-										setSignerAdmissionMode(value)
-									}
-								}}
-							>
-								<SelectTrigger id="secretary-upload-signer-admission" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="shared_room">Shared room (all signers together)</SelectItem>
-									<SelectItem value="queued_1to1">
-										Queued one-at-a-time (one ENP, many signers)
-									</SelectItem>
-								</SelectContent>
-							</Select>
-							<p className="text-muted-foreground text-xs">
-								Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
-							</p>
-						</div>
-					) : null}
+					{sessionModeUsesVideo(sessionMode) ? <SharedSessionAdmissionNotice /> : null}
 
 					<div className="space-y-2">
 						<Label htmlFor="secretary-upload-title">Title (optional)</Label>

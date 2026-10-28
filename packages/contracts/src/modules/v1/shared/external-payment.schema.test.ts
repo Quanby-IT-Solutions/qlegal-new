@@ -8,7 +8,14 @@ import { ExternalPaymentDetailsSchema } from "./external-payment.schema.js"
 
 const SECRETARY = { secretaryName: "Ana Reyes", secretaryPhone: "09170000000" }
 const GCASH = { method: "gcash", accountName: "Juan Dela Cruz", accountNumber: "09171234567" }
-const LINE_ITEM = { fileObjectId: "file-1", notarizationType: "acknowledgment", feePhp: 1500 }
+const LINE_ITEM = {
+	fileObjectId: "file-1",
+	notarizationType: "acknowledgment",
+	feePhp: 1500,
+	edstCount: 1,
+	edstAmountPhp: 30,
+	edstAtcCode: "DS200",
+}
 
 function issuePaths(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) {
 	return result.error?.issues.map(issue => issue.path.join(".")) ?? []

@@ -69,11 +69,11 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 					</form>
 					<p className="text-muted-foreground mt-2 text-xs">
 						Try:{" "}
-						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[0.6875rem]">
 							CERT-2024-001
 						</code>{" "}
 						(valid) or{" "}
-						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[0.6875rem]">
 							CERT-2024-002
 						</code>{" "}
 						(expired)

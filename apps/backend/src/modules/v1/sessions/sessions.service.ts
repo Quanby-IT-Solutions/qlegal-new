@@ -38,10 +38,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import {
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
@@ -52,6 +48,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
+import {
+	REN_MEETING_BLOCK_MS,
+	REN_MEETING_EXTENSION_DECISION_MS,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
@@ -399,8 +399,7 @@ export class SessionsService {
 			if (!guestKycComplete) {
 				return {
 					kind: "identity_required",
-					detail:
-						"Complete government ID verification on this screen before entering the meeting.",
+					detail: "Complete government ID verification on this screen before entering the meeting.",
 				}
 			}
 		}
@@ -2201,7 +2200,7 @@ export class SessionsService {
 		})
 	}
 
-	/** ENP asks for another 30 minutes, or confirms a cash ₱50. Without confirm, this only reads the timer. */
+	/** ENP adds another 30 minutes. Without confirm, this only reads the timer. */
 	async syncMeetingTimeBlock(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -2309,6 +2308,22 @@ export class SessionsService {
 		}
 
 		const result = await this.tokens.syncMeetingTimeBlocks(appointmentId, { confirmExtension })
+		if (confirmExtension && result.sessionRoomId && result.meetingEndsAt) {
+			const payload = {
+				sessionRoomId: result.sessionRoomId,
+				appointmentId,
+				meetingEndsAt: result.meetingEndsAt,
+				timeBlocksCharged: result.blocksChargedTotal,
+				blocksJustCharged: result.blocksJustCharged,
+				tokensCharged: result.tokensCharged,
+				nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+				message: result.message,
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+			}
+			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
+			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
+		}
 		if (confirmExtension) {
 			const payment = { appointmentId, status: "refresh" as const }
 			this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payment)

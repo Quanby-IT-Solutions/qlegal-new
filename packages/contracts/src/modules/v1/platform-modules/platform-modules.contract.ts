@@ -144,6 +144,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getQueuedSignerAdmission: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/queued-signer-admission",
+			summary: "Get queued one-at-a-time signer admission enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setQueuedSignerAdmission: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/queued-signer-admission",
+			summary: "Toggle queued one-at-a-time signer admission on send-quote (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getPostpaidBilling: oc
 		.route({
 			method: "GET",

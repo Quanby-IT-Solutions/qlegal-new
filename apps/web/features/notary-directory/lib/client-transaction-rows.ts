@@ -1,0 +1,287 @@
+import {
+	endOfMonth,
+	endOfWeek,
+	isValid,
+	isWithinInterval,
+	parseISO,
+	startOfMonth,
+	startOfWeek,
+} from "date-fns"
+
+import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+
+export type ClientTransactionTab =
+	| "all"
+	| "notarization"
+	| "consultation"
+	| "find-lawyer"
+	| "find-notary"
+export type ClientTransactionsView = "list" | "calendar" | "signing"
+export type ClientTransactionKind = "notarization" | "ren" | "consultation"
+export type ClientTransactionStatus =
+	| "scheduled"
+	| "in_session"
+	| "completed"
+	| "cancelled"
+	| "pending"
+	| "quote_sent"
+export type ClientDateFilter = "all" | "upcoming" | "past" | "week" | "month"
+
+export type ClientTransactionRow = {
+	id: string
+	source: "appointment" | "upload"
+	appointment: Appointment | null
+	uploadId: string | null
+	title: string
+	reference: string
+	kind: ClientTransactionKind
+	enpName: string
+	start: Date | null
+	amountPhp: number | null
+	status: ClientTransactionStatus
+	notarizationType: Appointment["notarizationType"] | null
+	notes: string | null
+}
+
+export function clientTransactionReference(id: string): string {
+	const compact = id
+		.replace(/[^a-z0-9]/gi, "")
+		.slice(-6)
+		.toUpperCase()
+	return `REF-${compact || "000000"}`
+}
+
+export function clientTransactionKind(input: {
+	appointmentPurpose?: string | null
+	sessionMode?: string | null
+}): ClientTransactionKind {
+	if (isConsultationOnlyPurpose(input.appointmentPurpose)) return "consultation"
+	if (input.sessionMode === "remote") return "ren"
+	return "notarization"
+}
+
+export function clientStatusFromAppointment(
+	status: Appointment["status"]
+): ClientTransactionStatus {
+	switch (status) {
+		case "confirmed":
+			return "scheduled"
+		case "in_session":
+			return "in_session"
+		case "ended":
+			return "completed"
+		case "cancelled":
+		case "declined":
+			return "cancelled"
+		case "quote_sent":
+			return "quote_sent"
+		default:
+			return "pending"
+	}
+}
+
+function clientStatusFromUpload(
+	status: DocumentReviewRequest["status"]
+): ClientTransactionStatus | null {
+	switch (status) {
+		case "open":
+		case "pending":
+			return "pending"
+		case "quote_sent":
+			return "quote_sent"
+		case "rejected":
+		case "declined":
+		case "cancelled":
+			return "cancelled"
+		case "approved":
+			return null
+	}
+}
+
+function parseDate(value: string | Date | null | undefined): Date | null {
+	if (!value) return null
+	const date = value instanceof Date ? value : parseISO(value)
+	return isValid(date) ? date : null
+}
+
+function uploadStart(upload: DocumentReviewRequest): Date | null {
+	return (
+		parseDate(upload.quoteScheduledAt) ??
+		parseDate(upload.proposedSlots[0]) ??
+		parseDate(upload.createdAt)
+	)
+}
+
+function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
+	const notes = [appointment.notes, appointment.quoteNotes, appointment.description]
+		.map(part => part?.trim())
+		.filter(Boolean)
+		.join("\n\n")
+	return {
+		id: appointment.id,
+		source: "appointment",
+		appointment,
+		uploadId: null,
+		title: appointment.title,
+		reference: clientTransactionReference(appointment.id),
+		kind: clientTransactionKind(appointment),
+		enpName: appointment.enpName?.trim() || "Unassigned",
+		start: parseDate(appointment.scheduledAt),
+		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
+		status: clientStatusFromAppointment(appointment.status),
+		notarizationType: appointment.notarizationType,
+		notes: notes || null,
+	}
+}
+
+function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
+	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
+	if (upload.status === "approved" && (upload.approvedAppointmentId || upload.quoteAppointmentId)) {
+		return null
+	}
+	const notes = [upload.note, upload.quoteNotes]
+		.map(part => part?.trim())
+		.filter(Boolean)
+		.join("\n\n")
+	return {
+		id: `upload:${upload.id}`,
+		source: "upload",
+		appointment: null,
+		uploadId: upload.id,
+		title: upload.title,
+		reference: clientTransactionReference(upload.id),
+		kind: clientTransactionKind(upload),
+		enpName: upload.enpName?.trim() || "Waiting for a notary",
+		start: uploadStart(upload),
+		amountPhp:
+			typeof upload.quoteTotalPhp === "number"
+				? upload.quoteTotalPhp
+				: typeof upload.quoteFeePhp === "number"
+					? upload.quoteFeePhp
+					: null,
+		status,
+		notarizationType: upload.notarizationType,
+		notes: notes || null,
+	}
+}
+
+/** Appointments first, then uploads that are not already represented by one of those appointments. */
+export function buildClientTransactionRows(
+	appointments: Appointment[],
+	uploads: DocumentReviewRequest[]
+): ClientTransactionRow[] {
+	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
+	const rows = appointments.map(rowFromAppointment)
+	for (const upload of uploads) {
+		const linked = [
+			upload.approvedAppointmentId,
+			upload.quoteAppointmentId,
+			...(upload.childAppointmentIds ?? []),
+		].filter((id): id is string => Boolean(id))
+		if (linked.some(id => appointmentIds.has(id))) continue
+		const row = rowFromUpload(upload)
+		if (row) rows.push(row)
+	}
+	rows.sort((a, b) => {
+		if (a.start && b.start) return b.start.getTime() - a.start.getTime()
+		if (a.start) return -1
+		if (b.start) return 1
+		return a.title.localeCompare(b.title)
+	})
+	return rows
+}
+
+export function clientTransactionsLocation(params: URLSearchParams): {
+	tab: ClientTransactionTab
+	view: ClientTransactionsView
+} {
+	const service = params.get("service")
+	const tabParam = params.get("tab")
+	const viewParam = params.get("view")
+
+	let tab: ClientTransactionTab = "all"
+	if (tabParam === "find-lawyer") tab = "find-lawyer"
+	else if (tabParam === "find-notary") tab = "find-notary"
+	else if (service === "notarization" || tabParam === "uploads") tab = "notarization"
+	else if (service === "consultation" || tabParam === "consultations") tab = "consultation"
+
+	const view: ClientTransactionsView =
+		tab === "find-lawyer" || tab === "find-notary"
+			? "list"
+			: viewParam === "calendar"
+				? "calendar"
+				: viewParam === "signing" || tabParam === "ien-signing"
+					? "signing"
+					: "list"
+
+	return { tab, view }
+}
+
+export function clientTransactionsSearch(location: {
+	tab: ClientTransactionTab
+	view: ClientTransactionsView
+}): string {
+	if (location.tab === "find-lawyer" || location.tab === "find-notary") {
+		return `tab=${location.tab}`
+	}
+	const params = new URLSearchParams()
+	if (location.tab !== "all") params.set("service", location.tab)
+	if (location.view !== "list") params.set("view", location.view)
+	return params.toString()
+}
+
+function matchesQuery(row: ClientTransactionRow, query: string): boolean {
+	const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+	if (terms.length === 0) return true
+	const when = row.start
+		? `${row.start.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} ${row.start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
+		: ""
+	const haystack = [row.title, row.enpName, row.reference, when].join(" ").toLocaleLowerCase()
+	return terms.every(term => haystack.includes(term))
+}
+
+function matchesDate(row: ClientTransactionRow, date: ClientDateFilter, now: Date): boolean {
+	if (date === "all") return true
+	if (!row.start) return false
+	if (date === "upcoming") return row.start.getTime() >= now.getTime()
+	if (date === "past") return row.start.getTime() < now.getTime()
+	const range =
+		date === "week"
+			? { start: startOfWeek(now), end: endOfWeek(now) }
+			: { start: startOfMonth(now), end: endOfMonth(now) }
+	return isWithinInterval(row.start, range)
+}
+
+export function filterClientTransactionRows(
+	rows: ClientTransactionRow[],
+	filters: {
+		tab: ClientTransactionTab
+		status: ClientTransactionStatus | "all"
+		date: ClientDateFilter
+		documentType: string
+		query: string
+		now: Date
+	}
+): ClientTransactionRow[] {
+	return rows.filter(row => {
+		if (
+			(filters.tab === "notarization" || filters.tab === "consultation") &&
+			row.kind !== filters.tab
+		) {
+			return false
+		}
+		if (filters.status !== "all" && row.status !== filters.status) return false
+		if (filters.documentType === "consultation" && row.kind !== "consultation") return false
+		if (
+			filters.documentType !== "all" &&
+			filters.documentType !== "consultation" &&
+			row.notarizationType !== filters.documentType
+		) {
+			return false
+		}
+		if (!matchesDate(row, filters.date, filters.now)) return false
+		return matchesQuery(row, filters.query)
+	})
+}

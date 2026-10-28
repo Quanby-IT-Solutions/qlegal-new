@@ -1,6 +1,8 @@
 import type { RegistryAct } from "@repo/contracts"
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
 
+import { joinEnpRemarks } from "./enp-remarks"
+import { requestPurposes } from "./request-purposes"
 import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
 
 export type EnbBookPdfHeader = {
@@ -149,16 +151,15 @@ function partiesLocation(act: RegistryAct): string {
 }
 
 function notCompletedReason(act: RegistryAct): string {
+	let note = "-"
 	if (act.completionStatus === "void") {
-		return `Void${act.voidReason?.trim() ? ` - ${act.voidReason.trim()}` : ""}`
-	}
-	if (act.completionStatus === "incomplete") {
-		return (
+		note = `Void${act.voidReason?.trim() ? ` - ${act.voidReason.trim()}` : ""}`
+	} else if (act.completionStatus === "incomplete") {
+		note =
 			[act.incompleteReason?.trim(), act.incompleteCircumstances?.trim()].filter(Boolean).join(" - ") ||
 			"Incomplete"
-		)
 	}
-	return "-"
+	return joinEnpRemarks(note, act.feePhp, act.feeRemarks)
 }
 
 function notarialActOrRequest(act: RegistryAct): string {
@@ -177,14 +178,6 @@ function notarialActOrRequest(act: RegistryAct): string {
 		)
 	)
 	return `${label}; Notarial Request: ${kinds.join(", ")}`
-}
-
-function requestPurposes(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return "-"
-	return requests
-		.map(req => req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)
-		.join(" | ")
 }
 
 function requestedDocumentInfo(act: RegistryAct): string {

@@ -48,6 +48,7 @@ export function LawyerProfileBento({
 	profile,
 	upgradeCta,
 	identityCard,
+	commissionCertificateCard,
 	scheduleCard,
 	personalInformationCard,
 	credentialsCard,
@@ -60,6 +61,7 @@ export function LawyerProfileBento({
 	profile: UserProfile
 	upgradeCta: ReactNode
 	identityCard: ReactNode
+	commissionCertificateCard?: ReactNode
 	scheduleCard: ReactNode
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
@@ -84,7 +86,7 @@ export function LawyerProfileBento({
 				/>
 				<div className="relative space-y-4">
 					<div className="space-y-1">
-						<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+						<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 							Lawyer portal · Profile
 						</p>
 						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
@@ -101,7 +103,10 @@ export function LawyerProfileBento({
 					<span id="lawyer-profile-readiness">Practice readiness</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
-					<BentoCell>{identityCard}</BentoCell>
+					<div className="flex min-w-0 flex-col gap-4">
+						<BentoCell>{identityCard}</BentoCell>
+						{commissionCertificateCard ? <BentoCell>{commissionCertificateCard}</BentoCell> : null}
+					</div>
 					<BentoCell>{upgradeCta}</BentoCell>
 				</div>
 			</section>

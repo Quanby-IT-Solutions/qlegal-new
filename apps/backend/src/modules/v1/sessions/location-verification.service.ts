@@ -6,6 +6,8 @@ import type { Request } from "express"
 
 import type {
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	LobbyLocationStatusResult,
 	LocationReason,
 	VerifyLocationInput,
@@ -18,10 +20,12 @@ import {
 	commissionHearingRooms,
 	enpCommissionApplications,
 	subOrgs,
+	tickets,
 	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { recordLocationVerdict } from "@/common/metrics/observe-location-verdict"
 import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
@@ -37,6 +41,7 @@ import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
 import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+const SESSION_LOCATION_DISPUTE_AUDIT_EVENT = "session_location_vpn_disputed"
 
 interface SessionLocationAuditPayload {
 	appointmentId?: string
@@ -46,7 +51,10 @@ interface SessionLocationAuditPayload {
 	accuracyMeters?: number | null
 	clientIp?: string | null
 	requestId?: string
+	errorCode?: string | null
 	details?: VerifyLocationResult["details"]
+	vpnDetails?: unknown
+	ipApiDetails?: unknown
 }
 
 async function checkIpReputation(ip: string) {
@@ -104,31 +112,8 @@ export class LocationVerificationService {
 		try {
 			if (accuracyMeters !== undefined && accuracyMeters > maxAccuracy) {
 				this.log.warn(
-					`GPS_ACCURACY_LOW userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
+					`GPS_ACCURACY_ADVISORY userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
 				)
-				const result: VerifyLocationResult = {
-					allowed: false,
-					reason: "gps_accuracy_low",
-					debugInfo: {
-						errorCode: "GPS_ACCURACY_LOW",
-						errorMessage: `GPS accuracy is ${accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold`,
-						userMessage: "Your GPS signal is currently too weak to verify location precisely.",
-						suggestedAction:
-							"Move outdoors, wait for a stronger signal, and retry location verification.",
-						timestamp,
-						accuracyMeters,
-						requestId,
-					},
-				}
-				await this.emitAudit(ctx, result, {
-					appointmentId,
-					clientIp: null,
-					ipApiData: null,
-					ipData: null,
-					requestId,
-					accuracyMeters,
-				})
-				return result
 			}
 
 			let browserIpCountryCode: string | null = null
@@ -241,9 +226,17 @@ export class LocationVerificationService {
 			}
 
 			const gpsCountryCode = countryCode.toUpperCase()
-			const ipCountryCode = [resolveIpCountryCode(ipApiData, ipData), browserIpCountryCode].find(
-				code => code && code !== gpsCountryCode
-			)
+			// Compare the effective-IP country first and only fall back to the browser-IP
+			// country when the effective lane produced nothing. Treating the two as equals
+			// meant a harmless carrier-geolocation difference on one lane blocked the user
+			// even when the lane we actually verified against agreed with GPS.
+			const networkCountryCode =
+				resolveIpCountryCode(ipApiData, ipData) ?? browserIpCountryCode ?? null
+			const gpsCountryComparable = /^[A-Z]{2}$/.test(gpsCountryCode)
+			const ipCountryCode =
+				gpsCountryComparable && networkCountryCode && networkCountryCode !== gpsCountryCode
+					? networkCountryCode
+					: null
 
 			if (ipCountryCode) {
 				this.log.warn(
@@ -434,6 +427,155 @@ export class LocationVerificationService {
 			checked: true,
 			isVpn: false,
 			ipInfo: null,
+		}
+	}
+
+	/**
+	 * Record a VPN block the caller believes is wrong, and open a support ticket.
+	 *
+	 * VPN detection reads third-party reputation data about shared carrier NAT
+	 * addresses, so a false positive is always possible and no amount of tuning
+	 * removes that. Without this the block is a dead end — the dialog offers only
+	 * "try again" and "go back to appointments" — so a wrongly-blocked user loses
+	 * their appointment and we only hear about it anecdotally. The dispute carries
+	 * the provider evidence to support and leaves an audit trail against the exact
+	 * verification that blocked.
+	 */
+	async disputeVpnBlock(
+		ctx: QlegalSessionContext | null,
+		input: DisputeVpnBlockInput
+	): Promise<DisputeVpnBlockResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
+
+		const blocked = await findRecentVpnBlockAudit(ctx.userId, input.appointmentId)
+		if (!blocked) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No recent VPN block found for this appointment.",
+			})
+		}
+
+		const requestId = blocked.payload.requestId ?? null
+		const evidence = describeVpnBlockEvidence(blocked.payload)
+
+		this.log.warn(
+			`VPN_BLOCK_DISPUTED userId=${ctx.userId} appointmentId=${input.appointmentId} requestId=${requestId} clientIp=${blocked.payload.clientIp ?? "unknown"} errorCode=${blocked.payload.errorCode ?? "none"}`
+		)
+		recordLocationVerdict({
+			reason: "vpn_disputed",
+			allowed: false,
+			errorCode: blocked.payload.errorCode,
+		})
+
+		const ticketId = await this.openVpnDisputeTicket({
+			ctx,
+			input,
+			blockedAt: blocked.occurredAt,
+			requestId,
+			evidence,
+		})
+
+		await this.emitDisputeAudit(ctx, input, requestId, ticketId, blocked.payload)
+
+		return {
+			recorded: true,
+			ticketId,
+			requestId,
+			message: ticketId
+				? "Thanks — we logged the network details and support will follow up."
+				: "Thanks — we logged the network details for review.",
+		}
+	}
+
+	/** Reuses the existing support queue rather than introducing a dispute table. */
+	private async openVpnDisputeTicket(args: {
+		ctx: QlegalSessionContext
+		input: DisputeVpnBlockInput
+		blockedAt: Date
+		requestId: string | null
+		evidence: string
+	}): Promise<number | null> {
+		try {
+			const [account] = await db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, args.ctx.userId))
+				.limit(1)
+
+			if (!account?.email) {
+				this.log.error(
+					`VPN_DISPUTE_TICKET_SKIPPED userId=${args.ctx.userId} — no email on the account`
+				)
+				return null
+			}
+
+			const concern = [
+				"A user was blocked from a session lobby by the VPN/proxy check and reports they are not using a VPN.",
+				"",
+				`Appointment: ${args.input.appointmentId}`,
+				`Blocked at: ${args.blockedAt.toISOString()}`,
+				`Verification request id: ${args.requestId ?? "unknown"}`,
+				"",
+				"Network evidence recorded at the time of the block:",
+				args.evidence,
+				"",
+				`User note: ${args.input.note?.trim() || "(none provided)"}`,
+			].join("\n")
+
+			const [ticket] = await db
+				.insert(tickets)
+				.values({
+					name: account.name ?? "Unknown",
+					email: account.email,
+					subject: "Lobby blocked by VPN check — user reports no VPN",
+					priority: "high",
+					concern,
+					category: "technical",
+					authorId: args.ctx.userId,
+				})
+				.returning({ id: tickets.id })
+
+			return ticket?.id ?? null
+		} catch (error) {
+			// The dispute itself is still worth recording even if the ticket insert fails.
+			this.log.error("Failed to open VPN dispute ticket", error)
+			return null
+		}
+	}
+
+	private async emitDisputeAudit(
+		ctx: QlegalSessionContext,
+		input: DisputeVpnBlockInput,
+		requestId: string | null,
+		ticketId: number | null,
+		blockedPayload: SessionLocationAuditPayload
+	): Promise<void> {
+		try {
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: ctx.userId,
+				subOrgId: ctx.subOrgIds[0] ?? null,
+				eventType: SESSION_LOCATION_DISPUTE_AUDIT_EVENT,
+				targetTable: "appointments",
+				targetId: input.appointmentId,
+				payload: {
+					appointmentId: input.appointmentId,
+					disputedRequestId: requestId,
+					ticketId,
+					note: input.note?.trim() ?? null,
+					blockedReason: blockedPayload.reason ?? null,
+					blockedErrorCode: blockedPayload.errorCode ?? null,
+					clientIp: blockedPayload.clientIp ?? null,
+					vpnDetails: blockedPayload.vpnDetails ?? null,
+					ipApiDetails: blockedPayload.ipApiDetails ?? null,
+				},
+				occurredAt: new Date(),
+			})
+		} catch (error) {
+			this.log.error("Failed to emit session_location_vpn_disputed audit event", error)
 		}
 	}
 
@@ -680,6 +822,14 @@ export class LocationVerificationService {
 			countryCode?: string
 		}
 	): Promise<void> {
+		// Every outcome funnels through here, so it is the one place a verdict counter
+		// cannot drift out of sync with what was actually returned to the caller.
+		recordLocationVerdict({
+			reason: result.reason,
+			allowed: result.allowed,
+			errorCode: result.debugInfo?.errorCode ?? null,
+		})
+
 		try {
 			const subOrgId = ctx.subOrgIds[0] ?? null
 			await db.insert(auditEvents).values({
@@ -697,6 +847,9 @@ export class LocationVerificationService {
 					accuracyMeters: extras.accuracyMeters ?? null,
 					clientIp: extras.clientIp,
 					requestId: extras.requestId,
+					// Without this, VPN_DETECTED and VPN_COUNTRY_MISMATCH both persist as a
+					// bare `reason: "vpn_detected"` and are indistinguishable after the fact.
+					errorCode: result.debugInfo?.errorCode ?? null,
 					details: result.details ?? null,
 					vpnDetails: extras.ipData,
 					ipApiDetails: extras.ipApiData,
@@ -773,4 +926,74 @@ export async function hasRecentAllowedLocationAudit(
 	appointmentId: string
 ): Promise<boolean> {
 	return (await getRecentAllowedLocationAudit(userId, appointmentId)) !== null
+}
+
+/**
+ * Most recent `vpn_detected` location audit row for this user + appointment.
+ *
+ * Unbounded by the token TTL on purpose: a disputing user has just been blocked,
+ * but they may take a few minutes to find the report action, and the dispute is
+ * worthless without the provider evidence from the row that actually blocked them.
+ */
+async function findRecentVpnBlockAudit(
+	userId: string,
+	appointmentId: string
+): Promise<{ payload: SessionLocationAuditPayload; occurredAt: Date } | null> {
+	const rows = await db
+		.select({
+			payload: auditEvents.payload,
+			targetId: auditEvents.targetId,
+			occurredAt: auditEvents.occurredAt,
+		})
+		.from(auditEvents)
+		.where(
+			and(
+				eq(auditEvents.actorUserId, userId),
+				eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT)
+			)
+		)
+		.orderBy(desc(auditEvents.occurredAt))
+		.limit(32)
+
+	for (const row of rows) {
+		if (row.targetId && row.targetId !== appointmentId) continue
+		const payload = row.payload as SessionLocationAuditPayload | null
+		if (!payload) continue
+		if (payload.appointmentId && payload.appointmentId !== appointmentId) continue
+		if (payload.reason === "vpn_detected") {
+			return { payload, occurredAt: row.occurredAt }
+		}
+	}
+
+	return null
+}
+
+/** Flatten the stored provider payloads into something a support agent can read. */
+function describeVpnBlockEvidence(payload: SessionLocationAuditPayload): string {
+	const ipApi = (payload.ipApiDetails ?? null) as Record<string, unknown> | null
+	const proxycheck = (payload.vpnDetails ?? null) as Record<string, unknown> | null
+
+	const lines = [
+		`- Client IP: ${payload.clientIp ?? "unknown"}`,
+		`- Block code: ${payload.errorCode ?? "VPN_DETECTED"}`,
+		`- GPS country: ${payload.countryCode ?? "unknown"}`,
+	]
+
+	if (ipApi) {
+		lines.push(
+			`- ip-api: isp=${String(ipApi.isp ?? "?")} country=${String(ipApi.countryCode ?? "?")} proxy=${String(ipApi.isProxy ?? "?")} hosting=${String(ipApi.isHosting ?? "?")}`
+		)
+	} else {
+		lines.push("- ip-api: no result recorded")
+	}
+
+	if (proxycheck) {
+		lines.push(
+			`- proxycheck: provider=${String(proxycheck.provider ?? "?")} type=${String(proxycheck.type ?? "?")} proxy=${String(proxycheck.proxy ?? "?")} isocode=${String(proxycheck.isocode ?? "?")} asn=${String(proxycheck.asn ?? "?")}`
+		)
+	} else {
+		lines.push("- proxycheck: not configured or no result recorded")
+	}
+
+	return lines.join("\n")
 }

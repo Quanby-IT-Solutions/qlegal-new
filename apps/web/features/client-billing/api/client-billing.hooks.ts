@@ -3,16 +3,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	ClientBillingAccount,
 	ClientBillingAccountDetail,
 	ClientBillingAccountStatus,
 	ClientBillingEligibility,
+	ClientBillingRetainer,
 	ClientBillingStatementDetail,
 	GrantClientBillingAccountInput,
+	ListAvailableBillingCompaniesResult,
 	ListClientBillingAccountsResult,
 	ListClientBillingEligibleClientsResult,
 	ListMyClientBillingStatementsResult,
 	SetClientBillingRetainerInput,
 	UpdateClientBillingAccountInput,
+	UpdateClientBillingRetainerCoverageInput,
 } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
@@ -51,6 +55,14 @@ export function useClientBillingEligibilityQuery(clientUserId: string | undefine
 	})
 }
 
+export function useAvailableBillingCompaniesQuery(enabled: boolean) {
+	return useQuery<ListAvailableBillingCompaniesResult>({
+		queryKey: ["client-billing", "available-companies"],
+		queryFn: () => billingApi().listAvailableCompanies({}),
+		enabled,
+	})
+}
+
 export function useMyBillingAccountsQuery() {
 	return useQuery<ListClientBillingAccountsResult>({
 		queryKey: ["client-billing", "my-accounts"],
@@ -76,7 +88,8 @@ export function useBillingStatementQuery(statementId: string) {
 export function useGrantBillingAccountMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: GrantClientBillingAccountInput) => billingApi().grantAccount(input),
+		mutationFn: (input: GrantClientBillingAccountInput): Promise<ClientBillingAccount> =>
+			billingApi().grantAccount(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},
@@ -86,7 +99,8 @@ export function useGrantBillingAccountMutation() {
 export function useSetBillingRetainerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: SetClientBillingRetainerInput) => billingApi().setRetainer(input),
+		mutationFn: (input: SetClientBillingRetainerInput): Promise<ClientBillingRetainer> =>
+			billingApi().setRetainer(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},
@@ -97,6 +111,18 @@ export function useEndBillingRetainerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (accountId: string) => billingApi().endRetainer({ accountId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useUpdateBillingRetainerCoverageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (
+			input: UpdateClientBillingRetainerCoverageInput
+		): Promise<ClientBillingRetainer> => billingApi().updateRetainerCoverage(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},

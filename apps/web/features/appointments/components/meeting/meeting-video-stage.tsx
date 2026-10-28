@@ -47,7 +47,7 @@ function StageTile({
 					type="button"
 					onClick={onPin}
 					aria-pressed={pinned}
-					className="absolute top-2 right-2 rounded-md border border-white/20 bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-black/90 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+					className="absolute top-2 right-2 rounded-md border border-white/20 bg-black/70 px-2 py-1 text-[0.6875rem] font-medium text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-black/90 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
 				>
 					{pinned ? "Unpin" : compact ? "Pin" : "Pin screen"}
 				</button>

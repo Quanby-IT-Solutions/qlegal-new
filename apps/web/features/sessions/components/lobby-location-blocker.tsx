@@ -126,7 +126,7 @@ function resetPipelineState() {
 /**
  * 4-gate lobby location pipeline (mirrors quanby-legal):
  *   1. Quick VPN check (`session.locationVerification.checkVpn`) before any prompt.
- *   2. High-accuracy geolocation via the browser's Geolocation API.
+ *   2. Geolocation via the browser's Geolocation API; the best available fix is accepted.
  *   3. Server `verifyLocation` (OSM Nominatim reverse-geocode + PH-only country check;
  *      optional Google Geocoding fallback when configured).
  *   4. WebRTC ICE candidate scan vs server-reported public IP.
@@ -307,32 +307,22 @@ export function LobbyLocationBlocker({
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (!isTimedOut || hasAttemptedVerification) return
-		if (locationStatus !== "checking_location") return
+		if (locationStatus !== "checking_location" || bestPosition) return
 
-		setLocationStatus("error")
+		setLocationStatus("timeout")
 		setVerificationResult({
 			allowed: false,
-			reason: "gps_accuracy_low",
+			reason: "timeout",
 			debugInfo: {
-				errorCode: "GPS_ACCURACY_LOW",
-				errorMessage: bestPosition
-					? `Best GPS accuracy is ${bestPosition.coords.accuracy.toFixed(1)}m, above the ${maxGpsAccuracyMeters}m threshold`
-					: "No GPS fix arrived before the acquisition timeout",
-				userMessage: "Your GPS signal is too weak to verify location accurately.",
-				suggestedAction: "Move outdoors, wait for stronger signal, then retry.",
+				errorCode: "GPS_ACQUISITION_TIMEOUT",
+				errorMessage: "No GPS fix arrived before the acquisition timeout",
+				userMessage: "We could not obtain your location from the device.",
+				suggestedAction: "Enable location services and retry.",
 				timestamp: new Date().toISOString(),
-				...(bestPosition ? { accuracyMeters: bestPosition.coords.accuracy } : {}),
 			},
 		})
 		setHasAttemptedVerification(true)
-	}, [
-		bestPosition,
-		hasAttemptedVerification,
-		isTimedOut,
-		locationStatus,
-		maxGpsAccuracyMeters,
-		pipelineActive,
-	])
+	}, [bestPosition, hasAttemptedVerification, isTimedOut, locationStatus, pipelineActive])
 
 	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
@@ -342,10 +332,6 @@ export function LobbyLocationBlocker({
 		if (!position || hasAttemptedVerification) return
 
 		const accuracy = position.coords.accuracy
-		if (accuracy > maxGpsAccuracyMeters) {
-			if (!isTimedOut) setLocationStatus("checking_location")
-			return
-		}
 
 		setHasAttemptedVerification(true)
 		setLocationStatus("verifying")
@@ -585,7 +571,7 @@ export function LobbyLocationBlocker({
 	return (
 		<>
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
-				<Card className="flex h-full flex-col shadow-xs">
+				<Card className="shadow-xs flex h-full flex-col">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
 						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
@@ -600,7 +586,7 @@ export function LobbyLocationBlocker({
 										: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
-					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
+					<CardContent className={cn(compact ? "mt-auto px-3 pb-3 pt-0" : undefined)}>
 						<div className="flex items-start gap-3">
 							<HugeiconsIcon
 								icon={statusIcon}
@@ -629,6 +615,7 @@ export function LobbyLocationBlocker({
 
 			<VpnDetectedDialog
 				open={showVpnDialog}
+				appointmentId={appointmentId}
 				verificationResult={verificationResult}
 				ipInfo={vpnInfo}
 				onRetry={() => void retryVpnCheck()}

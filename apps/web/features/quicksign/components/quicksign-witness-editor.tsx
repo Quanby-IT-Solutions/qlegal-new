@@ -62,7 +62,7 @@ export function QuicksignWitnessEditor({
 			<div className="flex items-center justify-between gap-2">
 				<div>
 					<p className="text-xs font-medium">Witnesses</p>
-					<p className="text-muted-foreground text-[11px] leading-snug">
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 						Optional per document. Each witness needs a registered client account.
 					</p>
 				</div>
@@ -82,13 +82,13 @@ export function QuicksignWitnessEditor({
 			</div>
 
 			{witnesses.length === 0 ? (
-				<p className="text-muted-foreground text-[11px]">No witnesses added.</p>
+				<p className="text-muted-foreground text-[0.6875rem]">No witnesses added.</p>
 			) : null}
 
 			{witnesses.map((witness, index) => (
 				<div key={`witness-${index}`} className="bg-muted/30 space-y-2 rounded-md border p-2.5">
 					<div className="flex items-center justify-between gap-2">
-						<p className="text-[11px] font-medium">Witness {index + 1}</p>
+						<p className="text-[0.6875rem] font-medium">Witness {index + 1}</p>
 						<Button
 							type="button"
 							variant="ghost"
@@ -101,7 +101,7 @@ export function QuicksignWitnessEditor({
 						</Button>
 					</div>
 					<div className="space-y-1">
-						<Label htmlFor={`qs-card-witness-email-${index}`} className="text-[11px]">
+						<Label htmlFor={`qs-card-witness-email-${index}`} className="text-[0.6875rem]">
 							Email
 						</Label>
 						<Input
@@ -116,7 +116,7 @@ export function QuicksignWitnessEditor({
 					</div>
 					<div className="grid grid-cols-2 gap-2">
 						<div className="space-y-1">
-							<Label htmlFor={`qs-card-witness-first-${index}`} className="text-[11px]">
+							<Label htmlFor={`qs-card-witness-first-${index}`} className="text-[0.6875rem]">
 								First name
 							</Label>
 							<Input
@@ -128,7 +128,7 @@ export function QuicksignWitnessEditor({
 							/>
 						</div>
 						<div className="space-y-1">
-							<Label htmlFor={`qs-card-witness-last-${index}`} className="text-[11px]">
+							<Label htmlFor={`qs-card-witness-last-${index}`} className="text-[0.6875rem]">
 								Last name
 							</Label>
 							<Input

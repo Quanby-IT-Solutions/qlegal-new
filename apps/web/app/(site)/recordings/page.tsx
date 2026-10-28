@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { RecordingsContent } from "@/features/recordings/components/recordings-content"
 
 export const metadata: Metadata = {
-	title: "Recordings",
+	title: "Session Recordings",
 }
 
 export default function RecordingsPage() {

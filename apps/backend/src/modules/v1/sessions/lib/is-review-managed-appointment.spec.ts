@@ -55,11 +55,16 @@ describe("isReviewManagedAppointment", () => {
 		await isReviewManagedAppointment("apt-1")
 
 		const { sql, params } = renderedWhere(chain.where)
-		expect(sql).toBe(
+		// Both strings keep the OR inside the AND. drizzle-orm 1.0.0-beta.20
+		// parenthesizes every operand; some other 1.0 betas do not.
+		expect([
 			'(("document_review_requests"."approved_appointment_id" = $1 or ' +
 				'"document_review_requests"."quote_appointment_id" = $2) and ' +
-				'jsonb_array_length("document_review_requests"."hybrid_participants") > 0)'
-		)
+				'jsonb_array_length("document_review_requests"."hybrid_participants") > 0)',
+			'(((("document_review_requests"."approved_appointment_id" = $1) or ' +
+				'("document_review_requests"."quote_appointment_id" = $2))) and ' +
+				'(jsonb_array_length("document_review_requests"."hybrid_participants") > 0))',
+		]).toContain(sql)
 		expect(params).toEqual(["apt-1", "apt-1"])
 	})
 })

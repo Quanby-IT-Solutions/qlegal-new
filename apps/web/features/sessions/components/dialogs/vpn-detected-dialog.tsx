@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { Alert02FreeIcons, ShieldFreeIcons } from "@hugeicons/core-free-icons"
@@ -16,10 +17,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { useDisputeVpnBlock } from "@/features/sessions/api/location-verification.hooks"
 import { getVpnBlockReasonCopy } from "@/features/sessions/lib/vpn-block-ui"
 
 interface VpnDetectedDialogProps {
 	open: boolean
+	/** Enables the "this isn't a VPN" report action when provided. */
+	appointmentId?: string
 	verificationResult?: VerifyLocationResult | null
 	ipInfo?: {
 		isp?: string
@@ -34,6 +38,7 @@ interface VpnDetectedDialogProps {
 
 export function VpnDetectedDialog({
 	open,
+	appointmentId,
 	verificationResult,
 	ipInfo,
 	onRetry,
@@ -41,6 +46,22 @@ export function VpnDetectedDialog({
 	checkInconclusive = false,
 }: VpnDetectedDialogProps) {
 	const router = useRouter()
+	const dispute = useDisputeVpnBlock()
+	const [disputeMessage, setDisputeMessage] = React.useState<string | null>(null)
+
+	function handleDispute() {
+		if (!appointmentId) return
+		dispute.mutate(
+			{ appointmentId },
+			{
+				onSuccess: result => setDisputeMessage(result.message),
+				onError: () =>
+					setDisputeMessage(
+						"We could not log this automatically. Please contact support with the network details above."
+					),
+			}
+		)
+	}
 
 	function handleGoBack() {
 		router.push("/appointments" as Route)
@@ -95,7 +116,7 @@ export function VpnDetectedDialog({
 
 					{ipInfo && (ipInfo.isp ?? ipInfo.org) && (
 						<div className="bg-muted/50 rounded-lg p-3">
-							<p className="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
 								Detected Network
 							</p>
 							<p className="text-sm font-medium">{ipInfo.org ?? ipInfo.isp}</p>
@@ -127,9 +148,26 @@ export function VpnDetectedDialog({
 					>
 						Go Back to Appointments
 					</Button>
-					<p className="text-muted-foreground text-center text-xs">
-						If you believe this is an error, please contact support.
-					</p>
+					{appointmentId && !disputeMessage ? (
+						<Button
+							type="button"
+							variant="ghost"
+							className="w-full"
+							disabled={dispute.isPending}
+							onClick={handleDispute}
+						>
+							{dispute.isPending ? "Reporting…" : "This isn't a VPN — report this"}
+						</Button>
+					) : null}
+					{disputeMessage ? (
+						<p className="text-muted-foreground text-center text-xs">{disputeMessage}</p>
+					) : (
+						<p className="text-muted-foreground text-center text-xs">
+							{appointmentId
+								? "On mobile data with no VPN running? Report it and support will follow up."
+								: "If you believe this is an error, please contact support."}
+						</p>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

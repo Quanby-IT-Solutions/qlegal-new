@@ -16,7 +16,7 @@ export function postpaidStatusBadge(status: PostpaidStatementStatus) {
 }
 
 export function formatPhpAmount(n: number): string {
-	return `₱${n.toLocaleString("en-PH")}`
+	return `₱${n.toLocaleString("en-PH", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 }
 
 export function formatPostpaidDate(iso: string | null): string {

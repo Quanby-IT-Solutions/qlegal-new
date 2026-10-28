@@ -74,6 +74,8 @@ export const RegistryActSchema = z.object({
 	appointmentId: z.string().nullable(),
 	/** Client booking purpose / notes from the linked appointment, when any. */
 	appointmentPurpose: z.string().nullable(),
+	/** Why the client asked for this document to be notarized. Null when the upload did not record one. */
+	purposeOfNotarization: z.string().nullable().default(null),
 	/** Linked appointment session mode (IEN vs REN on export). */
 	sessionMode: AppointmentSessionModeEnum.nullable(),
 	/** Pre-signed upload: principal signed on the file before the live session. */
@@ -85,6 +87,11 @@ export const RegistryActSchema = z.object({
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
 	notarizationLocation: z.string().nullable(),
+	/**
+	 * Places the client entered for each signer. Used when no session location was verified.
+	 * Session verification still wins over these.
+	 */
+	partySigningLocations: z.array(z.string()).default([]),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
 	/** IEN checkbox acknowledgments captured before DocOnChain signing. */

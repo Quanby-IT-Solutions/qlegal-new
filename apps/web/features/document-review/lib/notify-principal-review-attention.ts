@@ -34,6 +34,14 @@ function alertCopy(
 				: "A notary sent a quote for your upload — review it in Book Appointment.",
 		}
 	}
+	if (status === "enp_decision") {
+		return {
+			title: "Notary approved your upload",
+			description: docTitle?.trim()
+				? `${docTitle.trim()} needs you to accept or deny the notary.`
+				: "A notary approved your upload. Accept or deny them before they send a quote.",
+		}
+	}
 	return {
 		title: "Document approved",
 		description: docTitle?.trim()
@@ -84,7 +92,8 @@ export function notifyPrincipalReviewAttention(options: {
 			title: copy.title,
 			body: copy.description,
 			tag: toastId,
-			href: "/book-appointments",
+			href:
+				status === "enp_decision" ? `/upload-document/${reviewRequestId}` : "/book-appointments",
 			onClickNavigate: handleOpen,
 		})
 	}

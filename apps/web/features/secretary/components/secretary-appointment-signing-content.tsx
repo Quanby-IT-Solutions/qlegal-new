@@ -33,12 +33,12 @@ import type { SignerParticipant } from "@/features/appointments/components/meeti
 import { DynamicPlotConfirmDialog } from "@/features/appointments/components/meeting/meeting-dynamic-panels"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
 
+/** DocOnChain UUID is required before signers/plot — a QuickSign draft alone is not enough. */
 function needsSigningProject(att: AppointmentAttachment): boolean {
-	const hasDcProject = Boolean(att.doconchainProjectUuid?.trim())
-	if (att.signingMode === "pre_signed") return !hasDcProject
-	return !(hasDcProject || Boolean(att.quicksignProjectId?.trim()))
+	return !att.doconchainProjectUuid?.trim()
 }
 
 function SecretarySigningDocumentCard({
@@ -74,7 +74,6 @@ function SecretarySigningDocumentCard({
 }) {
 	const docName = meetingDocumentDisplayName(attachment, index)
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
-	const hasSigningProject = hasDcProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment)
 	const feeSet =
@@ -91,7 +90,7 @@ function SecretarySigningDocumentCard({
 							{attachment.signingMode ? ` · ${attachment.signingMode}` : null}
 						</CardDescription>
 					</div>
-					{hasSigningProject ? (
+					{hasDcProject ? (
 						<Badge variant="secondary">Signing project ready</Badge>
 					) : (
 						<Badge variant="outline">Needs signing project</Badge>
@@ -104,6 +103,9 @@ function SecretarySigningDocumentCard({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							Create the Blockchain signing project before adding signers and plotting fields. This
 							uses the assigned ENP&apos;s Blockchain credentials.
+							{attachment.quicksignProjectId?.trim() && !hasDcProject
+								? " A draft exists locally — create the Blockchain project to continue."
+								: null}
 						</p>
 						<Button
 							type="button"
@@ -133,7 +135,7 @@ function SecretarySigningDocumentCard({
 					<DocumentActions
 						meetingId={appointmentId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasSigningProject}
+						hasDoconchainProject={hasDcProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={false}
@@ -232,8 +234,8 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 						<h1 className="text-xl font-semibold tracking-tight">{apt.title}</h1>
 						<p className="text-muted-foreground text-sm">
 							{canPrepSigning && !inSession
-								? "Prepare Blockchain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
-								: "Add Blockchain signers and plot signature fields for this session. The ENP still signs the notarial seal."}
+								? "Enter eDST receipt details first when stamps are attached, then add Blockchain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
+								: "Enter eDST receipt details when stamps are attached, then add Blockchain signers and plot signature fields. The ENP still signs the notarial seal."}
 						</p>
 					</div>
 				</div>
@@ -246,13 +248,15 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Signer assignment and plotting are available after the booking is{" "}
+							eDST setup, signer assignment, and plotting are available after the booking is{" "}
 							<span className="font-medium">confirmed</span> (pre-meeting prep) or while it is{" "}
 							<span className="font-medium">in session</span>.
 						</p>
 					</CardContent>
 				</Card>
 			) : null}
+
+			{canPrepSigning ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
 
 			{canPrepSigning && attachments.length === 0 ? (
 				<Card>

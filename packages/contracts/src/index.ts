@@ -188,6 +188,7 @@ export {
 	UpdateMyEnpAvailabilityResultSchema,
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_WAIVER_REASONS,
@@ -195,12 +196,13 @@ export {
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
-	EDST_ATC_CODE,
+	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_CERTIFICATE_FOOTER,
 	EDST_COUNT_DEFAULT,
 	EDST_COUNT_MAX,
 	EDST_COUNT_MIN,
 	EDST_HEADER,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	EDST_STAMP_TITLE,
 	AppointmentEdstDocumentSchema,
 	AppointmentEdstDocumentsResponseSchema,
@@ -209,12 +211,19 @@ export {
 	type AppointmentEdstDocument,
 	type AppointmentEdstDocumentsResponse,
 	type UpdateAppointmentDocumentEdst,
-	adjustQuotedFeePhpForEdstCount,
+	adjustQuotedFeePhpForEdstAmount,
+	defaultEdstCountForNotarialAct,
 	edstInclusiveFeePhp,
 	feePhpIncludesAttachedEdst,
+	legacyEdstFeePhp,
+	minEdstCountForNotarialAct,
+	normalizeEdstAtcCode,
 	normalizeEdstCount,
+	notarialActRequiresEdst,
 	notarialBookFeePhp,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
+	persistedEdstQuote,
 	quotedFeePhpWithEdstFloor,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
@@ -249,6 +258,8 @@ export type { HybridParticipant } from "./modules/v1/appointments/hybrid-partici
 export {
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	isQueuedSignerAdmission,
+	NewBookingSignerAdmissionModeSchema,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	SignerAdmissionModeEnum,
 	validateSignerAdmissionMode,
 } from "./modules/v1/appointments/signer-admission-mode.js"
@@ -321,6 +332,8 @@ export type {
 export type {
 	CheckVpnInput,
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	EmbassyLocation,
 	LobbyLocationStatusInput,
 	LobbyLocationStatusResult,
@@ -433,6 +446,7 @@ export {
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerDisplayNames,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,
@@ -453,6 +467,8 @@ export {
 	normalizeSignerScheduleMinuteKey,
 	sessionSignerSlotsFromRoles,
 	syncEnpScheduledAtFromNonEnpSigners,
+	queuedSigningOrderIndexes,
+	orderQueuedSignersBySchedule,
 	sessionParticipantRolesFromSignerRoles,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRoles,
@@ -465,6 +481,7 @@ export {
 	SessionSignerSlotsSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
+	normalizePhilippineMobile,
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 } from "./modules/v1/shared/schemas.js"
@@ -473,9 +490,14 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export {
+	composeCanonicalDisplayName,
+	type CanonicalUserName,
+} from "./modules/v1/shared/canonical-display-name.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
+export * from "./modules/v1/notario-billing/notario-billing.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -964,7 +986,9 @@ export type {
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
 	CreateEnpInitiatedDocumentReview,
+	AcceptAssignedEnp,
 	DeclineDocumentReviewQuote,
+	DenyAssignedEnp,
 	DocumentReviewApprovalPath,
 	DocumentReviewInitiatedBy,
 	EnpClient,
@@ -980,6 +1004,7 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	RemoveDocumentReviewFile,
 	UploadDocumentReviewFileVersion,
 	SaveHybridParticipants,
 	SelectDocumentReviewOffer,
@@ -988,11 +1013,19 @@ export type {
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	composedSigningPartyName,
+	normalizeWitnessEmail,
+	signingPartyLegalNameError,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
+	witnessEmailsFromSigningDetails,
+	witnessPartyEmailErrors,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
@@ -1025,6 +1058,7 @@ export {
 	AdminApproveEnpCommissionCertificateSchema,
 	AdminEnpCommissionCertificateSchema,
 	AdminListEnpCommissionCertificatesInputSchema,
+	AdminEnpCommissionCertificatesPageSchema,
 	AdminRejectEnpCommissionCertificateSchema,
 	EnpCommissionCertificateSchema,
 	EnpCommissionCertificateStatusEnum,
@@ -1033,6 +1067,7 @@ export type {
 	AdminApproveEnpCommissionCertificateInput,
 	AdminEnpCommissionCertificate,
 	AdminListEnpCommissionCertificatesInput,
+	AdminEnpCommissionCertificatesPage,
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"

@@ -1511,8 +1511,9 @@ export class QuicksignService {
 	}
 
 	/**
-	 * Bootstrap a QuickSign row for a meeting instrument (appointment_attachment file).
-	 * Used when REN review uploads are pre-signed so the session can skip live DocOnChain signing.
+	 * Bootstrap a QuickSign row for one REN meeting instrument.
+	 * DocOnChain is not created here. Initiate Signing creates one Blockchain project
+	 * per document, in order, using that file's own signing mode (live or pre-signed).
 	 */
 	async bootstrapMeetingDocumentProject(
 		ctx: QlegalSessionContext | null,
@@ -1554,7 +1555,6 @@ export class QuicksignService {
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				documentPassword: quicksignProjects.documentPassword,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -1573,129 +1573,46 @@ export class QuicksignService {
 		const now = new Date()
 		const description = `Meeting · ${input.notarizationType}`
 
-		/** REN pre-signed: defer DocOnChain project to meeting “Initiate Signing Process” (IEN pattern). */
-		if (signingMode === "pre_signed") {
-			if (existingQs) {
-				const [updated] = await db
-					.update(quicksignProjects)
-					.set({
-						title: input.title,
-						description,
-						signingMode,
-						status: "draft",
-						plotCompletedAt: null,
-						...(linkedAppointmentId ? { appointmentId: linkedAppointmentId } : {}),
-						updatedAt: now,
-					})
-					.where(eq(quicksignProjects.id, existingQs.id))
-					.returning()
-				if (!updated) {
-					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
-				}
-				return { projectId: updated.id }
-			}
-
-			const [inserted] = await db
-				.insert(quicksignProjects)
-				.values({
-					enpUserId: ctx.userId,
-					documentFileObjectId: input.meetingFileObjectId,
+		if (existingQs) {
+			const [updated] = await db
+				.update(quicksignProjects)
+				.set({
 					title: input.title,
 					description,
+					signingMode,
 					status: "draft",
-					signingMode,
 					plotCompletedAt: null,
-					appointmentId: linkedAppointmentId,
-					expiresAt: new Date(now.getTime() + 14 * 86400000),
-					createdAt: now,
+					...(linkedAppointmentId ? { appointmentId: linkedAppointmentId } : {}),
 					updatedAt: now,
 				})
+				.where(eq(quicksignProjects.id, existingQs.id))
 				.returning()
-			if (!inserted) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
+			if (!updated) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
 			}
-			return { projectId: inserted.id }
+			return { projectId: updated.id }
 		}
 
-		try {
-			let uuid = existingQs?.doconchainProjectUuid?.trim()
-			let documentPassword = existingQs?.documentPassword?.trim() || null
-			if (!uuid) {
-				const created = await createDoconchainProjectWithEnbStamp(
-					this.registry,
-					this.doconchainProvision,
-					{
-						enpUserId: ctx.userId,
-						subOrgIds,
-						sessionMode: input.sessionMode,
-						fileObjectId: input.meetingFileObjectId,
-						documentName: input.title,
-						logContext: "meeting.upload",
-						stampLayout: "live",
-						signingMode: "live",
-						appointmentId: linkedAppointmentId,
-						activeContext: ctx.activeContext,
-					}
-				)
-				uuid = created.uuid
-				documentPassword = created.documentPassword
-			}
-
-			if (existingQs) {
-				const [updated] = await db
-					.update(quicksignProjects)
-					.set({
-						doconchainProjectUuid: uuid,
-						documentPassword: documentPassword ?? existingQs.documentPassword,
-						title: input.title,
-						description,
-						signingMode,
-						status: "pending_signatures",
-						plotCompletedAt: null,
-						updatedAt: now,
-					})
-					.where(
-						and(
-							eq(quicksignProjects.id, existingQs.id),
-							isNull(quicksignProjects.doconchainProjectUuid)
-						)
-					)
-					.returning()
-				if (updated) {
-					return { projectId: updated.id }
-				}
-				return { projectId: existingQs.id }
-			}
-
-			const [inserted] = await db
-				.insert(quicksignProjects)
-				.values({
-					enpUserId: ctx.userId,
-					documentFileObjectId: input.meetingFileObjectId,
-					title: input.title,
-					description,
-					status: "pending_signatures",
-					signingMode,
-					doconchainProjectUuid: uuid,
-					documentPassword,
-					plotCompletedAt: null,
-					appointmentId: null,
-					expiresAt: new Date(now.getTime() + 14 * 86400000),
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			if (!inserted) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
-			}
-			return { projectId: inserted.id }
-		} catch (e) {
-			if (e instanceof ORPCError) throw e
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+		const [inserted] = await db
+			.insert(quicksignProjects)
+			.values({
+				enpUserId: ctx.userId,
+				documentFileObjectId: input.meetingFileObjectId,
+				title: input.title,
+				description,
+				status: "draft",
+				signingMode,
+				plotCompletedAt: null,
+				appointmentId: linkedAppointmentId,
+				expiresAt: new Date(now.getTime() + 14 * 86400000),
+				createdAt: now,
+				updatedAt: now,
 			})
+			.returning()
+		if (!inserted) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
 		}
+		return { projectId: inserted.id }
 	}
 
 	async retryDcProject(ctx: QlegalSessionContext | null, id: string) {
@@ -3091,6 +3008,8 @@ export class QuicksignService {
 		sessionSignerSlots: SessionSignerSlot[]
 		feePhp: number | null
 		edstCount: number
+		edstAmountCentavos: number | null
+		edstAtcCode: string | null
 	} | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -3101,6 +3020,8 @@ export class QuicksignService {
 				fileCount: documentReviewRequestFiles.expectedSessionSignerCount,
 				feePhp: documentReviewRequestFiles.feePhp,
 				edstCount: documentReviewRequestFiles.edstCount,
+				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
 				reviewRoles: documentReviewRequests.sessionSignerRoles,
 				reviewSlots: documentReviewRequests.sessionSignerSlots,
 				reviewCount: documentReviewRequests.expectedSessionSignerCount,
@@ -3132,6 +3053,8 @@ export class QuicksignService {
 			expectedSessionSignerCount: Math.max(2, sessionSignerRoles.length, count),
 			feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
 			edstCount: normalizeEdstCount(row.edstCount),
+			edstAmountCentavos: row.edstAmountCentavos ?? null,
+			edstAtcCode: row.edstAtcCode?.trim() || null,
 		}
 	}
 
@@ -4937,6 +4860,8 @@ export class QuicksignService {
 				notarizationType: input.notarizationType,
 				feePhp: sessionSignerQuote?.feePhp ?? null,
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
+				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
+				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
@@ -4952,7 +4877,12 @@ export class QuicksignService {
 								sessionSignerRoles,
 								sessionSignerSlots,
 								...(sessionSignerQuote.feePhp !== null && sessionSignerQuote.feePhp !== undefined
-									? { feePhp: sessionSignerQuote.feePhp, edstCount: sessionSignerQuote.edstCount }
+									? {
+											feePhp: sessionSignerQuote.feePhp,
+											edstCount: sessionSignerQuote.edstCount,
+											edstAmountCentavos: sessionSignerQuote.edstAmountCentavos,
+											edstAtcCode: sessionSignerQuote.edstAtcCode,
+										}
 									: {}),
 							}
 						: {}),
@@ -5409,6 +5339,8 @@ export class QuicksignService {
 				notarizationType: input.notarizationType,
 				feePhp: sessionSignerQuote?.feePhp ?? null,
 				edstCount: sessionSignerQuote?.edstCount ?? 0,
+				edstAmountCentavos: sessionSignerQuote?.edstAmountCentavos ?? null,
+				edstAtcCode: sessionSignerQuote?.edstAtcCode ?? null,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,

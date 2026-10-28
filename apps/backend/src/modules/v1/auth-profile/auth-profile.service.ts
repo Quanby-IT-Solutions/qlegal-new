@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
 	formatEnpTin,
 	normalizeEnpServices,
@@ -79,6 +80,7 @@ import {
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { healDisplayedIdentityFromSiblingReview } from "@/modules/v1/onboarding/lib/displayed-kyc-identity"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import { buildConfirmedNamePersistence } from "@/modules/v1/onboarding/lib/kyc-name-review"
 import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
@@ -483,8 +485,26 @@ export class AuthProfileService {
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
-		// Invited secretaries sign up through the public register form but are staff, not clients.
-		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
+		if (userRow.platformRole === "none") {
+			try {
+				await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+			} catch {
+				// Registration still finishes; the session resolver retries the claim.
+			}
+		}
+		const [roleRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		// Invited enterprise admins and secretaries sign up through the public register form but are staff, not clients.
+		if (roleRow?.platformRole === "secretary" || roleRow?.platformRole === "sub_org_admin") {
+			return this.getProfile(userId, "none")
+		}
 
 		const [existing] = await db
 			.select()
@@ -800,6 +820,13 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			// Legacy certified ENPs predate the upload+approve flow; treat them as approved.
+			commissionCertificateStatus:
+				enpRow?.commissionCertificateStatus === "approved" ||
+				enpRow?.certificateStatus === "certified"
+					? "approved"
+					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 		})
@@ -832,6 +859,10 @@ export class AuthProfileService {
 		const workspaceFields = {
 			activeContext: workspace.activeContext,
 			availableContexts: workspace.availableContexts,
+		}
+		const kycNameReviewFields = {
+			kycNameReviewRequired: userRow.kycNameReviewRequired ?? false,
+			kycNameCaptureSettled: userRow.kycNameCaptureSettled ?? true,
 		}
 
 		if (role === "enp" && enpRow) {
@@ -882,16 +913,28 @@ export class AuthProfileService {
 				identityReviewReason: enpRow.identityReviewReason ?? null,
 				identityReverifyReason: enpRow.identityReverifyReason ?? null,
 				identityBlockedReference: enpBlockedReference,
+				...kycNameReviewFields,
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
 				bionote: enpRow.bionote ?? null,
+				paymentCancellationPolicy: enpRow.paymentCancellationPolicy ?? null,
 				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
 				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
+				enpCommissionCertificate: {
+					status: enpRow.commissionCertificateStatus,
+					fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+					submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+					reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+					rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+					noticeDismissedAt: dateToIsoOrNull(
+						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
+					),
+				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -969,6 +1012,7 @@ export class AuthProfileService {
 				servicesProvided: enpRow?.servicesProvided ?? [],
 				legalSpecializations: enpRow?.legalSpecializations ?? [],
 				bionote: enpRow?.bionote ?? null,
+				paymentCancellationPolicy: enpRow?.paymentCancellationPolicy ?? null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// HyperVerge writes use this same row, so a review shows up here as pending.
 				identityStatus,
@@ -988,17 +1032,20 @@ export class AuthProfileService {
 				identityReviewReason: clientRow.identityReviewReason ?? null,
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
+				...kycNameReviewFields,
 				hasEnpProfile,
-				enpCommissionCertificate:
-					enpInProgress && enpRow
-						? {
-								status: enpRow.commissionCertificateStatus,
-								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
-								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
-								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
-								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
-							}
-						: null,
+				enpCommissionCertificate: enpRow
+					? {
+							status: enpRow.commissionCertificateStatus,
+							fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+							submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+							reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+							rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							noticeDismissedAt: dateToIsoOrNull(
+								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
+							),
+						}
+					: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1058,6 +1105,7 @@ export class AuthProfileService {
 			servicesProvided: [],
 			legalSpecializations: [],
 			bionote: null,
+			paymentCancellationPolicy: null,
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1072,6 +1120,7 @@ export class AuthProfileService {
 			identityReviewReason: null,
 			identityReverifyReason: null,
 			identityBlockedReference: null,
+			...kycNameReviewFields,
 			hasEnpProfile: false,
 			secretaryKind: role === "secretary" ? await getSecretaryKind(userId) : null,
 			lmsCertificationEnabled,
@@ -1099,7 +1148,7 @@ export class AuthProfileService {
 		userId: string,
 		sessionActiveWorkspace?: ActiveWorkspace | null
 	): Promise<SessionBootstrapDto> {
-		const [userRow] = await db
+		const [loadedUser] = await db
 			.select({
 				id: users.id,
 				email: users.email,
@@ -1113,7 +1162,20 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		if (!loadedUser || loadedUser.deletedAt) throw new NotFoundException("User profile not found")
+		let userRow = loadedUser
+		if (userRow.platformRole === "none") {
+			try {
+				const claimed = await claimPendingSubOrgAdminInvite(db, {
+					userId,
+					email: userRow.email,
+					name: userRow.name,
+				})
+				if (claimed) userRow = { ...userRow, platformRole: "sub_org_admin" }
+			} catch {
+				// A failed invite claim must not block the shell payload.
+			}
+		}
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
@@ -1171,6 +1233,12 @@ export class AuthProfileService {
 			hasEnpProfile,
 			rollNumber: enpRow?.rollNo ?? null,
 			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			commissionCertificateStatus:
+				enpRow?.commissionCertificateStatus === "approved" ||
+				enpRow?.certificateStatus === "certified"
+					? "approved"
+					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 		})
@@ -1301,47 +1369,35 @@ export class AuthProfileService {
 			.limit(1)
 
 		if (normalizedNameParts) {
-			const { firstName, middleName, lastName, suffix } = normalizedNameParts
+			const persistence = buildConfirmedNamePersistence({
+				now,
+				reviewRequired: hasSeparatedNamePatch && userRow.kycNameReviewRequired === true,
+				displayName: userPatch.name ?? composeCanonicalDisplayName(normalizedNameParts),
+				parts: normalizedNameParts,
+				enpSuffix: enpRow?.suffix,
+			})
 			await db.transaction(async tx => {
-				await tx.update(users).set(userPatch).where(eq(users.id, userId))
+				await tx
+					.update(users)
+					.set({ ...userPatch, ...persistence.user })
+					.where(eq(users.id, userId))
 				await tx
 					.insert(userIdentityNames)
 					.values({
 						userId,
-						firstName,
-						middleName,
-						lastName,
-						suffix,
-						source: "user_entered",
-						updatedAt: now,
+						...persistence.identity,
 					})
 					.onConflictDoUpdate({
 						target: userIdentityNames.userId,
-						set: {
-							firstName,
-							middleName,
-							lastName,
-							suffix,
-							source: "user_entered",
-							updatedAt: now,
-						},
+						set: persistence.identity,
 					})
 				if (enpRow) {
-					await tx
-						.update(enpProfiles)
-						.set({
-							firstName,
-							middleName,
-							lastName,
-							suffix: suffix ?? enpRow.suffix,
-							updatedAt: now,
-						})
-						.where(eq(enpProfiles.userId, userId))
+					await tx.update(enpProfiles).set(persistence.enp).where(eq(enpProfiles.userId, userId))
 				}
 				if (clientRow) {
 					await tx
 						.update(clientProfiles)
-						.set({ firstName, middleName, lastName, updatedAt: now })
+						.set(persistence.client)
 						.where(eq(clientProfiles.userId, userId))
 				}
 			})
@@ -1540,6 +1596,10 @@ export class AuthProfileService {
 				enpPatch.bionote = data.bionote.trim() || null
 				dirty = true
 			}
+			if (data.paymentCancellationPolicy !== undefined) {
+				enpPatch.paymentCancellationPolicy = data.paymentCancellationPolicy.trim() || null
+				dirty = true
+			}
 			if (data.notarialActRates !== undefined) {
 				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
 				dirty = true
@@ -1616,6 +1676,16 @@ export class AuthProfileService {
 			return { ok: true as const }
 		}
 		throw new NotFoundException("Profile not found")
+	}
+
+	async dismissEnpCommissionCertificateNotice(userId: string): Promise<{ ok: true }> {
+		const [updated] = await db
+			.update(enpProfiles)
+			.set({ commissionCertificateNoticeDismissedAt: new Date(), updatedAt: new Date() })
+			.where(eq(enpProfiles.userId, userId))
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) throw new NotFoundException("ENP profile not found")
+		return { ok: true as const }
 	}
 
 	async dismissCommissionExpiryWarning(

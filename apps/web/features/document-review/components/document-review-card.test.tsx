@@ -9,8 +9,10 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-vi.mock("./enp-review-document-dialog", () => ({
-	EnpReviewDocumentDialog: () => null,
+// The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
+// and no test here drives external payment proof state.
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -25,6 +27,19 @@ vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	DmPeerUnreadBadge: ({ peerUserId }: { peerUserId: string | null }) => (
 		<span data-testid="dm-peer-unread-badge" data-peer={peerUserId ?? ""} />
 	),
+}))
+
+vi.mock("./enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: (props: {
+		open: boolean
+		showClientKyc?: boolean
+		target: { displayName: string | null } | null
+	}) =>
+		props.open ? (
+			<div role="dialog" data-kyc={String(Boolean(props.showClientKyc))}>
+				{props.target?.displayName}
+			</div>
+		) : null,
 }))
 
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
@@ -80,7 +95,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 describe("DocumentReviewCard", () => {
 	it("opens the send quote dialog for ENPs instead of routing to the upload page", () => {
 		const onSendQuote = vi.fn()
-		const r = request()
+		const r = request({ clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z" })
 		render(<DocumentReviewCard request={r} isEnp onSendQuote={onSendQuote} />)
 
 		expect(screen.queryByRole("link", { name: "Send quote" })).not.toBeInTheDocument()
@@ -150,6 +165,13 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveAttribute("data-kyc", "true")
+		expect(screen.getByRole("dialog")).toHaveTextContent("deed.pdf")
+		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+			"href",
+			"/upload-document/review_123"
+		)
 		expect(screen.getByText("Client note:")).toBeInTheDocument()
 		expect(screen.getByText("TEST")).toBeInTheDocument()
 
@@ -157,6 +179,33 @@ describe("DocumentReviewCard", () => {
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
 		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
 		expect(onApprove).toHaveBeenCalledWith("review_123")
+	})
+
+	it("does not offer Review to the client", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+						},
+					],
+				})}
+				isEnp={false}
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
 	})
 
 	it("hides Review/Download files when notarization is complete and tells clients about email", () => {
@@ -326,23 +375,82 @@ describe("DocumentReviewCard", () => {
 		expect(badge).toHaveAttribute("data-peer", "client_123")
 	})
 
-	it("offers the notary Decline rather than Reject on a pending request", () => {
+	it("asks the client to accept or deny the notary before a quote", () => {
+		const onAcceptEnp = vi.fn()
+		const onDenyEnp = vi.fn()
 		render(
-			<DocumentReviewCard request={request({ status: "pending" })} isEnp onReject={vi.fn()} />
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp={false}
+				onAcceptEnp={onAcceptEnp}
+				onDenyEnp={onDenyEnp}
+			/>
 		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Accept notary" }))
+		expect(onAcceptEnp).toHaveBeenCalledWith("review_123")
+		expect(screen.getByRole("button", { name: "Deny notary" })).toBeInTheDocument()
+		expect(screen.getByText(/Accept or deny this notary/)).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+
+	it("hides send quote until the client accepts the notary", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp
+				onSendQuote={vi.fn()}
+				onReject={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText("Waiting for the client to accept you")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
+	})
+
+	it("tells a denied notary when they can approve again", () => {
+		const reclaimAvailableAt = new Date(Date.now() + 20 * 60 * 1000).toISOString()
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					enpId: null,
+					enpName: null,
+					alreadyApprovedByViewer: true,
+					reclaimAvailableAt,
+				})}
+				isEnp
+				onApprove={vi.fn()}
+			/>
+		)
+
+		const approve = screen.getByRole("button", { name: "Approve" })
+		expect(approve).toBeDisabled()
+		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
+	})
+
+	it("offers the notary Decline rather than Reject on a pending request", () => {
+		render(<DocumentReviewCard request={request({ status: "pending" })} isEnp onReject={vi.fn()} />)
 
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument()
 	})
 
 	it("colours Awaiting review orange and Approved green", () => {
-		const { unmount } = render(<DocumentReviewCard request={request({ status: "pending" })} isEnp />)
+		const { unmount } = render(
+			<DocumentReviewCard request={request({ status: "pending" })} isEnp />
+		)
 		expect(screen.getByText("Awaiting review").className).toContain("bg-orange-500")
 		unmount()
 
 		render(
 			<DocumentReviewCard
-				request={request({ status: "approved", approvedPath: "quicksign", sessionMode: "in_person" })}
+				request={request({
+					status: "approved",
+					approvedPath: "quicksign",
+					sessionMode: "in_person",
+				})}
 				isEnp
 			/>
 		)
@@ -389,6 +497,51 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText(/waiting time of 10 minutes/)).not.toBeInTheDocument()
 	})
 
+	it("shows the client's requested notarization time while the request is pending", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "pending",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Client requested:")).toBeInTheDocument()
+		expect(screen.getByText("Thu, Oct 22 · 9:00 AM")).toBeInTheDocument()
+		expect(screen.queryByText("Preferred times:")).not.toBeInTheDocument()
+	})
+
+	it("keeps the client requested time visible after the quote is sent", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "quote_sent",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Client requested:")).toBeInTheDocument()
+	})
+
+	it("does not label a consultation schedule as a notarization client request", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					proposedSlots: ["2026-10-22T01:00:00.000Z"],
+					status: "pending",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.queryByText("Client requested:")).not.toBeInTheDocument()
+	})
+
 	it("shows the meeting address on a pending in-person quote", () => {
 		render(
 			<DocumentReviewCard
@@ -401,5 +554,34 @@ describe("DocumentReviewCard", () => {
 		)
 
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
+	})
+
+	it("shows a removed document and its reason to the client", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+							removedReason: "Wrong affidavit",
+						},
+					],
+				})}
+				isEnp={false}
+			/>
+		)
+
+		expect(screen.getByText("deed.pdf").className).toContain("line-through")
+		expect(screen.getByText("Removed — Wrong affidavit")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
 	})
 })

@@ -62,10 +62,11 @@ import {
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import {
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
-	REN_MEETING_EXTENSION_PHP,
 	isRenMeetingExtensionPayment,
+	REN_MEETING_BLOCK_MS,
+	REN_MEETING_EXTENSION_PHP,
+	renExtensionClockAlreadyApplied,
+	renMeetingExtensionOfferOpen,
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
@@ -80,8 +81,8 @@ import {
 } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
-import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { assertPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
+import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import {
 	isPostpaidActive,
@@ -617,7 +618,11 @@ export class TokensService {
 					reason: "signup_bonus_forfeit",
 				})
 			}
-			return { credited: false, availableTokens: result.availableTokens, tokenDebt: result.tokenDebt }
+			return {
+				credited: false,
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("client_token_ledger_signup_bonus_forfeit_uidx") || msg.includes("unique")) {
@@ -1866,7 +1871,9 @@ export class TokensService {
 						debitedFromBalance: applied.debitedFromBalance,
 						tokenDebtAfter: applied.tokenDebt,
 						bonusTokensUsed: plan.fromBonus,
-						...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
+						...(plan.postpaid
+							? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+							: {}),
 						...billerooRedeemLedgerMetadata(redeem),
 					},
 					createdAt: now,
@@ -2065,7 +2072,12 @@ export class TokensService {
 				feePhp: documentReviewRequestFiles.feePhp,
 			})
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
 		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
@@ -2536,8 +2548,10 @@ export class TokensService {
 	}
 
 	/**
-	 * Read the current REN timer. When `confirmExtension` is set, record that the ENP
-	 * asked for another 30 minutes. The clock and the Qredit wait until the ₱50 is paid.
+	 * Read the current REN timer. When `confirmExtension` is set, the ENP adds another
+	 * 30 minutes immediately and 1 Qredit is charged. A positive quote records ₱50 on
+	 * the ledger for audit; that amount is paid outside the meeting and does not open
+	 * a checkout. A ₱0 quote records no client fee.
 	 */
 	async syncMeetingTimeBlocks(
 		appointmentId: string,
@@ -2610,53 +2624,131 @@ export class TokensService {
 			throw new ORPCError("BAD_REQUEST", { message: "This meeting has no end time yet" })
 		}
 
-		const waiting = {
-			charged: false,
-			blocksChargedTotal: row.timeBlocksCharged ?? 0,
-			blocksJustCharged: 0,
-			tokensCharged: 0,
-			meetingEndsAt: row.meetingEndsAt.toISOString(),
-			nextBlockWillChargeTokens: 1,
-			message: `Waiting for the client to pay ₱${REN_MEETING_EXTENSION_PHP}. The next 30 minutes start after that payment, and 1 Qredit is charged then.`,
-			...wallet,
-			sessionRoomId: row.roomId,
-		}
-		if (row.extensionRequestedAt) return waiting
-
-		const nowMs = Date.now()
-		const endsMs = row.meetingEndsAt.getTime()
-		if (nowMs < endsMs - 15_000) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "You can add 30 minutes once this block is about to end",
-			})
-		}
-		if (nowMs > endsMs + REN_MEETING_EXTENSION_DECISION_MS) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This block has already ended and can no longer be extended",
-			})
-		}
-
-		const now = new Date()
-		const [updated] = await db
-			.update(sessionRooms)
-			.set({ extensionRequestedAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(sessionRooms.id, row.roomId),
-					isNull(sessionRooms.extensionRequestedAt),
-					isNull(sessionRooms.endedAt)
-				)
-			)
-			.returning({ id: sessionRooms.id })
-		if (!updated) return waiting
-		return waiting
+		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		return this.startRenMeetingExtension({
+			appointmentId,
+			roomId: row.roomId,
+			meetingEndsAt: row.meetingEndsAt,
+			timeBlocksCharged: row.timeBlocksCharged ?? 0,
+			extensionAlreadyRequested: Boolean(row.extensionRequestedAt),
+			extensionPhp: notarialFeePhp > 0 ? REN_MEETING_EXTENSION_PHP : 0,
+			wallet,
+		})
 	}
 
 	/**
-	 * Start a requested 30-minute block after the ₱50 is paid. Charges 1 Qredit.
-	 * Returns null when nothing is waiting.
+	 * Claim the extension, debit 1 Qredit, and start the block. A positive quote
+	 * records `extensionPhp` on the ledger for audit. The client pays that outside
+	 * the meeting, so a failed debit clears the request and leaves no checkout open.
 	 */
-	async grantPendingRenMeetingExtension(appointmentId: string): Promise<{
+	private async startRenMeetingExtension(input: {
+		appointmentId: string
+		roomId: string
+		meetingEndsAt: Date
+		timeBlocksCharged: number
+		extensionAlreadyRequested: boolean
+		extensionPhp: number
+		wallet: { availableTokens: number; tokenDebt: number }
+	}): Promise<{
+		charged: boolean
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		nextBlockWillChargeTokens: number
+		message: string | null
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string | null
+	}> {
+		if (!input.extensionAlreadyRequested) {
+			const nowMs = Date.now()
+			const endsMs = input.meetingEndsAt.getTime()
+			if (!renMeetingExtensionOfferOpen({ nowMs, meetingEndsAtMs: endsMs })) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						nowMs < endsMs
+							? "You can add 30 minutes in the last 5 minutes of this block"
+							: "This block has already ended and can no longer be extended",
+				})
+			}
+
+			const now = new Date()
+			await db
+				.update(sessionRooms)
+				.set({ extensionRequestedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(sessionRooms.id, input.roomId),
+						isNull(sessionRooms.extensionRequestedAt),
+						isNull(sessionRooms.endedAt)
+					)
+				)
+		}
+
+		try {
+			const granted = await this.grantPendingRenMeetingExtension(input.appointmentId, {
+				extensionPhp: input.extensionPhp,
+			})
+			if (granted) {
+				return {
+					charged: true,
+					blocksChargedTotal: granted.blocksChargedTotal,
+					blocksJustCharged: 1,
+					tokensCharged: granted.tokensCharged,
+					meetingEndsAt: granted.meetingEndsAt,
+					nextBlockWillChargeTokens: 1,
+					message: granted.message,
+					availableTokens: granted.availableTokens,
+					tokenDebt: granted.tokenDebt,
+					sessionRoomId: granted.sessionRoomId,
+				}
+			}
+
+			const [fresh] = await db
+				.select({
+					meetingEndsAt: sessionRooms.meetingEndsAt,
+					timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, input.roomId))
+				.limit(1)
+			const blocksChargedTotal = fresh?.timeBlocksCharged ?? input.timeBlocksCharged
+			const blocksJustCharged = Math.max(0, blocksChargedTotal - input.timeBlocksCharged)
+			if (blocksJustCharged === 0) {
+				await this.cancelPendingRenMeetingExtension(input.appointmentId)
+			}
+			return {
+				charged: blocksJustCharged > 0,
+				blocksChargedTotal,
+				blocksJustCharged,
+				tokensCharged: blocksJustCharged,
+				meetingEndsAt: fresh?.meetingEndsAt?.toISOString() ?? input.meetingEndsAt.toISOString(),
+				nextBlockWillChargeTokens: 1,
+				message:
+					blocksJustCharged > 0
+						? input.extensionPhp > 0
+							? `Added 30 minutes. ₱${input.extensionPhp} is recorded for audit. The client pays you outside this meeting.`
+							: "Added 30 minutes. 1 Qredit was charged."
+						: null,
+				...input.wallet,
+				sessionRoomId: input.roomId,
+			}
+		} catch (error) {
+			await this.cancelPendingRenMeetingExtension(input.appointmentId)
+			throw error
+		}
+	}
+
+	/**
+	 * Start a requested 30-minute block and charge 1 Qredit. A positive quote records
+	 * `extensionPhp` for audit; that amount is not collected in the meeting.
+	 * A ₱0 quote passes `extensionPhp: 0`. Returns null when nothing is waiting.
+	 */
+	async grantPendingRenMeetingExtension(
+		appointmentId: string,
+		opts?: { extensionPhp?: number }
+	): Promise<{
 		meetingEndsAt: string
 		blocksChargedTotal: number
 		tokensCharged: number
@@ -2680,12 +2772,17 @@ export class TokensService {
 			.limit(1)
 		if (!row?.extensionRequestedAt || row.endedAt || !row.enpUserId) return null
 
+		const extensionPhp = Math.max(0, Math.floor(opts?.extensionPhp ?? REN_MEETING_EXTENSION_PHP))
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
 			appointmentId,
 			row.enpUserId
 		)
 		const blocksCharged = row.timeBlocksCharged ?? 0
 		const nextBlocks = blocksCharged + 1
+		const clockAlreadyApplied = renExtensionClockAlreadyApplied({
+			extensionRequestedAtMs: row.extensionRequestedAt.getTime(),
+			meetingEndsAtMs: row.meetingEndsAt?.getTime() ?? Date.now(),
+		})
 		const plan = await this.prepareEnpSpend({
 			userId: row.enpUserId,
 			workspaceSubOrgId,
@@ -2710,8 +2807,10 @@ export class TokensService {
 				})
 			}
 
-			const baseMs = Math.max(now.getTime(), row.meetingEndsAt?.getTime() ?? now.getTime())
-			const nextEnds = new Date(baseMs + REN_MEETING_BLOCK_MS)
+			const endsMs = row.meetingEndsAt?.getTime() ?? now.getTime()
+			const nextEnds = clockAlreadyApplied
+				? new Date(endsMs)
+				: new Date(Math.max(now.getTime(), endsMs) + REN_MEETING_BLOCK_MS)
 			const [updated] = await tx
 				.update(sessionRooms)
 				.set({
@@ -2746,14 +2845,12 @@ export class TokensService {
 				metadata: {
 					reason: "ren_meeting_time_extension",
 					block: nextBlocks,
-					extensionPhp: REN_MEETING_EXTENSION_PHP,
+					extensionPhp,
 					grantedAt: now.toISOString(),
 					debitedFromBalance: applied.debitedFromBalance,
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
-					...(plan.postpaid
-						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-						: {}),
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 					...billerooRedeemLedgerMetadata(plan.redeem),
 				},
 				createdAt: row.extensionRequestedAt ?? now,
@@ -2788,7 +2885,13 @@ export class TokensService {
 			availableTokens: extended.availableTokens,
 			tokenDebt: extended.tokenDebt,
 			sessionRoomId: row.roomId,
-			message: `Added 30 minutes. 1 Qredit was charged, and ₱${REN_MEETING_EXTENSION_PHP} was added to the client's session fee.`,
+			message: clockAlreadyApplied
+				? extensionPhp > 0
+					? `₱${extensionPhp} is recorded for the extra 30 minutes, and 1 Qredit was charged. The client pays you outside this meeting.`
+					: "1 Qredit was charged for the extra 30 minutes."
+				: extensionPhp > 0
+					? `Added 30 minutes. ₱${extensionPhp} is recorded for audit, and 1 Qredit was charged. The client pays you outside this meeting.`
+					: "Added 30 minutes. 1 Qredit was charged.",
 		}
 	}
 
@@ -3894,7 +3997,10 @@ export class TokensService {
 		}
 	}
 
-	private async loadWalletBuckets(userId: string, workspaceSubOrgId: string): Promise<WalletBuckets> {
+	private async loadWalletBuckets(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<WalletBuckets> {
 		return this.loadWalletBucketsTx(db, userId, workspaceSubOrgId)
 	}
 

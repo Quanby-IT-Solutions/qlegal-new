@@ -141,7 +141,7 @@ function WizardProgress({ step }: { step: WizardStep }) {
 					<li key={item} className="flex items-center gap-2">
 						<span
 							className={cn(
-								"inline-flex size-6 items-center justify-center rounded-full text-[11px] font-semibold",
+								"inline-flex size-6 items-center justify-center rounded-full text-[0.6875rem] font-semibold",
 								done || active
 									? "bg-primary text-primary-foreground"
 									: "bg-muted text-muted-foreground"
@@ -536,7 +536,7 @@ export function IntakeJoinContent({ token }: { token: string }) {
 													<div className="min-w-36 shrink-0">
 														<span className="text-muted-foreground text-sm">{field.label}</span>
 														{hint ? (
-															<Badge variant="secondary" className="mt-1 block w-fit text-[10px]">
+															<Badge variant="secondary" className="mt-1 block w-fit text-[0.625rem]">
 																{hint}
 															</Badge>
 														) : null}

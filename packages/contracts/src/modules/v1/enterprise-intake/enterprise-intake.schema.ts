@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import {
+	NewBookingSignerAdmissionModeSchema,
+	SignerAdmissionModeEnum,
+} from "../appointments/signer-admission-mode.js"
 
 export const IntakeFieldTypeSchema = z.enum([
 	"text",
@@ -46,8 +49,8 @@ export const EnterpriseIntakeWorkflowSchema = z.object({
 	enpDocumentTypeIds: z.array(z.string()),
 	downstreamKind: z.enum(["document_review", "appointment"]),
 	/**
-	 * Enterprise default: admit signers one-at-a-time (`queued_1to1`) or shared room.
-	 * Only meaningful for firm remote/hybrid REN sessions.
+	 * Admit signers one-at-a-time (`queued_1to1`) or in a shared room.
+	 * Queued mode is only meaningful for remote and hybrid video sessions.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	isActive: z.boolean(),
@@ -62,7 +65,7 @@ export const UpsertEnterpriseIntakeWorkflowSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	enpDocumentTypeIds: z.array(z.string()).default([]),
 	downstreamKind: z.enum(["document_review", "appointment"]).default("document_review"),
-	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
+	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.default("shared_room"),
 	isActive: z.boolean().default(true),
 })
 

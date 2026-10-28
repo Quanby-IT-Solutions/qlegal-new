@@ -117,6 +117,10 @@ export const UserProfileSchema = z.object({
 	identityReverifyReason: z.enum(["flow_upgrade"]).nullable().optional(),
 	/** HyperVerge transaction ID of the blocked KYC attempt, for support; only set while blocked. */
 	identityBlockedReference: z.string().nullable().optional(),
+	/** True after the first successful KYC until the user confirms the captured name. */
+	kycNameReviewRequired: z.boolean().optional(),
+	/** False while the ID name for that first KYC is still being read. */
+	kycNameCaptureSettled: z.boolean().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
 	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
@@ -129,6 +133,8 @@ export const UserProfileSchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Short biography shown on the profile and on Book a Consultation. */
 	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null or empty means none is stored. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
 	/** BIR VAT registration; VAT is added to client quotes only when `vat`. ENP-only. */
@@ -369,6 +375,7 @@ export const UpdateProfileSchema = z
 		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		bionote: z.string().max(2000).optional(),
+		paymentCancellationPolicy: z.string().max(2000).optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
 		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 		tin: EnpTinInputSchema.optional(),

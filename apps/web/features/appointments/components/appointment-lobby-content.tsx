@@ -98,12 +98,28 @@ import {
 } from "./ren-session-attestation-panel"
 
 const GUEST_LOBBY_POLL_MS = 20_000
+const QUEUED_SCHEDULE_RETRY_MS = 15_000
+/** Matches backend `APPOINTMENT_SESSION_LEAD_MINUTES` default. */
+const SESSION_LEAD_MINUTES = 15
 
 function formatLobbyDateTime(iso: string | null | undefined): string | null {
 	if (!iso) return null
 	const date = new Date(iso)
 	if (Number.isNaN(date.getTime())) return null
 	return date.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })
+}
+
+function isQueuedScheduleGateMessage(message: string): boolean {
+	return /Available at |joining window ended|not your signing time|turn is not open|Wait for the notary to call you/i.test(
+		message
+	)
+}
+
+function turnOpensAtFromScheduled(scheduledAt: string | null | undefined): string | null {
+	if (!scheduledAt) return null
+	const date = new Date(scheduledAt)
+	if (Number.isNaN(date.getTime())) return null
+	return new Date(date.getTime() - SESSION_LEAD_MINUTES * 60_000).toISOString()
 }
 
 function GuestAwaitingSessionCard({
@@ -341,6 +357,19 @@ export function AppointmentLobbyContent({
 			})
 		})
 	}, [appointmentId, currentUserIdHint, isEnpHint, queueWaiting])
+
+	/** Retry join when the schedule window opens without requiring a full page refresh. */
+	React.useEffect(() => {
+		if (!queueWaiting || isEnpHint) return
+		const id = window.setInterval(() => {
+			if (enterInFlightRef.current) return
+			enterInFlightRef.current = true
+			void enterMeetingRef.current().finally(() => {
+				enterInFlightRef.current = false
+			})
+		}, QUEUED_SCHEDULE_RETRY_MS)
+		return () => window.clearInterval(id)
+	}, [queueWaiting, isEnpHint])
 
 	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
 		if (isGuestInvite) {
@@ -795,16 +824,27 @@ export function AppointmentLobbyContent({
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const livenessOk = isConsultation || identityOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
+	const queuedSignerScheduledAt =
+		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
+			? lobbyCheck.scheduledAt
+			: (meetingApt?.sessionSignerSlots?.find(slot => slot.role === "principal")?.scheduledAt ??
+				meetingApt?.scheduledAt ??
+				null)
+	const queuedSignerTurnOpensAt =
+		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
+			? lobbyCheck.opensAt
+			: turnOpensAtFromScheduled(queuedSignerScheduledAt)
+
 	const enterButtonLabel = busy
 		? queueWaiting
-			? "Waiting in queue…"
+			? "Waiting for your turn…"
 			: "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
 				: queueWaiting
-					? "Join when called"
+					? "Waiting for your turn…"
 					: (isEnpForAppointment || isClientForAppointment) &&
 						  meetingApt?.status === "confirmed" &&
 						  !isCommissionHearing
@@ -901,23 +941,13 @@ export function AppointmentLobbyContent({
 			if (!(await persistLobbyAttestations())) return
 			if (isGuestInvite && guestInviteToken) {
 				if (queueWaiting || queueQ.data?.signerAdmissionMode === "queued_1to1") {
-					const myStatus = queueQ.data?.entries.find(e => e.signerUserId === currentUserId)?.status
-					if (myStatus !== "connecting" && myStatus !== "in_notarization") {
-						setQueueWaiting(true)
-						try {
-							await joinSignerWaiting.mutateAsync({ appointmentId })
-						} catch {
-							// Guest may not be seeded yet; keep waiting UI.
-						}
-						await queueQ.refetch()
-						const refreshed = await queueQ.refetch()
-						const status = refreshed.data?.entries.find(
-							e => e.signerUserId === currentUserId
-						)?.status
-						if (status !== "connecting" && status !== "in_notarization") {
-							return
-						}
+					setQueueWaiting(true)
+					try {
+						await joinSignerWaiting.mutateAsync({ appointmentId })
+					} catch {
+						// Guest may not be seeded yet; keep waiting UI.
 					}
+					await queueQ.refetch()
 				}
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
@@ -929,8 +959,9 @@ export function AppointmentLobbyContent({
 					return
 				} catch (e) {
 					const message = getOrpcMutationErrorMessage(e, "")
-					if (/Wait for the notary to call you/i.test(message)) {
+					if (isQueuedScheduleGateMessage(message)) {
 						setQueueWaiting(true)
+						setMeetErr(null)
 						return
 					}
 					throw e
@@ -975,11 +1006,7 @@ export function AppointmentLobbyContent({
 			if (queued) {
 				setQueueWaiting(true)
 				await joinSignerWaiting.mutateAsync({ appointmentId })
-				const refreshed = await queueQ.refetch()
-				const status = refreshed.data?.entries.find(e => e.signerUserId === currentUserId)?.status
-				if (status !== "connecting" && status !== "in_notarization") {
-					return
-				}
+				await queueQ.refetch()
 			}
 
 			const join = (await issueJoin.mutateAsync(appointmentId)) as JoinTokenPayload
@@ -990,7 +1017,7 @@ export function AppointmentLobbyContent({
 				e,
 				"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
 			)
-			if (/Wait for the notary to call you/i.test(message)) {
+			if (isQueuedScheduleGateMessage(message)) {
 				setQueueWaiting(true)
 				setMeetErr(null)
 				return
@@ -1202,6 +1229,8 @@ export function AppointmentLobbyContent({
 								snapshot={queueQ.data}
 								currentUserId={currentUserId}
 								connecting={busy}
+								turnOpensAt={queuedSignerTurnOpensAt}
+								scheduledAt={queuedSignerScheduledAt}
 								onRefresh={() => void queueQ.refetch()}
 							/>
 						) : null}

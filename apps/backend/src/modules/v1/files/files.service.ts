@@ -33,8 +33,12 @@ import {
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import {
+	appointmentAcceptsQuotePaymentProof,
+	isRenMeetingExtensionPayment,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -400,9 +404,10 @@ export class FilesService {
 	async uploadAppointmentAttachmentForClientByEnp(args: {
 		enpUserId: string
 		clientUserId: string
+		clientEmail?: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
-		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId))) {
+		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId, args.clientEmail))) {
 			throw new BadRequestException(
 				"You can only upload for clients you have worked with or clients of your firm"
 			)
@@ -519,8 +524,8 @@ export class FilesService {
 		if (!enp?.subOrgId) {
 			throw new BadRequestException("Start the ENP application before uploading a certificate")
 		}
-		if (enp.courseCompletedAt || enp.status === "approved") {
-			throw new BadRequestException("Your ENP application is already approved")
+		if (enp.status === "approved") {
+			throw new BadRequestException("Your commission certificate is already approved")
 		}
 
 		const { fileObjectId } = await this.uploadMultipart({
@@ -540,6 +545,7 @@ export class FilesService {
 				commissionCertificateReviewedAt: null,
 				commissionCertificateReviewedByUserId: null,
 				commissionCertificateRejectionReason: null,
+				commissionCertificateNoticeDismissedAt: new Date(),
 				updatedAt: new Date(),
 			})
 			.where(eq(enpProfiles.userId, args.userId))
@@ -547,7 +553,7 @@ export class FilesService {
 		return { fileObjectId, status: "pending" }
 	}
 
-	/** Client's proof of a direct (GCash, Maya, bank) quote payment; stored in their own workspace. */
+	/** Client's proof of a direct (GCash, Maya, bank) payment; stored in their own workspace. */
 	async uploadQuotePaymentProof(args: {
 		userId: string
 		appointmentId: string
@@ -565,7 +571,17 @@ export class FilesService {
 		if (!apt || apt.clientUserId !== args.userId) {
 			throw new BadRequestException("Appointment not found")
 		}
-		if (apt.status !== "quote_sent" || apt.quotePaymentChannel !== "external") {
+		const hasOpenRenExtensionIntent =
+			apt.status === "in_session" || apt.status === "confirmed"
+				? await this.hasOpenRenExtensionPaymentIntent(args.appointmentId)
+				: false
+		if (
+			!appointmentAcceptsQuotePaymentProof({
+				status: apt.status,
+				quotePaymentChannel: apt.quotePaymentChannel,
+				hasOpenRenExtensionIntent,
+			})
+		) {
 			throw new BadRequestException("This quote does not accept proof of payment")
 		}
 
@@ -577,6 +593,22 @@ export class FilesService {
 			rawPurpose: "quote_payment_proof",
 		})
 		return { fileObjectId }
+	}
+
+	/** Open direct-to-ENP checkout for the extra ₱50 that starts the next 30 minutes. */
+	private async hasOpenRenExtensionPaymentIntent(appointmentId: string): Promise<boolean> {
+		const open = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "external"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+		return open.some(row => isRenMeetingExtensionPayment(row.metadata))
 	}
 
 	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase awaiting proof. */

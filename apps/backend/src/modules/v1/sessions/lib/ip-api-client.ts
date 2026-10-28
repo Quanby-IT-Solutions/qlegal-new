@@ -1,5 +1,12 @@
 import { Logger } from "@nestjs/common"
 
+import {
+	recordLocationAdvisorySignal,
+	withReputationMetrics,
+} from "@/common/metrics/observe-location-verdict"
+
+import { createIpReputationCache } from "./ip-reputation-cache"
+
 const log = new Logger("LocationIpApi")
 
 interface IpApiResponse {
@@ -25,7 +32,11 @@ export interface IpApiCheckResult {
 	checked: boolean
 	/** True when ip-api `proxy` field is true (VPN/anonymizer). */
 	isProxy: boolean
-	/** True when ip-api `hosting` field is true (datacenter); not used alone to block. */
+	/**
+	 * True when ip-api `hosting` field is true (datacenter range). Never blocks on
+	 * its own: carrier NAT pools are routinely labelled hosting, so this flagged
+	 * ordinary PH cellular subscribers as VPN users. Kept for audit/debug only.
+	 */
 	isHosting: boolean
 	countryCode: string | null
 	isp: string | null
@@ -33,6 +44,15 @@ export interface IpApiCheckResult {
 	transportMode: IpApiTransportMode
 	authoritative: boolean
 	message?: string
+}
+
+const cache = createIpReputationCache<IpApiCheckResult>({
+	isCacheable: result => result.checked,
+})
+
+/** Drop cached verdicts — tests only. */
+export function clearIpApiCache(): void {
+	cache.clear()
 }
 
 /**
@@ -43,6 +63,17 @@ export interface IpApiCheckResult {
  * proxycheck.io lane before hard-blocking the user.
  */
 export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
+	return cache.resolve(ip, () =>
+		withReputationMetrics(
+			"ip-api",
+			"ip-check",
+			r => r.checked,
+			() => fetchIpApi(ip)
+		)
+	)
+}
+
+async function fetchIpApi(ip: string): Promise<IpApiCheckResult> {
 	const baseUrl = "http://ip-api.com/json"
 	const transportMode: IpApiTransportMode = "insecure_http"
 	const authoritative = false
@@ -88,6 +119,8 @@ export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
 
 		const isProxy = data.proxy === true
 		const isHosting = data.hosting === true
+		// Counted, never blocked: this is the label that flagged carrier NAT pools.
+		if (isHosting && !isProxy) recordLocationAdvisorySignal("ip_api_hosting")
 
 		return {
 			checked: true,

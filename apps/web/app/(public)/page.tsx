@@ -8,7 +8,8 @@ import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import "@/features/home/landing-brand.css"
 
 import { brand } from "@/core/brand/brand"
-import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
+// import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
+import { NotieSupportWidget } from "@/features/home/chatbot/components/notie-support-widget"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -84,7 +85,8 @@ export default async function Page() {
 					<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
 					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 				</main>
-				<ChatbotWidgetLoader />
+				{/* <ChatbotWidgetLoader /> */}
+				<NotieSupportWidget />
 			</div>
 		</LandingSmoothScroll>
 	)

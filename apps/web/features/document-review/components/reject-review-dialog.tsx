@@ -24,9 +24,15 @@ interface RejectReviewDialogProps {
 	request: DocumentReviewRequest | null
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	onSuccess?: () => void
 }
 
-export function RejectReviewDialog({ request, open, onOpenChange }: RejectReviewDialogProps) {
+export function RejectReviewDialog({
+	request,
+	open,
+	onOpenChange,
+	onSuccess,
+}: RejectReviewDialogProps) {
 	const reject = useRejectDocumentReviewRequestMutation()
 	const [reason, setReason] = React.useState("")
 
@@ -46,6 +52,7 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 					: "Request declined — upload returned to the open pool for other notaries"
 			)
 			onOpenChange(false)
+			onSuccess?.()
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not decline the request")
 		}

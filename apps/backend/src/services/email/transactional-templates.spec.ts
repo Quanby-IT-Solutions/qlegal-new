@@ -189,6 +189,15 @@ describe("appointment lifecycle and void emails", () => {
 		})
 		expect(declined.text).toContain("Reason given: Fully booked that week")
 
+		const rebook = renderTransactionalEmail("appointment_declined", {
+			...VARS,
+			declineReason: "This notary did not proceed",
+			appointmentUrl: "https://example.com/book-appointments?tab=find-notary",
+			ctaLabel: "Find a Notary",
+		})
+		expect(rebook.text).toContain("Find a Notary")
+		expect(rebook.text).toContain("https://example.com/book-appointments?tab=find-notary")
+
 		const cancelled = renderTransactionalEmail("appointment_cancelled", {
 			...VARS,
 			reason: "Client requested a different date",
@@ -315,5 +324,52 @@ describe("appointment lifecycle and void emails", () => {
 		expect(mail.html).not.toContain("<script>")
 		expect(mail.html).toContain("&lt;script&gt;")
 		expect(mail.html).toContain("a &amp; b")
+	})
+})
+
+describe("quote lifecycle transactional emails", () => {
+	const VARS = {
+		name: "Ada Client",
+		enpName: "Atty. M. Reyes",
+		clientName: "Ada Client",
+		title: "Deed of Absolute Sale",
+		totalPhp: "1,500",
+		roleLabel: "notary",
+		reviewUrl: "http://localhost:3001/upload-document/abc",
+	}
+
+	it.each(["upload_needs_quote", "upload_needs_quote_enp", "quote_sent", "quote_sent_enp"] as const)(
+		"renders %s as a real email, not a variable dump",
+		template => {
+			const mail = renderTransactionalEmail(template, VARS)
+
+			expect(mail.text).not.toContain(`${template}\n`)
+			expect(mail.text).not.toContain("title:")
+			expect(mail.text).toContain("Deed of Absolute Sale")
+			expect(mail.subject.length).toBeGreaterThan(0)
+		}
+	)
+
+	it("tells the client a quote is waiting and the ENP that one is needed", () => {
+		const client = renderTransactionalEmail("upload_needs_quote", VARS)
+		expect(client.subject).toBe("Your upload is waiting for a quote")
+		expect(client.text).toContain("Atty. M. Reyes has been notified to send a quote")
+
+		const enp = renderTransactionalEmail("upload_needs_quote_enp", VARS)
+		expect(enp.subject).toBe("An upload needs a quote from you")
+		expect(enp.text).toContain("Ada Client submitted")
+		expect(enp.text).toContain("waiting for your quote")
+	})
+
+	it("tells both sides when a quote was sent", () => {
+		const client = renderTransactionalEmail("quote_sent", VARS)
+		expect(client.subject).toBe("Your notary sent a quote")
+		expect(client.text).toContain("sent a quote")
+		expect(client.text).toContain("₱1,500")
+
+		const enp = renderTransactionalEmail("quote_sent_enp", VARS)
+		expect(enp.subject).toBe("Your quote was sent to the client")
+		expect(enp.text).toContain("was sent to Ada Client")
+		expect(enp.text).toContain("₱1,500")
 	})
 })

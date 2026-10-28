@@ -10,12 +10,12 @@ catalog:
   "@nestjs/core": ^11.1.18
   "@orpc/contract": ^1.15.0
   "@orpc/nest": ^1.15.0
+  "@t3-oss/env-core": ^0.13.10
+  "@t3-oss/env-nextjs": ^0.13.10
   "@tailwindcss/postcss": ^4.1.18
   "@tanstack/eslint-plugin-query": ^5.91.2
   "@tanstack/react-form": ^1.27.7
   "@tanstack/react-query": ^5.90.16
-  "@t3-oss/env-core": ^0.13.10
-  "@t3-oss/env-nextjs": ^0.13.10
   "@turbo/gen": ^2.9.14
   "@types/node": ^22.19.3
   "@types/pg": ^8.16.0
@@ -23,10 +23,10 @@ catalog:
   "@types/react-dom": 19.2.3
   better-auth: 1.6.22
   dotenv: ^16.6.1
-  drizzle-orm: 1.0.0-beta.9-e89174b
+  drizzle-orm: 1.0.0-beta.20
   eslint: ^9.39.2
   nestjs-zod: ^5.1.1
-  next: 16.3.8
+  next: 16.4.1
   pg: ^8.16.3
   prettier: ^3.7.4
   react: 19.2.3
@@ -36,7 +36,7 @@ catalog:
   turbo: ^2.9.14
   typescript: ^5.9.3
   typescript-eslint: ^8.52.0
-  zod: ^4.3.5
+  zod: 4.3.5
 
 catalogs:
   react19:
@@ -61,84 +61,13 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
-  "@types/minimatch": 5.1.2
-  "@types/react": 19.2.7
-  "@types/react-dom": 19.2.3
   "@babel/core": 7.29.7
   "@graphql-tools/utils": 12.0.1
   "@humanfs/node": 0.16.8
   "@isaacs/brace-expansion": 5.0.1
   "@nestjs/core": 11.1.18
   "@nestjs/microservices": 11.2.5
-  "@turbo/workspaces": 2.9.14
-  "@vitest/mocker": 4.1.12
-  "@xhmikosr/decompress": 10.2.2
-  axios: 1.20.0
-  baseline-browser-mapping: 2.11.0
-  body-parser: 2.3.0
-  browserslist: 4.29.4
-  diff: 4.0.4
-  engine.io: 6.6.11
-  fast-uri: 3.1.9
-  fflate: 0.8.3
-  file-type: 21.3.2
-  follow-redirects: 1.16.1
-  glob: 10.5.0
-  handlebars: 4.7.10
-  ip-address: 10.7.4
-  "js-yaml@3": 3.15.2
-  kysely: 0.28.18
-  "minimatch@10": 10.2.6
-  nodemailer: 10.0.9
-  picomatch: 4.0.4
-  piscina: 4.9.4
-  proxy-addr: 2.0.8
-  qs: 6.16.1
-  serialize-javascript: 7.0.5
-  sharp: 0.35.5
-  sprintf-js: 1.1.3
-  source-map-js: 1.2.2
-  tmp: 0.2.6
-  uuid: 11.1.1
-  vite: 8.1.6
-  vitest: 4.1.12
-  webpack: 5.112.0
-  yauzl: 3.4.0
-  # Transitive via drizzle-orm > gel (unused Gel-DB peer driver, not the Postgres driver this
-  # app runs on). Forces the shell-quote DoS/escaping fixes without touching drizzle-orm itself
-  # (pinned to a beta build, tracked separately under BLG/DEP-02). GHSA-w7jw-789q-3m8p (critical),
-  # GHSA-395f-4hp3-45gv (high).
-  shell-quote: 1.12.0
-  # CFG-5 first-scan triage (#354) — remaining transitive high-severity advisories. Version-
-  # targeted where multiple majors of the same package coexist in the tree, so this doesn't
-  # disturb an already-safe/unrelated major line.
-  multer: 2.4.0
-  defu: ^6.1.5
-  fast-xml-builder: ^1.1.7
-  form-data: ^4.0.6
-  lodash: ^4.18.0
-  path-to-regexp: ^8.4.0
-  socket.io-parser: ^4.2.7
-  undici: 7.30.1
-  postcss: ^8.5.18
-  "ws@7": ^7.5.11
-  "ws@8": ^8.21.0
-  "picomatch@2": ^2.3.2
-  "js-yaml@4": 4.3.2
-  "brace-expansion@1": 1.1.21
-  "brace-expansion@2": 2.1.7
-  "minimatch@3": ^3.1.4
-  "minimatch@9": ^9.0.7
-  "nanoid@3": ^3.3.18
-  "nanoid@5": ^5.1.16
-  # TipTap (personal template editor) ships ~30 packages that must share one @tiptap/core:
-  # StarterKit's caret ranges otherwise pull newer sub-extensions than core, which then
-  # import core exports that do not exist yet. Keep every @tiptap/* on the same version.
   "@tiptap/core": 3.31.4
-  "@tiptap/pm": 3.31.4
-  "@tiptap/react": 3.31.4
-  "@tiptap/starter-kit": 3.31.4
-  "@tiptap/extensions": 3.31.4
   "@tiptap/extension-blockquote": 3.31.4
   "@tiptap/extension-bold": 3.31.4
   "@tiptap/extension-bubble-menu": 3.31.4
@@ -165,10 +94,67 @@ overrides:
   "@tiptap/extension-text": 3.31.4
   "@tiptap/extension-text-align": 3.31.4
   "@tiptap/extension-underline": 3.31.4
-  # NOT overridable: vite resolves as a pure peer dependency of better-auth's own vitest
-  # devDependency (never executed at runtime by consumers) — pnpm overrides don't reach
-  # peer-only auto-installs. GHSA-v2wj-q39q-566r, GHSA-p9ff-h696-f583, GHSA-fx2h-pf6j-xcff
-  # (all high). Confirmed test-tooling-only; waiting on better-auth to bump its own vitest pin.
+  "@tiptap/extensions": 3.31.4
+  "@tiptap/pm": 3.31.4
+  "@tiptap/react": 3.31.4
+  "@tiptap/starter-kit": 3.31.4
+  "@turbo/workspaces": 2.9.14
+  "@types/minimatch": 5.1.2
+  "@types/react": 19.2.7
+  "@types/react-dom": 19.2.3
+  "@vitest/mocker": 4.1.12
+  "@xhmikosr/decompress": 10.2.2
+  axios: 1.20.0
+  baseline-browser-mapping: 2.11.0
+  body-parser: 2.3.0
+  brace-expansion@1: 1.1.21
+  brace-expansion@2: 2.1.7
+  browserslist: 4.29.4
+  defu: ^6.1.5
+  diff: 4.0.4
+  engine.io: 6.6.11
+  fast-uri: 3.1.9
+  fast-xml-builder: ^1.1.7
+  fflate: 0.8.3
+  file-type: 21.3.2
+  follow-redirects: 1.16.1
+  form-data: ^4.0.6
+  glob: 10.5.0
+  handlebars: 4.7.10
+  ip-address: 10.7.4
+  js-yaml@3: 3.15.2
+  js-yaml@4: 4.3.2
+  kysely: 0.28.18
+  lodash: ^4.18.0
+  minimatch@10: 10.2.6
+  minimatch@3: ^3.1.4
+  minimatch@9: ^9.0.7
+  multer: 2.4.0
+  nanoid@3: ^3.3.18
+  nanoid@5: ^5.1.16
+  nodemailer: 10.0.9
+  path-to-regexp: ^8.4.0
+  picomatch: 4.0.4
+  picomatch@2: ^2.3.2
+  piscina: 4.9.4
+  postcss: ^8.5.18
+  proxy-addr: 2.0.8
+  qs: 6.16.1
+  serialize-javascript: 7.0.5
+  sharp: 0.35.5
+  shell-quote: 1.12.0
+  socket.io-parser: ^4.2.7
+  source-map-js: 1.2.2
+  sprintf-js: 1.1.3
+  tmp: 0.2.6
+  undici: 7.30.1
+  uuid: 11.1.1
+  vite: 8.1.6
+  vitest: 4.1.12
+  webpack: 5.112.0
+  ws@7: ^7.5.11
+  ws@8: ^8.21.0
+  yauzl: 3.4.0
 
 publicHoistPattern:
   - "@ianvs/prettier-plugin-sort-imports"

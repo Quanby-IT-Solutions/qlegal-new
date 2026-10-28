@@ -15,21 +15,19 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 
 /**
  * Superadmin approval of the uploaded commission certificate finishes ENP setup immediately.
- * The applicant must not stay on practice-profile / course steps after that approval.
+ * Legacy ENPs certified before that upload flow (`certificate_status = certified`) are treated
+ * the same so they are not forced through the new prompt.
  */
 function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
-	return enp.commissionCertificateStatus === "approved"
+	return (
+		enp.commissionCertificateStatus === "approved" || enp.certificateStatus === "certified"
+	)
 }
 
-/** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */
+/** ENP certification path finished — approved upload or legacy certified status grants ENP. */
 export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 	if (!enp) return false
-	if (hasApprovedCommissionCertificate(enp)) return true
-	if (!isEnpPracticeProfileComplete(enp)) return false
-	if (!enp.courseCompletedAt) return false
-	if (isLmsCertificationPath()) return true
-	if (enp.certificateStatus === "none") return false
-	return true
+	return hasApprovedCommissionCertificate(enp)
 }
 
 function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {

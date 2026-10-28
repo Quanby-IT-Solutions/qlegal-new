@@ -49,6 +49,13 @@ vi.mock("@/features/auth/lib/clear-better-auth-cookies", () => ({
 	clearBetterAuthBrowserState: mocks.clearBetterAuthBrowserState,
 }))
 
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: {
+		signOut: () => Promise.resolve(undefined),
+		$store: { notify: () => undefined },
+	},
+}))
+
 describe("AuthRoutesShell", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()

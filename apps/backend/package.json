@@ -20,6 +20,7 @@
 		"sc:smoke": "node scripts/sc-enfp-smoke.mjs",
 		"email:resend:domain": "node scripts/resend-domain.mjs",
 		"email:resend:probe": "node scripts/resend-probe.mjs",
+		"location:proxycheck:probe": "node scripts/proxycheck-probe.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -66,7 +67,7 @@
 		"muhammara": "^6.0.6",
 		"multer": "^2.4.0",
 		"nestjs-zod": "^5.1.1",
-		"nodemailer": "^10.0.9",
+		"nodemailer": "^10.0.10",
 		"openai": "^6.45.0",
 		"pdf-lib": "^1.17.1",
 		"pg": "catalog:",
@@ -75,7 +76,7 @@
 		"qrcode": "^1.5.4",
 		"reflect-metadata": "^0.2.2",
 		"rxjs": "^7.8.2",
-		"sanitize-html": "2.17.0",
+		"sanitize-html": "2.18.1",
 		"socket.io": "^4.8.3",
 		"zod": "catalog:"
 	},
@@ -121,6 +122,20 @@
 		"rootDir": "src",
 		"testRegex": ".*\\.spec\\.ts$",
 		"transform": {
+			"/jose/.*\\.js$": [
+				"@swc/jest",
+				{
+					"jsc": {
+						"parser": {
+							"syntax": "ecmascript"
+						},
+						"target": "es2022"
+					},
+					"module": {
+						"type": "commonjs"
+					}
+				}
+			],
 			"^.+\\.(t|j)s$": [
 				"ts-jest",
 				{
@@ -142,7 +157,7 @@
 			]
 		},
 		"transformIgnorePatterns": [
-			"node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/))"
+			"node_modules/(?!.*(\\.mjs$|jose/|@orpc/|rou3/|@t3-oss/|@noble/|htmlparser2/|entities/|domhandler/|domutils/|dom-serializer/|domelementtype/|nth-check/|css-select/|css-what/|boolbase/))"
 		],
 		"collectCoverageFrom": [
 			"**/*.(t|j)s"

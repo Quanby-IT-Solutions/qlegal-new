@@ -28,6 +28,8 @@ vi.mock("@/core/hooks/use-webrtc-leak-detection", () => ({
 vi.mock("@/features/sessions/api/location-verification.hooks", () => ({
 	useLocationVerification: vi.fn(),
 	useQuickVpnCheck: vi.fn(),
+	// Used by VpnDetectedDialog's report action; needs no query client here.
+	useDisputeVpnBlock: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 const mockUseGeolocation = vi.mocked(useGeolocation)
@@ -91,9 +93,9 @@ describe("LobbyLocationBlocker", () => {
 		})
 	})
 
-	it("waits through a low-accuracy fix and verifies once accuracy becomes acceptable", async () => {
+	it("submits a low-accuracy fix for Philippines verification", async () => {
 		mockUseQuickVpnCheckPassed()
-		let geoState = {
+		const geoState = {
 			position: mockPosition(850),
 			bestPosition: mockPosition(850),
 			error: null,
@@ -103,35 +105,17 @@ describe("LobbyLocationBlocker", () => {
 		}
 		mockUseGeolocation.mockImplementation(() => geoState)
 
-		const { rerender } = renderLobby()
-		expect(verifyLocationMutate).not.toHaveBeenCalled()
-
-		geoState = {
-			position: mockPosition(95),
-			bestPosition: mockPosition(95),
-			error: null,
-			isLoading: false,
-			isTimedOut: false,
-			clearWatch: vi.fn(),
-		}
-		rerender(
-			<LobbyLocationBlocker
-				appointmentId="apt-1"
-				role="client"
-				livenessVerified
-				onVerifiedChange={vi.fn()}
-			/>
-		)
+		renderLobby()
 
 		await waitFor(() => {
 			expect(verifyLocationMutate).toHaveBeenCalledWith(
-				expect.objectContaining({ accuracyMeters: 95 }),
+				expect.objectContaining({ accuracyMeters: 850 }),
 				expect.any(Object)
 			)
 		})
 	})
 
-	it("shows gps_accuracy_low after acquisition timeout with best observed accuracy", async () => {
+	it("submits the best observed fix after acquisition timeout", async () => {
 		mockUseQuickVpnCheckPassed()
 		mockUseGeolocation.mockReturnValue({
 			position: mockPosition(650),
@@ -144,16 +128,19 @@ describe("LobbyLocationBlocker", () => {
 
 		renderLobby()
 
-		expect(verifyLocationMutate).not.toHaveBeenCalled()
-		expect(await screen.findByText(/GPS Accuracy Too Low/i)).toBeInTheDocument()
-		expect(screen.getByText(/650/)).toBeInTheDocument()
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ accuracyMeters: 650 }),
+				expect.any(Object)
+			)
+		})
 	})
 
-	it("increments the geolocation cycle when retrying after low accuracy", async () => {
+	it("increments the geolocation cycle when no GPS fix is available", async () => {
 		mockUseQuickVpnCheckPassed()
 		mockUseGeolocation.mockReturnValue({
-			position: mockPosition(650),
-			bestPosition: mockPosition(650),
+			position: null,
+			bestPosition: null,
 			error: null,
 			isLoading: false,
 			isTimedOut: true,
@@ -171,44 +158,7 @@ describe("LobbyLocationBlocker", () => {
 		})
 	})
 
-	it("does not immediately reuse a stale timeout after retry starts a new acquisition", async () => {
-		mockUseQuickVpnCheckPassed()
-		let cycleOneCalls = 0
-		mockUseGeolocation.mockImplementation(options => {
-			if (options?.cycle === 1) {
-				cycleOneCalls += 1
-				if (cycleOneCalls > 1) {
-					return {
-						position: null,
-						bestPosition: null,
-						error: null,
-						isLoading: true,
-						isTimedOut: false,
-						clearWatch: vi.fn(),
-					}
-				}
-			}
-
-			return {
-				position: mockPosition(650),
-				bestPosition: mockPosition(650),
-				error: null,
-				isLoading: false,
-				isTimedOut: true,
-				clearWatch: vi.fn(),
-			}
-		})
-
-		renderLobby()
-		await userEvent.click(await screen.findByRole("button", { name: /try again/i }))
-
-		await waitFor(() => {
-			expect(screen.queryByText(/GPS Accuracy Too Low/i)).not.toBeInTheDocument()
-		})
-		expect(verifyLocationMutate).not.toHaveBeenCalled()
-	})
-
-	it("shows best observed accuracy while waiting for a better fix", () => {
+	it("submits the best observed accuracy without waiting for a better fix", async () => {
 		mockUseQuickVpnCheckPassed()
 		mockUseGeolocation.mockReturnValue({
 			position: mockPosition(430),
@@ -220,6 +170,11 @@ describe("LobbyLocationBlocker", () => {
 		})
 
 		renderLobby()
-		expect(screen.getByText(/Accuracy improving/i)).toHaveTextContent("430")
+		await waitFor(() => {
+			expect(verifyLocationMutate).toHaveBeenCalledWith(
+				expect.objectContaining({ accuracyMeters: 430 }),
+				expect.any(Object)
+			)
+		})
 	})
 })

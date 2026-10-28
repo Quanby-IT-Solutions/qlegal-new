@@ -1225,39 +1225,39 @@ export function IenReviewDocumentCard({
 						</p>
 						<div className="flex flex-wrap gap-1.5">
 							{savedAdditionalPrincipalCount > 0 ? (
-								<Badge variant="outline" className="text-[10px] font-normal">
+								<Badge variant="outline" className="text-[0.625rem] font-normal">
 									{savedAdditionalPrincipalCount + 1} client
 									{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
 								</Badge>
 							) : null}
 							{savedWitnessCount > 0 ? (
-								<Badge variant="outline" className="text-[10px] font-normal">
+								<Badge variant="outline" className="text-[0.625rem] font-normal">
 									{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
 								</Badge>
 							) : null}
 							{savedAdditionalEnpCount > 0 ? (
-								<Badge variant="outline" className="text-[10px] font-normal">
+								<Badge variant="outline" className="text-[0.625rem] font-normal">
 									{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
 								</Badge>
 							) : null}
 							{plotDone && !signingComplete ? (
-								<Badge variant="secondary" className="text-[10px] font-normal">
+								<Badge variant="secondary" className="text-[0.625rem] font-normal">
 									Plotted
 								</Badge>
 							) : null}
 							{effectiveLinksSent && !enpSigned ? (
-								<Badge className="gap-1 text-[10px] font-normal">
+								<Badge className="gap-1 text-[0.625rem] font-normal">
 									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 									{isPreSigned ? "Session ready" : "Links sent"}
 								</Badge>
 							) : null}
 							{signingComplete ? (
-								<Badge className="gap-1 bg-emerald-600 text-[10px] font-normal text-white hover:bg-emerald-600">
+								<Badge className="gap-1 bg-emerald-600 text-[0.625rem] font-normal text-white hover:bg-emerald-600">
 									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 									Notarized
 								</Badge>
 							) : enpSigned ? (
-								<Badge className="gap-1 text-[10px] font-normal">
+								<Badge className="gap-1 text-[0.625rem] font-normal">
 									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 									ENP signed
 								</Badge>
@@ -1270,7 +1270,7 @@ export function IenReviewDocumentCard({
 					>
 						{documentTitle}
 					</p>
-					<p className="text-muted-foreground text-[11px] leading-snug wrap-break-word">
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug wrap-break-word">
 						Principal: {principalLabel || "—"}
 						{principal.email ? ` (${principal.email})` : null}
 					</p>
@@ -1288,14 +1288,14 @@ export function IenReviewDocumentCard({
 						<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
 							<div className="min-w-0 space-y-1">
 								<p className="text-xs font-medium">Signers for this document</p>
-								<p className="text-muted-foreground text-[11px] leading-snug">
+								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									{formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
 									{effectiveLinksSent
 										? "Signing links sent — expand to review signers."
 										: "Signers saved — expand to review or edit."}
 								</p>
 								{savedSignersSummary ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										{savedSignersSummary}
 									</p>
 								) : null}
@@ -1368,16 +1368,16 @@ export function IenReviewDocumentCard({
 									Update schedules
 								</Button>
 								{!appointmentId ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										Schedules were set on Send Quote. Prepare the session to reschedule signers.
 									</p>
 								) : schedulesDirty ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										Save to update signing windows. Signers who already received links get a
 										Messages update.
 									</p>
 								) : (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										Pending signers can be rescheduled. Signed signers show “Signed — locked” and
 										cannot be rescheduled.
 									</p>
@@ -1398,17 +1398,17 @@ export function IenReviewDocumentCard({
 									Save signers
 								</Button>
 								{quoteSignersDirty ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										{isPreSigned
 											? "Save signers before sealing so they receive signing links in Messages."
 											: "Save signers before plotting so their fields appear in the signature plotter."}
 									</p>
 								) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										Signers saved for this document.
 									</p>
 								) : !quoteSignersReadyForPlot ? (
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										Complete all {editableQuoteSignerCount} editable signer slot
 										{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then save.
 									</p>
@@ -1504,10 +1504,10 @@ export function IenReviewDocumentCard({
 
 				{isPreSigned && effectiveLinksSent && !enpSigned && partyAttestations.length > 0 ? (
 					<div className="space-y-2 border-t pt-3">
-						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 							Signer attestation
 						</p>
-						<p className="text-muted-foreground text-[11px] leading-snug">
+						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 							Each principal and witness received an attestation link by email and Messages. They
 							confirm today&apos;s liveness and their location near your signing location, check the
 							attestation, then click Done. Sign &amp; seal unlocks once everyone has attested.
@@ -1521,7 +1521,7 @@ export function IenReviewDocumentCard({
 									{party.role === "principal" ? "Principal" : "Witness"}: {party.name}
 								</p>
 								{party.attested ? (
-									<Badge className="gap-1 text-[10px] font-normal">
+									<Badge className="gap-1 text-[0.625rem] font-normal">
 										<HugeiconsIcon
 											icon={CheckmarkCircle02Icon}
 											className="size-3"
@@ -1530,7 +1530,7 @@ export function IenReviewDocumentCard({
 										Attested
 									</Badge>
 								) : (
-									<Badge variant="outline" className="text-[10px] font-normal">
+									<Badge variant="outline" className="text-[0.625rem] font-normal">
 										Waiting
 									</Badge>
 								)}
@@ -1541,7 +1541,7 @@ export function IenReviewDocumentCard({
 
 				{showLiveSigningPanel ? (
 					<div className="space-y-2.5 border-t pt-3">
-						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 							Signing links for this document
 						</p>
 						{signerLinks.map(link => (
@@ -1558,7 +1558,7 @@ export function IenReviewDocumentCard({
 												<p className="text-xs font-medium">
 													{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
 												</p>
-												<Badge className="gap-1 text-[10px] font-normal">
+												<Badge className="gap-1 text-[0.625rem] font-normal">
 													<HugeiconsIcon
 														icon={CheckmarkCircle02Icon}
 														className="size-3"
@@ -1574,7 +1574,7 @@ export function IenReviewDocumentCard({
 										return (
 											<div className="rounded-md border border-dashed p-2.5">
 												<p className="text-xs font-medium">Witness: {link.name}</p>
-												<p className="text-muted-foreground mt-1 text-[11px] leading-snug">
+												<p className="text-muted-foreground mt-1 text-[0.6875rem] leading-snug">
 													QR code, direct link, email, and Messages invite unlock after the
 													principal finishes signing.
 												</p>
@@ -1605,7 +1605,7 @@ export function IenReviewDocumentCard({
 						{enpSigned ? (
 							<div className="flex items-center justify-between gap-2 rounded-md border p-2.5">
 								<p className="text-xs font-medium">ENP (notary): You</p>
-								<Badge className="gap-1 text-[10px] font-normal">
+								<Badge className="gap-1 text-[0.625rem] font-normal">
 									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 									Signed
 								</Badge>
@@ -1632,34 +1632,34 @@ export function IenReviewDocumentCard({
 										Copy link
 									</Button>
 								</div>
-								<p className="text-muted-foreground text-[11px] leading-snug">
+								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Everyone assigned to this document has signed. Apply your notary seal and
 									certificate.
 								</p>
 							</div>
 						) : effectiveLinksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Share the witness QR / link below (or from email &amp; Messages). Sign as notary
 								unlocks after witnesses finish this document.
 							</p>
 						) : effectiveLinksSent && principalSigned && !partiesDocumentComplete ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Waiting for all assigned parties to finish signing this document before you can seal
 								as ENP.
 							</p>
 						) : effectiveLinksSent && partiesDocumentComplete && !enpSigned ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Document signing is done. Open Sign as notary (ENP) above. Notarial book (ENB)
 								confirmations can continue separately below.
 							</p>
 						) : effectiveLinksSent ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								ENP signing unlocks after the principal
 								{hasWitnesses ? " and all witnesses" : ""} finish signing this document.
 							</p>
 						) : null}
 						{!signingComplete ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Order: parties sign their assigned documents → you seal as ENP. Notarial book (ENB)
 								confirmations run separately (any order once a party finished their documents).
 								Witness document links unlock after the principal finishes every document.
@@ -1671,7 +1671,7 @@ export function IenReviewDocumentCard({
 				{isPreSigned && effectiveLinksSent && enpSigned ? (
 					<div className="flex items-center justify-between gap-2 border-t pt-3">
 						<p className="text-xs font-medium">ENP (notary): You</p>
-						<Badge className="gap-1 text-[10px] font-normal">
+						<Badge className="gap-1 text-[0.625rem] font-normal">
 							<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 							Signed
 						</Badge>
@@ -1693,7 +1693,7 @@ export function IenReviewDocumentCard({
 							<p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
 								ENB signing sent
 							</p>
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								The principal{hasWitnesses ? " and witnesses" : ""} received the notarial book link
 								by email and Messages to sign the notarial book.
 							</p>

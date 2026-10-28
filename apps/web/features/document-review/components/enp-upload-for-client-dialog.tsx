@@ -80,6 +80,7 @@ function buildDraftRequest(args: {
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,
+		quoteExpiresAt: null,
 		quoteVatApplied: false,
 		quoteNotes: null,
 		quoteSecretaryName: null,
@@ -105,8 +106,13 @@ function buildDraftRequest(args: {
 		uploadLimitMb: DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 		offersOpenUntil: null,
 		offers: [],
+		clientAcceptedEnpAt: null,
 		alreadyApprovedByViewer: false,
+		reclaimAvailableAt: null,
 		viewerBusyWithExclusiveUpload: false,
+		claimToken: null,
+		deckOfferedToViewer: false,
+		deckOfferExpiresAt: null,
 		signerAdmissionMode: "shared_room",
 		initiatedBy: "enp",
 		respondedAt: null,
@@ -141,7 +147,7 @@ function buildDraftRequest(args: {
 		})),
 		createdAt: now,
 		updatedAt: now,
-	}
+	} as DocumentReviewRequest
 }
 
 export function EnpUploadForClientDialog() {
@@ -218,6 +224,7 @@ export function EnpUploadForClientDialog() {
 			await createMutation.mutateAsync({
 				...quote,
 				clientUserId: selectedClient.id,
+				clientEmail: selectedClient.email,
 				title: resolvedTitle,
 				...(note.trim() ? { note: note.trim() } : {}),
 				sessionMode,
@@ -288,7 +295,7 @@ export function EnpUploadForClientDialog() {
 										id="enp-upload-client-search"
 										value={clientSearch}
 										onChange={event => setClientSearch(event.target.value)}
-										placeholder="Search your clients by name or email"
+										placeholder="Search past clients by name, or enter a full email"
 										autoComplete="off"
 									/>
 									<div className="border-border/70 max-h-48 overflow-y-auto rounded-xl border">
@@ -298,7 +305,7 @@ export function EnpUploadForClientDialog() {
 											<p className="text-muted-foreground px-3 py-4 text-sm">
 												{debouncedClientSearch
 													? "No clients match that search."
-													: "No clients yet. Clients appear here after their first request or appointment with you, or when they join your firm."}
+													: "No clients yet. Past clients and firm clients appear here; new clients require their full email address."}
 											</p>
 										) : (
 											<ul className="divide-border/60 divide-y p-1" role="listbox">
@@ -379,7 +386,11 @@ export function EnpUploadForClientDialog() {
 								onChange={setUploadedDocs}
 								onUploadingChange={setDocsUploading}
 								uploadFile={file =>
-									uploadDocumentReviewFileForClient({ file, clientUserId: selectedClient.id })
+									uploadDocumentReviewFileForClient({
+										file,
+										clientUserId: selectedClient.id,
+										clientEmail: selectedClient.email,
+									})
 								}
 							/>
 						) : (

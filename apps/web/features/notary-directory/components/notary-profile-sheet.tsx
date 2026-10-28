@@ -12,6 +12,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/core/components/ui/sheet"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 
 import { NOTARIZATION_TYPES, SESSION_MODES, type NotaryProfile } from "../lib/fixtures"
 
@@ -77,6 +78,11 @@ export function NotaryProfileSheet({
 					{/* Bio */}
 					<p className="text-sm leading-relaxed">{notary.bio}</p>
 
+					<EnpSessionPolicyNotice
+						enpName={`${notary.firstName} ${notary.lastName}`.trim()}
+						enpPolicy={notary.paymentCancellationPolicy}
+					/>
+
 					<Separator />
 
 					{/* Details grid */}
@@ -114,7 +120,7 @@ export function NotaryProfileSheet({
 							<h4 className="text-xs font-medium tracking-wide uppercase">Legal Specializations</h4>
 							<div className="flex flex-wrap gap-1">
 								{notary.legalSpecializations.map(s => (
-									<Badge key={s} variant="outline" className="text-[10px] font-normal">
+									<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 										{s}
 									</Badge>
 								))}
@@ -127,7 +133,7 @@ export function NotaryProfileSheet({
 						<h4 className="text-xs font-medium tracking-wide uppercase">Notarial Acts</h4>
 						<div className="flex flex-wrap gap-1">
 							{notary.specializations.map(s => (
-								<Badge key={s} variant="outline" className="text-[10px] font-normal">
+								<Badge key={s} variant="outline" className="text-[0.625rem] font-normal">
 									{label(s, NOTARIZATION_TYPES)}
 								</Badge>
 							))}
@@ -139,7 +145,7 @@ export function NotaryProfileSheet({
 						<h4 className="text-xs font-medium tracking-wide uppercase">Available Modes</h4>
 						<div className="flex flex-wrap gap-1">
 							{notary.availableModes.map(m => (
-								<Badge key={m} variant="secondary" className="text-[10px] font-normal">
+								<Badge key={m} variant="secondary" className="text-[0.625rem] font-normal">
 									{label(m, SESSION_MODES)}
 								</Badge>
 							))}

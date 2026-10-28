@@ -15,6 +15,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { env } from "@/config/env.config"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -25,7 +26,14 @@ import {
 	orderSignersForQueue,
 	pickFollowingForNext,
 	pickNextWaitingOrNext,
+	renumberWaitingQueueBySigningOrder,
 } from "./lib/session-signer-queue"
+import {
+	findSignerSlotScheduledAt,
+	formatSignerScheduleNotOpenMessage,
+	formatSignerScheduleWindowEndedMessage,
+	getSignerLiveKitAdmissionWindowState,
+} from "./lib/signer-schedule-window"
 
 @Injectable()
 export class SessionSignerQueueService {
@@ -353,7 +361,8 @@ export class SessionSignerQueueService {
 
 	/**
 	 * Gate LiveKit join tokens for queued 1:1 sessions.
-	 * ENP always allowed; non-ENP only when connecting / in_notarization.
+	 * ENP always allowed; non-ENP when already connecting/in_notarization, or when
+	 * their schedule window is open (promotes waiting/next to connecting).
 	 */
 	async assertCanMintLiveKitToken(args: {
 		appointmentId: string
@@ -365,7 +374,7 @@ export class SessionSignerQueueService {
 		if (args.isEnp) return
 
 		const [row] = await db
-			.select({ status: sessionSignerQueue.status })
+			.select()
 			.from(sessionSignerQueue)
 			.where(
 				and(
@@ -375,16 +384,147 @@ export class SessionSignerQueueService {
 			)
 			.limit(1)
 
+		if (row?.status === "connecting" || row?.status === "in_notarization") return
+
+		const scheduledAt = await this.resolveQueuedSignerScheduledAt(args.appointmentId, args.userId)
+		const [apt] = await db
+			.select({
+				durationMinutes: appointments.durationMinutes,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				sessionRoomId: sessionRooms.id,
+			})
+			.from(appointments)
+			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+
+		const durationMinutes = Math.max(1, apt?.durationMinutes ?? 30)
+		const windowState = getSignerLiveKitAdmissionWindowState({
+			scheduledAt,
+			durationMinutes,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+		})
+
+		if (windowState === "before" && scheduledAt) {
+			throw new ORPCError("FORBIDDEN", {
+				message: formatSignerScheduleNotOpenMessage(scheduledAt),
+			})
+		}
+		if (windowState === "ended" && scheduledAt) {
+			throw new ORPCError("FORBIDDEN", {
+				message: formatSignerScheduleWindowEndedMessage(scheduledAt, durationMinutes),
+			})
+		}
+
+		const scheduleWindowOpen = windowState === "open" || windowState === "unscheduled"
 		const allowed = canReceiveLiveKitToken({
 			signerAdmissionMode: args.signerAdmissionMode,
 			isEnp: false,
 			queueStatus: row?.status ?? null,
+			scheduleWindowOpen,
 		})
 		if (!allowed) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Wait for the notary to call you before joining the private notarization room.",
+				message: scheduledAt
+					? formatSignerScheduleNotOpenMessage(scheduledAt)
+					: "Your turn is not open yet. Join when your scheduled signing window begins.",
 			})
 		}
+
+		if (row && (row.status === "waiting" || row.status === "next")) {
+			const now = new Date()
+			await db
+				.update(sessionSignerQueue)
+				.set({
+					status: "connecting",
+					calledAt: row.calledAt ?? now,
+					joinedWaitingAt: row.joinedWaitingAt ?? now,
+					updatedAt: now,
+					version: row.version + 1,
+				})
+				.where(eq(sessionSignerQueue.id, row.id))
+
+			if (apt) {
+				const snapshot = await this.buildSnapshot(args.appointmentId, args.signerAdmissionMode)
+				this.emitQueueUpdated(
+					{
+						enpUserId: apt.enpUserId,
+						clientUserId: apt.clientUserId,
+						sessionRoomId: apt.sessionRoomId,
+					},
+					snapshot
+				)
+				this.events.emitToUser(args.userId, "session:signer-notarization-ready", {
+					appointmentId: args.appointmentId,
+					signerUserId: args.userId,
+				})
+			}
+		}
+	}
+
+	/** Prefer signature-request schedule, then role slot, then appointment time. */
+	private async resolveQueuedSignerScheduledAt(
+		appointmentId: string,
+		userId: string
+	): Promise<Date | string | null> {
+		const [sig] = await db
+			.select({
+				scheduledAt: meetingSignatureRequests.scheduledAt,
+				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+			.limit(1)
+
+		if (sig?.scheduledAt) return sig.scheduledAt
+
+		const [apt] = await db
+			.select({
+				scheduledAt: appointments.scheduledAt,
+				sessionSignerSlots: appointments.sessionSignerSlots,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return null
+
+		const role = sig?.signerRole ?? (userId === apt.clientUserId ? "principal" : "witness")
+		const sameRoleEarlier = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerRole, role)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const seen = new Set<string>()
+		let occurrenceIndex = 0
+		for (const row of sameRoleEarlier) {
+			if (seen.has(row.signerUserId)) continue
+			if (row.signerUserId === userId) break
+			seen.add(row.signerUserId)
+			occurrenceIndex += 1
+		}
+
+		const fromSlot = findSignerSlotScheduledAt({
+			slots: apt.sessionSignerSlots,
+			role,
+			occurrenceIndex,
+		})
+		if (fromSlot) return fromSlot
+		return apt.scheduledAt
 	}
 
 	private async ensureQueueSeeded(appointmentId: string, enpUserId: string): Promise<void> {
@@ -626,6 +766,86 @@ export class SessionSignerQueueService {
 		}
 	}
 
+	/**
+	 * After signer assignment, waiting rows follow the lowest signing order.
+	 * People already in the room keep their place. The ENP is never queued.
+	 */
+	async reorderWaitingBySigningOrder(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				signerAdmissionMode: appointments.signerAdmissionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || !isQueuedSignerAdmission(apt.signerAdmissionMode)) return
+
+		const [queueRows, sigRows, roomRows] = await Promise.all([
+			db
+				.select()
+				.from(sessionSignerQueue)
+				.where(eq(sessionSignerQueue.appointmentId, appointmentId)),
+			db
+				.select({
+					signerUserId: meetingSignatureRequests.signerUserId,
+					signerRole: meetingSignatureRequests.signerRole,
+					signingOrder: meetingSignatureRequests.signingOrder,
+				})
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.appointmentId, appointmentId)),
+			db
+				.select({ id: sessionRooms.id })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, appointmentId))
+				.limit(1),
+		])
+		if (queueRows.length === 0) return
+
+		const minOrder = new Map<string, number>()
+		for (const row of sigRows) {
+			if (row.signerUserId === apt.enpUserId || row.signerRole === "notary") continue
+			const prev = minOrder.get(row.signerUserId)
+			if (prev === undefined || row.signingOrder < prev) {
+				minOrder.set(row.signerUserId, row.signingOrder)
+			}
+		}
+
+		const planned = renumberWaitingQueueBySigningOrder(queueRows, minOrder)
+		const plannedById = new Map(planned.map(row => [row.id, row]))
+		const now = new Date()
+		let changed = false
+		for (const row of queueRows) {
+			const next = plannedById.get(row.id)
+			if (!next || (next.queueNumber === row.queueNumber && next.status === row.status)) continue
+			changed = true
+			await db
+				.update(sessionSignerQueue)
+				.set({
+					queueNumber: next.queueNumber,
+					status: next.status,
+					updatedAt: now,
+					version: row.version + 1,
+				})
+				.where(eq(sessionSignerQueue.id, row.id))
+		}
+		if (!changed) return
+
+		const snapshot = await this.buildSnapshot(
+			appointmentId,
+			(apt.signerAdmissionMode ?? "shared_room") as SignerAdmissionMode
+		)
+		this.emitQueueUpdated(
+			{
+				enpUserId: apt.enpUserId,
+				clientUserId: apt.clientUserId,
+				sessionRoomId: roomRows[0]?.id ?? null,
+			},
+			snapshot
+		)
+	}
+
 	private async requireEnp(ctx: QlegalSessionContext | null, appointmentId: string) {
 		const apt = await this.requireAppointmentParty(ctx, appointmentId)
 		if (!ctx?.userId || ctx.userId !== apt.enpUserId) {
@@ -634,6 +854,3 @@ export class SessionSignerQueueService {
 		return apt
 	}
 }
-
-/** Resolve ENP firm kind for validating queued_1to1. */
-export { resolveEnpSubOrgKind } from "../sub-orgs/lib/resolve-enp-sub-org-kind"

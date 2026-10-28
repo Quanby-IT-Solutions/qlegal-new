@@ -8,6 +8,7 @@ import {
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
 	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerDisplayNames,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
@@ -18,6 +19,8 @@ import {
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
 	shouldSplitRenIntoChildMeetings,
+	orderQueuedSignersBySchedule,
+	queuedSigningOrderIndexes,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
@@ -41,6 +44,40 @@ describe("session signer slots", () => {
 				parties: [{}, {}],
 			})
 		).toBe(2)
+	})
+
+	it("maps ENP and party names onto quote signer slots", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [
+					{ role: "enp" },
+					{ role: "principal" },
+					{ role: "witness" },
+				],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Maria Cruz",
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "Atty. Rivera",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Ana Reyes"])
 	})
 
 	it("treats same-minute schedules as shared", () => {
@@ -103,6 +140,49 @@ describe("session signer slots", () => {
 			{ role: "principal", scheduledAt: later },
 			{ role: "witness", scheduledAt: shared },
 		])
+	})
+
+	it("orders queued signing by schedule and keeps the ENP last on a tie", () => {
+		const early = new Date(Date.now() + 2 * 60 * 60_000).toISOString()
+		const mid = new Date(Date.now() + 3 * 60 * 60_000).toISOString()
+		const slots = [
+			{ role: "enp" as const, scheduledAt: later },
+			{ role: "principal" as const, scheduledAt: later },
+			{ role: "witness" as const, scheduledAt: early },
+			{ role: "principal" as const, scheduledAt: mid },
+		]
+		expect(queuedSigningOrderIndexes(slots)).toEqual([2, 3, 1, 0])
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "principal-late", role: "principal" },
+					{ userId: "witness", role: "witness" },
+					{ userId: "principal-mid", role: "principal" },
+				],
+				slots,
+				"enp"
+			).map(signer => signer.userId)
+		).toEqual(["witness", "principal-mid", "principal-late"])
+	})
+
+	it("keeps the earlier seat when two queued times match, and still places the ENP last", () => {
+		const slots = [
+			{ role: "enp" as const, scheduledAt: later },
+			{ role: "principal" as const, scheduledAt: later },
+			{ role: "witness" as const, scheduledAt: later },
+		]
+		expect(queuedSigningOrderIndexes(slots)).toEqual([1, 2, 0])
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "principal", role: "principal" },
+					{ userId: "witness", role: "witness" },
+					{ userId: "enp", role: "notary" },
+				],
+				slots,
+				"enp"
+			).map(signer => signer.userId)
+		).toEqual(["principal", "witness"])
 	})
 
 	it("leaves ENP-only slots unchanged when syncing", () => {

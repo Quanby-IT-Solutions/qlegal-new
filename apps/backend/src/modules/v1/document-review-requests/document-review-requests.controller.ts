@@ -110,7 +110,10 @@ export class DocumentReviewRequestsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
 			const key = req.headers["idempotency-key"]
-			if (key && key !== input.dmsBatchId)
+			// Only a DMS batch ties the key to dmsBatchId. The mobile app sends an
+			// Idempotency-Key on every create without a DMS batch; refusing those
+			// meant no request could be created from the phone.
+			if (key && input.dmsBatchId && key !== input.dmsBatchId)
 				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
 			return this.service.create(qlegal, input)
 		})
@@ -268,12 +271,52 @@ export class DocumentReviewRequestsController {
 		)
 	}
 
+	@Implement(v1.documentReviewRequest.removeFile)
+	async removeFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.removeFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.removeFile(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.claim)
 	async claim(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.claim(qlegal, input.id)
+			return this.service.claim(qlegal, input.id, input.claimToken)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.acceptAssignedEnp)
+	async acceptAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.acceptAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.acceptAssignedEnp(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.denyAssignedEnp)
+	async denyAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.denyAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.denyAssignedEnp(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.passDeckOffer)
+	async passDeckOffer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.passDeckOffer).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.passDeckOffer(qlegal, input.id)
 		})
 	}
 

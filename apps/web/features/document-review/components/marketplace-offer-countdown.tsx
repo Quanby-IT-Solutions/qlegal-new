@@ -19,6 +19,8 @@ interface MarketplaceOfferCountdownProps {
 	/** Compact inline badge vs callout block. */
 	variant?: "badge" | "callout"
 	isEnp?: boolean
+	/** Hide the countdown while the selected ENP is reviewing a submitted payment. */
+	paused?: boolean
 }
 
 /**
@@ -29,6 +31,7 @@ export function MarketplaceOfferCountdown({
 	className,
 	variant = "callout",
 	isEnp = false,
+	paused = false,
 }: MarketplaceOfferCountdownProps) {
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
@@ -40,7 +43,7 @@ export function MarketplaceOfferCountdown({
 		return () => window.clearInterval(id)
 	}, [untilMs])
 
-	if (!Number.isFinite(untilMs)) return null
+	if (paused || !Number.isFinite(untilMs)) return null
 
 	const remaining = untilMs - nowMs
 	const open = remaining > 0
@@ -51,7 +54,7 @@ export function MarketplaceOfferCountdown({
 		return (
 			<span
 				className={cn(
-					"inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] tabular-nums",
+					"inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[0.6875rem] tabular-nums",
 					open
 						? urgent
 							? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
@@ -103,7 +106,7 @@ export function MarketplaceOfferCountdown({
 					style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
 				/>
 			</div>
-			<p className="text-muted-foreground text-[11px] leading-relaxed">
+			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
 				{open
 					? isEnp
 						? "View details and send a quote before the timer ends. The client picks one offer to accept."

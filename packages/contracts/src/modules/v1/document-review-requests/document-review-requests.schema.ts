@@ -11,7 +11,10 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import {
+	NewBookingSignerAdmissionModeSchema,
+	SignerAdmissionModeEnum,
+} from "../appointments/signer-admission-mode.js"
 import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
 import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import {
@@ -19,6 +22,7 @@ import {
 	SigningModeEnum,
 } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
+import { composeCanonicalDisplayName } from "../shared/canonical-display-name.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
@@ -83,6 +87,18 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
+
+/**
+ * Decking: how long one ENP holds the exclusive right to approve a pool upload
+ * before the deck advances to the next ENP in rotation.
+ */
+export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 120_000
+
+/**
+ * After the client denies an ENP who approved their upload, that ENP may approve
+ * the same upload again once this cooldown has elapsed.
+ */
+export const DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS = 30 * 60 * 1000
 
 export const DocumentReviewOfferStatusEnum = z.enum(["active", "accepted", "withdrawn"])
 
@@ -174,9 +190,63 @@ export const DocumentReviewFileVersionSchema = z.object({
 	createdAt: z.string(),
 })
 
+const witnessEmailSchema = z.string().trim().toLowerCase().email()
+
+/** At least two letters. Rejects a single initial such as "J". */
+const SIGNING_PARTY_NAME_PART = /^[A-Za-zÑñ][A-Za-zÑñ'\-. ]{1,}$/
+
+export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
+
+function cleanSigningNamePart(value: string | null | undefined): string {
+	return value?.trim().replace(/\s+/g, " ") ?? ""
+}
+
+type SigningPartyNameParts = {
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+}
+
+/** Composed display name, or null when first or last name is missing. */
+export function composedSigningPartyName(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (!firstName || !lastName) return null
+	return composeCanonicalDisplayName({
+		firstName,
+		middleName: cleanSigningNamePart(party.middleName),
+		lastName,
+		suffix: cleanSigningNamePart(party.suffix) || null,
+	})
+}
+
+/** Additional parties need a full first and last name. The principal uses the verified profile. */
+export function signingPartyLegalNameError(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (
+		!firstName ||
+		!lastName ||
+		!SIGNING_PARTY_NAME_PART.test(firstName) ||
+		!SIGNING_PARTY_NAME_PART.test(lastName)
+	) {
+		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+	}
+	return null
+}
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
+	/** Composed display name. Additional parties derive this from the structured parts. */
 	name: z.string().trim().min(1).max(255),
+	/** Additional parties only. The principal stays the verified profile name. */
+	firstName: z.string().trim().max(100).optional(),
+	middleName: z.string().trim().max(100).nullable().optional(),
+	lastName: z.string().trim().max(100).optional(),
+	suffix: z.string().trim().max(100).nullable().optional(),
+	/** Witness address for parties after the booking client. Omitted on older rows. */
+	email: z.string().trim().max(255).nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })
@@ -197,28 +267,35 @@ export const DocumentSigningDetailsSchema = z
 			})
 		}
 		value.parties.forEach((party, index) => {
-			if (!party.name) {
+			if (index > 0) {
+				const legalName = signingPartyLegalNameError(party)
+				if (legalName) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "firstName"],
+						message: legalName,
+					})
+				}
+			} else if (!party.name) {
 				ctx.addIssue({
 					code: "custom",
 					path: ["parties", index, "name"],
 					message: "Party name is required",
 				})
 			}
-			if (value.mode === "pre_signed") {
-				if (!party.signedAt) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedAt"],
-						message: "Signing date is required",
-					})
-				}
-				if (!party.signedLocation) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "signedLocation"],
-						message: "Signing location is required",
-					})
-				}
+			if (!party.signedLocation) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedLocation"],
+					message: "Place of signing is required.",
+				})
+			}
+			if (value.mode === "pre_signed" && !party.signedAt) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "signedAt"],
+					message: "Signing date is required",
+				})
 			}
 		})
 	})
@@ -226,11 +303,90 @@ export const DocumentSigningDetailsSchema = z
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
 export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
 
+/** Trimmed lowercase email, or null when the field is empty or not a valid address. */
+export function normalizeWitnessEmail(value: string | null | undefined): string | null {
+	const email = value?.trim().toLowerCase() ?? ""
+	if (!email) return null
+	const parsed = witnessEmailSchema.safeParse(email)
+	return parsed.success ? parsed.data : null
+}
+
+/**
+ * Additional parties are witnesses. Each one needs a unique email that is not the
+ * booking client's. The principal row is skipped.
+ */
+export function witnessPartyEmailErrors(
+	details: { parties: ReadonlyArray<{ email?: string | null }> },
+	clientEmail?: string | null
+): string[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const errors: string[] = []
+	details.parties.forEach((party, index) => {
+		if (index === 0) return
+		const raw = party.email?.trim().toLowerCase() ?? ""
+		if (!raw) {
+			errors.push(`Party ${index + 1}: enter the witness email.`)
+			return
+		}
+		const email = normalizeWitnessEmail(raw)
+		if (!email) {
+			errors.push(`Party ${index + 1}: enter a valid witness email.`)
+			return
+		}
+		if (reserved && email === reserved) {
+			errors.push(`Party ${index + 1}: use an email that is not yours.`)
+			return
+		}
+		if (seen.has(email)) {
+			errors.push(`Party ${index + 1}: that email is already used for another witness.`)
+			return
+		}
+		seen.add(email)
+	})
+	return errors
+}
+
+/** Unique witness emails across a review's files, omitting the booking client. */
+export function witnessEmailsFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: { parties?: ReadonlyArray<{ email?: string | null }> } | null
+	}>,
+	clientEmail?: string | null
+): string[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const emails: string[] = []
+	for (const file of files) {
+		const parties = file.clientSigningDetails?.parties ?? []
+		parties.forEach((party, index) => {
+			if (index === 0) return
+			const email = normalizeWitnessEmail(party.email)
+			if (!email || email === reserved || seen.has(email)) return
+			seen.add(email)
+			emails.push(email)
+		})
+	}
+	return emails
+}
+
 export type CreatedFileSigning = {
 	signingMode: "live" | "pre_signed"
 	clientSigningMode: "live" | "pre_signed"
 	expectedSessionSignerCount: number
 	clientSigningDetails: DocumentSigningDetails | null
+}
+
+function withComposedAdditionalPartyNames(details: DocumentSigningDetails): DocumentSigningDetails {
+	let changed = false
+	const parties = details.parties.map((party, index) => {
+		if (index === 0) return party
+		const composed = composedSigningPartyName(party)
+		if (!composed || composed === party.name) return party
+		changed = true
+		return { ...party, name: composed }
+	})
+	return changed ? { ...details, parties } : details
 }
 
 /**
@@ -249,6 +405,8 @@ export function resolveCreateFileSigning(input: {
 	files: CreatedFileSigning[]
 } {
 	const fallbackDetails = input.documentSigningDetails
+		? withComposedAdditionalPartyNames(input.documentSigningDetails)
+		: input.documentSigningDetails
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
 		input.expectedSessionSignerCount ??
@@ -269,7 +427,8 @@ export function resolveCreateFileSigning(input: {
 	}
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
-		const details = doc.signingDetails ?? fallbackDetails
+		const rawDetails = doc.signingDetails ?? fallbackDetails
+		const details = rawDetails ? withComposedAdditionalPartyNames(rawDetails) : rawDetails
 		if (!details) {
 			return {
 				signingMode: fallbackMode,
@@ -322,6 +481,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feeRemarks: z.string().nullable().optional().default(null),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
+	/** Whole pesos the ENP entered for those stamps. Null until they type an amount. */
+	edstAmountPhp: z.number().nonnegative().nullable().optional(),
+	/** BIR ATC code the ENP entered. Null until they type one. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
 	signingMode: SigningModeEnum.default("live"),
 	/** ENP sets per document when sending a quote. */
@@ -344,6 +507,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
 	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
+	/** Set when the ENP soft-removed this document from the quote. The file is kept. */
+	removedAt: z.string().nullable().optional(),
+	/** Reason shown to the client: "Removed — {reason}". */
+	removedReason: z.string().nullable().optional(),
 	createdAt: z.string(),
 })
 
@@ -362,8 +529,12 @@ export const DocumentReviewRequestSchema = z.object({
 	clientName: z.string(),
 	/** Registered client email — used when QuickSign has no principal signatory (pre-signed IEN). */
 	clientEmail: z.string().email().optional(),
+	/** Client mobile copied from their profile when they uploaded the document. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
@@ -402,6 +573,8 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
+	/** Deadline for the client to pay the quote; null when no quote is active. */
+	quoteExpiresAt: z.string().nullable().default(null),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
@@ -422,6 +595,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteFeeRemarks: z.string().nullable().optional().default(null),
 	/** Fee already paid outside QLegal when the platform quote total is ₱0. */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
 	/** How a sent quote is collected. Null until a quote is sent. */
 	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
@@ -463,20 +638,49 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * True when the current ENP has already approved (claimed) this upload once.
-	 * After a cancel/decline/reject release, that ENP cannot approve it again.
+	 * When the client accepted the ENP who approved this upload.
+	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 */
+	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
+	/**
+	 * True when the current ENP cannot approve this upload right now.
+	 * A permanent lock (they approved and were not denied by the client) stays true.
+	 * A client denial stays true only until `reclaimAvailableAt`.
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
+	/**
+	 * ISO time the viewing ENP may approve this upload again after the client denied them.
+	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
+	 */
+	reclaimAvailableAt: z.string().nullable().optional().default(null),
 	/**
 	 * True when the current ENP already holds the max concurrent exclusive uploads
 	 * (pending, quoted, or approved notarization still in progress).
 	 * Finishing or releasing one frees a slot to approve another open upload.
 	 */
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
-	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
+	/**
+	 * Share-link secret, present only when the viewer is the upload's client.
+	 * Embedded in the QR / claim link so the client's chosen notary can claim
+	 * through a live deck reservation.
+	 */
+	claimToken: z.string().nullable().optional().default(null),
+	/**
+	 * Decking: true when this open upload is currently reserved for the viewing
+	 * ENP. Only they may approve it until `deckOfferExpiresAt`.
+	 */
+	deckOfferedToViewer: z.boolean().optional().default(false),
+	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
+	deckOfferExpiresAt: z.string().nullable().optional().default(null),
+	/** `queued_1to1` admits signers one at a time; default is a shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
+	/**
+	 * ENP the client targeted at creation. Null for open-pool uploads.
+	 * Read-only; a direct booking is cancelled instead of returning to the pool.
+	 */
+	directEnpUserId: z.string().nullable().optional(),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -489,6 +693,13 @@ export const CreateDocumentReviewRequestSchema = z
 		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
+		/** Present only when the client entered through that ENP's direct upload invite. */
+		enpClientInviteToken: z.string().min(8).max(200).optional(),
+		/**
+		 * The client picked this ENP from the directory or their firm.
+		 * Do not ask them to accept the same notary twice.
+		 */
+		enpSelectedByClient: z.boolean().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),
@@ -550,8 +761,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * the button proves nothing six months later; a timestamp on the row does.
 		 */
 		disclaimerAccepted: z.boolean().optional(),
-		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
-		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
+		signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	})
 	.superRefine((value, ctx) => {
 		if (value.dmsBatchId) {
@@ -573,6 +784,17 @@ export const CreateDocumentReviewRequestSchema = z
 				})
 		}
 		const purpose = value.appointmentPurpose ?? "notarization"
+		const hasPreSignedDocument =
+			value.signingMode === "pre_signed" ||
+			(value.documents ?? []).some(doc => doc.signingDetails?.mode === "pre_signed")
+		if (purpose === "notarization" && value.notarizationType === "jurat" && hasPreSignedDocument) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["signingMode"],
+				message:
+					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
+			})
+		}
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
@@ -617,10 +839,34 @@ export const CreateDocumentReviewRequestSchema = z
 				message: "durationMinutes is only allowed for consultation requests.",
 			})
 		}
+		const requireWitnessEmail =
+			(value.sessionMode ?? "remote") !== "hybrid" &&
+			(value.appointmentPurpose ?? "notarization") !== "consultation"
+		if (requireWitnessEmail) {
+			const details = [
+				value.documentSigningDetails,
+				...value.documents.map(doc => doc.signingDetails),
+			].filter((detail): detail is NonNullable<typeof detail> => Boolean(detail))
+			for (const detail of details) {
+				const message = witnessPartyEmailErrors(detail)[0]
+				if (!message) continue
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents"],
+					message,
+				})
+				break
+			}
+		}
 	})
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+/** Claim an open upload; `claimToken` comes from the client's QR / share link. */
+export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	claimToken: z.string().trim().min(1).optional(),
 })
 
 export const ApproveDocumentReviewRequestSchema = z
@@ -679,10 +925,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
-	 * Firm REN: shared room vs queued 1:1. Secretary / ENP may set this when sending the quote.
-	 * Omitted keeps the review's existing mode.
+	 * New quotes are a shared room. Omitted keeps the review's existing mode so a
+	 * legacy queued session can still be quoted without flipping it. Sending
+	 * `queued_1to1` is rejected.
 	 */
-	signerAdmissionMode: SignerAdmissionModeEnum.optional(),
+	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
@@ -706,8 +953,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/**
 	 * Required when the platform fee is ₱0. The amount the client already paid
 	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
 	 */
 	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
 
 function refineSendDocumentReviewQuote(
@@ -782,6 +1032,8 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 })
 	.extend({
 		clientUserId: z.string().min(1),
+		/** Required for a new client with no prior ENP transaction; must match the selected account. */
+		clientEmail: z.string().email().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
@@ -842,6 +1094,14 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
+/** Client accepts the ENP who approved their upload, which unlocks that ENP's quote. */
+export const AcceptAssignedEnpSchema = DocumentReviewRequestIdSchema
+
+/** Client denies the ENP who approved their upload and returns it to the open pool. */
+export const DenyAssignedEnpSchema = DocumentReviewRequestIdSchema.extend({
+	reason: z.string().trim().min(1).max(500).optional(),
+})
+
 /** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
 export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
 	previousFileObjectId: z.string().min(1),
@@ -855,6 +1115,12 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	documentKey: z.string().min(1),
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
+})
+
+/** Assigned ENP soft-removes one document. The stored file is kept. */
+export const RemoveDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	fileObjectId: z.string().min(1),
+	reason: z.string().trim().min(5).max(500),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
@@ -927,8 +1193,11 @@ export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedBy
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptAssignedEnp = z.infer<typeof AcceptAssignedEnpSchema>
+export type DenyAssignedEnp = z.infer<typeof DenyAssignedEnpSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
+export type RemoveDocumentReviewFile = z.infer<typeof RemoveDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

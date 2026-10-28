@@ -169,39 +169,39 @@ export function AdminPaymentsContent() {
 	}
 
 	return (
-		<div className="space-y-6">
-			<div className="grid gap-4 sm:grid-cols-3">
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Collected</p>
-						<p className="text-2xl font-bold text-emerald-600">{formatPhp(collected)}</p>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Pending</p>
-						<p className="text-2xl font-bold text-yellow-600">{formatPhp(pending)}</p>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Refunded</p>
-						<p className="text-2xl font-bold">{formatPhp(refunded)}</p>
-					</CardContent>
-				</Card>
-			</div>
+		<div className="min-w-0 space-y-6">
+			<section className="grid overflow-hidden rounded-xl border bg-card sm:grid-cols-3">
+				<div className="px-5 py-4">
+					<p className="text-muted-foreground text-sm">Collected</p>
+					<p className="mt-1 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums dark:text-emerald-400">
+						{formatPhp(collected)}
+					</p>
+				</div>
+				<div className="border-t px-5 py-4 sm:border-t-0 sm:border-l">
+					<p className="text-muted-foreground text-sm">Pending</p>
+					<p className="mt-1 text-2xl font-semibold tracking-tight text-amber-700 tabular-nums dark:text-amber-400">
+						{formatPhp(pending)}
+					</p>
+				</div>
+				<div className="border-t px-5 py-4 sm:border-t-0 sm:border-l">
+					<p className="text-muted-foreground text-sm">Refunded</p>
+					<p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+						{formatPhp(refunded)}
+					</p>
+				</div>
+			</section>
 
-			<Card>
+			<Card className="min-w-0">
 				<CardHeader>
 					<CardTitle>Refund Requests</CardTitle>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="min-w-0">
 					{refundRequestsQ.isLoading ? (
 						<p className="text-muted-foreground text-sm">Loading refund requests…</p>
 					) : refundRequests.length === 0 ? (
 						<p className="text-muted-foreground text-sm">No pending refund requests.</p>
 					) : (
-						<Table>
+						<Table className="min-w-[40rem]">
 							<TableHeader>
 								<TableRow>
 									<TableHead>Reason</TableHead>
@@ -270,8 +270,8 @@ export function AdminPaymentsContent() {
 				</CardContent>
 			</Card>
 
-			<Card>
-				<CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+			<Card className="min-w-0">
+				<CardHeader className="flex min-w-0 flex-col gap-3 border-b sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 					<CardTitle>Payment Records</CardTitle>
 					<div className="flex flex-wrap gap-2">
 						<Button
@@ -314,12 +314,12 @@ export function AdminPaymentsContent() {
 						</Button>
 					</div>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="min-w-0">
 					{paymentsQ.isLoading ? (
 						<PaymentRecordsTableSkeleton />
 					) : (
-						<div className="space-y-4">
-							<Table>
+						<div className="min-w-0 space-y-4">
+							<Table className="min-w-[56rem]">
 								<TableHeader>
 									<TableRow>
 										<TableHead>User</TableHead>
@@ -344,8 +344,10 @@ export function AdminPaymentsContent() {
 														</p>
 													) : null}
 												</TableCell>
-												<TableCell className="text-muted-foreground text-sm">
-													{p.description}
+												<TableCell className="max-w-64 text-sm">
+													<p className="text-muted-foreground truncate" title={p.description}>
+														{p.description}
+													</p>
 												</TableCell>
 												<TableCell className="text-sm tabular-nums">
 													{formatPhp(p.amount, p.currency)}
@@ -356,15 +358,15 @@ export function AdminPaymentsContent() {
 															{p.status}
 														</Badge>
 														{p.paidViaAdminOverride && (
-															<span className="text-muted-foreground text-[10px]">(admin)</span>
+															<span className="text-muted-foreground text-[0.625rem]">(admin)</span>
 														)}
 														{p.openRefundRequestStatus === "pending_approval" && (
-															<Badge variant="secondary" className="text-[10px]">
+															<Badge variant="secondary" className="text-[0.625rem]">
 																refund pending
 															</Badge>
 														)}
 														{p.openRefundRequestStatus === "processing" && (
-															<Badge variant="secondary" className="text-[10px]">
+															<Badge variant="secondary" className="text-[0.625rem]">
 																refund processing
 															</Badge>
 														)}
@@ -374,7 +376,7 @@ export function AdminPaymentsContent() {
 													{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
 														<Badge
 															variant={p.settlementStatus === "settled" ? "default" : "secondary"}
-															className="text-[10px] capitalize"
+															className="text-[0.625rem] capitalize"
 														>
 															{p.settlementStatus}
 														</Badge>
@@ -385,7 +387,7 @@ export function AdminPaymentsContent() {
 												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
 													{formatDateTime(p.paidAt)}
 												</TableCell>
-												<TableCell className="text-right">
+												<TableCell className="text-right whitespace-nowrap">
 													<div className="flex justify-end gap-2">
 														{(p.status === "pending" || p.status === "failed") && (
 															<Button

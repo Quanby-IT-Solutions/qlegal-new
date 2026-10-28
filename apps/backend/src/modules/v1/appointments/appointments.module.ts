@@ -22,6 +22,7 @@ import { AppointmentsSessionLimitsCron } from "./appointments-session-limits.cro
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
+import { QuoteExpiryCron } from "./quote-expiry.cron"
 
 @Module({
 	imports: [
@@ -53,6 +54,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		AppointmentsService,
 		AppointmentsCanStartCron,
 		AppointmentsSessionLimitsCron,
+		QuoteExpiryCron,
 		emailAdapterProvider,
 	],
 	exports: [AppointmentsService],

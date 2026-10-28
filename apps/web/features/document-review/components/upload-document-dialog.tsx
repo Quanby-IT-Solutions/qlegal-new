@@ -4,6 +4,16 @@ import * as React from "react"
 import { FileValidationIcon, SecurityCheckIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -24,7 +34,12 @@ interface UploadDocumentDialogProps {
 	/** Landing-page guests can prepare an upload before creating an account. */
 	guestMode?: boolean
 	/** Independent ENP invite QR — lock upload to this notary. */
-	lockedEnp?: { id: string; displayName: string } | null
+	lockedEnp?: {
+		id: string
+		displayName: string
+		inviteToken?: string
+		source?: "invite" | "directory"
+	} | null
 	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
@@ -162,101 +177,139 @@ function UploadDocumentDialogShell({
 }) {
 	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+	const [confirmClose, setConfirmClose] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!open) setConfirmClose(false)
+	}, [open])
+
+	function requestClose() {
+		setConfirmClose(true)
+	}
+
+	function closeUpload() {
+		setConfirmClose(false)
+		onOpenChange(false)
+	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
-					<div
-						aria-hidden
-						className="bg-primary/15 pointer-events-none absolute -top-16 -right-10 size-40 rounded-full blur-3xl"
-					/>
-					<div
-						aria-hidden
-						className="bg-primary/10 pointer-events-none absolute -bottom-20 -left-8 size-36 rounded-full blur-3xl"
-					/>
-					<DialogHeader className="relative gap-3 text-left">
-						<div className="flex items-start gap-3 pr-8">
-							<div className="border-primary/25 bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl border shadow-sm">
-								<HugeiconsIcon icon={Upload04Icon} strokeWidth={1.75} className="size-5" />
+		<>
+			<Dialog
+				open={open}
+				onOpenChange={nextOpen => (nextOpen ? onOpenChange(true) : requestClose())}
+				disablePointerDismissal
+			>
+				<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+					<div className="border-border/70 from-primary/[0.08] via-background to-background bg-linear-to-br relative shrink-0 overflow-hidden border-b px-5 pb-4 pt-5 sm:px-6">
+						<div
+							aria-hidden
+							className="bg-primary/15 pointer-events-none absolute -right-10 -top-16 size-40 rounded-full blur-3xl"
+						/>
+						<div
+							aria-hidden
+							className="bg-primary/10 pointer-events-none absolute -bottom-20 -left-8 size-36 rounded-full blur-3xl"
+						/>
+						<DialogHeader className="relative gap-3 text-left">
+							<div className="flex items-start gap-3 pr-8">
+								<div className="border-primary/25 bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl border shadow-sm">
+									<HugeiconsIcon icon={Upload04Icon} strokeWidth={1.75} className="size-5" />
+								</div>
+								<div className="min-w-0 space-y-1">
+									<DialogTitle className="text-lg tracking-tight sm:text-xl">
+										{isConsultation
+											? "Book a Consultation"
+											: lockNotarizationRen
+												? "Upload for Notarization"
+												: "Upload a Document"}
+									</DialogTitle>
+									<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
+										{guestMode
+											? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
+											: isConsultation
+												? lockedEnp
+													? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
+													: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
+												: lockedEnp
+													? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
+													: isFirmClient
+														? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
+														: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
+									</DialogDescription>
+									{/*
+									 * The invitation, under the instructions.
+									 *
+									 * Only when no lawyer has been chosen yet — arriving from a lawyer's own
+									 * profile, "connect with an available lawyer" is advice you have already
+									 * taken. `DialogDescription` is one paragraph, so this sits beside it.
+									 */}
+									{isConsultation && !lockedEnp && !guestMode ? (
+										<p className="text-muted-foreground text-sm leading-relaxed">
+											Need expert guidance? Connect with an available lawyer for consultation and
+											professional advice.
+										</p>
+									) : null}
+								</div>
 							</div>
-							<div className="min-w-0 space-y-1">
-								<DialogTitle className="text-lg tracking-tight sm:text-xl">
-									{isConsultation
-										? "Book a Consultation"
-										: lockNotarizationRen
-											? "Upload for Notarization"
-											: "Upload a Document"}
-								</DialogTitle>
-								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
-									{guestMode
-										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-										: isConsultation
-											? lockedEnp
-												? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
-												: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
-											: lockedEnp
-												? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
-												: isFirmClient
-													? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
-													: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
-								</DialogDescription>
-								{/*
-								 * The invitation, under the instructions.
-								 *
-								 * Only when no lawyer has been chosen yet — arriving from a lawyer's own
-								 * profile, "connect with an available lawyer" is advice you have already
-								 * taken. `DialogDescription` is one paragraph, so this sits beside it.
-								 */}
-								{isConsultation && !lockedEnp && !guestMode ? (
-									<p className="text-muted-foreground text-sm leading-relaxed">
-										Need expert guidance? Connect with an available lawyer for consultation and
-										professional advice.
-									</p>
-								) : null}
-							</div>
-						</div>
-						{guestMode ? null : (
-							<ul className="flex flex-wrap gap-2">
-								{trustPoints.map(point => (
-									<li
-										key={point.label}
-										className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
-									>
-										<HugeiconsIcon
-											icon={point.icon}
-											strokeWidth={2}
-											className="text-primary size-3.5"
-										/>
-										{point.label}
-									</li>
-								))}
-							</ul>
-						)}
-					</DialogHeader>
-				</div>
+							{guestMode ? null : (
+								<ul className="flex flex-wrap gap-2">
+									{trustPoints.map(point => (
+										<li
+											key={point.label}
+											className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium backdrop-blur-sm"
+										>
+											<HugeiconsIcon
+												icon={point.icon}
+												strokeWidth={2}
+												className="text-primary size-3.5"
+											/>
+											{point.label}
+										</li>
+									))}
+								</ul>
+							)}
+						</DialogHeader>
+					</div>
 
-				<div className="flex min-h-0 flex-1 flex-col">
-					{guestMode ? (
-						<GuestUploadDocumentForm
-							onCancel={() => onOpenChange(false)}
-							onSubmitted={() => onOpenChange(false)}
-						/>
-					) : (
-						<PrincipalUploadDocumentForm
-							lockedEnp={lockedEnp}
-							initialScheduledAtIso={initialScheduledAtIso}
-							lockConsultationRen={lockConsultationRen}
-							lockedPurpose={lockedPurpose}
-							lockNotarizationRen={lockNotarizationRen}
-							initialDurationMinutes={initialDurationMinutes}
-							onCancel={() => onOpenChange(false)}
-							onSubmitted={() => onOpenChange(false)}
-						/>
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
+					<div className="flex min-h-0 flex-1 flex-col">
+						{guestMode ? (
+							<GuestUploadDocumentForm
+								onCancel={requestClose}
+								onSubmitted={() => onOpenChange(false)}
+							/>
+						) : (
+							<PrincipalUploadDocumentForm
+								lockedEnp={lockedEnp}
+								initialScheduledAtIso={initialScheduledAtIso}
+								lockConsultationRen={lockConsultationRen}
+								lockedPurpose={lockedPurpose}
+								lockNotarizationRen={lockNotarizationRen}
+								initialDurationMinutes={initialDurationMinutes}
+								onCancel={requestClose}
+								onSubmitted={() => onOpenChange(false)}
+							/>
+						)}
+					</div>
+				</DialogContent>
+			</Dialog>
+			<AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Cancel this upload?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{lockedEnp
+								? `To keep this upload assigned to ${lockedEnp.displayName}, reopen it from their invite link. Your current progress will be lost.`
+								: "Your current upload progress will be lost."}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Continue upload</AlertDialogCancel>
+						<AlertDialogAction variant="destructive" onClick={closeUpload}>
+							Exit upload
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
 	)
 }
 

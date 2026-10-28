@@ -87,6 +87,17 @@ export class ClientBillingController {
 		})
 	}
 
+	@Implement(v1.clientBilling.updateRetainerCoverage)
+	async updateRetainerCoverage(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.clientBilling.updateRetainerCoverage).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.updateRetainerCoverage(
+				resolveQlegalContext(context, session, req),
+				input
+			)
+		})
+	}
+
 	@Implement(v1.clientBilling.listEligibleClients)
 	async listEligibleClients(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.clientBilling.listEligibleClients).handler(async ({ input, context }) => {
@@ -100,6 +111,17 @@ export class ClientBillingController {
 		return implement(v1.clientBilling.getClientEligibility).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			return this.service.getClientEligibility(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.clientBilling.listAvailableCompanies)
+	async listAvailableCompanies(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.clientBilling.listAvailableCompanies).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.listAvailableCompanies(
+				resolveQlegalContext(context, session, req),
+				input
+			)
 		})
 	}
 

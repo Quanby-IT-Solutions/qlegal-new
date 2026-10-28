@@ -10,6 +10,8 @@ import {
 	EndClientBillingRetainerInputSchema,
 	GetClientBillingEligibilityInputSchema,
 	GrantClientBillingAccountInputSchema,
+	ListAvailableBillingCompaniesInputSchema,
+	ListAvailableBillingCompaniesResultSchema,
 	ListClientBillingAccountsInputSchema,
 	ListClientBillingAccountsResultSchema,
 	ListClientBillingEligibleClientsInputSchema,
@@ -19,6 +21,7 @@ import {
 	SetClientBillingRetainerInputSchema,
 	ClientBillingRetainerSchema,
 	UpdateClientBillingAccountInputSchema,
+	UpdateClientBillingRetainerCoverageInputSchema,
 } from "./client-billing.schema.js"
 
 const tags = ["Client billing"]
@@ -28,7 +31,7 @@ export const clientBillingContract = {
 		.route({
 			method: "GET",
 			path: "/client-billing/accounts",
-			summary: "ENP: list client billing accounts",
+			summary: "ENP: list billing companies (and legacy client accounts)",
 			tags,
 		})
 		.input(ListClientBillingAccountsInputSchema)
@@ -38,7 +41,7 @@ export const clientBillingContract = {
 		.route({
 			method: "GET",
 			path: "/client-billing/accounts/{accountId}",
-			summary: "ENP: billing account with unbilled outside fees and statements",
+			summary: "ENP: company billing detail with retainer usage and statements",
 			tags,
 		})
 		.input(ClientBillingAccountIdInputSchema)
@@ -48,7 +51,7 @@ export const clientBillingContract = {
 		.route({
 			method: "POST",
 			path: "/client-billing/accounts",
-			summary: "ENP: grant a client a billing account (or reactivate a closed one)",
+			summary: "ENP: grant a billing company (or reactivate a closed one with the same name)",
 			tags,
 		})
 		.input(GrantClientBillingAccountInputSchema)
@@ -58,7 +61,7 @@ export const clientBillingContract = {
 		.route({
 			method: "PATCH",
 			path: "/client-billing/accounts/{accountId}",
-			summary: "ENP: change status, terms, or notes",
+			summary: "ENP: change status, terms, company name, or notes",
 			tags,
 		})
 		.input(UpdateClientBillingAccountInputSchema)
@@ -68,7 +71,7 @@ export const clientBillingContract = {
 		.route({
 			method: "POST",
 			path: "/client-billing/accounts/{accountId}/retainer",
-			summary: "ENP: set the monthly retainer on a billing account",
+			summary: "ENP: set the monthly retainer on a billing company",
 			tags,
 		})
 		.input(SetClientBillingRetainerInputSchema)
@@ -84,11 +87,21 @@ export const clientBillingContract = {
 		.input(EndClientBillingRetainerInputSchema)
 		.output(ClientBillingRetainerSchema),
 
+	updateRetainerCoverage: oc
+		.route({
+			method: "PATCH",
+			path: "/client-billing/accounts/{accountId}/retainer/coverage",
+			summary: "ENP: update what the active retainer covers (without replacing it)",
+			tags,
+		})
+		.input(UpdateClientBillingRetainerCoverageInputSchema)
+		.output(ClientBillingRetainerSchema),
+
 	listEligibleClients: oc
 		.route({
 			method: "GET",
 			path: "/client-billing/eligible-clients",
-			summary: "ENP: clients they have served, for granting a billing account",
+			summary: "ENP: clients they have served (legacy picker; grants use company name)",
 			tags,
 		})
 		.input(ListClientBillingEligibleClientsInputSchema)
@@ -98,17 +111,27 @@ export const clientBillingContract = {
 		.route({
 			method: "GET",
 			path: "/client-billing/eligibility/{clientUserId}",
-			summary: "ENP: whether a quote can use this client's billing arrangement",
+			summary: "Legacy: per-client eligibility (prefer listAvailableCompanies)",
 			tags,
 		})
 		.input(GetClientBillingEligibilityInputSchema)
 		.output(ClientBillingEligibilitySchema),
 
+	listAvailableCompanies: oc
+		.route({
+			method: "GET",
+			path: "/client-billing/available-companies",
+			summary: "ENP: active companies with a monthly retainer for billing-arrangement quotes",
+			tags,
+		})
+		.input(ListAvailableBillingCompaniesInputSchema)
+		.output(ListAvailableBillingCompaniesResultSchema),
+
 	listMyAccounts: oc
 		.route({
 			method: "GET",
 			path: "/client-billing/me/accounts",
-			summary: "Client: billing accounts ENPs have granted me",
+			summary: "Client: legacy billing accounts ENPs granted to me",
 			tags,
 		})
 		.output(ListClientBillingAccountsResultSchema),

@@ -37,6 +37,55 @@ export const ExpectedSessionSignerCountSchema = z
 export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
 export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
 
+/**
+ * Display names for quote signer slots (ENP + client parties / hybrid seats).
+ * Live: non-ENP seats follow parties in order (or the booking client name).
+ * Pre-signed: principal already signed, so party names after the first map to witnesses.
+ * Hybrid extras fill remaining non-ENP seats after the booking client.
+ */
+export function sessionSignerDisplayNames(args: {
+	slots: ReadonlyArray<{ role: SessionSignerRole }>
+	signingMode: SessionSigningMode
+	enpName?: string | null
+	clientName?: string | null
+	parties?: ReadonlyArray<{ name?: string | null }> | null
+	/** Labels for hybrid participants after the booking client (often emails). */
+	hybridParticipantLabels?: ReadonlyArray<string | null | undefined> | null
+}): Array<string | null> {
+	const enpName = args.enpName?.trim() || null
+	const clientName = args.clientName?.trim() || null
+	const partyNames = (args.parties ?? [])
+		.map(party => party.name?.trim() || null)
+		.filter((name): name is string => Boolean(name))
+	const hybridLabels = (args.hybridParticipantLabels ?? [])
+		.map(label => label?.trim() || null)
+		.filter((label): label is string => Boolean(label))
+
+	const nonEnpPool: string[] = []
+	if (args.signingMode === "pre_signed") {
+		nonEnpPool.push(...partyNames.slice(1))
+	} else if (partyNames.length > 0) {
+		nonEnpPool.push(...partyNames)
+	} else if (clientName) {
+		nonEnpPool.push(clientName)
+	}
+
+	// Hybrid participants are seats after the booking-client principal.
+	if (hybridLabels.length > 0) {
+		if (nonEnpPool.length === 0 && clientName) nonEnpPool.push(clientName)
+		nonEnpPool.push(...hybridLabels)
+	}
+
+	let nonEnpIndex = 0
+	return args.slots.map(slot => {
+		if (slot.role === "enp") return enpName
+		const fromPool = nonEnpPool[nonEnpIndex++] ?? null
+		if (fromPool) return fromPool
+		if (slot.role === "principal") return clientName
+		return null
+	})
+}
+
 export const SessionSignerRolesSchema = z
 	.array(SessionSignerRoleSchema)
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
@@ -147,6 +196,71 @@ export function syncEnpScheduledAtFromNonEnpSigners(
 	const latest = latestSessionSignerScheduledAt(nonEnp)
 	if (!latest) return slots
 	return slots.map(slot => (slot.role === "enp" ? { ...slot, scheduledAt: latest } : slot))
+}
+
+function signerScheduleTime(iso: string): number {
+	const time = Date.parse(iso)
+	return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER
+}
+
+/**
+ * Original slot indexes in queued signing order.
+ * Non-ENP slots go by `scheduledAt` ascending, then original index.
+ * ENP indexes stay last, even when their time matches the latest client or witness.
+ */
+export function queuedSigningOrderIndexes(slots: SessionSignerSlot[]): number[] {
+	const nonEnp: number[] = []
+	const enp: number[] = []
+	slots.forEach((slot, index) => {
+		if (slot.role === "enp") enp.push(index)
+		else nonEnp.push(index)
+	})
+	nonEnp.sort((a, b) => {
+		const diff = signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
+		return diff !== 0 ? diff : a - b
+	})
+	return [...nonEnp, ...enp]
+}
+
+/**
+ * Queued admission: pair people to quote seats, then sort by those seat times.
+ * `signers` is seat order (selection order), not the signing sequence.
+ * The same role consumes the next matching non-ENP slot. The ENP is omitted;
+ * callers append them last. Re-running this on the sorted result is not valid.
+ */
+export function orderQueuedSignersBySchedule<T extends { userId: string; role: string }>(
+	signers: T[],
+	slots: SessionSignerSlot[],
+	enpUserId: string
+): T[] {
+	const seats = slots
+		.map((slot, index) => ({ slot, index }))
+		.filter(entry => entry.slot.role !== "enp")
+	const used = new Set<number>()
+	const matched: { signer: T; time: number; index: number }[] = []
+	const unmatched: T[] = []
+
+	for (const signer of signers) {
+		if (signer.userId === enpUserId || signer.role === "notary" || signer.role === "enp") continue
+		const role = signer.role === "witness" ? "witness" : "principal"
+		const seatIndex = seats.findIndex(
+			(entry, index) => !used.has(index) && entry.slot.role === role
+		)
+		if (seatIndex < 0) {
+			unmatched.push(signer)
+			continue
+		}
+		used.add(seatIndex)
+		const seat = seats[seatIndex]!
+		matched.push({
+			signer,
+			time: signerScheduleTime(seat.slot.scheduledAt),
+			index: seat.index,
+		})
+	}
+
+	matched.sort((a, b) => a.time - b.time || a.index - b.index)
+	return [...matched.map(entry => entry.signer), ...unmatched]
 }
 
 export function sessionSignerSlotsFromRoles(

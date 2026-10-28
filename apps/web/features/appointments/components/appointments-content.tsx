@@ -84,7 +84,7 @@ import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
 import { DeclineDialog } from "./decline-dialog"
-import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
+import { EnpSharedCalendar } from "./enp-shared-calendar"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -170,7 +170,7 @@ function AppointmentStatusMobileFilter({
 									/>
 									<span className="text-sm font-medium">{status.label}</span>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{counts[status.key]}
 								</Badge>
 							</label>
@@ -519,24 +519,32 @@ export function AppointmentsContent({
 				className="w-full"
 			>
 				<div className="flex flex-wrap items-center justify-between gap-3">
-					<TabsList className="hidden h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 sm:flex">
-						{TAB_ORDER.map(t => (
-							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
-								{t.label}
-								<Badge variant="secondary" className="ml-1.5 text-[10px]">
-									{counts[t.key]}
-								</Badge>
-							</TabsTrigger>
-						))}
-					</TabsList>
-					<AppointmentStatusMobileFilter
-						activeTab={activeTab}
-						counts={counts}
-						onChange={tab => {
-							setActiveTab(tab)
-							setPage(1)
-						}}
-					/>
+					{enpRenderLayout === "calendar" ? (
+						<p className="text-muted-foreground min-w-0 flex-1 text-sm">
+							Sessions you conduct and documents you uploaded, on one calendar.
+						</p>
+					) : (
+						<>
+							<TabsList className="hidden h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 sm:flex">
+								{TAB_ORDER.map(t => (
+									<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+										{t.label}
+										<Badge variant="secondary" className="ml-1.5 text-[0.625rem]">
+											{counts[t.key]}
+										</Badge>
+									</TabsTrigger>
+								))}
+							</TabsList>
+							<AppointmentStatusMobileFilter
+								activeTab={activeTab}
+								counts={counts}
+								onChange={tab => {
+									setActiveTab(tab)
+									setPage(1)
+								}}
+							/>
+						</>
+					)}
 					{layoutReady ? (
 						<div className="hidden sm:block">
 							<ClientAppointmentsLayoutToggle
@@ -552,27 +560,17 @@ export function AppointmentsContent({
 				</div>
 
 				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
-					{listQuery.isLoading || !layoutReady ? (
+					{!layoutReady ? (
+						<EnpAppointmentsSkeleton />
+					) : enpRenderLayout === "calendar" ? (
+						<EnpSharedCalendar initialSelectedDate={requestedCalendarDate} />
+					) : listQuery.isLoading ? (
 						<EnpAppointmentsSkeleton />
 					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
-					) : enpRenderLayout === "calendar" ? (
-						<EnpAppointmentsCalendar
-							appointments={appointments}
-							initialSelectedDate={requestedCalendarDate}
-							layout={enpRenderLayout}
-							onLayoutChange={handleEnpLayoutChange}
-							onConfirm={handleConfirm}
-							onSendQuote={handleSendQuote}
-							onCancel={handleCancelRequest}
-							onJoinLobby={handleJoinLobby}
-							onReschedule={handleReschedule}
-							kycVerified={kycVerified}
-							commissionBlocked={commissionBlocked}
-						/>
 					) : (
 						<>
 							{appointments.map(a => (

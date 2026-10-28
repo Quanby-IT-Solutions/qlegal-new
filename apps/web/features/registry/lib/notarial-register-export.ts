@@ -1,11 +1,10 @@
 import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
-import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 export { formatScEntryNo } from "./sc-entry-number"
 
@@ -192,8 +191,29 @@ function resolveFeeColumn(act: RegistryAct): string {
 	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
 }
 
+function partySigningPlace(act: RegistryAct): string {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const raw of act.partySigningLocations ?? []) {
+		const place = raw.trim()
+		if (!place || seen.has(place)) continue
+		seen.add(place)
+		places.push(place)
+	}
+	return places.join("; ")
+}
+
+/** Book/page text and the empty dash are not a place of signing. */
+function listedLocation(act: RegistryAct): string {
+	const listed = act.location?.trim() ?? ""
+	if (!listed || listed === "—") return ""
+	if (listed.startsWith("Book ")) return ""
+	return listed
+}
+
 function locationCell(act: RegistryAct): string {
-	const geolocation = act.notarizationLocation?.trim() || act.location?.trim() || ""
+	const geolocation =
+		act.notarizationLocation?.trim() || listedLocation(act) || partySigningPlace(act) || ""
 	const abroad = /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)
 	const items = abroad
 		? [`Party is abroad (${geolocation})`]
@@ -203,7 +223,10 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const reasons = formatNotCompletedReasons(act)
-	return reasons === "Act completed" ? EMPTY : text(reasons)
+	const note = reasons === "Act completed" ? "" : reasons
+	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const parts = [remark, note].filter(Boolean)
+	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
@@ -224,14 +247,15 @@ function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: stri
 }
 
 function purposeCell(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return EMPTY
-	return requests
-		.map(
-			req =>
-				`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
+	const chunks: string[] = []
+	const upload = act.purposeOfNotarization?.trim()
+	if (upload) chunks.push(`<div class="req">${text(upload)}</div>`)
+	for (const req of act.enbAccessRequests ?? []) {
+		chunks.push(
+			`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
 		)
-		.join("")
+	}
+	return chunks.length === 0 ? EMPTY : chunks.join("")
 }
 
 function requestedDocumentInfoCell(act: RegistryAct): string {

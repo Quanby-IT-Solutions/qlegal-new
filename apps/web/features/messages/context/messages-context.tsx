@@ -14,11 +14,13 @@ import {
 	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
+	useDeleteMessageMutation,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
@@ -61,6 +63,7 @@ type MessagesContextValue = {
 	draftMasked: boolean
 	draftMaskedText: string
 	userId: string
+	isSuperAdmin: boolean
 	isSending: boolean
 	isOpeningConversation: boolean
 	isPeerTyping: boolean
@@ -72,12 +75,16 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
+	deleteMessage: (messageId: string, scope: "me") => Promise<void>
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
 	startConversationWithPeer: (
 		peerUserId: string,
-		existingConversationId?: string | null
+		existingConversationId?: string | null,
+		source?: "profile_qr"
 	) => Promise<{ ok: boolean; message?: string }>
+	/** ENP or lawyer id from a profile "Chat with me" link. Empty when the chat is not pending. */
+	profileChatPeerId: string
 }
 
 type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
@@ -93,11 +100,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const conversationParam = searchParams.get("conversation")
 	const draftParam = searchParams.get("draft")
 	const supportParam = searchParams.get("support")
+	const withParam = searchParams.get("with")?.trim() ?? ""
 	const ticketIdParam = searchParams.get("ticketId")
 	const statusTicketIdParam = searchParams.get("statusTicketId")
 	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
+	const profileQuery = useAuthProfileMeQuery()
+	const isSuperAdmin = profileQuery.data?.role === "super_admin"
 
 	const listQuery = useConversationsQuery()
 	const conversations = React.useMemo(
@@ -125,12 +135,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 
 	const send = useSendMessageMutation()
+	const deleteMessageMutation = useDeleteMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const supportPeers = useSupportPeersQuery(supportParam === "sales")
 	const markReadRef = React.useRef(markRead)
 	const consumedDraftParamRef = React.useRef("")
 	const consumedSupportIntentRef = React.useRef("")
+	const profileChatPeerId = withParam && withParam !== userId ? withParam : ""
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -188,6 +200,17 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
+		const offConversationDeleted = subscribeQlegalEvent("dm:conversation-deleted", payload => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== payload.conversationId) ?? []
+			)
+			if (selectedIdRef.current === payload.conversationId) setSelectedId("")
+			void queryClient.removeQueries({
+				queryKey: [...api.message.getMessages.key(), { id: payload.conversationId }],
+			})
+		})
 		const offRead = subscribeQlegalEvent("dm:read", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
@@ -223,6 +246,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		return () => {
 			offMessage()
 			offConversation()
+			offConversationDeleted()
 			offRead()
 			offTyping()
 
@@ -405,12 +429,15 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const startConversationWithPeer = React.useCallback(
 		async (
 			peerUserId: string,
-			_existingConversationId?: string | null
+			_existingConversationId?: string | null,
+			source?: "profile_qr"
 		): Promise<{ ok: boolean; message?: string }> => {
 			if (!peerUserId) return { ok: false, message: "Invalid user selected." }
 
 			try {
-				const conversation = await openConversation.mutateAsync(peerUserId)
+				const conversation = await openConversation.mutateAsync(
+					source ? { peerUserId, source } : peerUserId
+				)
 				setSelectedId(conversation.id)
 				return { ok: true }
 			} catch {
@@ -451,6 +478,13 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[selectedId]
 	)
 
+	const deleteMessage = React.useCallback(
+		async (messageId: string, scope: "me") => {
+			await deleteMessageMutation.mutateAsync({ messageId, scope })
+		},
+		[deleteMessageMutation]
+	)
+
 	const isPeerTyping = selectedId ? (typingByConversation[selectedId]?.isTyping ?? false) : false
 	const typingParticipantName = isPeerTyping
 		? selectedConversation
@@ -476,6 +510,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draftMasked: draftFilter.masked,
 			draftMaskedText: draftFilter.maskedText,
 			userId,
+			isSuperAdmin,
 			isSending: send.isPending || isUploadingAttachment,
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
@@ -487,9 +522,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
+			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
+			profileChatPeerId,
 		}),
 		[
 			listQuery.isLoading,
@@ -503,6 +540,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draft,
 			draftFilter,
 			userId,
+			isSuperAdmin,
 			send.isPending,
 			isUploadingAttachment,
 			openConversation.isPending,
@@ -513,9 +551,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
+			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
+			profileChatPeerId,
 		]
 	)
 

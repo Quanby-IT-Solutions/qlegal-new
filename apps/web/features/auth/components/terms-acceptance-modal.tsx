@@ -43,6 +43,7 @@ import {
 	canCompletePlatformEntry,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
+import { KycNameReviewDialog } from "@/features/kyc/components/kyc-name-review-dialog"
 import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
 import { KYC_VERIFICATION_TEMPORARILY_DISABLED } from "@/features/kyc/lib/kyc-verification-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -179,7 +180,7 @@ function Section({
 				<p className="text-foreground font-poppins mb-1 text-sm leading-tight font-bold sm:text-base">
 					{heading}
 				</p>
-				<p className="text-muted-foreground font-montserrat text-xs leading-relaxed sm:text-[13px]">
+				<p className="text-muted-foreground font-montserrat text-xs leading-relaxed sm:text-[0.8125rem]">
 					{body}
 				</p>
 			</div>
@@ -219,7 +220,7 @@ function WizardStepper({ activeIndex }: { activeIndex: number }) {
 								</span>
 								<span
 									className={cn(
-										"font-montserrat truncate text-[10px] leading-tight font-medium sm:text-xs",
+										"font-montserrat truncate text-[0.625rem] leading-tight font-medium sm:text-xs",
 										isActive || isComplete ? "text-primary" : "text-muted-foreground"
 									)}
 								>
@@ -316,6 +317,7 @@ export function TermsAcceptanceModal({
 	const kycOnlyMode = termsAlreadyAccepted && !KYC_VERIFICATION_TEMPORARILY_DISABLED
 
 	return (
+		<>
 		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent
 				showCloseButton={false}
@@ -337,7 +339,7 @@ export function TermsAcceptanceModal({
 							<DialogTitle className="text-foreground font-poppins text-sm leading-tight font-bold tracking-normal sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
-							<p className="font-montserrat mt-1 text-[11px] leading-snug text-[#c9bfdc] sm:text-xs">
+							<p className="font-montserrat mt-1 text-[0.6875rem] leading-snug text-[#c9bfdc] sm:text-xs">
 								{kycOnlyMode ? (
 									"Complete identity verification on the final step, then enter the platform."
 								) : (
@@ -408,7 +410,7 @@ export function TermsAcceptanceModal({
 											<p className="text-foreground font-poppins text-sm leading-tight font-bold sm:text-base">
 												{tab.title}
 											</p>
-											<p className="text-muted-foreground font-montserrat mt-0.5 text-[11px] sm:text-xs">
+											<p className="text-muted-foreground font-montserrat mt-0.5 text-[0.6875rem] sm:text-xs">
 												{tab.subtitle}
 											</p>
 										</div>
@@ -444,7 +446,7 @@ export function TermsAcceptanceModal({
 					{/* Scroll hint */}
 					{showScrollHint && (
 						<div className="pointer-events-none sticky bottom-0 flex justify-center pb-2">
-							<span className="bg-popover/90 border-border text-muted-foreground font-montserrat flex items-center gap-1 rounded-full border px-3 py-1 text-[10px] shadow-sm backdrop-blur-sm">
+							<span className="bg-popover/90 border-border text-muted-foreground font-montserrat flex items-center gap-1 rounded-full border px-3 py-1 text-[0.625rem] shadow-sm backdrop-blur-sm">
 								Scroll to read more
 							</span>
 						</div>
@@ -482,7 +484,7 @@ export function TermsAcceptanceModal({
 										: "Accept the terms after identity verification is complete"
 								}
 							/>
-							<span className="text-muted-foreground font-montserrat text-[11px] leading-relaxed select-none sm:text-xs dark:text-[#d8cdef]">
+							<span className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed select-none sm:text-xs dark:text-[#d8cdef]">
 								By clicking, I have read and understood all three documents. I consent to the
 								collection and processing of my personal information under{" "}
 								<strong className="text-foreground font-bold dark:text-white">RA 10173</strong> and
@@ -496,7 +498,7 @@ export function TermsAcceptanceModal({
 					) : null}
 
 					{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
-						<p className="text-muted-foreground font-montserrat mb-2 text-[10px] leading-relaxed sm:text-[11px] dark:text-[#b9aecf]">
+						<p className="text-muted-foreground font-montserrat mb-2 text-[0.625rem] leading-relaxed sm:text-[0.6875rem] dark:text-[#b9aecf]">
 							Complete identity verification above to unlock the acknowledgement checkbox and{" "}
 							{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
 						</p>
@@ -589,5 +591,7 @@ export function TermsAcceptanceModal({
 				</div>
 			</DialogContent>
 		</Dialog>
+		<KycNameReviewDialog />
+		</>
 	)
 }

@@ -4,7 +4,6 @@ import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-	ArrowLeft01Icon,
 	Calendar03Icon,
 	CloudUploadIcon,
 	LeftToRightListBulletIcon,
@@ -26,6 +25,7 @@ import {
 	useAppointmentsQuery,
 	usePendingPrincipalIenQuicksignQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { EnpSharedCalendar } from "@/features/appointments/components/enp-shared-calendar"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { appointmentsForSessionList } from "@/features/appointments/lib/appointments-for-session-list"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -45,14 +45,16 @@ import {
 import {
 	transactionsLocationFromParams,
 	transactionsSearch,
+	type TransactionsDirectory,
 	type TransactionsView,
 } from "@/features/notary-directory/lib/transactions-view"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
-import { FindNotaryContent } from "./find-notary-content"
+import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
+import { ClientTransactionsContent } from "./client-transactions-content"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
-import { TransactionsCalendar } from "./transactions-calendar"
 import { TransactionsList } from "./transactions-list"
 
 export function BookNotarizationContent() {
@@ -70,7 +72,7 @@ export function BookNotarizationContent() {
 	 * clients sent them and the ones they sent another notary; and signing is a button
 	 * that lights up when something is waiting for the principal's signature.
 	 */
-	const { service, view, showLawyerDirectory } = transactionsLocationFromParams(
+	const { service, view, directory } = transactionsLocationFromParams(
 		new URLSearchParams(searchParams.toString())
 	)
 
@@ -92,9 +94,12 @@ export function BookNotarizationContent() {
 	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
 	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
-	const transactions: Appointment[] = appointmentsForSessionList(
+	const allTransactions = appointmentsForSessionList(
 		mergeAppointmentLists(notaryBookings, ownBookings)
-	).filter(a => matchesTransactionService(a, service))
+	)
+	const transactions: Appointment[] = allTransactions.filter(a =>
+		matchesTransactionService(a, service)
+	)
 	const transactionsLoading =
 		profileQ.isLoading || ownBookingsQ.isLoading || (isEnp && notaryBookingsQ.isLoading)
 
@@ -123,15 +128,49 @@ export function BookNotarizationContent() {
 		setDetailsTarget(appointment)
 	}
 
-	function navigate(next: { service?: TransactionService; view?: TransactionsView }) {
-		const qs = transactionsSearch({ service: next.service ?? service, view: next.view ?? view })
+	function navigate(next: {
+		service?: TransactionService
+		view?: TransactionsView
+		directory?: TransactionsDirectory
+	}) {
+		const qs = transactionsSearch({
+			service: next.service ?? service,
+			view: next.view ?? view,
+			directory: next.directory ?? null,
+		})
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}
+
+	if (profileQ.isLoading) {
+		return <BookNotarizationSkeleton />
+	}
+
+	if (!isEnp) {
+		return (
+			<>
+				<ClientTransactionsContent
+					appointments={allTransactions}
+					uploads={uploads}
+					loading={transactionsLoading}
+					pendingPrincipalCount={pendingPrincipalCount}
+					viewerId={profile?.id}
+					onViewDetails={viewDetails}
+				/>
+				<TransactionDetailsSheet
+					appointment={detailsTarget}
+					onOpenChange={open => !open && setDetailsTarget(null)}
+				/>
+			</>
+		)
 	}
 
 	return (
 		<div className="space-y-6">
 			<LandingUploadResumeHandler />
-			{view === "uploads" && service !== "consultation" ? <BookNotarizationBookingQuotes /> : null}
+			<BookNotarizationPageActions showButton={false} />
+			{directory === null && view === "uploads" && service !== "consultation" ? (
+				<BookNotarizationBookingQuotes />
+			) : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
 			<div className="space-y-4">
@@ -139,17 +178,42 @@ export function BookNotarizationContent() {
 					<div
 						role="tablist"
 						aria-label="Service"
-						className="bg-muted inline-flex w-fit max-w-full gap-1 rounded-xl p-1"
+						className="bg-muted inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1"
 					>
 						{TRANSACTION_SERVICES.map(option => {
-							const selected = service === option.key
+							const selected = directory === null && service === option.key
 							return (
 								<button
 									key={option.key}
 									type="button"
 									role="tab"
 									aria-selected={selected}
-									onClick={() => navigate({ service: option.key })}
+									onClick={() => navigate({ service: option.key, directory: null })}
+									className={cn(
+										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
+										selected
+											? "bg-primary text-primary-foreground shadow-xs"
+											: "text-muted-foreground hover:text-foreground"
+									)}
+								>
+								{option.label}
+							</button>
+							)
+						})}
+						{(
+							[
+								{ key: "lawyer", label: "Find a Lawyer" },
+								{ key: "notary", label: "Find a Notary" },
+							] as const
+						).map(option => {
+							const selected = directory === option.key
+							return (
+								<button
+									key={option.key}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									onClick={() => navigate({ directory: option.key })}
 									className={cn(
 										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
 										selected
@@ -163,6 +227,7 @@ export function BookNotarizationContent() {
 						})}
 					</div>
 
+					{directory !== null ? null : (
 					<div className="flex flex-wrap items-center gap-2">
 						{/* A notary's client uploads live under Appointments → Document reviews. */}
 						{isEnp ? null : (
@@ -178,7 +243,7 @@ export function BookNotarizationContent() {
 								{openUploadCount > 0 ? (
 									<Badge
 										variant={view === "uploads" ? "secondary" : "default"}
-										className="px-1.5 text-[10px]"
+										className="px-1.5 text-[0.625rem]"
 									>
 										{openUploadCount}
 									</Badge>
@@ -197,7 +262,7 @@ export function BookNotarizationContent() {
 							{pendingPrincipalCount > 0 ? (
 								<Badge
 									variant={view === "signing" ? "secondary" : "default"}
-									className="px-1.5 text-[10px]"
+									className="px-1.5 text-[0.625rem]"
 								>
 									{pendingPrincipalCount}
 								</Badge>
@@ -231,15 +296,15 @@ export function BookNotarizationContent() {
 							})}
 						</div>
 					</div>
+					)}
 				</div>
 
-				{view === "calendar" ? (
-					<TransactionsCalendar
-						appointments={transactions}
-						loading={transactionsLoading}
-						viewerId={profile?.id}
-						onViewDetails={viewDetails}
-					/>
+				{directory === "lawyer" ? (
+					<FindLawyerDirectory />
+				) : directory === "notary" ? (
+					<FindNotaryDirectory />
+				) : view === "calendar" ? (
+					<EnpSharedCalendar onViewDetails={viewDetails} />
 				) : view === "list" ? (
 					<TransactionsList
 						appointments={transactions}
@@ -249,25 +314,13 @@ export function BookNotarizationContent() {
 						uploadAction={
 							<BookNotarizationPageActions
 								purpose={service === "consultation" ? "consultation" : "notarization"}
+								listenForInvite={false}
+								tourAnchor={false}
 							/>
 						}
 					/>
 				) : view === "signing" ? (
 					<PrincipalIenSigningContent />
-				) : service === "consultation" && showLawyerDirectory ? (
-					<div className="space-y-4">
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							className="-ml-2"
-							onClick={() => navigate({ service: "consultation", view: "list" })}
-						>
-							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
-							Back to consultations
-						</Button>
-						<FindNotaryContent />
-					</div>
 				) : (
 					<DocumentReviewsContent
 						key={service}

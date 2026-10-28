@@ -1,20 +1,26 @@
 import { z } from "zod"
 
 export const ClientBillingAccountStatusEnum = z.enum(["active", "suspended", "closed"])
-export const ClientBillingChargeKindEnum = z.enum(["charge", "adjustment"])
+export const ClientBillingChargeKindEnum = z.enum(["charge", "adjustment", "retainer_usage"])
 export const ClientBillingStatementStatusEnum = z.enum(["issued", "void"])
 export const ClientBillingRetainerStatusEnum = z.enum(["active", "ended"])
 
-/** Why a client cannot use a billing arrangement right now. */
-export const ClientBillingIneligibleReasonEnum = z.enum(["no_account", "suspended", "closed"])
+/** Why a company cannot be used for a billing arrangement right now. */
+export const ClientBillingIneligibleReasonEnum = z.enum([
+	"no_account",
+	"suspended",
+	"closed",
+	"no_retainer",
+])
 
 export const CLIENT_BILLING_INELIGIBLE_REASON_LABELS: Record<
 	z.infer<typeof ClientBillingIneligibleReasonEnum>,
 	string
 > = {
-	no_account: "Client has no billing account with you",
-	suspended: "Client's billing account is suspended",
-	closed: "Client's billing account is closed",
+	no_account: "No billing company with a retainer is available",
+	suspended: "This company's billing account is suspended",
+	closed: "This company's billing account is closed",
+	no_retainer: "Set a monthly retainer on this company first",
 }
 
 export const ClientBillingRetainerSchema = z.object({
@@ -25,17 +31,29 @@ export const ClientBillingRetainerSchema = z.object({
 	startsAt: z.string(),
 	endsAt: z.string().nullable(),
 	status: ClientBillingRetainerStatusEnum,
+	/** Document fees drawn against this retainer in the current Manila month. */
+	usedPhp: z.number().int().nonnegative().default(0),
+	/** monthlyAmountPhp − usedPhp for the current Manila month. */
+	remainingPhp: z.number().int().nonnegative().default(0),
 })
 
+/**
+ * Company billing account (preferred) or legacy per-client account.
+ * `billingCompanyId` in quotes is this row's `id`.
+ */
 export const ClientBillingAccountSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
 	enpName: z.string(),
-	clientUserId: z.string(),
-	clientName: z.string(),
+	/** Legacy per-client accounts only; null for company accounts. */
+	clientUserId: z.string().nullable(),
+	/** Legacy display; company accounts use companyName. */
+	clientName: z.string().nullable(),
 	clientEmail: z.string().nullable(),
 	status: ClientBillingAccountStatusEnum,
 	termsDays: z.number().int(),
+	/** Company name (required for company-scoped grants). */
+	companyName: z.string().nullable().default(null),
 	notes: z.string().nullable(),
 	/** Outside fees accepted but not yet on a statement. */
 	arrangementUnbilledPhp: z.number().int().nonnegative(),
@@ -56,6 +74,8 @@ export const ClientBillingChargeSchema = z.object({
 	description: z.string(),
 	chargedAt: z.string(),
 	statementId: z.string().nullable(),
+	usedByClientUserId: z.string().nullable().default(null),
+	usedByClientName: z.string().nullable().default(null),
 })
 
 export const ClientBillingStatementSchema = z.object({
@@ -77,6 +97,8 @@ export const ClientBillingAccountDetailSchema = z.object({
 	/** Active agreement first, then older ones. */
 	retainers: z.array(ClientBillingRetainerSchema),
 	unbilledCharges: z.array(ClientBillingChargeSchema),
+	/** Recent retainer usage lines (with client attribution). */
+	retainerUsage: z.array(ClientBillingChargeSchema).default([]),
 	statements: z.array(ClientBillingStatementSchema),
 })
 
@@ -90,6 +112,18 @@ export const ClientBillingEligibilitySchema = z.object({
 	eligible: z.boolean(),
 	reason: ClientBillingIneligibleReasonEnum.nullable(),
 	account: ClientBillingAccountSchema.nullable(),
+})
+
+/** Company available for a billing-arrangement quote (active + monthly retainer). */
+export const ClientBillingAvailableCompanySchema = z.object({
+	id: z.string(),
+	companyName: z.string(),
+	status: ClientBillingAccountStatusEnum,
+	activeRetainer: ClientBillingRetainerSchema,
+})
+
+export const ListAvailableBillingCompaniesResultSchema = z.object({
+	items: z.array(ClientBillingAvailableCompanySchema),
 })
 
 export const ClientBillingEligibleClientSchema = z.object({
@@ -110,8 +144,10 @@ export const ListClientBillingAccountsResultSchema = z.object({
 	items: z.array(ClientBillingAccountSchema),
 })
 
+/** Grant or reactivate an ENP-managed billing company. */
 export const GrantClientBillingAccountInputSchema = z.object({
-	clientUserId: z.string().min(1),
+	/** Company / organization name (unique per ENP, case-insensitive). */
+	companyName: z.string().trim().min(1).max(200),
 	termsDays: z.number().int().min(1).max(120).default(30),
 	notes: z.string().trim().max(500).optional(),
 })
@@ -122,16 +158,24 @@ export const SetClientBillingRetainerInputSchema = z.object({
 	coverage: z.string().trim().min(1).max(500),
 	/** Calendar date the agreement starts (YYYY-MM-DD), Asia/Manila. */
 	startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+	/** When set, renames the company (must stay unique per ENP). */
+	companyName: z.string().trim().min(1).max(200).optional(),
 })
 
 export const EndClientBillingRetainerInputSchema = z.object({
 	accountId: z.string().min(1),
 })
 
+export const UpdateClientBillingRetainerCoverageInputSchema = z.object({
+	accountId: z.string().min(1),
+	coverage: z.string().trim().min(1).max(500),
+})
+
 export const UpdateClientBillingAccountInputSchema = z.object({
 	accountId: z.string().min(1),
 	status: ClientBillingAccountStatusEnum.optional(),
 	termsDays: z.number().int().min(1).max(120).optional(),
+	companyName: z.string().trim().min(1).max(200).nullable().optional(),
 	notes: z.string().trim().max(500).nullable().optional(),
 })
 
@@ -149,6 +193,11 @@ export const GetClientBillingEligibilityInputSchema = z.object({
 	enpUserId: z.string().min(1).optional(),
 })
 
+export const ListAvailableBillingCompaniesInputSchema = z.object({
+	/** ENP the quote is from; defaults to the caller. */
+	enpUserId: z.string().min(1).optional(),
+})
+
 export const ListMyClientBillingStatementsInputSchema = z.object({
 	accountId: z.string().min(1).optional(),
 })
@@ -161,6 +210,9 @@ export type ClientBillingRetainerStatus = z.infer<typeof ClientBillingRetainerSt
 export type ClientBillingRetainer = z.infer<typeof ClientBillingRetainerSchema>
 export type SetClientBillingRetainerInput = z.infer<typeof SetClientBillingRetainerInputSchema>
 export type EndClientBillingRetainerInput = z.infer<typeof EndClientBillingRetainerInputSchema>
+export type UpdateClientBillingRetainerCoverageInput = z.infer<
+	typeof UpdateClientBillingRetainerCoverageInputSchema
+>
 export type ClientBillingAccountStatus = z.infer<typeof ClientBillingAccountStatusEnum>
 export type ClientBillingChargeKind = z.infer<typeof ClientBillingChargeKindEnum>
 export type ClientBillingStatementStatus = z.infer<typeof ClientBillingStatementStatusEnum>
@@ -171,6 +223,13 @@ export type ClientBillingStatement = z.infer<typeof ClientBillingStatementSchema
 export type ClientBillingAccountDetail = z.infer<typeof ClientBillingAccountDetailSchema>
 export type ClientBillingStatementDetail = z.infer<typeof ClientBillingStatementDetailSchema>
 export type ClientBillingEligibility = z.infer<typeof ClientBillingEligibilitySchema>
+export type ClientBillingAvailableCompany = z.infer<typeof ClientBillingAvailableCompanySchema>
+export type ListAvailableBillingCompaniesResult = z.infer<
+	typeof ListAvailableBillingCompaniesResultSchema
+>
+export type ListAvailableBillingCompaniesInput = z.infer<
+	typeof ListAvailableBillingCompaniesInputSchema
+>
 export type ClientBillingEligibleClient = z.infer<typeof ClientBillingEligibleClientSchema>
 export type ListClientBillingAccountsInput = z.infer<typeof ListClientBillingAccountsInputSchema>
 export type ListClientBillingAccountsResult = z.infer<typeof ListClientBillingAccountsResultSchema>

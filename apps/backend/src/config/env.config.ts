@@ -159,6 +159,25 @@ export const env = createEnv({
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
+		/**
+		 * Shared secret with billing.notario.ph for invoice webhooks
+		 * (`POST /api/v1/webhooks/notario-billing`, header `x-notario-billing-signature`).
+		 */
+		NOTARIO_BILLING_WEBHOOK_SECRET: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		/** Billing API base for payment reports, e.g. https://billing.notario.ph/api/v1 */
+		NOTARIO_BILLING_API_BASE_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** API key / bearer for `POST {NOTARIO_BILLING_API_BASE_URL}/payments`. */
+		NOTARIO_BILLING_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+
 		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
 		HITPAY_API_KEY: z.string().optional(),
 		HITPAY_API_URL: z.string().url().optional(),
@@ -268,6 +287,13 @@ export const env = createEnv({
 		EMAIL_PASSWORD: z.string().optional(),
 		EMAIL_FROM: z.string().optional(),
 		EMAIL_FROM_NAME: z.string().optional(),
+
+		/**
+		 * Decking for the open upload pool: offer each upload to one ENP at a time
+		 * in rotation instead of broadcasting to all. "false" restores the legacy
+		 * first-click-wins broadcast.
+		 */
+		DOCUMENT_REVIEW_DECKING_ENABLED: z.enum(["true", "false"]).default("true"),
 
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
 		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
@@ -622,7 +648,11 @@ export const env = createEnv({
 		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
-		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
+		/**
+		 * Strongly recommended. Without it only ip-api's `proxy` flag can block, which
+		 * misses most commercial VPN exits; `hosting` deliberately does not block (it
+		 * labels carrier NAT pools too). Warned in prod.
+		 */
 		PROXYCHECK_API_KEY: z.string().optional(),
 		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
 		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
@@ -639,7 +669,7 @@ export const env = createEnv({
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
 		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
-		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
+		/** GPS accuracy (metres) threshold used for advisory logging; country verification does not reject low-accuracy fixes. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
 		/** Max distance (metres) between a signer and the ENP anchor for in-person IEN signing. */
 		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(50),

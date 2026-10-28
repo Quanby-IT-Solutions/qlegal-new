@@ -8,14 +8,17 @@ import {
 	UpdateAppointmentDocumentEdstSchema,
 } from "../appointments/edst.schema.js"
 import {
+	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
+	ClaimDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DeclineDocumentReviewQuoteSchema,
+	DenyAssignedEnpSchema,
 	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
@@ -27,10 +30,11 @@ import {
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
-	UploadDocumentReviewFileVersionSchema,
+	RemoveDocumentReviewFileSchema,
 	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
+	UploadDocumentReviewFileVersionSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
@@ -66,7 +70,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "GET",
 			path: "/document-review-requests/{id}/edst-documents",
-			summary: "ENP lists uploaded instruments with eDST stamps and their BIR receipt details",
+			summary:
+				"ENP or assigned secretary lists uploaded instruments with eDST stamps and their BIR receipt details",
 			tags: ["Document Review Requests"],
 		})
 		.input(ListAppointmentEdstDocumentsSchema)
@@ -76,7 +81,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "PUT",
 			path: "/document-review-requests/{id}/edst-documents/{fileObjectId}",
-			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			summary:
+				"ENP or assigned secretary records BIR eDST receipt details printed on the notarial certificate",
 			tags: ["Document Review Requests"],
 		})
 		.input(UpdateAppointmentDocumentEdstSchema)
@@ -180,7 +186,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/decline-quote",
 			summary:
-				"Client declines the ENP quote and releases the upload back to the open pool for other ENPs (ENP-initiated uploads are closed instead)",
+				"Client declines the ENP quote. Open-pool uploads return to the pool; direct and ENP-initiated uploads are closed instead",
 			tags: ["Document Review Requests"],
 		})
 		.input(DeclineDocumentReviewQuoteSchema)
@@ -213,7 +219,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/reject",
 			summary:
-				"ENP rejects the review (or cancels a sent quote) and releases the upload back to the open pool",
+				"ENP rejects the review or cancels a sent quote. Open-pool uploads return to the pool; direct bookings are cancelled",
 			tags: ["Document Review Requests"],
 		})
 		.input(RejectDocumentReviewRequestSchema)
@@ -224,7 +230,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
 			summary:
-				"Client withdraws an open upload, or releases a pending/quoted upload back to the open pool",
+				"Client withdraws an open upload, returns a pool upload to the open pool, or cancels a direct booking",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)
@@ -252,12 +258,55 @@ export const documentReviewRequestsContract = {
 		.input(UploadDocumentReviewFileVersionSchema)
 		.output(DocumentReviewRequestSchema),
 
+	removeFile: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/files/{fileObjectId}/remove",
+			summary:
+				"Assigned ENP soft-removes one document from an open, pending, or quoted request. The stored file is kept.",
+			tags: ["Document Review Requests"],
+		})
+		.input(RemoveDocumentReviewFileSchema)
+		.output(DocumentReviewRequestSchema),
+
 	claim: oc
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once",
+				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation. A client denial blocks that ENP for 30 minutes, then they may approve again.",
+			tags: ["Document Review Requests"],
+		})
+		.input(ClaimDocumentReviewRequestSchema)
+		.output(DocumentReviewRequestSchema),
+
+	acceptAssignedEnp: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/accept-enp",
+			summary: "Client accepts the ENP who approved their upload so that ENP can send a quote",
+			tags: ["Document Review Requests"],
+		})
+		.input(AcceptAssignedEnpSchema)
+		.output(DocumentReviewRequestSchema),
+
+	denyAssignedEnp: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/deny-enp",
+			summary:
+				"Client denies the ENP who approved their upload. Pool uploads return to the open pool; direct bookings are cancelled",
+			tags: ["Document Review Requests"],
+		})
+		.input(DenyAssignedEnpSchema)
+		.output(DocumentReviewRequestSchema),
+
+	passDeckOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/pass-deck-offer",
+			summary:
+				"ENP passes on their exclusive decking offer for an open upload; the deck advances to the next ENP immediately",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)

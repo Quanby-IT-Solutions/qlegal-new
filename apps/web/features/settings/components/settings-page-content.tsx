@@ -12,6 +12,7 @@ import {
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
 	Sun01Icon,
+	TextFontIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -37,6 +38,12 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { Switch } from "@/core/components/ui/switch"
+import {
+	defaultFontSizePreference,
+	loadFontSizePreference,
+	saveFontSizePreference,
+	type FontSizePreference,
+} from "@/core/lib/font-size-preference"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
@@ -270,6 +277,7 @@ export function SettingsPageContent() {
 	const [notificationPrefs, setNotificationPrefs] = React.useState<NotificationPreferences>(
 		defaultNotificationPreferences
 	)
+	const [fontSize, setFontSize] = React.useState<FontSizePreference>(defaultFontSizePreference)
 	const [desktopPermission, setDesktopPermission] = React.useState<
 		NotificationPermission | "unsupported"
 	>("default")
@@ -286,6 +294,7 @@ export function SettingsPageContent() {
 
 	React.useEffect(() => {
 		setNotificationPrefs(loadNotificationPreferences())
+		setFontSize(loadFontSizePreference())
 		setDesktopPermission(getDesktopNotificationPermission())
 	}, [])
 
@@ -462,7 +471,7 @@ export function SettingsPageContent() {
 	return (
 		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
 			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-				<p className="text-muted-foreground mb-2 hidden px-3 text-[11px] font-semibold tracking-wide uppercase lg:block">
+				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold tracking-wide uppercase lg:block">
 					Settings
 				</p>
 				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
@@ -891,7 +900,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how {brand.shortName} looks on this device. Your preference is saved locally.
+								Choose how {brand.shortName} looks on this device. Your preferences are saved locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -910,6 +919,45 @@ export function SettingsPageContent() {
 								<div className="self-start sm:self-auto">
 									<ThemeSwitcher />
 								</div>
+							</div>
+							<div className="space-y-3 rounded-lg border p-4">
+								<div className="flex items-center gap-3">
+									<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
+										<HugeiconsIcon icon={TextFontIcon} className="size-5" strokeWidth={2} />
+									</div>
+									<div>
+										<p className="text-sm font-medium">Text size</p>
+										<p className="text-muted-foreground text-xs">
+											Scales text across {brand.shortName}. Documents keep their own zoom.
+										</p>
+									</div>
+								</div>
+								<RadioGroup
+									value={fontSize}
+									onValueChange={value => {
+										const next = value as FontSizePreference
+										setFontSize(next)
+										saveFontSizePreference(next)
+									}}
+									className="grid gap-2 sm:grid-cols-3"
+								>
+									{(
+										[
+											{ value: "small", label: "Small", sampleClassName: "text-xs" },
+											{ value: "normal", label: "Normal", sampleClassName: "text-sm" },
+											{ value: "large", label: "Large", sampleClassName: "text-base" },
+										] as const
+									).map(option => (
+										<Label
+											key={option.value}
+											htmlFor={`font-size-${option.value}`}
+											className="has-data-checked:border-primary flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5"
+										>
+											<RadioGroupItem value={option.value} id={`font-size-${option.value}`} />
+											<span className={option.sampleClassName}>{option.label}</span>
+										</Label>
+									))}
+								</RadioGroup>
 							</div>
 						</CardContent>
 					</Card>

@@ -3,6 +3,16 @@ export const ENP_CLIENT_INVITE_STORAGE_KEY = "qlegal.enpClientInvite.target"
 export type EnpClientInviteTarget = {
 	enpId: string
 	enpDisplayName: string
+	inviteToken?: string
+}
+
+/** Invite links already consent. Directory and firm picks must be flagged on create. */
+export type LockedEnpSource = "invite" | "directory"
+
+export type ResolvedLockedEnp = EnpClientInviteTarget & { source: LockedEnpSource }
+
+function withLockedEnpSource(target: EnpClientInviteTarget): ResolvedLockedEnp {
+	return { ...target, source: target.inviteToken ? "invite" : "directory" }
 }
 
 export function writeEnpClientInviteTarget(target: EnpClientInviteTarget): void {
@@ -24,7 +34,8 @@ export function readEnpClientInviteTarget(): EnpClientInviteTarget | null {
 		const enpDisplayName =
 			typeof parsed.enpDisplayName === "string" ? parsed.enpDisplayName.trim() : ""
 		if (!enpId || !enpDisplayName) return null
-		return { enpId, enpDisplayName }
+		const inviteToken = typeof parsed.inviteToken === "string" ? parsed.inviteToken.trim() : ""
+		return { enpId, enpDisplayName, ...(inviteToken ? { inviteToken } : {}) }
 	} catch {
 		return null
 	}
@@ -49,16 +60,23 @@ export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): strin
 		enpName: target.enpDisplayName,
 		upload: "1",
 	})
+	if (target.inviteToken) params.set("enpInviteToken", target.inviteToken)
 	return `/book-appointments?${params.toString()}`
 }
 
 export function resolveLockedEnpFromSearchParams(
 	searchParams: URLSearchParams
-): EnpClientInviteTarget | null {
+): ResolvedLockedEnp | null {
 	const enpId = searchParams.get("enpId")?.trim() ?? ""
 	const enpDisplayName = searchParams.get("enpName")?.trim() ?? ""
 	if (enpId && enpDisplayName) {
-		return { enpId, enpDisplayName }
+		const inviteToken = searchParams.get("enpInviteToken")?.trim() ?? ""
+		return withLockedEnpSource({
+			enpId,
+			enpDisplayName,
+			...(inviteToken ? { inviteToken } : {}),
+		})
 	}
-	return readEnpClientInviteTarget()
+	const stored = readEnpClientInviteTarget()
+	return stored ? withLockedEnpSource(stored) : null
 }

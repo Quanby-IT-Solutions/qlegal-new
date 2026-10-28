@@ -178,13 +178,13 @@ function LobbyScreen() {
 						</div>
 						<div className="grid gap-2 sm:grid-cols-2">
 							<div className="bg-muted/40 rounded-md px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 									Client
 								</p>
 								<p className="truncate text-sm font-medium">{REN.clientName}</p>
 							</div>
 							<div className="bg-muted/40 rounded-md px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 									Electronic Notary Public
 								</p>
 								<p className="truncate text-sm font-medium">{REN.enpName}</p>
@@ -203,10 +203,10 @@ function LobbyScreen() {
 							holder before the encrypted meeting opens.
 						</p>
 						<div className="flex items-center gap-2">
-							<span className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+							<span className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 								Liveness
 							</span>
-							<Badge variant="outline" className="text-[10px]">
+							<Badge variant="outline" className="text-[0.625rem]">
 								Complete
 							</Badge>
 						</div>
@@ -287,7 +287,7 @@ function MediaControls() {
 				<span className="flex size-9 items-center justify-center text-sm" aria-hidden>
 					🎤
 				</span>
-				<span className="border-l border-white/15 px-1.5 text-[10px] text-white/70" aria-hidden>
+				<span className="border-l border-white/15 px-1.5 text-[0.625rem] text-white/70" aria-hidden>
 					▾
 				</span>
 			</div>
@@ -295,7 +295,7 @@ function MediaControls() {
 				<span className="flex size-9 items-center justify-center text-sm" aria-hidden>
 					🎥
 				</span>
-				<span className="border-l border-white/15 px-1.5 text-[10px] text-white/70" aria-hidden>
+				<span className="border-l border-white/15 px-1.5 text-[0.625rem] text-white/70" aria-hidden>
 					▾
 				</span>
 			</div>
@@ -324,20 +324,20 @@ function DemoDocSigner({
 		<div className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
 			<div className="min-w-0">
 				<p className="truncate text-xs font-medium">{name}</p>
-				<p className="text-muted-foreground truncate text-[10px]">
+				<p className="text-muted-foreground truncate text-[0.625rem]">
 					#{order} · {role}
 				</p>
 			</div>
 			{status === "signed" ? (
-				<Badge className="border-transparent bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
+				<Badge className="border-transparent bg-emerald-600 text-[0.625rem] text-white hover:bg-emerald-600">
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[10px]">
+				<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[0.625rem]">
 					Current
 				</Badge>
 			) : (
-				<span className="text-muted-foreground text-[10px]">Waiting</span>
+				<span className="text-muted-foreground text-[0.625rem]">Waiting</span>
 			)}
 		</div>
 	)
@@ -356,7 +356,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 			</div>
 
 			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-3">
-				<div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-400">
+				<div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[0.6875rem] text-emerald-700 dark:text-emerald-400">
 					Payment received — uploads are locked for this session.
 				</div>
 
@@ -387,7 +387,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 					</div>
 
 					<div className="space-y-2 rounded-md border p-2.5">
-						<p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+						<p className="text-muted-foreground text-[0.625rem] font-semibold tracking-wide uppercase">
 							Signers
 						</p>
 						<DemoDocSigner
@@ -425,17 +425,17 @@ function MeetingDocsPanel({ step }: { step: number }) {
 			</div>
 
 			<div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
-				<div className="text-[11px]">
+				<div className="text-[0.6875rem]">
 					<span className="text-muted-foreground font-semibold tracking-wide uppercase">
 						Session charges
 					</span>{" "}
 					<span className="font-medium">₱121 · Paid</span>
 				</div>
 				<div className="flex items-center gap-1.5">
-					<Button size="sm" variant="outline" className="h-7 text-[11px]" tabIndex={-1}>
+					<Button size="sm" variant="outline" className="h-7 text-[0.6875rem]" tabIndex={-1}>
 						CSV
 					</Button>
-					<Button size="sm" variant="outline" className="h-7 text-[11px]" tabIndex={-1}>
+					<Button size="sm" variant="outline" className="h-7 text-[0.6875rem]" tabIndex={-1}>
 						PDF
 					</Button>
 				</div>
@@ -452,9 +452,9 @@ function MeetingScreen({ step }: { step: number }) {
 					<span className="text-muted-foreground text-xs">← Appointments</span>
 					<div className="leading-tight">
 						<p className="text-sm font-semibold">Live session</p>
-						<p className="text-muted-foreground text-[11px]">{REN.title}</p>
+						<p className="text-muted-foreground text-[0.6875rem]">{REN.title}</p>
 					</div>
-					<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[10px]">
+					<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[0.625rem]">
 						Principal
 					</Badge>
 					<span className="text-muted-foreground text-xs">{REN.clientName}</span>
@@ -474,7 +474,7 @@ function MeetingScreen({ step }: { step: number }) {
 				</div>
 			</div>
 
-			<div className="bg-muted/30 text-muted-foreground rounded-md border px-3 py-1.5 text-[11px]">
+			<div className="bg-muted/30 text-muted-foreground rounded-md border px-3 py-1.5 text-[0.6875rem]">
 				Note: A stable internet speed of at least 2 Mbps and HD (1280×720) video is recommended for
 				a smooth session and video recording.
 			</div>
@@ -482,10 +482,10 @@ function MeetingScreen({ step }: { step: number }) {
 			<div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1.6fr_1fr]">
 				<div className="flex min-h-0 flex-col gap-2">
 					<div className="relative min-h-0 flex-1 rounded-lg bg-black p-3">
-						<span className="absolute top-3 left-3 z-10 rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/70">
+						<span className="absolute top-3 left-3 z-10 rounded bg-white/10 px-1.5 py-0.5 text-[0.6875rem] text-white/70">
 							Conference view
 						</span>
-						<span className="absolute top-3 right-3 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-medium text-white">
+						<span className="absolute top-3 right-3 z-10 rounded-full bg-red-500/90 px-2 py-0.5 text-[0.6875rem] font-medium text-white">
 							Time left 00:00
 						</span>
 						<div className="grid h-full grid-cols-2 gap-3 pt-8">
@@ -494,7 +494,7 @@ function MeetingScreen({ step }: { step: number }) {
 						</div>
 					</div>
 					<div className="flex items-center justify-between">
-						<span className="text-muted-foreground text-[11px]">x1</span>
+						<span className="text-muted-foreground text-[0.6875rem]">x1</span>
 						<MediaControls />
 						<span className="w-6" aria-hidden />
 					</div>
@@ -558,7 +558,7 @@ function DemoSignConfirmDialog() {
 function SignBookEntryMeta({ label, value }: { label: string; value: string }) {
 	return (
 		<div className="min-w-0 space-y-0.5">
-			<p className="text-muted-foreground text-[11px]">{label}</p>
+			<p className="text-muted-foreground text-[0.6875rem]">{label}</p>
 			<p className="truncate text-sm font-medium">{value}</p>
 		</div>
 	)
@@ -605,10 +605,10 @@ function DemoSignBookDialog() {
 								Document: <span className="font-medium">{REN.title}</span>
 							</p>
 						</div>
-						<p className="text-muted-foreground text-[11px] leading-relaxed">
+						<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
 							Before proceeding, read the statement below and confirm your acknowledgment.
 						</p>
-						<div className="text-muted-foreground max-h-24 overflow-y-auto rounded-md border p-2.5 text-[11px] leading-relaxed">
+						<div className="text-muted-foreground max-h-24 overflow-y-auto rounded-md border p-2.5 text-[0.6875rem] leading-relaxed">
 							By proceeding, I certify that I have reviewed the electronic document, that the
 							electronic signature affixed by me was voluntarily applied through the Electronic
 							Notarization Facility (ENF), and that it was affixed for the purposes stated in the
@@ -698,7 +698,7 @@ export function RenPrincipalSessionDemo() {
 				<div className="mb-3 flex flex-wrap items-center gap-2">
 					<Badge
 						variant="outline"
-						className="border-primary/40 text-[10px] tracking-wide uppercase"
+						className="border-primary/40 text-[0.625rem] tracking-wide uppercase"
 					>
 						Guide preview
 					</Badge>

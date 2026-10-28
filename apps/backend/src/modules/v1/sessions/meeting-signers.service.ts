@@ -5,6 +5,8 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
+	isQueuedSignerAdmission,
+	orderQueuedSignersBySchedule,
 	signerUsesVideoMeeting,
 	type DocoChainSignLinkResult,
 	type InitiateMeetingSigningResult,
@@ -105,6 +107,7 @@ import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
+import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
 import {
 	getMeetingClientKycIdForEnp,
 	openMeetingClientKycImageForEnp,
@@ -191,7 +194,8 @@ export class MeetingSignersService {
 		private readonly registry: RegistryService,
 		@Inject(forwardRef(lazyQuicksignService))
 		private readonly quicksign: QuicksignService,
-		private readonly meetingEnbSigning: MeetingEnbSigningService
+		private readonly meetingEnbSigning: MeetingEnbSigningService,
+		private readonly signerQueue: SessionSignerQueueService
 	) {}
 
 	private async meetingDoconchainProjectNeedsPlotRecreate(
@@ -387,6 +391,7 @@ export class MeetingSignersService {
 			.select({
 				expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				sessionSignerRoles: appointmentDocuments.sessionSignerRoles,
+				sessionSignerSlots: appointmentDocuments.sessionSignerSlots,
 			})
 			.from(appointmentDocuments)
 			.where(
@@ -504,12 +509,17 @@ export class MeetingSignersService {
 			}
 		}
 
-		// Hybrid only: the uploader (booking client) always signs first — normalise rather than reject
-		// so older clients that still allow reordering keep working. Remote / in-person keep their order.
-		const nonEnp = pinHybridUploaderFirst(
-			signers.filter(s => s.userId !== apt.enpUserId),
-			apt
-		)
+		// Queued admission ignores the submitted sequence and the hybrid uploader pin.
+		// Seat order still pairs each person to the next slot of their role; schedule time
+		// then decides who signs first. The ENP is appended last below.
+		const queuedAdmission = isQueuedSignerAdmission(apt.signerAdmissionMode)
+		const quoteSlots = apptDoc?.sessionSignerSlots?.length
+			? apptDoc.sessionSignerSlots
+			: apt.sessionSignerSlots
+		const submittedNonEnp = signers.filter(s => s.userId !== apt.enpUserId)
+		const nonEnp = queuedAdmission
+			? orderQueuedSignersBySchedule(submittedNonEnp, quoteSlots ?? [], apt.enpUserId)
+			: pinHybridUploaderFirst(submittedNonEnp, apt)
 		const preSignedEnpOnly =
 			isPreSigned && presignedHasDoconchainProject(quicksignProject) && nonEnp.length === 0
 		if (nonEnp.length === 0 && !preSignedEnpOnly) {
@@ -775,6 +785,9 @@ export class MeetingSignersService {
 		}
 
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
+		if (queuedAdmission) {
+			await this.signerQueue.reorderWaitingBySigningOrder(apt.id)
+		}
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
 		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
@@ -4064,6 +4077,10 @@ export class MeetingSignersService {
 		appointmentId?: string
 	) {
 		if (appointmentId) {
+			// A document can end up with more than one QuickSign row (e.g. a draft placeholder plus the
+			// DocOnChain-provisioned project). Without an explicit order the pick is nondeterministic and
+			// can land on the UUID-less draft, which then fails "Initiate the signing process…". Prefer a
+			// project that already has a DocOnChain project, then the most recently updated.
 			const [byAppointmentDoc] = await db
 				.select(this.quicksignProjectSelectFields)
 				.from(quicksignProjects)
@@ -4072,6 +4089,10 @@ export class MeetingSignersService {
 						eq(quicksignProjects.appointmentId, appointmentId),
 						eq(quicksignProjects.documentFileObjectId, documentId)
 					)
+				)
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(quicksignProjects.updatedAt)
 				)
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
@@ -4094,7 +4115,10 @@ export class MeetingSignersService {
 					eq(quicksignProjects.documentFileObjectId, documentId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.updatedAt))
+			.orderBy(
+				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(quicksignProjects.updatedAt)
+			)
 			.limit(1)
 		return row
 	}

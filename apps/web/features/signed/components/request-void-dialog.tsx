@@ -100,7 +100,7 @@ export function RequestVoidDialog({
 						maxLength={2000}
 						disabled={isSubmitting}
 					/>
-					<p className="text-muted-foreground text-right text-[11px]">{trimmed.length}/2000</p>
+					<p className="text-muted-foreground text-right text-[0.6875rem]">{trimmed.length}/2000</p>
 				</div>
 				<div className="space-y-2">
 					<Label htmlFor="void-request-attachment">Supporting document (PDF, optional)</Label>
@@ -134,7 +134,7 @@ export function RequestVoidDialog({
 							{fileError}
 						</p>
 					) : (
-						<p className="text-muted-foreground text-[11px]">PDF only, up to 10MB.</p>
+						<p className="text-muted-foreground text-[0.6875rem]">PDF only, up to 10MB.</p>
 					)}
 				</div>
 				<AlertDialogFooter>

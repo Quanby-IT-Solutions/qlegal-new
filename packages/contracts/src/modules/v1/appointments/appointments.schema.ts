@@ -33,7 +33,12 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { EdstCountSchema } from "./edst.schema.js"
+import {
+	EdstCountSchema,
+	EDST_ATC_CODE_MAX_LENGTH,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	notarialActRequiresEdst,
+} from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
@@ -50,6 +55,9 @@ export const APPOINTMENT_DESCRIPTION_MAX_LENGTH = 5000
 export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
+
+/** A client has this long to settle a quote after the ENP sends it. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
@@ -106,8 +114,12 @@ export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
+	/** Mobile from the document upload, or the client profile when the upload did not store one. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	description: z.string().nullable(),
 	status: AppointmentStatusEnum,
@@ -139,6 +151,8 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** Absolute deadline for client payment after the quote was sent. */
+	quoteExpiresAt: z.string().nullable().optional(),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
@@ -150,6 +164,8 @@ export const AppointmentSchema = z.object({
 	 * The client is not charged this amount on the platform.
 	 */
 	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
 	/** How a sent quote is collected. Null until a quote is sent. */
 	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
@@ -183,8 +199,8 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
-	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-	 * Default keeps today's shared multi-participant room.
+	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
@@ -256,6 +272,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** Client quote countdowns need to see unpaid document-review appointment shells. */
+	includeDocumentReviewQuoteStaging: BooleanQueryParamSchema.optional(),
 	/** List appointments where the caller is the principal, even when the caller is an ENP. */
 	asPrincipal: BooleanQueryParamSchema.optional(),
 })
@@ -357,9 +375,15 @@ export const AppointmentAttachmentSchema = z.object({
 	feeRemarks: z.string().nullable().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
+	/** Whole pesos the ENP entered for the attached stamps. */
+	edstAmountPhp: z.number().nonnegative().optional(),
+	/** BIR ATC code the ENP entered for the attached stamps. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Per-signer schedule for this instrument. Queued admission signs in this order. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
@@ -699,8 +723,50 @@ export const BookingQuoteLineItemSchema = z
 		signingStatusConfirmed: z.boolean().optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
+		/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+		edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
+		/** BIR ATC code. Required when at least one stamp is attached. */
+		edstAtcCode: z
+			.string()
+			.trim()
+			.toUpperCase()
+			.min(1)
+			.max(EDST_ATC_CODE_MAX_LENGTH)
+			.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
+			.optional(),
 	})
 	.superRefine((data, ctx) => {
+		const edstCount = data.edstCount ?? 0
+		if (notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+			ctx.addIssue({
+				code: "custom",
+				message: EDST_REQUIRED_FOR_ACT_MESSAGE,
+				path: ["edstCount"],
+			})
+		}
+		if (edstCount > 0) {
+			if (data.edstAmountPhp === undefined) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST amount paid.",
+					path: ["edstAmountPhp"],
+				})
+			}
+			if (!data.edstAtcCode) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Enter the eDST ATC code.",
+					path: ["edstAtcCode"],
+				})
+			}
+		}
+		if (data.notarizationType === "jurat" && data.signingMode === "pre_signed") {
+			ctx.addIssue({
+				code: "custom",
+				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+				path: ["signingMode"],
+			})
+		}
 		const signingMode = data.signingMode ?? "live"
 		const slots = data.sessionSignerSlots
 		if (slots && slots.length > 0) {
@@ -786,8 +852,11 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	/**
 	 * Required when every line fee is ₱0. The amount the client already paid
 	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
 	 */
 	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
 	.superRefine(refineQuotePaymentChannel)
 	.superRefine(refineExternalPaidFeeForQuote)
@@ -979,9 +1048,9 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
-	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	/** `lawyers` = Find a Lawyer (course-completed, not yet commissioned). */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
-	/** `consultation` lists certified professionals who offer consultations. */
+	/** `consultation` lists course-completed lawyers and certified professionals who offer consultations. */
 	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
@@ -997,6 +1066,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Short biography from the lawyer or ENP profile. */
 	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null when the ENP has not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),

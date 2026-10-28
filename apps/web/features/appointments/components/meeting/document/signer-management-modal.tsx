@@ -14,10 +14,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { defaultSignerAppearance, HYBRID_MODE_LABEL } from "@repo/contracts"
+import {
+	defaultSignerAppearance,
+	HYBRID_MODE_LABEL,
+	type SessionSignerSlot,
+	type SignerAdmissionMode,
+} from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
@@ -106,6 +112,9 @@ export type SignerManagementModalProps = {
 	maxSignerCount?: number
 	/** Max participants for the session (includes notary and principal), from the quote. */
 	sessionSignerCap?: number
+	signerAdmissionMode?: SignerAdmissionMode
+	/** Seat times from the quote. Selection order pairs people to these seats. */
+	sessionSignerSlots?: SessionSignerSlot[]
 	isOpen: boolean
 	onOpenChange: (open: boolean) => void
 	isEnp: boolean
@@ -127,6 +136,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	clientAppearanceMode,
 	maxSignerCount = 99,
 	sessionSignerCap = 99,
+	signerAdmissionMode,
+	sessionSignerSlots,
 	isOpen,
 	onOpenChange,
 	isEnp,
@@ -152,6 +163,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const orderOptions = React.useMemo<SigningOrderOptions>(
 		() => ({ enpUserId, uploaderUserId: clientUserId, sessionMode }),
 		[enpUserId, clientUserId, sessionMode]
+	)
+	const queuedAdmission = signerAdmissionMode === "queued_1to1"
+	const scheduleOrderOptions = React.useCallback(
+		(roleMap: Record<string, SignerRole>): SigningOrderOptions => ({
+			...orderOptions,
+			signerAdmissionMode,
+			sessionSignerSlots,
+			roleByUserId: roleMap,
+		}),
+		[orderOptions, signerAdmissionMode, sessionSignerSlots]
 	)
 
 	React.useEffect(() => {
@@ -278,28 +299,33 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			nextRoles[id] = defaultRoleForParticipant(p, nextRoles[id])
 		}
 		setRoles(nextRoles)
-		setOrderedUserIds(buildSigningOrder(withEnp, orderOptions))
+		setOrderedUserIds(buildSigningOrder(withEnp, scheduleOrderOptions(nextRoles)))
 		setStep("roles")
-	}, [selectedUserIds, roles, enpUserId, participants, orderOptions])
+	}, [selectedUserIds, roles, enpUserId, participants, scheduleOrderOptions])
 
 	const goNextFromRoles = React.useCallback(() => {
+		setOrderedUserIds(buildSigningOrder(selectedUserIds, scheduleOrderOptions(roles)))
 		setStep("order")
-	}, [])
+	}, [roles, scheduleOrderOptions, selectedUserIds])
 
 	const moveOrder = React.useCallback(
 		(index: number, direction: -1 | 1) => {
-			setOrderedUserIds(prev => moveSigningOrder(prev, index, direction, orderOptions))
+			setOrderedUserIds(prev =>
+				moveSigningOrder(prev, index, direction, scheduleOrderOptions(roles))
+			)
 		},
-		[orderOptions]
+		[roles, scheduleOrderOptions]
 	)
 
 	const handleSave = React.useCallback(async () => {
-		const ordered = buildSigningOrder(orderedUserIds, orderOptions)
+		const ordered = queuedAdmission
+			? selectedUserIds
+			: buildSigningOrder(orderedUserIds, orderOptions)
 		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return
 		}
-		if (enpUserId && ordered[ordered.length - 1] !== enpUserId) {
+		if (!queuedAdmission && enpUserId && ordered[ordered.length - 1] !== enpUserId) {
 			toast.error("The notary must sign last.")
 			return
 		}
@@ -328,14 +354,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			await onSignersChange(ordered, finalRoles, finalAppearances)
 			onOpenChange(false)
 			toast.success("Signers assigned")
-		} catch {
-			toast.error("Could not save signers.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 		} finally {
 			setSaving(false)
 		}
 	}, [
 		orderedUserIds,
 		orderOptions,
+		queuedAdmission,
+		selectedUserIds,
 		roles,
 		appearances,
 		enpUserId,
@@ -379,9 +407,11 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					? isHybrid
 						? "Confirm Principal or Witness, and assign each signer IEN (signing link) or REN (meeting link)."
 						: "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
-					: pinnedFirstId
-						? "Order determines signing sequence. The uploader always signs first and the notary always signs last."
-						: "Order determines signing sequence. The notary always signs last."
+					: queuedAdmission
+						? "Signing order follows each person's schedule. The earliest client or witness signs first. The notary always signs last."
+						: pinnedFirstId
+							? "Order determines signing sequence. The uploader always signs first and the notary always signs last."
+							: "Order determines signing sequence. The notary always signs last."
 
 	return (
 		<>
@@ -618,10 +648,11 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<p className="text-muted-foreground truncate text-xs">
 												{p.email} · {roleLabel}
 												{isNotary ? " · always last" : ""}
-												{isPinnedFirst ? " · uploader · always first" : ""}
+												{queuedAdmission && index === 0 && !isNotary ? " · signs first" : ""}
+												{!queuedAdmission && isPinnedFirst ? " · uploader · always first" : ""}
 											</p>
 										</div>
-										{isEnp && !isNotary && !isPinnedFirst ? (
+										{isEnp && !queuedAdmission && !isNotary && !isPinnedFirst ? (
 											<div className="flex shrink-0 flex-col">
 												<Button
 													type="button"
@@ -651,7 +682,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												</Button>
 											</div>
 										) : isNotary || isPinnedFirst ? (
-											<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
+											<span className="text-muted-foreground shrink-0 text-[0.625rem] font-medium tracking-wide uppercase">
 												Fixed
 											</span>
 										) : null}

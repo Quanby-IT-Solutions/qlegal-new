@@ -32,7 +32,6 @@ import {
 	type JoinTokenPayload,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
-	type ExternalPaymentDetails,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type SessionChatMessage,
@@ -99,7 +98,9 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
@@ -113,7 +114,6 @@ import {
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
@@ -156,12 +156,14 @@ import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingExtensionRequestFields } from "./meeting/meeting-extension-request-fields"
-import { MeetingRenCountdown, MeetingTimeWarningBanner } from "./meeting/meeting-ren-countdown"
+import {
+	MeetingRenCountdown,
+	MeetingTimeWarningBanner,
+	useRenExtendOfferOpen,
+} from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SignerQueueEnpPanel } from "./meeting/signer-queue-enp-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
@@ -328,6 +330,10 @@ export function AppointmentMeetingContent({
 	const atSessionSignerCap =
 		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
+	const isRenSessionMode = apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"
+	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
+		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
+	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
@@ -349,20 +355,17 @@ export function AppointmentMeetingContent({
 		onTakeoverRequested: handleTabTakeover,
 	})
 
-	React.useEffect(() => {
-		if (isEnp && isQueuedAdmission) {
-			setMeetingSidebarTab(prev => (prev === "docs" ? "queue" : prev))
-		}
-	}, [isEnp, isQueuedAdmission])
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
+	const extendOfferOpen = useRenExtendOfferOpen(liveMeetingEndsAt ?? payload?.meetingEndsAt)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
 	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
 	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
+	const zeroQuoteRenExtensionRef = React.useRef(false)
 
 	const isRenMeetingTimeBilling =
 		apt !== undefined &&
@@ -403,69 +406,32 @@ export function AppointmentMeetingContent({
 	)
 
 	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
-	const profileQ = useAuthProfileMeQuery()
-	const extensionPaymentRef = React.useRef<ExternalPaymentDetails | undefined>(undefined)
-	const [extensionAccountError, setExtensionAccountError] = React.useState<string | null>(null)
-	const onExtensionAccountChange = React.useCallback(
-		(details: ExternalPaymentDetails | undefined, error: string | null) => {
-			extensionPaymentRef.current = details
-			setExtensionAccountError(error)
-		},
-		[]
-	)
 	const confirmMeetingTimeExtension = React.useCallback(async () => {
 		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
-		if (extensionAccountError) {
-			toast.error(extensionAccountError)
-			return
-		}
 		timeBlockSyncInFlightRef.current = true
 		try {
 			const result = await syncMeetingTimeBlockAsync({
 				appointmentId,
 				confirmExtension: true,
-				externalPayment: extensionPaymentRef.current,
 			})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setExtendPromptOpen(false)
-			if (result.charged) {
+			if (result.charged || result.message?.startsWith("Added") || result.message?.startsWith("₱")) {
 				toast.success(result.message ?? "Added 30 minutes.")
-			} else {
-				toast.message(
-					result.message ??
-						"Waiting for the client to pay ₱50. The next 30 minutes start after that payment."
-				)
+			} else if (result.message) {
+				toast.message(result.message)
 			}
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
 		} finally {
 			timeBlockSyncInFlightRef.current = false
 		}
-	}, [
-		appointmentId,
-		extensionAccountError,
-		isEnp,
-		isRenMeetingTimeBilling,
-		syncMeetingTimeBlockAsync,
-	])
-	const confirmCashExtension = React.useCallback(async () => {
-		if (!isEnp || timeBlockSyncInFlightRef.current) return
-		timeBlockSyncInFlightRef.current = true
-		try {
-			const result = await syncMeetingTimeBlockAsync({
-				appointmentId,
-				confirmCashReceived: true,
-			})
-			if (result.meetingEndsAt) setLiveMeetingEndsAt(result.meetingEndsAt)
-			toast.success(result.message ?? "The next 30 minutes have started.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not start the extra 30 minutes."))
-		} finally {
-			timeBlockSyncInFlightRef.current = false
-		}
-	}, [appointmentId, isEnp, syncMeetingTimeBlockAsync])
+	}, [appointmentId, isEnp, isRenMeetingTimeBilling, syncMeetingTimeBlockAsync])
+	const onExtendThirtyMinutes = React.useCallback(() => {
+		void confirmMeetingTimeExtension()
+	}, [confirmMeetingTimeExtension])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId
@@ -481,7 +447,7 @@ export function AppointmentMeetingContent({
 				meetingEndsAt: event.meetingEndsAt,
 				blocksKey: event.timeBlocksCharged,
 			})
-			if (!isEnp && event.tokensCharged > 0) {
+			if (!isEnp && event.meetingEndsAt) {
 				toast.message("The next 30 minutes have started.")
 			}
 		})
@@ -610,6 +576,8 @@ export function AppointmentMeetingContent({
 	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
+	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
+	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
@@ -1230,6 +1198,41 @@ export function AppointmentMeetingContent({
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
+	const wasInLiveSessionRef = React.useRef(false)
+	const redirectedToRecordingsRef = React.useRef(false)
+	React.useEffect(() => {
+		if (apt?.status === "in_session") wasInLiveSessionRef.current = true
+	}, [apt?.status])
+	React.useEffect(() => {
+		if (
+			redirectedToRecordingsRef.current ||
+			!wasInLiveSessionRef.current ||
+			!apt ||
+			apt.status !== "ended" ||
+			isEnp
+		) {
+			return
+		}
+		const recordingSaved = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		const canOpenLibrary = canAccessRenSessionRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			viewerRole: "client",
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		if (!recordingSaved || !canOpenLibrary) return
+		redirectedToRecordingsRef.current = true
+		router.push("/recordings" as Route)
+	}, [apt, isEnp, router])
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
@@ -1398,6 +1401,10 @@ export function AppointmentMeetingContent({
 			)
 			return
 		}
+		if (notarizedPdfEndSessionGate.blocked) {
+			toast.error(notarizedPdfEndSessionGate.message)
+			return
+		}
 		const confirmVariant = endSessionConfirmVariant({
 			sessionMode: apt?.sessionMode,
 			clientHasJoinedRoom,
@@ -1420,12 +1427,26 @@ export function AppointmentMeetingContent({
 		sessionEndedRef.current = true
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
+			clearJoinPayload(appointmentId)
+			const recordingSaved =
+				Boolean(apt) &&
+				shouldAutoStartRenRoomRecording({
+					sessionMode: apt!.sessionMode,
+					appointmentPurpose: apt!.appointmentPurpose,
+					kind: apt!.kind,
+					clientRecordingRequested: apt!.clientRecordingRequested,
+					enpRecordingRequested: apt!.enpRecordingRequested,
+				})
+			if (recordingSaved) {
+				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				router.push("/recordings" as Route)
+				return
+			}
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
 					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
-			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false
@@ -1716,12 +1737,37 @@ export function AppointmentMeetingContent({
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
+	const showExtendSessionAction =
+		isEnp &&
+		isRenMeetingTimeBilling &&
+		extendOfferOpen &&
+		!paymentStatus?.extensionPaymentPending
 	const showEndSessionAction = isEnp
+	const endSessionDisabled =
+		startSession.isPending ||
+		paymentBlocked ||
+		enbSigningBlocked ||
+		notarizedPdfEndSessionGate.blocked
+	const showNotarizedPdfEndSessionBanner =
+		showEndSessionAction &&
+		!isConsultation &&
+		isRenSessionMode &&
+		!paymentBlocked &&
+		!enbSigningBlocked &&
+		notarizedPdfEndSessionGate.blocked
+	const endSessionTitle = paymentBlocked
+		? "Client must complete QRPH payment before ending the session"
+		: enbSigningBlocked
+			? "All signers — including you — must finish document and notarial book signing"
+			: notarizedPdfEndSessionGate.blocked
+				? notarizedPdfEndSessionGate.message
+				: "End the meeting for everyone and register completed acts"
 	const hasMobileMeetingActions =
 		showInviteGuestAction ||
 		showEnbSignAction ||
 		showCompleteNotarization ||
 		showEnbHandoffAction ||
+		showExtendSessionAction ||
 		showEndSessionAction ||
 		showNoShowCancelButton
 
@@ -1796,10 +1842,18 @@ export function AppointmentMeetingContent({
 										showEnbHandoffAction) ? (
 										<DropdownMenuSeparator />
 									) : null}
+									{showExtendSessionAction ? (
+										<DropdownMenuItem
+											disabled={syncMeetingTimeBlock.isPending}
+											onClick={onExtendThirtyMinutes}
+										>
+											{syncMeetingTimeBlock.isPending ? "Extending…" : "Extend 30 min"}
+										</DropdownMenuItem>
+									) : null}
 									{showEndSessionAction ? (
 										<DropdownMenuItem
 											variant="destructive"
-											disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
+											disabled={endSessionDisabled}
 											onClick={() => void onEndSessionForEnp()}
 										>
 											End session
@@ -1864,19 +1918,24 @@ export function AppointmentMeetingContent({
 								QR / signing link
 							</Button>
 						) : null}
+						{showExtendSessionAction ? (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={syncMeetingTimeBlock.isPending}
+								onClick={onExtendThirtyMinutes}
+								title="Add another 30 minutes to this session"
+							>
+								{syncMeetingTimeBlock.isPending ? "Extending…" : "Extend 30 min"}
+							</Button>
+						) : null}
 						{showEndSessionAction ? (
 							<Button
 								variant="destructive"
 								size="sm"
-								disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
+								disabled={endSessionDisabled}
 								onClick={() => void onEndSessionForEnp()}
-								title={
-									paymentBlocked
-										? "Client must complete QRPH payment before ending the session"
-										: enbSigningBlocked
-											? "All signers — including you — must finish document and notarial book signing"
-											: "End the meeting for everyone and register completed acts"
-								}
+								title={endSessionTitle}
 							>
 								End session
 							</Button>
@@ -1937,11 +1996,21 @@ export function AppointmentMeetingContent({
 					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
 				) : null}
 
+				{showNotarizedPdfEndSessionBanner ? (
+					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until each
+						notarized document has finished fetching and View is available in Documents
+						{notarizedPdfEndSessionGate.awaitingCount > 1
+							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
+							: ""}
+						.
+					</div>
+				) : null}
+
 				{isEnp && isQueuedAdmission ? (
 					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
-						<span className="font-medium">Queued signer admission is on.</span> Use the{" "}
-						<span className="font-medium">Queue</span> tab to call the next signer. Waiting signers
-						cannot join LiveKit until you call them.
+						<span className="font-medium">Queued signer admission is on.</span>{" "}
+						{QUEUED_ENP_ADMISSION_BANNER}
 					</div>
 				) : null}
 
@@ -2025,7 +2094,7 @@ export function AppointmentMeetingContent({
 								data-lk-theme="default"
 								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-focus-layout]:h-full [&_.lk-focus-layout]:max-h-full [&_.lk-focus-layout]:min-h-0 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-grid-layout_.lk-participant-tile]:h-full [&_.lk-grid-layout_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
-								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
+								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
@@ -2034,21 +2103,17 @@ export function AppointmentMeetingContent({
 								{paymentStatus?.extensionPaymentPending ? (
 									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
 										<p>
-											{paymentStatus.paymentProvider === "cash"
-												? "The next 30 minutes start after the notary confirms the ₱50 cash."
-												: "The next 30 minutes start after the ₱50 is paid."}
+											30 minutes were added. The ₱50 is paid outside this meeting and kept on
+											the session record.
 										</p>
-										{isEnp &&
-										(apt?.bookingPaymentMethod === "cash" ||
-											apt?.bookingPaymentMethod === "billed" ||
-											paymentStatus?.paymentProvider === "cash") ? (
+										{isEnp ? (
 											<Button
 												type="button"
 												size="sm"
 												disabled={syncMeetingTimeBlock.isPending}
-												onClick={() => void confirmCashExtension()}
+												onClick={() => void confirmMeetingTimeExtension()}
 											>
-												{syncMeetingTimeBlock.isPending ? "Starting…" : "₱50 received"}
+												{syncMeetingTimeBlock.isPending ? "Saving…" : "Record ₱50"}
 											</Button>
 										) : null}
 									</div>
@@ -2096,35 +2161,26 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isEnp && isQueuedAdmission
+											isGuestParticipant
 												? showRecordingsTab
-													? "grid-cols-6"
-													: "grid-cols-5"
-												: isGuestParticipant
+													? "grid-cols-4"
+													: "grid-cols-3"
+												: isClient
 													? showRecordingsTab
-														? "grid-cols-4"
-														: "grid-cols-3"
-													: isClient
+														? "grid-cols-5"
+														: "grid-cols-4"
+													: isEnp
 														? showRecordingsTab
 															? "grid-cols-5"
 															: "grid-cols-4"
-														: isEnp
-															? showRecordingsTab
-																? "grid-cols-5"
-																: "grid-cols-4"
-															: showRecordingsTab
-																? "grid-cols-4"
-																: "grid-cols-3"
+														: showRecordingsTab
+															? "grid-cols-4"
+															: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
-										{isEnp && isQueuedAdmission ? (
-											<TabsTrigger value="queue" className="text-xs">
-												Queue
-											</TabsTrigger>
-										) : null}
 										<TabsTrigger value="chat" className="text-xs">
 											Chat
 										</TabsTrigger>
@@ -2141,7 +2197,9 @@ export function AppointmentMeetingContent({
 															sessionFeesSatisfied
 																? apt?.bookingPaymentMethod === "cash"
 																	? "Client will pay cash in person"
-																	: "Client payment received"
+																	: apt?.bookingPaymentMethod === "billed"
+																		? "Billing arrangement — settled outside the platform"
+																		: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden
@@ -2168,14 +2226,6 @@ export function AppointmentMeetingContent({
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
-									{isEnp && isQueuedAdmission ? (
-										<TabsContent
-											value="queue"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<SignerQueueEnpPanel appointmentId={appointmentId} />
-										</TabsContent>
-									) : null}
 									<TabsContent
 										value="chat"
 										keepMounted
@@ -2370,27 +2420,24 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Add another 30 minutes?</AlertDialogTitle>
 							<AlertDialogDescription>
-								This block has ended. The next 30 minutes start after the client pays ₱50, and 1
-								Qredit is charged when that payment is received.
+								{zeroQuoteRenExtension
+									? "Another 30 minutes will be added now, and 1 Qredit is charged."
+									: "Another 30 minutes will be added now. ₱50 is recorded for audit, and the client pays you outside this meeting."}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground space-y-2 text-sm">
-							<div>
-								The clock does not move, and no Qredit is charged, until the ₱50 is paid. If the
-								quote is still unpaid, the ₱50 stays on that same bill.
-							</div>
-							{profileQ.data?.externalPaymentDetails ? null : (
-								<MeetingExtensionRequestFields onChange={onExtensionAccountChange} />
+							{zeroQuoteRenExtension ? (
+								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
+							) : (
+								<div>
+									The extra 30 minutes start as soon as you confirm. ₱50 stays on the session
+									record. Nothing is collected inside this meeting.
+								</div>
 							)}
-							{extensionAccountError ? (
-								<p className="text-destructive text-xs" role="alert">
-									{extensionAccountError}
-								</p>
-							) : null}
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={syncMeetingTimeBlock.isPending}>
-								End when time is up
+								Not now
 							</AlertDialogCancel>
 							<AlertDialogAction
 								disabled={syncMeetingTimeBlock.isPending}

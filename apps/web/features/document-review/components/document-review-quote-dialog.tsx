@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	sessionSignerDisplayNames,
 	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
@@ -30,7 +31,10 @@ import {
 	QuoteStatementOnlyNotice,
 	WaivedNotarialFeeNotice,
 } from "@/features/appointments/components/external-paid-quote-statement"
-import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
+import {
+	BillingArrangementClientNotice,
+	QuoteClientNotice,
+} from "@/features/appointments/components/quote-client-notice"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -115,9 +119,15 @@ export function DocumentReviewQuoteDialog({
 	/** The server only serves the payment screen once the confirmation is stamped. */
 	const hybridPaymentReady = hybridGateOpen && !(showHybridSetup && serverNeedsHybridConfirm)
 
-	const quotedLines = request?.files ?? []
+	const quotedLines = (request?.files ?? []).filter(
+		file => !file.removedAt && !file.removedReason?.trim()
+	)
+	const removedLines = (request?.files ?? []).filter(file => Boolean(file.removedReason?.trim()))
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
-	const feeRequired = quoteTotalPhp > 0
+	const isBillingArrangement = request?.quotePaymentChannel === "billing_arrangement"
+	const isWaivedQuote = request?.quotePaymentChannel === "waived"
+	/** Platform collection — billing arrangement / waive never charge the client on QLegal. */
+	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
 	const externalPaidFeePhp =
 		typeof request?.quoteExternalPaidFeePhp === "number" && request.quoteExternalPaidFeePhp > 0
 			? request.quoteExternalPaidFeePhp
@@ -163,9 +173,9 @@ export function DocumentReviewQuoteDialog({
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const enpInitiated = request?.initiatedBy === "enp"
 	const alreadyPaidCopy =
-		externalPaidFeePhp !== null
+		isBillingArrangement || externalPaidFeePhp !== null
 			? "This quote is on a billing arrangement. Nothing is due on the platform."
-			: request?.quotePaymentChannel === "waived"
+			: isWaivedQuote
 				? "The notarial fee is waived. Nothing is due on the platform."
 				: "Nothing is due on the platform, and this quote is not added to a monthly statement."
 	const reviewDescription =
@@ -448,7 +458,7 @@ export function DocumentReviewQuoteDialog({
 								</div>
 							) : null}
 
-							{quotedLines.length > 0 ? (
+							{quotedLines.length > 0 || removedLines.length > 0 ? (
 								<ul className="space-y-2">
 									{quotedLines.map(line => (
 										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
@@ -469,6 +479,28 @@ export function DocumentReviewQuoteDialog({
 														expectedSessionSignerCount={line.expectedSessionSignerCount}
 														sessionSignerRoles={line.sessionSignerRoles}
 														sessionSignerSlots={line.sessionSignerSlots}
+														signerNames={
+															request
+																? sessionSignerDisplayNames({
+																		slots: line.sessionSignerSlots?.length
+																			? line.sessionSignerSlots
+																			: (line.sessionSignerRoles ?? []).map(role => ({
+																					role,
+																					scheduledAt: "",
+																				})),
+																		signingMode: line.signingMode ?? request.signingMode ?? "live",
+																		enpName: request.enpName,
+																		clientName: request.clientName,
+																		parties: line.clientSigningDetails?.parties,
+																		hybridParticipantLabels:
+																			request.sessionMode === "hybrid"
+																				? (request.hybridParticipants ?? []).map(
+																						participant => participant.email
+																					)
+																				: null,
+																	})
+																: undefined
+														}
 														showSigningDetails={showSigningDetails}
 													/>
 													{line.clientDocumentType &&
@@ -486,15 +518,32 @@ export function DocumentReviewQuoteDialog({
 														</p>
 													) : null}
 												</div>
-												<p className="shrink-0 text-right font-medium tabular-nums">
-													{formatPhp(line.feePhp ?? 0)}
-												</p>
+												{isBillingArrangement ? null : (
+													<p className="shrink-0 text-right font-medium tabular-nums">
+														{formatPhp(line.feePhp ?? 0)}
+													</p>
+												)}
 											</div>
-											<EdstQuoteAttach
-												count={line.edstCount ?? 0}
-												documentType={line.documentType ?? line.displayName}
-												feeWaived={(line.feePhp ?? 0) <= 0}
-											/>
+											{isBillingArrangement ? null : (
+												<EdstQuoteAttach
+													count={line.edstCount ?? 0}
+													amountPhp={line.edstAmountPhp}
+													atcCode={line.edstAtcCode}
+													documentType={line.documentType ?? line.displayName}
+													feeWaived={(line.feePhp ?? 0) <= 0}
+												/>
+											)}
+										</li>
+									))}
+									{removedLines.map(line => (
+										<li
+											key={line.fileObjectId}
+											className="bg-muted/40 text-muted-foreground rounded-lg border p-3 text-sm opacity-70"
+										>
+											<p className="truncate font-medium line-through">
+												{line.displayName ?? "Document"}
+											</p>
+											<p className="mt-1 text-xs">Removed — {line.removedReason}</p>
 										</li>
 									))}
 								</ul>
@@ -529,11 +578,14 @@ export function DocumentReviewQuoteDialog({
 
 							{!feeRequired &&
 							externalPaidFeePhp === null &&
-							request?.quotePaymentChannel !== "waived" ? (
+							!isWaivedQuote &&
+							!isBillingArrangement ? (
 								<QuoteStatementOnlyNotice />
 							) : null}
 
-							{!feeRequired && externalPaidFeePhp !== null ? (
+							{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
+
+							{!feeRequired && !isBillingArrangement && externalPaidFeePhp !== null ? (
 								<ExternalPaidQuoteStatement
 									lines={
 										quotedLines.length > 0
@@ -563,17 +615,21 @@ export function DocumentReviewQuoteDialog({
 									onlineFacilityHint={null}
 									showVat={quoteVatApplied}
 								/>
-							) : (
+							) : isBillingArrangement ? null : (
 								<p className="text-left text-sm font-semibold tabular-nums">
-									Total: {formatPhp(quoteTotalPhp)}
+									{isWaivedQuote
+										? `Platform due: ${formatPhp(0)}`
+										: `Total: ${formatPhp(quoteTotalPhp)}`}
 								</p>
 							)}
 
-							{quoteTotalPhp > 0 ? (
+							{feeRequired ? (
 								<QuoteClientNotice
 									secretaryName={request?.quoteSecretaryName}
 									secretaryPhone={request?.quoteSecretaryPhone}
 									feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
+									enpName={request?.enpName}
+									enpPolicy={request?.paymentCancellationPolicy}
 								/>
 							) : null}
 

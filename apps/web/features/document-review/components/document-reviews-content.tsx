@@ -39,6 +39,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -67,11 +68,14 @@ import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-she
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
 import {
+	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
+	usePassDeckOfferMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
 import { useScopedDocumentReviewRequests } from "../api/scoped-document-review-requests"
+import { clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	matchesDocumentReviewDateFilter,
 	type DocumentReviewDateFilter,
@@ -97,6 +101,7 @@ import {
 	REVIEW_STATUS_TABS,
 	type ReviewStatusTab,
 } from "../lib/review-status-tabs"
+import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterMenu } from "./document-review-date-filter"
 import { DocumentReviewFilterTrigger } from "./document-review-filter-trigger"
@@ -167,7 +172,7 @@ function DocumentReviewStatusMobileFilter({
 									/>
 									<span className="text-sm font-medium">{status.label}</span>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{counts[status.key]}
 								</Badge>
 							</label>
@@ -226,6 +231,8 @@ export function DocumentReviewsContent({
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const acceptEnpMutation = useAcceptAssignedEnpMutation()
+	const passDeckMutation = usePassDeckOfferMutation()
 
 	const [ownActiveTab, setOwnActiveTab] = React.useState<StatusTab>("all")
 	const activeTab = statusTab ?? ownActiveTab
@@ -244,6 +251,7 @@ export function DocumentReviewsContent({
 	)
 	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [denyEnpTarget, setDenyEnpTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
 	const [search, setSearch] = React.useState("")
@@ -387,7 +395,9 @@ export function DocumentReviewsContent({
 	React.useEffect(() => {
 		if (isEnp) return
 		return subscribePrincipalReviewAttention((_reviewRequestId, status) => {
-			setActiveTab(status === "quote_sent" ? "quote_sent" : "approved")
+			if (status === "quote_sent") setActiveTab("quote_sent")
+			else if (status === "approved") setActiveTab("approved")
+			else setActiveTab("all")
 		})
 	}, [isEnp, setActiveTab])
 
@@ -523,11 +533,36 @@ export function DocumentReviewsContent({
 	async function approveRequest(id: string) {
 		try {
 			const updated = await claimMutation.mutateAsync(id)
-			toast.success("Upload approved — send your quote next")
+			const waiting = clientMustDecideAssignedEnp(updated)
+			toast.success(
+				waiting
+					? "Upload approved — waiting for the client to accept you"
+					: "Upload approved — send your quote next"
+			)
 			setActiveTab("pending")
-			setQuoteTarget(updated)
+			if (!waiting) setQuoteTarget(updated)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not approve upload")
+			// oRPC fetch errors bury the server message (e.g. "another notary's
+			// turn") under data.body; raw e.message rendered as a generic failure.
+			toast.error(getOrpcMutationErrorMessage(e, "Could not approve upload"))
+		}
+	}
+
+	async function acceptAssignedEnp(id: string) {
+		try {
+			await acceptEnpMutation.mutateAsync({ id })
+			toast.success("You accepted this notary. They can send a quote now.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not accept this notary"))
+		}
+	}
+
+	async function passDeckOffer(id: string) {
+		try {
+			await passDeckMutation.mutateAsync(id)
+			toast.success("Passed — the upload moved to the next notary in rotation")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not pass this upload"))
 		}
 	}
 
@@ -602,7 +637,7 @@ export function DocumentReviewsContent({
 							New today
 							<span
 								className={cn(
-									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums",
+									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] leading-5 font-semibold tabular-nums",
 									showingTodaysApprovals ? "bg-white/25 text-white" : "bg-amber-500 text-white"
 								)}
 							>
@@ -653,7 +688,7 @@ export function DocumentReviewsContent({
 									{t.label}
 									<span
 										className={cn(
-											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums",
+											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] leading-4 font-semibold tabular-nums",
 											t.key === "for_approval" && counts.for_approval > 0
 												? "bg-amber-500 text-white group-data-active/status:bg-white/25"
 												: "bg-muted text-muted-foreground group-data-active/status:bg-primary/15 group-data-active/status:text-primary"
@@ -738,6 +773,18 @@ export function DocumentReviewsContent({
 										cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
 										onApprove={id => void approveRequest(id)}
 										approvePending={claimMutation.isPending && claimMutation.variables === r.id}
+										onAcceptEnp={id => void acceptAssignedEnp(id)}
+										acceptEnpPending={
+											acceptEnpMutation.isPending && acceptEnpMutation.variables?.id === r.id
+										}
+										onDenyEnp={setDenyEnpTarget}
+										onPassDeckOffer={id => void passDeckOffer(id)}
+										passPending={passDeckMutation.isPending && passDeckMutation.variables === r.id}
+										onDeckOfferExpired={() =>
+											void queryClient.invalidateQueries({
+												queryKey: api.documentReviewRequest.list.key(),
+											})
+										}
 										onReviewQuote={setReviewQuoteTarget}
 										onSendQuote={setQuoteTarget}
 										onReject={setRejectTarget}
@@ -775,6 +822,11 @@ export function DocumentReviewsContent({
 					}
 				}}
 				onResponded={() => setActiveTab("approved")}
+			/>
+			<DenyAssignedEnpDialog
+				request={denyEnpTarget}
+				open={Boolean(denyEnpTarget)}
+				onOpenChange={open => !open && setDenyEnpTarget(null)}
 			/>
 			<RejectReviewDialog
 				request={rejectTarget}

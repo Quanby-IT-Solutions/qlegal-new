@@ -28,6 +28,8 @@ export interface NotaryProfile {
 	baseFee: number
 	availableModes: SessionMode[]
 	bio: string
+	/** ENP-authored policy. Empty when they have not written one. */
+	paymentCancellationPolicy?: string | null
 	yearsExperience: number
 	isAvailable: boolean
 }

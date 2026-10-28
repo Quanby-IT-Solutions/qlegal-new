@@ -1,12 +1,14 @@
 export type BookAppointmentTab =
 	| "uploads"
 	| "consultations"
+	| "find-lawyer"
 	| "find-notary"
 	| "appointments"
 	| "ien-signing"
 
 export function bookAppointmentTabFromParam(value: string | null): BookAppointmentTab {
 	if (value === "consultations") return "consultations"
+	if (value === "find-lawyer") return "find-lawyer"
 	if (value === "find-notary") return "find-notary"
 	if (value === "appointments") return "appointments"
 	if (value === "ien-signing") return "ien-signing"
@@ -26,6 +28,8 @@ export function bookAppointmentHref(tab: BookAppointmentTab = "uploads"): string
 			return "/book-appointments?service=notarization&view=uploads"
 		case "consultations":
 			return "/book-appointments?service=consultation&view=uploads"
+		case "find-lawyer":
+			return "/book-appointments?tab=find-lawyer"
 		case "find-notary":
 			return "/book-appointments?tab=find-notary"
 		case "appointments":

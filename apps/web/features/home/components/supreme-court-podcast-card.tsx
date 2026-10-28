@@ -75,7 +75,7 @@ export function SupremeCourtPodcastCard({ className }: { className?: string }) {
 						rel="noopener noreferrer"
 						className="text-primary-foreground/80 hover:text-primary-foreground mt-2 inline-flex items-center justify-center gap-2 text-sm font-medium transition sm:justify-start"
 					>
-						<span className="bg-primary-foreground/15 flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold">
+						<span className="bg-primary-foreground/15 flex size-7 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-bold">
 							SC
 						</span>
 						<span>{SUPREME_COURT_PODCAST.channelName}</span>

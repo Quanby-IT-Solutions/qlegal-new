@@ -251,7 +251,7 @@ export function PersonalTemplateWorkspace({
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
 					Templates
 				</Button>
-				<span className="bg-primary/10 text-primary rounded-full px-2.5 py-1 text-[11px] font-medium">
+				<span className="bg-primary/10 text-primary rounded-full px-2.5 py-1 text-[0.6875rem] font-medium">
 					Personal template
 				</span>
 				<Input

@@ -1,5 +1,6 @@
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { applyDedupeOutcomeFromKyc } from "./lib/apply-dedupe-outcome-from-kyc"
+import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
@@ -55,8 +56,20 @@ jest.mock("./lib/apply-stale-identity-from-hyperverge", () => ({
 }))
 
 jest.mock("./lib/promote-identity-after-dedupe", () => ({
-	promoteIdentityAfterDedupe: jest.fn(async () => true),
+	promoteIdentityAfterDedupe: jest.fn(async () => ({
+		promoted: true,
+		firstVerification: false,
+	})),
 }))
+
+jest.mock("./lib/kyc-name-review", () => {
+	const actual = jest.requireActual("./lib/kyc-name-review")
+	return {
+		beginKycNameReview: jest.fn(async () => undefined),
+		settleKycNameCapture: jest.fn(async () => undefined),
+		isFirstIdentityVerification: actual.isFirstIdentityVerification,
+	}
+})
 
 jest.mock("./lib/hyperverge-txn-not-found", () => ({
 	markHypervergeTxnNotFound: jest.fn(async () => undefined),
@@ -107,6 +120,13 @@ describe("HypervergeWebhookService KYC side effects", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+			promoted: true,
+			firstVerification: false,
+		})
+		;(beginKycNameReview as jest.Mock).mockResolvedValue(undefined)
+		;(settleKycNameCapture as jest.Mock).mockResolvedValue(undefined)
+		;(syncPlatformNameFromKyc as jest.Mock).mockResolvedValue({ saved: true })
 		service = new HypervergeWebhookService(
 			{} as never,
 			{} as never,
@@ -131,6 +151,37 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			transactionId: "hv-1",
 		})
 		expect(syncPlatformNameFromKyc).toHaveBeenCalled()
+		expect(beginKycNameReview).not.toHaveBeenCalled()
+		expect(settleKycNameCapture).not.toHaveBeenCalled()
+	})
+
+	it("asks for a name review only on the first verification, even when OCR finds no name", async () => {
+		const order: string[] = []
+		;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+			promoted: true,
+			firstVerification: true,
+		})
+		;(beginKycNameReview as jest.Mock).mockImplementation(async () => {
+			order.push("begin")
+		})
+		;(syncPlatformNameFromKyc as jest.Mock).mockImplementation(async () => {
+			order.push("sync")
+			return { saved: false, displayName: null }
+		})
+		;(settleKycNameCapture as jest.Mock).mockImplementation(async () => {
+			order.push("settle")
+		})
+		;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+			kind: "enrolled",
+			uid: "hv-1",
+			autoVerified: false,
+		})
+
+		await expect(service.handleVerifiedJsonPayload(payload)).resolves.toEqual({})
+		expect(order).toEqual(["begin", "sync", "settle"])
+		expect(beginKycNameReview).toHaveBeenCalledWith("u1")
+		expect(settleKycNameCapture).toHaveBeenCalledWith("u1")
+		expect(events.emitToUser).toHaveBeenCalledTimes(2)
 	})
 
 	it("never promotes a blocked duplicate", async () => {
@@ -214,7 +265,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		let txnSets: Record<string, unknown>[]
 		let profileSets: Record<string, unknown>[]
 
-		function mockTxnAwaitingDecision(rawResponseJson: Record<string, unknown>) {
+		function mockTxnAwaitingDecision(
+			rawResponseJson: Record<string, unknown>,
+			profile: Record<string, unknown> = {}
+		) {
 			mockDbFull.select.mockReturnValue({
 				from: () => ({
 					where: () => ({
@@ -260,6 +314,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 											governmentIdExpiryNoticeDismissals: [],
 											governmentIdExpiryNoticeSnoozeUntil: null,
 											retakeCount: 0,
+											...profile,
 										},
 									],
 								}),
@@ -304,6 +359,80 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			expect(events.emitToUser.mock.invocationCallOrder[0]).toBeLessThan(
 				(applyDedupeOutcomeFromKyc as jest.Mock).mock.invocationCallOrder[0]!
 			)
+		})
+
+		it("asks for a name review when a reviewer approves the first verification", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(profileSets[0]).toMatchObject({ identityStatus: "verified" })
+			expect(beginKycNameReview).toHaveBeenCalledWith("u1")
+			expect(settleKycNameCapture).toHaveBeenCalledWith("u1")
+			expect((beginKycNameReview as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+				(settleKycNameCapture as jest.Mock).mock.invocationCallOrder[0]!
+			)
+		})
+
+		it("does not ask for a name review when a reviewer approves a lapsed identity", async () => {
+			mockTxnAwaitingDecision(
+				{},
+				{
+					identityStatus: "unverified",
+					identityVerifiedAt: null,
+					identityLastExpiredAt: new Date("2026-09-01T00:00:00.000Z"),
+				}
+			)
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+		})
+
+		it("does not ask for a name review when a reviewer approval is blocked", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "blocked",
+				matchedUid: "other",
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+			expect(promoteIdentityAfterDedupe).not.toHaveBeenCalled()
 		})
 
 		it("does not let an approval lift a blocklist rejection", async () => {

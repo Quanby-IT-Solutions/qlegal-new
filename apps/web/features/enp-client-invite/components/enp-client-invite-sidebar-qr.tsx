@@ -194,7 +194,7 @@ export function EnpClientInviteSidebarQr({
 						</span>
 						<span className="min-w-0 flex-1">
 							<span className="block truncate font-medium">Client invite</span>
-							<span className="text-muted-foreground block truncate text-[10px] leading-tight">
+							<span className="text-muted-foreground block truncate text-[0.625rem] leading-tight">
 								{expanded ? "Tap to collapse" : "Tap to show QR"}
 							</span>
 						</span>

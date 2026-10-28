@@ -31,4 +31,13 @@ describe("deriveOnboardingStep", () => {
 			)
 		).toBe("complete")
 	})
+
+	it("treats legacy certified ENPs as complete without the new upload status", () => {
+		expect(
+			deriveOnboardingStep(
+				enp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
+				undefined
+			)
+		).toBe("complete")
+	})
 })
