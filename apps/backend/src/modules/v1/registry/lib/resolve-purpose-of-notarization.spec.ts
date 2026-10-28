@@ -1,4 +1,7 @@
-import { resolvePurposesOfNotarization } from "./resolve-purpose-of-notarization"
+import {
+	resolvePartySigningLocations,
+	resolvePurposesOfNotarization,
+} from "./resolve-purpose-of-notarization"
 
 const review = {
 	reviewRequestId: "review-1",
@@ -237,5 +240,29 @@ describe("resolvePurposesOfNotarization", () => {
 		})
 
 		expect(purposes.get("act-1")).toBeNull()
+	})
+})
+
+describe("resolvePartySigningLocations", () => {
+	it("uses the client's place when the meeting file is a copy of the review file", () => {
+		const locations = resolvePartySigningLocations({
+			acts: [{ id: "act-1", appointmentId: "appt-1", documentFileObjectId: "meeting-file" }],
+			appointments: [{ id: "appt-1", parentAppointmentId: null }],
+			reviews: [review],
+			reviewFiles: [
+				{
+					reviewRequestId: "review-1",
+					fileObjectId: "review-file",
+					displayName: "Affidavit.pdf",
+					purposeOfNotarization: "Bank requirement",
+					sha256: "same-hash",
+					signedLocations: ["Quezon City", "Quezon City", "Makati"],
+				},
+			],
+			appointmentDocuments: [],
+			fileHashes: [{ id: "meeting-file", sha256: "same-hash" }],
+		})
+
+		expect(locations.get("act-1")).toEqual(["Quezon City", "Makati"])
 	})
 })

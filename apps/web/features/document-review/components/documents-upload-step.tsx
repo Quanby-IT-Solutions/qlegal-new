@@ -337,8 +337,9 @@ export function DocumentsUploadStep({
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
 				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-					If this document will be notarized as a jurat, upload it unsigned. The principal must sign
-					during the notarization session; pre-signed jurats are not permitted.
+					If this document will be notarized as a jurat, upload it <strong>unsigned</strong> — the
+					principal must sign during the notarization session. Acknowledgement, affirmation and oath
+					documents may be pre-signed.
 				</p>
 			) : null}
 			<section

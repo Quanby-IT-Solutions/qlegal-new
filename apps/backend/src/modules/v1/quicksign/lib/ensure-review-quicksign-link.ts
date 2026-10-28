@@ -124,7 +124,13 @@ export async function ensureReviewFileQuicksignLink(projectId: string): Promise<
 			documentReviewRequests,
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
-		.where(and(reviewBase, isNull(documentReviewRequestFiles.quicksignProjectId)))
+		.where(
+			and(
+				reviewBase,
+				isNull(documentReviewRequestFiles.quicksignProjectId),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 
 	for (const file of unlinked) {

@@ -37,21 +37,21 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.video,
-			title: "Choose notarization mode",
-			content:
-				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
-			selector: `#${tourAnchors.notarizationMode}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
 				"Drag and drop PDF files here or use Choose files. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
+		},
+		{
+			...dialogStepOptions,
+			icon: tourIcon.video,
+			title: "Choose notarization mode",
+			content:
+				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
+			selector: `#${tourAnchors.notarizationMode}`,
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,

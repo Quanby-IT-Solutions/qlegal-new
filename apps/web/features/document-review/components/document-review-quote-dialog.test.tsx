@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { BILLING_ARRANGEMENT_CLIENT_NOTICE } from "@/features/appointments/components/quote-client-notice"
 
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 
@@ -75,7 +76,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/platform fee is strictly non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/and eDST fees are strictly non-refundable/i)).toBeVisible()
 		expect(screen.getByText(/at least four \(4\) hours/i)).toBeVisible()
 		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/send me a message through/i)).toBeVisible()
@@ -128,7 +129,40 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
-		expect(screen.queryByText(/platform fee is strictly non-refundable/i)).not.toBeInTheDocument()
+		expect(screen.queryByText(/and eDST fees are strictly non-refundable/i)).not.toBeInTheDocument()
+	})
+
+	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {
+		const arranged = {
+			...requestFixture,
+			quotePaymentChannel: "billing_arrangement",
+			quoteTotalPhp: 1500,
+			quoteExternalPaidFeePhp: 1500,
+			files: [
+				{
+					...requestFixture.files[0],
+					feePhp: 1500,
+					edstCount: 1,
+					edstAmountPhp: 30,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={arranged} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText(BILLING_ARRANGEMENT_CLIENT_NOTICE)).toBeVisible()
+		expect(
+			screen.queryByText(
+				"This quote is covered by your billing arrangement. Nothing is due on the platform."
+			)
+		).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
+		expect(screen.queryByText("Quotation for review")).not.toBeInTheDocument()
+		expect(screen.queryByText("Platform due: ₱0")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Billing arrangement receipt")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("edst-attach")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
 	})
 
 	describe("hybrid signing setup", () => {
@@ -230,5 +264,33 @@ describe("DocumentReviewQuoteDialog", () => {
 			await waitFor(() => expect(screen.getByTestId("inline-payment")).toBeVisible())
 			expect(ensureMutateAsync).not.toHaveBeenCalled()
 		})
+	})
+
+	it("shows a removed document and its reason to the client", () => {
+		render(
+			<DocumentReviewQuoteDialog
+				request={
+					{
+						...requestFixture,
+						files: [
+							...requestFixture.files,
+							{
+								fileObjectId: "file_removed",
+								displayName: "Old SPA",
+								documentType: "SPA",
+								notarizationType: "acknowledgment",
+								feePhp: 500,
+								removedReason: "Duplicate upload",
+							},
+						],
+					} as unknown as DocumentReviewRequest
+				}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText("Old SPA").className).toContain("line-through")
+		expect(screen.getByText("Removed — Duplicate upload")).toBeVisible()
 	})
 })

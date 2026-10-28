@@ -1,0 +1,207 @@
+/// <reference types="@testing-library/jest-dom" />
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
+
+const directory = vi.hoisted(() => ({
+	data: [] as Array<{
+		id: string
+		firstName: string
+		lastName: string
+		paymentCancellationPolicy: string | null
+		isOnline: boolean
+	}>,
+}))
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}))
+
+vi.mock("nextstepjs", () => ({
+	useNextStep: () => ({
+		currentTour: null,
+		isNextStepVisible: false,
+		closeNextStep: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		isLoading: false,
+		data: {
+			identityStatus: "verified",
+			phone: "09171234567",
+			name: "",
+			email: "client@example.com",
+			role: "client",
+			firmBranding: null,
+		},
+	}),
+}))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useNotaryDirectoryQuery: () => ({ data: directory.data, isLoading: false }),
+	useEnpOpenSlotsQuery: () => ({ data: [], isLoading: false }),
+}))
+
+vi.mock("../api/document-review.hooks", () => ({
+	useCreateDocumentReviewRequestMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/enp-document-types/api/enp-document-types.hooks", () => ({
+	useEnpDocumentTypesForEnpQuery: () => ({ data: [], isLoading: false }),
+}))
+
+vi.mock("@/features/appointments/lib/convert-file-to-pdf", async () => {
+	const actual = await vi.importActual("@/features/appointments/lib/convert-file-to-pdf")
+	return {
+		...(actual as Record<string, unknown>),
+		ensureMeetingDocumentPdf: vi.fn(async (file: File) => file),
+	}
+})
+
+vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
+	uploadDocumentReviewFile: vi.fn(),
+	uploadOpenDocumentFile: vi.fn(async () => ({ fileObjectId: "file-1" })),
+}))
+
+function dropzoneBeforeMode(): boolean {
+	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
+	const mode = screen.getByText(/^Mode$/)
+	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+describe("PrincipalUploadDocumentForm wizard", () => {
+	it("opens notarization on the dropzone, disables Continue with no files, and shows both detail errors", async () => {
+		directory.data = []
+		const { container } = render(<PrincipalUploadDocumentForm />)
+
+		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.getByText("Upload & notarization mode")).toBeInTheDocument()
+		expect(screen.getByText("Document details")).toBeInTheDocument()
+		expect(dropzoneBeforeMode()).toBe(true)
+		expect(document.body.textContent).not.toMatch(/available notary/)
+		expect(screen.getByText("You and the notary are in different locations.")).toBeInTheDocument()
+		expect(screen.getByText("You and the notary are in the same location.")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"You, the notary and the other signers may each be in the same location or in different locations."
+			)
+		).toBeInTheDocument()
+		expect(screen.getByText(/may be pre-signed/i)).toBeInTheDocument()
+		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
+
+		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
+		expect(continueButton).toBeDisabled()
+
+		fireEvent.click(screen.getByRole("button", { name: /Remote \(REN\)/ }))
+		expect(continueButton).toBeDisabled()
+
+		const input = container.querySelector('input[type="file"]')
+		expect(input).toBeTruthy()
+		const file = new File(["%PDF"], "deed.pdf", { type: "application/pdf" })
+		fireEvent.change(input as HTMLInputElement, { target: { files: [file] } })
+
+		await waitFor(() => expect(continueButton).toBeEnabled())
+		fireEvent.click(continueButton)
+
+		expect(await screen.findByRole("heading", { name: "Signing details" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Notarization details" })).toBeInTheDocument()
+		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
+		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole("button", { name: "Submit request" }))
+
+		expect(await screen.findByText(/deed\.pdf: Party 1: enter the party name/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/deed\.pdf: Enter why you need this document notarized/i)
+		).toBeInTheDocument()
+		expect(screen.getByText(/deed\.pdf: Select a document type/i)).toBeInTheDocument()
+		expect(screen.getAllByText(/Choose a preferred appointment time/i).length).toBeGreaterThan(0)
+		expect(screen.queryByText("Continue to document details")).not.toBeInTheDocument()
+	})
+
+	it("shows mode cards without a purpose card when the tab already chose notarization", () => {
+		render(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+
+		expect(document.body.textContent).not.toMatch(/available notary/)
+		expect(screen.queryByRole("button", { name: "Notarization" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Consultation" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /Remote \(REN\)/ })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /In-person \(IEN\)/ })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^Hybrid/ })).toBeInTheDocument()
+		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
+	})
+
+	it("shows a locked ENP's saved policy on the consultation step", () => {
+		directory.data = [
+			{
+				id: "enp_1",
+				firstName: "Maria",
+				lastName: "Santos",
+				paymentCancellationPolicy: "Cancel 48 hours ahead for a courtesy reschedule.",
+				isOnline: true,
+			},
+		]
+
+		render(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
+			/>
+		)
+
+		expect(screen.getByText("Atty. Maria Santos's payment & cancellation policy")).toBeInTheDocument()
+		expect(screen.getByText("Cancel 48 hours ahead for a courtesy reschedule.")).toBeInTheDocument()
+		expect(
+			screen.queryByText(/at least four \(4\) hours before your scheduled appointment/i)
+		).not.toBeInTheDocument()
+	})
+
+	it("prefers a policy carried on the locked ENP over the directory row", () => {
+		directory.data = [
+			{
+				id: "enp_1",
+				firstName: "Maria",
+				lastName: "Santos",
+				paymentCancellationPolicy: "From the directory.",
+				isOnline: true,
+			},
+		]
+
+		render(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{
+					id: "enp_1",
+					displayName: "Atty. Maria Santos",
+					source: "invite",
+					paymentCancellationPolicy: "From the invite.",
+				}}
+			/>
+		)
+
+		expect(screen.getByText("From the invite.")).toBeInTheDocument()
+		expect(screen.queryByText("From the directory.")).not.toBeInTheDocument()
+	})
+
+	it("keeps consultations on a single request step", () => {
+		directory.data = []
+		render(<PrincipalUploadDocumentForm lockConsultationRen />)
+
+		expect(screen.queryByText(/of 2/)).not.toBeInTheDocument()
+		expect(screen.getByText("Request details")).toBeInTheDocument()
+		expect(screen.queryByText("Document details")).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Continue to document details" })
+		).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
+		expect(dropzoneBeforeMode()).toBe(true)
+		expect(screen.queryByRole("heading", { name: "Signing details" })).not.toBeInTheDocument()
+	})
+})

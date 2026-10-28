@@ -25,6 +25,7 @@ export interface FindNotarySample {
 	initials: string
 	bio: string
 	availableModes: NotaryDirectoryEntry["availableModes"]
+	paymentCancellationPolicy?: string | null
 }
 
 function initialsFor(firstName: string, lastName: string): string {
@@ -62,6 +63,7 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		avatarUrl: avatar,
 		initials: initialsFor(entry.firstName, entry.lastName),
 		availableModes: entry.availableModes,
+		paymentCancellationPolicy: entry.paymentCancellationPolicy,
 		bio: `Lawyer serving ${city}. Available for consultation${
 			entry.availableModes.length > 0
 				? ` via ${entry.availableModes

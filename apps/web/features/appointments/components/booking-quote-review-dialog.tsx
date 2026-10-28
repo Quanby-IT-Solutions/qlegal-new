@@ -35,7 +35,7 @@ import {
 	QuoteStatementOnlyNotice,
 	WaivedNotarialFeeNotice,
 } from "./external-paid-quote-statement"
-import { QuoteClientNotice } from "./quote-client-notice"
+import { BillingArrangementClientNotice, QuoteClientNotice } from "./quote-client-notice"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -199,15 +199,19 @@ export function BookingQuoteReviewDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										{isBillingArrangement ? null : (
+											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										)}
 									</div>
-									<EdstQuoteAttach
-										count={line.edstCount ?? 0}
-										amountPhp={line.edstAmountPhp}
-										atcCode={line.edstAtcCode}
-										documentType={line.documentName ?? line.documentType}
-										feeWaived={(line.feePhp ?? 0) <= 0}
-									/>
+									{isBillingArrangement ? null : (
+										<EdstQuoteAttach
+											count={line.edstCount ?? 0}
+											amountPhp={line.edstAmountPhp}
+											atcCode={line.edstAtcCode}
+											documentType={line.documentName ?? line.documentType}
+											feeWaived={(line.feePhp ?? 0) <= 0}
+										/>
+									)}
 								</li>
 							))}
 						</ul>
@@ -235,13 +239,9 @@ export function BookingQuoteReviewDialog({
 						<QuoteStatementOnlyNotice />
 					) : null}
 
-					{!feeRequired && isBillingArrangement && externalPaidFeePhp === null ? (
-						<p className="text-muted-foreground text-sm">
-							This quote is covered by your billing arrangement. Nothing is due on the platform.
-						</p>
-					) : null}
+					{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
 
-					{!feeRequired && externalPaidFeePhp !== null ? (
+					{!feeRequired && !isBillingArrangement && externalPaidFeePhp !== null ? (
 						<ExternalPaidQuoteStatement
 							lines={quotedLines.map(line => ({
 								label: line.documentName ?? line.documentType ?? "Document",
@@ -267,9 +267,9 @@ export function BookingQuoteReviewDialog({
 							onlineFacilityHint={null}
 							showVat={quoteVatApplied}
 						/>
-					) : attachmentsQ.isLoading ? null : (
+					) : isBillingArrangement || attachmentsQ.isLoading ? null : (
 						<p className="text-sm font-semibold">
-							{isBillingArrangement || isWaivedQuote
+							{isWaivedQuote
 								? `Platform due: ${formatPhp(0)}`
 								: `Total: ${formatPhp(quoteTotalPhp)}`}
 						</p>
@@ -282,6 +282,11 @@ export function BookingQuoteReviewDialog({
 								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
 							}
 							feeRequired={feeRequired}
+							enpName={liveAppointment?.enpName ?? appointment?.enpName}
+							enpPolicy={
+								liveAppointment?.paymentCancellationPolicy ??
+								appointment?.paymentCancellationPolicy
+							}
 						/>
 					) : null}
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	createEmptyParty,
+	normalizeSigningDetails,
 	switchSigningMode,
 	validateSigningDetails,
 } from "./document-signing-details"
@@ -25,7 +26,7 @@ describe("document signing details", () => {
 			"live"
 		)
 
-		expect(next.parties[0]).toMatchObject({ signedAt: null, signedLocation: null })
+		expect(next.parties[0]).toMatchObject({ signedAt: null, signedLocation: "Manila" })
 	})
 
 	it("requires representative capacity to be selected explicitly", () => {
@@ -33,7 +34,7 @@ describe("document signing details", () => {
 			mode: "live" as const,
 			partyStructure: "individual" as const,
 			principalCapacity: "individual" as const,
-			parties: [{ ...createEmptyParty(0), name: "Maria Santos" }],
+			parties: [{ ...createEmptyParty(0), name: "Maria Santos", signedLocation: "Manila" }],
 		}
 
 		expect(validateSigningDetails(details).valid).toBe(true)
@@ -48,9 +49,21 @@ describe("document signing details", () => {
 			partyStructure: "multiple" as const,
 			principalCapacity: "individual" as const,
 			parties: [
-				{ ...createEmptyParty(0), name: "Maria Santos" },
-				{ ...createEmptyParty(1), name: "Ana Cruz", email: "" },
-				{ ...createEmptyParty(2), name: "Juan Cruz", email: "not-an-email" },
+				{ ...createEmptyParty(0), name: "Maria Santos", signedLocation: "Manila" },
+				{
+					...createEmptyParty(1),
+					firstName: "Ana",
+					lastName: "Cruz",
+					email: "",
+					signedLocation: "Quezon City",
+				},
+				{
+					...createEmptyParty(2),
+					firstName: "Juan",
+					lastName: "Cruz",
+					email: "not-an-email",
+					signedLocation: "Makati",
+				},
 			],
 		}
 
@@ -65,7 +78,13 @@ describe("document signing details", () => {
 					...details,
 					parties: [
 						details.parties[0]!,
-						{ ...createEmptyParty(1), name: "Ana Cruz", email: "Client@Example.com" },
+						{
+							...createEmptyParty(1),
+							firstName: "Ana",
+							lastName: "Cruz",
+							email: "Client@Example.com",
+							signedLocation: "Quezon City",
+						},
 					],
 				},
 				{ clientEmail: "client@example.com" }
@@ -77,10 +96,105 @@ describe("document signing details", () => {
 				...details,
 				parties: [
 					details.parties[0]!,
-					{ ...createEmptyParty(1), name: "Ana Cruz", email: "ana@example.com" },
-					{ ...createEmptyParty(2), name: "Juan Cruz", email: "Ana@Example.com" },
+					{
+						...createEmptyParty(1),
+						firstName: "Ana",
+						lastName: "Cruz",
+						email: "ana@example.com",
+						signedLocation: "Quezon City",
+					},
+					{
+						...createEmptyParty(2),
+						firstName: "Juan",
+						lastName: "Cruz",
+						email: "Ana@Example.com",
+						signedLocation: "Makati",
+					},
 				],
 			}).errors[0]
 		).toMatch(/already used/)
+	})
+
+	it("rejects an additional party named JD or John alone and composes a full name", () => {
+		const base = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{ ...createEmptyParty(0), name: "Maria Santos", signedLocation: "Manila" },
+				{
+					...createEmptyParty(1),
+					firstName: "JD",
+					email: "jd@example.com",
+					signedLocation: "Quezon City",
+				},
+			],
+		}
+
+		expect(validateSigningDetails(base).errors).toContain(
+			"Party 2: Enter the full legal name as it appears on the ID."
+		)
+		expect(
+			validateSigningDetails({
+				...base,
+				parties: [base.parties[0]!, { ...base.parties[1]!, firstName: "John", lastName: "" }],
+			}).errors
+		).toContain("Party 2: Enter the full legal name as it appears on the ID.")
+
+		const saved = normalizeSigningDetails({
+			...base,
+			parties: [
+				base.parties[0]!,
+				{
+					...createEmptyParty(1),
+					firstName: "Juan",
+					middleName: "Dela",
+					lastName: "Cruz",
+					suffix: "Jr.",
+					email: "juan@example.com",
+					signedLocation: "Quezon City",
+				},
+			],
+		})
+		expect(saved.parties[1]?.name).toBe("Juan Dela Cruz Jr.")
+		expect(validateSigningDetails(saved).valid).toBe(true)
+		expect(saved.parties[0]?.name).toBe("Maria Santos")
+	})
+
+	it("requires a place of signing for every party on a live document", () => {
+		const details = {
+			mode: "live" as const,
+			partyStructure: "individual" as const,
+			principalCapacity: "individual" as const,
+			parties: [{ ...createEmptyParty(0), name: "Maria Santos" }],
+		}
+
+		expect(validateSigningDetails(details).valid).toBe(false)
+		expect(validateSigningDetails(details).errors).toContain(
+			"Party 1: Place of signing is required."
+		)
+		expect(
+			validateSigningDetails({
+				...details,
+				parties: [{ ...details.parties[0]!, signedLocation: "Quezon City" }],
+			}).valid
+		).toBe(true)
+	})
+
+	it("still requires the signing date only when the document is pre-signed", () => {
+		const details = {
+			mode: "pre_signed" as const,
+			partyStructure: "individual" as const,
+			principalCapacity: "individual" as const,
+			parties: [{ ...createEmptyParty(0), name: "Maria Santos", signedLocation: "Manila" }],
+		}
+
+		expect(validateSigningDetails(details).errors).toContain("Party 1: enter the signing date.")
+		expect(
+			validateSigningDetails({
+				...details,
+				parties: [{ ...details.parties[0]!, signedAt: "2026-10-01" }],
+			}).valid
+		).toBe(true)
 	})
 })

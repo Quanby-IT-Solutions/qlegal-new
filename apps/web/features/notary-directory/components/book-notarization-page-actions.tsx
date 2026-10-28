@@ -12,7 +12,7 @@ import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
 	writeEnpClientInviteTarget,
-	type EnpClientInviteTarget,
+	type ResolvedLockedEnp,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
@@ -55,7 +55,7 @@ export function BookNotarizationPageActions({
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [open, setOpen] = React.useState(false)
-	const [lockedEnp, setLockedEnp] = React.useState<EnpClientInviteTarget | null>(null)
+	const [lockedEnp, setLockedEnp] = React.useState<ResolvedLockedEnp | null>(null)
 	const autoOpenedRef = React.useRef(false)
 
 	React.useEffect(() => {
@@ -156,15 +156,16 @@ export function BookNotarizationPageActions({
 				<UploadDocumentDialog
 					open={open}
 					onOpenChange={handleOpenChange}
-					lockedEnp={
-						lockedEnp
-							? {
-									id: lockedEnp.enpId,
-									displayName: lockedEnp.enpDisplayName,
-									inviteToken: lockedEnp.inviteToken,
+								lockedEnp={
+									lockedEnp
+										? {
+												id: lockedEnp.enpId,
+												displayName: lockedEnp.enpDisplayName,
+												inviteToken: lockedEnp.inviteToken,
+												source: lockedEnp.source,
+											}
+										: null
 								}
-							: null
-					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
 					lockedPurpose={handoffPurpose}

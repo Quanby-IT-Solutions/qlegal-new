@@ -166,7 +166,7 @@ export interface UpsertEnterpriseIntakeWorkflowInput {
 	defaultEnpUserId: string | null
 	legalTemplateFormId: string
 	notarizationType: NotarizationType
-	signerAdmissionMode?: "shared_room" | "queued_1to1"
+	signerAdmissionMode?: "shared_room"
 }
 
 export interface CreateEnterpriseIntakeTokenInput {

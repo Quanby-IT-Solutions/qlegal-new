@@ -50,6 +50,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { SharedSessionAdmissionNotice } from "@/features/document-review/components/shared-session-admission-notice"
 import { NOTARIZATION_TYPE_OPTIONS } from "@/features/document-review/lib/constants"
 import {
 	DEFAULT_MOTORCYCLE_INTAKE_FIELDS,
@@ -416,9 +417,6 @@ function WorkflowConfigTab() {
 	const [defaultEnpUserId, setDefaultEnpUserId] = React.useState("")
 	const [legalTemplateFormId, setLegalTemplateFormId] = React.useState("")
 	const [notarizationType, setNotarizationType] = React.useState<NotarizationType>("acknowledgment")
-	const [signerAdmissionMode, setSignerAdmissionMode] = React.useState<
-		"shared_room" | "queued_1to1"
-	>("shared_room")
 	const [fields, setFields] = React.useState<IntakeFieldDefinition[]>(
 		DEFAULT_MOTORCYCLE_INTAKE_FIELDS
 	)
@@ -434,7 +432,6 @@ function WorkflowConfigTab() {
 			setDefaultEnpUserId(workflow.defaultEnpUserId ?? "")
 			setLegalTemplateFormId(workflow.legalTemplateFormId ?? "")
 			setNotarizationType(workflow.notarizationType ?? "acknowledgment")
-			setSignerAdmissionMode(workflow.signerAdmissionMode ?? "shared_room")
 			setFields(normalizeIntakeFields(workflow.fields))
 		}
 		setInitialized(true)
@@ -482,7 +479,7 @@ function WorkflowConfigTab() {
 				defaultEnpUserId,
 				legalTemplateFormId,
 				notarizationType,
-				signerAdmissionMode,
+				signerAdmissionMode: "shared_room",
 			},
 			{
 				onSuccess: () => toast.success("Workflow saved"),
@@ -658,30 +655,8 @@ function WorkflowConfigTab() {
 								</SelectContent>
 							</Select>
 						</div>
-						<div className="space-y-2 sm:col-span-2">
-							<Label htmlFor="intake-signer-admission">Signer admission (REN)</Label>
-							<Select
-								value={signerAdmissionMode}
-								onValueChange={value => {
-									if (value === "shared_room" || value === "queued_1to1") {
-										setSignerAdmissionMode(value)
-									}
-								}}
-							>
-								<SelectTrigger id="intake-signer-admission" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="shared_room">Shared room (all signers together)</SelectItem>
-									<SelectItem value="queued_1to1">
-										Queued one-at-a-time (join at scheduled times)
-									</SelectItem>
-								</SelectContent>
-							</Select>
-							<p className="text-muted-foreground text-xs">
-								Queued mode lets each signer join LiveKit at their scheduled time. Use when one ENP
-								notarizes many signers across dynamic documents.
-							</p>
+						<div className="sm:col-span-2">
+							<SharedSessionAdmissionNotice />
 						</div>
 					</CardContent>
 				</Card>

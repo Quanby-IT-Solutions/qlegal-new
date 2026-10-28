@@ -38,7 +38,6 @@ import {
 	type NotarialActRates,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
-	type SignerAdmissionMode,
 	type SigningMode,
 } from "@repo/contracts"
 
@@ -48,6 +47,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -89,7 +89,6 @@ import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { useQueuedSignerAdmissionStatusQuery } from "@/features/platform-modules/api/platform-modules.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
 import {
@@ -106,26 +105,31 @@ import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
 	useDocumentReviewRequestQuery,
+	useRemoveDocumentReviewFileMutation,
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
-import { admissionModeLabels } from "../lib/admission-mode-labels"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import { showSignerAdmissionSelect } from "../lib/signer-admission-select-visibility"
 import {
 	clampConsultationDurationMinutes,
 	CONSULTATION_DURATION_MAX_MINUTES,
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
-import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
+import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
+import { isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
-import { QuoteSigningModeField } from "./quote-signing-mode-field"
+import {
+	CLIENT_SIGNING_STATUS_CONFIRM_LABEL,
+	QuoteSigningModeField,
+} from "./quote-signing-mode-field"
+import { QuoteSigningPartyList } from "./quote-signing-party-list"
+import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -251,10 +255,6 @@ export function SendReviewQuoteDialog({
 	const [meetingAddress, setMeetingAddress] = React.useState("")
 	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
-	const [signerAdmissionMode, setSignerAdmissionMode] =
-		React.useState<SignerAdmissionMode>("shared_room")
-	const queuedAdmissionQ = useQueuedSignerAdmissionStatusQuery()
-	const queuedAdmissionEnabled = queuedAdmissionQ.data?.enabled === true
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
@@ -281,6 +281,15 @@ export function SendReviewQuoteDialog({
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const removeFile = useRemoveDocumentReviewFileMutation()
+	const [removeTarget, setRemoveTarget] = React.useState<{
+		fileObjectId: string
+		label: string
+	} | null>(null)
+	const [removeReason, setRemoveReason] = React.useState("")
+	const [removedDuringSession, setRemovedDuringSession] = React.useState<
+		{ fileObjectId: string; label: string; reason: string }[]
+	>([])
 	const initializedRequestRef = React.useRef<string | null>(null)
 	const [hybridDraft, setHybridDraft] = React.useState<HybridSetupDraftState>({
 		dirty: false,
@@ -345,7 +354,12 @@ export function SendReviewQuoteDialog({
 	}, [documentTypesQ.data, request?.files])
 	React.useEffect(() => {
 		if (!open || !request) {
-			if (!open) initializedRequestRef.current = null
+			if (!open) {
+				initializedRequestRef.current = null
+				setRemovedDuringSession([])
+				setRemoveTarget(null)
+				setRemoveReason("")
+			}
 			return
 		}
 		if (initializedRequestRef.current === request.id) return
@@ -359,7 +373,7 @@ export function SendReviewQuoteDialog({
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
-			request.files.map(f => {
+			request.files.filter(f => !f.removedAt && !f.removedReason?.trim()).map(f => {
 				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
 				const configured = documentTypeOptions.find(
 					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
@@ -436,18 +450,7 @@ export function SendReviewQuoteDialog({
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
-		setSignerAdmissionMode(
-			queuedAdmissionEnabled && request.signerAdmissionMode === "queued_1to1"
-				? "queued_1to1"
-				: "shared_room"
-		)
-	}, [open, request, defaultAct, actRatesKey, queuedAdmissionEnabled])
-
-	React.useEffect(() => {
-		if (!queuedAdmissionEnabled && signerAdmissionMode === "queued_1to1") {
-			setSignerAdmissionMode("shared_room")
-		}
-	}, [queuedAdmissionEnabled, signerAdmissionMode])
+	}, [open, request, defaultAct, actRatesKey])
 
 	// Hybrid: re-seat live lines whenever the saved participant list changes.
 	React.useEffect(() => {
@@ -502,6 +505,44 @@ export function SendReviewQuoteDialog({
 	function handleView(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
 		setReviewDialogOpen(true)
+	}
+
+	const LAST_DOCUMENT_MESSAGE = "A notarization needs at least one document"
+
+	function openRemove(fileObjectId: string, label: string) {
+		if (lines.length < 2) {
+			toast.error(LAST_DOCUMENT_MESSAGE)
+			return
+		}
+		setRemoveReason("")
+		setRemoveTarget({ fileObjectId, label })
+	}
+
+	async function confirmRemove() {
+		if (!request || !removeTarget) return
+		const reason = removeReason.trim()
+		if (reason.length < 5) return
+		if (lines.length < 2) {
+			toast.error(LAST_DOCUMENT_MESSAGE)
+			setRemoveTarget(null)
+			return
+		}
+		try {
+			await removeFile.mutateAsync({
+				id: request.id,
+				fileObjectId: removeTarget.fileObjectId,
+				reason,
+			})
+			setLines(current => current.filter(line => line.fileObjectId !== removeTarget.fileObjectId))
+			setRemovedDuringSession(current => [
+				...current,
+				{ fileObjectId: removeTarget.fileObjectId, label: removeTarget.label, reason },
+			])
+			setRemoveTarget(null)
+			setRemoveReason("")
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error) || LAST_DOCUMENT_MESSAGE)
+		}
 	}
 
 	async function handleDownload(fileObjectId: string, name: string) {
@@ -568,10 +609,7 @@ export function SendReviewQuoteDialog({
 			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 				? enpRecordingRequested
 				: false,
-			signerAdmissionMode:
-				queuedAdmissionEnabled && sessionUsesVideoMeeting(request.sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
+			signerAdmissionMode: "shared_room",
 			lineItems: quoteDraft.lineItems as never,
 			...(needsMeetingAddress ? { meetingAddress: meetingAddress.trim() } : {}),
 			...(quoteDraft.consultationFeePhp !== undefined
@@ -809,46 +847,11 @@ export function SendReviewQuoteDialog({
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
-	const admission = admissionModeLabels(isConsultationQuote)
 	const canRecordSession = renRecordingAvailable({
 		sessionMode: request?.sessionMode,
 		appointmentPurpose: request?.appointmentPurpose,
 	})
-	// Chosen before any meeting time. Shared room uses one schedule; queued admission uses one per signer.
-	// When the platform flag is off there is nothing to choose — force shared room and hide the control.
-	const signerAdmissionFields = showSignerAdmissionSelect({
-		isVideoMeeting,
-		queuedAdmissionEnabled,
-	}) ? (
-			<div className="space-y-2">
-				{/*
-				 * Nobody signs anything in a consultation — there is a client and a
-				 * lawyer in a video call — so the control that admits them says so.
-				 */}
-				<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
-				<Select
-					value={signerAdmissionMode}
-					onValueChange={value => {
-						if (value === "shared_room" || value === "queued_1to1") {
-							setSignerAdmissionMode(value)
-						}
-					}}
-				>
-					<SelectTrigger id="rq-signer-admission" className="w-full">
-						<span className="truncate">
-							{signerAdmissionMode === "queued_1to1" ? admission.queued : admission.sharedRoom}
-						</span>
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
-						<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
-					</SelectContent>
-				</Select>
-				<p className="text-muted-foreground text-xs">
-					Waiting participants join the live video session at their own scheduled times.
-				</p>
-			</div>
-		) : null
+	const signerAdmissionFields = isVideoMeeting ? <SharedSessionAdmissionNotice /> : null
 
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
@@ -1057,7 +1060,7 @@ export function SendReviewQuoteDialog({
 											<h3 className="text-sm font-medium">Meeting time</h3>
 											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
 												{request.proposedSlots?.[0]
-													? `Client requested ${formatConsultationSchedule(request.proposedSlots[0])}. Keep it or propose another time (Philippine time).`
+													? clientRequestedScheduleSentence(request.proposedSlots[0])
 													: "Set the consultation time (Philippine time)."}
 											</p>
 										</div>
@@ -1167,7 +1170,15 @@ export function SendReviewQuoteDialog({
 										</div>
 									) : (
 										<div className="space-y-4">
+											{request.proposedSlots?.[0] && !HIDE_SCHEDULE_TIMES ? (
+												<p className="text-muted-foreground text-xs leading-relaxed">
+													{clientRequestedScheduleSentence(request.proposedSlots[0])}
+												</p>
+											) : null}
 											{lines.map((line, index) => {
+												const lineFile = request.files.find(
+													file => file.fileObjectId === line.fileObjectId
+												)
 												const isViewBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
@@ -1200,7 +1211,7 @@ export function SendReviewQuoteDialog({
 																	onClick={() => handleView(line.fileObjectId, line.label)}
 																>
 																	<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
-																	<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
+																	<span className="ml-1.5">{isViewBusy ? "…" : "Review"}</span>
 																</Button>
 																<Button
 																	type="button"
@@ -1211,6 +1222,16 @@ export function SendReviewQuoteDialog({
 																>
 																	<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
 																	<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
+																</Button>
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	className="hover:border-destructive hover:text-destructive"
+																	disabled={fileBusy !== null || removeFile.isPending}
+																	onClick={() => openRemove(line.fileObjectId, line.label)}
+																>
+																	Remove
 																</Button>
 															</div>
 														</div>
@@ -1450,7 +1471,7 @@ export function SendReviewQuoteDialog({
 																		htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
 																		className="cursor-pointer text-sm font-normal"
 																	>
-																		I confirm this signing status is correct.
+																		{CLIENT_SIGNING_STATUS_CONFIRM_LABEL}
 																	</Label>
 																</div>
 																{index === 0 ? signerAdmissionFields : null}
@@ -1459,17 +1480,13 @@ export function SendReviewQuoteDialog({
 																	value={line.sessionSignerSlots}
 																	signingMode={line.signingMode}
 																	sessionMode={request.sessionMode}
-																	sharedSchedule={
-																		isVideoMeeting && signerAdmissionMode === "shared_room"
-																	}
+																	sharedSchedule={isVideoMeeting}
 																	signerNames={sessionSignerDisplayNames({
 																		slots: line.sessionSignerSlots,
 																		signingMode: line.signingMode,
 																		enpName: quoteEnpName,
 																		clientName: request.clientName,
-																		parties: request.files.find(
-																			file => file.fileObjectId === line.fileObjectId
-																		)?.clientSigningDetails?.parties,
+																		parties: lineFile?.clientSigningDetails?.parties,
 																		hybridParticipantLabels:
 																			request.sessionMode === "hybrid"
 																				? hybridParticipantLabels
@@ -1479,6 +1496,11 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
 																	disabled={sendPending}
+																/>
+																<QuoteSigningPartyList
+																	parties={lineFile?.clientSigningDetails?.parties ?? []}
+																	signingMode={line.signingMode}
+																	expectedSessionSignerCount={line.sessionSignerSlots.length}
 																/>
 															</>
 														) : null}
@@ -1532,6 +1554,15 @@ export function SendReviewQuoteDialog({
 													</article>
 												)
 											})}
+											{removedDuringSession.map(row => (
+												<article
+													key={row.fileObjectId}
+													className="bg-muted/40 text-muted-foreground rounded-lg border p-4 opacity-70"
+												>
+													<p className="truncate text-sm font-medium line-through">{row.label}</p>
+													<p className="mt-1 text-xs">Removed — {row.reason}</p>
+												</article>
+											))}
 										</div>
 									)}
 								</section>
@@ -1636,6 +1667,8 @@ export function SendReviewQuoteDialog({
 												secretaryName={secretaryName.trim()}
 												secretaryPhone={secretaryPhone.trim()}
 												feeRequired={paymentChannel.channel !== "cash"}
+												enpName={profileQ.data?.name}
+												enpPolicy={profileQ.data?.paymentCancellationPolicy}
 											/>
 										</section>
 									</>
@@ -1786,6 +1819,55 @@ export function SendReviewQuoteDialog({
 							)}
 						</div>
 					</div>
+				</DialogContent>
+			</Dialog>
+			<Dialog
+				open={removeTarget !== null}
+				onOpenChange={next => {
+					if (!next && !removeFile.isPending) {
+						setRemoveTarget(null)
+						setRemoveReason("")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Remove document</DialogTitle>
+						<DialogDescription>
+							{removeTarget
+								? `Tell the client why ${removeTarget.label} is being removed from this quote.`
+								: "Tell the client why this document is being removed."}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-1.5">
+						<Label htmlFor="remove-document-reason">Reason</Label>
+						<Textarea
+							id="remove-document-reason"
+							value={removeReason}
+							onChange={event => setRemoveReason(event.target.value)}
+							rows={4}
+							maxLength={500}
+							placeholder="At least 5 characters. The client will see this reason."
+						/>
+					</div>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setRemoveTarget(null)}
+							disabled={removeFile.isPending}
+						>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							onClick={() => void confirmRemove()}
+							disabled={removeReason.trim().length < 5 || removeFile.isPending}
+						>
+							{removeFile.isPending ? "Removing…" : "Remove"}
+						</Button>
+					</DialogFooter>
 				</DialogContent>
 			</Dialog>
 			{request && !draft ? (
