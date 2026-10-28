@@ -130,6 +130,18 @@ class DocumentListController extends _$DocumentListController {
     // (FR-DOC-09). A failed fetch leaves the cached rows exactly as they were.
     unawaited(refresh());
 
+    // **The connection coming back is a reason to ask again** (MQA-3, 10/29). Otherwise a
+    // list that went stale while offline kept its "You're offline" card on a phone that
+    // was online again, until the user found Try again. Only a stale list asks: a fresh
+    // one has nothing the server would change because the banner blinked.
+    ref.listen<ConnectivityStatus>(connectivityStatusControllerProvider, (
+      ConnectivityStatus? previous,
+      ConnectivityStatus next,
+    ) {
+      final bool returned = (previous?.isOffline ?? false) && !next.isOffline;
+      if (returned && (state.value?.isStale ?? false)) unawaited(refresh());
+    });
+
     return cached ??
         const DocumentList(documents: <DocumentSummary>[], isStale: true);
   }
