@@ -57,6 +57,7 @@ import {
 	type HybridParticipant,
 	type ListEnpClientsInput,
 	type ReplaceDocumentReviewFile,
+	type RemoveDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -151,6 +152,7 @@ import {
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
 import { TokensService } from "../tokens/tokens.service"
+import { activeReviewFileSql } from "./lib/active-review-file"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -1911,7 +1913,7 @@ export class DocumentReviewRequestsService {
 		const fileRows = await db
 			.select({ fileObjectId: documentReviewRequestFiles.fileObjectId })
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, id))
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, id), activeReviewFileSql()))
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
@@ -3398,7 +3400,7 @@ export class DocumentReviewRequestsService {
 		const files = await db
 			.select({ signingMode: documentReviewRequestFiles.signingMode })
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 		if (files.length > 0 && files.every(f => f.signingMode === "pre_signed")) return
 		const seats = alignSlotsWithParticipants([], participants, new Date(0).toISOString()).length
 		const error = hybridQuoteSignerError({
@@ -3434,7 +3436,7 @@ export class DocumentReviewRequestsService {
 				slots: documentReviewRequestFiles.sessionSignerSlots,
 			})
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
 		let anyLive = false
 		for (const file of files) {
 			// Pre-signed lines never seat the client; leave their ENP-only slots alone.
@@ -4793,6 +4795,171 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
+	 * Assigned ENP removes one document from the quote without deleting the stored file.
+	 * At least one non-removed document must remain.
+	 */
+	async removeFile(
+		ctx: QlegalSessionContext | null,
+		input: RemoveDocumentReviewFile
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can remove a document from this request",
+			})
+		}
+		if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be removed while the request is open, pending, or quoted",
+			})
+		}
+
+		const fileObjectId = input.fileObjectId.trim()
+		const files = await this.loadOrderedReviewFiles(row.id)
+		const target = files.find(file => file.fileObjectId === fileObjectId)
+		if (!target) {
+			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
+		}
+		if (files.length < 2) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A notarization needs at least one document",
+			})
+		}
+
+		const now = new Date()
+		const reason = input.reason.trim()
+		await db
+			.update(documentReviewRequestFiles)
+			.set({
+				removedAt: now,
+				removedByUserId: ctx.userId,
+				removedReason: reason,
+			})
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, row.id),
+					eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+					activeReviewFileSql()
+				)
+			)
+
+		const remaining = await this.loadOrderedReviewFiles(row.id)
+		if (row.quoteAppointmentId && row.sessionMode !== "in_person") {
+			await this.restageQuoteShellDocuments(row, remaining)
+		} else if (row.quoteAppointmentId) {
+			await db
+				.delete(appointmentDocuments)
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, row.quoteAppointmentId),
+						eq(appointmentDocuments.fileObjectId, fileObjectId)
+					)
+				)
+		}
+
+		const quoteTotalPhp = this.resolveReviewQuoteFeeTotalPhp(row, remaining)
+		if (row.status === "quote_sent" && row.quoteAppointmentId) {
+			await this.withdrawQuotePayment(row.quoteAppointmentId, "Document removed from quote")
+			if (quoteTotalPhp > 0) {
+				const channel = row.quotePaymentChannel
+				await this.issueQuotePayment(
+					row.quoteAppointmentId,
+					channel === "external" ||
+						channel === "billing_arrangement" ||
+						channel === "waived" ||
+						channel === "cash"
+						? channel
+						: "altpaynet"
+				)
+			}
+		}
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({ updatedAt: now })
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		const payload = { reviewRequestId: row.id, status: row.status }
+		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+		this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+		this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+
+		return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/**
+	 * Remote and hybrid quote shells price `appointment_attachment` copies, not the
+	 * review file id. Rebuild those copies from the documents still on the quote
+	 * so the reissued invoice cannot charge a removed file.
+	 */
+	private async restageQuoteShellDocuments(
+		row: typeof documentReviewRequests.$inferSelect,
+		remaining: Awaited<ReturnType<DocumentReviewRequestsService["loadOrderedReviewFiles"]>>
+	): Promise<void> {
+		const appointmentId = row.quoteAppointmentId
+		const enpUserId = row.enpUserId
+		if (!appointmentId || !enpUserId) return
+
+		await db
+			.delete(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		if (remaining.length === 0) return
+
+		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+		const now = new Date()
+		const scheduledAt = new Date().toISOString()
+		const staged = await Promise.all(
+			remaining.map(async file => {
+				const displayName = file.displayName?.trim() || "document.pdf"
+				const copied = await this.files.copyReviewAttachmentToMeetingDocument({
+					sourceFileId: file.fileObjectId,
+					enpUserId,
+					subOrgId,
+					displayName,
+				})
+				return { ...file, fileObjectId: copied.fileObjectId, displayName }
+			})
+		)
+
+		await db.insert(appointmentDocuments).values(
+			staged.map(file => ({
+				appointmentId,
+				fileObjectId: file.fileObjectId,
+				displayName: file.displayName,
+				documentType: this.resolveReviewFileDocumentType(file, row.title),
+				notarizationType: file.notarizationType ?? row.notarizationType,
+				feePhp: file.feePhp ?? null,
+				feeRemarks: file.feeRemarks ?? null,
+				edstCount: normalizeEdstCount(file.edstCount),
+				edstAmountCentavos: file.edstAmountCentavos ?? null,
+				edstAtcCode: file.edstAtcCode ?? null,
+				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
+				expectedSessionSignerCount:
+					file.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles:
+					file.sessionSignerRoles ??
+					row.sessionSignerRoles ??
+					defaultSessionSignerRoles(file.expectedSessionSignerCount ?? 2),
+				sessionSignerSlots: resolveReviewSessionSignerSlots({
+					sessionSignerSlots: file.sessionSignerSlots,
+					sessionSignerRoles: file.sessionSignerRoles ?? row.sessionSignerRoles,
+					fallbackScheduledAt: scheduledAt,
+				}),
+				createdAt: now,
+			}))
+		)
+	}
+
+	/**
 	 * Client or assigned ENP adds a new version of one document. Both sides see it live;
 	 * the review file row (and the meeting/QuickSign links) always point at the newest
 	 * version, so the signing provider only ever receives that one.
@@ -4832,7 +4999,7 @@ export class DocumentReviewRequestsService {
 			const fileRows = await tx
 				.select()
 				.from(documentReviewRequestFiles)
-				.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+				.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 			const requestedKey = input.documentKey.trim()
 			const target = fileRows.find(
 				f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
@@ -5125,7 +5292,7 @@ export class DocumentReviewRequestsService {
 		const fileRows = await db
 			.select()
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 		const requestedKey = input.documentKey.trim()
 		const target = fileRows.find(
 			f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
@@ -5277,7 +5444,7 @@ export class DocumentReviewRequestsService {
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
+			.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 	}
 
@@ -5778,9 +5945,12 @@ export class DocumentReviewRequestsService {
 			})
 			.from(documentReviewRequestFiles)
 			.where(
-				inArray(
-					documentReviewRequestFiles.reviewRequestId,
-					approvedRows.map(row => row.id)
+				and(
+					inArray(
+						documentReviewRequestFiles.reviewRequestId,
+						approvedRows.map(row => row.id)
+					),
+					activeReviewFileSql()
 				)
 			)
 		const rawFilesByRequest = new Map<
@@ -7634,7 +7804,12 @@ export class DocumentReviewRequestsService {
 					})
 					.from(documentReviewRequestFiles)
 					.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
-					.where(inArray(documentReviewRequestFiles.reviewRequestId, requestIds))
+					.where(
+						and(
+							inArray(documentReviewRequestFiles.reviewRequestId, requestIds),
+							activeReviewFileSql()
+						)
+					)
 					.orderBy(
 						asc(documentReviewRequestFiles.sortOrder),
 						asc(documentReviewRequestFiles.createdAt)

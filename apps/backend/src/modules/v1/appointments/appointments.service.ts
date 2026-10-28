@@ -2648,7 +2648,12 @@ export class AppointmentsService {
 					documentReviewRequests,
 					eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 				)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.where(
+					and(
+						eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+						isNull(documentReviewRequestFiles.removedAt)
+					)
+				)
 			const reviewModes = new Set(reviewFiles.map(file => file.signingMode))
 			const reviewModesMixed = reviewModes.size > 1
 			const fileModeBySha = new Map<string, "live" | "pre_signed">()
@@ -9258,7 +9263,8 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, review.id),
-					isNull(fileObjects.deletedAt)
+					isNull(fileObjects.deletedAt),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))

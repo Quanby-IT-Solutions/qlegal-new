@@ -996,6 +996,7 @@ export type {
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
+	RemoveDocumentReviewFile,
 	UploadDocumentReviewFileVersion,
 	SaveHybridParticipants,
 	SelectDocumentReviewOffer,

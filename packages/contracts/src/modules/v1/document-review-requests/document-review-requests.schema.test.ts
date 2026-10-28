@@ -5,6 +5,7 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
 	DocumentSigningDetailsSchema,
+	RemoveDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
 	witnessEmailsFromSigningDetails,
@@ -442,5 +443,24 @@ describe("witness emails", () => {
 				"client@example.com"
 			)[0]
 		).toMatch(/not yours/)
+	})
+})
+
+describe("RemoveDocumentReviewFileSchema", () => {
+	it("requires a reason of at least 5 characters", () => {
+		expect(
+			RemoveDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				fileObjectId: "file-1",
+				reason: "no",
+			}).success
+		).toBe(false)
+		expect(
+			RemoveDocumentReviewFileSchema.safeParse({
+				id: "rev-1",
+				fileObjectId: "file-1",
+				reason: "  Wrong copy  ",
+			}).success
+		).toBe(true)
 	})
 })

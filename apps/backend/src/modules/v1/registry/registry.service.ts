@@ -646,7 +646,8 @@ export class RegistryService {
 			.where(
 				and(
 					eq(documentReviewRequestFiles.reviewRequestId, ctx.reviewRequestId),
-					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder)
+					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder),
+					isNull(documentReviewRequestFiles.removedAt)
 				)
 			)
 
@@ -1977,7 +1978,12 @@ export class RegistryService {
 						})
 						.from(documentReviewRequestFiles)
 						.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
-						.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+						.where(
+							and(
+								inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+								isNull(documentReviewRequestFiles.removedAt)
+							)
+						)
 
 		const purposes = resolvePurposesOfNotarization({
 			acts: acts.map(act => ({
@@ -4532,7 +4538,8 @@ export class RegistryService {
 
 		const baseWhere = and(
 			eq(quicksignProjects.enpUserId, args.enpUserId),
-			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+			eq(quicksignProjects.documentFileObjectId, fileObjectId),
+			isNull(documentReviewRequestFiles.removedAt)
 		)
 		const appointmentId = args.appointmentId?.trim() || null
 

@@ -12,6 +12,7 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { computeCanStart } from "@/modules/v1/appointments/lib/compute-can-start"
 
+import { activeReviewFileSql } from "./active-review-file"
 import { resolveQuoteAppointmentPlaceholderSlot } from "./quote-proposed-slots"
 import {
 	resolveReviewSessionSignerSlots,
@@ -155,7 +156,7 @@ async function reseatQuoteShellDocuments(
 			expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
 		})
 		.from(documentReviewRequestFiles)
-		.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
+		.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
 		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 	const docs = await db
 		.select({ fileObjectId: appointmentDocuments.fileObjectId })

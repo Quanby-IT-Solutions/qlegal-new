@@ -5465,6 +5465,12 @@ export const documentReviewRequestFiles = createTable(
 		documentKey: t.text("document_key"),
 		/** Newest version number, shown as `<name>_v<n>`. */
 		version: t.integer("version").notNull().default(1),
+		/** Set when the assigned ENP removes this document from the quote. The file blob stays. */
+		removedAt: t.timestamp("removed_at"),
+		removedByUserId: t
+			.text("removed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		removedReason: t.text("removed_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

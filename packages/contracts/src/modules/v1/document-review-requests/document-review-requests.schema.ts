@@ -1034,6 +1034,12 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	displayName: z.string().max(255).optional(),
 })
 
+/** Assigned ENP soft-removes one document. The stored file is kept. */
+export const RemoveDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	fileObjectId: z.string().min(1),
+	reason: z.string().trim().min(5).max(500),
+})
+
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
@@ -1108,6 +1114,7 @@ export type AcceptAssignedEnp = z.infer<typeof AcceptAssignedEnpSchema>
 export type DenyAssignedEnp = z.infer<typeof DenyAssignedEnpSchema>
 export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type UploadDocumentReviewFileVersion = z.infer<typeof UploadDocumentReviewFileVersionSchema>
+export type RemoveDocumentReviewFile = z.infer<typeof RemoveDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

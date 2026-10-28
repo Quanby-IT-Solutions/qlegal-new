@@ -2071,7 +2071,12 @@ export class TokensService {
 				feePhp: documentReviewRequestFiles.feePhp,
 			})
 			.from(documentReviewRequestFiles)
-			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
 		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))

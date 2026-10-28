@@ -30,6 +30,7 @@ import {
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	ReplaceDocumentReviewFileSchema,
+	RemoveDocumentReviewFileSchema,
 	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
@@ -255,6 +256,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(UploadDocumentReviewFileVersionSchema)
+		.output(DocumentReviewRequestSchema),
+
+	removeFile: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/files/{fileObjectId}/remove",
+			summary:
+				"Assigned ENP soft-removes one document from an open, pending, or quoted request. The stored file is kept.",
+			tags: ["Document Review Requests"],
+		})
+		.input(RemoveDocumentReviewFileSchema)
 		.output(DocumentReviewRequestSchema),
 
 	claim: oc
