@@ -458,91 +458,104 @@ class RequestWizardRoute extends ConsumerWidget {
           );
         }
 
-        return Scaffold(
-          body: RequestWizardScreen(
-            isSubmitting: submission.isLoading,
-            // **A refusal the user can see** (FND-6). The submission's *value* is what
-            // decides whether the confirmation replaces the wizard, and on an error that
-            // value is null — so this screen rebuilt with the spinner gone and nothing
-            // said. Pressing Send and being handed back the same screen is exactly how a
-            // dead button behaves, which is what it was reported as.
-            //
-            // The catalogue's words for the mapped failure, like the quote screen's charge
-            // failure above; never the server's own sentence (FR-GEN-05).
-            submissionFailure: submission.hasError
-                ? requestSubmissionFailureCopy(
-                    context.l10n,
-                    submission.error!,
-                    chosenLawyer: lawyerId != null,
-                  )
-                : null,
-            // Read only on the step that shows them, and fresh each time it opens: another
-            // client may have taken a time since.
-            lawyers: shown == RequestStep.lawyer
-                ? ref.watch(consultationLawyersProvider)
-                : null,
-            onRetryLawyers: () => ref.invalidate(consultationLawyersProvider),
-            openSlots: shown == RequestStep.time && lawyerId != null
-                ? ref.watch(lawyerOpenSlotsProvider(lawyerId))
-                : null,
-            onRetryOpenSlots: lawyerId == null
-                ? null
-                : () => ref.invalidate(lawyerOpenSlotsProvider(lawyerId)),
-            // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
-            // `POST /appointments` carries as `bookingDocuments`, and until this existed
-            // `bookingDocumentIds` was read by the submit guard and written by nothing — so
-            // every request failed validation before it was sent.
-            onAddDocument: () async {
-              final IntakeCompleted? added = await context
-                  .push<IntakeCompleted>(AppRoutes.addDocument);
-              if (added == null || !context.mounted) return;
-              await ref
-                  .read(requestDraftControllerProvider.notifier)
-                  .record(
-                    // **Appended, not replaced** (MUL-3). Adding from this step used to
-                    // mean "use this one instead"; a request now carries several
-                    // documents, and replacing is Remove followed by Add.
-                    value.withDocument(
-                      RequestDocument(
-                        fileObjectIds: added.fileObjectIds,
-                        title: added.title,
-                        // **What the file actually is** (`WN-222`). The title is the picked
-                        // name with its extension stripped, because the server may have
-                        // converted the document.
-                        mimeType: added.storedMimeType,
-                        sizeBytes: added.sizeBytes,
+        void back() {
+          final RequestStep? previous = shown.previousIn(purpose);
+          if (previous == null) {
+            context.go(AppRoutes.home);
+            return;
+          }
+          // Nothing is discarded: the draft is already saved, so going back is only a
+          // change of which step is shown (SF-21).
+          ref.read(requestStepControllerProvider.notifier).goTo(previous);
+        }
+
+        // **Android's Back is the same step back** (MQA-4, 10/29). The steps are state in
+        // one route and Home opens it with `go`, so the system Back had nothing to pop and
+        // closed the app mid-request. Held while a send is in flight, like the arrow.
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (bool didPop, Object? _) {
+            if (!didPop && !submission.isLoading) back();
+          },
+          child: Scaffold(
+            body: RequestWizardScreen(
+              isSubmitting: submission.isLoading,
+              // **A refusal the user can see** (FND-6). The submission's *value* is what
+              // decides whether the confirmation replaces the wizard, and on an error that
+              // value is null — so this screen rebuilt with the spinner gone and nothing
+              // said. Pressing Send and being handed back the same screen is exactly how a
+              // dead button behaves, which is what it was reported as.
+              //
+              // The catalogue's words for the mapped failure, like the quote screen's charge
+              // failure above; never the server's own sentence (FR-GEN-05).
+              submissionFailure: submission.hasError
+                  ? requestSubmissionFailureCopy(
+                      context.l10n,
+                      submission.error!,
+                      chosenLawyer: lawyerId != null,
+                    )
+                  : null,
+              // Read only on the step that shows them, and fresh each time it opens: another
+              // client may have taken a time since.
+              lawyers: shown == RequestStep.lawyer
+                  ? ref.watch(consultationLawyersProvider)
+                  : null,
+              onRetryLawyers: () => ref.invalidate(consultationLawyersProvider),
+              openSlots: shown == RequestStep.time && lawyerId != null
+                  ? ref.watch(lawyerOpenSlotsProvider(lawyerId))
+                  : null,
+              onRetryOpenSlots: lawyerId == null
+                  ? null
+                  : () => ref.invalidate(lawyerOpenSlotsProvider(lawyerId)),
+              // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
+              // `POST /appointments` carries as `bookingDocuments`, and until this existed
+              // `bookingDocumentIds` was read by the submit guard and written by nothing — so
+              // every request failed validation before it was sent.
+              onAddDocument: () async {
+                final IntakeCompleted? added = await context
+                    .push<IntakeCompleted>(AppRoutes.addDocument);
+                if (added == null || !context.mounted) return;
+                await ref
+                    .read(requestDraftControllerProvider.notifier)
+                    .record(
+                      // **Appended, not replaced** (MUL-3). Adding from this step used to
+                      // mean "use this one instead"; a request now carries several
+                      // documents, and replacing is Remove followed by Add.
+                      value.withDocument(
+                        RequestDocument(
+                          fileObjectIds: added.fileObjectIds,
+                          title: added.title,
+                          // **What the file actually is** (`WN-222`). The title is the picked
+                          // name with its extension stripped, because the server may have
+                          // converted the document.
+                          mimeType: added.storedMimeType,
+                          sizeBytes: added.sizeBytes,
+                        ),
                       ),
-                    ),
-                  );
-            },
-            step: shown,
-            draft: value,
-            onBack: () {
-              final RequestStep? previous = shown.previousIn(purpose);
-              if (previous == null) {
-                context.go(AppRoutes.home);
-                return;
-              }
-              // Nothing is discarded: the draft is already saved, so going back is only a
-              // change of which step is shown (SF-21).
-              ref.read(requestStepControllerProvider.notifier).goTo(previous);
-            },
-            onDraftChanged: (RequestDraft next) =>
-                ref.read(requestDraftControllerProvider.notifier).record(next),
-            onAdvance: () {
-              final RequestStep? next = shown.nextIn(purpose);
-              if (next != null) {
-                ref.read(requestStepControllerProvider.notifier).goTo(next);
-              }
-            },
-            // The review summary's Edit links. Nothing is discarded by jumping — the
-            // draft is saved, so this only changes which step is shown (SF-21).
-            onEditStep: (RequestStep target) =>
-                ref.read(requestStepControllerProvider.notifier).goTo(target),
-            // WIR-14 — real now. This creates the appointment; payment comes after the
-            // notary quotes, on the quote screen (`WN-078`).
-            onConfirm: () =>
-                ref.read(requestSubmissionControllerProvider.notifier).submit(),
+                    );
+              },
+              step: shown,
+              draft: value,
+              onBack: back,
+              onDraftChanged: (RequestDraft next) => ref
+                  .read(requestDraftControllerProvider.notifier)
+                  .record(next),
+              onAdvance: () {
+                final RequestStep? next = shown.nextIn(purpose);
+                if (next != null) {
+                  ref.read(requestStepControllerProvider.notifier).goTo(next);
+                }
+              },
+              // The review summary's Edit links. Nothing is discarded by jumping — the
+              // draft is saved, so this only changes which step is shown (SF-21).
+              onEditStep: (RequestStep target) =>
+                  ref.read(requestStepControllerProvider.notifier).goTo(target),
+              // WIR-14 — real now. This creates the appointment; payment comes after the
+              // notary quotes, on the quote screen (`WN-078`).
+              onConfirm: () => ref
+                  .read(requestSubmissionControllerProvider.notifier)
+                  .submit(),
+            ),
           ),
         );
       },
