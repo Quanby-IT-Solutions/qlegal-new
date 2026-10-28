@@ -6090,6 +6090,18 @@ abstract class AppL10n {
   /// **'Time passed'**
   String get docChipSessionEnded;
 
+  /// MQA-6 — a session the server has closed without the notarial book being signed (time limit, or a signer gone before the book), so nothing was notarized. Neutral rather than a failure: it says what happened and does not claim a notarial act.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get docStatusSessionEndedUnnotarized;
+
+  /// MQA-6 — the filter chip for sessions that ended without a notarization; already short, so the same words as the badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get docChipSessionEndedUnnotarized;
+
   /// DOC-2 / `WN-284` — the filter chip for this pile: the session is running — the full wording is already short, and shortening it further would lose the instruction. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
   ///
   /// In en, this message translates to:

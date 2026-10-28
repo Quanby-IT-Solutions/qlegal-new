@@ -1000,6 +1000,8 @@
   "docChipBooked": "«Bôôķéð ng»",
   "docStatusSessionEnded": "«Šéššîôñ ţîmé ĥáš páššéð ng ang mga»",
   "docChipSessionEnded": "«Ţîmé páššéð ng ang»",
+  "docStatusSessionEndedUnnotarized": "«Šéššîôñ éñðéð ng ang»",
+  "docChipSessionEndedUnnotarized": "«Šéššîôñ éñðéð ng ang»",
   "docChipJoinNow": "«Ĵôîñ ñôŵ ng ang»",
   "docChipToSign": "«Ţô šîğñ ng»",
   "docChipInvited": "«Îñvîţéð ng»",

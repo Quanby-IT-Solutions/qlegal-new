@@ -1311,6 +1311,8 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.offersReady => QIcons.review,
     PlainStatus.sessionLive => QIcons.videoSession,
     PlainStatus.sessionEnded => QIcons.calendar,
+    // MQA-6: the session is over and no act was recorded; a hung-up call says that.
+    PlainStatus.sessionEndedUnnotarized => QIcons.endCall,
     PlainStatus.readyToSign => QIcons.signature,
     PlainStatus.invitedToSign => QIcons.inviteSigner,
     PlainStatus.notarized => QIcons.notarizedDocument,

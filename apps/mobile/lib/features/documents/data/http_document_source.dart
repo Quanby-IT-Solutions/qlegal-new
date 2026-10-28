@@ -230,6 +230,17 @@ class HttpDocumentSource implements DocumentSource {
     return rows.whereType<Map<String, Object?>>().toList();
   }
 
+  /// "Notarized" waits for the notarial book (MQA-6).
+  ///
+  /// An `ended` appointment used to read "Notarized" however it ended: by the session
+  /// time limit, or with the client gone before the book. On staging 9 of 13 such rows had
+  /// no sealed copy, and `enbSigningStatus` told them apart exactly. A server that sends no
+  /// book status keeps the old word rather than losing it.
+  static PlainStatus _untilBookSigned(PlainStatus status, Object? book) =>
+      status == PlainStatus.notarized && book is String && book != 'completed'
+      ? PlainStatus.sessionEndedUnnotarized
+      : status;
+
   /// An appointment as a document row.
   ///
   /// `AppointmentStatusEnum` is the **notarisation stage**, not a file scan state — DOC-2's
@@ -252,19 +263,22 @@ class HttpDocumentSource implements DocumentSource {
         title is String ? title : null,
         json['referenceNumber'] as String? ?? untitledRequestTitle(purpose),
       ),
-      status: DocumentStatusMapper.map(
-        // Appointments carry no file scan state of their own. `clean` rather than null,
-        // because null means "unrecognised" and would render every appointment as
-        // "being checked" forever.
-        scanStatus: 'clean',
-        // `draft` is the only lifecycle that defers to the notarisation stage, and an
-        // appointment's document *is* a draft until the session ends. Passing null here
-        // sends every appointment to `unknown` without the stage ever being read.
-        lifecycle: 'draft',
-        notarisationStage: json['status'] as String?,
-        // CON-15 — a consultation books and completes in its own words, never
-        // "Notarized".
-        isConsultation: purpose == AppointmentPurpose.consultation,
+      status: _untilBookSigned(
+        DocumentStatusMapper.map(
+          // Appointments carry no file scan state of their own. `clean` rather than null,
+          // because null means "unrecognised" and would render every appointment as
+          // "being checked" forever.
+          scanStatus: 'clean',
+          // `draft` is the only lifecycle that defers to the notarisation stage, and an
+          // appointment's document *is* a draft until the session ends. Passing null here
+          // sends every appointment to `unknown` without the stage ever being read.
+          lifecycle: 'draft',
+          notarisationStage: json['status'] as String?,
+          // CON-15 — a consultation books and completes in its own words, never
+          // "Notarized".
+          isConsultation: purpose == AppointmentPurpose.consultation,
+        ),
+        json['enbSigningStatus'],
       ),
       // CON-15 — what makes a consultation legible on the row: who, when, how long.
       purpose: purpose,

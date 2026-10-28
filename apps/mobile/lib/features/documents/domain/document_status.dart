@@ -138,6 +138,14 @@ enum PlainStatus {
   /// into an empty room days later. Not finished: the request is still open on the server.
   sessionEnded,
 
+  /// The session ended and the notarial book was not signed, so nothing was notarized
+  /// (MQA-6).
+  ///
+  /// **Not [sessionEnded]**: that one is a session the server still calls live. This one
+  /// the server has closed, by the time limit or with a signer gone before the book.
+  /// Never [notarized], which asserts a notarial act happened.
+  sessionEndedUnnotarized,
+
   /// Ready for the user to do something.
   readyToSign,
 
@@ -201,6 +209,8 @@ enum PlainStatus {
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.sessionLive => l10n.docStatusSessionLive,
     PlainStatus.sessionEnded => l10n.docStatusSessionEnded,
+    PlainStatus.sessionEndedUnnotarized =>
+      l10n.docStatusSessionEndedUnnotarized,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
     PlainStatus.invitedToSign => l10n.docStatusInvitedToSign,
     PlainStatus.notarized => l10n.docStatusNotarized,
@@ -228,6 +238,7 @@ enum PlainStatus {
     PlainStatus.consultationBooked => l10n.docChipBooked,
     PlainStatus.sessionLive => l10n.docChipJoinNow,
     PlainStatus.sessionEnded => l10n.docChipSessionEnded,
+    PlainStatus.sessionEndedUnnotarized => l10n.docChipSessionEndedUnnotarized,
     PlainStatus.readyToSign => l10n.docChipToSign,
     PlainStatus.invitedToSign => l10n.docChipInvited,
     PlainStatus.notarized => l10n.docChipNotarized,
@@ -280,7 +291,8 @@ enum PlainStatus {
     PlainStatus.sessionLive => QStatusTone.warning,
     PlainStatus.expired ||
     PlainStatus.cancelled ||
-    PlainStatus.sessionEnded => QStatusTone.neutral,
+    PlainStatus.sessionEnded ||
+    PlainStatus.sessionEndedUnnotarized => QStatusTone.neutral,
   };
 
   /// An icon that overrides the tone's where the tone's would misread (PAL-132).
@@ -324,6 +336,7 @@ enum PlainStatus {
   bool get isFinished =>
       this == PlainStatus.notarized ||
       this == PlainStatus.consultationComplete ||
+      this == PlainStatus.sessionEndedUnnotarized ||
       this == PlainStatus.expired ||
       this == PlainStatus.cancelled;
 }
