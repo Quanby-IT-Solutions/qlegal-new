@@ -1462,6 +1462,10 @@ export class DocumentReviewRequestsService {
 					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
 				enpRecordingRequested: false,
 				status: "pending",
+				// Secretary assignment is a directed booking: the ENP can quote immediately,
+				// and reject/cancel closes the request instead of returning it to the pool.
+				clientAcceptedEnpAt: now,
+				directEnpUserId: enpId,
 				proposedSlots,
 				// Notarizations have no field of law to declare; only a consultation carries one.
 				legalSpecializations:

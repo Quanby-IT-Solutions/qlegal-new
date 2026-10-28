@@ -1,5 +1,6 @@
 import {
 	appointments,
+	clientProfiles,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
@@ -102,6 +103,10 @@ jest.mock("../auth-profile/lib/assert-enp-commission-active", () => ({
 }))
 jest.mock("../platform-modules/lib/notarize-module", () => ({
 	assertNotarizeModuleEnabled: jest.fn(async () => undefined),
+}))
+jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
+	secretaryCanActForEnp: jest.fn(async () => true),
+	secretaryCanViewForEnp: jest.fn(async () => false),
 }))
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 	...jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope"),
@@ -413,5 +418,98 @@ describe("declining an ENP-initiated quote", () => {
 			expect.objectContaining({ status: "cancelled" })
 		)
 		expect(result).toMatchObject({ status: "cancelled" })
+	})
+})
+
+describe("secretary createOnBehalfOfClient direct booking", () => {
+	it("stamps client acceptance and the targeted ENP", async () => {
+		state.selectByTable.set(clientProfiles, [{ userId: "client-1" }])
+		state.selectByTable.set(enpProfiles, [{ userId: "enp-1", certificateStatus: "certified" }])
+		const { service } = makeService()
+
+		await service.createOnBehalfOfClient(
+			{ userId: "secretary-1" } as never,
+			{
+				clientUserId: "client-1",
+				enpId: "enp-1",
+				title: "Affidavit of loss",
+				sessionMode: "remote",
+				documents: [{ fileObjectId: "file-1", displayName: "Affidavit.pdf" }],
+			} as never
+		)
+
+		const reviewInsert = state.inserts.find(insert => insert.table === documentReviewRequests)
+		expect(reviewInsert?.values).toMatchObject({
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			status: "pending",
+			directEnpUserId: "enp-1",
+			clientAcceptedEnpAt: expect.any(Date),
+		})
+	})
+
+	it("cancels a secretary booking on ENP reject instead of returning it to the pool", async () => {
+		const row = {
+			id: "rev-1",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			status: "pending",
+			initiatedBy: "client",
+			directEnpUserId: "enp-1",
+			title: "Affidavit",
+		}
+		state.selectByTable.set(documentReviewRequests, [row])
+		state.reviewRow = row
+		const { service, internals } = makeService()
+
+		const result = await service.reject({ userId: "enp-1" } as never, "rev-1", "Cannot proceed")
+
+		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
+		const reviewUpdate = state.updates.find(update => update.table === documentReviewRequests)
+		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
+		expect(result).toMatchObject({ status: "cancelled" })
+	})
+
+	it("cancels a secretary booking when the client withdraws it", async () => {
+		const row = {
+			id: "rev-1",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			status: "pending",
+			initiatedBy: "client",
+			directEnpUserId: "enp-1",
+			title: "Affidavit",
+		}
+		state.selectByTable.set(documentReviewRequests, [row])
+		state.reviewRow = row
+		const { service, internals } = makeService()
+
+		const result = await service.cancel({ userId: "client-1" } as never, "rev-1")
+
+		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
+		expect(state.updates.find(update => update.table === documentReviewRequests)?.values).toMatchObject({
+			status: "cancelled",
+		})
+		expect(result).toMatchObject({ status: "cancelled" })
+	})
+
+	it("still returns an open-pool upload to the pool when the ENP rejects it", async () => {
+		const row = {
+			id: "rev-1",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			status: "pending",
+			initiatedBy: "client",
+			directEnpUserId: null,
+			title: "Affidavit",
+		}
+		state.selectByTable.set(documentReviewRequests, [row])
+		state.reviewRow = row
+		const { service, internals } = makeService()
+		internals.releaseUploadToOpenPool.mockResolvedValue({ ...row, status: "open" })
+
+		await service.reject({ userId: "enp-1" } as never, "rev-1", "Not my matter")
+
+		expect(internals.releaseUploadToOpenPool).toHaveBeenCalled()
 	})
 })
