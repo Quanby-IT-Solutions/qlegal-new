@@ -1,0 +1,266 @@
+"use client"
+
+import * as React from "react"
+import { CameraMicrophone01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { Button } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
+
+import {
+	lobbyMediaIssue,
+	lobbyMediaIssueMessage,
+	requestLobbyCameraAndMicrophone,
+	type LobbyMediaIssue,
+} from "../lib/lobby-media-access"
+
+function stopStream(stream: MediaStream | null) {
+	stream?.getTracks().forEach(track => track.stop())
+}
+
+function attachMicMeter(stream: MediaStream, level: HTMLDivElement | null) {
+	const AudioCtx =
+		window.AudioContext ??
+		(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+	if (!AudioCtx || !level) return () => {}
+
+	const context = new AudioCtx()
+	const source = context.createMediaStreamSource(stream)
+	const analyser = context.createAnalyser()
+	analyser.fftSize = 256
+	source.connect(analyser)
+	const samples = new Uint8Array(analyser.fftSize)
+	let frame = 0
+	let stopped = false
+
+	const tick = () => {
+		if (stopped) return
+		analyser.getByteTimeDomainData(samples)
+		let sum = 0
+		for (const sample of samples) {
+			const centered = (sample - 128) / 128
+			sum += centered * centered
+		}
+		const next = Math.min(1, Math.sqrt(sum / samples.length) * 4)
+		level.style.transform = `scaleX(${Math.max(0.04, next)})`
+		frame = window.requestAnimationFrame(tick)
+	}
+
+	void context.resume().then(() => {
+		if (!stopped) frame = window.requestAnimationFrame(tick)
+	})
+
+	return () => {
+		stopped = true
+		window.cancelAnimationFrame(frame)
+		source.disconnect()
+		void context.close().catch(() => {})
+	}
+}
+
+export function LobbyMediaCheck({
+	className,
+	onReadyChange,
+	release = false,
+}: {
+	className?: string
+	onReadyChange?: (ready: boolean) => void
+	/** Stop the preview while the meeting is opening so the camera is free for the call. */
+	release?: boolean
+}) {
+	const videoRef = React.useRef<HTMLVideoElement>(null)
+	const levelRef = React.useRef<HTMLDivElement>(null)
+	const streamRef = React.useRef<MediaStream | null>(null)
+	const generationRef = React.useRef(0)
+	const onReadyChangeRef = React.useRef(onReadyChange)
+	const [ready, setReady] = React.useState(false)
+	const [requesting, setRequesting] = React.useState(true)
+	const [issue, setIssue] = React.useState<LobbyMediaIssue | null>(null)
+
+	React.useEffect(() => {
+		onReadyChangeRef.current = onReadyChange
+	}, [onReadyChange])
+
+	const publishReady = React.useCallback((next: boolean) => {
+		setReady(next)
+		onReadyChangeRef.current?.(next)
+	}, [])
+
+	const requestAccess = React.useCallback(async () => {
+		const generation = ++generationRef.current
+		setRequesting(true)
+		setIssue(null)
+		stopStream(streamRef.current)
+		streamRef.current = null
+
+		if (typeof navigator === "undefined" || !window.isSecureContext) {
+			publishReady(false)
+			setIssue("insecure")
+			setRequesting(false)
+			return
+		}
+		if (!navigator.mediaDevices?.getUserMedia) {
+			publishReady(false)
+			setIssue("unsupported")
+			setRequesting(false)
+			return
+		}
+
+		try {
+			const stream = await requestLobbyCameraAndMicrophone(constraints =>
+				navigator.mediaDevices.getUserMedia(constraints)
+			)
+			if (generation !== generationRef.current) {
+				stopStream(stream)
+				return
+			}
+			const liveVideo = stream.getVideoTracks().some(track => track.readyState === "live")
+			const liveAudio = stream.getAudioTracks().some(track => track.readyState === "live")
+			if (!liveVideo || !liveAudio) {
+				stopStream(stream)
+				publishReady(false)
+				setIssue("missing")
+				return
+			}
+			streamRef.current = stream
+			const video = videoRef.current
+			if (video) {
+				try {
+					video.srcObject = stream
+					void video.play()?.catch(() => {})
+				} catch {
+					// The permission is what unblocks the meeting. Preview is extra.
+				}
+			}
+			publishReady(true)
+		} catch (error) {
+			if (generation !== generationRef.current) return
+			publishReady(false)
+			setIssue(lobbyMediaIssue(error))
+		} finally {
+			if (generation === generationRef.current) setRequesting(false)
+		}
+	}, [publishReady])
+
+	React.useEffect(() => {
+		if (release) {
+			generationRef.current += 1
+			stopStream(streamRef.current)
+			streamRef.current = null
+			setRequesting(false)
+			return
+		}
+
+		void requestAccess()
+
+		const onVisible = () => {
+			if (document.visibilityState === "visible" && !streamRef.current) {
+				void requestAccess()
+			}
+		}
+		document.addEventListener("visibilitychange", onVisible)
+
+		const cleanups: Array<() => void> = []
+		if (navigator.permissions?.query) {
+			for (const name of ["camera", "microphone"] as PermissionName[]) {
+				void navigator.permissions
+					.query({ name })
+					.then(status => {
+						const onChange = () => {
+							if (status.state === "granted" && streamRef.current) return
+							void requestAccess()
+						}
+						status.addEventListener("change", onChange)
+						cleanups.push(() => status.removeEventListener("change", onChange))
+					})
+					.catch(() => {})
+			}
+		}
+
+		return () => {
+			generationRef.current += 1
+			document.removeEventListener("visibilitychange", onVisible)
+			cleanups.forEach(cleanup => cleanup())
+			stopStream(streamRef.current)
+			streamRef.current = null
+		}
+	}, [release, requestAccess])
+
+	React.useEffect(() => {
+		if (!ready || release) return
+		return attachMicMeter(streamRef.current as MediaStream, levelRef.current)
+	}, [ready, release])
+
+	const status = release
+		? "Camera and microphone are allowed. Opening the meeting releases the preview."
+		: requesting
+			? "Your browser is asking for camera and microphone access. Choose Allow."
+			: ready
+				? "Camera and microphone are on. Speak to confirm the meter moves."
+				: issue
+					? lobbyMediaIssueMessage(issue)
+					: "Allow the camera and microphone before entering the session."
+
+	return (
+		<Card className={cn("flex h-full flex-col", className)}>
+			<CardHeader>
+				<CardTitle className="text-base">Camera and microphone</CardTitle>
+				<CardDescription>
+					This check asks the browser for both devices before you enter, so the meeting does not
+					fail on a permission error.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				<div className="bg-muted relative aspect-video overflow-hidden rounded-lg">
+					<video
+						ref={videoRef}
+						className={cn("size-full object-cover", ready && !release ? "block" : "hidden")}
+						autoPlay
+						muted
+						playsInline
+						aria-label="Camera preview"
+					/>
+					{ready && !release ? null : (
+						<div className="text-muted-foreground absolute inset-0 grid place-items-center">
+							<HugeiconsIcon icon={CameraMicrophone01Icon} className="size-8" strokeWidth={1.75} />
+						</div>
+					)}
+				</div>
+
+				<div className="space-y-1.5">
+					<div className="flex items-center justify-between gap-3 text-xs">
+						<span className="font-medium">Microphone</span>
+						<span className={ready ? "text-emerald-600" : "text-muted-foreground"}>
+							{ready ? "Receiving audio" : "Waiting for access"}
+						</span>
+					</div>
+					<div className="bg-muted h-1.5 overflow-hidden rounded-full">
+						<div ref={levelRef} className="bg-primary h-full w-full origin-left scale-x-[0.04]" />
+					</div>
+				</div>
+
+				<p
+					className={cn("text-sm", issue && !ready ? "text-destructive" : "text-muted-foreground")}
+				>
+					{status}
+				</p>
+
+				<Button
+					type="button"
+					variant={ready ? "outline" : "default"}
+					disabled={requesting || release}
+					onClick={() => void requestAccess()}
+				>
+					{requesting ? "Requesting access…" : ready ? "Test again" : "Allow camera and microphone"}
+				</Button>
+			</CardContent>
+		</Card>
+	)
+}

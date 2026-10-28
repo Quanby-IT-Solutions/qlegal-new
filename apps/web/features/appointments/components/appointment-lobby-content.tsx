@@ -74,6 +74,7 @@ import {
 	useSessionSignerQueueQuery,
 } from "@/features/sessions/api/session-signer-queue.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
@@ -297,6 +298,7 @@ export function AppointmentLobbyContent({
 	const [queueWaiting, setQueueWaiting] = React.useState(false)
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
+	const [mediaOk, setMediaOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -876,27 +878,29 @@ export function AppointmentLobbyContent({
 			? "Complete today's liveness check in this lobby before entering this session."
 			: !geoOk
 				? "Complete the location verification before entering this session."
-				: !attestationOk
-					? "Confirm the notarial acknowledgment before entering this session."
-					: enpTemplateMissing
-						? "Set attestation template before starting this session."
-						: hearingOutsideStartWindow
-							? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-							: renOutsideStartWindow
-								? isConsultation
-									? "This consultation's scheduled window has ended. Reschedule to continue."
-									: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-								: isGuestInvite && !guestPrejoinReady
-									? "Complete the guest pre-join checks before entering this session."
-									: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-										? "Your notarial commission must be active to start this session."
-										: !canEnterMeeting && meetingNotStartedYet
-											? isCommissionHearing
-												? "The ENA has not started this hearing yet."
-												: "This meeting is not open yet. Start activates at the scheduled time."
-											: !canEnterMeeting
-												? "You cannot enter this session from the lobby yet."
-												: null
+				: !mediaOk
+					? "Allow the camera and microphone in this lobby before entering this session."
+					: !attestationOk
+						? "Confirm the notarial acknowledgment before entering this session."
+						: enpTemplateMissing
+							? "Set attestation template before starting this session."
+							: hearingOutsideStartWindow
+								? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+								: renOutsideStartWindow
+									? isConsultation
+										? "This consultation's scheduled window has ended. Reschedule to continue."
+										: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+									: isGuestInvite && !guestPrejoinReady
+										? "Complete the guest pre-join checks before entering this session."
+										: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+											? "Your notarial commission must be active to start this session."
+											: !canEnterMeeting && meetingNotStartedYet
+												? isCommissionHearing
+													? "The ENA has not started this hearing yet."
+													: "This meeting is not open yet. Start activates at the scheduled time."
+												: !canEnterMeeting
+													? "You cannot enter this session from the lobby yet."
+													: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -1109,6 +1113,8 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
+				<LobbyMediaCheck className="lg:col-span-12" release={busy} onReadyChange={setMediaOk} />
+
 				{attestationGateActive && meetingApt ? (
 					<RenSessionAttestationPanel
 						className="lg:col-span-12"
@@ -1172,6 +1178,7 @@ export function AppointmentLobbyContent({
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep
 										label="Notarial acknowledgment"
