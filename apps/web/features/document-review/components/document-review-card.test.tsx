@@ -9,6 +9,12 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
+// The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
+// and no test here drives external payment proof state.
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+}))
+
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 	useDocumentReviewQreditPreview: () => ({
 		insufficientQredits: false,
