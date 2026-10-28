@@ -488,6 +488,10 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export {
+	composeCanonicalDisplayName,
+	type CanonicalUserName,
+} from "./modules/v1/shared/canonical-display-name.js"
 export * from "./modules/v1/shared/external-payment.schema.js"
 export * from "./modules/v1/shared/external-paid-fee.js"
 export * from "./modules/v1/client-billing/client-billing.schema.js"
@@ -1005,7 +1009,10 @@ export type {
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	composedSigningPartyName,
 	normalizeWitnessEmail,
+	signingPartyLegalNameError,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,

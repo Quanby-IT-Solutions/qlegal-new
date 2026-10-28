@@ -19,6 +19,7 @@ import {
 	SigningModeEnum,
 } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
+import { composeCanonicalDisplayName } from "../shared/canonical-display-name.js"
 import {
 	refineBillingArrangementPlatformFee,
 	refineExternalPaidFeeForQuote,
@@ -188,9 +189,59 @@ export const DocumentReviewFileVersionSchema = z.object({
 
 const witnessEmailSchema = z.string().trim().toLowerCase().email()
 
+/** At least two letters. Rejects a single initial such as "J". */
+const SIGNING_PARTY_NAME_PART = /^[A-Za-zÑñ][A-Za-zÑñ'\-. ]{1,}$/
+
+export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
+
+function cleanSigningNamePart(value: string | null | undefined): string {
+	return value?.trim().replace(/\s+/g, " ") ?? ""
+}
+
+type SigningPartyNameParts = {
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+}
+
+/** Composed display name, or null when first or last name is missing. */
+export function composedSigningPartyName(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (!firstName || !lastName) return null
+	return composeCanonicalDisplayName({
+		firstName,
+		middleName: cleanSigningNamePart(party.middleName),
+		lastName,
+		suffix: cleanSigningNamePart(party.suffix) || null,
+	})
+}
+
+/** Additional parties need a full first and last name. The principal uses the verified profile. */
+export function signingPartyLegalNameError(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (
+		!firstName ||
+		!lastName ||
+		!SIGNING_PARTY_NAME_PART.test(firstName) ||
+		!SIGNING_PARTY_NAME_PART.test(lastName)
+	) {
+		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+	}
+	return null
+}
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
+	/** Composed display name. Additional parties derive this from the structured parts. */
 	name: z.string().trim().min(1).max(255),
+	/** Additional parties only. The principal stays the verified profile name. */
+	firstName: z.string().trim().max(100).optional(),
+	middleName: z.string().trim().max(100).nullable().optional(),
+	lastName: z.string().trim().max(100).optional(),
+	suffix: z.string().trim().max(100).nullable().optional(),
 	/** Witness address for parties after the booking client. Omitted on older rows. */
 	email: z.string().trim().max(255).nullable().optional(),
 	signedAt: z.string().trim().nullable(),
@@ -213,7 +264,16 @@ export const DocumentSigningDetailsSchema = z
 			})
 		}
 		value.parties.forEach((party, index) => {
-			if (!party.name) {
+			if (index > 0) {
+				const legalName = signingPartyLegalNameError(party)
+				if (legalName) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "firstName"],
+						message: legalName,
+					})
+				}
+			} else if (!party.name) {
 				ctx.addIssue({
 					code: "custom",
 					path: ["parties", index, "name"],
@@ -314,6 +374,18 @@ export type CreatedFileSigning = {
 	clientSigningDetails: DocumentSigningDetails | null
 }
 
+function withComposedAdditionalPartyNames(details: DocumentSigningDetails): DocumentSigningDetails {
+	let changed = false
+	const parties = details.parties.map((party, index) => {
+		if (index === 0) return party
+		const composed = composedSigningPartyName(party)
+		if (!composed || composed === party.name) return party
+		changed = true
+		return { ...party, name: composed }
+	})
+	return changed ? { ...details, parties } : details
+}
+
 /**
  * Per-file signing choices win. A request-level answer is copied onto every file
  * only when no document carries its own details.
@@ -330,6 +402,8 @@ export function resolveCreateFileSigning(input: {
 	files: CreatedFileSigning[]
 } {
 	const fallbackDetails = input.documentSigningDetails
+		? withComposedAdditionalPartyNames(input.documentSigningDetails)
+		: input.documentSigningDetails
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
 		input.expectedSessionSignerCount ??
@@ -350,7 +424,8 @@ export function resolveCreateFileSigning(input: {
 	}
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
-		const details = doc.signingDetails ?? fallbackDetails
+		const rawDetails = doc.signingDetails ?? fallbackDetails
+		const details = rawDetails ? withComposedAdditionalPartyNames(rawDetails) : rawDetails
 		if (!details) {
 			return {
 				signingMode: fallbackMode,

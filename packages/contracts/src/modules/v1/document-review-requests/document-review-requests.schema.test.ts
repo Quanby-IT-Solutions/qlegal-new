@@ -224,6 +224,65 @@ describe("DocumentSigningDetailsSchema", () => {
 		}
 	})
 
+	it("rejects an additional party named JD or John alone", () => {
+		for (const loneName of ["JD", "John"]) {
+			const result = DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [
+					{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" },
+					{
+						partyIndex: 1,
+						name: loneName,
+						firstName: loneName,
+						lastName: "",
+						email: "ana@example.com",
+						signedAt: null,
+						signedLocation: "Quezon City",
+					},
+				],
+			})
+
+			expect(result.success).toBe(false)
+			if (!result.success) {
+				expect(result.error.issues).toContainEqual(
+					expect.objectContaining({
+						path: ["parties", 1, "firstName"],
+						message: "Enter the full legal name as it appears on the ID.",
+					})
+				)
+			}
+		}
+	})
+
+	it("rejects a single-letter first or last name", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			mode: "live",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: "Manila" },
+				{
+					partyIndex: 1,
+					name: "J Cruz",
+					firstName: "J",
+					lastName: "Cruz",
+					email: "ana@example.com",
+					signedAt: null,
+					signedLocation: "Quezon City",
+				},
+			],
+		})
+
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(result.error.issues.map(issue => issue.message)).toContain(
+				"Enter the full legal name as it appears on the ID."
+			)
+		}
+	})
+
 	it("accepts a live document when every party has a place of signing", () => {
 		expect(
 			DocumentSigningDetailsSchema.safeParse({
@@ -259,6 +318,8 @@ describe("resolveCreateFileSigning", () => {
 			{
 				partyIndex: 1,
 				name: "Juan Cruz",
+				firstName: "Juan",
+				lastName: "Cruz",
 				email: "juan@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
@@ -266,6 +327,8 @@ describe("resolveCreateFileSigning", () => {
 			{
 				partyIndex: 2,
 				name: "Ana Reyes",
+				firstName: "Ana",
+				lastName: "Reyes",
 				email: "ana@example.com",
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
@@ -328,6 +391,42 @@ describe("resolveCreateFileSigning", () => {
 				clientSigningDetails: preSigned,
 			},
 		])
+	})
+
+	it("saves the composed display name for an additional party", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [
+				{
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signedAt: null,
+								signedLocation: "Manila",
+							},
+							{
+								partyIndex: 1,
+								name: "ignored",
+								firstName: "Juan",
+								middleName: "Dela",
+								lastName: "Cruz",
+								suffix: "Jr.",
+								email: "juan@example.com",
+								signedAt: null,
+								signedLocation: "Quezon City",
+							},
+						],
+					},
+				},
+			],
+		})
+
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.name).toBe("Juan Dela Cruz Jr.")
+		expect(resolved.files[0]?.clientSigningDetails?.parties[0]?.name).toBe("Maria Santos")
 	})
 })
 
@@ -424,7 +523,14 @@ describe("witness emails", () => {
 			signedAt: null,
 			signedLocation: "Manila",
 		},
-		{ partyIndex: 1, name: "Ana", signedAt: null, signedLocation: "Quezon City" },
+		{
+			partyIndex: 1,
+			name: "Ana Reyes",
+			firstName: "Ana",
+			lastName: "Reyes",
+			signedAt: null,
+			signedLocation: "Quezon City",
+		},
 	]
 
 	it("rejects a remote upload whose additional party has no email", () => {

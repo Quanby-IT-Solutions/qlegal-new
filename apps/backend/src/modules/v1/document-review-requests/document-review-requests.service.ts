@@ -270,8 +270,38 @@ function externalPaidFeeFromPayload(
 	return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null
 }
 
+function backfillLegacySigningPartyNames(value: unknown): unknown {
+	if (!value || typeof value !== "object") return value
+	const details = value as { parties?: unknown }
+	if (!Array.isArray(details.parties)) return value
+	return {
+		...details,
+		parties: details.parties.map((party, index) => {
+			if (!party || typeof party !== "object" || index === 0) return party
+			const row = party as {
+				name?: unknown
+				firstName?: unknown
+				lastName?: unknown
+			}
+			const first = typeof row.firstName === "string" ? row.firstName.trim() : ""
+			const last = typeof row.lastName === "string" ? row.lastName.trim() : ""
+			if (first && last) return party
+			const name = typeof row.name === "string" ? row.name.trim() : ""
+			const parts = name.split(/\s+/).filter(Boolean)
+			if (parts.length < 2) return party
+			return {
+				...row,
+				firstName: parts[0],
+				middleName: parts.slice(1, -1).join(" "),
+				lastName: parts[parts.length - 1],
+				suffix: null,
+			}
+		}),
+	}
+}
+
 function readClientSigningDetails(value: unknown) {
-	const parsed = DocumentSigningDetailsSchema.safeParse(value)
+	const parsed = DocumentSigningDetailsSchema.safeParse(backfillLegacySigningPartyNames(value))
 	return parsed.success ? parsed.data : null
 }
 

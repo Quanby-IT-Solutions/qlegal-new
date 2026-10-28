@@ -94,15 +94,58 @@ describe("DocumentSigningDetailsStep", () => {
 					principalCapacity: "individual",
 					parties: [
 						{ ...createEmptyParty(0), name: "Clarence Vega", signedLocation: "Manila" },
-						{ ...createEmptyParty(1), name: "Ana Cruz", signedLocation: "Quezon City" },
+						{
+							...createEmptyParty(1),
+							firstName: "Ana",
+							lastName: "Cruz",
+							signedLocation: "Quezon City",
+						},
 					],
 				}}
 				onChange={vi.fn()}
 			/>
 		)
 
+		expect(screen.getByLabelText("Principal name")).toHaveAttribute("readonly")
+		expect(screen.getByLabelText("First name")).toBeInTheDocument()
+		expect(screen.getByLabelText("Last name")).toBeInTheDocument()
+		expect(screen.queryByLabelText("Additional party 2 name")).not.toBeInTheDocument()
 		expect(screen.getByLabelText("Witness email")).toBeInTheDocument()
 		expect(screen.getAllByLabelText(/email/i)).toHaveLength(1)
 		expect(screen.getByRole("alert")).toHaveTextContent("Party 2: enter the witness email.")
+	})
+
+	it("composes an additional party's name from first and last", () => {
+		const onChange = vi.fn()
+		render(
+			<DocumentSigningDetailsStep
+				sessionMode="remote"
+				value={{
+					mode: "live",
+					partyStructure: "multiple",
+					principalCapacity: "individual",
+					parties: [
+						{ ...createEmptyParty(0), name: "Clarence Vega", signedLocation: "Manila" },
+						{
+							...createEmptyParty(1),
+							firstName: "Juan",
+							email: "juan@example.com",
+							signedLocation: "Quezon City",
+						},
+					],
+				}}
+				onChange={onChange}
+			/>
+		)
+
+		fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Cruz" } })
+		expect(onChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				parties: expect.arrayContaining([
+					expect.objectContaining({ name: "Clarence Vega" }),
+					expect.objectContaining({ firstName: "Juan", lastName: "Cruz", name: "Juan Cruz" }),
+				]),
+			})
+		)
 	})
 })

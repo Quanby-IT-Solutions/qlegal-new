@@ -1,9 +1,7 @@
-export type CanonicalUserName = {
-	firstName: string
-	middleName: string
-	lastName: string
-	suffix: string | null
-}
+import { composeCanonicalDisplayName, type CanonicalUserName } from "@repo/contracts"
+
+export type { CanonicalUserName }
+export { composeCanonicalDisplayName }
 
 export type StructuredNameSource = {
 	firstName: string | null | undefined
@@ -27,13 +25,6 @@ export function normalizeCanonicalUserName(input: StructuredNameSource): Canonic
 	}
 
 	return { firstName, middleName, lastName, suffix }
-}
-
-export function composeCanonicalDisplayName(name: CanonicalUserName): string {
-	return [name.firstName, name.middleName, name.lastName, name.suffix]
-		.map(clean)
-		.filter(Boolean)
-		.join(" ")
 }
 
 export function canonicalNameFromProfile(row: StructuredNameSource): CanonicalUserName {

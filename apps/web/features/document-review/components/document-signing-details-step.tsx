@@ -173,23 +173,67 @@ export function DocumentSigningDetailsStep({
 					{normalized.parties.map((party, index) => (
 						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
 							<div className="flex items-start justify-between gap-3">
-								<div className="space-y-1.5">
-									<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>
-										{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
-									</Label>
-									<Input
-										id={`${idPrefix}upload-party-name-${index}`}
-										value={party.name}
-										onChange={event => updateParty(index, { name: event.target.value })}
-										readOnly={index === 0}
-										disabled={disabled || index === 0}
-									/>
-									{index === 0 ? (
+								{index === 0 ? (
+									<div className="space-y-1.5">
+										<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>Principal name</Label>
+										<Input
+											id={`${idPrefix}upload-party-name-${index}`}
+											value={party.name}
+											readOnly
+											disabled
+										/>
 										<p className="text-muted-foreground text-xs">
 											Fetched from your verified profile and cannot be edited here.
 										</p>
-									) : null}
-								</div>
+									</div>
+								) : (
+									<div className="grid flex-1 gap-4 sm:grid-cols-2">
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-first-${index}`}>First name</Label>
+											<Input
+												id={`${idPrefix}upload-party-first-${index}`}
+												value={party.firstName ?? ""}
+												onChange={event => updateParty(index, { firstName: event.target.value })}
+												disabled={disabled}
+												autoComplete="given-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-middle-${index}`}>
+												Middle name (optional)
+											</Label>
+											<Input
+												id={`${idPrefix}upload-party-middle-${index}`}
+												value={party.middleName ?? ""}
+												onChange={event => updateParty(index, { middleName: event.target.value })}
+												disabled={disabled}
+												autoComplete="additional-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-last-${index}`}>Last name</Label>
+											<Input
+												id={`${idPrefix}upload-party-last-${index}`}
+												value={party.lastName ?? ""}
+												onChange={event => updateParty(index, { lastName: event.target.value })}
+												disabled={disabled}
+												autoComplete="family-name"
+											/>
+										</div>
+										<div className="space-y-1.5">
+											<Label htmlFor={`${idPrefix}upload-party-suffix-${index}`}>
+												Suffix (optional)
+											</Label>
+											<Input
+												id={`${idPrefix}upload-party-suffix-${index}`}
+												value={party.suffix ?? ""}
+												onChange={event => updateParty(index, { suffix: event.target.value })}
+												disabled={disabled}
+												autoComplete="honorific-suffix"
+											/>
+										</div>
+									</div>
+								)}
 								{index > 0 ? (
 									<Button
 										type="button"
