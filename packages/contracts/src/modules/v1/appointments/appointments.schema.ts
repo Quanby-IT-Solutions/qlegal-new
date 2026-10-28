@@ -1064,6 +1064,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Short biography from the lawyer or ENP profile. */
 	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null when the ENP has not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
