@@ -16,6 +16,7 @@ import type {
 	ListMyClientBillingStatementsResult,
 	SetClientBillingRetainerInput,
 	UpdateClientBillingAccountInput,
+	UpdateClientBillingRetainerCoverageInput,
 } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
@@ -110,6 +111,18 @@ export function useEndBillingRetainerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (accountId: string) => billingApi().endRetainer({ accountId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
+		},
+	})
+}
+
+export function useUpdateBillingRetainerCoverageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (
+			input: UpdateClientBillingRetainerCoverageInput
+		): Promise<ClientBillingRetainer> => billingApi().updateRetainerCoverage(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},

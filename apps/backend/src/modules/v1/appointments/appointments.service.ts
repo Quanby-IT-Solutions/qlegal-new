@@ -227,7 +227,6 @@ import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-chi
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
-	bookingSettlesOutsidePlatform,
 	meetingBaseFeeSettledAsPaid,
 	meetingOnPlatformAmountDuePhp,
 	meetingStartRequiresOnlinePaymentCoverage,
@@ -6320,7 +6319,6 @@ export class AppointmentsService {
 		}
 	): MeetingPaymentStatus {
 		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
-		const settlesOutside = bookingSettlesOutsidePlatform(opts?.bookingPaymentMethod)
 		const extensionBlocks = Math.max(0, Math.floor(opts?.extensionBlocks ?? 0))
 		const outstandingCancellationFeePhp = Math.max(
 			0,
@@ -6351,12 +6349,10 @@ export class AppointmentsService {
 		})
 		const extensionClientPhp =
 			extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
-		if (extensionClientPhp > 0 && !settlesOutside) {
-			required = true
-			const collected =
-				Math.max(0, Math.floor(opts?.collectedOnlinePhp ?? 0)) + tokenCreditAppliedPhp
-			amountDuePhp = Math.max(0, totalFeePhp - collected)
-			paid = amountDuePhp <= 0
+		// Extra blocks stay on the fee breakdown for audit. The client pays that
+		// ₱50 outside the meeting, so it must not reopen checkout or mark the session unpaid.
+		if (extensionClientPhp > 0) {
+			amountDuePhp = Math.max(0, amountDuePhp - extensionClientPhp)
 		}
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)
@@ -8101,12 +8097,12 @@ export class AppointmentsService {
 			reusableTokenCreditTokens: 0,
 			...extension,
 		}
+		const extensionClientPhp =
+			extension.extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
 		const grossPhp = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
 		const chargePhp = Math.max(
 			0,
-			extension.extensionBlocks > 0
-				? grossPhp - walletAppliedAfterCredit - extension.collectedOnlinePhp
-				: grossPhp - walletAppliedAfterCredit
+			grossPhp - extensionClientPhp - walletAppliedAfterCredit
 		)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
 			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
@@ -8459,11 +8455,11 @@ export class AppointmentsService {
 
 		const provider = getMeetingPaymentProvider()
 		const now = new Date()
+		const extensionClientPhp =
+			extension.extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
 		const simulateAmountPhp = Math.max(
 			0,
-			extension.extensionBlocks > 0
-				? breakdown.totalPhp + outstandingPhp - extension.collectedOnlinePhp
-				: breakdown.totalPhp + outstandingPhp
+			breakdown.totalPhp + outstandingPhp - extensionClientPhp
 		)
 		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!intent) {
@@ -8555,7 +8551,9 @@ export class AppointmentsService {
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
-		const totalDuePhp = breakdown.totalPhp + outstandingPhp
+		const extensionBlocks = await this.renTimeBlocksCharged(appointmentId)
+		const extensionPhp = extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
+		const totalDuePhp = Math.max(0, breakdown.totalPhp + outstandingPhp - extensionPhp)
 
 		const tokenCreditApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		if (tokenCreditApplied >= totalDuePhp) return
@@ -8564,7 +8562,7 @@ export class AppointmentsService {
 		const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
 		if (paidOnline > 0) {
 			const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(appointmentId)
-			const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
+			const cardDuePhp = Math.max(0, cardBreakdown.totalPhp + outstandingPhp - extensionPhp)
 			if (tokenCreditApplied + paidOnline >= cardDuePhp) return
 		}
 

@@ -297,13 +297,14 @@ export const SessionMeetingPauseStateSchema = z.object({
 export const SyncMeetingTimeBlockInputSchema = z.object({
 	appointmentId: z.string().min(1),
 	/**
-	 * When true, ask for another 30 minutes. A positive quote starts the block after the
-	 * client pays ₱50. A ₱0 quote starts the block immediately and charges the ENP 1 Qredit only.
+	 * When true, add another 30 minutes now and charge the ENP 1 Qredit.
+	 * A positive quote records ₱50 for audit. The client pays that outside the meeting.
+	 * A ₱0 quote records no client fee.
 	 */
 	confirmExtension: z.boolean().optional(),
-	/** Cash or billed sessions: the notary confirms the ₱50 was received, which starts the block. */
+	/** Legacy: confirm an extension that was left waiting. New extensions are recorded on confirmExtension. */
 	confirmCashReceived: z.boolean().optional(),
-	/** Saved on the notary when they request the extra time, so the client can pay them directly. */
+	/** Optional notary payout details. The extend button does not collect a payment. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 })
 
