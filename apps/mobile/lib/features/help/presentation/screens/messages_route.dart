@@ -778,8 +778,41 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     return null;
   }
 
+  /// Back from a thread drawn in place of the list: to the list.
+  void _closeThread() {
+    _stopListening();
+    setState(() {
+      _open = null;
+      _thread = const <DirectMessage>[];
+    });
+    // A conversation started from the picker is not in the list yet.
+    unawaited(_loadList(quiet: true));
+  }
+
+  /// Whether Android's Back belongs to something drawn in place of the list.
+  ///
+  /// A thread opened from a notification is the route's whole purpose, so Back leaves it.
+  bool get _holdsBack =>
+      _picking || (_open != null && widget.conversationId == null);
+
+  /// **Android's Back steps out of the thread or picker first** (MQA-7, 10/29). Both are
+  /// drawn in place of the list, so the system Back popped the whole route and skipped
+  /// the list the arrow returns to.
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_holdsBack,
+    onPopInvokedWithResult: (bool didPop, Object? _) {
+      if (didPop || !_holdsBack) return;
+      if (_picking) {
+        setState(() => _picking = false);
+      } else {
+        _closeThread();
+      }
+    },
+    child: _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     // **A `Scaffold`, so this route has somewhere to put a message** (`WN-274`). The
     // screens below are bare `Material`s and the page wrapper is a `ColoredBox`, so
     // nothing here was ever registered with the `ScaffoldMessenger` — and
@@ -872,13 +905,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
             widget.onBack();
             return;
           }
-          _stopListening();
-          setState(() {
-            _open = null;
-            _thread = const <DirectMessage>[];
-          });
-          // A conversation started from the picker is not in the list yet.
-          unawaited(_loadList(quiet: true));
+          _closeThread();
         },
       );
     }
