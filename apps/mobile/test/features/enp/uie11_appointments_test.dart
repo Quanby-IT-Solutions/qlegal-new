@@ -200,6 +200,10 @@ void main() {
       find.byType(ListView).first,
       const Offset(0, -200),
     );
+    // The drag can bring a review card into view, which asks for its Qredits estimate;
+    // a short pump lets that answer land before the test ends (MQA-10's word-safe heading
+    // made the page shorter at 200%, so a card now comes into view here).
+    await tester.pump(const Duration(milliseconds: 300));
     expect(_tabText('Sessions'), findsOneWidget);
     expect(_tabText('Document reviews'), findsOneWidget);
     expect(_tabText('In-person sessions'), findsOneWidget);

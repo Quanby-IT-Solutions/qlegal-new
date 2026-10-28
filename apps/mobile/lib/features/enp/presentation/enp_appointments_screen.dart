@@ -1530,7 +1530,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       initials: QScreenHeader.initialsFrom(widget.profile.name),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text(
+                    // Word-safe, as the tabs below are (MQA-10): at 200% on a 375 dp phone
+                    // the heading broke as "Appointmen" / "ts".
+                    QWordSafeText(
                       context.l10n.enpApptsTitle,
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w600,
