@@ -381,4 +381,37 @@ describe("declining an ENP-initiated quote", () => {
 		expect(internals.releaseUploadToOpenPool).toHaveBeenCalled()
 		expect(state.updates.find(u => u.table === documentReviewRequests)).toBeUndefined()
 	})
+
+	it("cancels a direct booking instead of returning it to the pool", async () => {
+		const clientRow = {
+			...quotedRow,
+			initiatedBy: "client",
+			directEnpUserId: "enp-1",
+		}
+		state.selectByTable.set(documentReviewRequests, [clientRow])
+		state.reviewRow = clientRow
+		const { service, events, internals } = makeService()
+
+		const result = await service.declineQuote({ userId: "client-1" } as never, {
+			id: "rev-1",
+			declineReason: "Changed my mind",
+		})
+
+		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
+		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
+		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
+		expect(reviewUpdate?.values).not.toHaveProperty("enpUserId")
+		expect(reviewUpdate?.values).not.toHaveProperty("directEnpUserId")
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"client-1",
+			"document-review:updated",
+			expect.objectContaining({ status: "cancelled" })
+		)
+		expect(internals.notifySecretaryUsersForEnp).toHaveBeenCalledWith(
+			"enp-1",
+			"document-review:updated",
+			expect.objectContaining({ status: "cancelled" })
+		)
+		expect(result).toMatchObject({ status: "cancelled" })
+	})
 })

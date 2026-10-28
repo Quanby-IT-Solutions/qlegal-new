@@ -6,6 +6,15 @@ export type EnpClientInviteTarget = {
 	inviteToken?: string
 }
 
+/** Invite links already consent. Directory and firm picks must be flagged on create. */
+export type LockedEnpSource = "invite" | "directory"
+
+export type ResolvedLockedEnp = EnpClientInviteTarget & { source: LockedEnpSource }
+
+function withLockedEnpSource(target: EnpClientInviteTarget): ResolvedLockedEnp {
+	return { ...target, source: target.inviteToken ? "invite" : "directory" }
+}
+
 export function writeEnpClientInviteTarget(target: EnpClientInviteTarget): void {
 	if (typeof window === "undefined") return
 	try {
@@ -57,12 +66,17 @@ export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): strin
 
 export function resolveLockedEnpFromSearchParams(
 	searchParams: URLSearchParams
-): EnpClientInviteTarget | null {
+): ResolvedLockedEnp | null {
 	const enpId = searchParams.get("enpId")?.trim() ?? ""
 	const enpDisplayName = searchParams.get("enpName")?.trim() ?? ""
 	if (enpId && enpDisplayName) {
 		const inviteToken = searchParams.get("enpInviteToken")?.trim() ?? ""
-		return { enpId, enpDisplayName, ...(inviteToken ? { inviteToken } : {}) }
+		return withLockedEnpSource({
+			enpId,
+			enpDisplayName,
+			...(inviteToken ? { inviteToken } : {}),
+		})
 	}
-	return readEnpClientInviteTarget()
+	const stored = readEnpClientInviteTarget()
+	return stored ? withLockedEnpSource(stored) : null
 }

@@ -81,36 +81,41 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
-	it("releases disagreed uploads back to the open pool instead of terminal decline/reject", () => {
+	it("releases pool uploads and cancels direct bookings instead of a terminal rejected status", () => {
 		expect(source).toContain("releaseUploadToOpenPool")
+		expect(source).toContain("closeOrPoolUpload")
 		expect(source).toContain("Approve this upload first, then send a quote")
 		const declineFn = source.slice(
 			source.indexOf("async declineQuote("),
 			source.indexOf("async advanceQuicksign(")
 		)
-		expect(declineFn).toContain("releaseUploadToOpenPool")
+		expect(declineFn).toContain("closeOrPoolUpload")
 		expect(declineFn).not.toMatch(/\.set\(\{[^}]*status: "declined"/)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		expect(rejectFn).toContain("releaseUploadToOpenPool")
+		expect(rejectFn).toContain("closeOrPoolUpload")
 		expect(rejectFn).not.toContain('status: "rejected"')
+		const helper = source.slice(
+			source.indexOf("private async closeOrPoolUpload("),
+			source.indexOf("private async cancelDirectEnpBooking(")
+		)
+		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+			helper.indexOf("releaseUploadToOpenPool")
+		)
+		expect(helper).toContain("row.directEnpUserId")
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {
-		const declineFn = source.slice(
-			source.indexOf("async declineQuote("),
-			source.indexOf("async advanceQuicksign(")
+		const helper = source.slice(
+			source.indexOf("private async closeOrPoolUpload("),
+			source.indexOf("private async cancelDirectEnpBooking(")
 		)
-		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		const cancelFn = source.slice(
-			source.indexOf("async cancel("),
-			source.indexOf("async replaceFile(")
+		expect(helper.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
+		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+			helper.indexOf("row.directEnpUserId")
 		)
-		for (const fn of [declineFn, rejectFn, cancelFn]) {
-			expect(fn.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
-			expect(fn.indexOf("closeEnpInitiatedReview")).toBeLessThan(
-				fn.indexOf("releaseUploadToOpenPool")
-			)
-		}
+		expect(helper.indexOf("cancelDirectEnpBooking")).toBeLessThan(
+			helper.indexOf("releaseUploadToOpenPool")
+		)
 	})
 
 	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {

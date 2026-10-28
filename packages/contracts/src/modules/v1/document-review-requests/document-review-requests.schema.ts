@@ -594,6 +594,11 @@ export const DocumentReviewRequestSchema = z.object({
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
 	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
+	/**
+	 * ENP the client targeted at creation. Null for open-pool uploads.
+	 * Read-only; a direct booking is cancelled instead of returning to the pool.
+	 */
+	directEnpUserId: z.string().nullable().optional(),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -608,6 +613,11 @@ export const CreateDocumentReviewRequestSchema = z
 		enpId: z.string().min(1).optional(),
 		/** Present only when the client entered through that ENP's direct upload invite. */
 		enpClientInviteToken: z.string().min(8).max(200).optional(),
+		/**
+		 * The client picked this ENP from the directory or their firm.
+		 * Do not ask them to accept the same notary twice.
+		 */
+		enpSelectedByClient: z.boolean().optional(),
 		title: z.string().min(1).max(255),
 		note: z.string().max(2000).optional(),
 		notarizationType: AppointmentNotarizationTypeEnum.optional(),

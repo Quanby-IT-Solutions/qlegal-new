@@ -88,7 +88,12 @@ interface PrincipalUploadDocumentFormProps {
 	onCancel?: () => void
 	onSubmitted?: () => void
 	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
-	lockedEnp?: { id: string; displayName: string; inviteToken?: string } | null
+	lockedEnp?: {
+		id: string
+		displayName: string
+		inviteToken?: string
+		source?: "invite" | "directory"
+	} | null
 	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
@@ -436,6 +441,9 @@ export function PrincipalUploadDocumentForm({
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				enpClientInviteToken: lockedEnp?.inviteToken,
+				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
+					? { enpSelectedByClient: true }
+					: {}),
 				documents: uploadedDocs.map(doc => {
 					const details = notarizationDetailsFor(doc.fileObjectId)
 					return {

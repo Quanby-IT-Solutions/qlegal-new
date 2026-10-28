@@ -1154,7 +1154,9 @@ function renderAppointmentLifecycleEmail(
 		...(copy.calloutLabel && reason
 			? { callout: { label: copy.calloutLabel, value: reason } }
 			: {}),
-		...(appointmentUrl ? { cta: { label: "View appointment", url: appointmentUrl } } : {}),
+		...(appointmentUrl
+			? { cta: { label: vars.ctaLabel?.trim() || "View appointment", url: appointmentUrl } }
+			: {}),
 		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
 	})
 }

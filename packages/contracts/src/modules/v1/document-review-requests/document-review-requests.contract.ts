@@ -185,7 +185,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/decline-quote",
 			summary:
-				"Client declines the ENP quote and releases the upload back to the open pool for other ENPs (ENP-initiated uploads are closed instead)",
+				"Client declines the ENP quote. Open-pool uploads return to the pool; direct and ENP-initiated uploads are closed instead",
 			tags: ["Document Review Requests"],
 		})
 		.input(DeclineDocumentReviewQuoteSchema)
@@ -218,7 +218,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/reject",
 			summary:
-				"ENP rejects the review (or cancels a sent quote) and releases the upload back to the open pool",
+				"ENP rejects the review or cancels a sent quote. Open-pool uploads return to the pool; direct bookings are cancelled",
 			tags: ["Document Review Requests"],
 		})
 		.input(RejectDocumentReviewRequestSchema)
@@ -229,7 +229,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
 			summary:
-				"Client withdraws an open upload, or releases a pending/quoted upload back to the open pool",
+				"Client withdraws an open upload, returns a pool upload to the open pool, or cancels a direct booking",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)
@@ -283,7 +283,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/deny-enp",
 			summary:
-				"Client denies the ENP who approved their upload, returns it to the open pool, and blocks that ENP from approving it again for 30 minutes",
+				"Client denies the ENP who approved their upload. Pool uploads return to the open pool; direct bookings are cancelled",
 			tags: ["Document Review Requests"],
 		})
 		.input(DenyAssignedEnpSchema)

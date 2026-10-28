@@ -5038,6 +5038,13 @@ export const documentReviewRequests = createTable(
 		 */
 		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
 		/**
+		 * ENP the client targeted at creation (directory, firm, or invite).
+		 * Null for open-pool uploads. Never cleared.
+		 */
+		directEnpUserId: t
+			.text("direct_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/**
 		 * When the client accepted the ENP who approved this upload.
 		 * Null until then; a client-initiated quote cannot be sent without it.
 		 */
@@ -5050,6 +5057,7 @@ export const documentReviewRequests = createTable(
 		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
+		index("document_review_requests_direct_enp_user_id_idx").on(t.directEnpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),

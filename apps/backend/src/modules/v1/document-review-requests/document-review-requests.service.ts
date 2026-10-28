@@ -1024,6 +1024,10 @@ export class DocumentReviewRequestsService {
 				}
 				directEnpBooking = true
 			}
+			// A directory or firm pick is the same explicit choice as an invite link.
+			if (input.enpSelectedByClient) {
+				directEnpBooking = true
+			}
 
 			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
 				clientActiveContext: ctx.activeContext,
@@ -1173,9 +1177,10 @@ export class DocumentReviewRequestsService {
 						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
 					enpRecordingRequested: false,
 					status: targetEnpId ? "pending" : "open",
-					// A valid ENP invite is already an explicit client choice; do not ask
-					// the client to accept or deny that same notary a second time.
+					// A directory pick, firm pick, or valid ENP invite is already an explicit
+					// client choice; do not ask the client to accept that notary again.
 					clientAcceptedEnpAt: directEnpBooking ? now : null,
+					directEnpUserId: directEnpBooking ? targetEnpId : null,
 					// Share-link secret: lets the client's chosen notary claim through
 					// a live deck reservation. Directed uploads skip the pool entirely.
 					claimToken: targetEnpId ? null : randomUUID(),
@@ -2149,27 +2154,35 @@ export class DocumentReviewRequestsService {
 			})
 
 		const reason = input.reason?.trim()
-		const updated = await this.releaseUploadToOpenPool(row, {
+		const closed = await this.closeOrPoolUpload(row, {
 			previousEnpUserId,
 			clientNotice: reason || "The client chose not to continue with this notary",
+			enpInitiated: {
+				status: "cancelled",
+				rejectionReason: reason || "The client chose not to continue with this notary",
+			},
 		})
 
-		const payload = {
-			reviewRequestId: row.id,
-			status: "open" as const,
-			clientEnpDecision: "denied" as const,
+		if (closed.kind === "pooled") {
+			const payload = {
+				reviewRequestId: row.id,
+				status: "open" as const,
+				clientEnpDecision: "denied" as const,
+			}
+			this.events.emitToUser(previousEnpUserId, "document-review:updated", payload)
+			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", payload)
 		}
-		this.events.emitToUser(previousEnpUserId, "document-review:updated", payload)
-		this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", payload)
 
-		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
-		void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(err => {
-			this.log.warn(
-				`ENP denial email failed for review=${shaped.id}: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-		})
+		const shaped = (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
+		if (closed.kind === "pooled") {
+			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(err => {
+				this.log.warn(
+					`ENP denial email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
+		}
 		return shaped
 	}
 
@@ -3936,32 +3949,27 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		if (row.initiatedBy === "enp") {
-			const closed = await this.closeEnpInitiatedReview(row, {
+		const closed = await this.closeOrPoolUpload(row, {
+			previousEnpUserId: row.enpUserId,
+			clientNotice: input.declineReason.trim(),
+			enpInitiated: {
 				status: "declined",
 				declineReason: input.declineReason.trim(),
-			})
-			return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
-		}
-
-		const previousEnpUserId = row.enpUserId
-		const released = await this.releaseUploadToOpenPool(row, {
-			previousEnpUserId,
-			clientNotice: input.declineReason.trim(),
+			},
 		})
 
-		if (previousEnpUserId) {
-			this.events.emitToUser(previousEnpUserId, "document-review:updated", {
+		if (closed.kind === "pooled" && row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "open",
 			})
-			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "open",
 			})
 		}
 
-		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
+		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async advanceQuicksign(
@@ -4570,51 +4578,48 @@ export class DocumentReviewRequestsService {
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 
-		if (row.initiatedBy === "enp") {
-			const closed = await this.closeEnpInitiatedReview(row, {
+		const closed = await this.closeOrPoolUpload(row, {
+			previousEnpUserId: row.enpUserId,
+			clientNotice: rejectionReason.trim(),
+			enpInitiated: {
 				status: "cancelled",
 				rejectionReason: rejectionReason.trim(),
+			},
+		})
+
+		if (closed.kind === "pooled") {
+			this.events.emitToUser(row.clientUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
 			})
-			return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
-		}
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "open",
+			})
 
-		const previousEnpUserId = row.enpUserId
-		const released = await this.releaseUploadToOpenPool(row, {
-			previousEnpUserId,
-			clientNotice: rejectionReason.trim(),
-		})
-
-		this.events.emitToUser(row.clientUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "open",
-		})
-		this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "open",
-		})
-
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-		const enpName = await this.loadDisplayName(previousEnpUserId)
-		if (clientUser?.email) {
-			try {
-				await this.email.sendTransactional(clientUser.email, "appointment_declined", {
-					appointmentTitle: row.title,
-					scheduledAt: new Date().toISOString(),
-					enpName,
-					declineReason: rejectionReason.trim(),
-				})
-			} catch (e) {
-				this.log.warn(
-					`rejection email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
-				)
+			const [clientUser] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1)
+			const enpName = await this.loadDisplayName(row.enpUserId)
+			if (clientUser?.email) {
+				try {
+					await this.email.sendTransactional(clientUser.email, "appointment_declined", {
+						appointmentTitle: row.title,
+						scheduledAt: new Date().toISOString(),
+						enpName,
+						declineReason: rejectionReason.trim(),
+					})
+				} catch (e) {
+					this.log.warn(
+						`rejection email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
+					)
+				}
 			}
 		}
 
-		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
+		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async cancel(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
@@ -4661,30 +4666,24 @@ export class DocumentReviewRequestsService {
 			return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 		}
 
-		if (row.initiatedBy === "enp") {
-			const closed = await this.closeEnpInitiatedReview(row, { status: "cancelled" })
-			return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
-		}
-
-		// Disagreement after an ENP approved: release back to the open pool for other ENPs.
-		const previousEnpUserId = row.enpUserId
-		const released = await this.releaseUploadToOpenPool(row, {
-			previousEnpUserId,
+		const closed = await this.closeOrPoolUpload(row, {
+			previousEnpUserId: row.enpUserId,
 			clientNotice: null,
+			enpInitiated: { status: "cancelled" },
 		})
 
-		if (previousEnpUserId) {
-			this.events.emitToUser(previousEnpUserId, "document-review:updated", {
+		if (closed.kind === "pooled" && row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "open",
 			})
-			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "open",
 			})
 		}
 
-		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
+		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	async replaceFile(
@@ -5868,9 +5867,120 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * After ENP/client disagreement, clear exclusive assignment and quote state so other
-	 * ENPs can approve the upload. The previous ENP stays recorded and cannot approve again.
+	 * ENP-initiated reviews close in place. A booking created for one ENP is
+	 * cancelled and kept off the deck. Only a true open-pool upload is released.
 	 */
+	private async closeOrPoolUpload(
+		row: typeof documentReviewRequests.$inferSelect,
+		opts: {
+			previousEnpUserId: string | null
+			clientNotice: string | null
+			enpInitiated: {
+				status: "declined" | "cancelled"
+				declineReason?: string
+				rejectionReason?: string
+			}
+		}
+	): Promise<{
+		kind: "enp_closed" | "direct_cancelled" | "pooled"
+		row: typeof documentReviewRequests.$inferSelect
+	}> {
+		if (row.initiatedBy === "enp") {
+			const closed = await this.closeEnpInitiatedReview(row, opts.enpInitiated)
+			return { kind: "enp_closed", row: closed }
+		}
+		if (row.directEnpUserId) {
+			const closed = await this.cancelDirectEnpBooking(row, opts.clientNotice)
+			return { kind: "direct_cancelled", row: closed }
+		}
+		const released = await this.releaseUploadToOpenPool(row, {
+			previousEnpUserId: opts.previousEnpUserId,
+			clientNotice: opts.clientNotice,
+		})
+		return { kind: "pooled", row: released }
+	}
+
+	/**
+	 * Direct bookings never re-enter the open pool. `directEnpUserId` and `enpUserId`
+	 * stay set so the upload cannot appear in another ENP's Available list.
+	 */
+	private async cancelDirectEnpBooking(
+		row: typeof documentReviewRequests.$inferSelect,
+		clientNotice: string | null
+	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const now = new Date()
+		const reason =
+			clientNotice?.trim() || "This notary did not proceed with your request."
+
+		if (row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({ status: "cancelled", declineReason: reason, updatedAt: now })
+				.where(
+					and(
+						eq(appointments.id, row.quoteAppointmentId),
+						inArray(appointments.status, ["quote_sent", "confirmed"])
+					)
+				)
+			await this.quoteEinvoice.supersedeOpen({ appointmentId: row.quoteAppointmentId }, reason)
+			await this.quoteExternalPayment.supersedeOpen(row.quoteAppointmentId, reason)
+		}
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "cancelled",
+				rejectionReason: reason,
+				respondedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
+		}
+
+		const payload = { reviewRequestId: row.id, status: "cancelled" as const }
+		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+		if (row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		}
+		await this.notifyClientDirectBookingClosed(row, reason)
+		return updated
+	}
+
+	/** Tell the client the direct booking is closed and where to book another notary. */
+	private async notifyClientDirectBookingClosed(
+		row: typeof documentReviewRequests.$inferSelect,
+		reason: string
+	): Promise<void> {
+		try {
+			const [clientUser] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1)
+			if (!clientUser?.email) return
+			const enpName = row.enpUserId ? await this.loadDisplayName(row.enpUserId) : "Your notary"
+			const rebookUrl = `${publicAppUrl()}/book-appointments?tab=find-notary`
+			await this.email.sendTransactional(clientUser.email, "appointment_declined", {
+				appointmentTitle: row.title,
+				scheduledAt: new Date().toISOString(),
+				enpName,
+				declineReason: `${reason} You can book another notary from Find a Notary.`,
+				appointmentUrl: rebookUrl,
+				ctaLabel: "Find a Notary",
+			})
+		} catch (error) {
+			this.log.warn(
+				`direct booking cancel email failed for review=${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
 	/**
 	 * ENP-initiated uploads belong to that ENP's engagement with the client, so they are
 	 * closed (never released to the open pool) when the quote is declined or withdrawn.
@@ -7874,6 +7984,7 @@ export class DocumentReviewRequestsService {
 						: null,
 				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				initiatedBy: row.initiatedBy ?? "client",
+				directEnpUserId: row.directEnpUserId ?? null,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),
