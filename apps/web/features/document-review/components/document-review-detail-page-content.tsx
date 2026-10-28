@@ -42,6 +42,10 @@ import { ExternalPaymentReviewCard } from "@/features/appointments/components/ex
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 import {
+	announceExternalPaymentRejected,
+	forgetExternalPaymentRejection,
+} from "@/features/appointments/lib/external-payment-rejection-toast"
+import {
 	buildIenSignHref,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
@@ -243,6 +247,26 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
 	const externalPaymentPending = externalPaymentProofStatus === "submitted"
 	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
+	const previousProofStatusRef = React.useRef<string | undefined>(undefined)
+	React.useEffect(() => {
+		const appointmentId = request?.quoteAppointmentId
+		if (!appointmentId) return
+		if (
+			externalPaymentProofStatus === "rejected" &&
+			previousProofStatusRef.current === "submitted"
+		) {
+			announceExternalPaymentRejected(
+				appointmentId,
+				quotePaymentStatus?.externalPayment?.rejectionReason
+			)
+		}
+		if (externalPaymentProofStatus === "submitted") forgetExternalPaymentRejection(appointmentId)
+		if (externalPaymentProofStatus) previousProofStatusRef.current = externalPaymentProofStatus
+	}, [
+		externalPaymentProofStatus,
+		quotePaymentStatus?.externalPayment?.rejectionReason,
+		request?.quoteAppointmentId,
+	])
 	const externalPaymentSubmitted = quotePaymentStatus?.externalPayment?.proofStatus === "submitted"
 	const approvedMeetingAppointmentId =
 		request?.status === "approved" &&
@@ -694,6 +718,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							QChat
 							<DmPeerUnreadBadge peerUserId={chatPeerId} />
 						</Button>
+					) : null}
+					{!isEnp && request.status === "quote_sent" && externalPaymentPending ? (
+						<span className="text-muted-foreground text-sm font-medium">
+							Waiting for the ENP&apos;s approval
+						</span>
 					) : null}
 					{!isEnp && request.status === "quote_sent" && !externalPaymentPending ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
