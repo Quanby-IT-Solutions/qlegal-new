@@ -276,6 +276,9 @@ class DocumentSummary {
     'status': status.name,
     'reference': reference,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
+    // MQA-6: dropped until now, so every row read back on a cold start was `unknown` and
+    // its preview offered no file controls, not even the copy already saved on the phone.
+    'kind': kind.name,
     'offerCount': offerCount,
     // CON-15 — cached so a cold start still words a consultation as one and keeps its
     // lawyer, time and length.
@@ -306,6 +309,12 @@ class DocumentSummary {
       ),
       reference: json['reference'] as String?,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      // Absent in anything cached before MQA-6, which reads as unknown: the safe answer
+      // the row had before, and the next refresh replaces it.
+      kind: DocumentRowKind.values.firstWhere(
+        (DocumentRowKind kind) => kind.name == json['kind'],
+        orElse: () => DocumentRowKind.unknown,
+      ),
       // Absent in anything written before offers existed, which reads as zero and renders
       // the countless label rather than "0 notaries have quoted".
       offerCount: json['offerCount'] is int ? json['offerCount']! as int : 0,
