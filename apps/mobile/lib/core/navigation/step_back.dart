@@ -36,14 +36,17 @@ void stepBack(BuildContext context, String fallback) {
 /// (`WN-263`). Pushing leaves the centre under the page. A tab root is still switched to
 /// with `go`: a tab is a place, not a step, and stacking one would put two copies of the
 /// shell on the stack.
-void followDeepLink(BuildContext context, String path) {
+///
+/// Answers when the pushed page closes, so a tap guard holds the card for exactly as long
+/// as the page it opened is on top.
+Future<void> followDeepLink(BuildContext context, String path) async {
   final String target = Uri.parse(path).path;
   final bool isTab = NavDestination.values.any(
     (NavDestination tab) => tab.route == target,
   );
   if (isTab) {
     context.go(path);
-  } else {
-    context.push(path);
+    return;
   }
+  await context.push<void>(path);
 }
