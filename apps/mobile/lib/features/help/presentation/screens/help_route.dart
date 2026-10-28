@@ -140,8 +140,51 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     }
   }
 
+  /// Whether something is drawn in place of Help itself.
+  bool get _hasInnerSurface =>
+      _ticket != null ||
+      _conversation != null ||
+      _refresher ||
+      _publishedFaq != null ||
+      _browsingFaqs ||
+      _open != null;
+
+  /// One step back, in the order [_surface] draws: what each surface's own Back does.
+  void _stepBack() => setState(() {
+    if (_ticket != null) {
+      _ticket = null;
+      _receipt = null;
+      _failed = false;
+      _validate = false;
+    } else if (_conversation != null) {
+      _conversation = null;
+      _thread = const <DirectMessage>[];
+      _chatFailed = false;
+    } else if (_refresher) {
+      _refresher = false;
+    } else if (_publishedFaq != null) {
+      _publishedFaq = null;
+    } else if (_browsingFaqs) {
+      _browsingFaqs = false;
+    } else {
+      _open = null;
+    }
+  });
+
+  /// **The system Back steps out of what Help drew in place** (MQA-8, 10/29). Answers,
+  /// lists, the ticket form and the chat are state, not routes, so Android's Back had
+  /// nothing to pop and closed the app from inside an answer. Only Help itself lets the
+  /// pop through.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_hasInnerSurface,
+    onPopInvokedWithResult: (bool didPop, Object? _) {
+      if (!didPop && _hasInnerSurface) _stepBack();
+    },
+    child: _surface(context),
+  );
+
+  Widget _surface(BuildContext context) {
     final AppL10n l10n = context.l10n;
     final bool isOffline = ref.watch(connectivityMonitorProvider).isOffline;
     final SupportContact contact = ref.watch(supportContactProvider);
