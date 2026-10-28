@@ -232,6 +232,25 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 	return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
 }
 
+function DetailReviewCallout({
+	children,
+	className,
+}: {
+	children: React.ReactNode
+	className?: string
+}) {
+	return (
+		<div
+			className={cn(
+				"border-foreground/15 rounded-lg border px-3 py-2.5 text-sm leading-relaxed",
+				className
+			)}
+		>
+			{children}
+		</div>
+	)
+}
+
 function reviewNextAction({
 	request,
 	isEnp,
@@ -428,11 +447,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
 		request?.quoteAppointmentId ?? undefined,
 		{
-			enabled: isEnp && request?.status === "quote_sent" && Boolean(request?.quoteAppointmentId),
+			enabled: request?.status === "quote_sent" && Boolean(request?.quoteAppointmentId),
 			pollWhileUnpaid: false,
 		}
 	)
 	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
+	const externalPaymentPending = externalPaymentProofStatus === "submitted"
+	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
 	const externalPaymentSubmitted = quotePaymentStatus?.externalPayment?.proofStatus === "submitted"
 	const approvedMeetingAppointmentId =
 		request?.status === "approved" &&
@@ -683,12 +705,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
 	const progressValue = (completedProgressSteps / progressSteps.length) * 100
-	const nextAction = reviewNextAction({
-		request,
-		isEnp,
-		isAssignedEnp,
-		approvedMeeting,
-	})
+	const nextAction =
+		!isEnp && externalPaymentPending
+			? "Wait for the ENP to confirm your payment."
+			: reviewNextAction({
+					request,
+					isEnp,
+					isAssignedEnp,
+					approvedMeeting,
+				})
 	const showClientStartIen =
 		!isEnp &&
 		request.status === "approved" &&
@@ -885,7 +910,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<DmPeerUnreadBadge peerUserId={chatPeerId} />
 						</Button>
 					) : null}
-					{!isEnp && request.status === "quote_sent" ? (
+					{!isEnp && request.status === "quote_sent" && !externalPaymentPending ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
 						</Button>
@@ -1285,6 +1310,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							/>
 							<ExternalPaymentReviewCard appointmentId={request.quoteAppointmentId} />
 						</>
+					) : null}
+					{!isEnp && request.status === "quote_sent" && externalPaymentPending ? (
+						<DetailReviewCallout className="border-primary/30 bg-primary/5">
+							<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+							<p className="text-muted-foreground mt-0.5">
+								Your proof of payment was submitted. The Review quote button will return if the ENP
+								rejects the payment.
+							</p>
+						</DetailReviewCallout>
+					) : null}
+					{!isEnp && request.status === "quote_sent" && externalPaymentRejected ? (
+						<DetailReviewCallout className="border-destructive/30 bg-destructive/5">
+							<p className="font-medium">Payment rejected by the ENP</p>
+							<p className="text-muted-foreground mt-0.5">
+								{quotePaymentStatus?.externalPayment?.rejectionReason ??
+									"Please review the payment details and submit a new proof."}
+							</p>
+						</DetailReviewCallout>
 					) : null}
 
 					<Card>
