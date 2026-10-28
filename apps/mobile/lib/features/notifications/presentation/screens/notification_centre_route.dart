@@ -509,7 +509,18 @@ class NotificationCentre extends _$NotificationCentre {
             ),
           ),
       ];
-    } on Object {
+    } on Object catch (error) {
+      // **Could not ask is not "nothing unread"** (MQA-3, 10/29). Offline, a refresh
+      // answered none and the tab's badge went from 2 to nothing. When the server could
+      // not be reached at all, the cards this inbox last had stand until it can be.
+      final FailureKind kind = FailureMapper.map(error).kind;
+      if (kind == FailureKind.offline || kind == FailureKind.timeout) {
+        return <AppNotification>[
+          ...?state.value?.notifications.where(
+            (AppNotification n) => n.isMessageCard,
+          ),
+        ];
+      }
       return const <AppNotification>[];
     }
   }
