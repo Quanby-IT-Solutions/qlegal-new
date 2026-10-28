@@ -128,7 +128,11 @@ import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
-import { QuoteSigningModeField } from "./quote-signing-mode-field"
+import {
+	CLIENT_SIGNING_STATUS_CONFIRM_LABEL,
+	QuoteSigningModeField,
+} from "./quote-signing-mode-field"
+import { QuoteSigningPartyList } from "./quote-signing-party-list"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -1228,6 +1232,9 @@ export function SendReviewQuoteDialog({
 												</p>
 											) : null}
 											{lines.map((line, index) => {
+												const lineFile = request.files.find(
+													file => file.fileObjectId === line.fileObjectId
+												)
 												const isViewBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
@@ -1520,7 +1527,7 @@ export function SendReviewQuoteDialog({
 																		htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
 																		className="cursor-pointer text-sm font-normal"
 																	>
-																		I confirm this signing status is correct.
+																		{CLIENT_SIGNING_STATUS_CONFIRM_LABEL}
 																	</Label>
 																</div>
 																{index === 0 ? signerAdmissionFields : null}
@@ -1537,9 +1544,7 @@ export function SendReviewQuoteDialog({
 																		signingMode: line.signingMode,
 																		enpName: quoteEnpName,
 																		clientName: request.clientName,
-																		parties: request.files.find(
-																			file => file.fileObjectId === line.fileObjectId
-																		)?.clientSigningDetails?.parties,
+																		parties: lineFile?.clientSigningDetails?.parties,
 																		hybridParticipantLabels:
 																			request.sessionMode === "hybrid"
 																				? hybridParticipantLabels
@@ -1549,6 +1554,11 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
 																	disabled={sendPending}
+																/>
+																<QuoteSigningPartyList
+																	parties={lineFile?.clientSigningDetails?.parties ?? []}
+																	signingMode={line.signingMode}
+																	expectedSessionSignerCount={line.sessionSignerSlots.length}
 																/>
 															</>
 														) : null}
