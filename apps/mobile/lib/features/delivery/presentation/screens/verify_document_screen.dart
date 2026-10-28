@@ -81,10 +81,34 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
     text: widget.initialReference ?? '',
   );
 
+  /// The verdict card, for [didUpdateWidget] to bring into view.
+  final GlobalKey _verdict = GlobalKey();
+
   @override
   void dispose() {
     _reference.dispose();
     super.dispose();
+  }
+
+  /// **A new verdict is scrolled to** (MQA-3, 10/29). On a 375x667 phone it is drawn
+  /// below the fold, so a check answered by Enter changed nothing the user could see.
+  /// Scheduled after the frame: the card has no render object until it is built.
+  @override
+  void didUpdateWidget(VerifyDocumentScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.result == null || identical(widget.result, oldWidget.result)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      final BuildContext? card = _verdict.currentContext;
+      if (card == null || !mounted) return;
+      Scrollable.ensureVisible(
+        card,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: AppMotion.standard,
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   /// Scans, then checks — **without a second tap**.
@@ -200,7 +224,7 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                 if (widget.result
                     case final VerificationResult outcome?) ...<Widget>[
                   const SizedBox(height: AppSpacing.md),
-                  _Verdict(result: outcome),
+                  _Verdict(key: _verdict, result: outcome),
                 ],
                 const SizedBox(height: AppSpacing.xl),
               ],
@@ -216,7 +240,7 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
 /// colour alone (SF-07), and this is the screen where mistaking one for another matters
 /// most.
 class _Verdict extends StatelessWidget {
-  const _Verdict({required this.result});
+  const _Verdict({super.key, required this.result});
 
   final VerificationResult result;
 
