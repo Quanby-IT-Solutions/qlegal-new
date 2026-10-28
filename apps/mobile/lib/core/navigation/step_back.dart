@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/navigation/route_registry.dart';
+
 /// Steps back one screen, using the stack when there is one.
 ///
 /// **The way back is a fact, not a reconstruction.** Annex A's screens are reached in more
@@ -24,4 +26,24 @@ void stepBack(BuildContext context, String fallback) {
     return;
   }
   context.go(fallback);
+}
+
+/// Follows a notification's target (FR-NOT-03): **pushed, unless it is a tab**.
+///
+/// The centre used `go` for every target, which replaces the stack. A conversation or a
+/// document opened from a notification then had nothing beneath it, so Android's Back
+/// closed the app (MQA-7, 10/29); the on-screen Back only coped through its own fallback
+/// (`WN-263`). Pushing leaves the centre under the page. A tab root is still switched to
+/// with `go`: a tab is a place, not a step, and stacking one would put two copies of the
+/// shell on the stack.
+void followDeepLink(BuildContext context, String path) {
+  final String target = Uri.parse(path).path;
+  final bool isTab = NavDestination.values.any(
+    (NavDestination tab) => tab.route == target,
+  );
+  if (isTab) {
+    context.go(path);
+  } else {
+    context.push(path);
+  }
 }

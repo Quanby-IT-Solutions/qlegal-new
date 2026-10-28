@@ -1337,7 +1337,8 @@ GoRouter appRouter(Ref ref) {
                     // validated by `PushPayload.destination()`. The router still applies its own
                     // redirect, so a deep link into a gated screen while signed out resumes
                     // through sign-in rather than bypassing it (FR-NAV-05).
-                    onFollowDeepLink: (String path) => context.go(path),
+                    onFollowDeepLink: (String path) =>
+                        followDeepLink(context, path),
                   ),
                 ),
               ),
