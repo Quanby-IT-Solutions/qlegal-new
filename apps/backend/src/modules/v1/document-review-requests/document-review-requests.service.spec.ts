@@ -93,6 +93,8 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(declineFn).not.toMatch(/\.set\(\{[^}]*status: "declined"/)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
 		expect(rejectFn).toContain("closeOrPoolUpload")
+		expect(rejectFn).toContain('row.status !== "open"')
+		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
 		expect(rejectFn).not.toContain('status: "rejected"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),

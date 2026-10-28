@@ -4600,22 +4600,25 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
-		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
+		const isAssignedEnp = row.enpUserId === ctx.userId
+		const holdsOpenDeckOffer = row.status === "open" && row.deckOfferedEnpUserId === ctx.userId
+		if (!isAssignedEnp && !holdsOpenDeckOffer) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can reject this request",
 			})
 		}
-		if (row.status !== "pending" && row.status !== "quote_sent") {
+		if (row.status !== "open" && row.status !== "pending" && row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending or quoted requests can be rejected",
+				message: "Only open, pending, or quoted requests can be rejected",
 			})
 		}
 
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 
+		const actingEnpUserId = row.enpUserId ?? ctx.userId
 		const closed = await this.closeOrPoolUpload(row, {
-			previousEnpUserId: row.enpUserId,
+			previousEnpUserId: actingEnpUserId,
 			clientNotice: rejectionReason.trim(),
 			enpInitiated: {
 				status: "cancelled",
@@ -4628,7 +4631,7 @@ export class DocumentReviewRequestsService {
 				reviewRequestId: row.id,
 				status: "open",
 			})
-			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+			this.notifySecretaryUsersForEnp(actingEnpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "open",
 			})
@@ -4638,7 +4641,7 @@ export class DocumentReviewRequestsService {
 				.from(users)
 				.where(eq(users.id, row.clientUserId))
 				.limit(1)
-			const enpName = await this.loadDisplayName(row.enpUserId)
+			const enpName = await this.loadDisplayName(actingEnpUserId)
 			if (clientUser?.email) {
 				try {
 					await this.email.sendTransactional(clientUser.email, "appointment_declined", {
