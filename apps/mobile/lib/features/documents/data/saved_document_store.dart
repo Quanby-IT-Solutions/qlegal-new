@@ -118,6 +118,17 @@ class SavedDocumentStore {
     return file == null ? null : (file: file, password: saved.password);
   }
 
+  /// The saved original, when the copy on the phone is the file as uploaded (MQA-6 F3).
+  ///
+  /// **Only for when the server cannot be reached.** An original may have been notarized
+  /// since it was saved, so [openable] never offers it; but a user offline who saved it is
+  /// better served by the file, plainly labelled, than by "try again once you're online".
+  Future<File?> original(String documentId, String? documentFileId) async {
+    final SavedDocument? saved = await recall(documentId, documentFileId);
+    if (saved == null || saved.sealed) return null;
+    return _existing(saved.fileName);
+  }
+
   /// Whether Download already kept this document, and the file is still there.
   Future<bool> isDownloaded(String documentId, String? documentFileId) async {
     final SavedDocument? saved = await recall(documentId, documentFileId);

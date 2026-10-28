@@ -26,7 +26,12 @@ class NotarizedPdfViewerScreen extends StatefulWidget {
     required this.title,
     required this.onBack,
     this.password,
+    this.notice,
   });
+
+  /// A line under the title saying what the file is, when it is not the sealed copy
+  /// (MQA-6 F3). Null for the notarized document itself.
+  final String? notice;
 
   /// The app-private file written by the downloader.
   final String path;
@@ -99,6 +104,15 @@ class _NotarizedPdfViewerScreenState extends State<NotarizedPdfViewerScreen> {
                             style: theme.textTheme.titleLarge,
                           ),
                         ),
+                        if (widget.notice case final String notice) ...<Widget>[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            notice,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

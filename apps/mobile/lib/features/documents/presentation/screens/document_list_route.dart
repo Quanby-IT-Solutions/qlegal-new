@@ -397,18 +397,34 @@ class DocumentListRoute extends ConsumerWidget {
     String? documentFileId,
     String? title,
   }) async {
-    final _FetchedDocument fetched = await _fetchDocumentFile(
-      ref,
-      document,
-      documentFileId: documentFileId,
-      title: title,
-    );
+    _FetchedDocument fetched;
+    try {
+      fetched = await _fetchDocumentFile(
+        ref,
+        document,
+        documentFileId: documentFileId,
+        title: title,
+      );
+    } on Object catch (error) {
+      // **Offline, the saved original rather than nothing** (MQA-6 F3). Only when the
+      // server could not be reached: a refusal carries its own remedy and still surfaces.
+      final FailureKind kind = FailureMapper.map(error).kind;
+      if (kind != FailureKind.offline && kind != FailureKind.timeout) rethrow;
+      final File? original = await ref
+          .read(savedDocumentStoreProvider)
+          .original(document.id, documentFileId);
+      if (original == null) rethrow;
+      fetched = _FetchedDocument(file: original, password: null, sealed: false);
+    }
     if (!context.mounted) return fetched.password;
     await Navigator.of(context).push(
       QPage.imperative<void>(
         builder: (BuildContext context) => NotarizedPdfViewerScreen(
           path: fetched.file.path,
           title: title ?? document.title,
+          // Said whenever the file is not the sealed copy, online or off: the viewer is
+          // named for notarized documents, and this one is not one yet.
+          notice: fetched.sealed ? null : context.l10n.delViewerOriginalNotice,
           // **The same password the fetch already resolved** (`WN-262`). It was read from
           // the roster, put on the clipboard for the system sheet's prompt, and returned
           // to the caller — and then not given to the one viewer that renders the file

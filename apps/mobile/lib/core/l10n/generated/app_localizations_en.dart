@@ -4550,6 +4550,10 @@ class AppL10nEn extends AppL10n {
       'The file is saved on this device but could not be displayed. Download it again, or open it from the share sheet.';
 
   @override
+  String get delViewerOriginalNotice =>
+      'This is the document as uploaded, not the notarized copy.';
+
+  @override
   String get delNotReadyTitle => 'Your sealed copy is still being prepared';
 
   @override
@@ -14643,6 +14647,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get delViewerUnreadableBody =>
       '«Ţĥé fîļé îš šávéð ôñ ţĥîš ðévîçé bûţ çôûļð ñôţ bé ðîšpļáÿéð. Ðôŵñļôáð îţ áğáîñ, ôř ôpéñ îţ fřôm ţĥé šĥářé šĥééţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get delViewerOriginalNotice =>
+      '«Ţĥîš îš ţĥé ðôçûméñţ áš ûpļôáðéð, ñôţ ţĥé ñôţářîžéð çôpÿ. ng ang mga sa ay at ito»';
 
   @override
   String get delNotReadyTitle =>

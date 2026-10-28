@@ -7698,6 +7698,12 @@ abstract class AppL10n {
   /// **'The file is saved on this device but could not be displayed. Download it again, or open it from the share sheet.'**
   String get delViewerUnreadableBody;
 
+  /// MQA-6 F3 — shown under the title when the viewer opens the file as uploaded because no sealed copy exists yet (a session that ended without one, or a saved original opened offline). Says what the user is looking at so they never mistake it for the notarized instrument.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the document as uploaded, not the notarized copy.'**
+  String get delViewerOriginalNotice;
+
   /// DEL-1 / `WN-262` — the 425 case. Nothing has failed; the vault has not published the seal yet.
   ///
   /// In en, this message translates to:
