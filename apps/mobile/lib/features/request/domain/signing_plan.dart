@@ -54,6 +54,12 @@ class SessionSignerSlot {
   /// In UTC. Rendered in Asia/Manila by `PhFormats`, like every other instant.
   final DateTime scheduledAt;
 
+  /// The shape [fromJson] reads, for the list cache (MQA-6).
+  Map<String, Object?> toJson() => <String, Object?>{
+    'role': role.wireName,
+    'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+  };
+
   static SessionSignerSlot? fromJson(Map<String, Object?> json) {
     final SessionSignerRole? role = SessionSignerRole.fromWire(json['role']);
     final Object? at = json['scheduledAt'];
@@ -157,6 +163,19 @@ class SigningPlan {
 
   static String _minuteKey(DateTime at) =>
       at.toUtc().toIso8601String().substring(0, 16);
+
+  /// The row keys [fromJson] reads, for the list cache (MQA-6). Spread into the row, not
+  /// nested, so one reader serves the server's row and the cached one.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'signingMode': signingMode?.wireName,
+    'expectedSessionSignerCount': expectedSignerCount,
+    'sessionSignerRoles': <String>[
+      for (final SessionSignerRole role in roles) role.wireName,
+    ],
+    'sessionSignerSlots': <Map<String, Object?>>[
+      for (final SessionSignerSlot slot in slots) slot.toJson(),
+    ],
+  };
 
   /// Reads the plan from a quote or appointment row.
   ///

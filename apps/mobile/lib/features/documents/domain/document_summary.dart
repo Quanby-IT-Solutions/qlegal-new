@@ -287,6 +287,16 @@ class DocumentSummary {
     'enpName': enpName,
     'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
     'durationMinutes': durationMinutes,
+    // MQA-6: the routing NPR-3 relies on, dropped until now. Under the server's own keys,
+    // so the readers below are the same ones the server row goes through.
+    'sessionMode': sessionMode?.wireName,
+    'clientAppearanceMode': clientAppearance?.wireName,
+    'clientId': clientId,
+    ...plan.toJson(),
+    'parentAppointmentId': parentAppointmentId,
+    'childAppointmentIds': childAppointmentIds,
+    'cancelReasonCode': cancelReasonCode,
+    'cancelledBy': cancelledBy,
   };
 
   /// Rebuilds a cached row.
@@ -327,6 +337,20 @@ class DocumentSummary {
       durationMinutes: json['durationMinutes'] is int
           ? json['durationMinutes']! as int
           : null,
+      // Absent in anything cached before MQA-6, which reads as unstated: what the row
+      // carried before, until the next refresh.
+      sessionMode: SessionMode.fromWire(json['sessionMode'] as String?),
+      clientAppearance: SignerAppearance.fromWire(json['clientAppearanceMode']),
+      clientId: json['clientId'] as String?,
+      plan: SigningPlan.fromJson(json),
+      parentAppointmentId: json['parentAppointmentId'] as String?,
+      childAppointmentIds: <String>[
+        if (json['childAppointmentIds'] case final List<Object?> children)
+          for (final Object? child in children)
+            if (child is String && child.isNotEmpty) child,
+      ],
+      cancelReasonCode: json['cancelReasonCode'] as String?,
+      cancelledBy: json['cancelledBy'] as String?,
     );
   }
 
