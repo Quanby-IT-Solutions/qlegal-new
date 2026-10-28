@@ -9,6 +9,14 @@ import type { ClientBillingRetainer } from "@repo/contracts"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -30,6 +38,15 @@ function formatWhen(iso: string | null): string {
 		year: "numeric",
 		timeZone: "Asia/Manila",
 	})
+}
+
+function retainerUsageSourceLabel(charge: {
+	appointmentId: string | null
+	documentReviewRequestId: string | null
+}): string {
+	if (charge.appointmentId) return "Appointment"
+	if (charge.documentReviewRequestId) return "Document review"
+	return "—"
 }
 
 function RetainerSummary({
@@ -73,8 +90,9 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	const history = (detail?.retainers ?? []).filter(retainer => retainer.status === "ended")
 
 	React.useEffect(() => {
-		if (detail?.account.companyName != null) {
-			setCompanyName(detail.account.companyName)
+		const name = detail?.account.companyName
+		if (typeof name === "string") {
+			setCompanyName(name)
 		}
 	}, [detail?.account.companyName])
 
@@ -284,24 +302,36 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				{(detail.retainerUsage ?? []).length === 0 ? (
 					<p className="text-muted-foreground text-sm">No draws from this company yet.</p>
 				) : (
-					<ul className="space-y-2">
-						{(detail.retainerUsage ?? []).map(charge => (
-							<li
-								key={charge.id}
-								className="flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm"
-							>
-								<span>
-									<span className="font-medium">
-										{charge.usedByClientName?.trim() || "Client"}
-									</span>
-									<span className="text-muted-foreground block text-xs">
-										{charge.description} · {formatWhen(charge.chargedAt)}
-									</span>
-								</span>
-								<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
-							</li>
-						))}
-					</ul>
+					<div className="overflow-x-auto rounded-lg border">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Date</TableHead>
+									<TableHead>Client</TableHead>
+									<TableHead>Description</TableHead>
+									<TableHead>Source</TableHead>
+									<TableHead>Statement</TableHead>
+									<TableHead className="text-right">Amount</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{(detail.retainerUsage ?? []).map(charge => (
+									<TableRow key={charge.id}>
+										<TableCell className="whitespace-nowrap">
+											{formatWhen(charge.chargedAt)}
+										</TableCell>
+										<TableCell>{charge.usedByClientName?.trim() || "Client"}</TableCell>
+										<TableCell>{charge.description}</TableCell>
+										<TableCell>{retainerUsageSourceLabel(charge)}</TableCell>
+										<TableCell>{charge.statementId ? "On statement" : "Unbilled"}</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{formatPhp(charge.amountPhp)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
 				)}
 			</section>
 
