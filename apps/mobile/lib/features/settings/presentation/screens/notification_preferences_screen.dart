@@ -157,7 +157,10 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   QCard(
                     key: const Key('notification-quiet-hours-group'),
-                    padding: EdgeInsets.zero,
+                    // Stacked (large text), the switch has no inset of its own and the
+                    // title ran flush to the card's edge (MQA-9, 10/29); the categories
+                    // above get the same inset from their own Padding.
+                    padding: stacked ? _stackedInset : EdgeInsets.zero,
                     child: Material(
                       type: MaterialType.transparency,
                       child: _PreferenceSwitch(
@@ -197,7 +200,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                     QCard(
                       key: const Key('notification-quiet-hours-override-group'),
-                      padding: EdgeInsets.zero,
+                      padding: stacked ? _stackedInset : EdgeInsets.zero,
                       child: Material(
                         type: MaterialType.transparency,
                         // NTF-16: a short label, with the sentence it used to be
@@ -230,6 +233,11 @@ class NotificationPreferencesScreen extends StatelessWidget {
 /// midnight is the normal case and needs no handling here; `QuietHours.contains` owns the
 /// wrap. The one value refused is `from == to`: the domain treats it as silencing nothing,
 /// and a user who picked it would read it as silencing everything.
+/// The horizontal inset a stacked switch row needs inside a card with no padding.
+const EdgeInsets _stackedInset = EdgeInsets.symmetric(
+  horizontal: AppSpacing.md,
+);
+
 class _QuietHoursTimes extends StatefulWidget {
   const _QuietHoursTimes({
     super.key,
