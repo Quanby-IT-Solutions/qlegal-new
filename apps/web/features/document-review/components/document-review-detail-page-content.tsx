@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -54,6 +54,7 @@ import { ClientIenSignActions } from "@/features/document-review/components/clie
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
 	useAcceptAssignedEnpMutation,
@@ -101,6 +102,20 @@ import {
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function formatTimestamp(iso: string | Date): string {
+	const date = typeof iso === "string" ? new Date(iso) : iso
+	if (Number.isNaN(date.getTime())) return ""
+	return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+}
+
+type ReviewProgressStep = {
+	key: string
+	title: string
+	description: string
+	timestamp: string | Date | null
+	state: "complete" | "current" | "pending" | "stopped"
 }
 
 type DocumentPreviewRow = {
