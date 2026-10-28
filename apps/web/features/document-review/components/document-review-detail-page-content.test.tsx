@@ -143,6 +143,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({
 		data: undefined,
 		isPending: false,
+		refetch: vi.fn(),
 	}),
 	useCancelAppointmentMutation: () => ({
 		mutateAsync: vi.fn(),

@@ -5,6 +5,7 @@ import {
 	applyProofSubmission,
 	assertCanConfirmExternalPayment,
 	externalPaymentBrandLabel,
+	externalProofPausesQuoteTimer,
 	externalQuotePaymentSummary,
 	isExternalPaymentIntent,
 	sameExternalDetails,
@@ -17,7 +18,10 @@ const DETAILS = {
 }
 const NOW = new Date("2026-10-13T08:00:00.000Z")
 
-function makeIntent(overrides: Record<string, unknown> = {}, metadata: Record<string, unknown> = {}) {
+function makeIntent(
+	overrides: Record<string, unknown> = {},
+	metadata: Record<string, unknown> = {}
+) {
 	return {
 		id: "intent-1",
 		provider: "external",
@@ -105,6 +109,15 @@ describe("applyProofSubmission", () => {
 		).toThrow(/not set up for direct payment/)
 	})
 
+	it("stores the quote time left when proof pauses the payment window", () => {
+		const result = applyProofSubmission(
+			makeIntent(),
+			{ proofFileObjectId: "file-3", referenceNo: "REF-3", pausedQuoteRemainingMs: 125_000.8 },
+			NOW
+		)
+		expect(result.metadata.pausedQuoteRemainingMs).toBe(125_000)
+	})
+
 	it("refuses settled intents", () => {
 		expect(() =>
 			applyProofSubmission(
@@ -131,15 +144,36 @@ describe("applyProofRejection", () => {
 			proofFileObjectId: null,
 			referenceNo: null,
 			proofSubmittedAt: null,
+			pausedQuoteRemainingMs: null,
 			rejectionReason: "Amount not received",
 			rejectedAt: NOW.toISOString(),
 		})
 	})
 
 	it("refuses when no proof is under review", () => {
-		expect(() => applyProofRejection(makeIntent(), "reason", NOW)).toThrow(
-			/no submitted proof/
-		)
+		expect(() => applyProofRejection(makeIntent(), "reason", NOW)).toThrow(/no submitted proof/)
+	})
+})
+
+describe("externalProofPausesQuoteTimer", () => {
+	it("pauses while a quote proof is under review", () => {
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent({ status: "processing" }, { proofFileObjectId: "file-1" })
+			)
+		).toBe(true)
+	})
+
+	it("does not pause meeting-extension proofs or unsubmitted quotes", () => {
+		expect(externalProofPausesQuoteTimer(makeIntent())).toBe(false)
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent(
+					{ status: "processing" },
+					{ proofFileObjectId: "file-1", renMeetingExtension: true }
+				)
+			)
+		).toBe(false)
 	})
 })
 
@@ -150,17 +184,13 @@ describe("assertCanConfirmExternalPayment", () => {
 	})
 
 	it("refuses before the client submits proof", () => {
-		expect(() => assertCanConfirmExternalPayment(makeIntent())).toThrow(
-			/has not submitted proof/
-		)
+		expect(() => assertCanConfirmExternalPayment(makeIntent())).toThrow(/has not submitted proof/)
 	})
 })
 
 describe("sameExternalDetails", () => {
 	it("ignores surrounding whitespace", () => {
-		expect(
-			sameExternalDetails(DETAILS, { ...DETAILS, accountName: " Juan Dela Cruz " })
-		).toBe(true)
+		expect(sameExternalDetails(DETAILS, { ...DETAILS, accountName: " Juan Dela Cruz " })).toBe(true)
 	})
 
 	it("detects a changed account number", () => {
