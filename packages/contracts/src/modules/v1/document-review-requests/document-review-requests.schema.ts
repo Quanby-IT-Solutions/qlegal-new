@@ -533,6 +533,8 @@ export const DocumentReviewRequestSchema = z.object({
 	clientPhone: z.string().nullable().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),

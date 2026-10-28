@@ -628,6 +628,8 @@ export function DocumentReviewQuoteDialog({
 									secretaryName={request?.quoteSecretaryName}
 									secretaryPhone={request?.quoteSecretaryPhone}
 									feeRequired={feeRequired && request?.quotePaymentChannel !== "cash"}
+									enpName={request?.enpName}
+									enpPolicy={request?.paymentCancellationPolicy}
 								/>
 							) : null}
 

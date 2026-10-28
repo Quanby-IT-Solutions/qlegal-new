@@ -67,6 +67,7 @@ import {
 } from "./consultation-duration-picker"
 import { ConsultationSchedulePicker } from "./consultation-schedule-picker"
 import { DocumentSigningDetailsStep } from "./document-signing-details-step"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { FirmEnpScheduleSlots } from "./firm-enp-schedule-slots"
 import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
@@ -92,6 +93,8 @@ interface PrincipalUploadDocumentFormProps {
 		displayName: string
 		inviteToken?: string
 		source?: "invite" | "directory"
+		/** Saved policy when the caller already has it. Otherwise the directory row is used. */
+		paymentCancellationPolicy?: string | null
 	} | null
 	/** Prefill from Find a Notary open-slot selection (ISO datetime). */
 	initialScheduledAtIso?: string | null
@@ -189,6 +192,17 @@ export function PrincipalUploadDocumentForm({
 
 	/** Keep selected notary presence in sync with directory polls. */
 	const directoryQ = useNotaryDirectoryQuery({})
+	const lockedDirectoryEnp = lockedEnp?.id
+		? directoryQ.data?.find(entry => entry.id === lockedEnp.id)
+		: undefined
+	const enpDisplayName = notary
+		? `${notary.firstName} ${notary.lastName}`.trim()
+		: lockedEnp?.displayName
+	const enpPolicy =
+		lockedEnp?.paymentCancellationPolicy?.trim() ||
+		lockedDirectoryEnp?.paymentCancellationPolicy?.trim() ||
+		notary?.paymentCancellationPolicy?.trim() ||
+		null
 	React.useEffect(() => {
 		if (!notary?.id || !directoryQ.data) return
 		const fresh = directoryQ.data.find(n => n.id === notary.id)
@@ -707,6 +721,9 @@ export function PrincipalUploadDocumentForm({
 								onChange={setLegalSpecializations}
 							/>
 						) : null}
+						{isConsultation ? (
+							<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
+						) : null}
 					</>
 				) : (
 					<div className="space-y-8">
@@ -755,6 +772,7 @@ export function PrincipalUploadDocumentForm({
 								showErrors={detailsAttempted}
 							/>
 						</section>
+						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
 					</div>
 				)}
 			</div>

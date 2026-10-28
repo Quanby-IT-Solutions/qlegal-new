@@ -118,6 +118,8 @@ export const AppointmentSchema = z.object({
 	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	description: z.string().nullable(),
 	status: AppointmentStatusEnum,

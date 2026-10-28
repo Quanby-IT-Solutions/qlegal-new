@@ -282,6 +282,11 @@ export function BookingQuoteReviewDialog({
 								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
 							}
 							feeRequired={feeRequired}
+							enpName={liveAppointment?.enpName ?? appointment?.enpName}
+							enpPolicy={
+								liveAppointment?.paymentCancellationPolicy ??
+								appointment?.paymentCancellationPolicy
+							}
 						/>
 					) : null}
 

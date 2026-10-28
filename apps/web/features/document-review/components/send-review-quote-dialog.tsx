@@ -1667,6 +1667,8 @@ export function SendReviewQuoteDialog({
 												secretaryName={secretaryName.trim()}
 												secretaryPhone={secretaryPhone.trim()}
 												feeRequired={paymentChannel.channel !== "cash"}
+												enpName={profileQ.data?.name}
+												enpPolicy={profileQ.data?.paymentCancellationPolicy}
 											/>
 										</section>
 									</>

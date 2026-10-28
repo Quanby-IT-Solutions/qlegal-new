@@ -76,7 +76,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/platform fee is strictly non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/and eDST fees are strictly non-refundable/i)).toBeVisible()
 		expect(screen.getByText(/at least four \(4\) hours/i)).toBeVisible()
 		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/send me a message through/i)).toBeVisible()
@@ -129,7 +129,7 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
-		expect(screen.queryByText(/platform fee is strictly non-refundable/i)).not.toBeInTheDocument()
+		expect(screen.queryByText(/and eDST fees are strictly non-refundable/i)).not.toBeInTheDocument()
 	})
 
 	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {

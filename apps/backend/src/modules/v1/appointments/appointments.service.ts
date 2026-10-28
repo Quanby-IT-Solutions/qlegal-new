@@ -9723,6 +9723,22 @@ export class AppointmentsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter(Boolean))]
+		const policyByEnpId = new Map<string, string>()
+		if (enpIds.length > 0) {
+			const policyRows = await db
+				.select({
+					userId: enpProfiles.userId,
+					paymentCancellationPolicy: enpProfiles.paymentCancellationPolicy,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, enpIds))
+			for (const policyRow of policyRows) {
+				const text = policyRow.paymentCancellationPolicy?.trim()
+				if (text) policyByEnpId.set(policyRow.userId, text)
+			}
+		}
+
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
 
@@ -9747,6 +9763,7 @@ export class AppointmentsService {
 					null,
 				enpId: row.enpUserId,
 				enpName,
+				paymentCancellationPolicy: policyByEnpId.get(row.enpUserId) ?? null,
 				title: row.title,
 				description: row.description,
 				status: row.status,

@@ -7758,6 +7758,20 @@ export class DocumentReviewRequestsService {
 				if (await firmSubOrgIdForEnpUser(enpId)) firmEnpIds.add(enpId)
 			})
 		)
+		const policyByEnpId = new Map<string, string>()
+		if (uniqueEnpIds.length > 0) {
+			const policyRows = await db
+				.select({
+					userId: enpProfiles.userId,
+					paymentCancellationPolicy: enpProfiles.paymentCancellationPolicy,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, uniqueEnpIds))
+			for (const policyRow of policyRows) {
+				const text = policyRow.paymentCancellationPolicy?.trim()
+				if (text) policyByEnpId.set(policyRow.userId, text)
+			}
+		}
 
 		const requestIds = rows.map(r => r.id)
 		const fileRows = requestIds.length
@@ -8064,6 +8078,9 @@ export class DocumentReviewRequestsService {
 				clientPhone: row.clientPhoneE164 ?? null,
 				enpId: row.enpUserId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
+				paymentCancellationPolicy: row.enpUserId
+					? (policyByEnpId.get(row.enpUserId) ?? null)
+					: null,
 				title: row.title,
 				note: row.note,
 				notarizationType: row.notarizationType,

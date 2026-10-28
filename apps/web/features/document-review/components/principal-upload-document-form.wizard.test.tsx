@@ -5,6 +5,16 @@ import { describe, expect, it, vi } from "vitest"
 
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
+const directory = vi.hoisted(() => ({
+	data: [] as Array<{
+		id: string
+		firstName: string
+		lastName: string
+		paymentCancellationPolicy: string | null
+		isOnline: boolean
+	}>,
+}))
+
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }))
@@ -32,7 +42,8 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
-	useNotaryDirectoryQuery: () => ({ data: [], isLoading: false }),
+	useNotaryDirectoryQuery: () => ({ data: directory.data, isLoading: false }),
+	useEnpOpenSlotsQuery: () => ({ data: [], isLoading: false }),
 }))
 
 vi.mock("../api/document-review.hooks", () => ({
@@ -67,6 +78,7 @@ function dropzoneBeforeMode(): boolean {
 
 describe("PrincipalUploadDocumentForm wizard", () => {
 	it("opens notarization on the dropzone, disables Continue with no files, and shows both detail errors", async () => {
+		directory.data = []
 		const { container } = render(<PrincipalUploadDocumentForm />)
 
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
@@ -126,7 +138,60 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
 	})
 
+	it("shows a locked ENP's saved policy on the consultation step", () => {
+		directory.data = [
+			{
+				id: "enp_1",
+				firstName: "Maria",
+				lastName: "Santos",
+				paymentCancellationPolicy: "Cancel 48 hours ahead for a courtesy reschedule.",
+				isOnline: true,
+			},
+		]
+
+		render(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
+			/>
+		)
+
+		expect(screen.getByText("Atty. Maria Santos's payment & cancellation policy")).toBeInTheDocument()
+		expect(screen.getByText("Cancel 48 hours ahead for a courtesy reschedule.")).toBeInTheDocument()
+		expect(
+			screen.queryByText(/at least four \(4\) hours before your scheduled appointment/i)
+		).not.toBeInTheDocument()
+	})
+
+	it("prefers a policy carried on the locked ENP over the directory row", () => {
+		directory.data = [
+			{
+				id: "enp_1",
+				firstName: "Maria",
+				lastName: "Santos",
+				paymentCancellationPolicy: "From the directory.",
+				isOnline: true,
+			},
+		]
+
+		render(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{
+					id: "enp_1",
+					displayName: "Atty. Maria Santos",
+					source: "invite",
+					paymentCancellationPolicy: "From the invite.",
+				}}
+			/>
+		)
+
+		expect(screen.getByText("From the invite.")).toBeInTheDocument()
+		expect(screen.queryByText("From the directory.")).not.toBeInTheDocument()
+	})
+
 	it("keeps consultations on a single request step", () => {
+		directory.data = []
 		render(<PrincipalUploadDocumentForm lockConsultationRen />)
 
 		expect(screen.queryByText(/of 2/)).not.toBeInTheDocument()
