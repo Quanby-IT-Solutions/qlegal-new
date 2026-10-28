@@ -227,9 +227,8 @@ export function PrincipalUploadDocumentForm({
 	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
 		DOCUMENT_UPLOAD_LIMIT_BASE_MB
 	)
-	const [wizardStep, setWizardStep] = React.useState<"request" | "signing" | "notarization">(
-		"request"
-	)
+	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
+	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
 	const [signingByFile, setSigningByFile] = React.useState<Record<string, DocumentSigningDetails>>(
 		{}
 	)
@@ -314,35 +313,17 @@ export function PrincipalUploadDocumentForm({
 		return signingByFile[fileObjectId] ?? createDefaultSigningDetails(profile?.name ?? "")
 	}
 
-	const attachedSigningDetails = uploadedDocs.map(doc => signingDetailsFor(doc.fileObjectId))
-	const signingDetailsValid =
-		uploadedDocs.length > 0 &&
-		attachedSigningDetails.every(details =>
-			validateSigningDetails(details, {
-				clientEmail: profile?.email,
-				requireWitnessEmail: sessionMode !== "hybrid",
-			}).valid
-		)
-
 	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
 	}
 
-	const notarizationDocumentsValid =
-		uploadedDocs.length > 0 &&
-		uploadedDocs.every(
-			doc => validateNotarizationDocumentDetails(notarizationDetailsFor(doc.fileObjectId)).valid
-		)
-	const notarizationAppointmentValid = validateNotarizationAppointment(
-		notarizationRequest.scheduledNotarizationAt
-	).valid
-
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	function advanceFromRequestStep() {
-		if (!hasPhone || !isValid) return
+		if (!hasPhone || !isValid || uploadedDocs.length < 1) return
 		if (hybridParticipantsForSubmit() === null) return
-		setWizardStep("signing")
+		setDetailsAttempted(false)
+		setWizardStep("details")
 	}
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
@@ -365,13 +346,35 @@ export function PrincipalUploadDocumentForm({
 		scheduledSlotIso,
 	})
 	const wizardSteps = isConsultation
-		? [{ key: "request", label: "Request details" }]
+		? [{ key: "request" as const, label: "Request details" }]
 		: [
-				{ key: "request", label: "Upload document" },
-				{ key: "signing", label: "Signing details" },
-				{ key: "notarization", label: "Notarization details" },
+				{ key: "request" as const, label: "Upload & notarization mode" },
+				{ key: "details" as const, label: "Document details" },
 			]
 	const activeWizardIndex = wizardSteps.findIndex(step => step.key === wizardStep)
+
+	function collectDocumentDetailErrors(): string[] {
+		const errors: string[] = []
+		for (const doc of uploadedDocs) {
+			const label = doc.displayName?.trim() || "Document"
+			const signing = validateSigningDetails(signingDetailsFor(doc.fileObjectId), {
+				clientEmail: profile?.email,
+				requireWitnessEmail: sessionMode !== "hybrid",
+			})
+			if (!signing.valid) {
+				errors.push(...signing.errors.map(error => `${label}: ${error}`))
+			}
+			const notarization = validateNotarizationDocumentDetails(
+				notarizationDetailsFor(doc.fileObjectId)
+			)
+			if (!notarization.valid) {
+				errors.push(...notarization.errors.map(error => `${label}: ${error}`))
+			}
+		}
+		const appointment = validateNotarizationAppointment(notarizationRequest.scheduledNotarizationAt)
+		if (!appointment.valid) errors.push(...appointment.errors)
+		return errors
+	}
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -388,12 +391,14 @@ export function PrincipalUploadDocumentForm({
 			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
-		if (!isConsultation && wizardStep !== "notarization") return
-		if (
-			!isConsultation &&
-			(!signingDetailsValid || !notarizationDocumentsValid || !notarizationAppointmentValid)
-		)
-			return
+		if (!isConsultation && wizardStep !== "details") return
+		if (!isConsultation) {
+			const detailErrors = collectDocumentDetailErrors()
+			if (detailErrors.length > 0) {
+				setDetailsAttempted(true)
+				return
+			}
+		}
 
 		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your appointment.")
@@ -513,6 +518,11 @@ export function PrincipalUploadDocumentForm({
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
 				<nav aria-label="Upload request progress">
+					{!isConsultation ? (
+						<p className="text-muted-foreground mb-2 text-xs">
+							{activeWizardIndex + 1} of {wizardSteps.length}
+						</p>
+					) : null}
 					<ol className="flex items-center">
 						{wizardSteps.map((step, index) => (
 							<React.Fragment key={step.key}>
@@ -556,6 +566,40 @@ export function PrincipalUploadDocumentForm({
 				</nav>
 				{wizardStep === "request" ? (
 					<>
+						<section id={tourAnchors.documentUpload} className="space-y-3">
+							<SectionHeading
+								icon={File01Icon}
+								title={
+									isConsultation
+										? "Attach documents (optional for Consultation)"
+										: "Attach documents"
+								}
+								description={
+									isConsultation
+										? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
+										: undefined
+								}
+							/>
+							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
+								{requiresNotaryPick && !notary ? (
+									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+										Select one of your firm’s notaries below before attaching files.
+									</p>
+								) : (
+									<DocumentsUploadStep
+										notaryId={targetEnpId}
+										uploaded={uploadedDocs}
+										onChange={setUploadedDocs}
+										onUploadingChange={setDocsUploading}
+										skipTotalUploadLimit={isConsultation}
+										uploadLimitMb={uploadLimitMb}
+										allowUploadLimitChoice={!isConsultation}
+										onUploadLimitChange={setUploadLimitMb}
+										showJuratUploadNotice
+									/>
+								)}
+							</ClientUploadPhoneGate>
+						</section>
 						{lockedEnp ? (
 							<section className="space-y-3">
 								<SectionHeading
@@ -698,75 +742,55 @@ export function PrincipalUploadDocumentForm({
 								onChange={setLegalSpecializations}
 							/>
 						) : null}
-
-						<section id={tourAnchors.documentUpload} className="space-y-3">
-							<SectionHeading
-								icon={File01Icon}
-								title={
-									isConsultation
-										? "Attach documents (optional for Consultation)"
-										: "Attach documents"
-								}
-								description={
-									isConsultation
-										? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
-										: undefined
-								}
-							/>
-							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
-								{requiresNotaryPick && !notary ? (
-									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-										Select one of your firm’s notaries above before attaching files.
-									</p>
-								) : (
-									<DocumentsUploadStep
-										notaryId={targetEnpId}
-										uploaded={uploadedDocs}
-										onChange={setUploadedDocs}
-										onUploadingChange={setDocsUploading}
-										skipTotalUploadLimit={isConsultation}
-										uploadLimitMb={uploadLimitMb}
-										allowUploadLimitChoice={!isConsultation}
-										onUploadLimitChange={setUploadLimitMb}
-										showJuratUploadNotice
-									/>
-								)}
-							</ClientUploadPhoneGate>
-						</section>
 					</>
-				) : wizardStep === "signing" ? (
-					<div className="space-y-4">
-						{uploadedDocs.map((doc, index) => (
-							<DocumentSigningDetailsStep
-								key={doc.fileObjectId}
-								documentName={doc.displayName}
-								idPrefix={`upload-doc-${index}-`}
-								value={signingDetailsFor(doc.fileObjectId)}
-								onChange={next =>
-									setSigningByFile(current => ({ ...current, [doc.fileObjectId]: next }))
-								}
-								principalName={profile?.name}
-								clientEmail={profile?.email}
-								sessionMode={sessionMode ?? undefined}
-								disabled={createMutation.isPending}
-							/>
-						))}
-					</div>
 				) : (
-					<NotarizationRequestDetailsStep
-						documents={uploadedDocs}
-						detailsByFile={notarizationByFile}
-						onDocumentChange={(fileObjectId, value) =>
-							setNotarizationByFile(current => ({ ...current, [fileObjectId]: value }))
-						}
-						scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
-						onScheduleChange={scheduledNotarizationAt =>
-							setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
-						}
-						notarizationType="acknowledgment"
-						enpId={targetEnpId}
-						disabled={createMutation.isPending}
-					/>
+					<div className="space-y-8">
+						{detailsAttempted ? (
+							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+								{collectDocumentDetailErrors().map(error => (
+									<li key={error}>{error}</li>
+								))}
+							</ul>
+						) : null}
+						<section className="space-y-3">
+							<h3 className="text-sm font-semibold">Signing details</h3>
+							<div className="space-y-4">
+								{uploadedDocs.map((doc, index) => (
+									<DocumentSigningDetailsStep
+										key={doc.fileObjectId}
+										documentName={doc.displayName}
+										idPrefix={`upload-doc-${index}-`}
+										value={signingDetailsFor(doc.fileObjectId)}
+										onChange={next =>
+											setSigningByFile(current => ({ ...current, [doc.fileObjectId]: next }))
+										}
+										principalName={profile?.name}
+										clientEmail={profile?.email}
+										sessionMode={sessionMode ?? undefined}
+										disabled={createMutation.isPending}
+									/>
+								))}
+							</div>
+						</section>
+						<section className="space-y-3">
+							<h3 className="text-sm font-semibold">Notarization details</h3>
+							<NotarizationRequestDetailsStep
+								documents={uploadedDocs}
+								detailsByFile={notarizationByFile}
+								onDocumentChange={(fileObjectId, value) =>
+									setNotarizationByFile(current => ({ ...current, [fileObjectId]: value }))
+								}
+								scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
+								onScheduleChange={scheduledNotarizationAt =>
+									setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
+								}
+								notarizationType="acknowledgment"
+								enpId={targetEnpId}
+								disabled={createMutation.isPending}
+								showErrors={detailsAttempted}
+							/>
+						</section>
+					</div>
 				)}
 			</div>
 			<div
@@ -778,43 +802,33 @@ export function PrincipalUploadDocumentForm({
 						Cancel
 					</Button>
 				) : null}
-				{wizardStep !== "request" ? (
+				{wizardStep === "details" ? (
 					<Button
 						type="button"
 						variant="outline"
-						onClick={() => setWizardStep(wizardStep === "notarization" ? "signing" : "request")}
+						onClick={() => {
+							setDetailsAttempted(false)
+							setWizardStep("request")
+						}}
 						disabled={createMutation.isPending}
 					>
 						Back
 					</Button>
 				) : null}
 				<Button
-					type={
-						wizardStep === "request" && isConsultation
-							? "submit"
-							: wizardStep === "notarization"
-								? "submit"
-								: "button"
-					}
+					type={wizardStep === "details" || isConsultation ? "submit" : "button"}
 					onClick={
 						wizardStep === "request" && !isConsultation
 							? () => {
 									advanceFromRequestStep()
 								}
-							: wizardStep === "signing"
-								? () => {
-										if (signingDetailsValid) setWizardStep("notarization")
-									}
-								: undefined
+							: undefined
 					}
 					disabled={
 						!kycVerified ||
 						!hasPhone ||
-						(isConsultation && wizardStep === "request" ? !isValid : false) ||
-						(wizardStep === "request" && !isConsultation ? !isValid : false) ||
-						(wizardStep === "signing" && !signingDetailsValid) ||
-						(wizardStep === "notarization" &&
-							(!notarizationDocumentsValid || !notarizationAppointmentValid)) ||
+						(wizardStep === "request" &&
+							(!isValid || (!isConsultation && uploadedDocs.length < 1))) ||
 						createMutation.isPending ||
 						docsUploading
 					}
@@ -825,10 +839,8 @@ export function PrincipalUploadDocumentForm({
 						: docsUploading
 							? "Uploading…"
 							: wizardStep === "request" && !isConsultation
-								? "Continue to signing details"
-								: wizardStep === "signing"
-									? "Continue to notarization details"
-									: "Submit request"}
+								? "Continue to document details"
+								: "Submit request"}
 				</Button>
 			</div>
 		</form>
