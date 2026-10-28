@@ -6688,6 +6688,10 @@
   "@helpFaqPhoneAnswer": {
     "description": "SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32)."
   },
+  "helpFaqPhoneAnswerNoLine": "Not by phone yet. Chat with our support team and a person will walk you through it. You can also ask a family member to sit with you while you use the app.",
+  "@helpFaqPhoneAnswerNoLine": {
+    "description": "MQA-8 (10/29): the phone answer while no hotline is configured (Annex E #9 open), so it does not tell the user to call a number the app cannot show."
+  },
   "opsMaintenanceTitle": "We'll be right back",
   "@opsMaintenanceTitle": {
     "description": "OPS-1 / FR-GEN-10 — the maintenance screen heading, verbatim from the proposed design. Non-alarming: it says we are coming back, not that something broke."

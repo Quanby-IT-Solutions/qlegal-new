@@ -228,6 +228,7 @@ class HelpScreen extends StatelessWidget {
                       else
                         for (final (int index, FaqItem item) in FaqItem.all(
                           l10n,
+                          hasPhoneLine: contact.isConfigured,
                         ).indexed)
                           HelpActionItem(
                             key: ValueKey<String>('help-faq-$index'),

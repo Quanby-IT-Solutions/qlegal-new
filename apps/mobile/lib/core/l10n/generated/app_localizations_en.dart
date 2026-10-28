@@ -5252,6 +5252,10 @@ class AppL10nEn extends AppL10n {
       'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.';
 
   @override
+  String get helpFaqPhoneAnswerNoLine =>
+      'Not by phone yet. Chat with our support team and a person will walk you through it. You can also ask a family member to sit with you while you use the app.';
+
+  @override
   String get opsMaintenanceTitle => 'We\'ll be right back';
 
   @override
@@ -15372,6 +15376,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get helpFaqPhoneAnswer =>
       '«Ÿéš. Çáļļ ûš áñð á péřšôñ ŵîļļ ŵáļķ ÿôû ţĥřôûğĥ îţ. Ÿôû çáñ áļšô ášķ á fámîļÿ mémbéř ţô šîţ ŵîţĥ ÿôû ŵĥîļé ÿôû ûšé ţĥé ápp. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpFaqPhoneAnswerNoLine =>
+      '«Ñôţ bÿ pĥôñé ÿéţ. Çĥáţ ŵîţĥ ôûř šûppôřţ ţéám áñð á péřšôñ ŵîļļ ŵáļķ ÿôû ţĥřôûğĥ îţ. Ÿôû çáñ áļšô ášķ á fámîļÿ mémbéř ţô šîţ ŵîţĥ ÿôû ŵĥîļé ÿôû ûšé ţĥé ápp. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get opsMaintenanceTitle => '«Ŵé\'ļļ bé řîğĥţ báçķ ng ang mga»';

@@ -8952,6 +8952,12 @@ abstract class AppL10n {
   /// **'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.'**
   String get helpFaqPhoneAnswer;
 
+  /// MQA-8 (10/29): the phone answer while no hotline is configured (Annex E #9 open), so it does not tell the user to call a number the app cannot show.
+  ///
+  /// In en, this message translates to:
+  /// **'Not by phone yet. Chat with our support team and a person will walk you through it. You can also ask a family member to sit with you while you use the app.'**
+  String get helpFaqPhoneAnswerNoLine;
+
   /// OPS-1 / FR-GEN-10 — the maintenance screen heading, verbatim from the proposed design. Non-alarming: it says we are coming back, not that something broke.
   ///
   /// In en, this message translates to:

@@ -170,7 +170,14 @@ class FaqItem {
   final String answer;
 
   /// The five the proposed design lists, in its order.
-  static List<FaqItem> all(AppL10n l10n) => <FaqItem>[
+  ///
+  /// [hasPhoneLine] is `SupportContact.isConfigured`. Without a number the phone answer
+  /// points to chat instead of saying "Call us" (MQA-8, 10/29): the page shows no number
+  /// to call, so the promise could not be kept.
+  static List<FaqItem> all(
+    AppL10n l10n, {
+    bool hasPhoneLine = false,
+  }) => <FaqItem>[
     FaqItem(
       question: l10n.helpFaqJuratQuestion,
       answer: l10n.helpFaqJuratAnswer,
@@ -183,7 +190,9 @@ class FaqItem {
     FaqItem(question: l10n.helpFaqIdsQuestion, answer: l10n.helpFaqIdsAnswer),
     FaqItem(
       question: l10n.helpFaqPhoneQuestion,
-      answer: l10n.helpFaqPhoneAnswer,
+      answer: hasPhoneLine
+          ? l10n.helpFaqPhoneAnswer
+          : l10n.helpFaqPhoneAnswerNoLine,
     ),
   ];
 }
