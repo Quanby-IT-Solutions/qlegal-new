@@ -44,6 +44,8 @@ interface ConsultationLawyerCardProps {
 	kind: ConsultationProfessionalKind
 	purpose?: BookingPurpose
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
+	/** Opens the chat modal for this professional over the directory. */
+	onChat?: (lawyer: NotaryDirectoryEntry, kind: ConsultationProfessionalKind) => void
 }
 
 export function ConsultationLawyerCard({
@@ -51,6 +53,7 @@ export function ConsultationLawyerCard({
 	kind,
 	purpose = "consultation",
 	onSelectSlot,
+	onChat,
 }: ConsultationLawyerCardProps) {
 	const [bioExpanded, setBioExpanded] = React.useState(false)
 	const displayName = lawyerDisplayName(lawyer)
@@ -76,7 +79,13 @@ export function ConsultationLawyerCard({
 							{initials}
 						</AvatarFallback>
 					</Avatar>
-					<ConsultationProfileChatQr userId={lawyer.id} name={displayName} kind={kind} />
+					<ConsultationProfileChatQr
+						userId={lawyer.id}
+						name={displayName}
+						kind={kind}
+						purpose={purpose}
+						onChat={() => onChat?.(lawyer, kind)}
+					/>
 
 					<div className="min-w-0 flex-1 space-y-3">
 						<div className="space-y-1">

@@ -136,6 +136,8 @@ export const UserProfileSchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Short biography shown on the profile and on Book a Consultation. */
 	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null or empty means none is stored. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
 	/** BIR VAT registration; VAT is added to client quotes only when `vat`. ENP-only. */
@@ -376,6 +378,7 @@ export const UpdateProfileSchema = z
 		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		bionote: z.string().max(2000).optional(),
+		paymentCancellationPolicy: z.string().max(2000).optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
 		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 		tin: EnpTinInputSchema.optional(),

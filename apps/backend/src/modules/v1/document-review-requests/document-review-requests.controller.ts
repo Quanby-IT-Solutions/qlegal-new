@@ -271,6 +271,15 @@ export class DocumentReviewRequestsController {
 		)
 	}
 
+	@Implement(v1.documentReviewRequest.removeFile)
+	async removeFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.removeFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.removeFile(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.claim)
 	async claim(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {

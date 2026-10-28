@@ -17,7 +17,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { sessionUsesVideoMeeting } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -25,6 +25,7 @@ import { Card } from "@/core/components/ui/card"
 import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -33,6 +34,10 @@ import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
+import {
+	CLIENT_REQUESTED_TIME_LABEL,
+	formatClientRequestedTime,
+} from "../lib/client-requested-time"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -52,6 +57,7 @@ import {
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
@@ -210,6 +216,7 @@ function ReviewRequestFilesList({
 	files,
 	isQuoted,
 	fileBusy,
+	onView,
 	onDownload,
 	signingMode,
 	replaceRequest,
@@ -219,7 +226,8 @@ function ReviewRequestFilesList({
 }: {
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
-	fileBusy: { id: string; action: "download" } | null
+	fileBusy: { id: string; action: "view" | "download" } | null
+	onView?: (fileObjectId: string, displayName: string | null) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
@@ -252,15 +260,21 @@ function ReviewRequestFilesList({
 					) : null}
 					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
 						{group.files.map(f => {
+							const removedReason = f.removedReason?.trim() || ""
+							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 							const isDownloadBusy =
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
-							const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+							const showQuote =
+								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
+										"border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
+										removedReason
+											? "bg-muted/40 text-muted-foreground opacity-70"
+											: "bg-background",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
@@ -271,9 +285,15 @@ function ReviewRequestFilesList({
 										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
 									</span>
 									<div className="min-w-0 flex-1">
-										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+										<p
+											className={cn("truncate font-medium", removedReason && "line-through")}
+											title={f.displayName ?? "Document"}
+										>
 											{f.displayName ?? "Document"}
 										</p>
+										{removedReason ? (
+											<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
+										) : null}
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 											<span>{formatBytes(f.sizeBytes)}</span>
 											{isPreSigned ? (
@@ -304,7 +324,21 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
+									{removedReason ? null : (
 									<div className="flex shrink-0 items-center gap-1">
+										{onView ? (
+											<Button
+												type="button"
+												size="default"
+												variant="outline"
+												className="h-8 px-3.5 text-sm"
+												onClick={() => onView(f.fileObjectId, f.displayName)}
+												disabled={anyBusy}
+												aria-label={`Review ${f.displayName ?? "document"}`}
+											>
+												{isViewBusy ? "Opening…" : "Review"}
+											</Button>
+										) : null}
 										{replaceRequest ? (
 											<ReplaceReviewFileButton
 												request={replaceRequest}
@@ -330,6 +364,7 @@ function ReviewRequestFilesList({
 										</Button>
 										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
+									)}
 								</li>
 							)
 						})}
@@ -419,11 +454,15 @@ export function DocumentReviewCard({
 	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
-		action: "download"
+		action: "view" | "download"
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
+	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
+	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
+	const canReviewDocuments =
+		isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")
 
 	React.useEffect(() => {
 		if (isEnp) return
@@ -469,6 +508,18 @@ export function DocumentReviewCard({
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
+	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(r.quoteAppointmentId ?? undefined, {
+		enabled:
+			!isEnp &&
+			r.status === "quote_sent" &&
+			r.quotePaymentChannel === "external" &&
+			Boolean(r.quoteAppointmentId),
+		pollWhileUnpaid: false,
+	})
+	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
+	const externalPaymentPending = externalPaymentProofStatus === "submitted"
+	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
 	// The client sees it too. Their consultations and notarizations sat in one list looking
 	// identical — same card, same statuses — and the word for which service this was appeared
 	// only on the notary's side of the same component.
@@ -501,6 +552,11 @@ export function DocumentReviewCard({
 				? "Waiting for a lawyer"
 				: "Waiting for a notary"
 
+	function viewFile(fileObjectId: string, displayName: string | null) {
+		setReviewTarget({ fileObjectId, displayName })
+		setReviewDialogOpen(true)
+	}
+
 	async function downloadFile(fileObjectId: string, name: string | null) {
 		setFileBusy({ id: fileObjectId, action: "download" })
 		try {
@@ -530,7 +586,10 @@ export function DocumentReviewCard({
 
 	const hasCardActions =
 		awaitingClientDecision ||
-		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
+		(!isEnp &&
+			(r.status === "pending" ||
+				r.status === "open" ||
+				(r.status === "quote_sent" && !externalPaymentPending))) ||
 		(isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
@@ -579,7 +638,7 @@ export function DocumentReviewCard({
 					Cancel
 				</Button>
 			)}
-			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
+			{!isEnp && r.status === "quote_sent" && !externalPaymentPending && onReviewQuote && (
 				<Button size="default" onClick={() => onReviewQuote(r)}>
 					Review quote
 				</Button>
@@ -855,6 +914,25 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
+					{!isEnp && r.status === "quote_sent" && externalPaymentPending ? (
+						<ReviewCallout className="border-primary/30 bg-primary/5">
+							<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+							<p className="text-muted-foreground mt-0.5">
+								Your proof of payment was submitted. The Review quote button will return if the ENP
+								rejects the payment.
+							</p>
+						</ReviewCallout>
+					) : null}
+					{!isEnp && r.status === "quote_sent" && externalPaymentRejected ? (
+						<ReviewCallout className="border-destructive/30 bg-destructive/5">
+							<p className="font-medium">Payment rejected by the ENP</p>
+							<p className="text-muted-foreground mt-0.5">
+								{quotePaymentStatus?.externalPayment?.rejectionReason ??
+									"Please review the payment details and submit a new proof."}
+							</p>
+						</ReviewCallout>
+					) : null}
+
 					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
 						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />
 					) : null}
@@ -989,19 +1067,16 @@ export function DocumentReviewCard({
 						</div>
 					) : null}
 
-					{!HIDE_SCHEDULE_TIMES &&
-						!isConsultation &&
-						r.proposedSlots.length > 0 &&
-						r.status === "pending" && (
-							<div className="flex flex-wrap items-center gap-1.5">
-								<span className="text-muted-foreground text-sm">Preferred times:</span>
-								{r.proposedSlots.map(s => (
-									<Badge key={s} variant="secondary" className="text-[0.625rem] font-normal">
-										{formatSlotIso(s)}
-									</Badge>
-								))}
-							</div>
-						)}
+					{!HIDE_SCHEDULE_TIMES && !isConsultation && r.proposedSlots.length > 0 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-sm">{CLIENT_REQUESTED_TIME_LABEL}</span>
+							{r.proposedSlots.map(s => (
+								<Badge key={s} variant="secondary" className="text-[0.625rem] font-normal">
+									{formatClientRequestedTime(s)}
+								</Badge>
+							))}
+						</div>
+					) : null}
 
 					{!isNotarizationComplete && r.files.length > 0 ? (
 						<ReviewRequestFilesList
@@ -1010,6 +1085,11 @@ export function DocumentReviewCard({
 							fileBusy={fileBusy}
 							signingMode={r.signingMode}
 							replaceRequest={replaceRequest}
+							onView={
+								canReviewDocuments
+									? (fileObjectId, displayName) => viewFile(fileObjectId, displayName)
+									: undefined
+							}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 							compact={isGrid && r.files.length > 3}
 							stacked={isGrid}
@@ -1042,6 +1122,17 @@ export function DocumentReviewCard({
 					</div>
 				) : null}
 			</Card>
+			<EnpReviewDocumentDialog
+				open={reviewDialogOpen}
+				onOpenChange={open => {
+					setReviewDialogOpen(open)
+					if (!open) setReviewTarget(null)
+				}}
+				reviewRequestId={r.id}
+				clientName={r.clientName}
+				target={reviewTarget}
+				showClientKyc={isEnp}
+			/>
 		</>
 	)
 }

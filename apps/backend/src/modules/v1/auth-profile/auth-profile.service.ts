@@ -920,6 +920,7 @@ export class AuthProfileService {
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
 				bionote: enpRow.bionote ?? null,
+				paymentCancellationPolicy: enpRow.paymentCancellationPolicy ?? null,
 				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
@@ -1012,6 +1013,7 @@ export class AuthProfileService {
 				servicesProvided: enpRow?.servicesProvided ?? [],
 				legalSpecializations: enpRow?.legalSpecializations ?? [],
 				bionote: enpRow?.bionote ?? null,
+				paymentCancellationPolicy: enpRow?.paymentCancellationPolicy ?? null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// HyperVerge writes use this same row, so a review shows up here as pending.
 				identityStatus,
@@ -1116,6 +1118,7 @@ export class AuthProfileService {
 			servicesProvided: [],
 			legalSpecializations: [],
 			bionote: null,
+			paymentCancellationPolicy: null,
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1605,6 +1608,10 @@ export class AuthProfileService {
 			}
 			if (data.bionote !== undefined) {
 				enpPatch.bionote = data.bionote.trim() || null
+				dirty = true
+			}
+			if (data.paymentCancellationPolicy !== undefined) {
+				enpPatch.paymentCancellationPolicy = data.paymentCancellationPolicy.trim() || null
 				dirty = true
 			}
 			if (data.notarialActRates !== undefined) {

@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import {
+	NewBookingSignerAdmissionModeSchema,
+	SignerAdmissionModeEnum,
+} from "../appointments/signer-admission-mode.js"
 
 export const IntakeFieldTypeSchema = z.enum([
 	"text",
@@ -62,7 +65,7 @@ export const UpsertEnterpriseIntakeWorkflowSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	enpDocumentTypeIds: z.array(z.string()).default([]),
 	downstreamKind: z.enum(["document_review", "appointment"]).default("document_review"),
-	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
+	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.default("shared_room"),
 	isActive: z.boolean().default(true),
 })
 

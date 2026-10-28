@@ -3,18 +3,30 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { useQueryClient } from "@tanstack/react-query"
 
 import {
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	type Appointment,
+	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
 import { Progress } from "@/core/components/ui/progress"
+import { orpc } from "@/services/orpc/client"
+
+// oRPC's OpenAPI client does not infer router keys.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const quoteListApi = orpc as any
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
+	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import {
+	announceExternalPaymentRejected,
+	forgetExternalPaymentRejection,
+} from "@/features/appointments/lib/external-payment-rejection-toast"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
 
@@ -44,7 +56,10 @@ function formatRemaining(seconds: number): string {
 type PendingQuote = Pick<
 	Appointment,
 	"id" | "title" | "status" | "scheduledAt" | "quoteSentAt" | "quoteExpiresAt" | "quoteTotalPhp"
-> & { reviewRequest?: DocumentReviewRequest }
+> & {
+	quotePaymentChannel?: Appointment["quotePaymentChannel"]
+	reviewRequest?: DocumentReviewRequest
+}
 
 function isPendingQuote(appointment: Pick<Appointment, "status" | "quoteSentAt">): boolean {
 	return appointment.status === "quote_sent" && Boolean(appointment.quoteSentAt)
@@ -59,8 +74,9 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 		status: "quote_sent",
 		scheduledAt: review.quoteScheduledAt ?? review.proposedSlots[0] ?? review.quoteSentAt,
 		quoteSentAt: review.quoteSentAt,
-		quoteExpiresAt: null,
+		quoteExpiresAt: review.quoteExpiresAt,
 		quoteTotalPhp: review.quoteTotalPhp ?? 0,
+		quotePaymentChannel: review.quotePaymentChannel,
 		reviewRequest: review,
 	}
 }
@@ -73,6 +89,7 @@ export function ClientPendingQuoteCountdown() {
 		includeDocumentReviewQuoteStaging: true,
 	})
 	const reviewsQ = useDocumentReviewRequestsQuery()
+	const queryClient = useQueryClient()
 	const [reviewRequest, setReviewRequest] = React.useState<DocumentReviewRequest | null>(null)
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
@@ -92,6 +109,7 @@ export function ClientPendingQuoteCountdown() {
 			quoteSentAt: item.quoteSentAt,
 			quoteExpiresAt: item.quoteExpiresAt,
 			quoteTotalPhp: item.quoteTotalPhp,
+			quotePaymentChannel: item.quotePaymentChannel,
 		}))
 		const reviewItems = (reviewsQ.data ?? [])
 			.map(reviewQuoteAsPendingQuote)
@@ -100,21 +118,66 @@ export function ClientPendingQuoteCountdown() {
 			...appointmentItems,
 			...reviewItems.filter(review => !appointmentItems.some(item => item.id === review.id)),
 		]
+		const ranked = items
+			.filter(isPendingQuote)
+			.map(item => ({
+				item,
+				expiresAt: item.quoteExpiresAt
+					? new Date(item.quoteExpiresAt).getTime()
+					: new Date(item.quoteSentAt as string).getTime() + QUOTE_WINDOW_MS,
+			}))
+			.sort((left, right) => left.expiresAt - right.expiresAt)
+		// A submitted proof freezes the deadline, so a paused quote can sit past the original
+		// timestamp until the ENP rejects it and the window starts again.
 		return (
-			items
-				.filter(isPendingQuote)
-				.map(item => ({
-					item,
-					expiresAt: item.quoteExpiresAt
-						? new Date(item.quoteExpiresAt).getTime()
-						: new Date(item.quoteSentAt as string).getTime() + QUOTE_WINDOW_MS,
-				}))
-				.filter(entry => entry.expiresAt > nowMs)
-				.sort((left, right) => left.expiresAt - right.expiresAt)[0] ?? null
+			ranked.find(entry => entry.expiresAt > nowMs) ??
+			ranked.find(entry => entry.item.quotePaymentChannel === "external") ??
+			null
 		)
 	}, [appointmentsQ.data, nowMs, reviewsQ.data])
+	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(
+		appointment?.item.quotePaymentChannel === "external" ? appointment.item.id : undefined,
+		{
+			enabled: appointment?.item.quotePaymentChannel === "external",
+			pollWhileUnpaid: false,
+		}
+	)
+	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
+	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
+	React.useEffect(() => {
+		const appointmentId = appointment?.item.id
+		if (!appointmentId) return
+		if (
+			externalPaymentProofStatus === "rejected" &&
+			previousExternalPaymentStatusRef.current === "submitted"
+		) {
+			announceExternalPaymentRejected(
+				appointmentId,
+				externalPaymentStatus?.externalPayment?.rejectionReason
+			)
+			void queryClient.invalidateQueries({ queryKey: quoteListApi.appointment.key() })
+			void queryClient.invalidateQueries({
+				queryKey: quoteListApi.documentReviewRequest.key(),
+			})
+		}
+		if (externalPaymentProofStatus === "submitted") forgetExternalPaymentRejection(appointmentId)
+		if (externalPaymentProofStatus)
+			previousExternalPaymentStatusRef.current = externalPaymentProofStatus
+	}, [
+		appointment?.item.id,
+		externalPaymentProofStatus,
+		externalPaymentStatus?.externalPayment?.rejectionReason,
+		queryClient,
+	])
 
-	if (!appointment) return null
+	if (
+		!appointment ||
+		externalPaymentProofStatus === "submitted" ||
+		appointment.expiresAt <= nowMs
+	) {
+		return null
+	}
 
 	const secondsLeft = Math.max(0, Math.ceil((appointment.expiresAt - nowMs) / 1000))
 	const quoteStartedAt = new Date(appointment.item.quoteSentAt as string).getTime()

@@ -25,6 +25,7 @@ import {
 	type ListMyClientBillingStatementsResult,
 	type SetClientBillingRetainerInput,
 	type UpdateClientBillingAccountInput,
+	type UpdateClientBillingRetainerCoverageInput,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -464,6 +465,40 @@ export class ClientBillingService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not end the retainer." })
 		}
 		return toRetainerView(ended)
+	}
+
+	async updateRetainerCoverage(
+		ctx: QlegalSessionContext | null,
+		input: UpdateClientBillingRetainerCoverageInput
+	): Promise<ClientBillingRetainer> {
+		const account = await this.loadAccountForEnp(ctx, input.accountId)
+		const coverage = input.coverage.trim()
+		const [active] = await db
+			.select()
+			.from(clientBillingRetainers)
+			.where(
+				and(
+					eq(clientBillingRetainers.accountId, account.id),
+					eq(clientBillingRetainers.status, "active")
+				)
+			)
+			.limit(1)
+		if (!active) {
+			throw new ORPCError("NOT_FOUND", { message: "This account has no active retainer." })
+		}
+		const [updated] = await db
+			.update(clientBillingRetainers)
+			.set({ coverage, updatedAt: new Date() })
+			.where(eq(clientBillingRetainers.id, active.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not update retainer coverage.",
+			})
+		}
+		const { periodStart, periodEnd } = billingPeriodContaining(new Date())
+		const usedMap = await this.retainerUsageByRetainerIds([updated.id], periodStart, periodEnd)
+		return toRetainerView(updated, usedMap.get(updated.id) ?? 0)
 	}
 
 	async grantAccount(

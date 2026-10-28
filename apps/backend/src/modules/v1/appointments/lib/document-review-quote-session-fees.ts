@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { documentReviewRequestFiles, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { activeReviewFileSql } from "@/modules/v1/document-review-requests/lib/active-review-file"
 
 export function sumReviewFileNotarialFees(files: { feePhp: number | null }[]): number {
 	let total = 0
@@ -32,7 +33,7 @@ export async function resolveDocumentReviewQuoteNotarialFeePhp(
 	const files = await db
 		.select({ feePhp: documentReviewRequestFiles.feePhp })
 		.from(documentReviewRequestFiles)
-		.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
+		.where(and(eq(documentReviewRequestFiles.reviewRequestId, review.id), activeReviewFileSql()))
 
 	const fromFiles = sumReviewFileNotarialFees(files)
 	if (fromFiles > 0) return fromFiles

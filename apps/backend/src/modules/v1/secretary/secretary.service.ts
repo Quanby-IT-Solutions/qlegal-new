@@ -1451,7 +1451,12 @@ export class SecretaryService {
 				displayName: documentReviewRequestFiles.displayName,
 			})
 			.from(documentReviewRequestFiles)
-			.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+			.where(
+				and(
+					inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
 		for (const row of rows) {
 			const files = filesById.get(row.reviewRequestId) ?? []
 			files.push({

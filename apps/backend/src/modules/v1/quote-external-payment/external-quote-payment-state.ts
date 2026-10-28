@@ -15,6 +15,11 @@ export type ExternalIntentMetadata = {
 	proofFileObjectId?: string | null
 	referenceNo?: string | null
 	proofSubmittedAt?: string | null
+	/**
+	 * Milliseconds left on the quote payment window when the client submitted proof.
+	 * The window stays frozen until the ENP rejects the proof.
+	 */
+	pausedQuoteRemainingMs?: number | null
 	rejectionReason?: string | null
 	rejectedAt?: string | null
 	confirmedByUserId?: string | null
@@ -98,10 +103,31 @@ function requireExternalIntent(intent: PaymentIntentRow | null): {
 	return { intent, meta }
 }
 
+/** A quote timer stays frozen while this direct-payment proof is waiting on the ENP. */
+export function externalProofPausesQuoteTimer(
+	row:
+		| {
+				provider: string
+				status: string
+				purpose: string | null
+				metadata: unknown
+		  }
+		| null
+		| undefined
+): boolean {
+	if (!row || row.provider !== "external" || row.status !== "processing") return false
+	if (row.purpose !== "meeting_session") return false
+	const meta = row.metadata
+	if (!meta || typeof meta !== "object") return false
+	const record = meta as ExternalIntentMetadata
+	if (!record.details || record.renMeetingExtension) return false
+	return true
+}
+
 /** Client uploaded proof: pending → processing. */
 export function applyProofSubmission(
 	current: PaymentIntentRow | null,
-	input: { proofFileObjectId: string; referenceNo: string },
+	input: { proofFileObjectId: string; referenceNo: string; pausedQuoteRemainingMs?: number },
 	now: Date
 ): { status: "processing"; metadata: ExternalIntentMetadata } {
 	const { intent, meta } = requireExternalIntent(current)
@@ -120,6 +146,10 @@ export function applyProofSubmission(
 			proofFileObjectId: input.proofFileObjectId,
 			referenceNo: input.referenceNo.trim(),
 			proofSubmittedAt: now.toISOString(),
+			pausedQuoteRemainingMs:
+				typeof input.pausedQuoteRemainingMs === "number"
+					? Math.max(0, Math.floor(input.pausedQuoteRemainingMs))
+					: null,
 			rejectionReason: null,
 			rejectedAt: null,
 		},
@@ -143,6 +173,7 @@ export function applyProofRejection(
 			proofFileObjectId: null,
 			referenceNo: null,
 			proofSubmittedAt: null,
+			pausedQuoteRemainingMs: null,
 			rejectionReason: reason.trim(),
 			rejectedAt: now.toISOString(),
 		},
@@ -150,7 +181,9 @@ export function applyProofRejection(
 }
 
 /** ENP may only confirm once the client has submitted proof. */
-export function assertCanConfirmExternalPayment(current: PaymentIntentRow | null): PaymentIntentRow {
+export function assertCanConfirmExternalPayment(
+	current: PaymentIntentRow | null
+): PaymentIntentRow {
 	const { intent, meta } = requireExternalIntent(current)
 	if (intent.status !== "processing" || !meta.proofFileObjectId) {
 		throw new ORPCError("BAD_REQUEST", {

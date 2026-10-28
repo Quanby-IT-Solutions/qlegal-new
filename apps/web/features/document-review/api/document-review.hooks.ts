@@ -13,6 +13,7 @@ import {
 	type DocumentReviewRequest,
 	type EnpClient,
 	type RejectDocumentReviewRequest,
+	type RemoveDocumentReviewFile,
 	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
@@ -151,6 +152,18 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useRemoveDocumentReviewFileMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RemoveDocumentReviewFile) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.removeFile(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

@@ -3,11 +3,49 @@ import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 /** First REN block, and each extension the ENP accepts. */
 export const REN_MEETING_BLOCK_MS = 30 * 60_000
 
+/** The ENP can add the next block during the last five minutes of the current one. */
+export const REN_MEETING_EXTEND_OFFER_MS = 5 * 60_000
+
 /**
  * After the clock hits zero the ENP can still add another block. The meeting is
  * ended only once this decision window has passed.
  */
 export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
+
+/** True while the ENP may press extend: the last 5 minutes, plus the short window after zero. */
+export function renMeetingExtensionOfferOpen(input: {
+	nowMs: number
+	meetingEndsAtMs: number
+}): boolean {
+	const remainingMs = input.meetingEndsAtMs - input.nowMs
+	return (
+		remainingMs <= REN_MEETING_EXTEND_OFFER_MS &&
+		remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
+	)
+}
+
+/**
+ * The ENP pressed extend. One block is added onto whatever time is still left,
+ * or onto now when the current block has already hit zero.
+ */
+export function renMeetingEndsAfterEnpExtend(input: {
+	nowMs: number
+	meetingEndsAtMs: number
+}): number {
+	return Math.max(input.nowMs, input.meetingEndsAtMs) + REN_MEETING_BLOCK_MS
+}
+
+/**
+ * The extend button already moved the clock by one block. Confirming the ₱50
+ * must not add a second block. A request that has not moved the clock yet
+ * (the end is still near the request time) still needs the block applied.
+ */
+export function renExtensionClockAlreadyApplied(input: {
+	extensionRequestedAtMs: number
+	meetingEndsAtMs: number
+}): boolean {
+	return input.meetingEndsAtMs >= input.extensionRequestedAtMs + REN_MEETING_BLOCK_MS - 10_000
+}
 
 /** Client session-fee add-on for one extra 30-minute block. Flat; no MDR or VAT. */
 export const REN_MEETING_EXTENSION_PHP = TOKEN_PHP_PER_TOKEN

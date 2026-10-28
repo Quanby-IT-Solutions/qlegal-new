@@ -37,6 +37,8 @@ interface NotarizationRequestDetailsStepProps {
 	notarizationType: WizardNotarizationType
 	enpId?: string | null
 	disabled?: boolean
+	/** Show field errors even before the client has typed in the field. */
+	showErrors?: boolean
 }
 
 export function NotarizationRequestDetailsStep({
@@ -48,6 +50,7 @@ export function NotarizationRequestDetailsStep({
 	notarizationType,
 	enpId = null,
 	disabled = false,
+	showErrors = false,
 }: NotarizationRequestDetailsStepProps) {
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
 	const documentTypes = documentTypesQ.data ?? []
@@ -137,7 +140,7 @@ export function NotarizationRequestDetailsStep({
 									</p>
 								) : null}
 							</div>
-							{started && !validation.valid ? (
+							{(showErrors || started) && !validation.valid ? (
 								<p className="text-destructive text-sm" role="alert">
 									{validation.errors[0]}
 								</p>
@@ -149,7 +152,9 @@ export function NotarizationRequestDetailsStep({
 			<Card>
 				<CardHeader>
 					<CardTitle>Preferred notarization appointment</CardTitle>
-					<CardDescription>One appointment time for every document in this request.</CardDescription>
+					<CardDescription>
+						One appointment time for every document in this request.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-1.5">
 					<Label htmlFor="upload-notarization-schedule">Appointment time</Label>
@@ -163,7 +168,7 @@ export function NotarizationRequestDetailsStep({
 					<p className="text-muted-foreground text-xs">
 						This is the appointment time, not the date the document was signed.
 					</p>
-					{appointmentStarted && !appointmentValidation.valid ? (
+					{(showErrors || appointmentStarted) && !appointmentValidation.valid ? (
 						<p className="text-destructive text-sm" role="alert">
 							{appointmentValidation.errors[0]}
 						</p>

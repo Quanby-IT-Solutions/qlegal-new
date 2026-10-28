@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
@@ -6,6 +6,9 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 import { brand } from "@/core/brand/brand"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
+
+const routerPush = vi.hoisted(() => vi.fn())
+const rejectMutate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 const requestFixture: DocumentReviewRequest = {
 	id: "review_123",
@@ -103,6 +106,10 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useRejectDocumentReviewRequestMutation: () => ({
+		mutateAsync: rejectMutate,
+		isPending: false,
+	}),
 	useSaveHybridParticipantsMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
@@ -133,6 +140,11 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		data: appointmentData,
 		refetch: appointmentRefetchMock,
 	}),
+	useBookingQuotePaymentStatusQuery: () => ({
+		data: undefined,
+		isPending: false,
+		refetch: vi.fn(),
+	}),
 	useCancelAppointmentMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
@@ -141,6 +153,16 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
+}))
+
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => <div>External payment review</div>,
+}))
+
+vi.mock("@/features/appointments/components/meeting/meeting-payment-qr", () => ({
+	MeetingPaymentQrCanvas: ({ label }: { label?: string }) => (
+		<div role="img" aria-label={label ?? "QR code"} />
+	),
 }))
 
 vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
@@ -154,7 +176,7 @@ vi.mock("@/features/appointments/components/appointment-enp-change-request-panel
 }))
 
 vi.mock("next/navigation", () => ({
-	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+	useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 	useSearchParams: () => new URLSearchParams(),
 }))
 
@@ -211,6 +233,9 @@ describe("DocumentReviewDetailPageContent", () => {
 		appointmentData = undefined
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
+		routerPush.mockReset()
+		rejectMutate.mockReset()
+		rejectMutate.mockResolvedValue(undefined)
 		socketHandlers.clear()
 		vi.stubGlobal(
 			"fetch",
@@ -227,11 +252,15 @@ describe("DocumentReviewDetailPageContent", () => {
 		vi.restoreAllMocks()
 	})
 
-	it("shows the client's mobile number on the upload details", () => {
+	it("shows the client's mobile number on the contact details", () => {
 		requestData = { ...requestFixture, clientPhone: "+639171234567" }
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
+		expect(screen.getByText("Contact details")).toBeVisible()
+		expect(screen.queryByText("Upload details")).not.toBeInTheDocument()
+		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument()
 		expect(screen.getByText("+639171234567")).toBeVisible()
 	})
 
@@ -240,7 +269,63 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByTestId("document-review-detail-skeleton")).toBeVisible()
+		const skeleton = screen.getByTestId("document-review-detail-skeleton")
+		expect(skeleton).toBeVisible()
+		expect(within(skeleton).queryByText(/status/i)).not.toBeInTheDocument()
+		expect(within(skeleton).queryByText(/progress/i)).not.toBeInTheDocument()
+		expect(skeleton.querySelectorAll(":scope > .space-y-4 > .rounded-xl")).toHaveLength(2)
+	})
+
+	it("hides the status progress card for an ENP on open, pending, and quote_sent reviews", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		const cases = [
+			{ status: "open" as const, action: "Decline" },
+			{ status: "pending" as const, action: "Decline" },
+			{ status: "quote_sent" as const, action: "Cancel quote" },
+		]
+
+		for (const item of cases) {
+			requestData = {
+				...requestFixture,
+				status: item.status,
+				enpId: "enp_123",
+				clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
+			}
+			const view = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument()
+			expect(screen.queryByText("Status")).not.toBeInTheDocument()
+			expect(screen.queryByText("Progress")).not.toBeInTheDocument()
+			expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
+			expect(screen.getByText("Documents", { selector: "[data-slot='card-title']" })).toBeVisible()
+			expect(screen.getByText("Contact details")).toBeVisible()
+			expect(screen.getByRole("button", { name: item.action })).toBeVisible()
+			view.unmount()
+		}
+	})
+
+	it("keeps claim share under Documents for an open client upload", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "open",
+			enpId: null,
+			enpName: null,
+			claimToken: "tok",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const documentsCard = screen
+			.getByText("Documents", { selector: "[data-slot='card-title']" })
+			.closest("[data-slot='card']")
+		expect(documentsCard).not.toBeNull()
+		expect(
+			within(documentsCard as HTMLElement).getByLabelText("Claim link for notary")
+		).toBeVisible()
+		expect(screen.queryByText("Status")).not.toBeInTheDocument()
+		expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
 	})
 
 	it("shows the hybrid signing setup read-only for the client while the quote is open", () => {
@@ -326,13 +411,10 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText("Progress")).toBeVisible()
-		expect(screen.getByText("4 of 4 steps")).toBeVisible()
-		expect(screen.getByText("Next: Join the live notarial session.")).toBeVisible()
-		expect(screen.getByText("Timeline history")).toBeVisible()
-		expect(screen.getByText("Quotation sent")).toBeVisible()
-		expect(screen.getByText("Payment received")).toBeVisible()
-		expect(screen.getByText("Session started")).toBeVisible()
+		expect(screen.getByText("Contact details")).toBeVisible()
+		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
+		expect(screen.queryByText("Progress")).not.toBeInTheDocument()
+		expect(screen.queryByText("Upload details")).not.toBeInTheDocument()
 	})
 
 	it("shows waiting for the schedule window after payment instead of an appointment handoff", () => {
@@ -518,11 +600,8 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		// Partial matchers: the timeline truncates long lines, so the DOM holds "…quo…".
-		expect(screen.getByText("Every step of this consultation.")).toBeVisible()
-		expect(screen.getAllByText(/reviewing this booking/).length).toBeGreaterThan(0)
-		expect(screen.getAllByText(/ENP \/ Lawyer/).length).toBeGreaterThan(0)
-		expect(screen.getAllByText(/client to accept and pay/).length).toBeGreaterThan(0)
+		expect(screen.getByText("Contact details")).toBeVisible()
+		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
 		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
 	})
 
@@ -541,9 +620,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByRole("button", { name: "Accept notary" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Deny notary" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
-		expect(
-			screen.getAllByText(/Accept or deny them before they send a quote/).length
-		).toBeGreaterThan(0)
+		expect(screen.getByText("Contact details")).toBeVisible()
 	})
 
 	it("hides send quote from the ENP until the client accepts", () => {
@@ -574,11 +651,59 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText("Every step of this notarization, in order.")).toBeVisible()
-		expect(screen.getAllByText(/reviewing this upload/).length).toBeGreaterThan(0)
-		// The consultation's vocabulary must not leak into the service it was written against.
+		expect(screen.getByText("Contact details")).toBeVisible()
+		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
 		expect(screen.queryByText(/ENP \/ Lawyer/)).not.toBeInTheDocument()
 		expect(screen.queryByText(/reviewing this booking/)).not.toBeInTheDocument()
+	})
+
+	async function submitDecline(reason: string, submitName: string) {
+		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: reason } })
+		fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: submitName }))
+		await waitFor(() =>
+			expect(rejectMutate).toHaveBeenCalledWith({
+				id: "review_123",
+				rejectionReason: reason,
+			})
+		)
+		expect(routerPush).toHaveBeenCalledWith("/appointments?tab=reviews")
+	}
+
+	it("declines an open review and returns to the review list", async () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = { ...requestFixture, status: "open", enpId: "enp_123", files: [] }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		fireEvent.click(screen.getByRole("button", { name: "Decline" }))
+		await submitDecline("Document is incomplete.", "Decline Request")
+	})
+
+	it("declines from the detail page and returns to the review list", async () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "pending",
+			clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		fireEvent.click(screen.getByRole("button", { name: "Decline" }))
+		await submitDecline("Document is incomplete.", "Decline Request")
+	})
+
+	it("labels a sent quote's decline as Cancel quote", async () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = { ...requestFixture, status: "quote_sent", files: [] }
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Cancel quote" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Cancel quote" }))
+		await submitDecline("Client asked to stop.", "Cancel quote")
 	})
 
 	it("shows consultation duration as 30 minutes when quoted", () => {

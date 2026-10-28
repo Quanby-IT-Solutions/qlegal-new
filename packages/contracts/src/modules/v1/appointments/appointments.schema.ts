@@ -118,6 +118,8 @@ export const AppointmentSchema = z.object({
 	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	description: z.string().nullable(),
 	status: AppointmentStatusEnum,
@@ -1064,6 +1066,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Short biography from the lawyer or ENP profile. */
 	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null when the ENP has not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),

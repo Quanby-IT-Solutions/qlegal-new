@@ -21,6 +21,7 @@ import {
 	SetClientBillingRetainerInputSchema,
 	ClientBillingRetainerSchema,
 	UpdateClientBillingAccountInputSchema,
+	UpdateClientBillingRetainerCoverageInputSchema,
 } from "./client-billing.schema.js"
 
 const tags = ["Client billing"]
@@ -84,6 +85,16 @@ export const clientBillingContract = {
 			tags,
 		})
 		.input(EndClientBillingRetainerInputSchema)
+		.output(ClientBillingRetainerSchema),
+
+	updateRetainerCoverage: oc
+		.route({
+			method: "PATCH",
+			path: "/client-billing/accounts/{accountId}/retainer/coverage",
+			summary: "ENP: update what the active retainer covers (without replacing it)",
+			tags,
+		})
+		.input(UpdateClientBillingRetainerCoverageInputSchema)
 		.output(ClientBillingRetainerSchema),
 
 	listEligibleClients: oc
