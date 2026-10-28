@@ -23,6 +23,19 @@ vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	),
 }))
 
+vi.mock("./enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: (props: {
+		open: boolean
+		showClientKyc?: boolean
+		target: { displayName: string | null } | null
+	}) =>
+		props.open ? (
+			<div role="dialog" data-kyc={String(Boolean(props.showClientKyc))}>
+				{props.target?.displayName}
+			</div>
+		) : null,
+}))
+
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
 	return {
 		id: "review_123",
@@ -144,8 +157,11 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
 		expect(screen.getByText("Document review")).toBeInTheDocument()
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveAttribute("data-kyc", "true")
+		expect(screen.getByRole("dialog")).toHaveTextContent("deed.pdf")
 		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
 			"href",
 			"/upload-document/review_123"
@@ -157,6 +173,33 @@ describe("DocumentReviewCard", () => {
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
 		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
 		expect(onApprove).toHaveBeenCalledWith("review_123")
+	})
+
+	it("does not offer Review to the client", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+						},
+					],
+				})}
+				isEnp={false}
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
 	})
 
 	it("hides Review/Download files when notarization is complete and tells clients about email", () => {

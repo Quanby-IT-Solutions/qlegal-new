@@ -1206,7 +1206,7 @@ export function SendReviewQuoteDialog({
 																	onClick={() => handleView(line.fileObjectId, line.label)}
 																>
 																	<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
-																	<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
+																	<span className="ml-1.5">{isViewBusy ? "…" : "Review"}</span>
 																</Button>
 																<Button
 																	type="button"
