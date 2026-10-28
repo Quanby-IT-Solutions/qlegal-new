@@ -549,4 +549,33 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
 	})
+
+	it("shows a removed document and its reason to the client", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+							removedReason: "Wrong affidavit",
+						},
+					],
+				})}
+				isEnp={false}
+			/>
+		)
+
+		expect(screen.getByText("deed.pdf").className).toContain("line-through")
+		expect(screen.getByText("Removed — Wrong affidavit")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+	})
 })

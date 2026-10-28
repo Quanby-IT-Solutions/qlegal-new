@@ -48,6 +48,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -106,6 +107,7 @@ import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
 	useDocumentReviewRequestQuery,
+	useRemoveDocumentReviewFileMutation,
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
@@ -282,6 +284,15 @@ export function SendReviewQuoteDialog({
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const removeFile = useRemoveDocumentReviewFileMutation()
+	const [removeTarget, setRemoveTarget] = React.useState<{
+		fileObjectId: string
+		label: string
+	} | null>(null)
+	const [removeReason, setRemoveReason] = React.useState("")
+	const [removedDuringSession, setRemovedDuringSession] = React.useState<
+		{ fileObjectId: string; label: string; reason: string }[]
+	>([])
 	const initializedRequestRef = React.useRef<string | null>(null)
 	const [hybridDraft, setHybridDraft] = React.useState<HybridSetupDraftState>({
 		dirty: false,
@@ -346,7 +357,12 @@ export function SendReviewQuoteDialog({
 	}, [documentTypesQ.data, request?.files])
 	React.useEffect(() => {
 		if (!open || !request) {
-			if (!open) initializedRequestRef.current = null
+			if (!open) {
+				initializedRequestRef.current = null
+				setRemovedDuringSession([])
+				setRemoveTarget(null)
+				setRemoveReason("")
+			}
 			return
 		}
 		if (initializedRequestRef.current === request.id) return
@@ -360,7 +376,7 @@ export function SendReviewQuoteDialog({
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
-			request.files.map(f => {
+			request.files.filter(f => !f.removedAt && !f.removedReason?.trim()).map(f => {
 				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
 				const configured = documentTypeOptions.find(
 					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
@@ -503,6 +519,44 @@ export function SendReviewQuoteDialog({
 	function handleView(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
 		setReviewDialogOpen(true)
+	}
+
+	const LAST_DOCUMENT_MESSAGE = "A notarization needs at least one document"
+
+	function openRemove(fileObjectId: string, label: string) {
+		if (lines.length < 2) {
+			toast.error(LAST_DOCUMENT_MESSAGE)
+			return
+		}
+		setRemoveReason("")
+		setRemoveTarget({ fileObjectId, label })
+	}
+
+	async function confirmRemove() {
+		if (!request || !removeTarget) return
+		const reason = removeReason.trim()
+		if (reason.length < 5) return
+		if (lines.length < 2) {
+			toast.error(LAST_DOCUMENT_MESSAGE)
+			setRemoveTarget(null)
+			return
+		}
+		try {
+			await removeFile.mutateAsync({
+				id: request.id,
+				fileObjectId: removeTarget.fileObjectId,
+				reason,
+			})
+			setLines(current => current.filter(line => line.fileObjectId !== removeTarget.fileObjectId))
+			setRemovedDuringSession(current => [
+				...current,
+				{ fileObjectId: removeTarget.fileObjectId, label: removeTarget.label, reason },
+			])
+			setRemoveTarget(null)
+			setRemoveReason("")
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error) || LAST_DOCUMENT_MESSAGE)
+		}
 	}
 
 	async function handleDownload(fileObjectId: string, name: string) {
@@ -1218,6 +1272,16 @@ export function SendReviewQuoteDialog({
 																	<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
 																	<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
 																</Button>
+																<Button
+																	type="button"
+																	variant="outline"
+																	size="sm"
+																	className="hover:border-destructive hover:text-destructive"
+																	disabled={fileBusy !== null || removeFile.isPending}
+																	onClick={() => openRemove(line.fileObjectId, line.label)}
+																>
+																	Remove
+																</Button>
 															</div>
 														</div>
 
@@ -1538,6 +1602,15 @@ export function SendReviewQuoteDialog({
 													</article>
 												)
 											})}
+											{removedDuringSession.map(row => (
+												<article
+													key={row.fileObjectId}
+													className="bg-muted/40 text-muted-foreground rounded-lg border p-4 opacity-70"
+												>
+													<p className="truncate text-sm font-medium line-through">{row.label}</p>
+													<p className="mt-1 text-xs">Removed — {row.reason}</p>
+												</article>
+											))}
 										</div>
 									)}
 								</section>
@@ -1792,6 +1865,55 @@ export function SendReviewQuoteDialog({
 							)}
 						</div>
 					</div>
+				</DialogContent>
+			</Dialog>
+			<Dialog
+				open={removeTarget !== null}
+				onOpenChange={next => {
+					if (!next && !removeFile.isPending) {
+						setRemoveTarget(null)
+						setRemoveReason("")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Remove document</DialogTitle>
+						<DialogDescription>
+							{removeTarget
+								? `Tell the client why ${removeTarget.label} is being removed from this quote.`
+								: "Tell the client why this document is being removed."}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-1.5">
+						<Label htmlFor="remove-document-reason">Reason</Label>
+						<Textarea
+							id="remove-document-reason"
+							value={removeReason}
+							onChange={event => setRemoveReason(event.target.value)}
+							rows={4}
+							maxLength={500}
+							placeholder="At least 5 characters. The client will see this reason."
+						/>
+					</div>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setRemoveTarget(null)}
+							disabled={removeFile.isPending}
+						>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							onClick={() => void confirmRemove()}
+							disabled={removeReason.trim().length < 5 || removeFile.isPending}
+						>
+							{removeFile.isPending ? "Removing…" : "Remove"}
+						</Button>
+					</DialogFooter>
 				</DialogContent>
 			</Dialog>
 			{request && !draft ? (

@@ -7838,15 +7838,12 @@ export class DocumentReviewRequestsService {
 						mime: fileObjects.mime,
 						sizeBytes: fileObjects.sizeBytes,
 						createdAt: documentReviewRequestFiles.createdAt,
+						removedAt: documentReviewRequestFiles.removedAt,
+						removedReason: documentReviewRequestFiles.removedReason,
 					})
 					.from(documentReviewRequestFiles)
 					.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
-					.where(
-						and(
-							inArray(documentReviewRequestFiles.reviewRequestId, requestIds),
-							activeReviewFileSql()
-						)
-					)
+					.where(inArray(documentReviewRequestFiles.reviewRequestId, requestIds))
 					.orderBy(
 						asc(documentReviewRequestFiles.sortOrder),
 						asc(documentReviewRequestFiles.createdAt)
@@ -7936,6 +7933,7 @@ export class DocumentReviewRequestsService {
 				typeof f.sizeBytes === "number" && Number.isFinite(f.sizeBytes) && f.sizeBytes >= 0
 					? Math.floor(f.sizeBytes)
 					: 0
+			const removed = Boolean(f.removedAt)
 			const result = f.quicksignProjectId ? resultsByProject.get(f.quicksignProjectId) : null
 			const ready =
 				result?.status === "completed" &&
@@ -7970,7 +7968,7 @@ export class DocumentReviewRequestsService {
 				sizeBytes: sizeBytesNum,
 				sortOrder: f.sortOrder ?? 0,
 				notarizationType: f.notarizationType ?? null,
-				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				feePhp: removed || typeof f.feePhp !== "number" ? null : Math.floor(f.feePhp),
 				feeRemarks: normalizeFeeRemarks(f.feeRemarks),
 				edstCount: normalizeEdstCount(f.edstCount),
 				edstAmountPhp:
@@ -7991,9 +7989,12 @@ export class DocumentReviewRequestsService {
 				}),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
+				removedAt: f.removedAt ? dateToIsoOrEpoch(f.removedAt) : null,
+				removedReason: f.removedReason?.trim() || null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),
 			})
 			filesByRequest.set(f.reviewRequestId, arr)
+			if (removed) continue
 
 			const rawArr = rawFilesByRequest.get(f.reviewRequestId) ?? []
 			rawArr.push({

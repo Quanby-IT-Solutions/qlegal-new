@@ -231,4 +231,32 @@ describe("DocumentReviewQuoteDialog", () => {
 			expect(ensureMutateAsync).not.toHaveBeenCalled()
 		})
 	})
+
+	it("shows a removed document and its reason to the client", () => {
+		render(
+			<DocumentReviewQuoteDialog
+				request={
+					{
+						...requestFixture,
+						files: [
+							...requestFixture.files,
+							{
+								fileObjectId: "file_removed",
+								displayName: "Old SPA",
+								documentType: "SPA",
+								notarizationType: "acknowledgment",
+								feePhp: 500,
+								removedReason: "Duplicate upload",
+							},
+						],
+					} as unknown as DocumentReviewRequest
+				}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText("Old SPA").className).toContain("line-through")
+		expect(screen.getByText("Removed — Duplicate upload")).toBeVisible()
+	})
 })

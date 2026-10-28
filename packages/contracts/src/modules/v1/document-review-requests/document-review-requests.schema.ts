@@ -504,6 +504,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
 	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
+	/** Set when the ENP soft-removed this document from the quote. The file is kept. */
+	removedAt: z.string().nullable().optional(),
+	/** Reason shown to the client: "Removed — {reason}". */
+	removedReason: z.string().nullable().optional(),
 	createdAt: z.string(),
 })
 

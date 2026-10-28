@@ -258,16 +258,21 @@ function ReviewRequestFilesList({
 					) : null}
 					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}>
 						{group.files.map(f => {
+							const removedReason = f.removedReason?.trim() || ""
 							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 							const isDownloadBusy =
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
-							const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+							const showQuote =
+								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
+										"border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
+										removedReason
+											? "bg-muted/40 text-muted-foreground opacity-70"
+											: "bg-background",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
@@ -278,9 +283,15 @@ function ReviewRequestFilesList({
 										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
 									</span>
 									<div className="min-w-0 flex-1">
-										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+										<p
+											className={cn("truncate font-medium", removedReason && "line-through")}
+											title={f.displayName ?? "Document"}
+										>
 											{f.displayName ?? "Document"}
 										</p>
+										{removedReason ? (
+											<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
+										) : null}
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 											<span>{formatBytes(f.sizeBytes)}</span>
 											{isPreSigned ? (
@@ -311,6 +322,7 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
+									{removedReason ? null : (
 									<div className="flex shrink-0 items-center gap-1">
 										{onView ? (
 											<Button
@@ -350,6 +362,7 @@ function ReviewRequestFilesList({
 										</Button>
 										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
+									)}
 								</li>
 							)
 						})}

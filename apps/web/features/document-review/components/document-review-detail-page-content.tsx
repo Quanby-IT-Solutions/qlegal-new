@@ -99,21 +99,25 @@ type DocumentPreviewRow = {
 	latest: boolean
 	sizeLabel: string | null
 	feePhp: number | null
+	removedReason: string | null
 }
 
 /** Newest version of each document first. `fileObjectId` on the request file is that version. */
 function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
-	return files.flatMap(file => {
+	return files.flatMap((file): DocumentPreviewRow[] => {
 		const versions = file.versions ?? []
-		const feePhp = typeof file.feePhp === "number" && file.feePhp > 0 ? file.feePhp : null
-		if (versions.length === 0) {
+		const removedReason = file.removedReason?.trim() || null
+		const feePhp =
+			removedReason || typeof file.feePhp !== "number" || file.feePhp <= 0 ? null : file.feePhp
+		if (versions.length === 0 || removedReason) {
 			return [
 				{
 					fileObjectId: file.fileObjectId,
 					displayName: file.displayName,
-					latest: true,
+					latest: !removedReason,
 					sizeLabel: formatBytes(file.sizeBytes),
 					feePhp,
+					removedReason,
 				},
 			]
 		}
@@ -125,6 +129,7 @@ function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPre
 				latest,
 				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
 				feePhp: latest ? feePhp : null,
+				removedReason: null,
 			}
 		})
 	})
@@ -874,10 +879,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											onClick={() => setSelectedFileId(row.fileObjectId)}
 											className={cn(
 												"flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
-												row.latest
-													? "border-primary bg-primary/10 ring-primary/40 ring-1"
-													: "bg-muted/30 opacity-70",
-												selected && "ring-primary ring-2"
+												row.removedReason
+													? "bg-muted/40 text-muted-foreground opacity-70"
+													: row.latest
+														? "border-primary bg-primary/10 ring-primary/40 ring-1"
+														: "bg-muted/30 opacity-70",
+												selected && !row.removedReason && "ring-primary ring-2"
 											)}
 										>
 											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
@@ -885,10 +892,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											</div>
 											<div className="min-w-0 flex-1">
 												<div className="flex flex-wrap items-center gap-2">
-													<p className="truncate font-medium">{row.displayName ?? "Document"}</p>
-													{row.latest ? <Badge>Used for signing</Badge> : null}
+													<p
+														className={cn(
+															"truncate font-medium",
+															row.removedReason && "line-through"
+														)}
+													>
+														{row.displayName ?? "Document"}
+													</p>
+													{row.latest && !row.removedReason ? <Badge>Used for signing</Badge> : null}
 												</div>
-												{row.sizeLabel ? (
+												{row.removedReason ? (
+													<p className="text-muted-foreground text-xs">
+														Removed — {row.removedReason}
+													</p>
+												) : null}
+												{row.sizeLabel && !row.removedReason ? (
 													<p className="text-muted-foreground text-xs">
 														{row.sizeLabel}
 														{row.latest ? " · Latest version" : ""}

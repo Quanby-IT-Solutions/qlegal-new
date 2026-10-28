@@ -299,15 +299,19 @@ describe("soft-removed review files stay out of default reads", () => {
 		"utf8"
 	)
 
-	it("filters list, response, and registry fee reads", () => {
+	it("filters operational reads and still returns removed files for the client", () => {
 		const loader = serviceSource.slice(
 			serviceSource.indexOf("private async loadOrderedReviewFiles("),
 			serviceSource.indexOf("private async issueQuoteEinvoiceSafe(")
 		)
 		expect(loader).toContain("activeReviewFileSql()")
-		const shapeStart = serviceSource.indexOf("private async shapeMany(")
-		const shape = serviceSource.slice(shapeStart, shapeStart + 20000)
-		expect(shape).toContain("activeReviewFileSql()")
+		const fileList = serviceSource.slice(
+			serviceSource.indexOf("const fileRows = requestIds.length"),
+			serviceSource.indexOf("const versionRows = requestIds.length")
+		)
+		// The request payload keeps removed files so the client can see the reason.
+		expect(fileList).toContain("removedReason: documentReviewRequestFiles.removedReason")
+		expect(fileList).not.toContain("activeReviewFileSql()")
 		expect(feeSource).toContain("activeReviewFileSql()")
 		expect(registrySource).toContain("isNull(documentReviewRequestFiles.removedAt)")
 	})

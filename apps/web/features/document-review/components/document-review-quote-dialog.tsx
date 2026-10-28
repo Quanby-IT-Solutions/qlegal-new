@@ -116,7 +116,8 @@ export function DocumentReviewQuoteDialog({
 	/** The server only serves the payment screen once the confirmation is stamped. */
 	const hybridPaymentReady = hybridGateOpen && !(showHybridSetup && serverNeedsHybridConfirm)
 
-	const quotedLines = request?.files ?? []
+	const quotedLines = (request?.files ?? []).filter(file => !file.removedAt && !file.removedReason?.trim())
+	const removedLines = (request?.files ?? []).filter(file => Boolean(file.removedReason?.trim()))
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const isBillingArrangement = request?.quotePaymentChannel === "billing_arrangement"
 	const isWaivedQuote = request?.quotePaymentChannel === "waived"
@@ -452,7 +453,7 @@ export function DocumentReviewQuoteDialog({
 								</div>
 							) : null}
 
-							{quotedLines.length > 0 ? (
+							{quotedLines.length > 0 || removedLines.length > 0 ? (
 								<ul className="space-y-2">
 									{quotedLines.map(line => (
 										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
@@ -525,6 +526,17 @@ export function DocumentReviewQuoteDialog({
 												documentType={line.documentType ?? line.displayName}
 												feeWaived={(line.feePhp ?? 0) <= 0}
 											/>
+										</li>
+									))}
+									{removedLines.map(line => (
+										<li
+											key={line.fileObjectId}
+											className="bg-muted/40 text-muted-foreground rounded-lg border p-3 text-sm opacity-70"
+										>
+											<p className="truncate font-medium line-through">
+												{line.displayName ?? "Document"}
+											</p>
+											<p className="mt-1 text-xs">Removed — {line.removedReason}</p>
 										</li>
 									))}
 								</ul>
