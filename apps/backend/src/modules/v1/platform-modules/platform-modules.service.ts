@@ -234,6 +234,40 @@ export class PlatformModulesService {
 		return { enabled: row?.enpApproveLimitEnabled ?? input.enabled }
 	}
 
+	async getQueuedSignerAdmission(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.queuedSignerAdmissionEnabled ?? false }
+	}
+
+	async setQueuedSignerAdmission(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				queuedSignerAdmissionEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					queuedSignerAdmissionEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		this.log.log(
+			`Queued signer admission set to ${input.enabled ? "enabled" : "disabled"} by ${actorUserId}`
+		)
+		return { enabled: row?.queuedSignerAdmissionEnabled ?? input.enabled }
+	}
+
 	async getPostpaidBilling(): Promise<StatusDto> {
 		const [row] = await db
 			.select()

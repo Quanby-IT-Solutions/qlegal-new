@@ -19,10 +19,10 @@ function resolveSignerCount(
 	return 2
 }
 
-function roleLabel(role: SessionSignerRole): string {
-	if (role === "enp") return "ENP"
-	if (role === "principal") return "Client"
-	return "Witness"
+function roleLabel(role: SessionSignerRole, name?: string | null): string {
+	const base = role === "enp" ? "ENP" : role === "principal" ? "Client" : "Witness"
+	const trimmed = name?.trim()
+	return trimmed ? `${base} — ${trimmed}` : base
 }
 
 function formatSchedule(iso: string): string {
@@ -50,6 +50,7 @@ export function QuoteLineSessionDetails({
 	expectedSessionSignerCount,
 	sessionSignerRoles,
 	sessionSignerSlots,
+	signerNames,
 	showSigningDetails = true,
 }: {
 	documentType?: string | null
@@ -57,6 +58,8 @@ export function QuoteLineSessionDetails({
 	expectedSessionSignerCount?: number
 	sessionSignerRoles?: SessionSignerRole[]
 	sessionSignerSlots?: SessionSignerSlot[]
+	/** Optional display names aligned to signer slots. */
+	signerNames?: Array<string | null | undefined>
 	/** False for consultation quotes (no signing/signers). */
 	showSigningDetails?: boolean
 }) {
@@ -86,7 +89,19 @@ export function QuoteLineSessionDetails({
 					<dt className="font-medium">Signing status</dt>
 					<dd>{QUOTE_SIGNING_MODE_LABELS[signingMode]}</dd>
 					<dt className="font-medium">Signers</dt>
-					<dd>{formatQuoteSignerCountLabel(signerCount, signingMode)}</dd>
+					<dd>
+						{signerNames?.some(name => name?.trim()) ? (
+							<ul className="space-y-0.5">
+								{slots.map((slot, index) => (
+									<li key={`${slot.role}-${index}`}>
+										{roleLabel(slot.role, signerNames[index])}
+									</li>
+								))}
+							</ul>
+						) : (
+							formatQuoteSignerCountLabel(signerCount, signingMode)
+						)}
+					</dd>
 					{!HIDE_SCHEDULE_TIMES && slots.some(slot => slot.scheduledAt.trim()) ? (
 						<>
 							<dt className="font-medium">Schedules</dt>
@@ -94,7 +109,7 @@ export function QuoteLineSessionDetails({
 								<ul className="space-y-0.5">
 									{slots.map((slot, index) => (
 										<li key={`${slot.role}-${index}`}>
-											{roleLabel(slot.role)}
+											{roleLabel(slot.role, signerNames?.[index])}
 											{slot.scheduledAt ? ` · ${formatSchedule(slot.scheduledAt)}` : null}
 										</li>
 									))}

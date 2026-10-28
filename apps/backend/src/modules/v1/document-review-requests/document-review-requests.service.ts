@@ -134,6 +134,10 @@ import { GoogleCalendarService } from "../google-calendar/google-calendar.servic
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
+import {
+	isQueuedSignerAdmissionEnabled,
+	QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+} from "../platform-modules/lib/queued-signer-admission-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -1061,6 +1065,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			if (!targetEnpId) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Queued signer admission requires a designated ENP",
@@ -1375,6 +1384,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			const modeError = validateSignerAdmissionMode({
 				mode: signerAdmissionMode,
 				sessionMode: input.sessionMode,
@@ -1654,6 +1668,7 @@ export class DocumentReviewRequestsService {
 				paymentChannel: input.paymentChannel,
 				externalPayment: input.externalPayment,
 				externalPaidFeePhp: input.externalPaidFeePhp,
+				billingCompanyId: input.billingCompanyId,
 				secretaryName: "",
 				secretaryPhone: "",
 			})
@@ -2796,25 +2811,30 @@ export class DocumentReviewRequestsService {
 		if (isWaived && inputQuoteTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
+		const billingCompanyId = input.billingCompanyId?.trim() || null
 		if (isBillingArrangement) {
 			const enpUserId = requireAssignedEnpUserId(row)
-			const oneTransaction =
-				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
-			if (oneTransaction) {
-				// One-transaction: line fees are statement charges; client pays ₱0 on-platform.
-				await this.clientBilling.assertActiveAccount(enpUserId, row.clientUserId)
-			} else if (inputQuoteTotalPhp > 0) {
+			if (!billingCompanyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Select a billing company with a monthly retainer.",
+				})
+			}
+			if (typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Billing arrangement uses a company monthly retainer only. Remove the outside fee amount.",
+				})
+			}
+			if (inputQuoteTotalPhp > 0) {
 				await this.clientBilling.assertRetainerCoverage(
 					enpUserId,
-					row.clientUserId,
+					billingCompanyId,
 					inputQuoteTotalPhp
 				)
-				// Retainer draws are tracked separately; do not post as one-transaction statement charges.
-				quoteExternalPaidFeePhp = null
 			} else {
-				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
-				quoteExternalPaidFeePhp = null
+				await this.clientBilling.assertActiveRetainerForCompany(enpUserId, billingCompanyId)
 			}
+			quoteExternalPaidFeePhp = null
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
@@ -2958,6 +2978,11 @@ export class DocumentReviewRequestsService {
 		if (input.signerAdmissionMode !== undefined) {
 			signerAdmissionMode = input.signerAdmissionMode
 			if (signerAdmissionMode === "queued_1to1") {
+				if (!(await isQueuedSignerAdmissionEnabled())) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+					})
+				}
 				const modeError = validateSignerAdmissionMode({
 					mode: signerAdmissionMode,
 					sessionMode: row.sessionMode,
@@ -3002,6 +3027,7 @@ export class DocumentReviewRequestsService {
 				quoteFeePhp: consultationOnlyFee,
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
 				quoteExternalPaidFeePhp,
+				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
 				quotePaymentChannel: isBillingArrangement
 					? "billing_arrangement"
 					: isWaived
@@ -3586,19 +3612,16 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
-			const outsideFee = row.quoteExternalPaidFeePhp
-			if (typeof outsideFee === "number" && outsideFee >= 1) {
-				await this.clientBilling.recordOutsideArrangement({
-					enpUserId,
-					clientUserId: row.clientUserId,
-					documentReviewRequestId: row.id,
-					amountPhp: outsideFee,
-					description: row.title?.trim() || "Billing arrangement",
-					actorUserId: ctx.userId,
+			const companyId = row.quoteBillingCompanyId?.trim()
+			if (!companyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This quote is missing a billing company. Ask the notary to resend it.",
 				})
-			} else if (feeTotal > 0) {
+			}
+			if (feeTotal > 0) {
 				await this.clientBilling.recordRetainerUsage({
 					enpUserId,
+					billingCompanyId: companyId,
 					clientUserId: row.clientUserId,
 					documentReviewRequestId: row.id,
 					amountPhp: feeTotal,
@@ -3606,7 +3629,7 @@ export class DocumentReviewRequestsService {
 					actorUserId: ctx.userId,
 				})
 			} else {
-				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+				await this.clientBilling.assertActiveRetainerForCompany(enpUserId, companyId)
 			}
 		}
 
@@ -4229,6 +4252,7 @@ export class DocumentReviewRequestsService {
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
 						: null,
+				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel:
 					row.quotePaymentChannel === "billing_arrangement"
 						? "billing_arrangement"
@@ -4240,8 +4264,7 @@ export class DocumentReviewRequestsService {
 				bookingPaymentMethod:
 					row.quotePaymentChannel === "cash"
 						? "cash"
-						: row.quotePaymentChannel === "billing_arrangement" ||
-							  (typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0)
+						: row.quotePaymentChannel === "billing_arrangement"
 							? "billed"
 							: null,
 				notes: input.notes ?? null,
@@ -7815,6 +7838,7 @@ export class DocumentReviewRequestsService {
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
 						: null,
+				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel: row.quotePaymentChannel ?? null,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				quoteAppointmentId: row.quoteAppointmentId,

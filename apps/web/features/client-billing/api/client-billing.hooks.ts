@@ -10,6 +10,7 @@ import type {
 	ClientBillingRetainer,
 	ClientBillingStatementDetail,
 	GrantClientBillingAccountInput,
+	ListAvailableBillingCompaniesResult,
 	ListClientBillingAccountsResult,
 	ListClientBillingEligibleClientsResult,
 	ListMyClientBillingStatementsResult,
@@ -50,6 +51,14 @@ export function useClientBillingEligibilityQuery(clientUserId: string | undefine
 		queryKey: ["client-billing", "eligibility", clientUserId],
 		queryFn: () => billingApi().getClientEligibility({ clientUserId }),
 		enabled: enabled && Boolean(clientUserId),
+	})
+}
+
+export function useAvailableBillingCompaniesQuery(enabled: boolean) {
+	return useQuery<ListAvailableBillingCompaniesResult>({
+		queryKey: ["client-billing", "available-companies"],
+		queryFn: () => billingApi().listAvailableCompanies({}),
+		enabled,
 	})
 }
 

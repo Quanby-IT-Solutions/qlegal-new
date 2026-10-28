@@ -20,6 +20,41 @@ export function bookingSettlesOutsidePlatform(bookingPaymentMethod: BookingPayme
 }
 
 /**
+ * Base on-platform amount due before REN extension overlays.
+ * Billing-arrangement (`billed`) quotes keep book fees but charge ₱0 on the platform.
+ */
+export function meetingOnPlatformAmountDuePhp(opts: {
+	bookingPaymentMethod?: BookingPaymentMethod
+	chargePhp: number
+}): number {
+	if (opts.bookingPaymentMethod === "billed") return 0
+	return Math.max(0, Math.floor(opts.chargePhp))
+}
+
+/**
+ * Whether the base session fee is already settled for meeting payment status
+ * (before REN extension overlays). Cash receipts complete when the session ends.
+ */
+export function meetingBaseFeeSettledAsPaid(opts: {
+	bookingPaymentMethod?: BookingPaymentMethod
+	appointmentStatus?: string | null
+	required: boolean
+	amountDuePhp: number
+	tokenCreditAppliedPhp: number
+	intentSucceeded: boolean
+}): boolean {
+	if (opts.bookingPaymentMethod === "billed") return true
+	const cashReceiptReady =
+		opts.bookingPaymentMethod === "cash" && opts.appointmentStatus === "ended" && opts.required
+	return (
+		cashReceiptReady ||
+		!opts.required ||
+		opts.intentSucceeded ||
+		(opts.required && opts.amountDuePhp <= 0 && opts.tokenCreditAppliedPhp > 0)
+	)
+}
+
+/**
  * Whether starting a meeting requires wallet/card coverage for session fees.
  * Billing-arrangement (billed) one-transaction quotes keep positive book fees but are ₱0 on-platform.
  */

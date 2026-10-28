@@ -32,6 +32,8 @@ export function EdstQuoteAttach({
 	editable = false,
 	/** When the notarial fee is ₱0, stamps stay attached but are not added to the fee. */
 	feeWaived = false,
+	/** Floor for the stamp stepper (e.g. 1 for acknowledgment / jurat). */
+	minCount = EDST_COUNT_MIN,
 }: {
 	count: number
 	/** Whole pesos, or the in-progress text while the ENP is typing. */
@@ -43,17 +45,19 @@ export function EdstQuoteAttach({
 	documentType?: string | null
 	editable?: boolean
 	feeWaived?: boolean
+	minCount?: number
 }) {
 	const amountFieldId = React.useId()
 	const atcFieldId = React.useId()
-	const edstCount = normalizeEdstCount(count)
+	const floor = Math.max(EDST_COUNT_MIN, Math.min(EDST_COUNT_MAX, Math.floor(minCount)))
+	const edstCount = Math.max(floor, normalizeEdstCount(count))
 	const enteredAmount = parseEdstAmountPhp(amountPhp)
 	const displayAmount = enteredAmount > 0 ? enteredAmount : null
 	const displayAtc = atcCode?.trim() ? atcCode.trim().toUpperCase() : null
 	const amountInput = typeof amountPhp === "number" ? String(amountPhp) : (amountPhp ?? "")
 
 	function setCount(next: number) {
-		onCountChange?.(normalizeEdstCount(next))
+		onCountChange?.(Math.max(floor, normalizeEdstCount(next)))
 	}
 
 	const stampHint =
@@ -79,7 +83,7 @@ export function EdstQuoteAttach({
 							variant="outline"
 							size="icon-xs"
 							aria-label="Remove eDST stamp"
-							disabled={edstCount <= EDST_COUNT_MIN}
+							disabled={edstCount <= floor}
 							onClick={() => setCount(edstCount - 1)}
 						>
 							<HugeiconsIcon icon={MinusSignIcon} className="size-3.5" strokeWidth={2} />

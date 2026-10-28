@@ -143,6 +143,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
 	})
 
+	it("rejects queued_1to1 when the platform flag is off", () => {
+		expect(source).toContain("isQueuedSignerAdmissionEnabled")
+		expect(source).toContain("QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE")
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+		expect(sendQuote).toContain("isQueuedSignerAdmissionEnabled")
+	})
+
 	it("records when the client accepted the consultation disclaimer", () => {
 		const stamps = source.match(
 			/clientDisclaimerAcceptedAt: appointmentPurpose === "consultation"/g
