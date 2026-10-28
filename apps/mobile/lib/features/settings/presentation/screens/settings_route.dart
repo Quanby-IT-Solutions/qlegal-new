@@ -59,16 +59,38 @@ Future<UserProfile?> currentProfile(Ref ref) async {
   // Watching the session fixes both: it flips on sign-in, so the fetch is retried at the
   // moment there is a token to send, and it flips on sign-out, so nothing survives into
   // the next session.
-  if (!ref.watch(hasValidSessionProvider)) return null;
+  final _LastProfile last = ref.read(_lastProfileProvider);
+  if (!ref.watch(hasValidSessionProvider)) {
+    last.value = null;
+    return null;
+  }
 
   try {
-    return await ref.read(profileClientProvider).me();
-  } on Object {
+    return last.value = await ref.read(profileClientProvider).me();
+  } on Object catch (error) {
+    // **No connection is not a different person** (MQA-3, 10/29). Pulling Home to refresh
+    // offline invalidated a profile the app had just shown, the fetch failed, and Home lost
+    // the name and the avatar its initials. The last answer this session got is kept when
+    // the server could not be reached at all. A refusal still answers null, as below.
+    final FailureKind kind = FailureMapper.map(error).kind;
+    if (kind == FailureKind.offline || kind == FailureKind.timeout) {
+      return last.value;
+    }
     // Null, never a fabricated profile: SET-1's card already draws an honest fallback, and
     // a placeholder would replace it with a confident wrong answer (`WN-057`).
     return null;
   }
 }
+
+/// The last profile the server returned in this session, for [currentProfile] to fall
+/// back on when a refresh cannot reach the server. Cleared when the session ends.
+class _LastProfile {
+  UserProfile? value;
+}
+
+final Provider<_LastProfile> _lastProfileProvider = Provider<_LastProfile>(
+  (Ref ref) => _LastProfile(),
+);
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
 @Riverpod(keepAlive: true)
