@@ -73,6 +73,16 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByText("Upload & notarization mode")).toBeInTheDocument()
 		expect(screen.getByText("Document details")).toBeInTheDocument()
 		expect(dropzoneBeforeMode()).toBe(true)
+		expect(document.body.textContent).not.toMatch(/available notary/)
+		expect(screen.getByText("You and the notary are in different locations.")).toBeInTheDocument()
+		expect(screen.getByText("You and the notary are in the same location.")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"You, the notary and the other signers may each be in the same location or in different locations."
+			)
+		).toBeInTheDocument()
+		expect(screen.getByText(/may be pre-signed/i)).toBeInTheDocument()
+		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
 
 		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
 		expect(continueButton).toBeDisabled()
@@ -102,6 +112,18 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.getByText(/deed\.pdf: Select a document type/i)).toBeInTheDocument()
 		expect(screen.getAllByText(/Choose a preferred appointment time/i).length).toBeGreaterThan(0)
 		expect(screen.queryByText("Continue to document details")).not.toBeInTheDocument()
+	})
+
+	it("shows mode cards without a purpose card when the tab already chose notarization", () => {
+		render(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+
+		expect(document.body.textContent).not.toMatch(/available notary/)
+		expect(screen.queryByRole("button", { name: "Notarization" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Consultation" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /Remote \(REN\)/ })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /In-person \(IEN\)/ })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^Hybrid/ })).toBeInTheDocument()
+		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
 	})
 
 	it("keeps consultations on a single request step", () => {

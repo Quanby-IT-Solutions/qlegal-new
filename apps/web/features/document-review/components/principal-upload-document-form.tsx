@@ -25,7 +25,6 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
-import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -217,10 +216,6 @@ export function PrincipalUploadDocumentForm({
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
 	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
-	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
-	const [highlightRecording, setHighlightRecording] = React.useState(false)
-	const recordingNudgeShownRef = React.useRef(false)
-	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -410,21 +405,6 @@ export function PrincipalUploadDocumentForm({
 			return
 		}
 
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode,
-				recordingRequested: clientRecordingRequested,
-				appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
-			return
-		}
-
 		const participantsToSend = hybridParticipantsForSubmit()
 		if (participantsToSend === null) return
 
@@ -441,8 +421,6 @@ export function PrincipalUploadDocumentForm({
 				appointmentPurpose,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				hybridParticipants: participantsToSend,
-				clientRecordingRequested:
-					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				enpClientInviteToken: lockedEnp?.inviteToken,
@@ -654,30 +632,17 @@ export function PrincipalUploadDocumentForm({
 								setAppointmentPurpose(purpose)
 								setSessionMode(purpose === "consultation" ? "remote" : null)
 								setWizardStep("request")
-								setClientRecordingRequested(false)
-								setHighlightRecording(false)
-								recordingNudgeShownRef.current = false
 							}}
 							onSessionModeChange={mode => {
 								if (lockConsultationRen || lockNotarizationRen) return
 								if (appointmentPurpose === "consultation" && mode !== "remote") return
 								setSessionMode(mode)
-								if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
-								setHighlightRecording(false)
-								recordingNudgeShownRef.current = false
 							}}
 							clientAppearanceMode={clientAppearanceMode}
 							onClientAppearanceModeChange={changeClientAppearanceMode}
 							hybridParticipants={hybridParticipants}
 							onHybridParticipantsChange={setHybridParticipants}
 							hybridParticipantsDisabled={createMutation.isPending}
-							clientRecordingRequested={clientRecordingRequested}
-							onClientRecordingRequestedChange={checked => {
-								setClientRecordingRequested(checked)
-								if (checked) setHighlightRecording(false)
-							}}
-							recordingHighlighted={highlightRecording}
-							recordingCheckboxRef={recordingCheckboxRef}
 						/>
 
 						{lockNotarizationRen && scheduledSlotIso ? (

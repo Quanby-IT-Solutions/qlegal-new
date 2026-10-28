@@ -1,16 +1,11 @@
 "use client"
 
-import type { Ref } from "react"
 import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import type { HybridParticipant } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
-import {
-	renRecordingAvailable,
-	RenRecordingPreferenceCheckbox,
-} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -90,10 +85,6 @@ export function UploadModeSection({
 	onSessionModeChange,
 	clientAppearanceMode = "in_person",
 	onClientAppearanceModeChange,
-	clientRecordingRequested,
-	onClientRecordingRequestedChange,
-	recordingHighlighted = false,
-	recordingCheckboxRef,
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
 	lockedToNotarizationRen = false,
@@ -108,10 +99,6 @@ export function UploadModeSection({
 	onSessionModeChange: (mode: WizardSessionMode) => void
 	clientAppearanceMode?: WizardClientAppearanceMode
 	onClientAppearanceModeChange?: (mode: WizardClientAppearanceMode) => void
-	clientRecordingRequested?: boolean
-	onClientRecordingRequestedChange?: (value: boolean) => void
-	recordingHighlighted?: boolean
-	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
 	lockedToNotarizationRen?: boolean
 	/**
@@ -128,10 +115,7 @@ export function UploadModeSection({
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
 	hybridParticipantsDisabled?: boolean
 }) {
-	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
-	const showRecordingCheckbox =
-		renRecordingAvailable({ sessionMode, appointmentPurpose }) &&
-		typeof onClientRecordingRequestedChange === "function"
+	const sessionModeOptions = reviewSessionModesForPurpose(lockedPurpose ?? appointmentPurpose)
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
 
@@ -149,15 +133,6 @@ export function UploadModeSection({
 							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
 					</p>
 				</div>
-				{showRecordingCheckbox ? (
-					<RenRecordingPreferenceCheckbox
-						id="upload-client-recording"
-						checked={Boolean(clientRecordingRequested)}
-						onCheckedChange={onClientRecordingRequestedChange}
-						highlighted={recordingHighlighted}
-						containerRef={recordingCheckboxRef}
-					/>
-				) : null}
 			</section>
 		)
 	}
@@ -166,31 +141,13 @@ export function UploadModeSection({
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
 			<div className="space-y-3">
-				{lockedPurpose ? (
-					// The tab already said which service this is; repeating the choice here is
-					// what made the page read as two ways to ask the same question.
-					<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
-						<p className="text-sm font-semibold tracking-tight">
-							{lockedPurpose === "consultation" ? "Consultation" : "Notarization"}
-						</p>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							{lockedPurpose === "consultation"
-								? "A remote (REN) video session with a lawyer. Documents are optional."
-								: "Electronic notarization with an available notary."}
-						</p>
-					</div>
-				) : (
+				{lockedPurpose ? null : (
 					<div className="grid gap-2 sm:grid-cols-2">
 						{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
 							<ChoiceCard
 								key={option.value}
 								selected={appointmentPurpose === option.value}
 								title={option.label}
-								description={
-									option.value === "notarization"
-										? "Electronic notarization with an available notary."
-										: "Document review and legal consultation (remote / REN only)."
-								}
 								onClick={() => onAppointmentPurposeChange(option.value)}
 							/>
 						))}
@@ -233,15 +190,6 @@ export function UploadModeSection({
 						onChange={onHybridParticipantsChange}
 						clientMode={clientAppearanceMode}
 						disabled={hybridParticipantsDisabled}
-					/>
-				) : null}
-				{showRecordingCheckbox ? (
-					<RenRecordingPreferenceCheckbox
-						id="upload-client-recording"
-						checked={Boolean(clientRecordingRequested)}
-						onCheckedChange={onClientRecordingRequestedChange}
-						highlighted={recordingHighlighted}
-						containerRef={recordingCheckboxRef}
 					/>
 				) : null}
 			</div>
