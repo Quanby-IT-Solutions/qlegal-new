@@ -56,11 +56,13 @@ function outsideAmountIssue(
 	return null
 }
 
+export const BILLING_ARRANGEMENT_ONE_TRANSACTION_REMOVED_MESSAGE =
+	"Billing arrangement uses a company monthly retainer only. Remove the outside fee amount."
+
 /**
  * A ₱0 quote with no payment channel still needs an outside amount.
  * Waive, quote statement, and a retainer-backed billing arrangement do not.
- * One-transaction billing arrangement sends a positive externalPaidFeePhp (book prices).
- * Retainer + document fees omits externalPaidFeePhp; fees draw from the monthly credit pool.
+ * Billing arrangement must omit externalPaidFeePhp (company monthly retainer only).
  */
 export function externalPaidFeeQuoteIssue(input: {
 	platformTotalPhp: number
@@ -69,9 +71,11 @@ export function externalPaidFeeQuoteIssue(input: {
 }): { path: "externalPaidFeePhp"; message: string } | null {
 	const raw = input.externalPaidFeePhp
 	if (input.paymentChannel === "billing_arrangement") {
-		// Omitted outside amount = retainer pool (any line total). Provided = one transaction.
 		if (raw === undefined || raw === null) return null
-		return outsideAmountIssue(raw)
+		return {
+			path: "externalPaidFeePhp",
+			message: BILLING_ARRANGEMENT_ONE_TRANSACTION_REMOVED_MESSAGE,
+		}
 	}
 	if (input.platformTotalPhp > 0) {
 		if (raw !== undefined && raw !== null) {
@@ -101,10 +105,10 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 	}
 	if (input.paymentChannel === "billing_arrangement") {
 		const raw = input.externalPaidFeePhp
-		if (raw === undefined || raw === null) return null
-		const issue = outsideAmountIssue(raw)
-		if (issue) throw new Error(issue.message)
-		return raw
+		if (raw !== undefined && raw !== null) {
+			throw new Error(BILLING_ARRANGEMENT_ONE_TRANSACTION_REMOVED_MESSAGE)
+		}
+		return null
 	}
 	const issue = externalPaidFeeQuoteIssue(input)
 	if (issue) throw new Error(issue.message)
@@ -113,10 +117,8 @@ export function resolveQuoteExternalPaidFeePhp(input: {
 }
 
 /**
- * Billing arrangement never collects on the platform.
- * One-transaction sends externalPaidFeePhp; retainer (with or without document fees) omits it.
- * Kept for callers that still refine billing quotes; no longer requires an outside amount
- * when line fees are positive (retainer credit pool).
+ * Billing arrangement never collects on the platform and uses a company monthly retainer only.
+ * Rejects arrangement quotes that still send externalPaidFeePhp (legacy one-transaction).
  */
 export function refineBillingArrangementPlatformFee(
 	value: {
@@ -124,17 +126,25 @@ export function refineBillingArrangementPlatformFee(
 		lineItems: { feePhp: number; edstCount?: number; edstAmountPhp?: number }[]
 		consultationFeePhp?: number | null
 		externalPaidFeePhp?: number | null
+		billingCompanyId?: string | null
 	},
 	ctx: z.RefinementCtx
 ) {
 	if (value.paymentChannel !== "billing_arrangement") return
 	const raw = value.externalPaidFeePhp
-	if (raw === undefined || raw === null) return
-	if (!Number.isInteger(raw) || raw < 1) {
+	if (raw !== undefined && raw !== null) {
 		ctx.addIssue({
 			code: "custom",
-			message: BILLING_ARRANGEMENT_ONE_TRANSACTION_FEE_REQUIRED_MESSAGE,
+			message: BILLING_ARRANGEMENT_ONE_TRANSACTION_REMOVED_MESSAGE,
 			path: ["externalPaidFeePhp"],
+		})
+	}
+	const companyId = value.billingCompanyId?.trim()
+	if (!companyId) {
+		ctx.addIssue({
+			code: "custom",
+			message: "Select a billing company with a monthly retainer.",
+			path: ["billingCompanyId"],
 		})
 	}
 }

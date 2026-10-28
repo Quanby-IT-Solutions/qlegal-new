@@ -23,6 +23,7 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
@@ -353,8 +354,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			await onSignersChange(ordered, finalRoles, finalAppearances)
 			onOpenChange(false)
 			toast.success("Signers assigned")
-		} catch {
-			toast.error("Could not save signers.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 		} finally {
 			setSaving(false)
 		}

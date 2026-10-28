@@ -36,10 +36,9 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
 
+/** DocOnChain UUID is required before signers/plot — a QuickSign draft alone is not enough. */
 function needsSigningProject(att: AppointmentAttachment): boolean {
-	const hasDcProject = Boolean(att.doconchainProjectUuid?.trim())
-	if (att.signingMode === "pre_signed") return !hasDcProject
-	return !(hasDcProject || Boolean(att.quicksignProjectId?.trim()))
+	return !att.doconchainProjectUuid?.trim()
 }
 
 function SecretarySigningDocumentCard({
@@ -75,7 +74,6 @@ function SecretarySigningDocumentCard({
 }) {
 	const docName = meetingDocumentDisplayName(attachment, index)
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
-	const hasSigningProject = hasDcProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment)
 	const feeSet =
@@ -92,7 +90,7 @@ function SecretarySigningDocumentCard({
 							{attachment.signingMode ? ` · ${attachment.signingMode}` : null}
 						</CardDescription>
 					</div>
-					{hasSigningProject ? (
+					{hasDcProject ? (
 						<Badge variant="secondary">Signing project ready</Badge>
 					) : (
 						<Badge variant="outline">Needs signing project</Badge>
@@ -105,6 +103,9 @@ function SecretarySigningDocumentCard({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							Create the Blockchain signing project before adding signers and plotting fields. This
 							uses the assigned ENP&apos;s Blockchain credentials.
+							{attachment.quicksignProjectId?.trim() && !hasDcProject
+								? " A draft exists locally — create the Blockchain project to continue."
+								: null}
 						</p>
 						<Button
 							type="button"
@@ -134,7 +135,7 @@ function SecretarySigningDocumentCard({
 					<DocumentActions
 						meetingId={appointmentId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasSigningProject}
+						hasDoconchainProject={hasDcProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={false}

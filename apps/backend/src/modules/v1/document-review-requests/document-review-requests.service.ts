@@ -133,6 +133,10 @@ import { GoogleCalendarService } from "../google-calendar/google-calendar.servic
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
+import {
+	isQueuedSignerAdmissionEnabled,
+	QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+} from "../platform-modules/lib/queued-signer-admission-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -1060,6 +1064,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			if (!targetEnpId) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Queued signer admission requires a designated ENP",
@@ -1286,7 +1295,17 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
+		const shaped = (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
+		if (targetEnpId) {
+			void this.notifyUploadNeedsQuote(shaped).catch(err => {
+				this.log.warn(
+					`upload-needs-quote email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
+		}
+		return shaped
 	}
 
 	/**
@@ -1364,6 +1383,11 @@ export class DocumentReviewRequestsService {
 
 		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
 		if (signerAdmissionMode === "queued_1to1") {
+			if (!(await isQueuedSignerAdmissionEnabled())) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+				})
+			}
 			const modeError = validateSignerAdmissionMode({
 				mode: signerAdmissionMode,
 				sessionMode: input.sessionMode,
@@ -1496,7 +1520,15 @@ export class DocumentReviewRequestsService {
 			clientId: clientUserId,
 		})
 
-		return (await this.shapeMany([inserted]))[0]!
+		const shaped = (await this.shapeMany([inserted]))[0]!
+		void this.notifyUploadNeedsQuote(shaped).catch(err => {
+			this.log.warn(
+				`upload-needs-quote email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		return shaped
 	}
 
 	async listEnpClients(
@@ -1642,6 +1674,7 @@ export class DocumentReviewRequestsService {
 				paymentChannel: input.paymentChannel,
 				externalPayment: input.externalPayment,
 				externalPaidFeePhp: input.externalPaidFeePhp,
+				billingCompanyId: input.billingCompanyId,
 				secretaryName: "",
 				secretaryPhone: "",
 			})
@@ -1658,12 +1691,7 @@ export class DocumentReviewRequestsService {
 			throw err
 		}
 
-		void this.notifyClientOfEnpUpload(quoted).catch(err => {
-			this.log.warn(
-				`ENP upload email failed for review=${quoted.id}: ${err instanceof Error ? err.message : String(err)}`
-			)
-		})
-
+		// Quote emails (client + ENP) are sent from sendQuote via notifyQuoteSent.
 		return quoted
 	}
 
@@ -1753,22 +1781,75 @@ export class DocumentReviewRequestsService {
 		)
 	}
 
-	private async notifyClientOfEnpUpload(review: DocumentReviewRequest): Promise<void> {
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, review.clientId))
-			.limit(1)
-		if (!clientUser?.email) return
-		await this.email.sendTransactional(clientUser.email, "enp_document_ready_to_pay", {
+	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const clientEmail = await this.emailForUser(review.clientId)
+		if (!clientEmail) return
+		await this.email.sendTransactional(clientEmail, "upload_needs_quote", {
 			name: review.clientName,
-			enpName: review.enpName ?? "Your notary",
+			enpName: enpName ?? `Your ${roleLabel}`,
 			title: review.title,
-			totalPhp:
-				typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
-					? review.quoteTotalPhp.toLocaleString("en-PH")
-					: "",
-			reviewUrl: `${publicAppUrl()}/upload-document/${review.id}`,
+			roleLabel,
+			reviewUrl,
+		})
+	}
+
+	/** Client + assigned ENP: upload is pending and waiting for a quote. */
+	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+
+		await this.notifyClientUploadNeedsQuote(review)
+
+		if (!review.enpId || review.enpId === review.clientId) return
+		const enpEmail = await this.emailForUser(review.enpId)
+		if (!enpEmail) return
+		await this.email.sendTransactional(enpEmail, "upload_needs_quote_enp", {
+			name: enpName ?? `Your ${roleLabel}`,
+			clientName: review.clientName,
+			title: review.title,
+			reviewUrl,
+		})
+	}
+
+	/**
+	 * Client + assigned ENP: a quote was just sent.
+	 * ENP-prepared uploads keep the specialized "ready to pay" client copy.
+	 */
+	private async notifyQuoteSent(review: DocumentReviewRequest): Promise<void> {
+		const roleLabel = this.reviewRoleLabel(review)
+		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
+		const totalPhp =
+			typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
+				? review.quoteTotalPhp.toLocaleString("en-PH")
+				: ""
+		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+
+		const clientEmail = await this.emailForUser(review.clientId)
+		if (clientEmail) {
+			const clientTemplate =
+				(review.initiatedBy ?? "client") === "enp" ? "enp_document_ready_to_pay" : "quote_sent"
+			await this.email.sendTransactional(clientEmail, clientTemplate, {
+				name: review.clientName,
+				enpName: enpName ?? `Your ${roleLabel}`,
+				title: review.title,
+				totalPhp,
+				reviewUrl,
+			})
+		}
+
+		if (!review.enpId || review.enpId === review.clientId) return
+		const enpEmail = await this.emailForUser(review.enpId)
+		if (!enpEmail) return
+		await this.email.sendTransactional(enpEmail, "quote_sent_enp", {
+			name: enpName ?? `Your ${roleLabel}`,
+			clientName: review.clientName,
+			title: review.title,
+			totalPhp,
+			reviewUrl,
 		})
 	}
 
@@ -2014,6 +2095,14 @@ export class DocumentReviewRequestsService {
 		void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
 			this.log.warn(
 				`ENP acceptance email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		// ENP already got the "send the quote" email above; confirm to the client only.
+		void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
+			this.log.warn(
+				`upload-needs-quote client email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
 				}`
 			)
@@ -2729,25 +2818,30 @@ export class DocumentReviewRequestsService {
 		if (isWaived && inputQuoteTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
+		const billingCompanyId = input.billingCompanyId?.trim() || null
 		if (isBillingArrangement) {
 			const enpUserId = requireAssignedEnpUserId(row)
-			const oneTransaction =
-				typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1
-			if (oneTransaction) {
-				// One-transaction: line fees are statement charges; client pays ₱0 on-platform.
-				await this.clientBilling.assertActiveAccount(enpUserId, row.clientUserId)
-			} else if (inputQuoteTotalPhp > 0) {
+			if (!billingCompanyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Select a billing company with a monthly retainer.",
+				})
+			}
+			if (typeof input.externalPaidFeePhp === "number" && input.externalPaidFeePhp >= 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Billing arrangement uses a company monthly retainer only. Remove the outside fee amount.",
+				})
+			}
+			if (inputQuoteTotalPhp > 0) {
 				await this.clientBilling.assertRetainerCoverage(
 					enpUserId,
-					row.clientUserId,
+					billingCompanyId,
 					inputQuoteTotalPhp
 				)
-				// Retainer draws are tracked separately; do not post as one-transaction statement charges.
-				quoteExternalPaidFeePhp = null
 			} else {
-				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
-				quoteExternalPaidFeePhp = null
+				await this.clientBilling.assertActiveRetainerForCompany(enpUserId, billingCompanyId)
 			}
+			quoteExternalPaidFeePhp = null
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
@@ -2891,6 +2985,11 @@ export class DocumentReviewRequestsService {
 		if (input.signerAdmissionMode !== undefined) {
 			signerAdmissionMode = input.signerAdmissionMode
 			if (signerAdmissionMode === "queued_1to1") {
+				if (!(await isQueuedSignerAdmissionEnabled())) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: QUEUED_SIGNER_ADMISSION_DISABLED_MESSAGE,
+					})
+				}
 				const modeError = validateSignerAdmissionMode({
 					mode: signerAdmissionMode,
 					sessionMode: row.sessionMode,
@@ -2936,6 +3035,7 @@ export class DocumentReviewRequestsService {
 				quoteFeePhp: consultationOnlyFee,
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
 				quoteExternalPaidFeePhp,
+				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
 				quotePaymentChannel: isBillingArrangement
 					? "billing_arrangement"
 					: isWaived
@@ -2981,7 +3081,15 @@ export class DocumentReviewRequestsService {
 		if (!refreshed) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 		}
-		return (await this.shapeMany([refreshed]))[0]!
+		const shaped = (await this.shapeMany([refreshed]))[0]!
+		void this.notifyQuoteSent(shaped).catch(err => {
+			this.log.warn(
+				`quote-sent email failed for review=${shaped.id}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		})
+		return shaped
 	}
 
 	/**
@@ -3524,19 +3632,16 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.quotePaymentChannel === "billing_arrangement") {
-			const outsideFee = row.quoteExternalPaidFeePhp
-			if (typeof outsideFee === "number" && outsideFee >= 1) {
-				await this.clientBilling.recordOutsideArrangement({
-					enpUserId,
-					clientUserId: row.clientUserId,
-					documentReviewRequestId: row.id,
-					amountPhp: outsideFee,
-					description: row.title?.trim() || "Billing arrangement",
-					actorUserId: ctx.userId,
+			const companyId = row.quoteBillingCompanyId?.trim()
+			if (!companyId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This quote is missing a billing company. Ask the notary to resend it.",
 				})
-			} else if (feeTotal > 0) {
+			}
+			if (feeTotal > 0) {
 				await this.clientBilling.recordRetainerUsage({
 					enpUserId,
+					billingCompanyId: companyId,
 					clientUserId: row.clientUserId,
 					documentReviewRequestId: row.id,
 					amountPhp: feeTotal,
@@ -3544,7 +3649,7 @@ export class DocumentReviewRequestsService {
 					actorUserId: ctx.userId,
 				})
 			} else {
-				await this.clientBilling.assertActiveRetainer(enpUserId, row.clientUserId)
+				await this.clientBilling.assertActiveRetainerForCompany(enpUserId, companyId)
 			}
 		}
 
@@ -4167,6 +4272,7 @@ export class DocumentReviewRequestsService {
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
 						: null,
+				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel:
 					row.quotePaymentChannel === "billing_arrangement"
 						? "billing_arrangement"
@@ -4178,8 +4284,7 @@ export class DocumentReviewRequestsService {
 				bookingPaymentMethod:
 					row.quotePaymentChannel === "cash"
 						? "cash"
-						: row.quotePaymentChannel === "billing_arrangement" ||
-							  (typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0)
+						: row.quotePaymentChannel === "billing_arrangement"
 							? "billed"
 							: null,
 				notes: input.notes ?? null,
@@ -7774,6 +7879,7 @@ export class DocumentReviewRequestsService {
 					typeof row.quoteExternalPaidFeePhp === "number" && row.quoteExternalPaidFeePhp > 0
 						? row.quoteExternalPaidFeePhp
 						: null,
+				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel: row.quotePaymentChannel ?? null,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				quoteAppointmentId: row.quoteAppointmentId,
