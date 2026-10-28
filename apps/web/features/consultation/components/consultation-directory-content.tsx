@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -27,6 +29,7 @@ import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
 } from "./consultation-booking-dialog"
+import { ConsultationChatDialog, type ConsultationChatPeer } from "./consultation-chat-dialog"
 import {
 	ConsultationLawyerCard,
 	lawyerDisplayName,
@@ -106,6 +109,10 @@ export function ConsultationDirectoryContent({
 	embedded?: boolean
 }) {
 	const isNotarization = purpose === "notarization"
+	const router = useRouter()
+	const pathname = usePathname()
+	const searchParams = useSearchParams()
+	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
 	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
 	const [search, setSearch] = React.useState("")
@@ -116,6 +123,7 @@ export function ConsultationDirectoryContent({
 	const [page, setPage] = React.useState(1)
 	const [pageSize, setPageSize] = React.useState(5)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
+	const [chatPeer, setChatPeer] = React.useState<ConsultationChatPeer | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
 	const lawyerIds = React.useMemo(
@@ -164,6 +172,41 @@ export function ConsultationDirectoryContent({
 		const start = (currentPage - 1) * pageSize
 		return filtered.slice(start, start + pageSize)
 	}, [filtered, currentPage, pageSize])
+
+	/**
+	 * `?chat=<id>` is where sign-in sends someone who pressed "Chat with me" as a
+	 * guest. Reopen the modal on the professional they picked, then drop the param
+	 * so a reload or a back-navigation does not reopen it.
+	 */
+	const consumedChatParamRef = React.useRef("")
+	React.useEffect(() => {
+		if (!chatParam || !isLoggedIn) return
+		if (consumedChatParamRef.current === chatParam) return
+		if (allQuery.isPending || lawyersQuery.isPending) return
+
+		consumedChatParamRef.current = chatParam
+		const entry = lawyers.find(professional => professional.id === chatParam)
+		setChatPeer({
+			id: chatParam,
+			name: entry ? lawyerDisplayName(entry) : "Profile",
+			kind: entry ? kindOf(entry) : "enp",
+		})
+
+		const next = new URLSearchParams(searchParams.toString())
+		next.delete("chat")
+		const query = next.toString()
+		router.replace((query ? `${pathname}?${query}` : pathname) as Route, { scroll: false })
+	}, [
+		allQuery.isPending,
+		chatParam,
+		isLoggedIn,
+		kindOf,
+		lawyers,
+		lawyersQuery.isPending,
+		pathname,
+		router,
+		searchParams,
+	])
 
 	React.useEffect(() => {
 		setPage(1)
@@ -391,6 +434,13 @@ export function ConsultationDirectoryContent({
 										kind={kindOf(lawyer)}
 										purpose={purpose}
 										onSelectSlot={handleSelectSlot}
+										onChat={(professional, professionalKind) =>
+											setChatPeer({
+												id: professional.id,
+												name: lawyerDisplayName(professional),
+												kind: professionalKind,
+											})
+										}
 									/>
 								))}
 							</div>
@@ -410,6 +460,10 @@ export function ConsultationDirectoryContent({
 					)}
 				</>
 			)}
+
+			{isLoggedIn ? (
+				<ConsultationChatDialog peer={chatPeer} onClose={() => setChatPeer(null)} />
+			) : null}
 
 			<ConsultationBookingDialog
 				selection={selection}

@@ -19,6 +19,13 @@ import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import {
@@ -131,8 +138,14 @@ interface DmPeerChatSheetProps {
 	openSource?: "profile_qr"
 	/** Called after the message is stored, with the thread id. */
 	onSent?: (conversationId: string) => void
-	/** QR and profile details kept above the transcript. */
+	/** Profile details kept above the transcript. */
 	headerExtra?: React.ReactNode
+	/**
+	 * `sheet` docks the chat to the right edge (document review). `modal` centres
+	 * it over the page, which is what the consultation directory wants: the chat
+	 * belongs to the card you clicked, not to a side rail.
+	 */
+	presentation?: "sheet" | "modal"
 }
 
 export function DmPeerChatSheet({
@@ -145,7 +158,12 @@ export function DmPeerChatSheet({
 	openSource,
 	onSent,
 	headerExtra,
+	presentation = "sheet",
 }: DmPeerChatSheetProps) {
+	const isModal = presentation === "modal"
+	const HeaderWrapper = isModal ? DialogHeader : SheetHeader
+	const HeaderTitle = isModal ? DialogTitle : SheetTitle
+	const HeaderDescription = isModal ? DialogDescription : SheetDescription
 	const queryClient = useQueryClient()
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
@@ -424,6 +442,209 @@ export function DmPeerChatSheet({
 		void run()
 	}
 
+	const header = (
+		<HeaderWrapper className="shrink-0 border-b px-4 py-3 pr-12">
+			<div className="flex items-center gap-3">
+				<Avatar size="sm">
+					<AvatarImage src={peerImage ?? undefined} />
+					<AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+				</Avatar>
+				<div className="min-w-0 flex-1 text-left">
+					<div className="flex items-center gap-1.5">
+						<HeaderTitle className="truncate text-sm">{displayName}</HeaderTitle>
+						<SupportPeerTag tag={peerSupportTag} />
+						{peerVerified ? (
+							<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
+								Verified
+							</Badge>
+						) : null}
+					</div>
+					<HeaderDescription className="truncate text-xs">
+						{contextLabel ? `Re: ${contextLabel}` : (peerSupportTag ?? "Direct message")}
+					</HeaderDescription>
+				</div>
+			</div>
+			{headerExtra}
+		</HeaderWrapper>
+	)
+
+	const body = (
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
+				{!userId ? (
+					<p className="text-muted-foreground text-sm">Sign in to send messages.</p>
+				) : opening ? (
+					<p className="text-muted-foreground text-xs">Opening conversation…</p>
+				) : openError ? (
+					<p className="text-destructive text-xs">{openError}</p>
+				) : listQuery.isLoading && !conversationId ? (
+					<p className="text-muted-foreground text-xs">Loading messages…</p>
+				) : !conversationId && deferCreateUntilSend ? (
+					<p className="text-muted-foreground text-sm">
+						No messages yet. Send a message to start the conversation.
+					</p>
+				) : messagesQuery.isLoading ? (
+					<p className="text-muted-foreground text-xs">Loading messages…</p>
+				) : (
+					<Chat.List className="space-y-0">
+						{messagesQuery.hasNextPage ? (
+							<div className="mb-3 flex justify-center">
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									className="text-muted-foreground h-7 text-xs"
+									onClick={handleLoadOlderMessages}
+									disabled={messagesQuery.isFetchingNextPage}
+								>
+									{messagesQuery.isFetchingNextPage
+										? "Loading older messages…"
+										: "Load older messages"}
+								</Button>
+							</div>
+						) : null}
+						{thread.length === 0 ? (
+							<p className="text-muted-foreground text-sm">No messages yet.</p>
+						) : null}
+						{thread.map((message, index) => {
+							const previous = thread[index - 1]
+							const next = thread[index + 1]
+							const gapBefore = hasGroupBreak(previous, message)
+							const gapAfter = !next || hasGroupBreak(message, next)
+							const isFirst = gapBefore || previous?.senderId !== message.senderId
+							const isLast = gapAfter || next?.senderId !== message.senderId
+
+							return (
+								<React.Fragment key={message.id}>
+									{gapBefore ? (
+										<Chat.TimeSeparator>
+											{formatGroupSeparator(previous, message)}
+										</Chat.TimeSeparator>
+									) : null}
+									<DmMessageBubble
+										message={message}
+										currentUserId={userId}
+										isFirst={isFirst}
+										isLast={isLast}
+										peerImage={peerImage}
+									/>
+								</React.Fragment>
+							)
+						})}
+						{isPeerTyping ? (
+							<Chat.Bubble variant="received" isFirst isLast>
+								<Chat.BubbleAvatar
+									src={peerImage ?? undefined}
+									fallback={getInitials(displayName)}
+									showAvatar
+								/>
+								<div>
+									<Chat.BubbleMessage typing />
+									<Chat.BubbleTimestamp>{displayName} is typing…</Chat.BubbleTimestamp>
+								</div>
+							</Chat.Bubble>
+						) : null}
+					</Chat.List>
+				)}
+			</div>
+
+			<Separator />
+			<form
+				className="flex shrink-0 flex-col gap-2 p-3"
+				onSubmit={event => {
+					event.preventDefault()
+					handleSend()
+				}}
+			>
+				{pendingFile ? (
+					<div className="flex items-center gap-2 rounded-xl border px-3 py-2">
+						<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
+						<Button
+							type="button"
+							size="icon"
+							variant="ghost"
+							className="size-7 shrink-0"
+							onClick={clearPendingFile}
+							aria-label="Remove attachment"
+						>
+							<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+						</Button>
+					</div>
+				) : null}
+				<div className="flex items-center gap-2">
+					<input
+						ref={fileInputRef}
+						type="file"
+						className="sr-only"
+						accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+						onChange={handlePickFile}
+					/>
+					<Button
+						type="button"
+						size="icon"
+						variant="ghost"
+						className="size-9 shrink-0"
+						onClick={() => fileInputRef.current?.click()}
+						disabled={!canCompose || uploading}
+						aria-label="Attach image or file"
+					>
+						<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
+					</Button>
+					<Input
+						placeholder="Type a message…"
+						onPaste={handlePasteAttachment}
+						value={draft}
+						maxLength={DM_MESSAGE_MAX_LENGTH}
+						onChange={event => setDraft(event.target.value)}
+						className="flex-1"
+						disabled={!canCompose}
+					/>
+					<Button
+						type="submit"
+						size="icon"
+						className="size-9 shrink-0"
+						disabled={
+							(!draft.trim() && !pendingFile) ||
+							!canCompose ||
+							send.isPending ||
+							uploading ||
+							draft.length > DM_MESSAGE_MAX_LENGTH
+						}
+						aria-label="Send message"
+					>
+						{send.isPending || uploading ? (
+							<Spinner className="size-4" />
+						) : (
+							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+						)}
+					</Button>
+				</div>
+			</form>
+
+			<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[0.6875rem]">
+				<Link href="/messages" className="hover:text-foreground underline-offset-4 hover:underline">
+					Open in Messages
+				</Link>
+				<span aria-hidden> · </span>
+				<span>Messages sync with your inbox</span>
+			</div>
+		</div>
+	)
+
+	if (isModal) {
+		return (
+			<Dialog open={open} onOpenChange={onOpenChange}>
+				<DialogContent
+					className="h-[min(85svh,34rem)] gap-0 overflow-hidden p-0 sm:max-w-lg"
+					showCloseButton
+				>
+					{header}
+					{body}
+				</DialogContent>
+			</Dialog>
+		)
+	}
+
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
 			<SheetContent
@@ -431,193 +652,8 @@ export function DmPeerChatSheet({
 				className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
 				showCloseButton
 			>
-				<SheetHeader className="shrink-0 border-b px-4 py-3 pr-12">
-					<div className="flex items-center gap-3">
-						<Avatar size="sm">
-							<AvatarImage src={peerImage ?? undefined} />
-							<AvatarFallback>{getInitials(displayName)}</AvatarFallback>
-						</Avatar>
-						<div className="min-w-0 flex-1 text-left">
-							<div className="flex items-center gap-1.5">
-								<SheetTitle className="truncate text-sm">{displayName}</SheetTitle>
-								<SupportPeerTag tag={peerSupportTag} />
-								{peerVerified ? (
-									<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
-										Verified
-									</Badge>
-								) : null}
-							</div>
-							<SheetDescription className="truncate text-xs">
-								{contextLabel ? `Re: ${contextLabel}` : (peerSupportTag ?? "Direct message")}
-							</SheetDescription>
-						</div>
-					</div>
-					{headerExtra}
-				</SheetHeader>
-
-				<div className="flex min-h-0 flex-1 flex-col">
-					<div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
-						{!userId ? (
-							<p className="text-muted-foreground text-sm">Sign in to send messages.</p>
-						) : opening ? (
-							<p className="text-muted-foreground text-xs">Opening conversation…</p>
-						) : openError ? (
-							<p className="text-destructive text-xs">{openError}</p>
-						) : listQuery.isLoading && !conversationId ? (
-							<p className="text-muted-foreground text-xs">Loading messages…</p>
-						) : !conversationId && deferCreateUntilSend ? (
-							<p className="text-muted-foreground text-sm">
-								No messages yet. Send a message to start the conversation.
-							</p>
-						) : messagesQuery.isLoading ? (
-							<p className="text-muted-foreground text-xs">Loading messages…</p>
-						) : (
-							<Chat.List className="space-y-0">
-								{messagesQuery.hasNextPage ? (
-									<div className="mb-3 flex justify-center">
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											className="text-muted-foreground h-7 text-xs"
-											onClick={handleLoadOlderMessages}
-											disabled={messagesQuery.isFetchingNextPage}
-										>
-											{messagesQuery.isFetchingNextPage
-												? "Loading older messages…"
-												: "Load older messages"}
-										</Button>
-									</div>
-								) : null}
-								{thread.length === 0 ? (
-									<p className="text-muted-foreground text-sm">No messages yet.</p>
-								) : null}
-								{thread.map((message, index) => {
-									const previous = thread[index - 1]
-									const next = thread[index + 1]
-									const gapBefore = hasGroupBreak(previous, message)
-									const gapAfter = !next || hasGroupBreak(message, next)
-									const isFirst = gapBefore || previous?.senderId !== message.senderId
-									const isLast = gapAfter || next?.senderId !== message.senderId
-
-									return (
-										<React.Fragment key={message.id}>
-											{gapBefore ? (
-												<Chat.TimeSeparator>
-													{formatGroupSeparator(previous, message)}
-												</Chat.TimeSeparator>
-											) : null}
-											<DmMessageBubble
-												message={message}
-												currentUserId={userId}
-												isFirst={isFirst}
-												isLast={isLast}
-												peerImage={peerImage}
-											/>
-										</React.Fragment>
-									)
-								})}
-								{isPeerTyping ? (
-									<Chat.Bubble variant="received" isFirst isLast>
-										<Chat.BubbleAvatar
-											src={peerImage ?? undefined}
-											fallback={getInitials(displayName)}
-											showAvatar
-										/>
-										<div>
-											<Chat.BubbleMessage typing />
-											<Chat.BubbleTimestamp>{displayName} is typing…</Chat.BubbleTimestamp>
-										</div>
-									</Chat.Bubble>
-								) : null}
-							</Chat.List>
-						)}
-					</div>
-
-					<Separator />
-					<form
-						className="flex shrink-0 flex-col gap-2 p-3"
-						onSubmit={event => {
-							event.preventDefault()
-							handleSend()
-						}}
-					>
-						{pendingFile ? (
-							<div className="flex items-center gap-2 rounded-xl border px-3 py-2">
-								<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
-								<Button
-									type="button"
-									size="icon"
-									variant="ghost"
-									className="size-7 shrink-0"
-									onClick={clearPendingFile}
-									aria-label="Remove attachment"
-								>
-									<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-								</Button>
-							</div>
-						) : null}
-						<div className="flex items-center gap-2">
-							<input
-								ref={fileInputRef}
-								type="file"
-								className="sr-only"
-								accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-								onChange={handlePickFile}
-							/>
-							<Button
-								type="button"
-								size="icon"
-								variant="ghost"
-								className="size-9 shrink-0"
-								onClick={() => fileInputRef.current?.click()}
-								disabled={!canCompose || uploading}
-								aria-label="Attach image or file"
-							>
-								<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
-							</Button>
-							<Input
-								placeholder="Type a message…"
-								onPaste={handlePasteAttachment}
-								value={draft}
-								maxLength={DM_MESSAGE_MAX_LENGTH}
-								onChange={event => setDraft(event.target.value)}
-								className="flex-1"
-								disabled={!canCompose}
-							/>
-							<Button
-								type="submit"
-								size="icon"
-								className="size-9 shrink-0"
-								disabled={
-									(!draft.trim() && !pendingFile) ||
-									!canCompose ||
-									send.isPending ||
-									uploading ||
-									draft.length > DM_MESSAGE_MAX_LENGTH
-								}
-								aria-label="Send message"
-							>
-								{send.isPending || uploading ? (
-									<Spinner className="size-4" />
-								) : (
-									<HugeiconsIcon icon={Sent02Icon} className="size-4" />
-								)}
-							</Button>
-						</div>
-					</form>
-
-					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[0.6875rem]">
-						<Link
-							href="/messages"
-							className="hover:text-foreground underline-offset-4 hover:underline"
-						>
-							Open in Messages
-						</Link>
-						<span aria-hidden> · </span>
-						<span>Messages sync with your inbox</span>
-					</div>
-				</div>
+				{header}
+				{body}
 			</SheetContent>
 		</Sheet>
 	)

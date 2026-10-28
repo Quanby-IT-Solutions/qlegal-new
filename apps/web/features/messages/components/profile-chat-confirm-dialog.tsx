@@ -9,7 +9,6 @@ import type { DmPeerProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { ConsultationProfileChatQr } from "@/features/consultation/components/consultation-profile-chat-qr"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDmPeerProfileQuery } from "@/features/messages/api/messages.hooks"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
@@ -66,6 +65,7 @@ export function ProfileChatConfirmDialog() {
 
 	return (
 		<DmPeerChatSheet
+			presentation="modal"
 			open={open}
 			onOpenChange={next => {
 				if (!next) close()
@@ -80,36 +80,29 @@ export function ProfileChatConfirmDialog() {
 			}}
 			headerExtra={
 				profileChatPeerId ? (
-					<div className="mt-3 flex items-start gap-3">
-						<ConsultationProfileChatQr
-							userId={profileChatPeerId}
-							name={profile?.name ?? "this ENP"}
-							kind={isEnp ? "enp" : "lawyer"}
-						/>
-						<div className="min-w-0 flex-1 space-y-2">
-							{visibleSpecializations.length > 0 ? (
-								<div className="flex flex-wrap gap-1.5">
-									{visibleSpecializations.map(item => (
-										<Badge
-											key={item}
-											variant="outline"
-											className="h-5 px-2 text-[0.7rem] font-normal"
-										>
-											{item}
-										</Badge>
-									))}
-									{hiddenCount > 0 ? (
-										<Badge variant="outline" className="h-5 px-2 text-[0.7rem] font-normal">
-											+{hiddenCount}
-										</Badge>
-									) : null}
-								</div>
-							) : (
-								<p className="text-muted-foreground text-xs">
-									{isEnp ? "Message this Electronic Notary Public." : "Message this person."}
-								</p>
-							)}
-						</div>
+					<div className="mt-3 min-w-0">
+						{visibleSpecializations.length > 0 ? (
+							<div className="flex flex-wrap gap-1.5">
+								{visibleSpecializations.map(item => (
+									<Badge
+										key={item}
+										variant="outline"
+										className="h-5 px-2 text-[0.7rem] font-normal"
+									>
+										{item}
+									</Badge>
+								))}
+								{hiddenCount > 0 ? (
+									<Badge variant="outline" className="h-5 px-2 text-[0.7rem] font-normal">
+										+{hiddenCount}
+									</Badge>
+								) : null}
+							</div>
+						) : (
+							<p className="text-muted-foreground text-xs">
+								{isEnp ? "Message this Electronic Notary Public." : "Message this person."}
+							</p>
+						)}
 					</div>
 				) : null
 			}
