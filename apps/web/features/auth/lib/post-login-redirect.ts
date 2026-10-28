@@ -29,15 +29,21 @@ export function sanitizePostLoginRedirect(value: string | null | undefined): str
 	return null
 }
 
-/** QChat deep link created from an ENP or lawyer profile QR. */
+/**
+ * Deep link created from an ENP or lawyer profile QR or "Chat with me" button.
+ * `/consultation?chat=` opens the chat modal on the directory; `/messages?with=`
+ * is the older QChat form and still arrives from QR codes already in the wild.
+ */
 export function isProfileChatReturn(path: string | null | undefined): boolean {
 	const safe = sanitizePostLoginRedirect(path)
 	if (!safe) return false
 	const queryIndex = safe.indexOf("?")
 	const pathname = queryIndex === -1 ? safe : safe.slice(0, queryIndex)
 	const query = queryIndex === -1 ? "" : safe.slice(queryIndex + 1)
+	const params = new URLSearchParams(query)
+	if (pathname === "/consultation") return Boolean(params.get("chat")?.trim())
 	if (pathname !== "/messages" && !pathname.endsWith("/messages")) return false
-	return Boolean(new URLSearchParams(query).get("with")?.trim())
+	return Boolean(params.get("with")?.trim())
 }
 
 function isAuthGatePath(path: string): boolean {

@@ -34,10 +34,6 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({ data: { role: "admin" } }),
 }))
 
-vi.mock("@/features/consultation/components/consultation-profile-chat-qr", () => ({
-	ConsultationProfileChatQr: () => <div>ENP QR</div>,
-}))
-
 vi.mock("@/features/auth/lib/post-login-redirect", () => ({
 	consumePostLoginRedirect: vi.fn(),
 }))
@@ -45,11 +41,13 @@ vi.mock("@/features/auth/lib/post-login-redirect", () => ({
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: (props: {
 		deferCreateUntilSend?: boolean
+		presentation?: string
 		headerExtra?: React.ReactNode
 		onSent?: (conversationId: string) => void
 	}) => (
 		<div>
 			<p>{props.deferCreateUntilSend ? "deferred" : "immediate"}</p>
+			<p>{props.presentation}</p>
 			{props.headerExtra}
 			<button type="button" onClick={() => props.onSent?.("conv_1")}>
 				Send message
@@ -67,11 +65,12 @@ describe("ProfileChatConfirmDialog", () => {
 		startConversationWithPeer.mockResolvedValue({ ok: true })
 	})
 
-	it("opens the floating box with history deferred and does not start a thread", () => {
+	it("opens a centred modal with history deferred and does not start a thread", () => {
 		render(<ProfileChatConfirmDialog />)
 
 		expect(screen.getByText("deferred")).toBeVisible()
-		expect(screen.getByText("ENP QR")).toBeVisible()
+		expect(screen.getByText("modal")).toBeVisible()
+		expect(screen.queryByText("Chat with me")).not.toBeInTheDocument()
 		expect(screen.getByText("Family law")).toBeVisible()
 		expect(startConversationWithPeer).not.toHaveBeenCalled()
 	})

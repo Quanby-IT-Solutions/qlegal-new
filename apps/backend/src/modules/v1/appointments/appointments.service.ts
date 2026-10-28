@@ -5482,8 +5482,10 @@ export class AppointmentsService {
 				)
 			)
 
+		const pausedAppointmentIds = await this.quoteExternalPayment.quoteTimerPausedAppointmentIds()
 		let expired = 0
 		for (const row of rows) {
+			if (pausedAppointmentIds.has(row.id)) continue
 			const systemCtx: QlegalSessionContext = {
 				userId: row.enpUserId,
 				sessionId: "system:quote-expiry",
@@ -7187,9 +7189,16 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Upload your proof of payment first" })
 		}
 
+		const now = new Date()
+		const windowEndsAt =
+			row.quoteExpiresAt ??
+			(row.quoteSentAt
+				? new Date(row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
+				: now)
 		await this.quoteExternalPayment.submitProof(row.id, {
 			proofFileObjectId: input.proofFileObjectId,
 			referenceNo: input.referenceNo,
+			pausedQuoteRemainingMs: Math.max(0, windowEndsAt.getTime() - now.getTime()),
 		})
 		const payload = { appointmentId: row.id, status: "external_proof_submitted" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", payload)
@@ -7402,9 +7411,48 @@ export class AppointmentsService {
 		input: RejectExternalQuotePayment
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, input.id, "enp")
+		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
+		const remainingMs = open ? externalIntentMetadata(open)?.pausedQuoteRemainingMs : undefined
 		await this.quoteExternalPayment.rejectProof(row.id, input.reason)
+		if (typeof remainingMs === "number") {
+			await this.resumePausedQuoteTimer(row, remainingMs)
+		}
 		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
 		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	/** Start the frozen payment window again from the time that was left at submission. */
+	private async resumePausedQuoteTimer(
+		row: { id: string; clientUserId: string; enpUserId: string },
+		remainingMs: number
+	): Promise<void> {
+		const now = new Date()
+		const quoteExpiresAt = new Date(now.getTime() + Math.max(0, remainingMs))
+		await db
+			.update(appointments)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(appointments.id, row.id))
+		const reviews = await db
+			.update(documentReviewRequests)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(documentReviewRequests.quoteAppointmentId, row.id))
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+		const appointmentPayload = { appointmentId: row.id, status: "quote_sent" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:updated", appointmentPayload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:updated", appointmentPayload)
+		}
+		for (const review of reviews) {
+			const payload = { reviewRequestId: review.id, status: "quote_sent" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+			}
+		}
 	}
 
 	async getExternalQuotePaymentProofUrl(

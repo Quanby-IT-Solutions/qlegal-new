@@ -140,6 +140,11 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		data: appointmentData,
 		refetch: appointmentRefetchMock,
 	}),
+	useBookingQuotePaymentStatusQuery: () => ({
+		data: undefined,
+		isPending: false,
+		refetch: vi.fn(),
+	}),
 	useCancelAppointmentMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
@@ -148,6 +153,16 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
+}))
+
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => <div>External payment review</div>,
+}))
+
+vi.mock("@/features/appointments/components/meeting/meeting-payment-qr", () => ({
+	MeetingPaymentQrCanvas: ({ label }: { label?: string }) => (
+		<div role="img" aria-label={label ?? "QR code"} />
+	),
 }))
 
 vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
@@ -254,7 +269,63 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByTestId("document-review-detail-skeleton")).toBeVisible()
+		const skeleton = screen.getByTestId("document-review-detail-skeleton")
+		expect(skeleton).toBeVisible()
+		expect(within(skeleton).queryByText(/status/i)).not.toBeInTheDocument()
+		expect(within(skeleton).queryByText(/progress/i)).not.toBeInTheDocument()
+		expect(skeleton.querySelectorAll(":scope > .space-y-4 > .rounded-xl")).toHaveLength(2)
+	})
+
+	it("hides the status progress card for an ENP on open, pending, and quote_sent reviews", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		const cases = [
+			{ status: "open" as const, action: "Decline" },
+			{ status: "pending" as const, action: "Decline" },
+			{ status: "quote_sent" as const, action: "Cancel quote" },
+		]
+
+		for (const item of cases) {
+			requestData = {
+				...requestFixture,
+				status: item.status,
+				enpId: "enp_123",
+				clientAcceptedEnpAt: "2026-09-04T00:30:00.000Z",
+			}
+			const view = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+			expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument()
+			expect(screen.queryByText("Status")).not.toBeInTheDocument()
+			expect(screen.queryByText("Progress")).not.toBeInTheDocument()
+			expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
+			expect(screen.getByText("Documents", { selector: "[data-slot='card-title']" })).toBeVisible()
+			expect(screen.getByText("Contact details")).toBeVisible()
+			expect(screen.getByRole("button", { name: item.action })).toBeVisible()
+			view.unmount()
+		}
+	})
+
+	it("keeps claim share under Documents for an open client upload", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "open",
+			enpId: null,
+			enpName: null,
+			claimToken: "tok",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const documentsCard = screen
+			.getByText("Documents", { selector: "[data-slot='card-title']" })
+			.closest("[data-slot='card']")
+		expect(documentsCard).not.toBeNull()
+		expect(
+			within(documentsCard as HTMLElement).getByLabelText("Claim link for notary")
+		).toBeVisible()
+		expect(screen.queryByText("Status")).not.toBeInTheDocument()
+		expect(screen.queryByText(/\d+ of \d+ steps/)).not.toBeInTheDocument()
 	})
 
 	it("shows the hybrid signing setup read-only for the client while the quote is open", () => {

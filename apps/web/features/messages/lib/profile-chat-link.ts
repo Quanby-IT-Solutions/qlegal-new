@@ -28,10 +28,28 @@ export function messagesThreadPath(
 }
 
 /**
- * Guest entry for a profile QR or "Chat with me" link.
- * People without an account create one here; the register page still links to sign-in
- * and both keep the QChat return path.
+ * Directory deep link that reopens the "Chat with me" modal on the consultation
+ * page. Sign-in returns people here instead of QChat: the chat starts where they
+ * were browsing, and only sending a message moves them to their inbox.
  */
-export function profileChatAuthPath(userId: string): string {
-	return `/register?redirect=${encodeURIComponent(profileChatPath(userId))}`
+export function consultationChatPath(
+	userId: string,
+	purpose?: "consultation" | "notarization"
+): string {
+	const params = new URLSearchParams()
+	if (purpose === "notarization") params.set("purpose", purpose)
+	params.set("chat", userId)
+	return `/consultation?${params.toString()}`
+}
+
+/**
+ * Guest entry for a profile QR or "Chat with me" link. Sign-in handles new
+ * accounts too (the page links to register), and both keep the consultation
+ * return path so the modal reopens on the professional they picked.
+ */
+export function profileChatAuthPath(
+	userId: string,
+	purpose?: "consultation" | "notarization"
+): string {
+	return `/login?redirect=${encodeURIComponent(consultationChatPath(userId, purpose))}`
 }

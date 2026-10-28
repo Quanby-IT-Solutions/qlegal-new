@@ -5,18 +5,18 @@ import { and, desc, eq, inArray } from "drizzle-orm"
 import type { ExternalPaymentDetails } from "@repo/contracts"
 import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
 
-import {
-	REN_MEETING_EXTENSION_PHP,
-	isRenMeetingExtensionPayment,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
-
 import { db } from "@/common/database/database.client"
+import {
+	isRenMeetingExtensionPayment,
+	REN_MEETING_EXTENSION_PHP,
+} from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 
 import {
 	applyProofRejection,
 	applyProofSubmission,
 	externalIntentMetadata,
+	externalProofPausesQuoteTimer,
 	sameExternalDetails,
 	type ExternalIntentMetadata,
 } from "./external-quote-payment-state"
@@ -178,8 +178,8 @@ export class QuoteExternalPaymentService {
 			const meta = externalIntentMetadata(row)
 			return Boolean(
 				meta &&
-					Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP &&
-					sameExternalDetails(meta.details, details)
+				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP &&
+				sameExternalDetails(meta.details, details)
 			)
 		})
 		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
@@ -271,10 +271,35 @@ export class QuoteExternalPaymentService {
 		return intent
 	}
 
+	/** Appointments whose quote payment window is frozen while the ENP reviews proof. */
+	async quoteTimerPausedAppointmentIds(): Promise<Set<string>> {
+		const rows = await db
+			.select({
+				appointmentId: paymentIntents.appointmentId,
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+				purpose: paymentIntents.purpose,
+				metadata: paymentIntents.metadata,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.provider, "external"),
+					eq(paymentIntents.status, "processing"),
+					eq(paymentIntents.purpose, "meeting_session")
+				)
+			)
+		return new Set(
+			rows
+				.filter(row => row.appointmentId && externalProofPausesQuoteTimer(row))
+				.map(row => row.appointmentId as string)
+		)
+	}
+
 	/** Client submitted proof; caller has already checked the client owns the appointment. */
 	async submitProof(
 		appointmentId: string,
-		input: { proofFileObjectId: string; referenceNo: string }
+		input: { proofFileObjectId: string; referenceNo: string; pausedQuoteRemainingMs?: number }
 	): Promise<PaymentIntentRow> {
 		const current = await this.latestOpenIntent(appointmentId)
 		const next = applyProofSubmission(current, input, new Date())

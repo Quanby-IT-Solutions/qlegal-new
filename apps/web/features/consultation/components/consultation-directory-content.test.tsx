@@ -54,6 +54,14 @@ vi.mock("./consultation-lawyer-card", () => ({
 
 vi.mock("./consultation-booking-dialog", () => ({ ConsultationBookingDialog: () => null }))
 
+vi.mock("./consultation-chat-dialog", () => ({ ConsultationChatDialog: () => null }))
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+	usePathname: () => "/consultation",
+	useSearchParams: () => new URLSearchParams(),
+}))
+
 describe("notarization directory", () => {
 	beforeEach(() => {
 		queryState.lawyersPending = false
