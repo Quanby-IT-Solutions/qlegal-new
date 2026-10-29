@@ -1731,15 +1731,8 @@ export class QuicksignService {
 				s => s.email.trim().toLowerCase() !== enpEmailNorm
 			)
 			if (parties.length) {
-				try {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
-					await this.addPresignedPartiesAsDoconchainViewers(token, projectUuid, parties)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`Pre-signed seal: could not add parties as DocOnChain viewers on project ${id}: ${msg.slice(0, 220)}`
-					)
-				}
+				const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
+				await this.addPresignedPartiesAsDoconchainViewers(token, projectUuid, parties)
 			}
 		}
 
@@ -2138,7 +2131,9 @@ export class QuicksignService {
 			if (!enp) throw new Error("ENP profile missing")
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
-			await this.dc.addSigner({
+			const signerRole =
+				!isEnpSigner && row.signingMode === "pre_signed" ? ("Viewer" as const) : undefined
+			await this.dc.ensureGuestParticipantRole({
 				token,
 				projectUuid,
 				email: input.email,
@@ -2146,6 +2141,7 @@ export class QuicksignService {
 				lastName: input.lastName,
 				sequence: sequenceOrder,
 				signerType: isEnpSigner ? "ME" : "GUEST",
+				signerRole,
 				allowMock: false,
 			})
 			this.log.debug(
@@ -2620,18 +2616,11 @@ export class QuicksignService {
 			// Parties already signed the uploaded PDF; ENP is the only DocOnChain Signer. Parties join
 			// as Viewers so they appear on the audit trail and certificate of completion.
 			if (!guestSigners.length) return
-			try {
-				const viewerToken = await this.dc.getAccessToken(enp.email, {
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				await this.addPresignedPartiesAsDoconchainViewers(viewerToken, projectUuid, guestSigners)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed plot: skipped DocOnChain viewer registration on project …${projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
-			}
+			const viewerToken = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			await this.addPresignedPartiesAsDoconchainViewers(viewerToken, projectUuid, guestSigners)
 			return
 		}
 
@@ -2663,33 +2652,26 @@ export class QuicksignService {
 		}
 	}
 
-	/** Best-effort: a failed viewer registration must not block the ENP from plotting or sealing. */
+	/** Pre-signed parties are Viewers. An existing Signer row is replaced; a 409 add would leave it. */
 	private async addPresignedPartiesAsDoconchainViewers(
 		token: string,
 		projectUuid: string,
 		parties: SignerRow[]
 	) {
 		for (const party of parties) {
-			try {
-				await this.dc.addSigner({
-					token,
-					projectUuid,
-					email: party.email,
-					firstName: party.firstName,
-					lastName: party.lastName,
-					sequence: 1,
-					signerType: "GUEST",
-					signerRole: "Viewer",
-				})
-				this.log.debug(
-					`DC addSigner pre-signed viewer project=…${projectUuid.slice(-8)} email=${party.email} role=${party.role}`
-				)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed: could not add ${party.role} ${party.email} as DocOnChain viewer on project …${projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
-			}
+			await this.dc.ensureGuestParticipantRole({
+				token,
+				projectUuid,
+				email: party.email,
+				firstName: party.firstName,
+				lastName: party.lastName,
+				sequence: 1,
+				signerType: "GUEST",
+				signerRole: "Viewer",
+			})
+			this.log.debug(
+				`DC addSigner pre-signed viewer project=…${projectUuid.slice(-8)} email=${party.email} role=${party.role}`
+			)
 		}
 	}
 

@@ -1,7 +1,6 @@
 import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 import { displayEntryNumber, type RegistryAct } from "./fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
@@ -30,11 +29,12 @@ export type NotarialRegisterExportContext = {
 const REGISTER_ASSET_PATHS = {
 	scSeal: "/registry/supreme-court-seal.png",
 	ensSeal: "/registry/ens-seal.png",
-	enfLogo: brandAssets.icon,
+	enfLogo: "/registry/notarioph-ledger-logo.png",
+	quanbyLogo: "/registry/quanby-legal-logo.png",
 } as const
 
 /** Bump when seal/logo assets change so blob/print HTML does not keep stale images. */
-const REGISTER_ASSET_VERSION = "3"
+const REGISTER_ASSET_VERSION = "6"
 
 function registerAssetUrl(origin: string, path: string): string {
 	const base = origin.replace(/\/$/, "")
@@ -457,6 +457,7 @@ export function buildNotarialRegisterHtml(
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
+	const quanbyLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.quanbyLogo)
 	const signatureSrc = signatureImageSrc(ctx.enpSignatureImageData)
 	const printScript =
 		ctx.autoPrint === false
@@ -529,7 +530,7 @@ export function buildNotarialRegisterHtml(
     justify-content: center;
     min-height: 40px;
   }
-  .enf-logo-wrap img { max-width: 100%; max-height: 36px; object-fit: contain; }
+  .enf-logo-wrap img { max-width: 100%; max-height: 52px; object-fit: contain; }
   .cert { font-size: 8pt; margin-bottom: 6px; }
   .cert p { margin: 0; }
   .cert .fil { font-style: italic; color: #555; font-size: 6.5pt; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 16px; }
@@ -588,9 +589,17 @@ export function buildNotarialRegisterHtml(
   td.manual { color: #0a0a8a; }
   .footer {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: flex-end;
     margin-top: 8px;
+    gap: 16px;
+  }
+  .quanby-logo {
+    display: block;
+    height: 46px;
+    width: auto;
+    max-width: 180px;
+    object-fit: contain;
   }
   .legend {
     border: 1px dashed #000;
@@ -710,6 +719,7 @@ export function buildNotarialRegisterHtml(
   </table>
 
   <div class="footer">
+    <img class="quanby-logo" src="${escapeHtml(quanbyLogoUrl)}" alt="${escapeHtml(brand.operator)}" />
     <div class="legend">
       <div><strong>Legend of columns:</strong></div>
       <div><span class="g">Green</span> – auto-filled data</div>

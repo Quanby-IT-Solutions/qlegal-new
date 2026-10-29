@@ -350,6 +350,20 @@ describe("quote lifecycle transactional emails", () => {
 		}
 	)
 
+	it("tells the client when a notary does not accept their upload", () => {
+		const mail = renderTransactionalEmail("upload_not_accepted", {
+			...VARS,
+			reason: "The scan is unreadable.",
+		})
+
+		expect(mail.subject).toBe("A notary did not accept your upload")
+		expect(mail.text).toContain("Atty. M. Reyes did not accept")
+		expect(mail.text).toContain("Deed of Absolute Sale")
+		expect(mail.text).toContain("The scan is unreadable.")
+		expect(mail.text).toContain("still open")
+		expect(mail.text).toContain("http://localhost:3001/upload-document/abc")
+	})
+
 	it("tells the client a quote is waiting and the ENP that one is needed", () => {
 		const client = renderTransactionalEmail("upload_needs_quote", VARS)
 		expect(client.subject).toBe("Your upload is waiting for a quote")
