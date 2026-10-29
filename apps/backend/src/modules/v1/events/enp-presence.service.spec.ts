@@ -48,6 +48,9 @@ describe("EnpPresenceService", () => {
 			})
 		)
 		expect(onConflictDoUpdate).toHaveBeenCalled()
+		await expect(service.liveWorkspaceByUser(["user-1"])).resolves.toEqual(
+			new Map([["user-1", "personal-1"]])
+		)
 	})
 
 	it("accepts client profiles for presence heartbeats", async () => {

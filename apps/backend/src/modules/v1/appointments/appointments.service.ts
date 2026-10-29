@@ -171,8 +171,9 @@ import {
 	quoteAppointmentAwaitingHybridConfirmation,
 } from "../document-review-requests/lib/hybrid-setup-payment-gate"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
-import { isEnpOnline } from "../events/lib/enp-presence"
+import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import { FilesService } from "../files/files.service"
 import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
@@ -430,7 +431,8 @@ export class AppointmentsService {
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
-		private readonly clientBilling: ClientBillingService
+		private readonly clientBilling: ClientBillingService,
+		private readonly enpPresence: EnpPresenceService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -841,6 +843,7 @@ export class AppointmentsService {
 				paymentCancellationPolicy: enpProfiles.paymentCancellationPolicy,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
+				subOrgId: enpProfiles.subOrgId,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
 			})
 			.from(enpProfiles)
@@ -858,6 +861,7 @@ export class AppointmentsService {
 			.where(and(buildDirectorySearchWhereClause(input), firmScope))
 
 		const nowMs = Date.now()
+		const live = await this.enpPresence.liveWorkspaceByUser(rows.map(r => r.userId))
 		return rows.map(r => {
 			const [city, province = ""] = splitCityProvince(r.cityProvince)
 			return {
@@ -875,7 +879,12 @@ export class AppointmentsService {
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 0,
 				reviewCount: 0,
-				isOnline: isEnpOnline(r.lastSeenAt, nowMs),
+				isOnline: isOnlineInWorkspace(
+					r.lastSeenAt,
+					live.get(r.userId),
+					viewerFirmId ?? r.subOrgId,
+					nowMs
+				),
 				avatarUrl: r.image?.trim() ? r.image : null,
 			}
 		})

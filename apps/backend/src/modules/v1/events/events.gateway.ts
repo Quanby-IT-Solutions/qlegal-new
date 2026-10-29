@@ -24,11 +24,11 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { resolveUserWorkspace } from "@/common/session/resolve-user-workspace"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
 import { EnpPresenceService } from "./enp-presence.service"
+import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 import { EventsService } from "./events.service"
@@ -68,6 +68,8 @@ type SessionRecordingNoticePayload = {
 
 export type QlegalSocketData = {
 	userId?: string
+	/** Workspace context captured at connect and refreshed on presence pings. */
+	presenceSessionActive?: "personal" | "firm" | null
 }
 
 declare module "socket.io" {
@@ -113,6 +115,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		string,
 		Omit<SessionRecordingNoticePayload, "status"> & { status: "started" | "acknowledged" }
 	>()
+	/** Re-stamps presence while the socket is open. Keyed by socket id. */
+	private readonly presenceKeepAlive = new Map<string, ReturnType<typeof setInterval>>()
 
 	constructor(
 		private readonly eventsService: EventsService,
@@ -157,41 +161,74 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		client.data.userId = userId
 		await client.join(userRoom(userId))
 		this.metrics.onConnect(userId, client.id)
-		void this.stampPresenceHeartbeat(userId, session)
+		await this.refreshPresence(client, session)
+		this.startPresenceKeepAlive(client)
+		// The room join and presence stamp are done, so a waiting pool upload can
+		// be offered on this connection instead of the next list poll or deck cron.
+		this.eventsService.notifyUserSocketConnected(userId)
 	}
 
 	handleDisconnect(client: Socket): void {
+		const timer = this.presenceKeepAlive.get(client.id)
+		if (timer) {
+			clearInterval(timer)
+			this.presenceKeepAlive.delete(client.id)
+		}
 		this.metrics.onDisconnect(getSocketUserId(client), client.id, "closed")
 	}
 
 	@SubscribeMessage("ping")
 	async handlePing(client: Socket): Promise<void> {
-		const userId = await resolveSocketUserId(client)
-		if (userId) {
-			try {
-				const session = await getAuth().api.getSession({
-					headers: fromNodeHeaders(client.handshake.headers),
-				})
-				void this.stampPresenceHeartbeat(userId, session)
-			} catch {
-				void this.stampPresenceHeartbeat(userId, null)
-			}
-		}
+		await this.refreshPresenceFromHandshake(client)
 		client.emit("pong", { timestamp: new Date().toISOString() })
 	}
 
-	private async stampPresenceHeartbeat(
-		userId: string,
-		session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
-	): Promise<void> {
-		const raw = (session as { session?: { activeWorkspace?: string | null } | null } | null)
-			?.session?.activeWorkspace
-		const sessionActive = raw === "personal" || raw === "firm" ? raw : null
+	@SubscribeMessage("presence")
+	async handlePresence(client: Socket): Promise<void> {
+		await this.refreshPresenceFromHandshake(client)
+	}
+
+	private async refreshPresenceFromHandshake(client: Socket): Promise<void> {
+		const userId = await resolveSocketUserId(client)
+		if (!userId) return
 		try {
-			const workspace = await resolveUserWorkspace(userId, sessionActive)
-			if (workspace.activeSubOrgId) {
-				await this.enpPresence.touchHeartbeat(userId, workspace.activeSubOrgId)
-			}
+			const session = await getAuth().api.getSession({
+				headers: fromNodeHeaders(client.handshake.headers),
+			})
+			await this.refreshPresence(client, session)
+		} catch {
+			await this.refreshPresence(client, null)
+		}
+	}
+
+	private startPresenceKeepAlive(client: Socket): void {
+		const existing = this.presenceKeepAlive.get(client.id)
+		if (existing) clearInterval(existing)
+		const timer = setInterval(() => {
+			void this.refreshPresence(client)
+		}, ENP_PRESENCE_KEEPALIVE_MS)
+		timer.unref?.()
+		this.presenceKeepAlive.set(client.id, timer)
+	}
+
+	/**
+	 * Keep the connected user online in the workspace directory reads.
+	 * Passing `session` updates the stored workspace context (connect and ping).
+	 * The keepalive calls this without a session so a background tab still counts.
+	 */
+	private async refreshPresence(
+		client: Socket,
+		session?: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null
+	): Promise<void> {
+		const userId = getSocketUserId(client)
+		if (!userId) return
+		if (session !== undefined) {
+			const raw = (session as { session?: { activeWorkspace?: string | null } | null } | null)
+				?.session?.activeWorkspace
+			client.data.presenceSessionActive = raw === "personal" || raw === "firm" ? raw : null
+		}
+		try {
+			await this.enpPresence.touchFromSession(userId, client.data.presenceSessionActive ?? null)
 		} catch (error) {
 			this.logger.warn(
 				`Presence heartbeat resolve failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`

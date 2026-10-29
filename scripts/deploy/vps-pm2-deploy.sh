@@ -49,6 +49,12 @@ if [[ "$OLD_SHA" == "$NEW_SHA" ]]; then
 	log "no new commits; reinstalling/building anyway for consistency"
 fi
 
+# next start and next build share apps/web/.next. If the live server is still
+# up, PM2 restarts it while this build is compiling and the new process removes
+# or recreates .next. Next then fails with ENOENT on required-server-files.json.
+log "stopping $WEB_PROCESS so the build owns apps/web/.next"
+pm2 stop "$WEB_PROCESS"
+
 log "removing stale build/cache artifacts"
 rm -rf apps/web/.next apps/backend/dist .next .turbo .cache
 
@@ -58,8 +64,8 @@ pnpm install --frozen-lockfile
 log "pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force"
 pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force
 
-log "pm2 reload $WEB_PROCESS --update-env"
-pm2 reload "$WEB_PROCESS" --update-env
+log "pm2 restart $WEB_PROCESS --update-env"
+pm2 restart "$WEB_PROCESS" --update-env
 
 log "pm2 reload $API_PROCESS --update-env"
 pm2 reload "$API_PROCESS" --update-env
