@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/api/provider_call_options.dart';
 import 'package:mobile/features/payment/domain/external_payment.dart';
 
@@ -107,6 +109,12 @@ abstract interface class MeetingExtensionClient {
 
   Future<MeetingExtension> rejectDirect(String appointmentId, String reason);
 }
+
+/// The room's extension transport; a provider so a test can stand in for it.
+final Provider<MeetingExtensionClient> meetingExtensionClientProvider =
+    Provider<MeetingExtensionClient>(
+      (Ref ref) => HttpMeetingExtensionClient(ref.watch(dioProvider)),
+    );
 
 class HttpMeetingExtensionClient implements MeetingExtensionClient {
   const HttpMeetingExtensionClient(this._dio);

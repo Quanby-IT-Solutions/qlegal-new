@@ -54,6 +54,12 @@ import 'package:mobile/features/session/presentation/widgets/consultation_share_
 import 'package:mobile/features/documents/presentation/screens/add_document_route.dart'
     show documentPickerProvider;
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
+import 'package:mobile/features/session/data/meeting_extension_client.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:mobile/features/session/presentation/meeting_extension_watch.dart';
+import 'package:mobile/features/session/presentation/widgets/session_extension_card.dart';
+import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart'
+    show ExternalPaymentRejectDialog;
 import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'notarial_session_route.g.dart';
@@ -327,6 +333,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _videoRoom;
     _statusPollInterval;
     _initConsultationShare();
+    _initExtensionWatch();
     _start();
     unawaited(_loadConsultationDocuments());
   }
@@ -457,12 +464,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final DateTime? start = _joinedAt;
       if (!mounted || start == null) return;
       final DateTime now = clock.now();
+      final Duration? left = _timeLeftAt(now);
       setState(
         () => _state = _state.copyWith(
           elapsed: now.difference(start),
-          timeLeft: _timeLeftAt(now),
+          timeLeft: left,
         ),
       );
+      _extensionWatch?.onTick(left);
+      if (_isEnp &&
+          (_extensionWatch?.takeNotaryPrompt(_meetingEndsAt, left) ?? false)) {
+        unawaited(_askForAnotherBlock());
+      }
     });
   }
 
@@ -471,6 +484,118 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   late DateTime? _meetingEndsAt = widget.ticket?.meetingEndsAt;
 
   StreamSubscription<MeetingTimeBlock>? _timeBlockFeed;
+
+  /// The paid 30-minute extension (FLOW-4). Null without an appointment to pay against.
+  MeetingExtensionWatch? _extensionWatch;
+
+  void _initExtensionWatch() {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    _extensionWatch = MeetingExtensionWatch(
+      client: ref.read(meetingExtensionClientProvider),
+      appointmentId: id,
+    )..addListener(_onExtensionChanged);
+  }
+
+  void _onExtensionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// One extension write, its failure said in the room rather than dropped.
+  Future<void> _extensionWrite(
+    Future<Object?> Function(MeetingExtensionClient client) write,
+  ) async {
+    try {
+      await _extensionWatch?.run(write);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            FailureCopy.of(context.l10n, FailureMapper.map(error)).body,
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Web's "Add another 30 minutes?" at zero, once per block (FLOW-4, Miguel's call:
+  /// asked automatically, as web does).
+  Future<void> _askForAnotherBlock() async {
+    final String? id = widget.appointmentId;
+    if (id == null || !mounted) return;
+    final AppL10n l10n = context.l10n;
+    final bool add = await QConfirmationDialog.show(
+      context,
+      title: l10n.vidExtPromptTitle,
+      consequence: l10n.vidExtPromptBody(MeetingExtension.blockFeePhp),
+      confirmLabel: l10n.vidExtPromptAdd,
+      cancelLabel: l10n.vidExtPromptNotNow,
+      isDestructive: false,
+    );
+    if (!add || !mounted) return;
+    await _extensionWrite(
+      (MeetingExtensionClient client) => client.requestBlock(id),
+    );
+  }
+
+  /// The "Add 30 minutes" card for the dock, or null when nothing is owed.
+  Widget? _extensionCard() {
+    final MeetingExtensionWatch? watch = _extensionWatch;
+    final MeetingExtension? extension = watch?.current;
+    final String? id = widget.appointmentId;
+    if (watch == null || extension == null || id == null || !extension.owed) {
+      return null;
+    }
+    return SessionExtensionCard(
+      extension: extension,
+      isNotary: _isEnp,
+      busy: watch.busy,
+      onPayOnline: () => unawaited(
+        _extensionWrite((MeetingExtensionClient client) async {
+          final MeetingExtension answer = await client.startOnline(id);
+          if (answer.checkoutUrl case final String url) {
+            // The gateway's page, outside the app: the call stays up behind it.
+            await launchUrl(
+              Uri.parse(url),
+              mode: LaunchMode.externalApplication,
+            );
+          }
+          return answer;
+        }),
+      ),
+      onPayDirect: () => unawaited(
+        _extensionWrite(
+          (MeetingExtensionClient client) => client.startDirect(id),
+        ),
+      ),
+      onPayCash: () => unawaited(
+        _extensionWrite((MeetingExtensionClient client) => client.payCash(id)),
+      ),
+      onCashReceived: () => unawaited(
+        _extensionWrite(
+          (MeetingExtensionClient client) => client.confirmCashReceived(id),
+        ),
+      ),
+      onConfirmReceipt: () => unawaited(
+        _extensionWrite(
+          (MeetingExtensionClient client) => client.confirmDirect(id),
+        ),
+      ),
+      onRejectReceipt: () => unawaited(_rejectExtensionReceipt(id)),
+    );
+  }
+
+  Future<void> _rejectExtensionReceipt(String id) async {
+    final String? reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const ExternalPaymentRejectDialog(),
+    );
+    if (reason == null || !mounted) return;
+    await _extensionWrite(
+      (MeetingExtensionClient client) => client.rejectDirect(id, reason),
+    );
+  }
 
   /// Derived from the server's end time on every tick, never counted down by the ticker,
   /// for the same reason as [_joinedAt]: a backgrounded app would otherwise come back
@@ -533,6 +658,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         _meetingEndsAt = block.meetingEndsAt;
         _state = _state.copyWith(timeLeft: _timeLeftAt(clock.now()));
       });
+      // A new block started (the ₱50 was paid or confirmed): the card should go.
+      unawaited(_extensionWatch?.refresh());
     });
     _signingFeed = _events.events.listen((SessionEvent event) {
       if (!mounted) return;
@@ -1007,6 +1134,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_signingFeed?.cancel());
     unawaited(_documentAddedFeed?.cancel());
     unawaited(_timeBlockFeed?.cancel());
+    _extensionWatch
+      ?..removeListener(_onExtensionChanged)
+      ..dispose();
     _share?.dispose();
     _documentsRevision.dispose();
     _clock?.cancel();
@@ -2110,6 +2240,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
+      extension: _extensionCard(),
       isConsultation: _isConsultation,
       consultationDocuments: <ConsultationDocumentEntry>[
         for (final SessionDocument doc

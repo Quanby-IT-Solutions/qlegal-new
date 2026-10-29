@@ -51,6 +51,7 @@ class SessionLiveView extends StatelessWidget {
     this.onRetryMedia,
     this.onMediaSettings,
     this.mediaStatus,
+    this.extension,
   });
 
   final NotarialSessionState state;
@@ -101,6 +102,10 @@ class SessionLiveView extends StatelessWidget {
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
   final String? mediaStatus;
+
+  /// The "Add 30 minutes" card (FLOW-4). **First in the dock**: once a block is owed it
+  /// is the one thing that keeps the session going, so it sits above the signing status.
+  final Widget? extension;
 
   /// The largest text size the room draws at ([AppSizing.maxFixedTextScale]).
   ///
@@ -350,11 +355,20 @@ class SessionLiveView extends StatelessWidget {
       _ => null,
     };
 
-    if (notices.isEmpty && actions.isEmpty && timeWarning == null) {
+    final Widget? extensionCard = extension;
+    if (notices.isEmpty &&
+        actions.isEmpty &&
+        timeWarning == null &&
+        extensionCard == null) {
       return const SizedBox.shrink();
     }
 
     final List<Widget> rows = <Widget>[
+      if (extensionCard != null) ...<Widget>[
+        extensionCard,
+        if (notices.isNotEmpty || actions.isNotEmpty || timeWarning != null)
+          const SizedBox(height: AppSpacing.xs),
+      ],
       for (final (int index, Widget notice) in notices.indexed) ...<Widget>[
         if (index > 0) const SizedBox(height: AppSpacing.xs),
         notice,

@@ -130,7 +130,7 @@ class _CardState extends ConsumerState<EnpExternalPaymentCard> {
   Future<void> _reject() async {
     final reason = await showDialog<String>(
       context: context,
-      builder: (_) => const _RejectDialog(),
+      builder: (_) => const ExternalPaymentRejectDialog(),
     );
     if (reason == null || !mounted) return;
     await _run(
@@ -301,13 +301,15 @@ class _CardState extends ConsumerState<EnpExternalPaymentCard> {
 
 /// Asks the lawyer why the proof is being rejected (1 to 500 characters, as the server
 /// requires) and pops the trimmed reason, or null on cancel.
-class _RejectDialog extends StatefulWidget {
-  const _RejectDialog();
+class ExternalPaymentRejectDialog extends StatefulWidget {
+  const ExternalPaymentRejectDialog({super.key});
   @override
-  State<_RejectDialog> createState() => _RejectDialogState();
+  State<ExternalPaymentRejectDialog> createState() =>
+      ExternalPaymentRejectDialogState();
 }
 
-class _RejectDialogState extends State<_RejectDialog> {
+class ExternalPaymentRejectDialogState
+    extends State<ExternalPaymentRejectDialog> {
   final _reason = TextEditingController();
   String? _error;
 

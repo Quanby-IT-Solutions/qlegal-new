@@ -53,6 +53,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onRetryMedia,
     this.onMediaSettings,
     this.mediaStatus,
+    this.extension,
     this.onDownloadDocument,
     this.documentDownloaded = false,
     this.documentPassword,
@@ -107,6 +108,9 @@ class NotarialSessionScreen extends StatelessWidget {
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
   final String? mediaStatus;
+
+  /// The "Add 30 minutes" card (FLOW-4), drawn first in the dock. Null: nothing owed.
+  final Widget? extension;
 
   /// Keeps the notarized document on the phone. Null while there is nothing to keep.
   ///
@@ -482,6 +486,7 @@ class NotarialSessionScreen extends StatelessWidget {
       onRetryMedia: onRetryMedia,
       onMediaSettings: onMediaSettings,
       mediaStatus: mediaStatus,
+      extension: extension,
     );
     final Widget? sheet = signing;
     if (sheet == null) return session;

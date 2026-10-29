@@ -6918,6 +6918,30 @@ abstract class AppL10n {
   /// **'Confirm ₱{amount}'**
   String vidExtConfirmReceipt(int amount);
 
+  /// FLOW-4 — the notary's prompt when a REN block reaches zero. Web's dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another 30 minutes?'**
+  String get vidExtPromptTitle;
+
+  /// FLOW-4 — the notary's prompt at zero. Web's wording.
+  ///
+  /// In en, this message translates to:
+  /// **'This block has ended. The next 30 minutes start after the client pays ₱{amount}, and 1 Qredit is charged when that payment is received.'**
+  String vidExtPromptBody(int amount);
+
+  /// FLOW-4 — the notary's prompt: ask the client for another block.
+  ///
+  /// In en, this message translates to:
+  /// **'Add 30 minutes'**
+  String get vidExtPromptAdd;
+
+  /// FLOW-4 — the notary's prompt: close it; the session ends shortly unless a block is added.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get vidExtPromptNotNow;
+
   /// FLOW-4 — notary's button: the receipt is refused, with a reason.
   ///
   /// In en, this message translates to:

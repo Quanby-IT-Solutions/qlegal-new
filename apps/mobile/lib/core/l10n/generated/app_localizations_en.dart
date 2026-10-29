@@ -4116,6 +4116,20 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidExtPromptTitle => 'Add another 30 minutes?';
+
+  @override
+  String vidExtPromptBody(int amount) {
+    return 'This block has ended. The next 30 minutes start after the client pays ₱$amount, and 1 Qredit is charged when that payment is received.';
+  }
+
+  @override
+  String get vidExtPromptAdd => 'Add 30 minutes';
+
+  @override
+  String get vidExtPromptNotNow => 'Not now';
+
+  @override
   String get vidExtRejectReceipt => 'Reject receipt';
 
   @override
@@ -14268,6 +14282,20 @@ class AppL10nEnXa extends AppL10nEn {
   String vidExtConfirmReceipt(int amount) {
     return '«Çôñfîřm ₱$amount ng ang»';
   }
+
+  @override
+  String get vidExtPromptTitle => '«Áðð áñôţĥéř 30 mîñûţéš? ng ang mga»';
+
+  @override
+  String vidExtPromptBody(int amount) {
+    return '«Ţĥîš bļôçķ ĥáš éñðéð. Ţĥé ñéxţ 30 mîñûţéš šţářţ áfţéř ţĥé çļîéñţ páÿš ₱$amount, áñð 1 Qřéðîţ îš çĥářğéð ŵĥéñ ţĥáţ páÿméñţ îš řéçéîvéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get vidExtPromptAdd => '«Áðð 30 mîñûţéš ng ang»';
+
+  @override
+  String get vidExtPromptNotNow => '«Ñôţ ñôŵ ng»';
 
   @override
   String get vidExtRejectReceipt => '«Řéĵéçţ řéçéîpţ ng ang»';
