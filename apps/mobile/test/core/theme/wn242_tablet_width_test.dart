@@ -243,6 +243,8 @@ void main() {
         'lib/features/request/presentation/widgets/request_fee_card.dart',
         'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
         'lib/features/session/presentation/widgets/session_chat_panel.dart',
+        // FLOW-4: drawn only inside the live view's dock, which is full bleed (below).
+        'lib/features/session/presentation/widgets/session_extension_card.dart',
         // Extracted live-session sections render inside the protected session surface.
         // The live view is intentionally full bleed so its video stage is not letterboxed;
         // ended/processing content is still behaviorally capped by QFormLayout at the
