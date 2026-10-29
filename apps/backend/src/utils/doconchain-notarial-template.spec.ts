@@ -8,6 +8,7 @@ import {
 	buildDoconchainNotarialCertificate,
 	doconchainCertificatePageCount,
 	doconchainCountWord,
+	notarialActReplacesFilenameJurat,
 	resolveDoconchainNotarialTemplate,
 } from "./doconchain-notarial-template"
 
@@ -92,7 +93,32 @@ describe("doconchain notarial templates", () => {
 				notarizationType: "acknowledgment",
 			})
 		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "GSIS Board of Trustees Petition",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(2)
 		expect(resolveDoconchainNotarialTemplate({ documentType: "Affidavit of Loss" })).toBe(1)
+		expect(
+			notarialActReplacesFilenameJurat({
+				documentName: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				documentType: "GSIS Board of Trustees Petition",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(true)
+		expect(
+			notarialActReplacesFilenameJurat({
+				documentName: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				notarizationType: "jurat",
+			})
+		).toBe(false)
 		expect(
 			resolveDoconchainNotarialTemplate({ documentType: "Deed of Absolute Sale of Motor Vehicle" })
 		).toBe(2)

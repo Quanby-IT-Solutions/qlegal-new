@@ -23,6 +23,7 @@ import {
 import {
 	appointmentDocuments,
 	appointments,
+	documentReviewRequestFiles,
 	clientProfiles,
 	enpProfiles,
 	meetingSignatureRequests,
@@ -35,6 +36,7 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
@@ -2164,6 +2166,37 @@ export class MeetingSignersService {
 							`DC api-integration check skipped for plot document=${documentId}: ${msg.slice(0, 120)}`
 						)
 					}
+				}
+				// An affidavit filename selects the jurat certificate. Rebuild a draft when
+				// the ENP chose a different notarial act, such as acknowledgment.
+				if (!needsRecreate) {
+					const [docAct] = await db
+						.select({
+							notarizationType: appointmentDocuments.notarizationType,
+							documentType: appointmentDocuments.documentType,
+							displayName: appointmentDocuments.displayName,
+						})
+						.from(appointmentDocuments)
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, apt.id),
+								eq(appointmentDocuments.fileObjectId, documentId)
+							)
+						)
+						.limit(1)
+					const [reviewAct] = await db
+						.select({
+							notarizationType: documentReviewRequestFiles.notarizationType,
+							documentType: documentReviewRequestFiles.documentType,
+						})
+						.from(documentReviewRequestFiles)
+						.where(eq(documentReviewRequestFiles.fileObjectId, documentId))
+						.limit(1)
+					needsRecreate = notarialActReplacesFilenameJurat({
+						documentName: docAct?.displayName,
+						documentType: docAct?.documentType || reviewAct?.documentType,
+						notarizationType: docAct?.notarizationType || reviewAct?.notarizationType,
+					})
 				}
 				// Older pre-signed projects enrolled the client from the stamp. Rebuild so
 				// Plot Signature Fields lists only the ENP who created the project.
