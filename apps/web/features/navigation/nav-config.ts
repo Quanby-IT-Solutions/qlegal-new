@@ -162,6 +162,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "ENP Notarial Books",
+		shortLabel: "Books",
+		href: "/admin/enp-notarial-books" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Compliance Audit",
 		shortLabel: "Audit",
 		href: "/admin/compliance" as Route,

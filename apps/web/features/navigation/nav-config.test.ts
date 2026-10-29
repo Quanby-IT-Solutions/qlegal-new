@@ -19,6 +19,15 @@ describe("admin navigation", () => {
 		)
 	})
 
+	it("shows ENP notarial books only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/enp-notarial-books", label: "ENP Notarial Books" })
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/enp-notarial-books" })
+		)
+	})
+
 	it("shows notarization logs only to super admins", () => {
 		expect(getNavItemsByRole("super_admin")).toContainEqual(
 			expect.objectContaining({ href: "/admin/notarization-logs", label: "Notarization Logs" })

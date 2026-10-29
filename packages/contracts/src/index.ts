@@ -403,6 +403,9 @@ export type {
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export type {
+	AdminEnpNotarialBook,
+	AdminEnpNotarialBookSummary,
+	AdminEnpLedgerProfile,
 	BulkScSyncResult,
 	CreateRegistryAct,
 	CreateEnbAccessRequest,
