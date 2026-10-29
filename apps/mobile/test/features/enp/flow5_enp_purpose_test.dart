@@ -99,34 +99,35 @@ void main() {
     expect(find.text('Purpose: $_purpose'), findsOneWidget);
   });
 
-  testWidgets('FLOW5-E02 a sent PHP 0 quote reads PHP 0, not "Not quoted yet"', (
-    WidgetTester tester,
-  ) async {
-    await _mount(
-      tester,
-      _backend(
-        review(<String, dynamic>{
-          'status': 'quote_sent',
-          'enpId': 'enp-1',
-          'enpName': 'Test ENP',
-          'quoteSentAt': '2026-10-29T09:19:39.528Z',
-          'quoteTotalPhp': null,
-          'files': <Object>[_file],
-        }),
-      ),
-      EnpAppointmentDetailScreen(
-        id: 'review-1',
-        review: true,
-        profile: _enp,
-        onClaim: (_) async {},
-        onQuote: (_) async {},
-        onCancel: (_) async {},
-        fileBuilder: (_) => const Text('File'),
-      ),
-    );
-    expect(find.text('Not quoted yet'), findsNothing);
-    expect(find.text('₱0'), findsOneWidget);
-  });
+  testWidgets(
+    'FLOW5-E02 a sent PHP 0 quote reads PHP 0, not "Not quoted yet"',
+    (WidgetTester tester) async {
+      await _mount(
+        tester,
+        _backend(
+          review(<String, dynamic>{
+            'status': 'quote_sent',
+            'enpId': 'enp-1',
+            'enpName': 'Test ENP',
+            'quoteSentAt': '2026-10-29T09:19:39.528Z',
+            'quoteTotalPhp': null,
+            'files': <Object>[_file],
+          }),
+        ),
+        EnpAppointmentDetailScreen(
+          id: 'review-1',
+          review: true,
+          profile: _enp,
+          onClaim: (_) async {},
+          onQuote: (_) async {},
+          onCancel: (_) async {},
+          fileBuilder: (_) => const Text('File'),
+        ),
+      );
+      expect(find.text('Not quoted yet'), findsNothing);
+      expect(find.text('₱0'), findsOneWidget);
+    },
+  );
 
   testWidgets('FLOW5-E03 an unsent quote still says so', (
     WidgetTester tester,

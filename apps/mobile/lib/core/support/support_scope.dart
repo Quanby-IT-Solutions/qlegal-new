@@ -275,12 +275,16 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   /// under the pill, which covered the end of the message. Lifted here by the same
   /// [reserved] the screens get, so it is zero where the pill is not drawn (inside the
   /// shell) and while the keyboard is up.
+  ///
+  /// **Always wrapped, even at zero.** The Navigator is below this; a `Theme` that came
+  /// and went with [reserved] changed the tree's shape above it whenever a route entered
+  /// or left the shell, and the Navigator was rebuilt from nothing (Settings → Back landed
+  /// on Home instead of Help).
   static Widget _snackBarsClearOf(
     BuildContext context,
     double reserved,
     Widget child,
   ) {
-    if (reserved == 0) return child;
     final ThemeData theme = Theme.of(context);
     // Material 3's own default inset, which the app theme does not override.
     final EdgeInsets inset =
