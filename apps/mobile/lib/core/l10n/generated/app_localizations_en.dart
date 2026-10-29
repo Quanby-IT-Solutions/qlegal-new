@@ -4043,6 +4043,82 @@ class AppL10nEn extends AppL10n {
       'Time is up. Your notary can add 30 minutes, or the session ends shortly.';
 
   @override
+  String vidExtTitle(int amount) {
+    return 'Add 30 minutes for ₱$amount';
+  }
+
+  @override
+  String vidExtBody(int amount) {
+    return 'The next 30 minutes start after the ₱$amount is paid.';
+  }
+
+  @override
+  String get vidExtPayOnline => 'Pay online';
+
+  @override
+  String get vidExtPayDirect => 'Pay the notary directly';
+
+  @override
+  String get vidExtPayCash => 'Pay cash';
+
+  @override
+  String vidExtCashClient(int amount) {
+    return 'The next 30 minutes start after your notary confirms the ₱$amount cash.';
+  }
+
+  @override
+  String vidExtCashNotary(int amount) {
+    return 'The next 30 minutes start when you confirm the ₱$amount cash.';
+  }
+
+  @override
+  String vidExtCashReceived(int amount) {
+    return '₱$amount received';
+  }
+
+  @override
+  String vidExtNotaryWaiting(int amount) {
+    return 'Waiting for the client to pay ₱$amount. The next 30 minutes start after that payment.';
+  }
+
+  @override
+  String vidExtDirectClient(int amount) {
+    return 'Send ₱$amount to your notary\'s account, then send the receipt here.';
+  }
+
+  @override
+  String get vidExtSendReceipt => 'Send your receipt';
+
+  @override
+  String get vidExtDirectSent =>
+      'Receipt sent. Waiting for your notary to check it.';
+
+  @override
+  String vidExtDirectRejected(String reason) {
+    return 'Your notary could not confirm the receipt: $reason';
+  }
+
+  @override
+  String get vidExtSendAnother => 'Send another receipt';
+
+  @override
+  String get vidExtNotaryAwaitingReceipt =>
+      'Waiting for the client\'s receipt.';
+
+  @override
+  String vidExtNotaryReceipt(String reference) {
+    return 'The client sent a receipt (reference $reference).';
+  }
+
+  @override
+  String vidExtConfirmReceipt(int amount) {
+    return 'Confirm ₱$amount';
+  }
+
+  @override
+  String get vidExtRejectReceipt => 'Reject receipt';
+
+  @override
   String vidSessionElapsed(String duration) {
     return 'In session for $duration';
   }
@@ -14119,6 +14195,82 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidTimeUp =>
       '«Ţîmé îš ûp. Ÿôûř ñôţářÿ çáñ áðð 30 mîñûţéš, ôř ţĥé šéššîôñ éñðš šĥôřţļÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String vidExtTitle(int amount) {
+    return '«Áðð 30 mîñûţéš fôř ₱$amount ng ang mga»';
+  }
+
+  @override
+  String vidExtBody(int amount) {
+    return '«Ţĥé ñéxţ 30 mîñûţéš šţářţ áfţéř ţĥé ₱$amount îš páîð. ng ang mga sa ay at»';
+  }
+
+  @override
+  String get vidExtPayOnline => '«Páÿ ôñļîñé ng ang»';
+
+  @override
+  String get vidExtPayDirect => '«Páÿ ţĥé ñôţářÿ ðîřéçţļÿ ng ang mga»';
+
+  @override
+  String get vidExtPayCash => '«Páÿ çášĥ ng ang»';
+
+  @override
+  String vidExtCashClient(int amount) {
+    return '«Ţĥé ñéxţ 30 mîñûţéš šţářţ áfţéř ÿôûř ñôţářÿ çôñfîřmš ţĥé ₱$amount çášĥ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String vidExtCashNotary(int amount) {
+    return '«Ţĥé ñéxţ 30 mîñûţéš šţářţ ŵĥéñ ÿôû çôñfîřm ţĥé ₱$amount çášĥ. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String vidExtCashReceived(int amount) {
+    return '«₱$amount řéçéîvéð ng ang»';
+  }
+
+  @override
+  String vidExtNotaryWaiting(int amount) {
+    return '«Ŵáîţîñğ fôř ţĥé çļîéñţ ţô páÿ ₱$amount. Ţĥé ñéxţ 30 mîñûţéš šţářţ áfţéř ţĥáţ páÿméñţ. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String vidExtDirectClient(int amount) {
+    return '«Šéñð ₱$amount ţô ÿôûř ñôţářÿ\'š áççôûñţ, ţĥéñ šéñð ţĥé řéçéîpţ ĥéřé. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get vidExtSendReceipt => '«Šéñð ÿôûř řéçéîpţ ng ang»';
+
+  @override
+  String get vidExtDirectSent =>
+      '«Řéçéîpţ šéñţ. Ŵáîţîñğ fôř ÿôûř ñôţářÿ ţô çĥéçķ îţ. ng ang mga sa ay at»';
+
+  @override
+  String vidExtDirectRejected(String reason) {
+    return '«Ÿôûř ñôţářÿ çôûļð ñôţ çôñfîřm ţĥé řéçéîpţ: $reason ng ang mga sa ay at»';
+  }
+
+  @override
+  String get vidExtSendAnother => '«Šéñð áñôţĥéř řéçéîpţ ng ang mga»';
+
+  @override
+  String get vidExtNotaryAwaitingReceipt =>
+      '«Ŵáîţîñğ fôř ţĥé çļîéñţ\'š řéçéîpţ. ng ang mga sa»';
+
+  @override
+  String vidExtNotaryReceipt(String reference) {
+    return '«Ţĥé çļîéñţ šéñţ á řéçéîpţ (řéféřéñçé $reference). ng ang mga sa ay»';
+  }
+
+  @override
+  String vidExtConfirmReceipt(int amount) {
+    return '«Çôñfîřm ₱$amount ng ang»';
+  }
+
+  @override
+  String get vidExtRejectReceipt => '«Řéĵéçţ řéçéîpţ ng ang»';
 
   @override
   String vidSessionElapsed(String duration) {

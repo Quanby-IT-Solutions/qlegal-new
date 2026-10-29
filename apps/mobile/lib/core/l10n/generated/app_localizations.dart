@@ -6816,6 +6816,114 @@ abstract class AppL10n {
   /// **'Time is up. Your notary can add 30 minutes, or the session ends shortly.'**
   String get vidTimeUp;
 
+  /// FLOW-4 — title of the extension card in the room's dock, client and notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add 30 minutes for ₱{amount}'**
+  String vidExtTitle(int amount);
+
+  /// FLOW-4 — the client's line before choosing how to pay. Web's meeting-payment-panel wording.
+  ///
+  /// In en, this message translates to:
+  /// **'The next 30 minutes start after the ₱{amount} is paid.'**
+  String vidExtBody(int amount);
+
+  /// FLOW-4 — client's choice: pay the ₱50 online. Web's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay online'**
+  String get vidExtPayOnline;
+
+  /// FLOW-4 — client's choice: pay the notary by GCash, Maya or bank transfer, then send the receipt. Web's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay the notary directly'**
+  String get vidExtPayDirect;
+
+  /// FLOW-4 — client's choice: pay the ₱50 in cash; the notary confirms it. Web's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay cash'**
+  String get vidExtPayCash;
+
+  /// FLOW-4 — client, after choosing cash. Web's wording, addressed to the client.
+  ///
+  /// In en, this message translates to:
+  /// **'The next 30 minutes start after your notary confirms the ₱{amount} cash.'**
+  String vidExtCashClient(int amount);
+
+  /// FLOW-4 — notary, once the client chose cash.
+  ///
+  /// In en, this message translates to:
+  /// **'The next 30 minutes start when you confirm the ₱{amount} cash.'**
+  String vidExtCashNotary(int amount);
+
+  /// FLOW-4 — notary's button: the cash is in hand, the block starts. Web's label.
+  ///
+  /// In en, this message translates to:
+  /// **'₱{amount} received'**
+  String vidExtCashReceived(int amount);
+
+  /// FLOW-4 — notary, after asking for another block. Web's toast wording.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client to pay ₱{amount}. The next 30 minutes start after that payment.'**
+  String vidExtNotaryWaiting(int amount);
+
+  /// FLOW-4 — client, after choosing to pay the notary directly.
+  ///
+  /// In en, this message translates to:
+  /// **'Send ₱{amount} to your notary\'s account, then send the receipt here.'**
+  String vidExtDirectClient(int amount);
+
+  /// FLOW-4 — client's button: opens the account details and the receipt form.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your receipt'**
+  String get vidExtSendReceipt;
+
+  /// FLOW-4 — client, once the receipt is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt sent. Waiting for your notary to check it.'**
+  String get vidExtDirectSent;
+
+  /// FLOW-4 — client, after the notary rejected the receipt, with the notary's reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary could not confirm the receipt: {reason}'**
+  String vidExtDirectRejected(String reason);
+
+  /// FLOW-4 — client's button after a rejected receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Send another receipt'**
+  String get vidExtSendAnother;
+
+  /// FLOW-4 — notary, while a direct payment has no receipt yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client\'s receipt.'**
+  String get vidExtNotaryAwaitingReceipt;
+
+  /// FLOW-4 — notary, once the client's receipt is in.
+  ///
+  /// In en, this message translates to:
+  /// **'The client sent a receipt (reference {reference}).'**
+  String vidExtNotaryReceipt(String reference);
+
+  /// FLOW-4 — notary's button: the receipt is good, the block starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm ₱{amount}'**
+  String vidExtConfirmReceipt(int amount);
+
+  /// FLOW-4 — notary's button: the receipt is refused, with a reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject receipt'**
+  String get vidExtRejectReceipt;
+
   /// VID-2 — the elapsed timer's accessible form. Annex A-2 draws 00:08:24; a screen reader announcing eight digits is noise, so the label says it in words.
   ///
   /// In en, this message translates to:

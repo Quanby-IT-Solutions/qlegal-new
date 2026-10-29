@@ -5172,6 +5172,128 @@
   "@vidTimeUp": {
     "description": "FLOW-4 — the REN room's banner once the booked block reaches zero. Web's wording."
   },
+  "vidExtTitle": "Add 30 minutes for ₱{amount}",
+  "@vidExtTitle": {
+    "description": "FLOW-4 — title of the extension card in the room's dock, client and notary.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtBody": "The next 30 minutes start after the ₱{amount} is paid.",
+  "@vidExtBody": {
+    "description": "FLOW-4 — the client's line before choosing how to pay. Web's meeting-payment-panel wording.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtPayOnline": "Pay online",
+  "@vidExtPayOnline": {
+    "description": "FLOW-4 — client's choice: pay the ₱50 online. Web's label."
+  },
+  "vidExtPayDirect": "Pay the notary directly",
+  "@vidExtPayDirect": {
+    "description": "FLOW-4 — client's choice: pay the notary by GCash, Maya or bank transfer, then send the receipt. Web's label."
+  },
+  "vidExtPayCash": "Pay cash",
+  "@vidExtPayCash": {
+    "description": "FLOW-4 — client's choice: pay the ₱50 in cash; the notary confirms it. Web's label."
+  },
+  "vidExtCashClient": "The next 30 minutes start after your notary confirms the ₱{amount} cash.",
+  "@vidExtCashClient": {
+    "description": "FLOW-4 — client, after choosing cash. Web's wording, addressed to the client.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtCashNotary": "The next 30 minutes start when you confirm the ₱{amount} cash.",
+  "@vidExtCashNotary": {
+    "description": "FLOW-4 — notary, once the client chose cash.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtCashReceived": "₱{amount} received",
+  "@vidExtCashReceived": {
+    "description": "FLOW-4 — notary's button: the cash is in hand, the block starts. Web's label.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtNotaryWaiting": "Waiting for the client to pay ₱{amount}. The next 30 minutes start after that payment.",
+  "@vidExtNotaryWaiting": {
+    "description": "FLOW-4 — notary, after asking for another block. Web's toast wording.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtDirectClient": "Send ₱{amount} to your notary's account, then send the receipt here.",
+  "@vidExtDirectClient": {
+    "description": "FLOW-4 — client, after choosing to pay the notary directly.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtSendReceipt": "Send your receipt",
+  "@vidExtSendReceipt": {
+    "description": "FLOW-4 — client's button: opens the account details and the receipt form."
+  },
+  "vidExtDirectSent": "Receipt sent. Waiting for your notary to check it.",
+  "@vidExtDirectSent": {
+    "description": "FLOW-4 — client, once the receipt is sent."
+  },
+  "vidExtDirectRejected": "Your notary could not confirm the receipt: {reason}",
+  "@vidExtDirectRejected": {
+    "description": "FLOW-4 — client, after the notary rejected the receipt, with the notary's reason.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "vidExtSendAnother": "Send another receipt",
+  "@vidExtSendAnother": {
+    "description": "FLOW-4 — client's button after a rejected receipt."
+  },
+  "vidExtNotaryAwaitingReceipt": "Waiting for the client's receipt.",
+  "@vidExtNotaryAwaitingReceipt": {
+    "description": "FLOW-4 — notary, while a direct payment has no receipt yet."
+  },
+  "vidExtNotaryReceipt": "The client sent a receipt (reference {reference}).",
+  "@vidExtNotaryReceipt": {
+    "description": "FLOW-4 — notary, once the client's receipt is in.",
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "vidExtConfirmReceipt": "Confirm ₱{amount}",
+  "@vidExtConfirmReceipt": {
+    "description": "FLOW-4 — notary's button: the receipt is good, the block starts.",
+    "placeholders": {
+      "amount": {
+        "type": "int"
+      }
+    }
+  },
+  "vidExtRejectReceipt": "Reject receipt",
+  "@vidExtRejectReceipt": {
+    "description": "FLOW-4 — notary's button: the receipt is refused, with a reason."
+  },
   "@vidSessionSecure": {
     "description": "VID-2 — the security indicator, verbatim from Annex A-2 screen 7."
   },
