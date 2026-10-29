@@ -83,6 +83,30 @@ export function resolveDoconchainNotarialTemplate(input: {
 }
 
 /**
+ * An affidavit filename selects the jurat certificate only when no act was chosen.
+ * Acknowledgment (and every other act) must replace that filename guess before plotting.
+ */
+export function notarialActReplacesFilenameJurat(input: {
+	documentName?: string | null
+	documentType?: string | null
+	notarizationType?: string | null
+}): boolean {
+	if (!input.notarizationType?.trim()) return false
+	const chosen = resolveDoconchainNotarialTemplate({
+		documentType: input.documentType || input.documentName,
+		notarizationType: input.notarizationType,
+	})
+	if (chosen === 1) return false
+	const filenameTemplate = resolveDoconchainNotarialTemplate({
+		documentType: input.documentName,
+	})
+	const typeTemplate = resolveDoconchainNotarialTemplate({
+		documentType: input.documentType,
+	})
+	return filenameTemplate === 1 || typeTemplate === 1
+}
+
+/**
  * Pages named in the acknowledgment, including the certificate page DocOnChain appends.
  * Falls back to 2 when the PDF page tree is compressed and unreadable.
  */

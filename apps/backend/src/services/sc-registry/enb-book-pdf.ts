@@ -234,7 +234,7 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),
-		`${[header.notaryFacilityNumber, header.notaryPublicNumber, entryNo].filter(Boolean).join("-")}; NRID: ${nrid(act)}`,
+		`${[header.notaryFacilityNumber, header.notaryPublicNumber].filter(Boolean).join("-")}; Entry No.: ${entryNo}; NRID: ${nrid(act)}`,
 		requestPurposes(act),
 		requestedDocumentInfo(act),
 		actAndRequestStatus(act),

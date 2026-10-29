@@ -3178,6 +3178,13 @@ export class DocumentReviewRequestsService {
 						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
 					)
 				)
+			await db
+				.update(appointmentDocuments)
+				.set({
+					notarizationType: item.notarizationType,
+					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+				})
+				.where(eq(appointmentDocuments.fileObjectId, item.fileObjectId))
 		}
 
 		// Persist unique ENP catalog types from the quote so same-type files share one Document Type section.

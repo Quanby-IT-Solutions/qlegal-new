@@ -275,14 +275,14 @@ function resolveNrid(act: RegistryAct): string | null {
 	return nrid
 }
 
-/** SC template: ENF No.-ENP No.-Entry No., then the SC-issued NRID. */
+/** SC template: ENF No.-ENP No., then the entry number and the SC-issued NRID. */
 function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: string | null): string {
 	const npn = profile.commissionNumber?.trim() || "—"
-	const reference = [nfn, npn, displayEntryNumber(act)].filter(Boolean).join("-")
+	const reference = [nfn, npn].filter(Boolean).join("-")
 	const nrid = resolveNrid(act)
-	return `<div>${text(reference)}</div><div class="nrid"><strong>NRID:</strong> ${text(
-		nrid ?? "Not yet synced"
-	)}</div>`
+	return `<div>${text(reference)}</div><div class="nrid"><strong>Entry No.:</strong> ${text(
+		displayEntryNumber(act)
+	)}</div><div class="nrid"><strong>NRID:</strong> ${text(nrid ?? "Not yet synced")}</div>`
 }
 
 function purposeCell(act: RegistryAct): string {

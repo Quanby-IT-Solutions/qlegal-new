@@ -37,6 +37,7 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
@@ -2425,6 +2426,37 @@ export class QuicksignService {
 					this.log.debug(
 						`DC api-integration check skipped for plot quicksign=${id}: ${msg.slice(0, 120)}`
 					)
+				}
+				if (!needsRecreate) {
+					const [docAct] = row.appointmentId
+						? await db
+								.select({
+									notarizationType: appointmentDocuments.notarizationType,
+									documentType: appointmentDocuments.documentType,
+									displayName: appointmentDocuments.displayName,
+								})
+								.from(appointmentDocuments)
+								.where(
+									and(
+										eq(appointmentDocuments.appointmentId, row.appointmentId),
+										eq(appointmentDocuments.fileObjectId, row.documentFileObjectId)
+									)
+								)
+								.limit(1)
+						: []
+					const [reviewAct] = await db
+						.select({
+							notarizationType: documentReviewRequestFiles.notarizationType,
+							documentType: documentReviewRequestFiles.documentType,
+						})
+						.from(documentReviewRequestFiles)
+						.where(eq(documentReviewRequestFiles.fileObjectId, row.documentFileObjectId))
+						.limit(1)
+					needsRecreate = notarialActReplacesFilenameJurat({
+						documentName: docAct?.displayName || row.title,
+						documentType: docAct?.documentType || reviewAct?.documentType,
+						notarizationType: docAct?.notarizationType || reviewAct?.notarizationType,
+					})
 				}
 				if (isPreSigned) needsRecreate = true
 
