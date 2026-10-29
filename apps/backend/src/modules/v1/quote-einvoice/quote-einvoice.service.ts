@@ -246,29 +246,14 @@ export class QuoteEinvoiceService {
 			return null
 		}
 
-		const walletAppliedPhp =
-			(await this.walletCredit?.reserveForQuote({
-				appointmentId,
-				clientUserId: apt.clientUserId,
-				workspaceSubOrgId: apt.workspaceSubOrgId,
-				quoteTotalPhp: pricing.totalPhp,
-			})) ?? 0
-		const amountDuePhp = Math.max(0, pricing.totalPhp - walletAppliedPhp)
-		if (amountDuePhp <= 0) {
-			await this.supersedeOpen({ appointmentId }, "Quote is fully covered by wallet credit", null, {
-				keepWalletCredit: true,
-			})
-			await this.walletCredit?.confirmQuoteCoveredByCredit(appointmentId)
-			return null
-		}
-
+		const amountDuePhp = pricing.totalPhp
 		const reusable = await this.findReusableOpenIntent({ appointmentId }, amountDuePhp)
 		if (reusable) {
 			return this.attemptIssue(reusable.id)
 		}
-		await this.supersedeOpen({ appointmentId }, "Quote was revised", null, {
-			keepWalletCredit: true,
-		})
+		// Release any leftover quote_apply holds from older wallet auto-apply; new invoices
+		// always bill the full quote total via e-Snapped.
+		await this.supersedeOpen({ appointmentId }, "Quote was revised")
 
 		const now = new Date()
 		const [intent] = await db
@@ -285,7 +270,7 @@ export class QuoteEinvoiceService {
 				metadata: {
 					feeBreakdown: pricing.breakdown,
 					outstandingCancellationFeesPhp: pricing.outstandingCancellationFeesPhp,
-					walletAppliedPhp,
+					walletAppliedPhp: 0,
 					issueAttempts: 0,
 				} satisfies EsnappedIntentMetadata,
 				createdAt: now,

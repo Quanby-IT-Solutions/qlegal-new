@@ -800,13 +800,16 @@ export function PrincipalUploadDocumentForm({
 				) : null}
 				<Button
 					type={wizardStep === "details" || isConsultation ? "submit" : "button"}
-					onClick={
-						wizardStep === "request" && !isConsultation
-							? () => {
-									advanceFromRequestStep()
-								}
-							: undefined
-					}
+					onClick={event => {
+						if (wizardStep === "request" && !isConsultation) {
+							event.preventDefault()
+							advanceFromRequestStep()
+							return
+						}
+						// Continue and Submit are the same button. The second click of a
+						// double-click arrives after step 2 opens and must not send the request.
+						if (event.detail > 1) event.preventDefault()
+					}}
 					disabled={
 						!kycVerified ||
 						!hasPhone ||

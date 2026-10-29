@@ -361,6 +361,19 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.emailMonthlyNotarialBook)
+	@AuditEvent({
+		eventType: "registry.monthly_book_emailed",
+		targetTable: "registry_acts",
+	})
+	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
+			return this.service.emailMonthlyNotarialBook(enpUserId, input)
+		})
+	}
+
 	@Implement(v1.registry.submitMonthlyNotarialBook)
 	@AuditEvent({
 		eventType: "registry.monthly_book_submit_requested",

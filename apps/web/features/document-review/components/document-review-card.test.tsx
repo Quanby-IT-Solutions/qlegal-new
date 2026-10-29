@@ -9,7 +9,11 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-// Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof state.
+// Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),

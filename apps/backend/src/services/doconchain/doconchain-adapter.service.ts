@@ -29,8 +29,10 @@ import {
 } from "./doconchain-multipart.js"
 import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
+	doconchainGuestRoleAction,
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
+	type DoconchainSignerSnapshot,
 } from "./doconchain-project-details.js"
 import {
 	extractDoconchainDocumentCode,
@@ -1344,6 +1346,146 @@ export class DoconchainAdapterService {
 
 		const lastBad = `${res.status}: ${raw.slice(0, 420)}`
 		throw new Error(`DC add signer ${lastBad}`)
+	}
+
+	/**
+	 * Add a guest, or replace a Signer with a Viewer (and the reverse).
+	 * DocOnChain answers a second add with 409 and leaves the old role in place.
+	 */
+	async ensureGuestParticipantRole(args: {
+		token: string
+		projectUuid: string
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole?: "Signer" | "Viewer"
+		signerType?: "ME" | "GUEST"
+		existing?: DoconchainSignerSnapshot | null
+		allowMock?: boolean
+	}): Promise<void> {
+		const signerRole = args.signerRole ?? "Signer"
+		const emailNorm = args.email.trim().toLowerCase()
+		let existing = args.existing
+		if (existing === undefined) {
+			const details = await this.getProjectDetails({
+				token: args.token,
+				projectUuid: args.projectUuid,
+				bypassCache: true,
+			})
+			existing = details?.signers.find(s => s.email.trim().toLowerCase() === emailNorm) ?? null
+		}
+
+		const action = doconchainGuestRoleAction(existing, signerRole)
+		if (action === "keep") return
+		if (action === "replace") {
+			await this.replaceProjectSignerRole({
+				token: args.token,
+				projectUuid: args.projectUuid,
+				signerId: existing?.id ?? null,
+				email: args.email,
+				firstName: args.firstName,
+				lastName: args.lastName,
+				sequence: args.sequence,
+				signerRole,
+				signerType: args.signerType ?? "GUEST",
+			})
+			return
+		}
+
+		await this.addSigner({
+			token: args.token,
+			projectUuid: args.projectUuid,
+			email: args.email,
+			firstName: args.firstName,
+			lastName: args.lastName,
+			sequence: args.sequence,
+			signerType: args.signerType ?? "GUEST",
+			signerRole,
+			allowMock: args.allowMock,
+		})
+	}
+
+	/** PUT role, then DELETE + add, then re-read so a 409 cannot leave a Signer in place. */
+	private async replaceProjectSignerRole(args: {
+		token: string
+		projectUuid: string
+		signerId: string | null
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole: "Signer" | "Viewer"
+		signerType: "ME" | "GUEST"
+	}): Promise<void> {
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			return
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(projectUuid)
+		const signerId = args.signerId?.trim()
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const headers = {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${args.token}`,
+		} as const
+		const body = JSON.stringify({
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: args.signerType,
+			signer_role: args.signerRole,
+			sequence: args.sequence,
+		})
+
+		const put = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "PUT",
+			headers,
+			body,
+		})
+		const putRaw = await put.text()
+		this.projectDetailsCache.delete(projectUuid)
+
+		if (!put.ok) {
+			const del = await fetchDoconchainNoProjectDownload(signerUrl, {
+				method: "DELETE",
+				headers: { Authorization: headers.Authorization },
+			})
+			const delRaw = await del.text()
+			if (!del.ok && del.status !== 404) {
+				throw new Error(
+					`DC could not change ${args.email} to ${args.signerRole} (PUT ${put.status}: ${putRaw.slice(0, 160)}; DELETE ${del.status}: ${delRaw.slice(0, 160)})`
+				)
+			}
+			await this.addSigner({
+				token: args.token,
+				projectUuid,
+				email: args.email,
+				firstName: args.firstName,
+				lastName: args.lastName,
+				sequence: args.sequence,
+				signerType: args.signerType,
+				signerRole: args.signerRole,
+				allowMock: false,
+			})
+		}
+
+		const fresh = await this.getProjectDetails({
+			token: args.token,
+			projectUuid,
+			bypassCache: true,
+		})
+		const now = fresh?.signers.find(s => s.email.trim().toLowerCase() === args.email.trim().toLowerCase())
+		if (doconchainGuestRoleAction(now, args.signerRole) === "replace") {
+			throw new Error(
+				`DocOnChain still has ${args.email} as a Signer. Pre-signed parties must be Viewers.`
+			)
+		}
 	}
 
 	async autoJoinMemberInOrganization(args: {

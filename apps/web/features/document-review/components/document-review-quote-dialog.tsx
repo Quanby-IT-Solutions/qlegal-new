@@ -35,6 +35,7 @@ import {
 	BillingArrangementClientNotice,
 	QuoteClientNotice,
 } from "@/features/appointments/components/quote-client-notice"
+import { QuotePaymentCountdown } from "@/features/appointments/components/quote-payment-countdown"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -411,6 +412,12 @@ export function DocumentReviewQuoteDialog({
 								: reviewDescription}
 						</DialogDescription>
 					</DialogHeader>
+					{mode === "review" && request?.status === "quote_sent" ? (
+						<QuotePaymentCountdown
+							quoteSentAt={request.quoteSentAt}
+							quoteExpiresAt={request.quoteExpiresAt}
+						/>
+					) : null}
 				</div>
 
 				{mode === "review" ? (

@@ -9,6 +9,8 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
@@ -78,6 +80,11 @@ export function AppointmentRow({
 		: a.mode === "remote"
 			? "Start REN"
 			: "Start meeting"
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		a.id,
+		!isConsultation && a.mode === "remote" && a.status === "confirmed"
+	)
 	const joinMeetingLabel = isConsultation
 		? "Join consultation"
 		: a.mode === "remote"
@@ -231,18 +238,27 @@ export function AppointmentRow({
 							)
 						) : null}
 						{showStartOrJoin && kycVerified ? (
-							<Button
-								size={isCalendar ? "default" : "sm"}
-								type="button"
-								onClick={() => onJoinLobby(a.id)}
-								title={
-									commissionBlocked
-										? "Your notarial commission must be active to start or join this session."
-										: undefined
-								}
-							>
-								{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
-							</Button>
+								<Button
+									size={isCalendar ? "default" : "sm"}
+									type="button"
+									disabled={
+										a.status === "confirmed" &&
+										startMeetingLabel === "Start REN" &&
+										edstBlocksStartRen
+									}
+									onClick={() => onJoinLobby(a.id)}
+									title={
+										a.status === "confirmed" &&
+										startMeetingLabel === "Start REN" &&
+										edstBlocksStartRen
+											? EDST_SESSION_START_BLOCKED_TITLE
+											: commissionBlocked
+												? "Your notarial commission must be active to start or join this session."
+												: undefined
+									}
+								>
+									{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
+								</Button>
 						) : null}
 						{showStartOrJoin && !kycVerified ? (
 							<span

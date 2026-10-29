@@ -91,6 +91,12 @@ vi.mock("./ien-review-documents-panel", () => ({
 	IenReviewDocumentsPanel: () => <div>Ien review documents</div>,
 }))
 
+vi.mock("@/features/edst/components/edst-details-card", () => ({
+	EdstDetailsCard: ({ source, id }: { source: string; id: string }) => (
+		<div data-testid="edst-details" data-source={source} data-id={id} />
+	),
+}))
+
 function renderPlotFields(overrides: Partial<React.ComponentProps<typeof StepPlotFields>> = {}) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -179,6 +185,22 @@ describe("StepPlotFields", () => {
 		})
 		expect(toastError).not.toHaveBeenCalled()
 		expect(onContinue).not.toHaveBeenCalled()
+	})
+
+	it("shows eDST details for a paid IEN review while the session is open", () => {
+		renderPlotFields({
+			reviewQueue: {
+				reviewRequestId: "review_123",
+				totalDocuments: 1,
+				currentIndex: 1,
+				completedCount: 0,
+				hasMore: false,
+			},
+		})
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
 	})
 
 	it("continues when plotting is complete and the signing project is ready", async () => {

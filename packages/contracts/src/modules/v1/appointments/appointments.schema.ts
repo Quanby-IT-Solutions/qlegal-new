@@ -59,6 +59,16 @@ export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 /** Short preset an ENP can start. Quotes do not expire until the ENP sets a deadline. */
 export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
 
+export function formatQuotePaymentWindowLabel(
+	minutes: number = QUOTE_PAYMENT_WINDOW_MINUTES
+): string {
+	if (minutes >= 60 && minutes % 60 === 0) {
+		const hours = minutes / 60
+		return hours === 1 ? "1 hour" : `${hours} hours`
+	}
+	return minutes === 1 ? "1 minute" : `${minutes} minutes`
+}
+
 export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
 export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
 export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [
