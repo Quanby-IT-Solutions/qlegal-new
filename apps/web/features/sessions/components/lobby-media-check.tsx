@@ -70,11 +70,14 @@ export function LobbyMediaCheck({
 	className,
 	onReadyChange,
 	release = false,
+	compact = false,
 }: {
 	className?: string
 	onReadyChange?: (ready: boolean) => void
 	/** Stop the preview while the meeting is opening so the camera is free for the call. */
 	release?: boolean
+	/** Shorter preview so the check can sit beside the acknowledgment. */
+	compact?: boolean
 }) {
 	const videoRef = React.useRef<HTMLVideoElement>(null)
 	const levelRef = React.useRef<HTMLDivElement>(null)
@@ -223,15 +226,22 @@ export function LobbyMediaCheck({
 
 	return (
 		<Card className={cn("flex h-full flex-col overflow-visible", className)}>
-			<CardHeader>
-				<CardTitle className="text-base">Camera and microphone</CardTitle>
-				<CardDescription>
-					This check asks the browser for both devices before you enter, so the meeting does not
-					fail on a permission error.
-				</CardDescription>
+			<CardHeader className={compact ? "gap-1 px-4 py-3 pb-2" : undefined}>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>Camera and microphone</CardTitle>
+				{compact ? null : (
+					<CardDescription>
+						This check asks the browser for both devices before you enter, so the meeting does not
+						fail on a permission error.
+					</CardDescription>
+				)}
 			</CardHeader>
-			<CardContent className="space-y-3">
-				<div className="bg-muted relative aspect-video overflow-hidden rounded-lg">
+			<CardContent className={cn("space-y-3", compact && "px-4 pt-0 pb-3")}>
+				<div
+					className={cn(
+						"bg-muted relative overflow-hidden rounded-lg",
+						compact ? "h-28" : "aspect-video"
+					)}
+				>
 					<video
 						ref={videoRef}
 						className={cn("size-full object-cover", ready && !release ? "block" : "hidden")}

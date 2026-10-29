@@ -1113,11 +1113,16 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
-				<LobbyMediaCheck className="lg:col-span-12" release={busy} onReadyChange={setMediaOk} />
+				<LobbyMediaCheck
+					className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+					compact={attestationGateActive}
+					release={busy}
+					onReadyChange={setMediaOk}
+				/>
 
 				{attestationGateActive && meetingApt ? (
 					<RenSessionAttestationPanel
-						className="lg:col-span-12"
+						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={lobbyAttestationRole}
 						notarizationType={meetingApt.notarizationType}

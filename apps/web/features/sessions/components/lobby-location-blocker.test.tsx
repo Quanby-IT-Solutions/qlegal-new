@@ -155,7 +155,8 @@ describe("LobbyLocationBlocker", () => {
 
 		renderLobby()
 
-		expect(await screen.findByRole("button", { name: "Enable location" })).toBeVisible()
+		expect(await screen.findByRole("button", { name: "Use precise location" })).toBeVisible()
+		expect(screen.getByText("Location is turned off")).toBeVisible()
 		expect(
 			screen.queryByRole("heading", { name: "Location Permission Denied" })
 		).not.toBeInTheDocument()

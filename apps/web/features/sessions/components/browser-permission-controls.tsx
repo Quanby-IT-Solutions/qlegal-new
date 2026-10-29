@@ -2,6 +2,9 @@
 
 import * as React from "react"
 
+import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
+
 interface GeolocationControl extends HTMLElement {
 	position: GeolocationPosition | null
 	error: GeolocationPositionError | null
@@ -13,9 +16,15 @@ interface UserMediaControl extends HTMLElement {
 }
 
 const browserControlStyle: React.CSSProperties = {
-	color: "#111827",
-	backgroundColor: "#ffffff",
-	fontSize: "16px",
+	color: "var(--primary-foreground)",
+	backgroundColor: "var(--primary)",
+	fontSize: "14px",
+	fontWeight: 600,
+	lineHeight: "normal",
+	borderRadius: "8px",
+	padding: "6px 12px",
+	border: "1px solid transparent",
+	cursor: "pointer",
 }
 
 /**
@@ -56,6 +65,7 @@ export function BrowserLocationEnable({
 		{ ref, accuracymode: "precise", style: browserControlStyle },
 		<button
 			type="button"
+			className={cn(buttonVariants({ size: "sm" }))}
 			onClick={() => {
 				if (!navigator.geolocation) {
 					onDeniedRef.current()
@@ -68,7 +78,7 @@ export function BrowserLocationEnable({
 				)
 			}}
 		>
-			Enable location
+			Use precise location
 		</button>
 	)
 }

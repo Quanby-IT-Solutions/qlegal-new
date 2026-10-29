@@ -603,7 +603,7 @@ export function LobbyLocationBlocker({
 	return (
 		<>
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
-				<Card className="shadow-xs flex h-full flex-col overflow-visible">
+				<Card className="flex h-full flex-col overflow-visible shadow-xs">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
 						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
@@ -618,17 +618,25 @@ export function LobbyLocationBlocker({
 										: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
-					<CardContent className={cn(compact ? "mt-auto px-3 pb-3 pt-0" : undefined)}>
+					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
 						<div className="flex items-start gap-3">
 							<HugeiconsIcon
 								icon={statusIcon}
 								className={`mt-0.5 size-5 shrink-0 ${iconClass}`}
 								strokeWidth={2}
 							/>
-							<div className="space-y-1">
-								<p className={cn("font-medium", compact ? "text-xs sm:text-sm" : "text-sm")}>
-									{statusLabel}
-								</p>
+							<div className="min-w-0 flex-1 space-y-1">
+								<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+									<p className={cn("font-medium", compact ? "text-xs sm:text-sm" : "text-sm")}>
+										{statusLabel}
+									</p>
+									{locationStatus === "permission_denied" && !locationRecoveryFailed ? (
+										<BrowserLocationEnable
+											onPosition={acceptBrowserLocation}
+											onDenied={() => setLocationRecoveryFailed(true)}
+										/>
+									) : null}
+								</div>
 								{!livenessVerified ? (
 									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
 								) : locationStatus === "vpn_detected" ? (
@@ -636,17 +644,8 @@ export function LobbyLocationBlocker({
 										Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
 										continue.
 									</p>
-								) : locationStatus === "permission_denied" && !locationRecoveryFailed ? (
-									<div className="space-y-2">
-										<p className="text-muted-foreground text-xs">
-											Location is turned off for this site. Use the browser button to enable it.
-										</p>
-										<BrowserLocationEnable
-											onPosition={acceptBrowserLocation}
-											onDenied={() => setLocationRecoveryFailed(true)}
-										/>
-									</div>
-								) : locationStatus !== "verified" ? (
+								) : locationStatus === "permission_denied" &&
+								  !locationRecoveryFailed ? null : locationStatus !== "verified" ? (
 									<p className="text-muted-foreground text-xs">{permissionPromptMessage}</p>
 								) : null}
 							</div>
