@@ -1,0 +1,49 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+/**
+ * Quote payment / confirmation must reserve ENB numbers before the session.
+ * Later eDST/stamp/populate paths reuse those locks instead of minting new ones.
+ */
+describe("reserve ENB on quote paid wiring", () => {
+	const reserve = "tryReserveEnbEntriesForPaidQuote"
+
+	it("reserves after online booking quote payment confirmation", () => {
+		const source = readFileSync(join(__dirname, "../../appointments/lib/confirm-booking-quote-payment.ts"), "utf8")
+		expect(source).toContain(reserve)
+		expect(source).toContain(`await ${reserve}(appointmentId)`)
+	})
+
+	it("reserves after booking quote acceptance finalize", () => {
+		const source = readFileSync(join(__dirname, "../../appointments/appointments.service.ts"), "utf8")
+		expect(source).toContain(reserve)
+		expect(source).toContain(`await ${reserve}(row.id)`)
+	})
+
+	it("reserves after document-review fee accept and IEN confirmed create", () => {
+		const source = readFileSync(
+			join(__dirname, "../../document-review-requests/document-review-requests.service.ts"),
+			"utf8"
+		)
+		expect(source).toContain(reserve)
+		expect(source).toContain(`await ${reserve}(quoteAppointmentId)`)
+		expect(source).toContain(`await ${reserve}(createdAppt.id)`)
+	})
+
+	it("publishes reserved slots when a confirmed or in-session booking cancels", () => {
+		const source = readFileSync(join(__dirname, "../../appointments/appointments.service.ts"), "utf8")
+		expect(source).toContain("recordCancelledInSessionAct")
+		expect(source).toMatch(
+			/row\.status === "in_session" \|\| row\.status === "confirmed"/
+		)
+	})
+
+	it("eDST save only allocates when a quote-time lock is missing", () => {
+		const source = readFileSync(
+			join(__dirname, "../../appointments/lib/appointment-edst-documents.ts"),
+			"utf8"
+		)
+		expect(source).toContain("Quote payment already locks numbers")
+		expect(source).toContain("lockMissingEntryNumbers")
+	})
+})

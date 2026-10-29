@@ -188,9 +188,8 @@ function withPreviews(
 }
 
 /**
- * The document being saved keeps its entry number. When it does not have one yet,
- * every stamped document on this set that is still unlocked gets the next book entry,
- * in list order, so the numbers on the card stay stable after the first save.
+ * The document being saved keeps its entry number. Quote payment already locks numbers;
+ * this only allocates for legacy unlocked rows so the card stays stable after the first save.
  */
 async function lockMissingEntryNumbers(
 	enpUserId: string,

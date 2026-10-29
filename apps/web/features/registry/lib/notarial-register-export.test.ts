@@ -143,6 +143,26 @@ describe("buildNotarialRegisterHtml status and remarks", () => {
 		expect(html).not.toContain("Awaiting end of notarization session")
 		expect(html).not.toContain("<li>not completed</li>")
 	})
+
+	it("prints cancelled after quote payment with the cancel reason as remarks", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					completionStatus: "incomplete",
+					incompleteReason: "Client cancelled after paying the quote",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client cancelled after paying the quote",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>cancelled</li>")
+		expect(html).toContain("Client cancelled after paying the quote")
+		expect(html).not.toContain("<li>notarized</li>")
+		expect(html).not.toContain("<li>not completed</li>")
+	})
 })
 
 describe("buildNotarialRegisterHtml purpose of request", () => {

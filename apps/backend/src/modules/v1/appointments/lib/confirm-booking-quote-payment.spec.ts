@@ -1,4 +1,5 @@
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
+import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./confirm-booking-quote-payment"
 
@@ -14,6 +15,10 @@ jest.mock("@/config/env.config", () => ({
 
 jest.mock("@/services/email/email-adapter.provider", () => ({
 	createEmailAdapter: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/registry/lib/reserve-enb-on-quote-paid", () => ({
+	tryReserveEnbEntriesForPaidQuote: jest.fn().mockResolvedValue(undefined),
 }))
 
 const selectLimit = jest.fn()
@@ -147,6 +152,7 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 		).resolves.toBe(true)
 
 		expect(onConfirmed).toHaveBeenCalledWith("apt-1")
+		expect(tryReserveEnbEntriesForPaidQuote).toHaveBeenCalledWith("apt-1")
 	})
 	it("emails the client and notary with the calendar file", async () => {
 		selectLimit.mockResolvedValue([createQuoteSentRow()])

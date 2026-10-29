@@ -8,6 +8,8 @@ import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env, publicAppUrl } from "@/config/env.config"
 
+import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
+
 import { computeCanStart } from "./compute-can-start"
 
 const logger = new Logger("ConfirmBookingQuotePayment")
@@ -116,6 +118,7 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 
 	emitUpdated(row.clientUserId, row.enpUserId)
 	await notifyConfirmedByPayment(row)
+	await tryReserveEnbEntriesForPaidQuote(appointmentId)
 	if (onConfirmed) await onConfirmed(appointmentId)
 	return true
 }
