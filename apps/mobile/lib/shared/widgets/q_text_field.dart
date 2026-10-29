@@ -35,6 +35,8 @@ class QTextField extends StatelessWidget {
     this.suffixIcon,
     this.validator,
     this.maxLines = 1,
+    this.minLines,
+    this.trailing,
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
   }) : assert(
@@ -109,6 +111,28 @@ class QTextField extends StatelessWidget {
   /// `null` lets the field grow. Never a fixed pixel height (DES-20).
   final int? maxLines;
 
+  /// The height the field starts at, in lines. With [maxLines] above it the field grows
+  /// as the text does, up to [maxLines], then scrolls. `null` keeps Flutter's default:
+  /// a field [maxLines] tall from the start.
+  final int? minLines;
+
+  /// A control that sits at the end of the input, under the label, bottom-aligned as the
+  /// field grows: a chat's Send (MQA-7). The label keeps the full width above both, so
+  /// at large text it does not wrap into the narrow column the input is left with.
+  /// Only the plain shape takes one; the boxed shape ([leadingIcon]) ignores it.
+  final Widget? trailing;
+
+  Widget _withTrailing(Widget input) => trailing == null
+      ? input
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Expanded(child: input),
+            const SizedBox(width: AppSpacing.sm),
+            trailing!,
+          ],
+        );
+
   bool get _hasError => errorText != null && errorText != '';
 
   @override
@@ -140,38 +164,41 @@ class QTextField extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Semantics(
-                identifier: semanticsIdentifier,
-                label: label,
-                value: controller.text,
-                textField: true,
-                obscured: obscureText,
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  enabled: enabled,
-                  obscureText: obscureText,
-                  keyboardType: keyboardType,
-                  textCapitalization: textCapitalization,
-                  autocorrect: autocorrect,
-                  textInputAction: textInputAction,
-                  inputFormatters: inputFormatters,
-                  autofillHints: autofillHints,
-                  onChanged: (String value) {
-                    field.didChange(value);
-                    onChanged?.call(value);
-                  },
-                  onSubmitted: onFieldSubmitted ?? onSubmitted,
-                  maxLines: obscureText ? 1 : maxLines,
-                  style: theme.textTheme.bodyLarge,
-                  decoration: InputDecoration(
-                    hintText: hintText,
-                    prefixIcon: prefixIcon,
-                    suffixIcon: suffixIcon,
-                    errorText: null,
-                    error: effectiveError == null
-                        ? null
-                        : const SizedBox.shrink(),
+              _withTrailing(
+                Semantics(
+                  identifier: semanticsIdentifier,
+                  label: label,
+                  value: controller.text,
+                  textField: true,
+                  obscured: obscureText,
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    enabled: enabled,
+                    obscureText: obscureText,
+                    keyboardType: keyboardType,
+                    textCapitalization: textCapitalization,
+                    autocorrect: autocorrect,
+                    textInputAction: textInputAction,
+                    inputFormatters: inputFormatters,
+                    autofillHints: autofillHints,
+                    onChanged: (String value) {
+                      field.didChange(value);
+                      onChanged?.call(value);
+                    },
+                    onSubmitted: onFieldSubmitted ?? onSubmitted,
+                    maxLines: obscureText ? 1 : maxLines,
+                    minLines: obscureText ? null : minLines,
+                    style: theme.textTheme.bodyLarge,
+                    decoration: InputDecoration(
+                      hintText: hintText,
+                      prefixIcon: prefixIcon,
+                      suffixIcon: suffixIcon,
+                      errorText: null,
+                      error: effectiveError == null
+                          ? null
+                          : const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
@@ -365,6 +392,7 @@ class _BoxedFieldState extends State<_BoxedField> {
                       onSubmitted:
                           parent.onFieldSubmitted ?? parent.onSubmitted,
                       maxLines: parent.obscureText ? 1 : parent.maxLines,
+                      minLines: parent.obscureText ? null : parent.minLines,
                       style: theme.textTheme.bodyLarge,
                       // No border of its own — the card *is* the decoration, and a
                       // second one inside it would draw a box within a box. The vertical

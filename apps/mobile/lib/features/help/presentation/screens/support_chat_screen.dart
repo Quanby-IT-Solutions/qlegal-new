@@ -243,6 +243,90 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   /// How far from the bottom still counts as reading the end of the thread.
   static const double _followSlack = 80;
 
+  /// The field and its Send, in one row (MQA-7, 10/29).
+  ///
+  /// **One line that grows, Send beside it.** The band used to be a label, a three-line
+  /// field and a full-width Send below it; on a 375x667 phone with the keyboard up that
+  /// was taller than the room left, so Send sat under the keyboard. The field now starts
+  /// at one line and grows to four as the message does, and Send shares its row. The
+  /// label stays (SF-30 puts a visible one on every field) and keeps the full width above
+  /// the row, so at 200% it reads on one line instead of wrapping beside Send.
+  ///
+  /// **A blocked draft goes back to the stacked shape.** Send then carries its reason
+  /// beneath itself (SF-08), which has no room at the end of a row; full width, it reads.
+  Widget _composer(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final bool blocked = _blocked.isNotEmpty;
+    Widget field({Widget? trailing}) => QTextField(
+      label: l10n.supChatField,
+      controller: _controller,
+      minLines: 1,
+      maxLines: 4,
+      trailing: trailing,
+    );
+    // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the label by
+    // hand and left the button *disabled with no reason given*, which is the one thing
+    // `QButton` asserts against (SF-08) — so sending a support message threw on the very
+    // next build and put a red screen in front of someone who was already asking for help.
+    //
+    // The busy state exists for this: `_enabled` is false while it is set, so the
+    // double-submit this guarded against is still guarded, and the spinner and
+    // `loadingLabel` say so in words rather than by going grey.
+    final Widget send = QButton.primary(
+      label: l10n.supChatSend,
+      isLoading: widget.isSending,
+      loadingLabel: l10n.supChatSending,
+      fullWidth: blocked,
+      // SF-08: unavailable with its reason, never a silent grey button. `QButton` shows
+      // the reason on screen as well as saying it, so it is the warning.
+      onPressed: blocked ? null : () => unawaited(_submit()),
+      disabledReason: blocked
+          ? l10n.msgBlockedDraft(quotedTerms(_blocked))
+          : null,
+      analyticsAction: 'support_message_sent',
+    );
+    final List<Widget> attach = <Widget>[
+      if (widget.onAttach != null) ...<Widget>[
+        IconButton(
+          tooltip: l10n.msgAttach,
+          iconSize: AppSizing.iconMd,
+          constraints: const BoxConstraints(
+            minWidth: AppSizing.minTouchTarget,
+            minHeight: AppSizing.minTouchTarget,
+          ),
+          // Not while one is already on its way: the second would race the first into
+          // the thread.
+          onPressed: widget.isUploading ? null : widget.onAttach,
+          icon: const Icon(Icons.attach_file),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+      ],
+    ];
+    if (blocked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          field(),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: <Widget>[
+              ...attach,
+              Expanded(child: send),
+            ],
+          ),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        ...attach,
+        Expanded(child: field(trailing: send)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -326,8 +410,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       // **Opaque, unlike a form's action band.** `QFormLayout` fades its pinned region
                       // into the surface over the first third of its height, which is enough when the
                       // thing behind it is the tail of a paragraph. Here the thread scrolls under a
-                      // region as tall as a label, a three-line field and a button — a fade that long
-                      // prints whole messages through the composer. The band keeps its soft top edge
+                      // region as tall as a label and a growing field — a fade that long prints
+                      // whole messages through the composer. The band keeps its soft top edge
                       // and goes solid from the label down.
                       primaryAction: ColoredBox(
                         color: theme.colorScheme.surface,
@@ -385,61 +469,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               ),
                               const SizedBox(height: AppSpacing.sm),
                             ],
-                            QTextField(
-                              label: l10n.supChatField,
-                              controller: _controller,
-                              maxLines: 3,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the
-                            // label by hand and left the button *disabled with no reason given*, which
-                            // is the one thing `QButton` asserts against (SF-08) — so sending a support
-                            // message threw on the very next build and put a red screen in front of
-                            // someone who was already asking for help.
-                            //
-                            // The busy state exists for this: `_enabled` is false while it is set, so
-                            // the double-submit this guarded against is still guarded, and the spinner
-                            // and `loadingLabel` say so in words rather than by going grey.
-                            Row(
-                              children: <Widget>[
-                                if (widget.onAttach != null) ...<Widget>[
-                                  IconButton(
-                                    tooltip: l10n.msgAttach,
-                                    iconSize: AppSizing.iconMd,
-                                    constraints: const BoxConstraints(
-                                      minWidth: AppSizing.minTouchTarget,
-                                      minHeight: AppSizing.minTouchTarget,
-                                    ),
-                                    // Not while one is already on its way: the second
-                                    // would race the first into the thread.
-                                    onPressed: widget.isUploading
-                                        ? null
-                                        : widget.onAttach,
-                                    icon: const Icon(Icons.attach_file),
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                ],
-                                Expanded(
-                                  child: QButton.primary(
-                                    label: l10n.supChatSend,
-                                    isLoading: widget.isSending,
-                                    loadingLabel: l10n.supChatSending,
-                                    // SF-08: unavailable with its reason, never a
-                                    // silent grey button. `QButton` shows the reason on
-                                    // screen as well as saying it, so it is the warning.
-                                    onPressed: _blocked.isEmpty
-                                        ? () => unawaited(_submit())
-                                        : null,
-                                    disabledReason: _blocked.isEmpty
-                                        ? null
-                                        : l10n.msgBlockedDraft(
-                                            quotedTerms(_blocked),
-                                          ),
-                                    analyticsAction: 'support_message_sent',
-                                  ),
-                                ),
-                              ],
-                            ),
+                            _composer(context),
                           ],
                         ),
                       ),
