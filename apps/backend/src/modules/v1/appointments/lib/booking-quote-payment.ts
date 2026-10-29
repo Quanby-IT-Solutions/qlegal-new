@@ -34,24 +34,22 @@ export function meetingOnPlatformAmountDuePhp(opts: {
 /**
  * Whether the base session fee is already settled for meeting payment status
  * (before REN extension overlays). Cash receipts complete when the session ends.
+ * Client wallet credit does not settle AltPayNet / online quotes — only a succeeded
+ * payment intent (or cash / billed) does.
  */
 export function meetingBaseFeeSettledAsPaid(opts: {
 	bookingPaymentMethod?: BookingPaymentMethod
 	appointmentStatus?: string | null
 	required: boolean
 	amountDuePhp: number
-	tokenCreditAppliedPhp: number
+	/** @deprecated Ignored; wallet credit no longer settles quotes. Kept for call-site compat. */
+	tokenCreditAppliedPhp?: number
 	intentSucceeded: boolean
 }): boolean {
 	if (opts.bookingPaymentMethod === "billed") return true
 	const cashReceiptReady =
 		opts.bookingPaymentMethod === "cash" && opts.appointmentStatus === "ended" && opts.required
-	return (
-		cashReceiptReady ||
-		!opts.required ||
-		opts.intentSucceeded ||
-		(opts.required && opts.amountDuePhp <= 0 && opts.tokenCreditAppliedPhp > 0)
-	)
+	return cashReceiptReady || !opts.required || opts.intentSucceeded
 }
 
 /**
