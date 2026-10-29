@@ -121,8 +121,14 @@ describe("clientTransactionTypeLabel", () => {
 		expect(labelFor("hybrid")).toBe("Notarization (Hybrid)")
 	})
 
-	it("names a consultation as a consultation, not as its mode", () => {
-		expect(labelFor("remote", "consultation")).toBe("Consultation (REN)")
+	it("leaves a remote consultation unqualified — every consultation is remote", () => {
+		expect(labelFor("remote", "consultation")).toBe("Consultation")
+	})
+
+	it("still names the mode of a consultation that is not remote", () => {
+		// Remote-only is a convention of the booking UI, not a constraint in the schema, so the
+		// column must not swallow a consultation that arrives attended some other way.
+		expect(labelFor("in_person", "consultation")).toBe("Consultation (IEN)")
 	})
 
 	it("falls back to the service alone when no mode was recorded", () => {
@@ -157,6 +163,7 @@ describe("filterClientTransactionRows", () => {
 			status: "all",
 			date: "all",
 			documentType: "all",
+			sessionMode: "all",
 			query: "",
 			now: new Date("2026-10-25T04:00:00.000Z"),
 		})
@@ -169,6 +176,7 @@ describe("filterClientTransactionRows", () => {
 			status: "all",
 			date: "all",
 			documentType: "all",
+			sessionMode: "all",
 			query: "",
 			now: new Date("2026-10-25T04:00:00.000Z"),
 		})
@@ -177,12 +185,66 @@ describe("filterClientTransactionRows", () => {
 		expect(filtered.map(row => row.id)).toEqual(["ren-1"])
 	})
 
+	it("keeps only the rows attended the chosen way", () => {
+		const modes = buildClientTransactionRows(
+			[
+				appointment({ id: "ren-2", status: "confirmed", sessionMode: "remote", title: "Remote" }),
+				appointment({
+					id: "ien-2",
+					status: "confirmed",
+					sessionMode: "in_person",
+					title: "InPerson",
+				}),
+				appointment({ id: "hyb-2", status: "confirmed", sessionMode: "hybrid", title: "Hybrid" }),
+			],
+			[]
+		)
+		const pick = (sessionMode: "all" | "remote" | "in_person" | "hybrid") =>
+			filterClientTransactionRows(modes, {
+				tab: "all",
+				status: "all",
+				date: "all",
+				documentType: "all",
+				sessionMode,
+				query: "",
+				now: new Date("2026-10-25T04:00:00.000Z"),
+			}).map(row => row.id)
+
+		expect(pick("all")).toEqual(["ren-2", "ien-2", "hyb-2"])
+		expect(pick("in_person")).toEqual(["ien-2"])
+		expect(pick("hybrid")).toEqual(["hyb-2"])
+	})
+
+	it("answers only to All Modes when the mode was never recorded", () => {
+		const unknown = buildClientTransactionRows(
+			[appointment({ id: "none-1", status: "confirmed", sessionMode: null as never })],
+			[]
+		)
+		const pick = (sessionMode: "all" | "remote" | "in_person" | "hybrid") =>
+			filterClientTransactionRows(unknown, {
+				tab: "all",
+				status: "all",
+				date: "all",
+				documentType: "all",
+				sessionMode,
+				query: "",
+				now: new Date("2026-10-25T04:00:00.000Z"),
+			}).map(row => row.id)
+
+		// An unknown mode must not be claimed as a specific one, or every mode filter would
+		// quietly inherit the rows the data is silent about.
+		expect(pick("all")).toEqual(["none-1"])
+		expect(pick("remote")).toEqual([])
+		expect(pick("in_person")).toEqual([])
+	})
+
 	it("matches a document name from the search box", () => {
 		const filtered = filterClientTransactionRows(rows, {
 			tab: "all",
 			status: "all",
 			date: "all",
 			documentType: "all",
+			sessionMode: "all",
 			query: "deed",
 			now: new Date("2026-10-25T04:00:00.000Z"),
 		})

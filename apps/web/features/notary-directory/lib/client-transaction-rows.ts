@@ -10,6 +10,7 @@ import {
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
+import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { scNotarizationMode } from "@/features/registry/lib/sc-notarial-act-labels"
 
@@ -84,6 +85,13 @@ export function clientTransactionService(kind: ClientTransactionKind): string {
  * The service leads and the mode is bracketed because that is the question the column is asked
  * first: *is this a notarization or a consultation?* REN is an attendance mode, never a service
  * of its own, and the shape says so — the same way "Remote (REN)" reads in the upload dialog.
+ *
+ * A remote consultation is the one case that drops the bracket: every consultation is booked
+ * remote, so "(REN)" there distinguishes nothing from nothing. The condition is on the *mode*
+ * rather than on the kind because remote-only is a convention of the booking UI
+ * (`reviewSessionModesForPurpose`), not an invariant of the schema — nothing in the contract or
+ * the backend stops a consultation carrying another mode. If one ever does, the column says so
+ * instead of quietly swallowing it.
  */
 export function clientTransactionTypeLabel(
 	row: Pick<ClientTransactionRow, "kind" | "sessionMode">
@@ -91,6 +99,7 @@ export function clientTransactionTypeLabel(
 	const service = clientTransactionService(row.kind)
 	// Nothing to qualify it with — an older row, or a source that never recorded the mode.
 	if (!row.sessionMode) return service
+	if (row.kind === "consultation" && row.sessionMode === "remote") return service
 	return `${service} (${scNotarizationMode(row.sessionMode)})`
 }
 
@@ -302,6 +311,20 @@ function rowMatchesTab(row: ClientTransactionRow, tab: ClientTransactionTab): bo
 	return true
 }
 
+/**
+ * Whether a row is attended the way the Mode filter asks for.
+ *
+ * A row with no recorded mode answers only to "All Modes": an unknown mode must not be claimed
+ * as a specific one, or the IEN filter would quietly inherit every row the data is silent about.
+ *
+ * Deliberately not `matchesSessionModeTab` from the notary queue — that one takes a
+ * non-nullable `sessionMode`, and widening it to swallow this page's nulls would cost that
+ * helper its guarantee for the sake of one line here.
+ */
+function rowMatchesSessionMode(row: ClientTransactionRow, mode: SessionModeTab): boolean {
+	return mode === "all" || row.sessionMode === mode
+}
+
 export function filterClientTransactionRows(
 	rows: ClientTransactionRow[],
 	filters: {
@@ -309,12 +332,14 @@ export function filterClientTransactionRows(
 		status: ClientTransactionStatus | "all"
 		date: ClientDateFilter
 		documentType: string
+		sessionMode: SessionModeTab
 		query: string
 		now: Date
 	}
 ): ClientTransactionRow[] {
 	return rows.filter(row => {
 		if (!rowMatchesTab(row, filters.tab)) return false
+		if (!rowMatchesSessionMode(row, filters.sessionMode)) return false
 		if (filters.status !== "all" && row.status !== filters.status) return false
 		if (filters.documentType === "consultation" && row.kind !== "consultation") return false
 		if (
