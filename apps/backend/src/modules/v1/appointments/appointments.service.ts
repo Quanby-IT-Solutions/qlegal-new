@@ -30,12 +30,13 @@ import {
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	formatQuotePaymentWindowLabel,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
-	persistedEdstQuote,
 	normalizeFeeRemarks,
+	persistedEdstQuote,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
@@ -185,8 +186,8 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
-import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
@@ -288,16 +289,16 @@ import {
 } from "./lib/meeting-payment-provider"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
-	isRenNotarizedEnpLeftEligible,
-	REN_NOTARIZED_ENP_LEFT_MS,
-} from "./lib/ren-notarized-enp-left"
-import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
 	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
+import {
+	isRenNotarizedEnpLeftEligible,
+	REN_NOTARIZED_ENP_LEFT_MS,
+} from "./lib/ren-notarized-enp-left"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
@@ -2738,8 +2739,7 @@ export class AppointmentsService {
 				}
 				if (!out.signingMode) {
 					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
-					const source =
-						perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+					const source = perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
 					if (source) {
 						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
 					}
@@ -4150,8 +4150,7 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) =>
-				sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 			0
 		)
 		let quoteExternalPaidFeePhp: number | null
@@ -4205,10 +4204,7 @@ export class AppointmentsService {
 					quotedTotalPhp
 				)
 			} else {
-				await this.clientBilling.assertActiveRetainerForCompany(
-					row.enpUserId,
-					billingCompanyId
-				)
+				await this.clientBilling.assertActiveRetainerForCompany(row.enpUserId, billingCompanyId)
 			}
 			quoteExternalPaidFeePhp = null
 		}
@@ -5436,6 +5432,23 @@ export class AppointmentsService {
 
 		if (row.status === "in_session") {
 			await this.sessions.endRoomForAppointment(row.id)
+			if (row.appointmentPurpose !== "consultation") {
+				try {
+					await this.registry.recordCancelledInSessionAct({
+						enpUserId: row.enpUserId,
+						appointmentId: row.id,
+						reason: reason.trim(),
+						title: row.title?.trim() || "Cancelled notarization session",
+						notarizationType: row.notarizationType,
+					})
+				} catch (error) {
+					this.log.warn(
+						`Cancelled session was not written to the notarial book for ${row.id}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				}
+			}
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
@@ -5489,13 +5502,13 @@ export class AppointmentsService {
 				await this.finalizeCancellation(
 					systemCtx,
 					row,
-					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`,
+					`Quote expired after ${formatQuotePaymentWindowLabel()} without payment`,
 					"enp",
 					{ skipWalletCredit: true, reasonCode: "other" }
 				)
 				await this.documentReviewRequests.expireQuoteForAppointment(
 					row.id,
-					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`
+					`Quote expired after ${formatQuotePaymentWindowLabel()} without payment`
 				)
 				expired += 1
 			} catch (error) {
@@ -8089,10 +8102,7 @@ export class AppointmentsService {
 		const extensionClientPhp =
 			extension.extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
 		const grossPhp = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
-		const chargePhp = Math.max(
-			0,
-			grossPhp - extensionClientPhp - walletAppliedAfterCredit
-		)
+		const chargePhp = Math.max(0, grossPhp - extensionClientPhp - walletAppliedAfterCredit)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
 			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
 			throw new ORPCError("BAD_REQUEST", {
@@ -8446,10 +8456,7 @@ export class AppointmentsService {
 		const now = new Date()
 		const extensionClientPhp =
 			extension.extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
-		const simulateAmountPhp = Math.max(
-			0,
-			breakdown.totalPhp + outstandingPhp - extensionClientPhp
-		)
+		const simulateAmountPhp = Math.max(0, breakdown.totalPhp + outstandingPhp - extensionClientPhp)
 		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!intent) {
 			const [inserted] = await db
@@ -9448,10 +9455,7 @@ export class AppointmentsService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
 			.limit(1)
-		const perFile = await reviewFileSigningModeForAppointmentFile(
-			args.appointmentId,
-			fileObjectId
-		)
+		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
 		const signingMode = resolveQuicksignSigningModeFromReview(
 			existingQs?.signingMode ??
 				perFile.mode ??

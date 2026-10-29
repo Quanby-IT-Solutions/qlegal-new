@@ -14,21 +14,22 @@ import {
 
 import { Progress } from "@/core/components/ui/progress"
 import { orpc } from "@/services/orpc/client"
-
-// oRPC's OpenAPI client does not infer router keys.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const quoteListApi = orpc as any
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { formatQuotePaymentCountdown } from "@/features/appointments/components/quote-payment-countdown"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
 } from "@/features/appointments/lib/external-payment-rejection-toast"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
+
+// oRPC's OpenAPI client does not infer router keys.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const quoteListApi = orpc as any
 
 const QUOTE_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60 * 1000
 
@@ -48,9 +49,7 @@ function formatSchedule(value: string): string {
 }
 
 function formatRemaining(seconds: number): string {
-	const minutes = Math.floor(seconds / 60)
-	const remainder = seconds % 60
-	return `${minutes}:${remainder.toString().padStart(2, "0")}`
+	return formatQuotePaymentCountdown(seconds)
 }
 
 type PendingQuote = Pick<

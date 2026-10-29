@@ -41,6 +41,7 @@ import { ExternalPaidQuoteStatement } from "@/features/appointments/components/e
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
+import { QuotePaymentCountdown } from "@/features/appointments/components/quote-payment-countdown"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -875,6 +876,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 				</div>
 			</div>
+
+			{request.status === "quote_sent" ? (
+				<QuotePaymentCountdown
+					quoteSentAt={request.quoteSentAt}
+					quoteExpiresAt={request.quoteExpiresAt}
+					paused={externalPaymentPending}
+				/>
+			) : null}
 
 			{multipleIenDocuments ? (
 				<ClientIenSignActions

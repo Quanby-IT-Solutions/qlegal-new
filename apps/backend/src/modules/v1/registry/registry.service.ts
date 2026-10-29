@@ -1,6 +1,7 @@
 import {
 	BadRequestException,
 	ForbiddenException,
+	HttpException,
 	Inject,
 	Injectable,
 	Logger,
@@ -51,6 +52,9 @@ import {
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
 	type SendCtcQuote,
+	type EmailMonthlyNotarialBook,
+	type EmailMonthlyNotarialBookResult,
+	ENF_ACCREDITATION_EMAIL,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
@@ -89,6 +93,7 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { isSmtpEmailConfigured } from "@/services/email/smtp-config"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
@@ -311,6 +316,26 @@ function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): 
 	return noDocument && (noPositiveFee || pendingTitle)
 }
 
+function escapeEmailText(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+}
+
+function monthlyBookErrorDetail(error: unknown): string {
+	if (error instanceof HttpException) {
+		const response = error.getResponse()
+		if (typeof response === "string" && response.trim()) return response
+		if (response && typeof response === "object" && "message" in response) {
+			const message = (response as { message: unknown }).message
+			if (typeof message === "string" && message.trim()) return message
+			if (Array.isArray(message)) return message.map(String).join(" ")
+		}
+	}
+	return error instanceof Error ? error.message : String(error)
+}
+
 function formatEnpPartyName(row: {
 	prefix: string | null
 	firstName: string
@@ -322,6 +347,22 @@ function formatEnpPartyName(row: {
 }
 
 const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
+function registryActTypeForCancelledSession(
+	notarizationType: string
+): (typeof registryActs.$inferInsert)["actType"] {
+	switch (notarizationType) {
+		case "acknowledgment":
+		case "jurat":
+			return notarizationType
+		case "oath_affirmation":
+			return "oath"
+		case "copy_certification":
+			return "certification"
+		default:
+			return "other"
+	}
+}
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
@@ -339,8 +380,8 @@ function registryActDescription(
 	]
 	const code = doconchainDocumentCode?.trim()
 	if (code) parts.push(`${MEETING_DC_CODE_PREFIX}${code}`)
-	if (signingMode === "pre_signed") {
-		parts.push(`${MEETING_SIGNING_MODE_PREFIX}pre_signed`)
+	if (signingMode === "pre_signed" || signingMode === "live") {
+		parts.push(`${MEETING_SIGNING_MODE_PREFIX}${signingMode}`)
 	}
 	return parts.join("|")
 }
@@ -391,7 +432,12 @@ function mergeDocumentCodeIntoDescription(
 	const code = documentCode.trim()
 	if (!code) return description?.trim() ?? ""
 	if (parsed.doconchainProjectUuid && parsed.documentFileObjectId) {
-		return registryActDescription(parsed.doconchainProjectUuid, parsed.documentFileObjectId, code)
+		return registryActDescription(
+			parsed.doconchainProjectUuid,
+			parsed.documentFileObjectId,
+			code,
+			parsed.signingMode
+		)
 	}
 	if (parsed.doconchainProjectUuid) {
 		return `${MEETING_DC_DEDUPE_PREFIX}${parsed.doconchainProjectUuid}|${MEETING_DC_CODE_PREFIX}${code}`
@@ -469,6 +515,8 @@ function rowToAct(
 		scExternalRef: row.scExternalRef ?? null,
 		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
+		appointmentStatus: null,
+		appointmentCancelReason: null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
 		purposeOfNotarization: null,
 		sessionMode,
@@ -1288,7 +1336,7 @@ export class RegistryService {
 								projectUuid,
 								link.fileObjectId,
 								doconchainDocumentCode,
-								isPreSignedProject ? "pre_signed" : null
+								isPreSignedProject ? "pre_signed" : "live"
 							),
 							...(publishToNotarialBook
 								? {
@@ -1335,7 +1383,7 @@ export class RegistryService {
 						projectUuid,
 						link.fileObjectId,
 						doconchainDocumentCode,
-						isPreSignedProject ? "pre_signed" : null
+						isPreSignedProject ? "pre_signed" : "live"
 					),
 				})
 			}
@@ -1762,20 +1810,29 @@ export class RegistryService {
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.description,
+				appointmentStatus: appointments.status,
+				appointmentCancelReason: appointments.declineReason,
 			})
 			.from(registryActs)
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(
 				and(
 					eq(registryActs.enpUserId, enpUserId),
-					// Hide mid-session ENB drafts (incomplete + still in session). Standalone
-					// incomplete acts without an appointment stay hidden until completed/voided.
+					// Hide mid-session drafts that are still in progress. Ended acts, cancelled
+					// sessions (no-show and similar), and recorded incomplete acts stay in the book.
 					or(
+						eq(appointments.status, "ended"),
+						eq(appointments.status, "cancelled"),
 						and(
 							isNull(registryActs.appointmentId),
-							ne(registryActs.completionStatus, "incomplete")
-						),
-						eq(appointments.status, "ended")
+							or(
+								ne(registryActs.completionStatus, "incomplete"),
+								and(
+									isNotNull(registryActs.incompleteReason),
+									ne(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON)
+								)
+							)
+						)
 					)
 				)
 			)
@@ -1790,8 +1847,12 @@ export class RegistryService {
 			({ row }) => canonicalRowIds.has(row.id) && !isUnresolvedDoconchainStampAct(row)
 		)
 
-		const acts = visibleRows.map(({ row, sessionMode, appointmentPurpose }) =>
-			rowToAct(row, sessionMode ?? null, appointmentPurpose)
+		const acts = visibleRows.map(
+			({ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason }) => ({
+				...rowToAct(row, sessionMode ?? null, appointmentPurpose),
+				appointmentStatus: appointmentStatus ?? null,
+				appointmentCancelReason: appointmentCancelReason?.trim() || null,
+			})
 		)
 
 		// Each enrichment step reads only base act fields (never another step's output), so they can
@@ -2171,20 +2232,35 @@ export class RegistryService {
 		const modeByKey = new Map<string, "live" | "pre_signed">()
 		for (const row of rows) {
 			const fileId = row.documentFileObjectId?.trim()
-			if (!fileId || !row.signingMode) continue
+			if (!fileId || (row.signingMode !== "live" && row.signingMode !== "pre_signed")) continue
 			const key = `${row.enpUserId}:${fileId}`
 			if (!modeByKey.has(key)) {
-				modeByKey.set(key, row.signingMode as "live" | "pre_signed")
+				modeByKey.set(key, row.signingMode)
 			}
 		}
 
+		const reviewRows = await db
+			.select({
+				fileObjectId: documentReviewRequestFiles.fileObjectId,
+				signingMode: documentReviewRequestFiles.signingMode,
+			})
+			.from(documentReviewRequestFiles)
+			.where(inArray(documentReviewRequestFiles.fileObjectId, fileIds))
+		const reviewModeByFile = new Map<string, "live" | "pre_signed">()
+		for (const row of reviewRows) {
+			const fileId = row.fileObjectId?.trim()
+			if (!fileId) continue
+			const current = reviewModeByFile.get(fileId)
+			if (current === "pre_signed") continue
+			reviewModeByFile.set(fileId, row.signingMode === "pre_signed" ? "pre_signed" : "live")
+		}
+
 		return acts.map(act => {
-			if (act.signingMode === "pre_signed") return act
+			if (act.signingMode === "pre_signed" || act.signingMode === "live") return act
 			const fileId = act.documentFileObjectId?.trim()
-			if (!fileId) return act
-			const mode = modeByKey.get(`${act.enpId}:${fileId}`)
-			if (mode !== "pre_signed") return act
-			return { ...act, signingMode: "pre_signed" }
+			if (!fileId) return { ...act, signingMode: "live" }
+			const mode = modeByKey.get(`${act.enpId}:${fileId}`) ?? reviewModeByFile.get(fileId) ?? "live"
+			return { ...act, signingMode: mode }
 		})
 	}
 
@@ -2418,7 +2494,7 @@ export class RegistryService {
 	): Promise<void> {
 		if (!row.appointmentId) return
 		const status = await this.loadAppointmentStatusForAct(row.appointmentId)
-		if (status && status !== "ended") {
+		if (status && status !== "ended" && status !== "cancelled") {
 			throw new NotFoundException(`Registry act ${row.id} not found`)
 		}
 	}
@@ -3484,6 +3560,139 @@ export class RegistryService {
 	}
 
 	/**
+	 * Emails the monthly notarial book PDF to the ENF accreditation inbox,
+	 * then uploads the same book through Supreme Court `POST /enb/upload`.
+	 * The Court endpoint does not forward the PDF to that inbox.
+	 */
+	async emailMonthlyNotarialBook(
+		enpUserId: string,
+		input: EmailMonthlyNotarialBook
+	): Promise<EmailMonthlyNotarialBookResult> {
+		if (!env.RESEND_API_KEY?.trim() && !isSmtpEmailConfigured()) {
+			throw new BadRequestException(
+				"Email is not configured on this server, so the notarial book was not sent."
+			)
+		}
+
+		const acts = await this.findAllForEnp(enpUserId)
+		const monthActs = acts.filter(
+			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
+		)
+		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
+		const pdfBytes = await this.renderMonthlyBookPdf(enpUserId, input.bookYearKey, monthActs)
+		const text = input.body.trim()
+		const html = `<div style="font-family:sans-serif;white-space:pre-wrap">${escapeEmailText(text)}</div>`
+		const filename = `notarial-book-${input.bookYearKey}.pdf`
+
+		await this.email.sendNotarizedPdfDelivery(ENF_ACCREDITATION_EMAIL, {
+			subject: input.subject.trim(),
+			html,
+			text,
+			filename,
+			pdf: pdfBytes,
+		})
+
+		const entryCount = monthActs.length
+		const emailed = `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was emailed to ${ENF_ACCREDITATION_EMAIL}.`
+		const supremeCourt = await this.uploadMonthlyBookAfterEmail(enpUserId, input.bookYearKey)
+
+		return {
+			status: "sent",
+			message: `${emailed} ${supremeCourt.message}`,
+			sentTo: ENF_ACCREDITATION_EMAIL,
+			bookLabel,
+			entryCount,
+			submittedAt: new Date().toISOString(),
+			supremeCourtStatus: supremeCourt.status,
+			supremeCourtMessage: supremeCourt.message,
+		}
+	}
+
+	/** Court upload after the accreditation email. A Court refusal does not undo the email. */
+	private async uploadMonthlyBookAfterEmail(
+		enpUserId: string,
+		bookYearKey: string
+	): Promise<{ status: "submitted" | "failed" | "skipped"; message: string }> {
+		try {
+			const result = await this.submitMonthlyNotarialBook(enpUserId, {
+				bookYearKey,
+				destination: "scp",
+			})
+			if (result.status === "submitted") {
+				return { status: "submitted", message: result.message }
+			}
+			return {
+				status: result.status === "failed" ? "failed" : "skipped",
+				message: `Supreme Court upload was not completed. ${result.message}`,
+			}
+		} catch (e) {
+			const detail = monthlyBookErrorDetail(e)
+			const skipped =
+				detail.includes("once the month has ended") ||
+				detail.includes("not synced") ||
+				detail.includes("not configured") ||
+				detail.includes("Notary Public Number")
+			this.log.warn(
+				`SC ENB upload after email ${skipped ? "skipped" : "failed"} enp=${enpUserId} book=${bookYearKey}: ${detail.slice(0, 300)}`
+			)
+			return {
+				status: skipped ? "skipped" : "failed",
+				message: `Supreme Court upload was not completed. ${detail}`,
+			}
+		}
+	}
+
+	private async renderMonthlyBookPdf(
+		enpUserId: string,
+		bookYearKey: string,
+		monthActs: RegistryAct[]
+	): Promise<Buffer> {
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!prof) {
+			throw new BadRequestException("ENP profile is required before emailing the monthly book.")
+		}
+
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		if (!Number.isInteger(month) || month < 1 || month > 12) {
+			throw new BadRequestException(`Invalid monthly book ${bookYearKey}.`)
+		}
+
+		const orderedActs = [...monthActs].sort((a, b) => {
+			const pa = this.parsePageNumber(a.pageNo)
+			const pb = this.parsePageNumber(b.pageNo)
+			if (pa !== pb) return pa - pb
+			return new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
+		})
+
+		return buildEnbBookPdf(orderedActs, {
+			enpName: formatEnpPartyName(prof),
+			rollNumber: scNormalizeId(prof.rollNo, "RN-") || "-",
+			notaryPublicNumber: scNormalizeId(prof.npnCommissionNo, "NPN-") || "-",
+			commissionValidUntil: prof.commissionValidUntil ?? null,
+			notaryFacilityNumber: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || "-",
+			bookNumber: month,
+			year,
+			month,
+			enpSignatureImageData: prof.ledgerSignatureImageData,
+		})
+	}
+
+	/**
 	 * Monthly ENB submission. SCP uploads the generated book PDF via SC `POST /enb/upload`;
 	 * ENA is still a placeholder.
 	 */
@@ -3974,6 +4183,89 @@ export class RegistryService {
 		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
+	/**
+	 * Keep a started notarization that was cancelled (client no-show and similar) in the book.
+	 * Uses the reason already stored on the cancellation. Does not overwrite a finished or void entry.
+	 */
+	async recordCancelledInSessionAct(args: {
+		enpUserId: string
+		appointmentId: string
+		reason: string
+		title: string
+		notarizationType: string
+	}): Promise<void> {
+		const reason = args.reason.trim()
+		if (!reason) return
+
+		const existing = await db
+			.select()
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, args.enpUserId),
+					eq(registryActs.appointmentId, args.appointmentId)
+				)
+			)
+
+		const now = new Date()
+		if (existing.length > 0) {
+			for (const row of existing) {
+				if (row.completionStatus === "completed" || row.completionStatus === "void") continue
+				const current = row.incompleteReason?.trim()
+				if (current && current !== MID_SESSION_INCOMPLETE_REASON) continue
+				await db
+					.update(registryActs)
+					.set({
+						completionStatus: "incomplete",
+						incompleteReason: reason,
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+			}
+			return
+		}
+
+		const actNumber = await this.nextActNumber(args.enpUserId)
+		const bookNo = this.resolveEnbBookNo(now)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, now))
+		const enbFields = this.registryEnbFields({
+			actNumber,
+			pageNo,
+			executedAt: now,
+			completionStatus: "incomplete",
+			incompleteReason: reason,
+		})
+		const [row] = await db
+			.insert(registryActs)
+			.values({
+				enpUserId: args.enpUserId,
+				appointmentId: args.appointmentId,
+				actNumber,
+				actType: registryActTypeForCancelledSession(args.notarizationType),
+				title: args.title.trim() || "Cancelled notarization session",
+				parties: [],
+				executedAt: now,
+				documentUrl: null,
+				bookNo,
+				pageNo,
+				feePhp: null,
+				description: null,
+				scStatus: "draft",
+				scSubmittedAt: null,
+				scSyncedAt: null,
+				scRejectionReason: null,
+				scExternalRef: null,
+				scEnvironment: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(now),
+				...enbFields,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: registryActs.id })
+		if (row) this.scheduleEnbBackup(row.id)
+	}
+
 	async voidAct(enpUserId: string, actId: string, reason: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(loaded.row)
@@ -4355,7 +4647,11 @@ export class RegistryService {
 			projectUuid,
 			fileObjectId,
 			parsed.doconchainDocumentCode,
-			args.signingMode === "pre_signed" ? "pre_signed" : null
+			args.signingMode === "pre_signed"
+				? "pre_signed"
+				: args.signingMode === "live"
+					? "live"
+					: parsed.signingMode
 		)
 		if (description === act.description?.trim()) return
 
