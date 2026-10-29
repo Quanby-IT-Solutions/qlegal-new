@@ -1,3 +1,5 @@
+import type { ReactElement } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -9,14 +11,18 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-// The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
-// and no test here drives external payment proof state.
+// Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof state.
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => null,
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -33,6 +39,20 @@ vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
 	),
 }))
 
+vi.mock("@/services/orpc/client", () => ({
+	orpc: {
+		documentReviewRequest: {
+			key: () => ["document-review"],
+		},
+	},
+	orpcClient: {
+		documentReviewRequest: {
+			pauseDeckOffer: vi.fn(async () => ({})),
+			resumeDeckOffer: vi.fn(async () => ({})),
+		},
+	},
+}))
+
 vi.mock("./enp-review-document-dialog", () => ({
 	EnpReviewDocumentDialog: (props: {
 		open: boolean
@@ -45,6 +65,13 @@ vi.mock("./enp-review-document-dialog", () => ({
 			</div>
 		) : null,
 }))
+
+function renderCard(ui: ReactElement) {
+	const queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+	})
+	return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
+}
 
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
 	return {
@@ -118,6 +145,40 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
+	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "altpaynet",
+					quoteTotalPhp: 1500,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+	})
+
+	it("does not offer a payment deadline when nothing is due on the platform", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "waived",
+					quoteTotalPhp: 0,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Set payment deadline" })).not.toBeInTheDocument()
+	})
+
 	it("shows Approve for open-pool uploads", () => {
 		render(
 			<DocumentReviewCard
@@ -183,6 +244,58 @@ describe("DocumentReviewCard", () => {
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
 		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
 		expect(onApprove).toHaveBeenCalledWith("review_123")
+	})
+
+	it("shows the three-minute deck turn and freezes it while a document is open", () => {
+		renderCard(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					enpId: null,
+					enpName: null,
+					deckOfferedToViewer: true,
+					deckOfferExpiresAt: new Date(Date.now() + 125_000).toISOString(),
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "deed.pdf",
+							sizeBytes: 3_788,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: null,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+						},
+					],
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText(/Your turn — \d+:\d+ left/)).toBeInTheDocument()
+		expect(
+			screen.getByText("Review pauses your turn clock until you close the document.")
+		).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
+		expect(screen.getByText(/Your turn — paused at \d+:\d+/)).toBeInTheDocument()
+	})
+
+	it("keeps a paused deck turn frozen when the document is already closed", () => {
+		renderCard(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					enpId: null,
+					enpName: null,
+					deckOfferedToViewer: true,
+					deckOfferPausedRemainingMs: 125_000,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Your turn — paused at 2:05")).toBeInTheDocument()
 	})
 
 	it("does not offer Review to the client", () => {

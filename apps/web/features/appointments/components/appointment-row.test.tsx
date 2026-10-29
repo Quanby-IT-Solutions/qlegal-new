@@ -15,6 +15,10 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
 }))
 
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
 	return {
 		id: "apt_123",
@@ -181,5 +185,29 @@ describe("AppointmentRow", () => {
 		)
 
 		expect(screen.getByRole("button", { name: "Start REN" })).toBeVisible()
+	})
+
+	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "quote_sent",
+						quotePaymentChannel: "external",
+						quoteTotalPhp: 1500,
+						quoteSentAt: "2026-08-10T09:00:00.000Z",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
 	})
 })

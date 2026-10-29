@@ -176,6 +176,8 @@ export type {
 	SubmitExternalQuotePayment,
 	ConfirmExternalQuotePayment,
 	RejectExternalQuotePayment,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
@@ -189,7 +191,11 @@ export {
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
-	formatQuotePaymentWindowLabel,
+	QUOTE_PAYMENT_DEADLINE_MIN_MINUTES,
+	QUOTE_PAYMENT_DEADLINE_MAX_MINUTES,
+	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
+	formatQuotePaymentWindow,
+	quoteRequiresClientPayment,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_WAIVER_REASONS,
@@ -1026,7 +1032,11 @@ export {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
-export { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,

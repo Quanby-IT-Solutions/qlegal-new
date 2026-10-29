@@ -32,6 +32,7 @@ import {
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { storeCommissionHearingJoinPayload } from "./commission-hearing-join-storage"
 import { CommissionHearingPaymentPanel } from "./commission-hearing-payment-panel"
@@ -93,6 +94,7 @@ export function CommissionHearingLobbyContent({
 	const [error, setError] = React.useState<string | null>(null)
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
+	const [mediaOk, setMediaOk] = React.useState(false)
 	const redirectedRef = React.useRef(false)
 	const paidToastShownRef = React.useRef(false)
 
@@ -176,11 +178,13 @@ export function CommissionHearingLobbyContent({
 			if (result.kind !== "ok") return
 			// ENA / hosting admins skip liveness; applicants and oppositors still require it.
 			const identityReady = isEnaParticipant || identityOk
-			if (!identityReady || !geoOk) {
+			if (!identityReady || !geoOk || !mediaOk) {
 				setError(
 					!identityReady
 						? "Complete today's liveness check in this lobby before joining this hearing."
-						: "Complete the location verification before joining this hearing."
+						: !geoOk
+							? "Complete the location verification before joining this hearing."
+							: "Allow the camera and microphone in this lobby before joining this hearing."
 				)
 				return
 			}
@@ -247,7 +251,9 @@ export function CommissionHearingLobbyContent({
 			? "Complete today's liveness check in this lobby before joining this hearing."
 			: !geoOk
 				? "Complete the location verification before joining this hearing."
-				: null
+				: !mediaOk
+					? "Allow the camera and microphone in this lobby before joining this hearing."
+					: null
 
 	let statusHint: string | null = null
 	let primaryCta: string | null = null
@@ -435,6 +441,8 @@ export function CommissionHearingLobbyContent({
 					Preparing lobby verification checks. Refresh the hearing status if this does not update.
 				</p>
 			)}
+
+			<LobbyMediaCheck release={busy} onReadyChange={setMediaOk} />
 
 			{statusHint ? (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">

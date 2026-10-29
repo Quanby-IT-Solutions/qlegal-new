@@ -20,10 +20,15 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 vi.mock("@/features/appointments/lib/upload-quote-payment-proof", async importOriginal => {
 	const actual =
 		await importOriginal<typeof import("@/features/appointments/lib/upload-quote-payment-proof")>()
-	return { ...actual, uploadQuotePaymentProof: (...args: unknown[]) => uploadQuotePaymentProof(...args) }
+	return {
+		...actual,
+		uploadQuotePaymentProof: (...args: unknown[]) => uploadQuotePaymentProof(...args),
+	}
 })
 
-function summary(overrides: Partial<ExternalQuotePaymentSummary> = {}): ExternalQuotePaymentSummary {
+function summary(
+	overrides: Partial<ExternalQuotePaymentSummary> = {}
+): ExternalQuotePaymentSummary {
 	return {
 		details: { method: "gcash", accountName: "Juan Dela Cruz", accountNumber: "09171234567" },
 		proofStatus: "awaiting_proof",
@@ -69,6 +74,23 @@ describe("ExternalPaymentPanel", () => {
 		expect(uploadQuotePaymentProof).toHaveBeenCalledWith("apt-1", file)
 	})
 
+	it("retries the proof submit without uploading the same receipt again", async () => {
+		mutateAsync.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({})
+		const user = userEvent.setup()
+		render(<ExternalPaymentPanel appointmentId="apt-1" summary={summary()} amountDuePhp={1500} />)
+
+		const file = new File(["receipt"], "receipt.png", { type: "image/png" })
+		await user.type(screen.getByLabelText("Reference number"), "REF-123")
+		await user.upload(screen.getByLabelText("Receipt or screenshot"), file)
+		await user.click(screen.getByRole("button", { name: "Submit proof of payment" }))
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+		await user.click(screen.getByRole("button", { name: "Submit proof of payment" }))
+
+		await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2))
+		expect(uploadQuotePaymentProof).toHaveBeenCalledTimes(1)
+	})
+
 	it("asks for a receipt before submitting", async () => {
 		const user = userEvent.setup()
 		render(<ExternalPaymentPanel appointmentId="apt-1" summary={summary()} amountDuePhp={1500} />)
@@ -91,7 +113,9 @@ describe("ExternalPaymentPanel", () => {
 
 		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
 		expect(screen.getByText(/reference REF-9/)).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Submit proof of payment" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
 	})
 
 	it("shows the rejection reason and lets the client resubmit", () => {

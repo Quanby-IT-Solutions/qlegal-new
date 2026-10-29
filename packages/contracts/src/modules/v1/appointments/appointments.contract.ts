@@ -12,12 +12,6 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
 import {
-	AppointmentEdstDocumentSchema,
-	AppointmentEdstDocumentsResponseSchema,
-	ListAppointmentEdstDocumentsSchema,
-	UpdateAppointmentDocumentEdstSchema,
-} from "./edst.schema.js"
-import {
 	AcceptBookingQuoteSchema,
 	AcknowledgeSigningScreenShareSchema,
 	AppointmentAttachmentSchema,
@@ -62,12 +56,16 @@ import {
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
+	SetQuotePaymentDeadlineResultSchema,
+	SetQuotePaymentDeadlineSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
+	SetQuotePaymentDeadlineResultSchema,
+	SetQuotePaymentDeadlineSchema,
 	SigningScreenShareStatusSchema,
 	SubmitExternalQuotePaymentSchema,
 	UpdateAppointmentStatusSchema,
@@ -87,6 +85,12 @@ import {
 	VisaSrcPrepareProfileInputSchema,
 	VisaSrcPrepareProfileResultSchema,
 } from "./appointments.schema.js"
+import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "./edst.schema.js"
 
 export const appointmentsContract = {
 	searchDirectory: oc
@@ -539,6 +543,16 @@ export const appointmentsContract = {
 		})
 		.input(RejectExternalQuotePaymentSchema)
 		.output(BookingQuotePaymentStatusSchema),
+
+	setQuotePaymentDeadline: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment-deadline",
+			summary: "ENP starts or replaces the client's payment window",
+			tags: ["Appointments"],
+		})
+		.input(SetQuotePaymentDeadlineSchema)
+		.output(SetQuotePaymentDeadlineResultSchema),
 
 	getExternalQuotePaymentProofUrl: oc
 		.route({

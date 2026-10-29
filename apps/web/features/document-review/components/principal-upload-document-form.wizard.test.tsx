@@ -24,6 +24,8 @@ const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+	usePathname: () => "/document-review",
+	useSearchParams: () => new URLSearchParams(),
 }))
 
 vi.mock("nextstepjs", () => ({

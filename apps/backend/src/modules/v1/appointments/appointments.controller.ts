@@ -516,6 +516,15 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.setQuotePaymentDeadline)
+	async setQuotePaymentDeadline(@Session() session: UserSession) {
+		return implement(v1.appointment.setQuotePaymentDeadline).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.setQuotePaymentDeadline(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.getExternalQuotePaymentProofUrl)
 	async getExternalQuotePaymentProofUrl(@Session() session: UserSession) {
 		return implement(v1.appointment.getExternalQuotePaymentProofUrl).handler(

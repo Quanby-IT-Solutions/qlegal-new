@@ -25,7 +25,7 @@ export class DocumentReviewDeckingCron {
 		await this.locks.withLock("cron:document-review-decking", 25_000, async () => {
 			try {
 				const advanced = await this.reviews.sweepExpiredDeckOffers()
-				if (advanced > 0) this.log.log(`Advanced ${advanced} lapsed deck offer(s)`)
+				if (advanced > 0) this.log.log(`Advanced ${advanced} deck offer(s)`)
 			} catch (error) {
 				this.log.error("deck sweep failed", error as Error)
 			}
