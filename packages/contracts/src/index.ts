@@ -189,6 +189,7 @@ export {
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
+	formatQuotePaymentWindowLabel,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_WAIVER_REASONS,
@@ -394,6 +395,7 @@ export type {
 	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
+export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
@@ -410,6 +412,8 @@ export type {
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	EmailMonthlyNotarialBook,
+	EmailMonthlyNotarialBookResult,
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,

@@ -29,6 +29,11 @@ function filenameStem(result: NotarizationLogsResult): string {
 		: `notarization-logs-${result.from}_${result.to}`
 }
 
+function qreditsBreakdownLabel(row: NotarizationLogsResult["rows"][number]): string {
+	if (!row.qreditsConsumed) return ""
+	return row.qreditsConsumed.lines.map(line => `${line.label}`).join("; ")
+}
+
 export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): void {
 	const header = [
 		"Executed at (Asia/Manila)",
@@ -42,6 +47,9 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 		"Book",
 		"Page",
 		"Fee PHP",
+		"Qredits total",
+		"Qredits postpaid",
+		"Qredits breakdown",
 		"Completion",
 		"Supreme Court status",
 		"Appointment ID",
@@ -61,6 +69,9 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 				row.bookNo ?? "",
 				row.pageNo ?? "",
 				row.feePhp == null ? "" : String(row.feePhp),
+				row.qreditsConsumed == null ? "" : String(row.qreditsConsumed.totalTokens),
+				row.qreditsConsumed == null ? "" : String(row.qreditsConsumed.postpaidTokens),
+				qreditsBreakdownLabel(row),
 				completionLabel(row.completionStatus),
 				scStatusLabel(row.scStatus),
 				row.appointmentId ?? "",
@@ -87,13 +98,18 @@ function pdfFee(value: number | null): string {
 	return `PHP ${value.toLocaleString("en-US")}`
 }
 
+function pdfQredits(value: number | null): string {
+	if (value == null) return "-"
+	return String(value)
+}
+
 export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult): Promise<void> {
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const fontBold = await doc.embedFont(StandardFonts.HelveticaBold)
 	const pageWidth = 842
 	const pageHeight = 595
-	const marginX = 36
+	const marginX = 28
 	const marginTop = 36
 	const marginBottom = 36
 	const headerRowHeight = 18
@@ -103,13 +119,14 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 	const muted = rgb(0.4, 0.4, 0.46)
 	const headerBg = rgb(0.94, 0.94, 0.97)
 	const columns = [
-		{ label: "Time", x: marginX, width: 108 },
-		{ label: "Document", x: marginX + 112, width: 170 },
-		{ label: "Type", x: marginX + 286, width: 110 },
-		{ label: "ENP", x: marginX + 400, width: 120 },
-		{ label: "Status", x: marginX + 524, width: 90 },
-		{ label: "Book / page", x: marginX + 618, width: 80 },
-		{ label: "Fee", x: marginX + 702, width: 68 },
+		{ label: "Time", x: marginX, width: 96 },
+		{ label: "Document", x: marginX + 100, width: 150 },
+		{ label: "Type", x: marginX + 254, width: 96 },
+		{ label: "ENP", x: marginX + 354, width: 108 },
+		{ label: "Status", x: marginX + 466, width: 80 },
+		{ label: "Book / page", x: marginX + 550, width: 72 },
+		{ label: "Fee", x: marginX + 626, width: 64 },
+		{ label: "Qredits", x: marginX + 694, width: 56 },
 	]
 
 	let page = doc.addPage([pageWidth, pageHeight])
@@ -121,7 +138,7 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 		const range = result.from === result.to ? result.from : `${result.from} to ${result.to}`
 		page.drawText(
 			pdfSafe(
-				`${range} | Asia/Manila | ${result.summary.completed} completed | ${result.summary.incomplete} incomplete | ${result.summary.voided} void | ${pdfFee(result.summary.feePhp)}`
+				`${range} | Asia/Manila | ${result.summary.completed} completed | ${result.summary.incomplete} incomplete | ${result.summary.voided} void | ${pdfFee(result.summary.feePhp)} | ${result.summary.qreditsConsumed} Qredits`
 			),
 			{ x: marginX, y, size: 9, font, color: muted }
 		)
@@ -148,13 +165,14 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 			drawHeader()
 		}
 		const cells = [
-			truncate(formatManilaDateTime(row.executedAt), 22),
-			truncate(row.title, 32),
-			truncate(actTypeLabel(row.actType), 20),
-			truncate(row.enpName, 22),
+			truncate(formatManilaDateTime(row.executedAt), 20),
+			truncate(row.title, 28),
+			truncate(actTypeLabel(row.actType), 16),
+			truncate(row.enpName, 20),
 			completionLabel(row.completionStatus),
-			truncate(bookPageLabel(row.bookNo, row.pageNo), 14),
+			truncate(bookPageLabel(row.bookNo, row.pageNo), 12),
 			pdfFee(row.feePhp),
+			pdfQredits(row.qreditsConsumed?.totalTokens ?? null),
 		]
 		cells.forEach((cell, index) => {
 			page.drawText(cell, { x: columns[index]!.x, y, size: 8, font, color: ink })

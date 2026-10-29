@@ -36,6 +36,7 @@ import {
 	WaivedNotarialFeeNotice,
 } from "./external-paid-quote-statement"
 import { BillingArrangementClientNotice, QuoteClientNotice } from "./quote-client-notice"
+import { QuotePaymentCountdown } from "./quote-payment-countdown"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -173,6 +174,12 @@ export function BookingQuoteReviewDialog({
 							To cancel, contact your notary — only they can withdraw this booking.
 						</DialogDescription>
 					</DialogHeader>
+					{liveAppointment?.status === "quote_sent" ? (
+						<QuotePaymentCountdown
+							quoteSentAt={liveAppointment.quoteSentAt}
+							quoteExpiresAt={liveAppointment.quoteExpiresAt}
+						/>
+					) : null}
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
@@ -287,8 +294,7 @@ export function BookingQuoteReviewDialog({
 							feeRequired={feeRequired}
 							enpName={liveAppointment?.enpName ?? appointment?.enpName}
 							enpPolicy={
-								liveAppointment?.paymentCancellationPolicy ??
-								appointment?.paymentCancellationPolicy
+								liveAppointment?.paymentCancellationPolicy ?? appointment?.paymentCancellationPolicy
 							}
 						/>
 					) : null}

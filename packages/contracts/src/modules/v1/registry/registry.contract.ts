@@ -19,6 +19,8 @@ import {
 	RegistryExportContextSchema,
 	SaveEnpLedgerSignatureSchema,
 	SendCtcQuoteSchema,
+	EmailMonthlyNotarialBookResultSchema,
+	EmailMonthlyNotarialBookSchema,
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
@@ -171,6 +173,17 @@ export const registryContract = {
 		})
 		.input(UpsertProtestProceedingsSchema)
 		.output(ProtestProceedingsSchema),
+
+	emailMonthlyNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/registry/monthly-book/email",
+			summary:
+				"Email a monthly notarial book PDF to ENF accreditation and upload it to the Supreme Court",
+			tags: ["Registry"],
+		})
+		.input(EmailMonthlyNotarialBookSchema)
+		.output(EmailMonthlyNotarialBookResultSchema),
 
 	submitMonthlyNotarialBook: oc
 		.route({

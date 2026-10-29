@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	EmailMonthlyNotarialBook,
 	EnbAccessRequest,
 	EnpLedgerSignature,
 	ProtestProceedings,
@@ -76,6 +77,13 @@ export function useSaveLedgerSignatureMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.getLedgerSignature.key() })
 		},
+	})
+}
+
+export function useEmailMonthlyNotarialBookMutation() {
+	return useMutation({
+		mutationFn: async (input: EmailMonthlyNotarialBook) =>
+			(orpcClient as any).registry.emailMonthlyNotarialBook(input),
 	})
 }
 

@@ -55,6 +55,7 @@ import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
+import { QuotePaymentCountdown } from "./quote-payment-countdown"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
@@ -354,6 +355,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
 			</header>
+
+			{appointment.status === "quote_sent" ? (
+				<QuotePaymentCountdown
+					quoteSentAt={appointment.quoteSentAt}
+					quoteExpiresAt={appointment.quoteExpiresAt}
+				/>
+			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
 
