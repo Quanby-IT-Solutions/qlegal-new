@@ -1,4 +1,5 @@
 import {
+	doconchainGuestRoleAction,
 	isDoconchainProjectCompleted,
 	isDoconchainProjectDeclined,
 	isDoconchainSignerFinished,
@@ -75,6 +76,42 @@ describe("DocOnChain declined envelope", () => {
 		})
 		expect(parsed).not.toBeNull()
 		expect(isDoconchainProjectCompleted(parsed!)).toBe(false)
+	})
+})
+
+describe("doconchainGuestRoleAction", () => {
+	it("adds a pre-signed party who is not on the project yet", () => {
+		expect(doconchainGuestRoleAction(null, "Viewer")).toBe("add")
+	})
+
+	it("keeps a party who is already a Viewer", () => {
+		expect(doconchainGuestRoleAction({ isViewer: true }, "Viewer")).toBe("keep")
+	})
+
+	it("replaces a Signer when the pre-signed party must be a Viewer", () => {
+		expect(doconchainGuestRoleAction({ isViewer: false }, "Viewer")).toBe("replace")
+		expect(doconchainGuestRoleAction({}, "Viewer")).toBe("replace")
+	})
+})
+
+describe("parseDoconchainProjectDetailsBody signer id", () => {
+	it("keeps the signer id needed to change Signer to Viewer", () => {
+		const parsed = parseDoconchainProjectDetailsBody({
+			data: {
+				signers: [
+					{
+						id: 42,
+						email: "principal@example.com",
+						role: "Signer",
+					},
+				],
+			},
+		})
+		expect(parsed?.signers[0]).toMatchObject({
+			id: "42",
+			email: "principal@example.com",
+			isViewer: false,
+		})
 	})
 })
 

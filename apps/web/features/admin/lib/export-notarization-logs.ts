@@ -6,6 +6,7 @@ import {
 	actTypeLabel,
 	bookPageLabel,
 	completionLabel,
+	formatElapsed,
 	formatManilaDateTime,
 	scStatusLabel,
 } from "@/features/admin/lib/notarization-log-labels"
@@ -52,6 +53,8 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 		"Qredits breakdown",
 		"Completion",
 		"Supreme Court status",
+		"Approval to completed",
+		"Completed to sync",
 		"Appointment ID",
 	]
 	const lines = [
@@ -74,6 +77,8 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 				qreditsBreakdownLabel(row),
 				completionLabel(row.completionStatus),
 				scStatusLabel(row.scStatus),
+				formatElapsed(row.approvalToCompletedSeconds),
+				formatElapsed(row.completedToSyncedSeconds),
 				row.appointmentId ?? "",
 			]
 				.map(escapeCsvField)
@@ -114,7 +119,7 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 	const marginBottom = 36
 	const headerRowHeight = 18
 	// Completion on the first line, Supreme Court sync status under it — same pair as the table.
-	const dataRowHeight = 28
+	const dataRowHeight = 40
 	const ink = rgb(0.12, 0.12, 0.14)
 	const muted = rgb(0.4, 0.4, 0.46)
 	const headerBg = rgb(0.94, 0.94, 0.97)
@@ -184,6 +189,18 @@ export async function downloadNotarizationLogsPdf(result: NotarizationLogsResult
 			font,
 			color: muted,
 		})
+		const complete = formatElapsed(row.approvalToCompletedSeconds).replace("—", "-")
+		const synced = formatElapsed(row.completedToSyncedSeconds).replace("—", "-")
+		page.drawText(
+			truncate(`${complete}, sync ${synced}`, 22),
+			{
+				x: columns[4]!.x,
+				y: y - 20,
+				size: 6.5,
+				font,
+				color: muted,
+			}
+		)
 		y -= dataRowHeight
 	}
 

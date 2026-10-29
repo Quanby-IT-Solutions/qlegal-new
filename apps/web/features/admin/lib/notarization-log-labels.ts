@@ -67,6 +67,25 @@ export function formatFeePhp(value: number | null): string {
 	}).format(value)
 }
 
+/** Compact elapsed time for approval → completed and completed → sync. */
+export function formatElapsed(seconds: number | null): string {
+	if (seconds == null) return "—"
+	const total = Math.max(0, Math.round(seconds))
+	const minutes = Math.floor(total / 60)
+	const hours = Math.floor(minutes / 60)
+	const days = Math.floor(hours / 24)
+	if (days > 0) {
+		const remainingHours = hours % 24
+		return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days}d`
+	}
+	if (hours > 0) {
+		const remainingMinutes = minutes % 60
+		return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`
+	}
+	if (minutes > 0) return `${minutes}m`
+	return `${total}s`
+}
+
 export function bookPageLabel(bookNo: string | null, pageNo: string | null): string {
 	if (!bookNo && !pageNo) return "—"
 	return `${bookNo ?? "—"} / ${pageNo ?? "—"}`

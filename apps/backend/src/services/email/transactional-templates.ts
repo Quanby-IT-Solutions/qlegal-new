@@ -608,6 +608,27 @@ function renderUploadNeedsQuoteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderUploadNotAcceptedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "A notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reason = vars.reason?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "A notary did not accept your upload"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} did not accept "${title}".`,
+		reason ? `Reason: ${reason}` : "",
+		`Your upload is still open and will be offered to another ${roleLabel}.`,
+		reviewUrl,
+	]
+		.filter(line => line !== "")
+		.join("\n")
+	return { subject, text }
+}
+
 function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
@@ -1314,6 +1335,10 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_not_accepted") {
+		return renderUploadNotAcceptedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_sent") {
