@@ -271,41 +271,35 @@ export function ConsultationDirectoryContent({
 				</p>
 			</div>
 
-			<aside
-				aria-labelledby="consultation-notice-title"
-				className={cn(
-					"mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border p-4 text-left sm:gap-4 sm:p-5",
-					isNotarization
-						? "border-yellow-300 bg-yellow-50 text-yellow-900 dark:border-yellow-700/60 dark:bg-yellow-950/30 dark:text-yellow-200"
-						: "border-green-300 bg-green-50 text-green-900 dark:border-green-700/60 dark:bg-green-950/30 dark:text-green-200"
-				)}
-			>
-				<div
-					className={cn(
-						"flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ring-1 sm:size-10",
-						isNotarization
-							? "bg-yellow-100 text-yellow-800 ring-yellow-300/60 dark:bg-yellow-900/40 dark:text-yellow-300 dark:ring-yellow-700/60"
-							: "bg-green-100 text-green-800 ring-green-300/60 dark:bg-green-900/40 dark:text-green-300 dark:ring-green-700/60"
-					)}
+			{/*
+			 * Consultations only. The notarization half of this notice said electronic notarization
+			 * is available within the Philippines and to await the Supreme Court's word on
+			 * transactions abroad — which `EnotarizationPhNotice` already says, on every page,
+			 * from the shell. Two notices making the same point taught the reader to skip both.
+			 */}
+			{isNotarization ? null : (
+				<aside
+					aria-labelledby="consultation-notice-title"
+					className="mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border border-green-300 bg-green-50 p-4 text-left text-green-900 sm:gap-4 sm:p-5 dark:border-green-700/60 dark:bg-green-950/30 dark:text-green-200"
 				>
-					<HugeiconsIcon
-						icon={InformationCircleIcon}
-						strokeWidth={1.75}
-						className="size-5"
-						aria-hidden
-					/>
-				</div>
-				<div className="min-w-0 space-y-1">
-					<h2 id="consultation-notice-title" className="text-sm font-semibold">
-						{isNotarization ? "Important Notice" : "Online Legal Consultation—Anywhere, Anytime!"}
-					</h2>
-					<p className="text-sm leading-relaxed">
-						{isNotarization
-							? "Electronic notarization is currently available nationwide within the Philippines. Please wait for the official announcement from the Supreme Court of the Philippines regarding its availability for transactions abroad. Thank you for your understanding."
-							: `Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through ${brand.name}.`}
-					</p>
-				</div>
-			</aside>
+					<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-800 shadow-sm ring-1 ring-green-300/60 sm:size-10 dark:bg-green-900/40 dark:text-green-300 dark:ring-green-700/60">
+						<HugeiconsIcon
+							icon={InformationCircleIcon}
+							strokeWidth={1.75}
+							className="size-5"
+							aria-hidden
+						/>
+					</div>
+					<div className="min-w-0 space-y-1">
+						<h2 id="consultation-notice-title" className="text-sm font-semibold">
+							Online Legal Consultation&mdash;Anywhere, Anytime!
+						</h2>
+						<p className="text-sm leading-relaxed">
+							{`Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through ${brand.name}.`}
+						</p>
+					</div>
+				</aside>
+			)}
 
 			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
 				<div className="relative">
