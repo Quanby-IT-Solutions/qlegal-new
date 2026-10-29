@@ -20,6 +20,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -36,6 +37,7 @@ import {
 	WaivedNotarialFeeNotice,
 } from "./external-paid-quote-statement"
 import { BillingArrangementClientNotice, QuoteClientNotice } from "./quote-client-notice"
+import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -87,6 +89,13 @@ export function BookingQuoteReviewDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
+		open && liveAppointment?.status === "quote_sent" ? liveAppointment.id : undefined,
+		{
+			enabled: open && liveAppointment?.status === "quote_sent",
+			pollWhileUnpaid: false,
+		}
+	)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
@@ -170,6 +179,13 @@ export function BookingQuoteReviewDialog({
 							To cancel, contact your notary — only they can withdraw this booking.
 						</DialogDescription>
 					</DialogHeader>
+					{liveAppointment?.status === "quote_sent" ? (
+						<QuotePaymentCountdown
+							quoteSentAt={liveAppointment.quoteSentAt}
+							quoteExpiresAt={liveAppointment.quoteExpiresAt}
+							paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+						/>
+					) : null}
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
@@ -284,8 +300,7 @@ export function BookingQuoteReviewDialog({
 							feeRequired={feeRequired}
 							enpName={liveAppointment?.enpName ?? appointment?.enpName}
 							enpPolicy={
-								liveAppointment?.paymentCancellationPolicy ??
-								appointment?.paymentCancellationPolicy
+								liveAppointment?.paymentCancellationPolicy ?? appointment?.paymentCancellationPolicy
 							}
 						/>
 					) : null}

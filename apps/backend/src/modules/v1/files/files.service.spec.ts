@@ -61,6 +61,14 @@ jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
 
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -104,12 +112,16 @@ describe("FilesService", () => {
 			orgName: "Test Firm",
 			personName: "Atty. Test Enp",
 		})
-		service = new FilesService(storage, {
-			optimizeUpload: jest.fn().mockResolvedValue(null),
-			cleanupOutput: jest.fn().mockResolvedValue(undefined),
-			shouldRun: jest.fn().mockReturnValue(false),
-			isEnabled: jest.fn().mockReturnValue(true),
-		} as never)
+		service = new FilesService(
+			storage,
+			{
+				optimizeUpload: jest.fn().mockResolvedValue(null),
+				cleanupOutput: jest.fn().mockResolvedValue(undefined),
+				shouldRun: jest.fn().mockReturnValue(false),
+				isEnabled: jest.fn().mockReturnValue(true),
+			} as never,
+			{ rememberUploadedProof: jest.fn() } as never
+		)
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)

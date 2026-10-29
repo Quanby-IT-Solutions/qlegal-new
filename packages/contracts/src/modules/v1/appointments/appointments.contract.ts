@@ -56,6 +56,8 @@ import {
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
+	SetQuotePaymentDeadlineResultSchema,
+	SetQuotePaymentDeadlineSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,

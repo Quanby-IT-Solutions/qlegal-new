@@ -1,10 +1,9 @@
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
 	clientTokenLedger,
-	clientWalletLedger,
 	fileObjects,
 	paymentIntents,
 	sessionRooms,
@@ -12,7 +11,6 @@ import {
 
 import { db } from "@/common/database/database.client"
 
-import { expectedMeetingChargePhp } from "./meeting-payment-credit.utils"
 import { REN_MEETING_EXTENSION_PHP, renExtensionAmountStillOwedPhp } from "./ren-meeting-extension"
 
 async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
@@ -33,25 +31,6 @@ async function computeMeetingSessionFeeTotal(appointmentId: string): Promise<num
 		if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 	}
 	return total
-}
-
-/** Same ledger sum as WalletService.walletAppliedPhpForAppointment. */
-async function walletAppliedPhpForAppointment(appointmentId: string): Promise<number> {
-	const rows = await db
-		.select({ amountPhp: clientWalletLedger.amountPhp, entryType: clientWalletLedger.entryType })
-		.from(clientWalletLedger)
-		.where(
-			and(
-				eq(clientWalletLedger.appointmentId, appointmentId),
-				inArray(clientWalletLedger.entryType, ["quote_apply", "quote_apply_reversal"])
-			)
-		)
-	let applied = 0
-	for (const r of rows) {
-		if (r.entryType === "quote_apply") applied += Math.abs(r.amountPhp)
-		else applied -= Math.abs(r.amountPhp)
-	}
-	return Math.max(0, applied)
 }
 
 async function findSucceededMeetingPaymentIntent(appointmentId: string) {
@@ -76,8 +55,8 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
  * available after session settlement — certified true copy requests are a separate optional flow
  * and do not gate view/download of the original notarized document.
  *
- * Settlement matches getMeetingPaymentStatus: cash booking, succeeded meeting_session intent,
- * or wallet quote_apply credit that fully covers the notarial fee.
+ * Settlement matches getMeetingPaymentStatus: cash / billed booking, or a succeeded
+ * meeting_session intent (e-Snapped / card). Client wallet credit does not settle fees.
  */
 export async function assertMeetingNotarizedPdfViewAllowed(
 	appointmentId: string,
@@ -106,14 +85,10 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		} else {
 			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 			if (!succeeded) {
-				const walletAppliedPhp = await walletAppliedPhpForAppointment(appointmentId)
-				const amountDuePhp = expectedMeetingChargePhp(notarialFeePhp, walletAppliedPhp)
-				if (!(amountDuePhp <= 0 && walletAppliedPhp > 0)) {
-					throw new ORPCError("FORBIDDEN", {
-						message:
-							"Complete session fee payment before viewing or downloading notarized documents",
-					})
-				}
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"Complete session fee payment before viewing or downloading notarized documents",
+				})
 			}
 		}
 	}

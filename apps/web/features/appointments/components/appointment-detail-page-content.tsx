@@ -5,7 +5,12 @@ import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
-import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@repo/contracts"
+import {
+	quoteRequiresClientPayment,
+	sessionUsesVideoMeeting,
+	type Appointment,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -19,7 +24,10 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
@@ -54,6 +62,8 @@ import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
+import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
+import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
@@ -84,6 +94,11 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 
 export function AppointmentDetailPageContent({ appointmentId }: { appointmentId: string }) {
 	const appointmentQ = useAppointmentQuery(appointmentId)
+	const quoteAwaitingPayment = appointmentQ.data?.status === "quote_sent"
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
+		quoteAwaitingPayment ? appointmentId : undefined,
+		{ enabled: quoteAwaitingPayment, pollWhileUnpaid: false }
+	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -342,6 +357,29 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
 			</header>
+
+			{appointment.status === "quote_sent" ? (
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<QuotePaymentCountdown
+						className="min-w-0 flex-1"
+						quoteSentAt={appointment.quoteSentAt}
+						quoteExpiresAt={appointment.quoteExpiresAt}
+						paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+					/>
+					{isEnpForAppointment &&
+					quoteRequiresClientPayment({
+						quotePaymentChannel: appointment.quotePaymentChannel,
+						quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
+						quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
+					}) ? (
+						<QuotePaymentDeadlineControl
+							appointmentId={appointment.id}
+							quoteExpiresAt={appointment.quoteExpiresAt}
+							align="end"
+						/>
+					) : null}
+				</div>
+			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
 

@@ -27,7 +27,14 @@ import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
-import { surfaceEdge, surfaceMark, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
+import {
+	surfaceEdge,
+	surfaceMark,
+	surfaceRail,
+	surfaceSolid,
+	surfaceText,
+	type SurfaceTone,
+} from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
@@ -387,7 +394,7 @@ export function EnpDashboardHome({
 			<div className="flex min-w-0 items-center gap-4">
 				<Avatar className="size-12">
 					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="bg-[#384B70] text-sm font-medium text-white">
+					<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
 						{initialsFrom(displayName || profile.name || "")}
 					</AvatarFallback>
 				</Avatar>
@@ -744,7 +751,12 @@ export function EnpDashboardHome({
 			</div>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#384B70] p-5">
+				<section
+					className={cn(
+						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
+						surfaceRail.navy
+					)}
+				>
 					<div className="flex items-start gap-3">
 						<IconMark icon={LicenseFreeIcons} tone="navy" />
 						<div className="min-w-0">
@@ -818,7 +830,12 @@ export function EnpDashboardHome({
 				</section>
 
 				{showCommission ? (
-					<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5">
+					<section
+						className={cn(
+							"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
+							surfaceRail.teal
+						)}
+					>
 						<div className="flex items-start gap-3">
 							<IconMark icon={StampFreeIcons} tone="teal" />
 							<div>
@@ -844,7 +861,12 @@ export function EnpDashboardHome({
 						</Link>
 					</section>
 				) : (
-					<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5">
+					<section
+						className={cn(
+							"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5",
+							surfaceRail.teal
+						)}
+					>
 						<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
 							Supreme Court commission
 						</h2>

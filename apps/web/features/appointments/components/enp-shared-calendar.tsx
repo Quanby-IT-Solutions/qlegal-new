@@ -26,6 +26,7 @@ import type { Appointment, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import {
 	selectAppointmentList,
@@ -47,7 +48,10 @@ import {
 	transactionCounterpart,
 	transactionDayKey,
 } from "@/features/notary-directory/lib/transaction-calendar"
-import { isConsultationOnlyPurpose, isLawyerAccount } from "@/features/profile/lib/account-role-badge"
+import {
+	isConsultationOnlyPurpose,
+	isLawyerAccount,
+} from "@/features/profile/lib/account-role-badge"
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const CELL_CHIP_LIMIT = 2
@@ -70,16 +74,16 @@ const SOURCE_STYLES: Record<
 	{ dot: string; chip: string; pill: string; rail: string }
 > = {
 	scheduled: {
-		dot: "bg-[#507687]",
-		chip: "bg-[#507687] text-white",
-		pill: "bg-[#507687]/15 text-[#507687] dark:bg-[#507687]/35 dark:text-[#d5e4ea]",
-		rail: "before:bg-[#507687]",
+		dot: surfaceSolid.teal,
+		chip: surfaceSolid.teal,
+		pill: surfaceMark.teal,
+		rail: surfaceBar.teal,
 	},
 	uploaded: {
-		dot: "bg-[#384B70]",
-		chip: "bg-[#384B70] text-white",
-		pill: "bg-[#384B70]/10 text-[#384B70] dark:bg-[#384B70]/40 dark:text-[#d7e0ef]",
-		rail: "before:bg-[#384B70]",
+		dot: surfaceSolid.navy,
+		chip: surfaceSolid.navy,
+		pill: surfaceMark.navy,
+		rail: surfaceBar.navy,
 	},
 }
 
@@ -273,7 +277,9 @@ export function EnpSharedCalendar({
 										"focus-visible:ring-ring/50 relative flex min-h-16 flex-col items-stretch gap-1 border-b p-1 text-left align-top transition-colors outline-none focus-visible:z-10 focus-visible:ring-[3px] sm:min-h-28 sm:p-1.5",
 										index % 7 !== 6 && "border-r",
 										inMonth ? "bg-card" : "bg-muted/30",
-										isSelected ? "bg-primary/5 ring-primary z-[1] ring-2 ring-inset" : "hover:bg-muted/50"
+										isSelected
+											? "bg-primary/5 ring-primary z-[1] ring-2 ring-inset"
+											: "hover:bg-muted/50"
 									)}
 								>
 									<span
@@ -351,7 +357,10 @@ export function EnpSharedCalendar({
 			<ul className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 text-sm">
 				{SOURCES.map(source => (
 					<li key={source.key} className="flex items-center gap-2">
-						<span className={cn("size-2.5 rounded-full", SOURCE_STYLES[source.key].dot)} aria-hidden />
+						<span
+							className={cn("size-2.5 rounded-full", SOURCE_STYLES[source.key].dot)}
+							aria-hidden
+						/>
 						<span>
 							<span className="text-foreground font-medium">{source.label}.</span> {source.hint}
 						</span>
@@ -397,7 +406,9 @@ function EnpCalendarDayPanel({
 		>
 			<header className="flex items-start justify-between gap-2 border-b p-4">
 				<div>
-					<h3 className="text-lg font-semibold tracking-tight">{format(day, "EEE, MMMM d, yyyy")}</h3>
+					<h3 className="text-lg font-semibold tracking-tight">
+						{format(day, "EEE, MMMM d, yyyy")}
+					</h3>
 					<p className="text-muted-foreground text-sm">
 						{loading ? "Loading…" : plural(entries.length, "booking")}
 					</p>
@@ -465,7 +476,9 @@ function EnpCalendarDayCard({
 	const counterpart = transactionCounterpart(appointment, viewerId)
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
 	const canJoin =
-		source === "scheduled" && !commissionBlocked && canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
+		source === "scheduled" &&
+		!commissionBlocked &&
+		canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
 
 	return (
 		<article
@@ -506,7 +519,9 @@ function EnpCalendarDayCard({
 					<dt className="sr-only">Service</dt>
 					<HugeiconsIcon icon={File01Icon} className="size-4 shrink-0" aria-hidden />
 					<dd>
-						{isConsultationOnlyPurpose(appointment.appointmentPurpose) ? "Consultation" : "Notarization"}
+						{isConsultationOnlyPurpose(appointment.appointmentPurpose)
+							? "Consultation"
+							: "Notarization"}
 					</dd>
 				</div>
 			</dl>

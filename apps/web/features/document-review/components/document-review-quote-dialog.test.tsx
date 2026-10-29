@@ -13,6 +13,7 @@ const acceptMutate = vi.fn()
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))
 
 vi.mock("@/features/appointments/components/booking-quote-payment-content", () => ({

@@ -13,6 +13,7 @@ import {
 	useAppointmentsQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { quotePaymentTimerPaused } from "@/features/appointments/components/quote-payment-countdown"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -121,13 +122,10 @@ export function ClientPendingQuoteCountdown() {
 			null
 		)
 	}, [appointmentsQ.data, nowMs, reviewsQ.data])
-	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(
-		appointment?.item.quotePaymentChannel === "external" ? appointment.item.id : undefined,
-		{
-			enabled: appointment?.item.quotePaymentChannel === "external",
-			pollWhileUnpaid: false,
-		}
-	)
+	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(appointment?.item.id, {
+		enabled: Boolean(appointment?.item.id),
+		pollWhileUnpaid: false,
+	})
 	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
 	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
@@ -159,7 +157,7 @@ export function ClientPendingQuoteCountdown() {
 
 	if (
 		!appointment ||
-		externalPaymentProofStatus === "submitted" ||
+		quotePaymentTimerPaused(externalPaymentStatus) ||
 		appointment.expiresAt <= nowMs
 	) {
 		return null
