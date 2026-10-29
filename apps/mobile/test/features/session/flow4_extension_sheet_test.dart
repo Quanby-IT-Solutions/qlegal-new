@@ -41,24 +41,27 @@ void main() {
       ).copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
+    // The room's own SafeArea, as `NotarialSessionScreen` draws it.
     home: Scaffold(
-      body: SessionLiveView(
-        state: const NotarialSessionState(timeLeft: Duration.zero),
-        notaryName: 'Atty. Maria Reyes',
-        onToggle: (SessionControl _) {},
-        onHelp: () {},
-        onLeave: () {},
-        onRejoin: () {},
-        hasCamera: true,
-        hasMicrophone: true,
-        canShareScreen: false,
-        isShowingScreenShare: false,
-        unreadMessages: 0,
-        signingStatusIsError: false,
-        extension: extension,
-        video: const ColoredBox(
-          key: Key('notary-video'),
-          color: Color(0xFF00FF00),
+      body: SafeArea(
+        child: SessionLiveView(
+          state: const NotarialSessionState(timeLeft: Duration.zero),
+          notaryName: 'Atty. Maria Reyes',
+          onToggle: (SessionControl _) {},
+          onHelp: () {},
+          onLeave: () {},
+          onRejoin: () {},
+          hasCamera: true,
+          hasMicrophone: true,
+          canShareScreen: false,
+          isShowingScreenShare: false,
+          unreadMessages: 0,
+          signingStatusIsError: false,
+          extension: extension,
+          video: const ColoredBox(
+            key: Key('notary-video'),
+            color: Color(0xFF00FF00),
+          ),
         ),
       ),
     ),
@@ -67,6 +70,10 @@ void main() {
   Future<void> onSmallPhone(WidgetTester tester, Widget widget) async {
     tester.view.physicalSize = const Size(375, 667);
     tester.view.devicePixelRatio = 1;
+    // As measured on the emulator 10/29: the status bar on top; at the bottom the
+    // navigation bar plus the help pill's gutter, which the room's SafeArea leaves.
+    // The first build passed without these and clipped "Pay cash" on the device.
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 104);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(widget);
     await tester.pumpAndSettle();
@@ -92,14 +99,23 @@ void main() {
             .ancestor(of: find.text(label), matching: find.byType(QButton))
             .first,
       );
-      expect(r.bottom, lessThanOrEqualTo(667), reason: '$label at $r');
+      final Rect sheet = tester.getRect(
+        find.byKey(const Key('session-extension-sheet')),
+      );
+      // Whole, inside the sheet, with no scrolling (Miguel 10/29: a thin strip of
+      // video so all three show).
+      expect(r.bottom, lessThanOrEqualTo(sheet.bottom), reason: '$label $r');
       await tester.tap(find.text(label));
     }
     expect(taps, <String>['online', 'direct', 'cash']);
-    // The call is still on screen above the sheet.
+    final Rect later = tester.getRect(
+      find.byKey(const Key('session-extension-later')),
+    );
+    expect(later.bottom, lessThanOrEqualTo(667 - 104));
+    // A strip of the call stays above the sheet.
     expect(
       tester.getSize(find.byKey(const Key('notary-video'))).height,
-      greaterThanOrEqualTo(100),
+      greaterThanOrEqualTo(40),
     );
   });
 

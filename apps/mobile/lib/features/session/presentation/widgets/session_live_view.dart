@@ -7,6 +7,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/session/data/consultation_share.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/presentation/widgets/session_extension_card.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
@@ -121,9 +122,10 @@ class SessionLiveView extends StatelessWidget {
   /// and the help button sat on End.
   static const double maxTextScale = AppSizing.maxFixedTextScale;
 
-  /// The video left above the extension sheet: enough to see who is talking. On a 375x667
-  /// phone at 100% the whole card and Later then fit without scrolling (FLOW-4).
-  static const double _minVideoUnderSheet = 120;
+  /// The video left above the extension sheet: a strip, so the call is still visibly on
+  /// (Miguel 10/29, after 120 dp clipped "Pay cash" on a 375x667 phone). With it the whole
+  /// card and Later fit without scrolling there at 100%.
+  static const double _minVideoUnderSheet = 48;
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +291,11 @@ class SessionLiveView extends StatelessWidget {
               ),
               // Only the card scrolls; Later stays put, so the way back to the controls
               // is never below the fold.
-              Flexible(child: SingleChildScrollView(child: extension!)),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: ExtensionCardInSheet(child: extension!),
+                ),
+              ),
               const SizedBox(height: AppSizing.minNeighbourSpacing),
               QButton.tertiary(
                 key: const Key('session-extension-later'),

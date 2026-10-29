@@ -150,32 +150,34 @@ class SessionExtensionCard extends StatelessWidget {
       },
     };
 
+    final Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.vidExtTitle(amount),
+            style: theme.textTheme.titleSmall,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(body, style: theme.textTheme.bodyMedium),
+        for (final Widget action in actions) ...<Widget>[
+          const SizedBox(height: AppSizing.minNeighbourSpacing),
+          action,
+        ],
+      ],
+    );
     return Semantics(
       key: const Key('session-extension-card'),
       container: true,
       liveRegion: true,
-      child: QCard(
-        tone: QCardTone.tinted,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.vidExtTitle(amount),
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(body, style: theme.textTheme.bodyMedium),
-            for (final Widget action in actions) ...<Widget>[
-              const SizedBox(height: AppSizing.minNeighbourSpacing),
-              action,
-            ],
-          ],
-        ),
-      ),
+      // In the room's sheet the sheet is the surface: a tinted card inside it took 40 dp
+      // of padding and narrowed the text, and "Pay cash" fell off a 375x667 phone.
+      child: ExtensionCardInSheet.of(context)
+          ? content
+          : QCard(tone: QCardTone.tinted, child: content),
     );
   }
 
@@ -204,4 +206,17 @@ class SessionExtensionCard extends StatelessWidget {
     disabledReason: busy || onPressed == null ? l10n.shellLoadingLabel : null,
     analyticsAction: action,
   );
+}
+
+/// Marks a [SessionExtensionCard] as drawn inside the room's extension sheet, which is
+/// already its surface (FLOW-4). The room owns the sheet; the card only drops its chrome.
+class ExtensionCardInSheet extends InheritedWidget {
+  const ExtensionCardInSheet({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ExtensionCardInSheet>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(ExtensionCardInSheet oldWidget) => false;
 }
