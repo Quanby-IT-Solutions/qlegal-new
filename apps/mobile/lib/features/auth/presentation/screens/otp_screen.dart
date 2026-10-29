@@ -254,10 +254,19 @@ class OtpScreenState extends State<OtpScreen> {
                   ],
                 ),
               ),
+              // **The pill's gutter is the band's, not the form's** (MQA-13). `QFormLayout`
+              // reserves the bottom inset under its pinned action (PAL-85), and the band
+              // below is that same gutter; taking both left an empty strip under Verify
+              // that cut the card and the wrong-code message off. The band still sits
+              // under the pill, so the form is handed no bottom inset.
               Expanded(
-                child: widget.isAvailable
-                    ? _challengeBody(l10n)
-                    : OtpUnavailableContent(onBack: widget.onBack),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: widget.isAvailable
+                      ? _challengeBody(l10n)
+                      : OtpUnavailableContent(onBack: widget.onBack),
+                ),
               ),
               // The campaign band is pinned below everything so FND-4's pill floats over
               // artwork rather than over the primary action. See [QTrustFooter].
