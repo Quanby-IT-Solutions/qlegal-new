@@ -119,7 +119,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				"You, the notary and the other signers may each be in the same location or in different locations."
 			)
 		).toBeInTheDocument()
-		expect(screen.getByText(/may be pre-signed/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Any document type and notarial act can be uploaded already signed/i)
+		).toBeInTheDocument()
 		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
 
 		const continueButton = screen.getByRole("button", { name: "Continue to document details" })

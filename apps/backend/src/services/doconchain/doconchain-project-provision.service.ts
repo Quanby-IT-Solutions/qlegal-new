@@ -51,9 +51,21 @@ export type DoconchainProjectCreateResult = {
 
 export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
-/** DocOnChain's generic create failure. A dedicated certificate must not block signing. */
+/**
+ * DocOnChain's generic create failure. A dedicated certificate must not block signing.
+ *
+ * Matched against what `createProjectFromPdf` actually throws, which is the status and the
+ * raw response body — DocOnChain answers a rejected notarial template with nothing more
+ * specific than `{"message":"An error has occurred while creating the project"}`. The earlier
+ * wording here described a sentence the adapter never produces, so the template-0 retry below
+ * was unreachable and a rejected certificate still failed the whole signing.
+ *
+ * The PDF rejection is excluded deliberately: those same bytes fail again under template 0,
+ * so retrying buys nothing and spends a second call on a rate-limited API.
+ */
 function isDoconchainGenericCreateRejection(message: string): boolean {
-	return /DC create project 400: DocOnChain rejected the create request/i.test(message)
+	if (!/DC create project 400:/i.test(message)) return false
+	return !/rejected the PDF/i.test(message)
 }
 
 /** Drop certificate prose so a template-0 retry is the same project without the rejected act text. */
