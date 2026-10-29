@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,13 +74,40 @@ ShareSheet shareSheet(Ref ref) => const PlatformShareSheet();
 @Riverpod(keepAlive: true)
 ClipboardWriter clipboardWriter(Ref ref) => const SystemClipboardWriter();
 
-/// Flutter's own clipboard.
+/// The system clipboard, marked sensitive on Android (MQA-6, 10/29).
+///
+/// **Every copy, not only passwords.** Ten places copy a sealed document's password and
+/// one copies a verification reference; Android 13 and up print a plain clip in the
+/// keyboard's clipboard strip, so after "Copy password" the password sat in the next field
+/// the user tapped, readable over their shoulder. Marking the clip sensitive hides that
+/// preview; the paste itself still works. Doing it here covers all eleven and any later
+/// one. Hiding a reference's preview costs nothing.
+///
+/// Falls back to Flutter's own clipboard where the channel is not there (iOS, an older
+/// build): the copy must still happen.
 class SystemClipboardWriter implements ClipboardWriter {
   const SystemClipboardWriter();
 
+  static const MethodChannel _channel = MethodChannel(
+    'ph.qlegal.mobile/clipboard',
+  );
+
   @override
-  Future<void> copy(String text) =>
-      Clipboard.setData(ClipboardData(text: text));
+  Future<void> copy(String text) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _channel.invokeMethod<void>('copySensitive', <String, Object?>{
+          'text': text,
+        });
+        return;
+      } on MissingPluginException {
+        // An older build: fall through to the plain copy.
+      } on PlatformException {
+        // The platform refused: fall through to the plain copy.
+      }
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+  }
 }
 
 /// The delivered documents, readable offline (FR-DEL-05, NFR-OFF-04).

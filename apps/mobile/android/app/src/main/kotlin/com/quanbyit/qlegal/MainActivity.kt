@@ -1,9 +1,14 @@
 package com.quanbyit.qlegal
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.ContentValues
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -43,6 +48,13 @@ class MainActivity : FlutterFragmentActivity() {
          * and up `MediaStore` writes there with no permission at all.
          */
         const val DOWNLOADS_CHANNEL = "ph.qlegal.mobile/device_downloads"
+
+        /**
+         * MQA-6 — a copied document password must not show in the keyboard's clipboard
+         * strip. Android 13 hides the preview of a clip marked sensitive; the extra's key
+         * is spelled out for 12L and below, where the constant does not exist yet.
+         */
+        const val CLIPBOARD_CHANNEL = "ph.qlegal.mobile/clipboard"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -62,6 +74,33 @@ class MainActivity : FlutterFragmentActivity() {
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                             }
                         }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CLIPBOARD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "copySensitive" -> {
+                        val text = call.argument<String>("text")
+                        if (text == null) {
+                            result.error("invalid", "copySensitive needs text", null)
+                            return@setMethodCallHandler
+                        }
+                        val clip = ClipData.newPlainText("", text)
+                        clip.description.extras = PersistableBundle().apply {
+                            val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                ClipDescription.EXTRA_IS_SENSITIVE
+                            } else {
+                                "android.content.extra.IS_SENSITIVE"
+                            }
+                            putBoolean(key, true)
+                        }
+                        val clipboard =
+                            getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(clip)
                         result.success(null)
                     }
                     else -> result.notImplemented()
