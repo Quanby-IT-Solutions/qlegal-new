@@ -9,7 +9,7 @@ export { formatScEntryNo } from "./sc-entry-number"
 
 const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = "Quanby Legal - Electronic Notarial Facility"
+const FACILITY_NAME = `${brand.operator} - Electronic Notarial Facility`
 
 /** Columns of the SC Electronic Notary Services notarial register template. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 16
