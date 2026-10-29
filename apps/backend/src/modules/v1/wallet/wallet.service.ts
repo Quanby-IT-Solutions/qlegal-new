@@ -1065,6 +1065,7 @@ export class WalletService implements OnModuleInit, QuoteWalletCredit {
 					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
 		)
+		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(row.id)
 
 		const refreshPayload = { appointmentId: row.id, status: "refresh" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", refreshPayload)

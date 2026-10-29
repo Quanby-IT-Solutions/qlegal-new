@@ -283,6 +283,7 @@ export class PaymentTlpeWebhookService {
 					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
 		)
+		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
 
 		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
 		await this.wallet.collectPendingCancellationFeeDebts({

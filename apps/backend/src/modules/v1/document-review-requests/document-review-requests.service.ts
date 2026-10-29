@@ -551,6 +551,107 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	/**
+	 * IEN: after online quote payment confirms the staging appointment, approve the review and
+	 * bootstrap QuickSign. REN/hybrid use tryFinalizeDocumentReviewAfterQuotePayment instead;
+	 * IEN previously relied on the client payment UI calling acceptQuote, which often never ran
+	 * when external GCash proof was confirmed asynchronously.
+	 * Safe to call repeatedly — no-ops when not applicable or already approved.
+	 */
+	async finalizeInPersonQuoteAfterOnlinePayment(appointmentId: string): Promise<boolean> {
+		const [review] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
+					eq(documentReviewRequests.status, "quote_sent"),
+					eq(documentReviewRequests.sessionMode, "in_person")
+				)
+			)
+			.limit(1)
+		if (!review) return false
+		if ((review.appointmentPurpose ?? "notarization") === "consultation") return false
+
+		const [apt] = await db
+			.select({
+				status: appointments.status,
+				scheduledAt: appointments.scheduledAt,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.status !== "confirmed") return false
+
+		const enpUserId = requireAssignedEnpUserId(review)
+		const fileLinks = await this.loadOrderedReviewFiles(review.id)
+		const primaryNotarizationType =
+			review.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
+
+		const scheduledAt =
+			review.quoteScheduledAt ?? apt.scheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(review)
+		const now = new Date()
+
+		await db
+			.update(appointments)
+			.set({
+				scheduledAt,
+				canStart: true,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, review.id))
+
+		const enpCtx = await this.buildEnpSessionContext(enpUserId)
+		const result = await this.approveForQuicksign(enpCtx, {
+			id: review.id,
+			approvalPath: "quicksign",
+			notarizationType: primaryNotarizationType,
+		})
+
+		await db
+			.update(documentReviewRequests)
+			.set({
+				approvedAppointmentId: appointmentId,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, review.id))
+
+		this.events.emitToUser(review.clientUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		await this.provisionWitnessInvitesFromSigningDetails({
+			reviewId: review.id,
+			appointmentId,
+		})
+
+		this.events.emitToUser(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+
+		return true
+	}
+
 	/** Additional parties on a remote or in-person upload must name a witness email. */
 	private async assertWitnessEmails(
 		files: Array<{ clientSigningDetails: { parties: { email?: string | null }[] } | null }>,
