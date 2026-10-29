@@ -29,12 +29,15 @@ interface QuotePaymentDeadlineControlProps {
 	appointmentId: string
 	quoteExpiresAt?: string | null
 	align?: "start" | "end"
+	/** Sit the action beside a status label instead of stacking a full-width block. */
+	inline?: boolean
 }
 
 export function QuotePaymentDeadlineControl({
 	appointmentId,
 	quoteExpiresAt,
 	align = "start",
+	inline = false,
 }: QuotePaymentDeadlineControlProps) {
 	const setDeadline = useSetQuotePaymentDeadlineMutation()
 	const [open, setOpen] = React.useState(false)
@@ -81,23 +84,34 @@ export function QuotePaymentDeadlineControl({
 		)
 	}
 
+	const deadlineNote = hasDeadline ? (
+		<p className="text-muted-foreground text-xs">
+			Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
+			{secondsLeft > 0 ? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left` : " · time is up"}
+		</p>
+	) : inline ? null : (
+		<p className="text-muted-foreground text-xs">No payment deadline yet. The quote stays open.</p>
+	)
+
 	return (
-		<div className={cn("flex flex-col gap-1", align === "end" && "items-end")}>
-			{hasDeadline ? (
-				<p className="text-muted-foreground text-xs">
-					Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
-					{secondsLeft > 0
-						? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left`
-						: " · time is up"}
-				</p>
-			) : (
-				<p className="text-muted-foreground text-xs">
-					No payment deadline yet. The quote stays open.
-				</p>
+		<div
+			className={cn(
+				"flex w-fit max-w-full gap-1.5",
+				inline ? "flex-wrap items-center" : "flex-col items-start",
+				align === "end" && (inline ? "justify-end" : "items-end")
 			)}
+		>
+			{deadlineNote}
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger
-					render={<Button type="button" size="sm" variant={hasDeadline ? "outline" : "default"} />}
+					render={
+						<Button
+							type="button"
+							size="sm"
+							variant={hasDeadline ? "outline" : "default"}
+							className="w-fit"
+						/>
+					}
 				>
 					{hasDeadline ? "Change deadline" : "Set payment deadline"}
 				</PopoverTrigger>

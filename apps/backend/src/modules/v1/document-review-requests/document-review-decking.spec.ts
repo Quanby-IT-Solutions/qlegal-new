@@ -52,6 +52,9 @@ describe("decking source contract", () => {
 		// Lost race: the minted turn is deleted so the ENP is not barred from a
 		// future round they never actually received.
 		expect(advanceFn).toContain('eq(documentReviewDeckTurns.outcome, "offered")')
+		// Nobody online: hold the upload. Do not exhaust the deck onto offline ENPs.
+		expect(advanceFn).toContain("none are online")
+		expect(advanceFn).toContain("return false")
 		// Deck exhaustion falls back to the legacy broadcast so clients never starve.
 		expect(advanceFn).toContain("deckExhaustedAt: now")
 		expect(advanceFn).toContain("notifyCertifiedEnpsOfOpenUpload")
@@ -69,6 +72,10 @@ describe("decking source contract", () => {
 		// Visibility must not leak a lapsed offer to non-holders…
 		expect(listFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt")
 		expect(listFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
+		// Offline ENPs do not see pool uploads. Waiting uploads stay hidden until
+		// an online ENP is offered the turn; an exhausted deck is the open fallback.
+		expect(listFn).toContain("isEnpDeckOnline")
+		expect(listFn).toContain("isNotNull(documentReviewRequests.deckExhaustedAt)")
 		// …so reads must keep the deck alive if the cron dies.
 		expect(listFn).toContain("sweepExpiredDeckOffers")
 		expect(listFn).toContain("lazyDeckSweepAtMs")
@@ -84,6 +91,11 @@ describe("decking source contract", () => {
 			"eq(documentReviewRequests.deckOfferedEnpUserId, row.deckOfferedEnpUserId!)"
 		)
 		expect(sweepFn).toContain('"expired"')
+		// A holder who goes offline loses the card, and uploads waiting on presence
+		// are offered once somebody is online.
+		expect(sweepFn).toContain("releaseOffersHeldByOfflineEnps")
+		expect(sweepFn).toContain("advanceWaitingDeckUploads")
+		expect(sweepFn).toContain("isDeckCandidateOnline")
 	})
 
 	it("re-pooling resets the deck and supersedes a live turn", () => {

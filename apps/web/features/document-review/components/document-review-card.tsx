@@ -972,18 +972,34 @@ export function DocumentReviewCard({
 
 					{r.status === "quote_sent" && (
 						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">
-								{(typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0) ||
-								r.quotePaymentChannel === "waived" ||
-								r.quotePaymentChannel === "billing_arrangement" ||
-								(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
-									? isEnp
-										? "Awaiting client acceptance"
-										: "Quote ready for your review"
-									: isEnp
-										? "Awaiting client payment"
-										: "Quote ready for your review"}
-							</p>
+							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+								<p className="font-medium">
+									{(typeof r.quoteExternalPaidFeePhp === "number" &&
+										r.quoteExternalPaidFeePhp > 0) ||
+									r.quotePaymentChannel === "waived" ||
+									r.quotePaymentChannel === "billing_arrangement" ||
+									(r.quotePaymentChannel === "altpaynet" && (r.quoteTotalPhp ?? 0) === 0)
+										? isEnp
+											? "Awaiting client acceptance"
+											: "Quote ready for your review"
+										: isEnp
+											? "Awaiting client payment"
+											: "Quote ready for your review"}
+								</p>
+								{isEnp &&
+								quoteRequiresClientPayment({
+									quotePaymentChannel: r.quotePaymentChannel,
+									quoteExternalPaidFeePhp: r.quoteExternalPaidFeePhp,
+									quoteTotalPhp: r.quoteTotalPhp ?? 0,
+								}) &&
+								r.quoteAppointmentId ? (
+									<QuotePaymentDeadlineControl
+										inline
+										appointmentId={r.quoteAppointmentId}
+										quoteExpiresAt={r.quoteExpiresAt}
+									/>
+								) : null}
+							</div>
 							<p className="text-muted-foreground mt-0.5">
 								{typeof r.quoteExternalPaidFeePhp === "number" && r.quoteExternalPaidFeePhp > 0
 									? "This quote is on a billing arrangement. Nothing is due on the platform."
@@ -1003,24 +1019,18 @@ export function DocumentReviewCard({
 														? "The visit is confirmed as soon as the client pays."
 														: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
-							{quoteRequiresClientPayment({
+							{!isEnp &&
+							quoteRequiresClientPayment({
 								quotePaymentChannel: r.quotePaymentChannel,
 								quoteExternalPaidFeePhp: r.quoteExternalPaidFeePhp,
 								quoteTotalPhp: r.quoteTotalPhp ?? 0,
-							}) && r.quoteAppointmentId ? (
-								isEnp ? (
-									<div className="mt-2">
-										<QuotePaymentDeadlineControl
-											appointmentId={r.quoteAppointmentId}
-											quoteExpiresAt={r.quoteExpiresAt}
-										/>
-									</div>
-								) : r.quoteExpiresAt ? (
-									<p className="mt-1.5">
-										Pay by {formatQuoteDeadline(r.quoteExpiresAt)}. The quote can be cancelled if it
-										is still unpaid.
-									</p>
-								) : null
+							}) &&
+							r.quoteAppointmentId &&
+							r.quoteExpiresAt ? (
+								<p className="mt-1.5">
+									Pay by {formatQuoteDeadline(r.quoteExpiresAt)}. The quote can be cancelled if it
+									is still unpaid.
+								</p>
 							) : null}
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">

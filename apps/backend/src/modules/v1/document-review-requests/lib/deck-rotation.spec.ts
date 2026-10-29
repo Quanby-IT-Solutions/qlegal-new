@@ -73,14 +73,15 @@ describe("pickNextDeckEnp", () => {
 		expect(pickNextDeckEnp([a, b], NOW)?.userId).toBe("enp-a")
 	})
 
-	it("falls back to offline ENPs when nobody is online", () => {
+	it("does not offer the upload when nobody is online", () => {
 		const offlineIdle = candidate("offline-idle", { seenAgoMs: 60 * 60_000 })
 		const offlineServed = candidate("offline-served", {
 			seenAgoMs: 60 * 60_000,
 			offeredAgoMs: 5_000,
 		})
+		const neverSeen = candidate("never-seen")
 
-		expect(pickNextDeckEnp([offlineServed, offlineIdle], NOW)?.userId).toBe("offline-idle")
+		expect(pickNextDeckEnp([offlineServed, offlineIdle, neverSeen], NOW)).toBeNull()
 	})
 
 	it("does not mutate the caller's array", () => {
