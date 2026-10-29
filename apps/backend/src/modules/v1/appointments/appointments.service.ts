@@ -84,6 +84,7 @@ import {
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
 	type SessionSignerSlot,
+	type SetQuotePaymentDeadline,
 	type SigningScreenShareStatus,
 	type SubmitExternalQuotePayment,
 	type UpdateAppointmentDocumentEdst,

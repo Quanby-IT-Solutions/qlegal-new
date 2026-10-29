@@ -2251,11 +2251,7 @@ export const notarioBillingInvoices = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
 		enpEmail: t.text("enp_email"),
-		status: t
-			.text("status")
-			.notNull()
-			.default("issued")
-			.$type<NotarioBillingInvoiceStatus>(),
+		status: t.text("status").notNull().default("issued").$type<NotarioBillingInvoiceStatus>(),
 		periodStart: t.timestamp("period_start"),
 		periodEnd: t.timestamp("period_end"),
 		dueAt: t.timestamp("due_at"),
@@ -5199,9 +5195,7 @@ export const clientBillingAccounts = createTable(
 		 * Legacy per-client accounts only. Company accounts leave this null;
 		 * usage attribution lives on charge rows (`usedByClientUserId`).
 		 */
-		clientUserId: t
-			.text("client_user_id")
-			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t.text("client_user_id").references(() => users.id, { onDelete: "cascade" }),
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
@@ -5299,9 +5293,7 @@ export const clientBillingCharges = createTable(
 		index("client_billing_charges_used_by_client_idx").on(t.usedByClientUserId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
-			.where(
-				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`
-			),
+			.where(sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`),
 		uniqueIndex("client_billing_charges_review_uidx")
 			.on(t.documentReviewRequestId)
 			.where(

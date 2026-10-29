@@ -222,9 +222,7 @@ export function AppointmentRow({
 								quoteTotalPhp: a.quoteTotalPhp ?? 0,
 							}) ? (
 								<div className="flex flex-col items-end gap-1.5">
-									<span
-										className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}
-									>
+									<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
 										Awaiting client payment
 									</span>
 									<QuotePaymentDeadlineControl

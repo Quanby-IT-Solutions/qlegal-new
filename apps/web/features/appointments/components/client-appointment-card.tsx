@@ -32,6 +32,7 @@ import {
 	canAccessMeetingLobby,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -333,7 +334,7 @@ export function ClientAppointmentCard({
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex flex-wrap items-center gap-2">
-								<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+								<p className="truncate text-base font-semibold leading-snug sm:text-lg">
 									{a.enpName}
 								</p>
 								{statusBadge}

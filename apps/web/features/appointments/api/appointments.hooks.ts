@@ -26,6 +26,8 @@ import type {
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	SubmitExternalQuotePayment,
 	UpdateMyEnpAvailability,
 } from "@repo/contracts"

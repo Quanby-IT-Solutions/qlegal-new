@@ -21,6 +21,7 @@ import {
 	normalizeLegalSpecializations,
 	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -29,7 +30,6 @@ import {
 	sessionUsesVideoMeeting,
 	syncParticipantsToClientMode,
 	validateHybridParticipants,
-	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	validateSessionSignerRolesForSigningMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	witnessEmailsFromSigningDetails,
@@ -55,8 +55,8 @@ import {
 	type EnpClient,
 	type HybridParticipant,
 	type ListEnpClientsInput,
-	type ReplaceDocumentReviewFile,
 	type RemoveDocumentReviewFile,
+	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -78,12 +78,12 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
-	sessionRoomGuestInvites,
 	fileObjects,
 	hypervergeTransactions,
 	paymentIntents,
 	quicksignProjects,
 	secretarySubOrgMemberships,
+	sessionRoomGuestInvites,
 	subOrgs,
 	users,
 	userWorkspacePresence,
@@ -110,7 +110,6 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
-import { SessionsService } from "../sessions/sessions.service"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -146,6 +145,7 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
+import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
@@ -1921,7 +1921,8 @@ export class DocumentReviewRequestsService {
 	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (!clientEmail) return
 		await this.email.sendTransactional(clientEmail, "upload_needs_quote", {
@@ -1937,7 +1938,8 @@ export class DocumentReviewRequestsService {
 	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
@@ -1963,7 +1965,8 @@ export class DocumentReviewRequestsService {
 			typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
 				? review.quoteTotalPhp.toLocaleString("en-PH")
 				: ""
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (clientEmail) {
@@ -2316,13 +2319,15 @@ export class DocumentReviewRequestsService {
 
 		const shaped = (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 		if (closed.kind === "pooled") {
-			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(err => {
-				this.log.warn(
-					`ENP denial email failed for review=${shaped.id}: ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			})
+			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(
+				err => {
+					this.log.warn(
+						`ENP denial email failed for review=${shaped.id}: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+				}
+			)
 		}
 		return shaped
 	}
@@ -6194,8 +6199,7 @@ export class DocumentReviewRequestsService {
 		clientNotice: string | null
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
-		const reason =
-			clientNotice?.trim() || "This notary did not proceed with your request."
+		const reason = clientNotice?.trim() || "This notary did not proceed with your request."
 
 		if (row.quoteAppointmentId) {
 			await db

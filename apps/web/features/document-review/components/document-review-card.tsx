@@ -31,8 +31,8 @@ import { cn } from "@/core/lib/utils"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
-import { formatQuoteDeadline } from "@/features/appointments/lib/quote-payment-deadline"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
+import { formatQuoteDeadline } from "@/features/appointments/lib/quote-payment-deadline"
 import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -332,45 +332,45 @@ function ReviewRequestFilesList({
 										</div>
 									</div>
 									{removedReason ? null : (
-									<div className="flex shrink-0 items-center gap-1">
-										{onView ? (
+										<div className="flex shrink-0 items-center gap-1">
+											{onView ? (
+												<Button
+													type="button"
+													size="default"
+													variant="outline"
+													className="h-8 px-3.5 text-sm"
+													onClick={() => onView(f.fileObjectId, f.displayName)}
+													disabled={anyBusy}
+													aria-label={`Review ${f.displayName ?? "document"}`}
+												>
+													{isViewBusy ? "Opening…" : "Review"}
+												</Button>
+											) : null}
+											{replaceRequest ? (
+												<ReplaceReviewFileButton
+													request={replaceRequest}
+													fileObjectId={f.fileObjectId}
+													displayName={f.displayName}
+													disabled={anyBusy}
+												/>
+											) : null}
 											<Button
 												type="button"
-												size="default"
-												variant="outline"
-												className="h-8 px-3.5 text-sm"
-												onClick={() => onView(f.fileObjectId, f.displayName)}
+												size="icon"
+												variant="ghost"
+												onClick={() => onDownload(f.fileObjectId, f.displayName)}
 												disabled={anyBusy}
-												aria-label={`Review ${f.displayName ?? "document"}`}
+												aria-label={`Download ${f.displayName ?? "document"}`}
+												title="Download"
 											>
-												{isViewBusy ? "Opening…" : "Review"}
+												<HugeiconsIcon
+													icon={Download04FreeIcons}
+													className="size-4"
+													strokeWidth={2}
+												/>
 											</Button>
-										) : null}
-										{replaceRequest ? (
-											<ReplaceReviewFileButton
-												request={replaceRequest}
-												fileObjectId={f.fileObjectId}
-												displayName={f.displayName}
-												disabled={anyBusy}
-											/>
-										) : null}
-										<Button
-											type="button"
-											size="icon"
-											variant="ghost"
-											onClick={() => onDownload(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Download ${f.displayName ?? "document"}`}
-											title="Download"
-										>
-											<HugeiconsIcon
-												icon={Download04FreeIcons}
-												className="size-4"
-												strokeWidth={2}
-											/>
-										</Button>
-										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
-									</div>
+											<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+										</div>
 									)}
 								</li>
 							)

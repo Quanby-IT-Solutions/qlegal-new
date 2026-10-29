@@ -1235,7 +1235,8 @@ function renderNotarioBillingInvoiceEmail(
 	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
 	const amountPhp = vars.amountPhp?.trim() || "0"
 	const dueDate = vars.dueDate?.trim() || ""
-	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const payUrl =
+		vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
 	const brand = currentBrand().name
 	if (template === "notario_billing_invoice_reminder") {
 		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
