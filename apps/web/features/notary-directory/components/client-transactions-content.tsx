@@ -81,6 +81,7 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
+import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 
@@ -138,6 +139,14 @@ const DOCUMENT_TYPES = [
 	{ value: "all", label: "All Document Types" },
 	{ value: "consultation", label: "Consultation" },
 	...Object.entries(NOTARIZATION_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+]
+
+/** The same three words the Type column shows, so the filter and the column teach each other. */
+const MODE_FILTERS: { value: SessionModeTab; label: string }[] = [
+	{ value: "all", label: "All Modes" },
+	{ value: "remote", label: "REN" },
+	{ value: "in_person", label: "IEN" },
+	{ value: "hybrid", label: "Hybrid" },
 ]
 
 /**
@@ -242,6 +251,7 @@ export function ClientTransactionsContent({
 	const [status, setStatus] = React.useState<ClientTransactionStatus | "all">("all")
 	const [date, setDate] = React.useState<ClientDateFilter>("all")
 	const [documentType, setDocumentType] = React.useState("all")
+	const [sessionMode, setSessionMode] = React.useState<SessionModeTab>("all")
 	const [page, setPage] = React.useState(1)
 	const [notesRow, setNotesRow] = React.useState<ClientTransactionRow | null>(null)
 	const [policyOpen, setPolicyOpen] = React.useState(false)
@@ -250,6 +260,13 @@ export function ClientTransactionsContent({
 		() => buildClientTransactionRows(appointments, uploads),
 		[appointments, uploads]
 	)
+	/**
+	 * Every consultation is remote, so the Mode control is inert on that tab and is hidden.
+	 * The same boolean neutralises the filter: left applied while hidden, a stale "IEN" would
+	 * empty the Consultations list with no visible control to explain why.
+	 */
+	const modeFilterApplies = location.tab !== "consultation"
+	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
 		() =>
 			filterClientTransactionRows(rows, {
@@ -257,15 +274,16 @@ export function ClientTransactionsContent({
 				status,
 				date,
 				documentType,
+				sessionMode: appliedSessionMode,
 				query: deferredSearch,
 				now: new Date(),
 			}),
-		[date, deferredSearch, documentType, location.tab, rows, status]
+		[appliedSessionMode, date, deferredSearch, documentType, location.tab, rows, status]
 	)
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [location.tab, status, date, documentType, deferredSearch])
+	}, [location.tab, status, date, documentType, appliedSessionMode, deferredSearch])
 
 	function navigate(next: { tab?: ClientTransactionTab; view?: ClientTransactionsView }) {
 		const qs = clientTransactionsSearch({
@@ -416,6 +434,14 @@ export function ClientTransactionsContent({
 								options={DOCUMENT_TYPES}
 								onChange={setDocumentType}
 							/>
+							{modeFilterApplies ? (
+								<FilterSelect
+									label="Mode"
+									value={sessionMode}
+									options={MODE_FILTERS}
+									onChange={value => setSessionMode(value as SessionModeTab)}
+								/>
+							) : null}
 						</div>
 						<div
 							role="group"
@@ -481,7 +507,8 @@ export function ClientTransactionsContent({
 								deferredSearch.trim() ||
 								status !== "all" ||
 								date !== "all" ||
-								documentType !== "all"
+								documentType !== "all" ||
+								appliedSessionMode !== "all"
 							)}
 						/>
 					)}
