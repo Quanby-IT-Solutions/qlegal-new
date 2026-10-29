@@ -55,19 +55,12 @@ export function ConsultationLawyerCard({
 					<h2 className="text-foreground min-w-0 text-lg leading-snug font-semibold tracking-tight break-words sm:text-xl">
 						{displayName}
 					</h2>
-					{/*
-					 * Everyone in this directory is a lawyer, so "Lawyer" vs "ENP" named no
-					 * difference the reader could use — and what it actually tracked was a live
-					 * notarial commission, which is to say the absent badge covered expired,
-					 * suspended and revoked commissions alongside never-commissioned ones. The
-					 * one thing a client can act on is that this person could also notarize the
-					 * document afterwards, so that is what it now says.
-					 */}
-					{kind === "enp" ? (
-						<Badge variant="default" className="h-5 shrink-0 px-2 text-[0.7rem]">
-							Also notarizes
-						</Badge>
-					) : null}
+					<Badge
+						variant={kind === "enp" ? "default" : "secondary"}
+						className="h-5 shrink-0 px-2 text-[0.7rem]"
+					>
+						{kind === "enp" ? "ENP" : "Lawyer"}
+					</Badge>
 				</div>
 				<div className="flex min-w-0 gap-3 sm:gap-4">
 					<Avatar className="ring-border/60 size-24 shrink-0 rounded-xl ring-1 after:hidden sm:size-32">
@@ -145,18 +138,12 @@ export function ConsultationLawyerCard({
 					</div>
 				</div>
 				<div className="border-border/60 space-y-1.5 border-t pt-3">
-					{/*
-					 * Follows the directory, not the commission: everyone listed for notarization
-					 * is an ENP, and everyone listed for a consultation is a lawyer — including
-					 * the commissioned ones. Keying this off `kind` called a commissioned lawyer
-					 * something other than a lawyer in the middle of a consultation directory.
-					 */}
 					<h3 className="text-foreground text-sm font-semibold">
-						About the {purpose === "notarization" ? "ENP" : "lawyer"}
+						About the {kind === "enp" ? "ENP" : "lawyer"}
 					</h3>
 					<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
 						{lawyer.bionote?.trim() ||
-							(purpose === "notarization"
+							(kind === "enp"
 								? "This electronic notary has not added a bionote yet."
 								: "This lawyer has not added a bionote yet.")}
 					</p>
