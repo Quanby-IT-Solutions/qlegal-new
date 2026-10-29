@@ -11,6 +11,7 @@ import {
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+import { scNotarizationMode } from "@/features/registry/lib/sc-notarial-act-labels"
 
 export type ClientTransactionTab =
 	| "all"
@@ -37,6 +38,11 @@ export type ClientTransactionRow = {
 	title: string
 	reference: string
 	kind: ClientTransactionKind
+	/**
+	 * Kept alongside [kind] because `kind` cannot express it: `in_person` and `hybrid` both
+	 * collapse into `notarization` there, so the mode is only recoverable from this field.
+	 */
+	sessionMode: Appointment["sessionMode"] | null
 	enpName: string
 	start: Date | null
 	amountPhp: number | null
@@ -60,6 +66,32 @@ export function clientTransactionKind(input: {
 	if (isConsultationOnlyPurpose(input.appointmentPurpose)) return "consultation"
 	if (input.sessionMode === "remote") return "ren"
 	return "notarization"
+}
+
+/** The service half of the Type column: what was booked, ignoring how it is attended. */
+export function clientTransactionService(kind: ClientTransactionKind): string {
+	return kind === "consultation" ? "Consultation" : "Notarization"
+}
+
+/**
+ * The Type column label: the service, then the mode in brackets — "Notarization (REN)".
+ *
+ * The column used to say "REN Session" for a remote notarization and a bare "Notarization" for
+ * everything else — half service name, half mode name, with the mode shown for only one of the
+ * three modes. A row reading "Notarization" was really an IEN or a Hybrid booking, and neither
+ * word appeared anywhere.
+ *
+ * The service leads and the mode is bracketed because that is the question the column is asked
+ * first: *is this a notarization or a consultation?* REN is an attendance mode, never a service
+ * of its own, and the shape says so — the same way "Remote (REN)" reads in the upload dialog.
+ */
+export function clientTransactionTypeLabel(
+	row: Pick<ClientTransactionRow, "kind" | "sessionMode">
+): string {
+	const service = clientTransactionService(row.kind)
+	// Nothing to qualify it with — an older row, or a source that never recorded the mode.
+	if (!row.sessionMode) return service
+	return `${service} (${scNotarizationMode(row.sessionMode)})`
 }
 
 export function clientStatusFromAppointment(
@@ -127,6 +159,7 @@ function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
 		title: appointment.title,
 		reference: clientTransactionReference(appointment.id),
 		kind: clientTransactionKind(appointment),
+		sessionMode: appointment.sessionMode ?? null,
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
@@ -153,6 +186,7 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		title: upload.title,
 		reference: clientTransactionReference(upload.id),
 		kind: clientTransactionKind(upload),
+		sessionMode: upload.sessionMode ?? null,
 		enpName: upload.enpName?.trim() || "Waiting for a notary",
 		start: uploadStart(upload),
 		amountPhp:
@@ -254,6 +288,20 @@ function matchesDate(row: ClientTransactionRow, date: ClientDateFilter, now: Dat
 	return isWithinInterval(row.start, range)
 }
 
+/**
+ * Whether a row belongs under a service tab.
+ *
+ * The tabs are services; `kind` is not, because `ren` is a *mode* of notarization sharing the
+ * union with the two services. Comparing `row.kind !== tab` therefore dropped every remote
+ * notarization from the Notarizations tab — they were listed under All Transactions and
+ * nowhere else. Stated once here so the two axes cannot be confused again.
+ */
+function rowMatchesTab(row: ClientTransactionRow, tab: ClientTransactionTab): boolean {
+	if (tab === "notarization") return row.kind !== "consultation"
+	if (tab === "consultation") return row.kind === "consultation"
+	return true
+}
+
 export function filterClientTransactionRows(
 	rows: ClientTransactionRow[],
 	filters: {
@@ -266,12 +314,7 @@ export function filterClientTransactionRows(
 	}
 ): ClientTransactionRow[] {
 	return rows.filter(row => {
-		if (
-			(filters.tab === "notarization" || filters.tab === "consultation") &&
-			row.kind !== filters.tab
-		) {
-			return false
-		}
+		if (!rowMatchesTab(row, filters.tab)) return false
 		if (filters.status !== "all" && row.status !== filters.status) return false
 		if (filters.documentType === "consultation" && row.kind !== "consultation") return false
 		if (

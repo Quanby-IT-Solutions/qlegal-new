@@ -9,6 +9,7 @@ import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { surfaceText } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -57,8 +58,8 @@ export function ClientCancelAppointmentButton({
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 				className={cn(
-					appearance === "row" &&
-						"bg-card text-[#B8001F] hover:bg-[#B8001F]/10 h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap"
+					appearance === "row" && surfaceText.crimson,
+					"bg-card h-9 shrink-0 gap-1.5 rounded-lg whitespace-nowrap hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
 				)}
 			>
 				{appearance === "row" ? (

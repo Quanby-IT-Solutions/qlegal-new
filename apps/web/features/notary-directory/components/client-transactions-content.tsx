@@ -61,7 +61,13 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { surfaceMark, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
+import {
+	surfaceMark,
+	surfaceRail,
+	surfaceSolid,
+	surfaceText,
+	type SurfaceTone,
+} from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
@@ -82,6 +88,7 @@ import {
 	buildClientTransactionRows,
 	clientTransactionsLocation,
 	clientTransactionsSearch,
+	clientTransactionTypeLabel,
 	filterClientTransactionRows,
 	type ClientDateFilter,
 	type ClientTransactionKind,
@@ -133,42 +140,66 @@ const DOCUMENT_TYPES = [
 	...Object.entries(NOTARIZATION_TYPE_LABELS).map(([value, label]) => ({ value, label })),
 ]
 
-const KIND_LABEL: Record<ClientTransactionKind, string> = {
-	notarization: "Notarization",
-	ren: "REN Session",
-	consultation: "Consultation",
-}
-
+/**
+ * Hue says which service; the label says which mode.
+ *
+ * `ren` and `consultation` used to share one tone, which is why the column read as a single
+ * colour. They are now the two sides of the split that matters here — a notarization (either
+ * mode) against a consultation. REN / IEN / Hybrid is told apart by the words in
+ * [clientTransactionTypeLabel] alone, not by a third tint neither brand palette has: this
+ * column already overflows its table, so the mode does not get to spend width on an icon too.
+ */
 const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
 	notarization: "navy",
-	ren: "teal",
+	ren: "navy",
 	consultation: "teal",
 }
 
-const KIND_PILL: Record<ClientTransactionKind, string> = {
-	notarization: surfaceMark.navy,
-	ren: surfaceMark.teal,
-	consultation: surfaceMark.teal,
-}
-
+/**
+ * Six states, six tones — state colour, not brand colour.
+ *
+ * Deliberately not drawn from `surfaceMark` like the Type pill is. Three tones were being
+ * stretched over six statuses, so "Scheduled" and "Completed" were literally the same pill and
+ * so were "Pending" and "Cancelled". And neither brand palette contains a green: "Completed"
+ * must not read brand-blue on one door and brand-purple on the other. This is the good /
+ * waiting / bad vocabulary `transaction-status-badge.tsx` already uses in this folder.
+ */
 const STATUS_PILL: Record<
 	ClientTransactionStatus,
 	{ label: string; className: string; icon: typeof Clock01Icon }
 > = {
-	scheduled: { label: "Scheduled", className: surfaceMark.navy, icon: Clock01Icon },
-	in_session: { label: "In session", className: surfaceMark.teal, icon: Video01Icon },
+	pending: {
+		label: "Pending",
+		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+		icon: Clock01Icon,
+	},
+	quote_sent: {
+		label: "Quote sent",
+		className: "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",
+		icon: File01Icon,
+	},
+	scheduled: {
+		label: "Scheduled",
+		className: "bg-indigo-100 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-100",
+		icon: Clock01Icon,
+	},
+	// Happening right now — the one status that should pull the eye across the row.
+	in_session: {
+		label: "In session",
+		className: "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950",
+		icon: Video01Icon,
+	},
+	// Terminal and quiet, but still a definite chip — `bg-muted` is all but invisible on a card.
 	completed: {
 		label: "Completed",
-		className: surfaceMark.navy,
+		className: "bg-slate-200 text-slate-800 dark:bg-slate-600/40 dark:text-slate-100",
 		icon: CheckmarkCircle02Icon,
 	},
 	cancelled: {
 		label: "Cancelled",
-		className: surfaceMark.crimson,
+		className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100",
 		icon: Cancel01Icon,
 	},
-	pending: { label: "Pending", className: surfaceMark.crimson, icon: Clock01Icon },
-	quote_sent: { label: "Quote sent", className: surfaceMark.teal, icon: File01Icon },
 }
 
 function formatPeso(amount: number): string {
@@ -183,7 +214,8 @@ function initials(name: string): string {
 }
 
 function avatarColor(): string {
-	return "bg-[#384B70] text-white"
+	// The same off-brand navy the pills used to be hard-coded to; it follows the brand now too.
+	return surfaceSolid.navy
 }
 
 export function ClientTransactionsContent({
@@ -260,8 +292,8 @@ export function ClientTransactionsContent({
 		.filter((appointment): appointment is Appointment => appointment !== null)
 
 	const uploadButtonClass = "h-9 px-4"
-	const renButtonClass = "h-9 w-full"
-	const startButtonClass = "h-9 w-full"
+	/** Both cards below the list share one full-width action button. */
+	const cardActionClass = "h-9 w-full"
 
 	return (
 		<div className="space-y-5">
@@ -270,10 +302,11 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-1">
-					<h1 className={cn("text-2xl font-semibold tracking-tight", surfaceText.navy)}>Transactions</h1>
+					<h1 className={cn("text-2xl font-semibold tracking-tight", surfaceText.navy)}>
+						Transactions
+					</h1>
 					<p className="text-muted-foreground max-w-2xl text-sm">
-						View and manage your notarizations, REN sessions, consultations, and documents — all in
-						one place.
+						View and manage your notarizations, consultations, and documents — all in one place.
 					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-2">
@@ -303,10 +336,9 @@ export function ClientTransactionsContent({
 					body={
 						<>
 							You may cancel a scheduled notarization{" "}
-							<strong>at least 4 hours before your appointment</strong>
-							.
-							Cancellations made less than 4 hours before the schedule are not allowed. Your payment
-							will not be refunded, but it can be used for another notarization transaction.
+							<strong>at least 4 hours before your appointment</strong>. Cancellations made less
+							than 4 hours before the schedule are not allowed. Your payment will not be refunded,
+							but it can be used for another notarization transaction.
 						</>
 					}
 				/>
@@ -326,8 +358,11 @@ export function ClientTransactionsContent({
 								className={cn(
 									"inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
 									selected
-										? "bg-[#384B70] text-white shadow-sm"
-										: "border-border bg-card text-foreground hover:bg-[#384B70]/5 border"
+										? cn(surfaceSolid.navy, "shadow-sm")
+										: cn(
+												"border-border bg-card text-foreground border",
+												"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
+											)
 								)}
 							>
 								<HugeiconsIcon icon={tab.icon} className="size-4" aria-hidden />
@@ -337,21 +372,21 @@ export function ClientTransactionsContent({
 					})}
 				</div>
 				{location.tab === "find-lawyer" || location.tab === "find-notary" ? null : (
-				<label className="border-border relative block min-w-0 xl:w-80">
-					<span className="sr-only">Search transactions</span>
-					<input
-						type="search"
-						value={search}
-						onChange={event => setSearch(event.target.value)}
-						placeholder="Search by document name, ENP, date, or reference..."
-						className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#384B70]/30"
-					/>
-					<HugeiconsIcon
-						icon={Search01Icon}
-						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-						aria-hidden
-					/>
-				</label>
+					<label className="border-border relative block min-w-0 xl:w-80">
+						<span className="sr-only">Search transactions</span>
+						<input
+							type="search"
+							value={search}
+							onChange={event => setSearch(event.target.value)}
+							placeholder="Search by document name, ENP, date, or reference..."
+							className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
+						/>
+						<HugeiconsIcon
+							icon={Search01Icon}
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+							aria-hidden
+						/>
+					</label>
 				)}
 			</div>
 
@@ -360,97 +395,105 @@ export function ClientTransactionsContent({
 			) : location.tab === "find-notary" ? (
 				<FindNotaryDirectory />
 			) : (
-			<>
-			<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-				<div className="flex flex-wrap gap-2">
-					<FilterSelect
-						label="Status"
-						value={status}
-						options={STATUS_FILTERS}
-						onChange={value => setStatus(value as ClientTransactionStatus | "all")}
-					/>
-					<FilterSelect
-						label="Date"
-						value={date}
-						options={DATE_FILTERS}
-						onChange={value => setDate(value as ClientDateFilter)}
-					/>
-					<FilterSelect
-						label="Document type"
-						value={documentType}
-						options={DOCUMENT_TYPES}
-						onChange={setDocumentType}
-					/>
-				</div>
-				<div
-					role="group"
-					aria-label="View"
-					className="border-border bg-card inline-flex rounded-xl border p-1"
-				>
-					<ViewToggle
-						selected={location.view === "list"}
-						icon={LeftToRightListBulletIcon}
-						label="List View"
-						onClick={() => navigate({ view: "list" })}
-					/>
-					<ViewToggle
-						selected={location.view === "calendar"}
-						icon={Calendar03Icon}
-						label="Calendar View"
-						onClick={() => navigate({ view: "calendar" })}
-					/>
-				</div>
-			</div>
+				<>
+					<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+						<div className="flex flex-wrap gap-2">
+							<FilterSelect
+								label="Status"
+								value={status}
+								options={STATUS_FILTERS}
+								onChange={value => setStatus(value as ClientTransactionStatus | "all")}
+							/>
+							<FilterSelect
+								label="Date"
+								value={date}
+								options={DATE_FILTERS}
+								onChange={value => setDate(value as ClientDateFilter)}
+							/>
+							<FilterSelect
+								label="Document type"
+								value={documentType}
+								options={DOCUMENT_TYPES}
+								onChange={setDocumentType}
+							/>
+						</div>
+						<div
+							role="group"
+							aria-label="View"
+							className="border-border bg-card inline-flex rounded-xl border p-1"
+						>
+							<ViewToggle
+								selected={location.view === "list"}
+								icon={LeftToRightListBulletIcon}
+								label="List View"
+								onClick={() => navigate({ view: "list" })}
+							/>
+							<ViewToggle
+								selected={location.view === "calendar"}
+								icon={Calendar03Icon}
+								label="Calendar View"
+								onClick={() => navigate({ view: "calendar" })}
+							/>
+						</div>
+					</div>
 
-			{pendingPrincipalCount > 0 && location.view !== "signing" ? (
-				<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B8001F]/25 bg-[#B8001F]/5 px-4 py-3 text-sm">
-					<p>
-						You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
-						waiting for your signature.
-					</p>
-					<Button type="button" size="sm" onClick={() => navigate({ view: "signing" })}>
-						Review and sign
-					</Button>
-				</div>
-			) : null}
+					{pendingPrincipalCount > 0 && location.view !== "signing" ? (
+						<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[color-mix(in_srgb,var(--brand-red,#d71920)_25%,transparent)] bg-[color-mix(in_srgb,var(--brand-red,#d71920)_5%,transparent)] px-4 py-3 text-sm dark:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_14%,transparent)]">
+							<p>
+								You have {pendingPrincipalCount} document{pendingPrincipalCount === 1 ? "" : "s"}{" "}
+								waiting for your signature.
+							</p>
+							<Button type="button" size="sm" onClick={() => navigate({ view: "signing" })}>
+								Review and sign
+							</Button>
+						</div>
+					) : null}
 
-			{location.view === "signing" ? (
-				<div className="space-y-4">
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						onClick={() => navigate({ view: "list" })}
-					>
-						Back to transactions
-					</Button>
-					<PrincipalIenSigningContent />
-				</div>
-			) : location.view === "calendar" ? (
-				<TransactionsCalendar
-					appointments={calendarAppointments}
-					loading={loading}
-					viewerId={viewerId}
-					onViewDetails={onViewDetails}
-				/>
-			) : (
-				<TransactionsTable
-					rows={pageRows}
-					total={filtered.length}
-					loading={loading}
-					page={currentPage}
-					onPageChange={setPage}
-					onOpen={openRow}
-					onNotes={setNotesRow}
-					hasFilters={Boolean(
-						deferredSearch.trim() || status !== "all" || date !== "all" || documentType !== "all"
+					{location.view === "signing" ? (
+						<div className="space-y-4">
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onClick={() => navigate({ view: "list" })}
+							>
+								Back to transactions
+							</Button>
+							<PrincipalIenSigningContent />
+						</div>
+					) : location.view === "calendar" ? (
+						<TransactionsCalendar
+							appointments={calendarAppointments}
+							loading={loading}
+							viewerId={viewerId}
+							onViewDetails={onViewDetails}
+						/>
+					) : (
+						<TransactionsTable
+							rows={pageRows}
+							total={filtered.length}
+							loading={loading}
+							page={currentPage}
+							onPageChange={setPage}
+							onOpen={openRow}
+							onNotes={setNotesRow}
+							hasFilters={Boolean(
+								deferredSearch.trim() ||
+								status !== "all" ||
+								date !== "all" ||
+								documentType !== "all"
+							)}
+						/>
 					)}
-				/>
-			)}
-			</>
+				</>
 			)}
 
-			<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+			<section
+				className={cn(
+					"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
+					surfaceRail.teal
+				)}
+			>
 				<div className="flex gap-3">
 					<span
 						className={cn(
@@ -480,7 +523,9 @@ export function ClientTransactionsContent({
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#384B70] p-5">
+				<section
+					className={cn("border-border bg-card rounded-xl border border-l-4 p-5", surfaceRail.navy)}
+				>
 					<div className="mb-4 flex gap-3">
 						<span
 							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.navy)}
@@ -488,7 +533,9 @@ export function ClientTransactionsContent({
 							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Start a New Notarization</h2>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
+								Start a New Notarization
+							</h2>
 							<p className="text-muted-foreground text-sm">
 								Upload your document and schedule a session with an ENP.
 							</p>
@@ -499,32 +546,38 @@ export function ClientTransactionsContent({
 						listenForInvite={false}
 						tourAnchor={false}
 						block
-						className={startButtonClass}
+						className={cardActionClass}
 					/>
 				</section>
-				<section className="border-border bg-card rounded-xl border border-l-4 border-l-[#507687] p-5">
+				<section
+					className={cn("border-border bg-card rounded-xl border border-l-4 p-5", surfaceRail.teal)}
+				>
 					<div className="mb-4 flex gap-3">
 						<span
 							className={cn("flex size-8 items-center justify-center rounded-md", surfaceMark.teal)}
 						>
-							<HugeiconsIcon icon={Video01Icon} className="size-4" aria-hidden />
+							<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Book a REN Session</h2>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Book a Notary</h2>
 							<p className="text-muted-foreground text-sm">
-								Have your document notarized online through a secure video session.
+								Browse accredited notaries and book with the one you pick.
 							</p>
 						</div>
 					</div>
-					<BookNotarizationPageActions
-						label="Schedule REN Session"
-						icon={Calendar03Icon}
-						lockNotarizationRen
-						listenForInvite={false}
-						tourAnchor={false}
-						block
-						className={renButtonClass}
-					/>
+					<Button
+						type="button"
+						className={cardActionClass}
+						onClick={() => {
+							navigate({ tab: "find-notary" })
+							// This card sits under the whole list; `navigate` keeps the scroll position,
+							// so without this the directory it opens is off-screen above.
+							window.scrollTo({ top: 0, behavior: "smooth" })
+						}}
+					>
+						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
+						Find a Notary
+					</Button>
 				</section>
 			</div>
 
@@ -582,7 +635,7 @@ function PolicyCard({
 		<section
 			className={cn(
 				"border-border bg-card flex gap-3 rounded-xl border border-l-4 p-4",
-				tone === "crimson" ? "border-l-[#B8001F]" : tone === "teal" ? "border-l-[#507687]" : "border-l-[#384B70]"
+				surfaceRail[tone]
 			)}
 		>
 			<span
@@ -706,7 +759,7 @@ function TransactionsTable({
 							<div>
 								<dt className="text-muted-foreground text-xs">Type</dt>
 								<dd className="mt-1">
-									<KindPill kind={row.kind} />
+									<TypePill row={row} />
 								</dd>
 							</div>
 							<div>
@@ -758,7 +811,7 @@ function TransactionsTable({
 									<DocumentCell row={row} />
 								</td>
 								<td className="px-3 py-3 align-middle whitespace-nowrap">
-									<KindPill kind={row.kind} />
+									<TypePill row={row} />
 								</td>
 								<td className="px-3 py-3 align-middle whitespace-nowrap">
 									<EnpCell name={row.enpName} />
@@ -843,10 +896,15 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 	)
 }
 
-function KindPill({ kind }: { kind: ClientTransactionKind }) {
+function TypePill({ row }: { row: ClientTransactionRow }) {
 	return (
-		<span className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", KIND_PILL[kind])}>
-			{KIND_LABEL[kind]}
+		<span
+			className={cn(
+				"inline-flex rounded-md px-2 py-0.5 text-xs font-medium",
+				surfaceMark[KIND_TONE[row.kind]]
+			)}
+		>
+			{clientTransactionTypeLabel(row)}
 		</span>
 	)
 }
@@ -1044,7 +1102,9 @@ function CancelUploadButton({ uploadId, title }: { uploadId: string; title: stri
 				variant="outline"
 				className={cn(
 					ACTION_BUTTON,
-					"bg-card text-[#B8001F] hover:bg-[#B8001F]/10"
+					surfaceText.crimson,
+					"bg-card",
+					"hover:bg-[color-mix(in_srgb,var(--brand-red,#d71920)_10%,transparent)]"
 				)}
 				onClick={() => setOpen(true)}
 			>
