@@ -108,8 +108,9 @@ class SessionLiveView extends StatelessWidget {
   final VoidCallback? onMediaSettings;
   final String? mediaStatus;
 
-  /// The "Add 30 minutes" card (FLOW-4). **First in the dock**: once a block is owed it
-  /// is the one thing that keeps the session going, so it sits above the signing status.
+  /// The "Add 30 minutes" card (FLOW-4). Raised as a sheet in place of the controls while
+  /// a block is owed; after "Later", **first in the dock**: it is the one thing that keeps
+  /// the session going, so it sits above the signing status.
   final Widget? extension;
 
   /// The largest text size the room draws at ([AppSizing.maxFixedTextScale]).
@@ -120,17 +121,36 @@ class SessionLiveView extends StatelessWidget {
   /// and the help button sat on End.
   static const double maxTextScale = AppSizing.maxFixedTextScale;
 
+  /// The video left above the extension sheet: enough to see who is talking. On a 375x667
+  /// phone at 100% the whole card and Later then fit without scrolling (FLOW-4).
+  static const double _minVideoUnderSheet = 120;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: maxTextScale,
-      child: _room(context, theme, l10n),
+      child: _ExtensionSheetSwitch(
+        owed: extension != null,
+        builder: (BuildContext context, bool raised, VoidCallback lower) => _room(
+          context,
+          theme,
+          l10n,
+          // Not over an open chat: the chat needs the keyboard's room, and the
+          // sheet comes back when it closes.
+          lowerSheet: raised && chat == null ? lower : null,
+        ),
+      ),
     );
   }
 
-  Widget _room(BuildContext context, ThemeData theme, AppL10n l10n) {
+  Widget _room(
+    BuildContext context,
+    ThemeData theme,
+    AppL10n l10n, {
+    VoidCallback? lowerSheet,
+  }) {
     return ColoredBox(
       key: const Key('session-live-root'),
       color: theme.colorScheme.inverseSurface,
@@ -158,7 +178,10 @@ class SessionLiveView extends StatelessWidget {
                   // still standing the stage the chat is drawn in was squeezed to
                   // nothing and the column overflowed. The chat covers the stage and has
                   // its own Close; the dock returns with it.
-                  if (chat == null)
+                  // While the extension sheet is up the dock waits behind it: the
+                  // block is over, nothing else in the dock can go ahead until it is
+                  // paid, and every line here would come out of the video.
+                  if (chat == null && lowerSheet == null)
                     _dock(
                       context,
                       theme,
@@ -168,22 +191,116 @@ class SessionLiveView extends StatelessWidget {
                         space.maxHeight / 2,
                       ),
                     ),
+                  // Sized against the room's own space, as the dock is: everything but
+                  // a strip of video, and never less than half.
+                  if (lowerSheet != null)
+                    _extensionSheet(
+                      context,
+                      theme,
+                      l10n,
+                      onLater: lowerSheet,
+                      maxHeight: math.max(
+                        space.maxHeight - _minVideoUnderSheet,
+                        space.maxHeight / 2,
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
-          SessionLiveControls(
-            isConsultation: isConsultation,
-            state: state,
-            onToggle: onToggle,
-            onHelp: onHelp,
-            onLeave: onLeave,
-            onEndSession: onEndSession,
-            hasCamera: hasCamera,
-            hasMicrophone: hasMicrophone,
-            canShareScreen: canShareScreen,
-          ),
+          if (lowerSheet == null)
+            SessionLiveControls(
+              isConsultation: isConsultation,
+              state: state,
+              onToggle: onToggle,
+              onHelp: onHelp,
+              onLeave: onLeave,
+              onEndSession: onEndSession,
+              hasCamera: hasCamera,
+              hasMicrophone: hasMicrophone,
+              canShareScreen: canShareScreen,
+            ),
         ],
+      ),
+    );
+  }
+
+  /// The "Add 30 minutes" card as a sheet in place of the call controls (FLOW-4).
+  ///
+  /// **Miguel's call, 10/29, after the device walk.** As a card in the dock it showed its
+  /// title and one line above two rows of controls on a 375x667 phone, and the three ways
+  /// to pay had to be scrolled to inside a 300 px plate. The controls give way instead of
+  /// the video: the people in the call can still see and hear each other while the client
+  /// pays, and "Later" (or a drag down) brings the controls back, with the card waiting in
+  /// the dock above them.
+  ///
+  /// Capped so [_minVideoUnderSheet] of video stays, and the card scrolls past that, for
+  /// large text; Later stays pinned below it.
+  Widget _extensionSheet(
+    BuildContext context,
+    ThemeData theme,
+    AppL10n l10n, {
+    required VoidCallback onLater,
+    required double maxHeight,
+  }) {
+    return DecoratedBox(
+      key: const Key('session-extension-sheet'),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              // The handle drags the sheet down, as it promises; Later is the control a
+              // screen reader reaches, so the handle itself is not announced.
+              ExcludeSemantics(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragEnd: (DragEndDetails d) {
+                    if ((d.primaryVelocity ?? 0) > 0) onLater();
+                  },
+                  child: SizedBox(
+                    height: AppSpacing.lg,
+                    child: Center(
+                      child: Container(
+                        width: AppSpacing.xl,
+                        height: AppSpacing.xxs,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.outlineVariant,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Only the card scrolls; Later stays put, so the way back to the controls
+              // is never below the fold.
+              Flexible(child: SingleChildScrollView(child: extension!)),
+              const SizedBox(height: AppSizing.minNeighbourSpacing),
+              QButton.tertiary(
+                key: const Key('session-extension-later'),
+                label: l10n.vidExtLater,
+                onPressed: onLater,
+                fullWidth: true,
+                analyticsAction: 'session_ext_later',
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -740,4 +857,36 @@ class ConsultationDocumentsSheet extends StatelessWidget {
     ConsultationShareFailure.pickerUnavailable => l10n.docSourceUnavailable,
     ConsultationShareFailure.generic => l10n.vidConsultationShareFailed,
   };
+}
+
+/// Whether the extension sheet is up: raised whenever a block is owed, until "Later".
+///
+/// The only state the room keeps for it. Lowered stays lowered for that block; once the
+/// block is paid and the card goes, the next owed block raises the sheet again.
+class _ExtensionSheetSwitch extends StatefulWidget {
+  const _ExtensionSheetSwitch({required this.owed, required this.builder});
+
+  final bool owed;
+  final Widget Function(BuildContext context, bool raised, VoidCallback lower)
+  builder;
+
+  @override
+  State<_ExtensionSheetSwitch> createState() => _ExtensionSheetSwitchState();
+}
+
+class _ExtensionSheetSwitchState extends State<_ExtensionSheetSwitch> {
+  bool _lowered = false;
+
+  @override
+  void didUpdateWidget(covariant _ExtensionSheetSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.owed) _lowered = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    widget.owed && !_lowered,
+    () => setState(() => _lowered = true),
+  );
 }

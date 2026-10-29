@@ -6,10 +6,12 @@ import 'package:mobile/features/payment/domain/external_payment.dart';
 import 'package:mobile/features/session/data/meeting_extension_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// "Add 30 minutes for ₱50" in the room's dock (FLOW-4, PAL-191).
+/// "Add 30 minutes for ₱50" in the REN room (FLOW-4, PAL-191).
 ///
-/// **A card in the dock, the video left alone** (Miguel's call, 10/29): a sheet would hide
-/// the call while the client decides, and the people in it can still talk.
+/// **The video left alone** (Miguel's call, 10/29): the people in the call can still see
+/// and talk while the client decides. The room raises this card as a sheet in place of
+/// the call controls, and after "Later" keeps it in the dock above them (Miguel's call
+/// after the device walk, 10/29: in the dock alone only its title showed).
 ///
 /// The states are web's `meeting-payment-panel`, from [MeetingExtension.channel]:
 ///
