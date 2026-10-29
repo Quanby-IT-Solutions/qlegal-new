@@ -35,7 +35,12 @@ void main() {
     final Finder password = find.bySemanticsIdentifier('login-password-input');
     expect(find.text(l10n.onbEmailLabel), findsOneWidget);
     expect(find.text(l10n.signInPasswordLabel), findsOneWidget);
-    expect(tester.getSemantics(email).value, 'juan@example.ph');
+    // What a screen reader is handed: the field's merged node (MQA-11), whose value is the
+    // edit box's own, not a copy set on the wrapper.
+    expect(
+      tester.getSemantics(email).getSemanticsData().value,
+      'juan@example.ph',
+    );
 
     // Reached, not assumed on screen: the form now offers both ways in as pinned
     // actions, and on a surface shorter than any phone that region reaches the fields.
@@ -44,12 +49,26 @@ void main() {
     await tester.tap(password);
     tester.testTextInput.enterText('abc12');
     await tester.pump();
-    expect(tester.getSemantics(password).flagsCollection.isObscured, isTrue);
+    expect(
+      tester
+          .getSemantics(password)
+          .getSemanticsData()
+          .flagsCollection
+          .isObscured,
+      isTrue,
+    );
     await tester.tap(find.byTooltip(l10n.onbPasswordShow));
     await tester.pump();
     expect(find.byTooltip(l10n.onbPasswordHide), findsOneWidget);
-    expect(tester.getSemantics(password).flagsCollection.isObscured, isFalse);
-    expect(tester.getSemantics(password).value, 'abc12');
+    expect(
+      tester
+          .getSemantics(password)
+          .getSemanticsData()
+          .flagsCollection
+          .isObscured,
+      isFalse,
+    );
+    expect(tester.getSemantics(password).getSemanticsData().value, 'abc12');
 
     await tester.tap(find.text(l10n.signInAction));
     await tester.pump();

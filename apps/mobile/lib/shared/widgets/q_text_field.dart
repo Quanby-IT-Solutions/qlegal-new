@@ -157,20 +157,20 @@ class QTextField extends StatelessWidget {
                 hasError: effectiveError != null,
               )
             else ...<Widget>[
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurface,
+              // Read once, by the field below (MQA-11): here the label is visual.
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
               _withTrailing(
-                Semantics(
+                _FieldSemantics(
                   identifier: semanticsIdentifier,
                   label: label,
-                  value: controller.text,
-                  textField: true,
-                  obscured: obscureText,
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
@@ -362,18 +362,17 @@ class _BoxedFieldState extends State<_BoxedField> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(
-                    parent.label,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  ExcludeSemantics(
+                    child: Text(
+                      parent.label,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  Semantics(
+                  _FieldSemantics(
                     identifier: parent.semanticsIdentifier,
                     label: parent.label,
-                    value: parent.controller.text,
-                    textField: true,
-                    obscured: parent.obscureText,
                     child: TextField(
                       controller: parent.controller,
                       focusNode: parent.focusNode,
@@ -426,4 +425,28 @@ class _BoxedFieldState extends State<_BoxedField> {
       ),
     );
   }
+}
+
+/// Names the edit box itself (MQA-11, 10/29).
+///
+/// **One stop, labelled once.** A bare `Semantics(label:, textField: true)` around the
+/// field put the label on a node of its own, merged with the visible label so a screen
+/// reader heard it twice, and left the edit box (the node that takes the tap) unnamed:
+/// TalkBack stopped twice per field. Merged, the label lands on the edit box; its value,
+/// obscured flag and actions are the field's own, so they are not repeated here.
+class _FieldSemantics extends StatelessWidget {
+  const _FieldSemantics({
+    required this.identifier,
+    required this.label,
+    required this.child,
+  });
+
+  final String? identifier;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(identifier: identifier, label: label, child: child),
+  );
 }
