@@ -105,16 +105,30 @@ import { TransactionsCalendar } from "./transactions-calendar"
 
 const PAGE_SIZE = 8
 
-const TABS: {
+type TabOption = {
 	key: ClientTransactionTab
 	label: string
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
-}[] = [
+}
+
+/** Filters over the list below. These are the only real tabs on this page. */
+const RECORD_TABS: TabOption[] = [
 	{ key: "all", label: "All Transactions", icon: File01Icon },
 	{ key: "notarization", label: "Notarizations", icon: PencilEdit02Icon },
 	{ key: "consultation", label: "Consultations", icon: Message01Icon },
-	{ key: "find-lawyer", label: "Find a Lawyer", icon: UserMultiple02Icon },
-	{ key: "find-notary", label: "Find a Notary", icon: StampFreeIcons },
+]
+
+/**
+ * Not filters — each replaces the page body with a booking directory.
+ *
+ * Named for the service rather than the person because the consultation directory lists
+ * lawyers *and* ENPs (`KIND_OPTIONS` in consultation-directory-content), and in this product
+ * "lawyer" means an ENP-track account that cannot notarize yet. "Find a Lawyer" therefore read
+ * as excluding the ENPs it actually shows. The keys are the URL vocabulary and do not move.
+ */
+const DIRECTORY_ACTIONS: TabOption[] = [
+	{ key: "find-notary", label: "Book a Notarization", icon: StampFreeIcons },
+	{ key: "find-lawyer", label: "Book a Consultation", icon: UserMultiple02Icon },
 ]
 
 const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[] = [
@@ -265,6 +279,8 @@ export function ClientTransactionsContent({
 	 * The same boolean neutralises the filter: left applied while hidden, a stale "IEN" would
 	 * empty the Consultations list with no visible control to explain why.
 	 */
+	/** A booking directory is open, so the page body is a directory rather than the list. */
+	const isDirectory = location.tab === "find-lawyer" || location.tab === "find-notary"
 	const modeFilterApplies = location.tab !== "consultation"
 	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
@@ -364,7 +380,7 @@ export function ClientTransactionsContent({
 
 			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
 				<div role="tablist" aria-label="Transactions" className="flex flex-wrap gap-2">
-					{TABS.map(tab => {
+					{RECORD_TABS.map(tab => {
 						const selected = location.tab === tab.key
 						return (
 							<button
@@ -389,23 +405,48 @@ export function ClientTransactionsContent({
 						)
 					})}
 				</div>
-				{location.tab === "find-lawyer" || location.tab === "find-notary" ? null : (
-					<label className="border-border relative block min-w-0 xl:w-80">
-						<span className="sr-only">Search transactions</span>
-						<input
-							type="search"
-							value={search}
-							onChange={event => setSearch(event.target.value)}
-							placeholder="Search by document name, ENP, date, or reference..."
-							className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
-						/>
-						<HugeiconsIcon
-							icon={Search01Icon}
-							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-							aria-hidden
-						/>
-					</label>
-				)}
+				<div className="flex flex-wrap items-center gap-2">
+					{DIRECTORY_ACTIONS.map(action => {
+						const open = location.tab === action.key
+						return (
+							<Button
+								key={action.key}
+								type="button"
+								variant="outline"
+								// A destination, not a panel: `aria-current`, never `aria-selected`.
+								aria-current={open ? "page" : undefined}
+								onClick={() => navigate({ tab: action.key })}
+								// Brand ink and a tinted border, so an action does not read as a
+								// fourth grey tab: the split only helps if the eye can see it.
+								className={cn(
+									"h-9 gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+									surfaceText.navy,
+									open && surfaceMark.navy
+								)}
+							>
+								<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
+								{action.label}
+							</Button>
+						)
+					})}
+					{isDirectory ? null : (
+						<label className="border-border relative block min-w-0 xl:w-80">
+							<span className="sr-only">Search transactions</span>
+							<input
+								type="search"
+								value={search}
+								onChange={event => setSearch(event.target.value)}
+								placeholder="Search by document name, ENP, date, or reference..."
+								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
+							/>
+							<HugeiconsIcon
+								icon={Search01Icon}
+								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								aria-hidden
+							/>
+						</label>
+					)}
+				</div>
 			</div>
 
 			{location.tab === "find-lawyer" ? (
@@ -586,7 +627,7 @@ export function ClientTransactionsContent({
 							<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
 						</span>
 						<div>
-							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Book a Notary</h2>
+							<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Choose a Notary</h2>
 							<p className="text-muted-foreground text-sm">
 								Browse accredited notaries and book with the one you pick.
 							</p>
@@ -603,7 +644,7 @@ export function ClientTransactionsContent({
 						}}
 					>
 						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Find a Notary
+						Browse Notaries
 					</Button>
 				</section>
 			</div>

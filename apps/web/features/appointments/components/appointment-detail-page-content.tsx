@@ -32,7 +32,9 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
@@ -100,6 +102,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		{ enabled: quoteAwaitingPayment, pollWhileUnpaid: false }
 	)
 	const profileQ = useAuthProfileMeQuery()
+	const appointmentPreview = appointmentQ.data
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		appointmentId,
+		Boolean(
+			appointmentPreview &&
+				(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+				appointmentPreview.sessionMode === "remote"
+		)
+	)
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
@@ -265,7 +277,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Open signing link
 				</Link>
 			) : null}
-			{showStartAction ? (
+			{showStartAction && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
+				<Button type="button" disabled title={EDST_SESSION_START_BLOCKED_TITLE}>
+					{startMeetingLabel}
+				</Button>
+			) : null}
+			{showStartAction && !(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>

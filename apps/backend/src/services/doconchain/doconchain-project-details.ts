@@ -1,6 +1,8 @@
 /** Parsed snapshot from `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` (registry populate on meeting end). */
 
 export type DoconchainSignerSnapshot = {
+	/** DocOnChain signer id, required to change Signer → Viewer. */
+	id: string | null
 	email: string
 	firstName: string
 	lastName: string
@@ -19,6 +21,30 @@ export type DoconchainProjectDetailsSnapshot = {
 	projectStatus: string | null
 	completedAt: Date | null
 	signers: DoconchainSignerSnapshot[]
+}
+
+function pickId(record: Record<string, unknown>, keys: string[]): string | null {
+	for (const key of keys) {
+		const value = record[key]
+		if (typeof value === "string" && value.trim()) return value.trim()
+		if (typeof value === "number" && Number.isFinite(value)) return String(value)
+	}
+	return null
+}
+
+/**
+ * Pre-signed parties must be DocOnChain Viewers. An email already on the project is not enough:
+ * Create Project and earlier signer registration often enroll them as Signers, and a later
+ * Viewer add is a no-op (409 / "already exists").
+ */
+export function doconchainGuestRoleAction(
+	existing: { isViewer?: boolean } | null | undefined,
+	signerRole: "Signer" | "Viewer"
+): "add" | "keep" | "replace" {
+	if (!existing) return "add"
+	const isViewer = existing.isViewer === true
+	if (signerRole === "Viewer") return isViewer ? "keep" : "replace"
+	return isViewer ? "replace" : "keep"
 }
 
 function pickString(record: Record<string, unknown>, keys: string[]): string | null {
@@ -87,6 +113,7 @@ function normalizeDoconchainSigners(raw: unknown): DoconchainSignerSnapshot[] {
 		const sequence =
 			typeof sequenceRaw === "number" && Number.isFinite(sequenceRaw) ? sequenceRaw : i + 1
 		out.push({
+			id: pickId(row, ["id", "uuid", "signer_id", "signer_uuid", "signerId", "signerUuid"]),
 			email,
 			firstName: pickString(row, ["first_name", "firstName"]) ?? "",
 			lastName: pickString(row, ["last_name", "lastName"]) ?? "",

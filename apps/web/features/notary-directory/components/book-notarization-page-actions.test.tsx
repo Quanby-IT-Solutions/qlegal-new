@@ -32,10 +32,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/document-review/components/upload-document-dialog", () => ({
-	UploadDocumentDialog: (props: {
-		open: boolean
-		onOpenChange?: (open: boolean) => void
-	}) => {
+	UploadDocumentDialog: (props: { open: boolean; onOpenChange?: (open: boolean) => void }) => {
 		nav.dialog(props)
 		return props.open ? <div>Upload form open</div> : null
 	},
@@ -147,7 +144,7 @@ describe("ENP booking upload handoff", () => {
 		expect(handoffDialogCall()).toMatchObject({ open: true, lockedPurpose: "consultation" })
 	})
 
-	it("stays an upload under the notarization tab, with no lawyer directory in sight", () => {
+	it("stays an upload under the notarization tab, with no consultation directory in sight", () => {
 		nav.setParams()
 		render(<BookNotarizationPageActions />)
 
@@ -155,15 +152,15 @@ describe("ENP booking upload handoff", () => {
 		expect(handoffDialogCall() ?? nav.dialog.mock.calls.at(-1)?.[0]).toMatchObject({
 			lockedPurpose: "notarization",
 		})
-		// The directory lists lawyers taking consultations; offering it here sent someone
-		// looking for a notary into the wrong list.
-		expect(screen.queryByRole("button", { name: /find a lawyer/i })).not.toBeInTheDocument()
+		// The directory lists the professionals taking consultations; offering it here sent
+		// someone looking for a notary into the wrong list.
+		expect(screen.queryByRole("button", { name: /browse professionals/i })).not.toBeInTheDocument()
 	})
 
-	it("offers the lawyer directory on the consultations tab", () => {
+	it("offers the professional directory on the consultations tab", () => {
 		nav.setParams()
 		render(<BookNotarizationPageActions purpose="consultation" />)
 
-		expect(screen.getByRole("button", { name: /find a lawyer/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /browse professionals/i })).toBeInTheDocument()
 	})
 })

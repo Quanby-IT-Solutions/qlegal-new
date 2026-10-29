@@ -6,6 +6,7 @@ import type {
 	UpdateAppointmentDocumentEdst,
 } from "@repo/contracts"
 
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -16,11 +17,29 @@ const client = orpcClient as any
 /** eDST receipts are edited from the appointment page or, for IEN uploads, the upload page. */
 export type EdstDocumentsSource = "appointment" | "documentReviewRequest"
 
-export function useEdstDocumentsQuery(source: EdstDocumentsSource, id: string) {
+export function useEdstDocumentsQuery(
+	source: EdstDocumentsSource,
+	id: string,
+	options?: { enabled?: boolean }
+) {
 	return useQuery<AppointmentEdstDocumentsResponse>({
 		...api[source].listEdstDocuments.queryOptions({ input: { id } }),
+		enabled: options?.enabled ?? true,
 		staleTime: 30 * 1000,
 	})
+}
+
+/** True only when stamps exist and at least one BIR receipt is not saved yet. */
+export function useSessionStartBlockedByEdst(
+	source: EdstDocumentsSource,
+	id: string | null | undefined,
+	enabled: boolean
+) {
+	const query = useEdstDocumentsQuery(source, id ?? "", {
+		enabled: enabled && Boolean(id),
+	})
+	if (!enabled || !query.data) return false
+	return sessionStartBlockedByIncompleteEdst(query.data.documents)
 }
 
 export function useUpdateEdstDocumentMutation(source: EdstDocumentsSource) {

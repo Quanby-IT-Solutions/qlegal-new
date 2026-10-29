@@ -142,7 +142,7 @@ export function LawyerProfileBento({
 			<section className="space-y-3" aria-labelledby="lawyer-profile-schedule">
 				<SectionLabel
 					icon={Calendar03Icon}
-					hint="Open and block times — clients see these on Find a Lawyer"
+					hint="Open and block times — clients see these when booking a consultation"
 				>
 					<span id="lawyer-profile-schedule">Consultation booking</span>
 				</SectionLabel>

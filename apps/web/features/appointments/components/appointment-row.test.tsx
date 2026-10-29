@@ -7,6 +7,10 @@ import type { Appointment } from "@repo/contracts"
 import { toRowAppointment } from "../lib/appointment-row-model"
 import { AppointmentRow } from "./appointment-row"
 
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+}))
+
 vi.mock("./appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
 }))

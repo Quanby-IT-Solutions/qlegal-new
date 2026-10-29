@@ -7,12 +7,10 @@ import {
 	count,
 	desc,
 	eq,
-	gte,
 	inArray,
 	isNotNull,
 	isNull,
 	like,
-	lt,
 	lte,
 	ne,
 	notExists,
@@ -4671,6 +4669,7 @@ export class AppointmentsService {
 					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
 		)
+		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(row.id)
 
 		return shaped
 	}
@@ -6407,10 +6406,10 @@ export class AppointmentsService {
 			bookingPaymentMethod: opts?.bookingPaymentMethod,
 			chargePhp: chargeAfterCredit,
 		})
-		let required = breakdown.notarialFeePhp > 0 || outstandingCancellationFeePhp > 0
+		const required = breakdown.notarialFeePhp > 0 || outstandingCancellationFeePhp > 0
 		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
 		/** Billed retainers have no succeeded intent — still treat as paid. Wallet credit does not. */
-		let paid = meetingBaseFeeSettledAsPaid({
+		const paid = meetingBaseFeeSettledAsPaid({
 			bookingPaymentMethod: opts?.bookingPaymentMethod,
 			appointmentStatus: opts?.appointmentStatus,
 			required,
@@ -6567,6 +6566,7 @@ export class AppointmentsService {
 					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
 		)
+		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
 		await this.wallet.collectPendingCancellationFeeDebts({
 			clientUserId,
 			collectedOnAppointmentId: appointmentId,
@@ -8629,7 +8629,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (row?.bookingPaymentMethod) return
 
-		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(
+		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(
 			appointmentId,
 			null,
 			null,
@@ -8641,7 +8641,6 @@ export class AppointmentsService {
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
 		const extensionBlocks = await this.renTimeBlocksCharged(appointmentId)
 		const extensionPhp = extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
-		const totalDuePhp = Math.max(0, breakdown.totalPhp + outstandingPhp - extensionPhp)
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0

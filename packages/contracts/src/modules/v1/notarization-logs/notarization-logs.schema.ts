@@ -72,6 +72,14 @@ export const NotarizationLogRowSchema = z.object({
 	appointmentId: z.string().nullable(),
 	/** ENP session Qredits charged for the linked appointment; null when uncharged. */
 	qreditsConsumed: SessionQreditChargedSchema.nullable(),
+	/** When the upload was approved to proceed, or the ENP's claim when that is the only record. */
+	approvedAt: z.string().nullable(),
+	/** When the act was synced to the Supreme Court. */
+	syncedAt: z.string().nullable(),
+	/** Seconds from approval to a completed act. Null until both timestamps exist. */
+	approvalToCompletedSeconds: z.number().int().nonnegative().nullable(),
+	/** Seconds from a completed act to Supreme Court sync. Null until both timestamps exist. */
+	completedToSyncedSeconds: z.number().int().nonnegative().nullable(),
 })
 
 export const NotarizationLogsSummarySchema = z.object({
@@ -107,12 +115,19 @@ export const NotarizationLogsEnpCountSchema = z.object({
 	qreditsConsumed: z.number().int().nonnegative(),
 })
 
+export const NotarizationLogsEnpOptionSchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
+})
+
 export const NotarizationLogsResultSchema = z.object({
 	timeZone: z.literal(NOTARIZATION_LOG_TIME_ZONE),
 	from: IsoDateSchema,
 	to: IsoDateSchema,
 	generatedAt: z.string(),
 	summary: NotarizationLogsSummarySchema,
+	/** Notaries with entries in this range, ignoring the selected-notary filter. */
+	enpOptions: z.array(NotarizationLogsEnpOptionSchema),
 	/** Filled for a single calendar day so the page can show hourly volume. */
 	byHour: z.array(NotarizationLogsHourSchema),
 	byActType: z.array(NotarizationLogsActTypeCountSchema),
