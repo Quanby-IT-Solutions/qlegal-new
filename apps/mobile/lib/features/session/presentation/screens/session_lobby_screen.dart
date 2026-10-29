@@ -569,9 +569,11 @@ class SessionLobbyScreen extends StatelessWidget {
               ? null
               : SessionLobbySelfView(
                   view: deviceCheck.selfView!,
-                  semanticsLabel: consultation == null
-                      ? l10n.vidSelfViewLabel
-                      : l10n.vidSelfViewLabelConsultation,
+                  semanticsLabel: sessionSelfViewLabel(
+                    l10n,
+                    isHost: isHost,
+                    isConsultation: consultation != null,
+                  ),
                 ),
           note: deviceCheck.cameraNoteOf(l10n),
         ),

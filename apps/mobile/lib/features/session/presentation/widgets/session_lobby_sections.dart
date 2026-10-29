@@ -293,6 +293,20 @@ class SessionLobbyConfirmation extends StatelessWidget {
   }
 }
 
+/// What the self-view is, for a screen reader: the lobby and the room say the same.
+///
+/// **Named for whoever is on the other side** (MQA-10, 2026-10-29). The host is the
+/// notary or the lawyer, and was being told "this is how your notary will see you".
+String sessionSelfViewLabel(
+  AppL10n l10n, {
+  required bool isHost,
+  required bool isConsultation,
+}) => isHost
+    ? l10n.vidSelfViewLabelHost
+    : isConsultation
+    ? l10n.vidSelfViewLabelConsultation
+    : l10n.vidSelfViewLabel;
+
 /// The self-view: this device's camera, as the notary will see it (FR-VID-02).
 ///
 /// **A fixed frame, not a fixed-height text box.** DES-20 forbids the second; this is a

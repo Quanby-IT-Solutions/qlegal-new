@@ -3651,6 +3651,10 @@ class AppL10nEn extends AppL10n {
       'Your camera — this is how your lawyer will see you.';
 
   @override
+  String get vidSelfViewLabelHost =>
+      'Your camera. This is how your client will see you.';
+
+  @override
   String get vidSelfViewStarting => 'Opening your camera…';
 
   @override
@@ -4138,6 +4142,13 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidExtRejectReceipt => 'Reject receipt';
+
+  @override
+  String get vidExtReceiptIntro =>
+      'Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can add the next 30 minutes.';
+
+  @override
+  String get vidExtLater => 'Later';
 
   @override
   String vidSessionElapsed(String duration) {
@@ -13814,6 +13825,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř çáméřá — ţĥîš îš ĥôŵ ÿôûř ļáŵÿéř ŵîļļ šéé ÿôû. ng ang mga sa ay at ito»';
 
   @override
+  String get vidSelfViewLabelHost =>
+      '«Ÿôûř çáméřá. Ţĥîš îš ĥôŵ ÿôûř çļîéñţ ŵîļļ šéé ÿôû. ng ang mga sa ay at»';
+
+  @override
   String get vidSelfViewStarting => '«Ôpéñîñğ ÿôûř çáméřá… ng ang mga»';
 
   @override
@@ -14314,6 +14329,13 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidExtRejectReceipt => '«Řéĵéçţ řéçéîpţ ng ang»';
+
+  @override
+  String get vidExtReceiptIntro =>
+      '«Ÿôûř ñôţářÿ ášķéð ţô bé páîð ðîřéçţļÿ. Šéñð ţĥé ámôûñţ béļôŵ, ţĥéñ ûpļôáð ÿôûř řéçéîpţ šô ţĥéÿ çáñ áðð ţĥé ñéxţ 30 mîñûţéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidExtLater => '«Ļáţéř ng»';
 
   @override
   String vidSessionElapsed(String duration) {

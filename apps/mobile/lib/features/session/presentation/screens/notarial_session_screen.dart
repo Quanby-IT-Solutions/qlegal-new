@@ -67,6 +67,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onRetryDocument,
     this.sealedDocuments = const <SessionSealedDocument>[],
     this.isConsultation = false,
+    this.isHost = false,
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
     this.consultationShare,
     this.consultationEntryOf,
@@ -149,6 +150,9 @@ class NotarialSessionScreen extends StatelessWidget {
   /// A consultation ends with no document (CON-12): no signing project exists, so the
   /// notarised-PDF block would wait forever. Its ended panel says what is true instead.
   final bool isConsultation;
+
+  /// The viewer hosts the session: the notary, or the lawyer (MQA-10).
+  final bool isHost;
 
   /// A consultation's attached documents, view-only (CON-9).
   final List<ConsultationDocumentEntry> consultationDocuments;
@@ -482,6 +486,7 @@ class NotarialSessionScreen extends StatelessWidget {
       consultationShare: consultationShare,
       consultationEntryOf: consultationEntryOf,
       isConsultation: isConsultation,
+      isHost: isHost,
       onManageDocuments: onManageDocuments,
       onRetryMedia: onRetryMedia,
       onMediaSettings: onMediaSettings,

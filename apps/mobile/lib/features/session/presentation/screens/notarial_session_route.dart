@@ -2261,6 +2261,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     body: NotarialSessionScreen(
       extension: _extensionCard(),
       isConsultation: _isConsultation,
+      isHost: _isEnp,
       consultationDocuments: <ConsultationDocumentEntry>[
         for (final SessionDocument doc
             in _share?.documents ?? const <SessionDocument>[])

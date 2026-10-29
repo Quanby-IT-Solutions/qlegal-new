@@ -6192,6 +6192,12 @@ abstract class AppL10n {
   /// **'Your camera — this is how your lawyer will see you.'**
   String get vidSelfViewLabelConsultation;
 
+  /// MQA-10 walk 10/29 — the self-view label when the viewer is the notary or lawyer hosting the session. The client's line told the notary 'this is how your notary will see you'.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera. This is how your client will see you.'**
+  String get vidSelfViewLabelHost;
+
   /// VID-1 / FR-VID-02 — while the camera is being opened, so the empty frame is explained rather than left blank (FR-GEN-09).
   ///
   /// In en, this message translates to:
@@ -6959,6 +6965,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Reject receipt'**
   String get vidExtRejectReceipt;
+
+  /// FLOW-4 walk 10/29 — the receipt screen's opening line for a session extension. The quote's own line ended 'so they can confirm your booking', which is not what a receipt sent from inside a session does.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can add the next 30 minutes.'**
+  String get vidExtReceiptIntro;
+
+  /// FLOW-4 (Miguel's call 10/29: the card as a sheet) — lowers the extension sheet so the call controls come back. The card stays in the dock above them.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get vidExtLater;
 
   /// VID-2 — the elapsed timer's accessible form. Annex A-2 draws 00:08:24; a screen reader announcing eight digits is noise, so the label says it in words.
   ///

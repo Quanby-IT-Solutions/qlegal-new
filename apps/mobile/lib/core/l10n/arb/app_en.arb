@@ -4700,6 +4700,10 @@
   "@vidSelfViewLabelConsultation": {
     "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidSelfViewLabel`. In a consultation the other side of the call is a lawyer."
   },
+  "vidSelfViewLabelHost": "Your camera. This is how your client will see you.",
+  "@vidSelfViewLabelHost": {
+    "description": "MQA-10 walk 10/29 — the self-view label when the viewer is the notary or lawyer hosting the session. The client's line told the notary 'this is how your notary will see you'."
+  },
   "vidSelfViewStarting": "Opening your camera…",
   "@vidSelfViewStarting": {
     "description": "VID-1 / FR-VID-02 — while the camera is being opened, so the empty frame is explained rather than left blank (FR-GEN-09)."
@@ -5322,6 +5326,14 @@
   "vidExtRejectReceipt": "Reject receipt",
   "@vidExtRejectReceipt": {
     "description": "FLOW-4 — notary's button: the receipt is refused, with a reason."
+  },
+  "vidExtReceiptIntro": "Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can add the next 30 minutes.",
+  "@vidExtReceiptIntro": {
+    "description": "FLOW-4 walk 10/29 — the receipt screen's opening line for a session extension. The quote's own line ended 'so they can confirm your booking', which is not what a receipt sent from inside a session does."
+  },
+  "vidExtLater": "Later",
+  "@vidExtLater": {
+    "description": "FLOW-4 (Miguel's call 10/29: the card as a sheet) — lowers the extension sheet so the call controls come back. The card stays in the dock above them."
   },
   "@vidSessionSecure": {
     "description": "VID-2 — the security indicator, verbatim from Annex A-2 screen 7."

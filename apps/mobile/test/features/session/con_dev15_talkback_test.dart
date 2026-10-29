@@ -16,6 +16,7 @@ import 'package:mobile/features/request/presentation/screens/booking_quote_scree
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
+import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
@@ -27,7 +28,11 @@ import '../../core/shell/in_memory_secure_store.dart';
 /// Each group is one finding, asserted on what a screen reader receives
 /// (`getSemanticsData()` on nodes not merged into a parent), not on widget properties.
 void main() {
-  Widget room({required bool isConsultation, Widget? selfView}) => MaterialApp(
+  Widget room({
+    required bool isConsultation,
+    Widget? selfView,
+    bool isHost = false,
+  }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
@@ -47,6 +52,7 @@ void main() {
         unreadMessages: 0,
         signingStatusIsError: false,
         isConsultation: isConsultation,
+        isHost: isHost,
         selfView: selfView,
       ),
     ),
@@ -121,6 +127,48 @@ void main() {
         },
       );
     }
+  });
+
+  // MQA-10 walk 10/29: the notary's lobby (and room) told the notary "this is how your
+  // notary will see you".
+  group('MQA10-L01 — the host is told who sees them', () {
+    test('one rule for the lobby and the room', () {
+      final AppL10n l10n = lookupAppL10n(AppLocale.english);
+      for (final bool consultation in <bool>[true, false]) {
+        expect(
+          sessionSelfViewLabel(
+            l10n,
+            isHost: true,
+            isConsultation: consultation,
+          ),
+          l10n.vidSelfViewLabelHost,
+        );
+      }
+      expect(
+        sessionSelfViewLabel(l10n, isHost: false, isConsultation: false),
+        l10n.vidSelfViewLabel,
+      );
+      expect(
+        sessionSelfViewLabel(l10n, isHost: false, isConsultation: true),
+        l10n.vidSelfViewLabelConsultation,
+      );
+    });
+
+    testWidgets('the notary\'s room says "how your client will see you"', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await onAPhone(
+        tester,
+        room(isConsultation: false, isHost: true, selfView: tappableSurface()),
+      );
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(SessionLiveView)),
+      );
+      expect(find.bySemanticsLabel(l10n.vidSelfViewLabelHost), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.vidSelfViewLabel), findsNothing);
+      handle.dispose();
+    });
   });
 
   group('CONDEV15-T02 — an outcome is said when it happens', () {

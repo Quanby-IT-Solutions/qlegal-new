@@ -7,6 +7,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/session/data/consultation_share.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
@@ -47,6 +48,7 @@ class SessionLiveView extends StatelessWidget {
     this.consultationShare,
     this.consultationEntryOf,
     this.isConsultation = false,
+    this.isHost = false,
     this.onManageDocuments,
     this.onRetryMedia,
     this.onMediaSettings,
@@ -98,6 +100,9 @@ class SessionLiveView extends StatelessWidget {
 
   /// Words the shared live view for a consultation (CON-9).
   final bool isConsultation;
+
+  /// The viewer is the notary or the lawyer hosting the session (MQA-10).
+  final bool isHost;
   final VoidCallback? onManageDocuments;
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
@@ -456,9 +461,11 @@ class SessionLiveView extends StatelessWidget {
           // the video surface reached TalkBack as "Unlabelled, double-tap to activate"
           // (CON-21 step 5, 2026-10-09).
           child: Semantics(
-            label: isConsultation
-                ? l10n.vidSelfViewLabelConsultation
-                : l10n.vidSelfViewLabel,
+            label: sessionSelfViewLabel(
+              l10n,
+              isHost: isHost,
+              isConsultation: isConsultation,
+            ),
             image: true,
             excludeSemantics: true,
             child: SizedBox(
