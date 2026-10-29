@@ -49,6 +49,12 @@ enum FailureKind {
   /// kind of its own rather than a [forbidden], which sends the user to a human.
   identityUnverified,
 
+  /// A notarized document held back until the session fee, or the extra 30 minutes the
+  /// notary added, is paid (FLOW-4; `meeting-payment-gates.ts`). A 403 with a remedy of
+  /// the user's own, so a kind of its own rather than a [forbidden], which sends the user
+  /// to a human.
+  sessionFeeUnpaid,
+
   /// The thing being asked for is not there.
   notFound,
 
@@ -221,6 +227,7 @@ class QFailure {
     FailureKind.emailUnconfirmed => 'email_unconfirmed',
     FailureKind.termsRequired => 'terms_required',
     FailureKind.identityUnverified => 'identity_unverified',
+    FailureKind.sessionFeeUnpaid => 'session_fee_unpaid',
     FailureKind.notFound => 'not_found',
     FailureKind.conflict => 'duplicate_or_stale',
     FailureKind.validation => 'invalid_input',

@@ -4116,6 +4116,13 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get shellErrorSessionFeeTitle => 'This session isn\'t fully paid';
+
+  @override
+  String get shellErrorSessionFeeBody =>
+      'Pay the session fee, including any extra 30 minutes your notary added, and then you can open the document.';
+
+  @override
   String get vidExtPromptTitle => 'Add another 30 minutes?';
 
   @override
@@ -14282,6 +14289,14 @@ class AppL10nEnXa extends AppL10nEn {
   String vidExtConfirmReceipt(int amount) {
     return '«Çôñfîřm ₱$amount ng ang»';
   }
+
+  @override
+  String get shellErrorSessionFeeTitle =>
+      '«Ţĥîš šéššîôñ îšñ\'ţ fûļļÿ páîð ng ang mga sa»';
+
+  @override
+  String get shellErrorSessionFeeBody =>
+      '«Páÿ ţĥé šéššîôñ féé, îñçļûðîñğ áñÿ éxţřá 30 mîñûţéš ÿôûř ñôţářÿ áððéð, áñð ţĥéñ ÿôû çáñ ôpéñ ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get vidExtPromptTitle => '«Áðð áñôţĥéř 30 mîñûţéš? ng ang mga»';

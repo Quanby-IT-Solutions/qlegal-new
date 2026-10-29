@@ -28,6 +28,7 @@ class FailureMapper {
     FailureKind.emailUnconfirmed: 'QL32',
     FailureKind.termsRequired: 'QL33',
     FailureKind.identityUnverified: 'QL34',
+    FailureKind.sessionFeeUnpaid: 'QL35',
     FailureKind.notFound: 'QL40',
     FailureKind.conflict: 'QL41',
     FailureKind.validation: 'QL42',
@@ -59,6 +60,8 @@ class FailureMapper {
     // The acceptance step sends the user to the identity check, so no screen supplies an
     // alternative here either.
     FailureKind.identityUnverified: FailureRecovery.contactSupport,
+    // The words say what to pay; no screen has to supply an alternative.
+    FailureKind.sessionFeeUnpaid: FailureRecovery.contactSupport,
     FailureKind.notFound: FailureRecovery.alternative,
     FailureKind.conflict: FailureRecovery.alternative,
     FailureKind.validation: FailureRecovery.alternative,
@@ -178,6 +181,20 @@ class FailureMapper {
   /// ([FailureKind.identityUnverified]).
   static bool isPlatformEntryIdentityBody(Object? rawBody) =>
       _messageIs(rawBody, platformEntryIdentityMessage);
+
+  /// The sentences `meeting-payment-gates.ts` refuses a notarized document with while the
+  /// session fee, or the extra meeting time, is unpaid (FLOW-4).
+  // l10n-exempt-start: server sentences compared against and never shown (FR-GEN-05)
+  static const List<String> sessionFeeUnpaidMessages = <String>[
+    'Pay the extra meeting time on your session fee before viewing or downloading notarized documents',
+    'Complete session fee payment before viewing or downloading notarized documents',
+  ];
+  // l10n-exempt-end
+
+  /// Whether a 403 body is one of the session-fee gates (FLOW-4 AC 4). Compared by
+  /// sentence, as [isTermsRequiredBody]: the gate throws without a code. Never displayed.
+  static bool isSessionFeeUnpaidBody(Object? rawBody) =>
+      sessionFeeUnpaidMessages.any((String m) => _messageIs(rawBody, m));
 
   /// Whether [rawBody] carries exactly [expected] as its message, in either of the two
   /// places the server puts one: the nested Nest envelope's `error.message` and the flat
@@ -309,6 +326,9 @@ class FailureMapper {
       }
       if (isPlatformEntryIdentityBody(body)) {
         return of(FailureKind.identityUnverified, serverCode: code);
+      }
+      if (isSessionFeeUnpaidBody(body)) {
+        return of(FailureKind.sessionFeeUnpaid, serverCode: code);
       }
       return of(FailureKind.forbidden, serverCode: code);
     }

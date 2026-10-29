@@ -115,6 +115,10 @@ class FailureCopy {
         l10n.shellErrorIdentityTitle,
         l10n.shellErrorIdentityBody,
       ),
+      FailureKind.sessionFeeUnpaid => (
+        l10n.shellErrorSessionFeeTitle,
+        l10n.shellErrorSessionFeeBody,
+      ),
       FailureKind.notFound => (
         l10n.shellErrorNotFoundTitle,
         l10n.shellErrorNotFoundBody,

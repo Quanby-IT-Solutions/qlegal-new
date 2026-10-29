@@ -6918,6 +6918,18 @@ abstract class AppL10n {
   /// **'Confirm ₱{amount}'**
   String vidExtConfirmReceipt(int amount);
 
+  /// FLOW-4 AC 4 — a notarized document held back because the session fee or the extra 30 minutes is unpaid (server 403 from meeting-payment-gates.ts).
+  ///
+  /// In en, this message translates to:
+  /// **'This session isn\'t fully paid'**
+  String get shellErrorSessionFeeTitle;
+
+  /// FLOW-4 AC 4 — what to do about an unpaid session fee or extension before the notarized document opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay the session fee, including any extra 30 minutes your notary added, and then you can open the document.'**
+  String get shellErrorSessionFeeBody;
+
   /// FLOW-4 — the notary's prompt when a REN block reaches zero. Web's dialog title.
   ///
   /// In en, this message translates to:

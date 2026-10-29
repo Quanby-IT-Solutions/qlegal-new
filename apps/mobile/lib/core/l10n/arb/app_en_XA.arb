@@ -1138,6 +1138,8 @@
   "vidExtNotaryAwaitingReceipt": "«Ŵáîţîñğ fôř ţĥé çļîéñţ'š řéçéîpţ. ng ang mga sa»",
   "vidExtNotaryReceipt": "«Ţĥé çļîéñţ šéñţ á řéçéîpţ (řéféřéñçé {reference}). ng ang mga sa ay»",
   "vidExtConfirmReceipt": "«Çôñfîřm ₱{amount} ng ang»",
+  "shellErrorSessionFeeTitle": "«Ţĥîš šéššîôñ îšñ'ţ fûļļÿ páîð ng ang mga sa»",
+  "shellErrorSessionFeeBody": "«Páÿ ţĥé šéššîôñ féé, îñçļûðîñğ áñÿ éxţřá 30 mîñûţéš ÿôûř ñôţářÿ áððéð, áñð ţĥéñ ÿôû çáñ ôpéñ ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa»",
   "vidExtPromptTitle": "«Áðð áñôţĥéř 30 mîñûţéš? ng ang mga»",
   "vidExtPromptBody": "«Ţĥîš bļôçķ ĥáš éñðéð. Ţĥé ñéxţ 30 mîñûţéš šţářţ áfţéř ţĥé çļîéñţ páÿš ₱{amount}, áñð 1 Qřéðîţ îš çĥářğéð ŵĥéñ ţĥáţ páÿméñţ îš řéçéîvéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "vidExtPromptAdd": "«Áðð 30 mîñûţéš ng ang»",
