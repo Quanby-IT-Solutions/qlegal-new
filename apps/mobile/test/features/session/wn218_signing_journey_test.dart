@@ -342,6 +342,21 @@ void main() {
       expect(journey.stage, SigningStage.declined);
     });
 
+    test('MQA10-S01 waiting before the fields exist is the plot wait', () {
+      // Walked 10/29 with the notary on the phone: after "Not yet" on the plot question
+      // the room said "Waiting for Client Testing to sign first", though nothing had been
+      // sent and the client had nothing to sign.
+      final SigningJourney journey = journeyOf(
+        signers: roster(
+          meStatus: 'waiting',
+          otherStatus: 'current',
+          plotCompletedAt: null,
+        ),
+      );
+      expect(journey.stage, SigningStage.awaitingPlot);
+      expect(journey.canSignDocument, isFalse);
+    });
+
     test('waiting on someone else names them', () {
       final SigningJourney journey = journeyOf(
         signers: roster(meStatus: 'waiting', otherStatus: 'current'),

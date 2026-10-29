@@ -266,7 +266,14 @@ class SigningJourney {
             ? SigningStage.acknowledge
             : SigningStage.signDocument,
       ),
-      SignerTurn.waiting => base._as(SigningStage.waitingForTurn),
+      // **Nobody's turn has started until the fields exist** (MQA-10, 2026-10-29). The
+      // roster names a current signer before the notary has plotted, so "waiting for the
+      // client to sign" showed while the client had nothing to sign.
+      SignerTurn.waiting => base._as(
+        roster.fieldsPlaced
+            ? SigningStage.waitingForTurn
+            : SigningStage.awaitingPlot,
+      ),
     };
   }
 
