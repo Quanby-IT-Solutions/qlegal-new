@@ -91,8 +91,16 @@ export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
 /**
  * Decking: how long one ENP holds the exclusive right to approve a pool upload
  * before the deck advances to the next ENP in rotation.
+ * Three minutes is long enough to read the card and decide; opening a document
+ * pauses this clock instead of making the window longer.
  */
-export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 120_000
+export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 3 * 60 * 1000
+
+/** A document review can hold the deck this long. After that the decision clock runs again. */
+export const DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS = 10 * 60 * 1000
+
+/** If the review screen stops checking in, the decision clock resumes. */
+export const DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS = 45 * 1000
 
 /**
  * After the client denies an ENP who approved their upload, that ENP may approve
@@ -573,7 +581,7 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
-	/** Deadline for the client to pay the quote; null when no quote is active. */
+	/** Absolute payment deadline. Null until the ENP starts one. */
 	quoteExpiresAt: z.string().nullable().default(null),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().default(false),
@@ -672,6 +680,11 @@ export const DocumentReviewRequestSchema = z.object({
 	deckOfferedToViewer: z.boolean().optional().default(false),
 	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
 	deckOfferExpiresAt: z.string().nullable().optional().default(null),
+	/**
+	 * Decking: decision time frozen while this ENP has a document open.
+	 * Null when the turn clock is running.
+	 */
+	deckOfferPausedRemainingMs: z.number().int().nonnegative().nullable().optional().default(null),
 	/** `queued_1to1` admits signers one at a time; default is a shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
@@ -784,17 +797,6 @@ export const CreateDocumentReviewRequestSchema = z
 				})
 		}
 		const purpose = value.appointmentPurpose ?? "notarization"
-		const hasPreSignedDocument =
-			value.signingMode === "pre_signed" ||
-			(value.documents ?? []).some(doc => doc.signingDetails?.mode === "pre_signed")
-		if (purpose === "notarization" && value.notarizationType === "jurat" && hasPreSignedDocument) {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["signingMode"],
-				message:
-					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
-			})
-		}
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,

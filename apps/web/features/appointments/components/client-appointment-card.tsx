@@ -7,7 +7,7 @@ import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -31,6 +31,7 @@ import {
 	canAccessMeetingLobby,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -121,6 +122,16 @@ export function ClientAppointmentCard({
 	if (a.status === "pending") {
 		statusHint =
 			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	} else if (
+		a.status === "quote_sent" &&
+		a.quoteExpiresAt &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: a.quotePaymentChannel,
+			quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+			quoteTotalPhp: a.quoteTotalPhp ?? 0,
+		})
+	) {
+		statusHint = `Pay by ${formatQuoteDeadline(a.quoteExpiresAt)}. The quote can be cancelled if it is still unpaid.`
 	}
 
 	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
@@ -322,7 +333,7 @@ export function ClientAppointmentCard({
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex flex-wrap items-center gap-2">
-								<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+								<p className="truncate text-base font-semibold leading-snug sm:text-lg">
 									{a.enpName}
 								</p>
 								{statusBadge}

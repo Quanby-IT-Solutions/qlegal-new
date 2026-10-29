@@ -164,12 +164,28 @@ describe("externalProofPausesQuoteTimer", () => {
 		).toBe(true)
 	})
 
+	it("pauses when the receipt is stored but the proof form has not finished", () => {
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent({ status: "pending" }, { proofFileObjectId: "file-1" })
+			)
+		).toBe(true)
+	})
+
 	it("does not pause meeting-extension proofs or unsubmitted quotes", () => {
 		expect(externalProofPausesQuoteTimer(makeIntent())).toBe(false)
 		expect(
 			externalProofPausesQuoteTimer(
 				makeIntent(
 					{ status: "processing" },
+					{ proofFileObjectId: "file-1", renMeetingExtension: true }
+				)
+			)
+		).toBe(false)
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent(
+					{ status: "pending" },
 					{ proofFileObjectId: "file-1", renMeetingExtension: true }
 				)
 			)

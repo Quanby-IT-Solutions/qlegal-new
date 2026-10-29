@@ -2165,6 +2165,15 @@ export class MeetingSignersService {
 						)
 					}
 				}
+				// Older pre-signed projects enrolled the client from the stamp. Rebuild so
+				// Plot Signature Fields lists only the ENP who created the project.
+				if (isPreSignedEnpDoconchain) {
+					const presignedKey = `${apt.id}:${documentId}`
+					const presignedFail = this.lastApiIntegrationCreateFailureAt.get(presignedKey) ?? 0
+					if (Date.now() - presignedFail >= this.apiIntegrationCreateFailureCooldownMs) {
+						needsRecreate = true
+					}
+				}
 
 				if (needsRecreate) {
 					const cooldownKey = `${apt.id}:${documentId}`
@@ -4019,11 +4028,28 @@ export class MeetingSignersService {
 	}) {
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
-			await this.syncDoconchainProjectSigners({
-				...args,
-				signers: guestSigners,
-				signerRole: "Viewer",
+			const enp = await this.loadEnpRow(args.enpUserId)
+			if (!enp?.email) {
+				throw new Error("ENP profile email is required for DocOnChain signer registration")
+			}
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: true,
+				preferGenerated: true,
 			})
+			await this.dc.removeSignersExceptOwner({
+				token,
+				projectUuid: args.projectUuid,
+				ownerEmail: enp.email,
+			})
+			// Add Signer does not change an existing email. The stamp enrolled the principal as a
+			// Signer, so that row is removed first, then POST /projects/{uuid}/signers with Viewer.
+			if (guestSigners.length) {
+				await this.syncDoconchainProjectSigners({
+					...args,
+					signers: guestSigners,
+					signerRole: "Viewer",
+				})
+			}
 			return
 		}
 		if (!guestSigners.length) {
@@ -4077,17 +4103,31 @@ export class MeetingSignersService {
 			}
 
 			const emailNorm = meta.email.trim().toLowerCase()
-			await this.dc.ensureGuestParticipantRole({
-				token,
-				projectUuid: args.projectUuid,
-				email: meta.email,
-				firstName: meta.firstName,
-				lastName: meta.lastName,
-				sequence: signingGroup,
-				signerType: "GUEST",
-				signerRole: args.signerRole,
-				existing: existingByEmail.get(emailNorm) ?? null,
-			})
+			const existing = existingByEmail.get(emailNorm) ?? null
+			if (args.signerRole === "Viewer") {
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid: args.projectUuid,
+					email: meta.email,
+					firstName: meta.firstName,
+					lastName: meta.lastName,
+					sequence: signingGroup,
+					signerType: "GUEST",
+					signerRole: "Viewer",
+					existing,
+				})
+			} else {
+				if (existing) continue
+				await this.dc.addSigner({
+					token,
+					projectUuid: args.projectUuid,
+					email: meta.email,
+					firstName: meta.firstName,
+					lastName: meta.lastName,
+					sequence: signingGroup,
+					signerType: "GUEST",
+				})
+			}
 
 			this.log.debug(
 				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`

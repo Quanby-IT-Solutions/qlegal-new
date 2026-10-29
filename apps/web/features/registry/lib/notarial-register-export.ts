@@ -719,7 +719,7 @@ export function buildNotarialRegisterHtml(
   </table>
 
   <div class="footer">
-    <img class="quanby-logo" src="${escapeHtml(quanbyLogoUrl)}" alt="Quanby Legal" />
+    <img class="quanby-logo" src="${escapeHtml(quanbyLogoUrl)}" alt="${escapeHtml(brand.operator)}" />
     <div class="legend">
       <div><strong>Legend of columns:</strong></div>
       <div><span class="g">Green</span> – auto-filled data</div>

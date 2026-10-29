@@ -32,23 +32,19 @@ export function QuoteSigningModeField({
 	value,
 	onChange,
 	disabled,
-	notarizationType,
 }: {
 	idPrefix?: string
 	value: SigningMode
 	onChange: (next: SigningMode) => void
 	disabled?: boolean
-	notarizationType?: string
 }) {
-	const isJurat = notarizationType === "jurat"
-
 	return (
 		<div className="space-y-2">
 			<p className="text-sm font-medium">{CLIENT_SIGNING_STATUS_HEADING}</p>
 			<div className="grid gap-2 sm:grid-cols-2">
 				{OPTIONS.map(option => {
 					const selected = value === option.value
-					const optionDisabled = disabled || (isJurat && option.value === "pre_signed")
+					const optionDisabled = disabled
 					return (
 						<button
 							key={option.value}

@@ -1,8 +1,13 @@
-import { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "@repo/contracts"
+import {
+	DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS,
+} from "@repo/contracts"
 
 import {
 	computeDeckOfferExpiresAt,
 	DECK_PRESENCE_ONLINE_MS,
+	deckReviewPauseIsLive,
 	isDeckCandidateOnline,
 	pickNextDeckEnp,
 	type DeckCandidate,
@@ -68,14 +73,15 @@ describe("pickNextDeckEnp", () => {
 		expect(pickNextDeckEnp([a, b], NOW)?.userId).toBe("enp-a")
 	})
 
-	it("falls back to offline ENPs when nobody is online", () => {
+	it("does not offer the upload when nobody is online", () => {
 		const offlineIdle = candidate("offline-idle", { seenAgoMs: 60 * 60_000 })
 		const offlineServed = candidate("offline-served", {
 			seenAgoMs: 60 * 60_000,
 			offeredAgoMs: 5_000,
 		})
+		const neverSeen = candidate("never-seen")
 
-		expect(pickNextDeckEnp([offlineServed, offlineIdle], NOW)?.userId).toBe("offline-idle")
+		expect(pickNextDeckEnp([offlineServed, offlineIdle, neverSeen], NOW)).toBeNull()
 	})
 
 	it("does not mutate the caller's array", () => {
@@ -102,5 +108,44 @@ describe("computeDeckOfferExpiresAt", () => {
 		expect(computeDeckOfferExpiresAt(NOW).getTime()).toBe(
 			NOW.getTime() + DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS
 		)
+		expect(DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS).toBe(3 * 60 * 1000)
+	})
+})
+
+describe("deckReviewPauseIsLive", () => {
+	const pause = {
+		deckOfferPausedAt: new Date(NOW.getTime() - 60_000),
+		deckOfferPauseHeartbeatAt: new Date(NOW.getTime() - 10_000),
+		deckOfferPausedRemainingMs: 90_000,
+	}
+
+	it("stays live while the document is open and the review has not run out", () => {
+		expect(deckReviewPauseIsLive(pause, NOW)).toBe(true)
+	})
+
+	it("ends when the review screen stops checking in", () => {
+		expect(
+			deckReviewPauseIsLive(
+				{
+					...pause,
+					deckOfferPauseHeartbeatAt: new Date(
+						NOW.getTime() - DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS - 1
+					),
+				},
+				NOW
+			)
+		).toBe(false)
+	})
+
+	it("ends after the review hold cap so one open document cannot keep the upload", () => {
+		expect(
+			deckReviewPauseIsLive(
+				{
+					...pause,
+					deckOfferPausedAt: new Date(NOW.getTime() - DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS - 1),
+				},
+				NOW
+			)
+		).toBe(false)
 	})
 })

@@ -156,6 +156,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({

@@ -62,21 +62,23 @@ function isLandContractInstrument(name: string): boolean {
 }
 
 /**
- * Dedicated certificates only. Any other act (oath, copy certification, a plain
- * acknowledgment, and so on) uses DocOnChain template `0`.
+ * The notarial act picks the certificate. An acknowledgment uses the acknowledgment
+ * certificate for every document type. Jurat uses the jurat certificate. Other named
+ * acts use DocOnChain template `0`. Document type is only a fallback when the act is blank.
  */
 export function resolveDoconchainNotarialTemplate(input: {
 	documentType?: string | null
 	notarizationType?: string | null
 }): DoconchainNotarialTemplateId {
 	const name = input.documentType?.trim() ?? ""
-	const act = input.notarizationType?.trim() ?? ""
+	const act = (input.notarizationType?.trim() ?? "").toLowerCase()
 
 	if (act === "jurat") return 1
-	if (act && act !== "acknowledgment") return 0
+	if (act === "acknowledgment" || act === "acknowledgement") return 2
+	if (act) return 0
 	if (isMotorVehicleInstrument(name)) return 2
 	if (isLandContractInstrument(name)) return 3
-	if (!act && /\baffidavits?\b/i.test(name)) return 1
+	if (/\baffidavits?\b/i.test(name)) return 1
 	return 0
 }
 

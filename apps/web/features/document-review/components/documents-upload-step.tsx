@@ -63,7 +63,7 @@ interface DocumentsUploadStepProps {
 	onUploadLimitChange?: (limitMb: DocumentUploadLimitMb) => void
 	/** Show the 25 MB / 50 MB choice (authenticated flow). */
 	allowUploadLimitChoice?: boolean
-	/** Client-facing reminder for jurat documents, which must be uploaded unsigned. */
+	/** Any document type and notarial act may be uploaded already signed. */
 	showJuratUploadNotice?: boolean
 }
 
@@ -337,9 +337,9 @@ export function DocumentsUploadStep({
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
 				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-					If this document will be notarized as a jurat, upload it <strong>unsigned</strong> — the
-					principal must sign during the notarization session. Acknowledgement, affirmation and oath
-					documents may be pre-signed.
+					Any document type and notarial act can be uploaded already signed. When it is, only the
+					notary is the signer in the session. Upload it unsigned when the principal will sign during
+					the session.
 				</p>
 			) : null}
 			<section

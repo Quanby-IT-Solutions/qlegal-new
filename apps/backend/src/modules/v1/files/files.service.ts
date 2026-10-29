@@ -39,6 +39,7 @@ import {
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -152,7 +153,8 @@ export class FilesService {
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
 		private readonly storage: FileStorageAdapter,
-		private readonly compressionAgent: AiCompressionAgentService
+		private readonly compressionAgent: AiCompressionAgentService,
+		private readonly quoteExternalPayment: QuoteExternalPaymentService
 	) {}
 
 	async uploadMultipart(args: {
@@ -677,6 +679,9 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "quote_payment_proof",
 		})
+		// The proof form is a second request. Record the file now so a failed
+		// submit still keeps the quote out of the expiry sweep.
+		await this.quoteExternalPayment.rememberUploadedProof(args.appointmentId, fileObjectId)
 		return { fileObjectId }
 	}
 
