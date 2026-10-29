@@ -6,6 +6,7 @@ import {
 	buildClientTransactionRows,
 	clientTransactionsLocation,
 	clientTransactionsSearch,
+	clientTransactionTypeLabel,
 	filterClientTransactionRows,
 } from "./client-transaction-rows"
 
@@ -98,6 +99,42 @@ describe("buildClientTransactionRows", () => {
 	})
 })
 
+describe("clientTransactionTypeLabel", () => {
+	function labelFor(sessionMode: Appointment["sessionMode"], purpose = "notarization") {
+		const [row] = buildClientTransactionRows(
+			[
+				appointment({
+					id: `apt-${sessionMode}`,
+					status: "confirmed",
+					sessionMode,
+					appointmentPurpose: purpose as Appointment["appointmentPurpose"],
+				}),
+			],
+			[]
+		)
+		return row ? clientTransactionTypeLabel(row) : null
+	}
+
+	it("names the mode a notarization is attended in", () => {
+		expect(labelFor("remote")).toBe("Notarization · REN")
+		expect(labelFor("in_person")).toBe("Notarization · IEN")
+		expect(labelFor("hybrid")).toBe("Notarization · Hybrid")
+	})
+
+	it("names a consultation as a consultation, not as its mode", () => {
+		expect(labelFor("remote", "consultation")).toBe("Consultation · REN")
+	})
+
+	it("falls back to the service alone when no mode was recorded", () => {
+		expect(clientTransactionTypeLabel({ kind: "notarization", sessionMode: null })).toBe(
+			"Notarization"
+		)
+		expect(clientTransactionTypeLabel({ kind: "consultation", sessionMode: null })).toBe(
+			"Consultation"
+		)
+	})
+})
+
 describe("filterClientTransactionRows", () => {
 	const rows = buildClientTransactionRows(
 		[
@@ -124,6 +161,20 @@ describe("filterClientTransactionRows", () => {
 			now: new Date("2026-10-25T04:00:00.000Z"),
 		})
 		expect(filtered.map(row => row.title)).toEqual(["Legal Consultation"])
+	})
+
+	it("keeps remote notarizations under the Notarizations tab", () => {
+		const filtered = filterClientTransactionRows(rows, {
+			tab: "notarization",
+			status: "all",
+			date: "all",
+			documentType: "all",
+			query: "",
+			now: new Date("2026-10-25T04:00:00.000Z"),
+		})
+		// `ren` is a mode of notarization, not a service of its own — comparing it against the
+		// tab name dropped every remote booking from the tab it belongs to.
+		expect(filtered.map(row => row.id)).toEqual(["ren-1"])
 	})
 
 	it("matches a document name from the search box", () => {

@@ -1,11 +1,12 @@
 "use client"
 
-import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
+import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import type { HybridParticipant } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
+import { sessionModeIcon } from "@/features/appointments/lib/session-mode-icon"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -71,12 +72,6 @@ function ChoiceCard({
 			</span>
 		</button>
 	)
-}
-
-function sessionModeIcon(mode: WizardSessionMode): IconSvgElement {
-	if (mode === "remote") return Video01Icon
-	if (mode === "hybrid") return UserMultiple02Icon
-	return Building02Icon
 }
 
 export function UploadModeSection({

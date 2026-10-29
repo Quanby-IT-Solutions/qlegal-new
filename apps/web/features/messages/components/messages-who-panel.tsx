@@ -12,7 +12,13 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { brand } from "@/core/brand/brand"
-import { surfaceMark, surfaceSolid, surfaceText, type SurfaceTone } from "@/core/lib/surface-palette"
+import {
+	surfaceMark,
+	surfaceRail,
+	surfaceSolid,
+	surfaceText,
+	type SurfaceTone,
+} from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { useSupportPeersQuery, type DmPeer } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
@@ -89,13 +95,10 @@ export function MessagesWhoPanel() {
 
 	return (
 		<div className="flex flex-col gap-4 p-4">
-			<section className="bg-card rounded-xl border border-l-4 border-l-[#384B70] p-4">
+			<section className={cn("bg-card rounded-xl border border-l-4 p-4", surfaceRail.navy)}>
 				<div className="mb-3 flex items-center gap-2">
 					<span
-						className={cn(
-							"flex size-7 items-center justify-center rounded-md",
-							surfaceMark.navy
-						)}
+						className={cn("flex size-7 items-center justify-center rounded-md", surfaceMark.navy)}
 					>
 						<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
 					</span>
@@ -114,17 +117,16 @@ export function MessagesWhoPanel() {
 				</div>
 			</section>
 
-			<section className="bg-card rounded-xl border border-l-4 border-l-[#507687] p-4">
+			<section className={cn("bg-card rounded-xl border border-l-4 p-4", surfaceRail.teal)}>
 				<div className="mb-3 flex items-center gap-2">
 					<span
-						className={cn(
-							"flex size-7 items-center justify-center rounded-md",
-							surfaceMark.teal
-						)}
+						className={cn("flex size-7 items-center justify-center rounded-md", surfaceMark.teal)}
 					>
 						<HugeiconsIcon icon={Idea01Icon} className="size-4" />
 					</span>
-					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>Tips for a better experience</h2>
+					<h2 className={cn("text-sm font-medium", surfaceText.navy)}>
+						Tips for a better experience
+					</h2>
 				</div>
 				<ol className="flex flex-col gap-3">
 					{TIPS.map((tip, index) => (
