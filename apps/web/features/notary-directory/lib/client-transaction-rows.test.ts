@@ -116,13 +116,13 @@ describe("clientTransactionTypeLabel", () => {
 	}
 
 	it("names the mode a notarization is attended in", () => {
-		expect(labelFor("remote")).toBe("Notarization · REN")
-		expect(labelFor("in_person")).toBe("Notarization · IEN")
-		expect(labelFor("hybrid")).toBe("Notarization · Hybrid")
+		expect(labelFor("remote")).toBe("Notarization (REN)")
+		expect(labelFor("in_person")).toBe("Notarization (IEN)")
+		expect(labelFor("hybrid")).toBe("Notarization (Hybrid)")
 	})
 
 	it("names a consultation as a consultation, not as its mode", () => {
-		expect(labelFor("remote", "consultation")).toBe("Consultation · REN")
+		expect(labelFor("remote", "consultation")).toBe("Consultation (REN)")
 	})
 
 	it("falls back to the service alone when no mode was recorded", () => {

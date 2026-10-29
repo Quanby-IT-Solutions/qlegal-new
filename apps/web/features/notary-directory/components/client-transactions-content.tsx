@@ -306,8 +306,7 @@ export function ClientTransactionsContent({
 						Transactions
 					</h1>
 					<p className="text-muted-foreground max-w-2xl text-sm">
-						View and manage your notarizations, REN sessions, consultations, and documents — all in
-						one place.
+						View and manage your notarizations, consultations, and documents — all in one place.
 					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-2">

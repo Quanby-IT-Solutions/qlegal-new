@@ -74,12 +74,16 @@ export function clientTransactionService(kind: ClientTransactionKind): string {
 }
 
 /**
- * The Type column label: service and mode, always both.
+ * The Type column label: the service, then the mode in brackets — "Notarization (REN)".
  *
  * The column used to say "REN Session" for a remote notarization and a bare "Notarization" for
  * everything else — half service name, half mode name, with the mode shown for only one of the
  * three modes. A row reading "Notarization" was really an IEN or a Hybrid booking, and neither
- * word appeared anywhere. Naming both halves on every row is what makes the column readable.
+ * word appeared anywhere.
+ *
+ * The service leads and the mode is bracketed because that is the question the column is asked
+ * first: *is this a notarization or a consultation?* REN is an attendance mode, never a service
+ * of its own, and the shape says so — the same way "Remote (REN)" reads in the upload dialog.
  */
 export function clientTransactionTypeLabel(
 	row: Pick<ClientTransactionRow, "kind" | "sessionMode">
@@ -87,7 +91,7 @@ export function clientTransactionTypeLabel(
 	const service = clientTransactionService(row.kind)
 	// Nothing to qualify it with — an older row, or a source that never recorded the mode.
 	if (!row.sessionMode) return service
-	return `${service} · ${scNotarizationMode(row.sessionMode)}`
+	return `${service} (${scNotarizationMode(row.sessionMode)})`
 }
 
 export function clientStatusFromAppointment(
