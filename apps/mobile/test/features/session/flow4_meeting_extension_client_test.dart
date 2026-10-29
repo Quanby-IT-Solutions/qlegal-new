@@ -119,32 +119,36 @@ void main() {
   });
 
   group('FLOW4-X02 the client\'s writes', () {
-    test('cash, direct start and the receipt go to their routes', () async {
-      final b = backend(owedDirect);
-      final HttpMeetingExtensionClient client = HttpMeetingExtensionClient(
-        b.dio,
-      );
-      await client.payCash('a1');
-      await client.startDirect('a1');
-      await client.submitProof(
-        'a1',
-        proofFileObjectId: 'f1',
-        referenceNo: 'R-1',
-      );
+    test(
+      'online, cash, direct start and the receipt go to their routes',
+      () async {
+        final b = backend(owedDirect);
+        final HttpMeetingExtensionClient client = HttpMeetingExtensionClient(
+          b.dio,
+        );
+        await client.startOnline('a1');
+        await client.payCash('a1');
+        await client.startDirect('a1');
+        await client.submitProof(
+          'a1',
+          proofFileObjectId: 'f1',
+          referenceNo: 'R-1',
+        );
 
-      expect(
-        b.calls.map((RequestOptions c) => '${c.method} ${c.path}'),
-        <String>[
+        expect(b.calls.map((RequestOptions c) => '${c.method} ${c.path}'), <
+          String
+        >[
+          'POST $base/appointments/a1/meeting-payment',
           'POST $base/appointments/a1/meeting/extension-cash-payment',
           'POST $base/appointments/a1/meeting/extension-external-payment',
           'POST $base/appointments/a1/meeting/extension-external-payment/proof',
-        ],
-      );
-      expect(b.calls[2].data, <String, Object?>{
-        'proofFileObjectId': 'f1',
-        'referenceNo': 'R-1',
-      });
-    });
+        ]);
+        expect(b.calls[3].data, <String, Object?>{
+          'proofFileObjectId': 'f1',
+          'referenceNo': 'R-1',
+        });
+      },
+    );
   });
 
   group('FLOW4-X03 the notary\'s writes', () {

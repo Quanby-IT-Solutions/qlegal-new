@@ -72,6 +72,7 @@ class MeetingExtension {
 /// | Who | Route | Does |
 /// |---|---|---|
 /// | both | `GET /appointments/{id}/meeting-payment` | whether a block is owed, and how |
+/// | client | `POST /appointments/{id}/meeting-payment` | the online checkout (web's "Pay online") |
 /// | client | `POST …/meeting/extension-cash-payment` | will pay the ₱50 in cash |
 /// | client | `POST …/meeting/extension-external-payment` | will pay the notary directly |
 /// | client | `POST …/meeting/extension-external-payment/proof` | the receipt |
@@ -84,6 +85,9 @@ class MeetingExtension {
 /// user's decision, as for every other payment write.
 abstract interface class MeetingExtensionClient {
   Future<MeetingExtension> status(String appointmentId);
+
+  /// Creates or refreshes the online checkout; the result carries its `checkoutUrl`.
+  Future<MeetingExtension> startOnline(String appointmentId);
 
   Future<MeetingExtension> payCash(String appointmentId);
 
@@ -136,6 +140,10 @@ class HttpMeetingExtensionClient implements MeetingExtensionClient {
           '${_appointment(appointmentId)}/meeting-payment',
         )).data,
       );
+
+  @override
+  Future<MeetingExtension> startOnline(String appointmentId) =>
+      _post('${_appointment(appointmentId)}/meeting-payment');
 
   @override
   Future<MeetingExtension> payCash(String appointmentId) =>
