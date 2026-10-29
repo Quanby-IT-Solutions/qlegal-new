@@ -122,6 +122,7 @@ import {
 	normalizeMeetingAddress,
 	rememberEnpMeetingAddress,
 } from "../enp-saved-addresses/enp-saved-addresses.service"
+import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
 import {
 	assertMeetingDocumentRequestTotalBytes,
@@ -441,7 +442,8 @@ export class DocumentReviewRequestsService {
 		private readonly hybridSignerSetup: HybridSignerSetupService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
-		private readonly messages: MessagesService
+		private readonly messages: MessagesService,
+		private readonly enpPresence: EnpPresenceService
 	) {}
 
 	/** Close a document-review quote whose linked payment shell expired. */
@@ -689,9 +691,21 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
-		// An offline ENP does not see pool uploads. Presence is the same 3-minute
-		// window the deck uses to decide who may be offered a document.
-		const viewerOnline = canBrowseOpenPool ? await this.isEnpDeckOnline(ctx.userId) : false
+		// Logging in is not presence. The deck only offers to an ENP whose
+		// workspace heartbeat is inside the 3-minute window, and that heartbeat
+		// is otherwise written only by the websocket. The review list polls
+		// while the ENP app is open, so count that poll as being here — then a
+		// waiting upload can be offered in this same response.
+		const wasOnline = canBrowseOpenPool ? await this.isEnpDeckOnline(ctx.userId) : false
+		if (canBrowseOpenPool) {
+			const workspaceId = await this.deckViewerWorkspaceId(ctx)
+			if (workspaceId) {
+				await this.enpPresence.touchHeartbeat(ctx.userId, workspaceId)
+			}
+		}
+		const viewerOnline = canBrowseOpenPool
+			? wasOnline || (await this.isEnpDeckOnline(ctx.userId))
+			: false
 		// Decking: an upload reserved for another ENP is invisible to everyone
 		// else — including while the window is lapsed but not yet advanced.
 		// Leaking it in that gap made the card flicker into every ENP's list and
@@ -728,7 +742,12 @@ export class DocumentReviewRequestsService {
 		// them is already in their deck for this response.
 		if (canBrowseOpenPool && this.deckingEnabled()) {
 			const nowMs = Date.now()
-			if (nowMs - this.lazyDeckSweepAtMs > 10_000) {
+			const due = nowMs - this.lazyDeckSweepAtMs > 10_000
+			// A poll that just marked this ENP online must sweep now. The 10s
+			// throttle may have been spent by an earlier pass while they were
+			// still offline, which would leave the upload held and hidden.
+			const justCameOnline = viewerOnline && !wasOnline
+			if (due || justCameOnline) {
 				this.lazyDeckSweepAtMs = nowMs
 				const sweep = this.sweepExpiredDeckOffers().catch(() => {})
 				if (viewerOnline) await sweep
@@ -6512,6 +6531,17 @@ export class DocumentReviewRequestsService {
 			return Number.isNaN(parsed.getTime()) ? null : parsed
 		}
 		return new Map(presence.map(row => [row.userId, toDate(row.lastSeenAt)]))
+	}
+
+	/** Workspace the deck should stamp when this ENP is using the app. */
+	private async deckViewerWorkspaceId(ctx: QlegalSessionContext): Promise<string | null> {
+		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
+		return enp?.subOrgId ?? null
 	}
 
 	private async isEnpDeckOnline(userId: string, now = new Date()): Promise<boolean> {

@@ -76,6 +76,13 @@ describe("decking source contract", () => {
 		// an online ENP is offered the turn; an exhausted deck is the open fallback.
 		expect(listFn).toContain("isEnpDeckOnline")
 		expect(listFn).toContain("isNotNull(documentReviewRequests.deckExhaustedAt)")
+		// Opening the ENP app polls this list. That poll is presence, so the
+		// only logged-in notary is online even when the websocket never stamped.
+		const heartbeatAt = listFn.indexOf("touchHeartbeat")
+		const onlineAfterHeartbeat = listFn.indexOf("isEnpDeckOnline", heartbeatAt)
+		expect(heartbeatAt).toBeGreaterThan(-1)
+		expect(onlineAfterHeartbeat).toBeGreaterThan(heartbeatAt)
+		expect(listFn).toContain("justCameOnline")
 		// …so reads must keep the deck alive if the cron dies.
 		expect(listFn).toContain("sweepExpiredDeckOffers")
 		expect(listFn).toContain("lazyDeckSweepAtMs")

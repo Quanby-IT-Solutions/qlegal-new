@@ -150,6 +150,7 @@ function makeService() {
 		{} as never,
 		hybridSignerSetup as never,
 		{} as never,
+		{} as never,
 		{} as never
 	)
 	const internals = service as unknown as Record<
