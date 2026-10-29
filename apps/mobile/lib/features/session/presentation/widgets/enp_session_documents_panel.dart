@@ -358,14 +358,24 @@ class _SignerPickerState extends State<_SignerPicker> {
     height: MediaQuery.sizeOf(context).height * .85,
     child: Column(
       children: [
-        ListTile(
-          title: Text(context.l10n.enpSessionDocsAssignSigners),
-          subtitle: Text(context.l10n.enpSessionDocsAssignHelp),
-        ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             children: [
+              // In the list, not above it (MQA-10, 200% on 375x667): pinned, the heading
+              // and its help took the sheet's whole height and the column overflowed.
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.l10n.enpSessionDocsAssignSigners),
+                subtitle: Text(context.l10n.enpSessionDocsAssignHelp),
+              ),
+              // Why Save is off, read before the list rather than pinned over it: at 200%
+              // the pinned line and the button alone outgrew the sheet.
+              if (!_canSave)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text(context.l10n.enpSessionDocsSelectRequired),
+                ),
               for (final p in [
                 ...widget.participants.where((p) => !_isNotary(p)),
                 ...widget.participants.where(_isNotary),
@@ -406,15 +416,17 @@ class _SignerPickerState extends State<_SignerPicker> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          // The bottom inset too (MQA-10 walk, 10/29): `useSafeArea` pads only the top and
+          // sides, and the help pill floating there cut Save to "Save signer assign".
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!_canSave)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: Text(context.l10n.enpSessionDocsSelectRequired),
-                ),
               FilledButton(
                 onPressed: !_canSave
                     ? null
