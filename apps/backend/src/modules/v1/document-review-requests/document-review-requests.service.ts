@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import {
 	alignSlotsWithParticipants,
@@ -153,7 +153,12 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
-import { computeDeckOfferExpiresAt, pickNextDeckEnp, type DeckCandidate } from "./lib/deck-rotation"
+import {
+	computeDeckOfferExpiresAt,
+	deckReviewPauseIsLive,
+	pickNextDeckEnp,
+	type DeckCandidate,
+} from "./lib/deck-rotation"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import {
 	classifyEnpApproval,
@@ -1957,6 +1962,9 @@ export class DocumentReviewRequestsService {
 				offersOpenUntil: null,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				updatedAt: now,
 			})
 			.where(
@@ -6282,6 +6290,9 @@ export class DocumentReviewRequestsService {
 				offersOpenUntil: null,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				// Restart the rotation among ENPs who have not yet had a turn on
 				// this upload (the turns ledger keeps past decliners excluded).
 				deckExhaustedAt: null,
@@ -6572,8 +6583,8 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		if (
 			row.deckOfferedEnpUserId &&
-			row.deckOfferExpiresAt &&
-			row.deckOfferExpiresAt.getTime() > now.getTime()
+			(deckReviewPauseIsLive(row, now) ||
+				(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > now.getTime()))
 		) {
 			return // a live window is already running
 		}
@@ -6607,6 +6618,9 @@ export class DocumentReviewRequestsService {
 				.set({
 					deckOfferedEnpUserId: picked.userId,
 					deckOfferExpiresAt: expiresAt,
+					deckOfferPausedAt: null,
+					deckOfferPauseHeartbeatAt: null,
+					deckOfferPausedRemainingMs: null,
 					updatedAt: now,
 				})
 				.where(
@@ -6663,6 +6677,9 @@ export class DocumentReviewRequestsService {
 				deckExhaustedAt: now,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				updatedAt: now,
 			})
 			.where(
@@ -6689,7 +6706,14 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const [cleared] = await db
 			.update(documentReviewRequests)
-			.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: now })
+			.set({
+				deckOfferedEnpUserId: null,
+				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
+				updatedAt: now,
+			})
 			.where(
 				and(
 					eq(documentReviewRequests.id, id),
@@ -6717,12 +6741,145 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([cleared], { viewerUserId: ctx.userId }))[0]!
 	}
 
+	/** Freeze this ENP's decision clock while they have an uploaded document open. */
+	async pauseDeckOffer(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const now = new Date()
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row || row.status !== "open" || row.deckOfferedEnpUserId !== ctx.userId) {
+			throw new ORPCError("BAD_REQUEST", { message: "This upload is not currently offered to you" })
+		}
+		if (deckReviewPauseIsLive(row, now)) {
+			const [beat] = await db
+				.update(documentReviewRequests)
+				.set({ deckOfferPauseHeartbeatAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(documentReviewRequests.id, id),
+						eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+						isNotNull(documentReviewRequests.deckOfferPausedAt)
+					)
+				)
+				.returning()
+			return (await this.shapeMany([beat ?? row], { viewerUserId: ctx.userId }))[0]!
+		}
+		if (!row.deckOfferExpiresAt || row.deckOfferExpiresAt.getTime() <= now.getTime()) {
+			throw new ORPCError("BAD_REQUEST", { message: "Your turn to review this upload has ended" })
+		}
+		const remainingMs = Math.max(0, row.deckOfferExpiresAt.getTime() - now.getTime())
+		const [paused] = await db
+			.update(documentReviewRequests)
+			.set({
+				deckOfferPausedAt: now,
+				deckOfferPauseHeartbeatAt: now,
+				deckOfferPausedRemainingMs: remainingMs,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, id),
+					eq(documentReviewRequests.status, "open"),
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+					isNull(documentReviewRequests.deckOfferPausedAt),
+					gt(documentReviewRequests.deckOfferExpiresAt, now)
+				)
+			)
+			.returning()
+		if (!paused) {
+			throw new ORPCError("BAD_REQUEST", { message: "Your turn to review this upload has ended" })
+		}
+		return (await this.shapeMany([paused], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/** Start the decision clock again from the time that was left when the document opened. */
+	async resumeDeckOffer(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const now = new Date()
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Review request not found" })
+		if (row.deckOfferedEnpUserId !== ctx.userId || row.deckOfferPausedRemainingMs == null) {
+			return (await this.shapeMany([row], { viewerUserId: ctx.userId }))[0]!
+		}
+		const remainingMs = Math.max(0, row.deckOfferPausedRemainingMs)
+		const [resumed] = await db
+			.update(documentReviewRequests)
+			.set({
+				deckOfferExpiresAt: new Date(now.getTime() + remainingMs),
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, id),
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+					isNotNull(documentReviewRequests.deckOfferPausedAt)
+				)
+			)
+			.returning()
+		return (await this.shapeMany([resumed ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/** A closed tab or a review held too long gives the decision clock back its leftover time. */
+	private async releaseStaleDeckReviewPauses(now: Date): Promise<void> {
+		const rows = await db
+			.select({
+				id: documentReviewRequests.id,
+				deckOfferPausedAt: documentReviewRequests.deckOfferPausedAt,
+				deckOfferPauseHeartbeatAt: documentReviewRequests.deckOfferPauseHeartbeatAt,
+				deckOfferPausedRemainingMs: documentReviewRequests.deckOfferPausedRemainingMs,
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNotNull(documentReviewRequests.deckOfferPausedAt)
+				)
+			)
+		for (const row of rows) {
+			if (deckReviewPauseIsLive(row, now)) continue
+			const remainingMs = Math.max(0, row.deckOfferPausedRemainingMs ?? 0)
+			await db
+				.update(documentReviewRequests)
+				.set({
+					deckOfferExpiresAt: new Date(now.getTime() + remainingMs),
+					deckOfferPausedAt: null,
+					deckOfferPauseHeartbeatAt: null,
+					deckOfferPausedRemainingMs: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(documentReviewRequests.id, row.id),
+						eq(documentReviewRequests.deckOfferPausedAt, row.deckOfferPausedAt!)
+					)
+				)
+		}
+	}
+
 	/**
 	 * Advance every deck whose exclusive window has lapsed. Called by the decking
 	 * cron; returns how many uploads were advanced.
 	 */
 	async sweepExpiredDeckOffers(now = new Date()): Promise<number> {
 		if (!this.deckingEnabled()) return 0
+		await this.releaseStaleDeckReviewPauses(now)
 
 		const rows = await db
 			.select({
@@ -6735,6 +6892,7 @@ export class DocumentReviewRequestsService {
 					eq(documentReviewRequests.status, "open"),
 					isNull(documentReviewRequests.enpUserId),
 					isNotNull(documentReviewRequests.deckOfferedEnpUserId),
+					isNull(documentReviewRequests.deckOfferPausedAt),
 					lte(documentReviewRequests.deckOfferExpiresAt, now)
 				)
 			)
@@ -6744,13 +6902,21 @@ export class DocumentReviewRequestsService {
 			try {
 				const [cleared] = await db
 					.update(documentReviewRequests)
-					.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: new Date() })
+					.set({
+						deckOfferedEnpUserId: null,
+						deckOfferExpiresAt: null,
+						deckOfferPausedAt: null,
+						deckOfferPauseHeartbeatAt: null,
+						deckOfferPausedRemainingMs: null,
+						updatedAt: new Date(),
+					})
 					.where(
 						and(
 							eq(documentReviewRequests.id, row.id),
 							eq(documentReviewRequests.status, "open"),
 							isNull(documentReviewRequests.enpUserId),
 							eq(documentReviewRequests.deckOfferedEnpUserId, row.deckOfferedEnpUserId!),
+							isNull(documentReviewRequests.deckOfferPausedAt),
 							lte(documentReviewRequests.deckOfferExpiresAt, now)
 						)
 					)
@@ -8161,10 +8327,19 @@ export class DocumentReviewRequestsService {
 				deckOfferedToViewer:
 					Boolean(viewerUserId) &&
 					row.deckOfferedEnpUserId === viewerUserId &&
-					Boolean(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > Date.now()),
+					(deckReviewPauseIsLive(row, new Date()) ||
+						Boolean(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > Date.now())),
 				deckOfferExpiresAt:
-					viewerUserId && row.deckOfferedEnpUserId === viewerUserId
+					viewerUserId &&
+					row.deckOfferedEnpUserId === viewerUserId &&
+					!deckReviewPauseIsLive(row, new Date())
 						? dateToIsoOrNull(row.deckOfferExpiresAt)
+						: null,
+				deckOfferPausedRemainingMs:
+					viewerUserId &&
+					row.deckOfferedEnpUserId === viewerUserId &&
+					deckReviewPauseIsLive(row, new Date())
+						? row.deckOfferPausedRemainingMs
 						: null,
 				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				initiatedBy: row.initiatedBy ?? "client",

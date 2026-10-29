@@ -5028,6 +5028,12 @@ export const documentReviewRequests = createTable(
 			.references(() => users.id, { onDelete: "set null" }),
 		/** Decking: when the current exclusive offer lapses and the deck advances. */
 		deckOfferExpiresAt: t.timestamp("deck_offer_expires_at"),
+		/** Decking: when this ENP opened a document and froze the decision clock. */
+		deckOfferPausedAt: t.timestamp("deck_offer_paused_at"),
+		/** Decking: last check-in while that document is still open. */
+		deckOfferPauseHeartbeatAt: t.timestamp("deck_offer_pause_heartbeat_at"),
+		/** Decking: decision time left, in ms, frozen at the moment the document opened. */
+		deckOfferPausedRemainingMs: t.integer("deck_offer_paused_remaining_ms"),
 		/**
 		 * Decking: set once every eligible ENP has had a turn without accepting.
 		 * From then on the upload is open to any certified ENP (legacy behavior)

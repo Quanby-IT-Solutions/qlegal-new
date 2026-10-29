@@ -320,6 +320,26 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.pauseDeckOffer)
+	async pauseDeckOffer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.pauseDeckOffer).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.pauseDeckOffer(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.resumeDeckOffer)
+	async resumeDeckOffer(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.resumeDeckOffer).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.resumeDeckOffer(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.getClientKycId)
 	async getClientKycId(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.getClientKycId).handler(

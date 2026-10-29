@@ -1,4 +1,8 @@
-import { DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS } from "@repo/contracts"
+import {
+	DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS,
+	DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS,
+} from "@repo/contracts"
 
 /**
  * Decking replaces the open-pool broadcast free-for-all — where every certified
@@ -53,4 +57,24 @@ export function pickNextDeckEnp(candidates: DeckCandidate[], now: Date): DeckCan
 /** When the next deck turn lapses if the ENP neither approves nor passes. */
 export function computeDeckOfferExpiresAt(now: Date = new Date()): Date {
 	return new Date(now.getTime() + DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS)
+}
+
+export interface DeckReviewPause {
+	deckOfferPausedAt: Date | null
+	deckOfferPauseHeartbeatAt: Date | null
+	deckOfferPausedRemainingMs: number | null
+}
+
+/** True while an open document is still holding this turn, and the hold has not gone stale. */
+export function deckReviewPauseIsLive(pause: DeckReviewPause, now: Date): boolean {
+	if (!pause.deckOfferPausedAt || pause.deckOfferPausedRemainingMs == null) return false
+	const heartbeat = pause.deckOfferPauseHeartbeatAt ?? pause.deckOfferPausedAt
+	if (now.getTime() - heartbeat.getTime() > DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS) return false
+	if (
+		now.getTime() - pause.deckOfferPausedAt.getTime() >
+		DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS
+	) {
+		return false
+	}
+	return true
 }
