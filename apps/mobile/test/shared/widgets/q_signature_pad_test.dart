@@ -157,4 +157,24 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'a stroke that runs past the pad is not painted outside it (MQA-6)',
+    (WidgetTester tester) async {
+      // Walked 10/29: a stroke started in the pad and dragged down kept painting over
+      // "Clear and start again", "Use this signature" and the error below them.
+      await pump(tester);
+      final Rect canvas = tester.getRect(canvasFinder());
+      await tester.dragFrom(canvas.center, Offset(0, canvas.height * 2));
+      await tester.pump();
+
+      expect(controller.isEmpty, isFalse);
+      expect(
+        tester.renderObject(find.byType(QSignaturePad)),
+        paints
+          ..clipRRect()
+          ..path(style: PaintingStyle.stroke),
+      );
+    },
+  );
 }

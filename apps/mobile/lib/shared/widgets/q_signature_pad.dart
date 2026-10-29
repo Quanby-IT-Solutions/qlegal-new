@@ -194,12 +194,18 @@ class _QSignaturePadState extends State<QSignaturePad> {
                             };
                           }),
                     },
-                    child: CustomPaint(
-                      painter: _SignaturePainter(
-                        strokes: widget.controller._strokes,
-                        color: theme.colorScheme.onSurface,
+                    // **Clipped to the box** (MQA-6, 2026-10-29). The recognizer keeps a
+                    // stroke that leaves the canvas, and a `CustomPaint` does not clip, so
+                    // a drag downwards painted over the buttons and the error below.
+                    child: ClipRRect(
+                      borderRadius: AppRadius.mdAll,
+                      child: CustomPaint(
+                        painter: _SignaturePainter(
+                          strokes: widget.controller._strokes,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                        child: const SizedBox.expand(),
                       ),
-                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),
