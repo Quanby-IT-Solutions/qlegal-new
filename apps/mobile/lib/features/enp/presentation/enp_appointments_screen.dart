@@ -1018,6 +1018,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           f['displayName'] as String? ?? context.l10n.enpApptsDocument,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
+        // FLOW-5: the client's purpose, as the quote sheet and web's card show it. It is
+        // what the notarial register records, so the notary reads it before quoting.
+        if ((f['purposeOfNotarization'] as String? ?? '').trim().isNotEmpty)
+          Text(
+            context.l10n.enpQuotePurpose(
+              (f['purposeOfNotarization'] as String).trim(),
+            ),
+          ),
         Text(
           context.l10n.enpApptsFileSizeKb(
             ((f['sizeBytes'] as num? ?? 0) / 1024).toStringAsFixed(1),

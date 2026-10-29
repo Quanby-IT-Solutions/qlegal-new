@@ -737,7 +737,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             ),
             item(
               context.l10n.enpDetailQuote,
-              amount > 0 ? money(amount) : context.l10n.enpDetailNotQuotedYet,
+              // A PHP 0 quote is still a quote (FLOW-5 walk, 10/29): the sent date, not
+              // the amount, says whether one went out.
+              amount > 0 || r.text('quoteSentAt').isNotEmpty
+                  ? money(amount)
+                  : context.l10n.enpDetailNotQuotedYet,
             ),
             item(
               context.l10n.enpDetailDocuments,
