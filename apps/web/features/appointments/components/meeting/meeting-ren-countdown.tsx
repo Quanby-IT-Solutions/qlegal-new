@@ -8,8 +8,11 @@ import { toast } from "sonner"
 
 import { cn } from "@/core/lib/utils"
 
-/** The banner inside the video appears for the last five minutes of the booked time. */
+/** The banner inside the video, and the ENP extend button, appear for the last five minutes. */
 const BANNER_FROM_SECONDS = 5 * 60
+
+/** Matches the server window after zero during which the ENP can still add a block. */
+const EXTEND_AFTER_END_MS = 2 * 60_000
 
 /**
  * Warnings before the booked time runs out, once each per meeting end time. At zero the
@@ -64,6 +67,14 @@ function useMeetingTimeLeft(meetingEndsAt: string | null | undefined) {
 		nowMs,
 		remainingSeconds: endsAtMs ? Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000)) : null,
 	}
+}
+
+/** True in the last five minutes, and for a short time after the clock hits zero. */
+export function useRenExtendOfferOpen(meetingEndsAt: string | null | undefined): boolean {
+	const { endsAtMs, nowMs } = useMeetingTimeLeft(meetingEndsAt)
+	if (endsAtMs === null) return false
+	const remainingMs = endsAtMs - nowMs
+	return remainingMs <= BANNER_FROM_SECONDS * 1000 && remainingMs >= -EXTEND_AFTER_END_MS
 }
 
 export function MeetingRenCountdown({

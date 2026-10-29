@@ -2200,7 +2200,7 @@ export class SessionsService {
 		})
 	}
 
-	/** ENP asks for another 30 minutes, or confirms a cash ₱50. Without confirm, this only reads the timer. */
+	/** ENP adds another 30 minutes. Without confirm, this only reads the timer. */
 	async syncMeetingTimeBlock(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -2308,7 +2308,7 @@ export class SessionsService {
 		}
 
 		const result = await this.tokens.syncMeetingTimeBlocks(appointmentId, { confirmExtension })
-		if (confirmExtension && result.charged && result.sessionRoomId) {
+		if (confirmExtension && result.sessionRoomId && result.meetingEndsAt) {
 			const payload = {
 				sessionRoomId: result.sessionRoomId,
 				appointmentId,

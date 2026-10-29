@@ -1,9 +1,13 @@
 import {
 	applyRenMeetingExtensionFee,
 	appointmentAcceptsQuotePaymentProof,
+	REN_MEETING_BLOCK_MS,
 	REN_MEETING_EXTENSION_PHP,
 	renExtensionAmountStillOwedPhp,
 	renExtensionClientPhpPerBlock,
+	renExtensionClockAlreadyApplied,
+	renMeetingEndsAfterEnpExtend,
+	renMeetingExtensionOfferOpen,
 } from "./ren-meeting-extension"
 
 describe("REN meeting extension fee", () => {
@@ -51,6 +55,58 @@ describe("REN meeting extension fee", () => {
 		expect(applyRenMeetingExtensionFee(breakdown, 2, renExtensionClientPhpPerBlock(0))).toBe(
 			breakdown
 		)
+	})
+})
+
+describe("REN extend offer", () => {
+	const endsAt = 1_000_000
+
+	it("stays closed until five minutes are left", () => {
+		expect(
+			renMeetingExtensionOfferOpen({ nowMs: endsAt - 5 * 60_000 - 1, meetingEndsAtMs: endsAt })
+		).toBe(false)
+		expect(
+			renMeetingExtensionOfferOpen({ nowMs: endsAt - 5 * 60_000, meetingEndsAtMs: endsAt })
+		).toBe(true)
+	})
+
+	it("stays open for the short decision window after zero", () => {
+		expect(renMeetingExtensionOfferOpen({ nowMs: endsAt + 60_000, meetingEndsAtMs: endsAt })).toBe(
+			true
+		)
+		expect(
+			renMeetingExtensionOfferOpen({ nowMs: endsAt + 2 * 60_000 + 1, meetingEndsAtMs: endsAt })
+		).toBe(false)
+	})
+
+	it("adds 30 minutes onto the time still left", () => {
+		const nowMs = endsAt - 4 * 60_000
+		expect(renMeetingEndsAfterEnpExtend({ nowMs, meetingEndsAtMs: endsAt })).toBe(
+			endsAt + REN_MEETING_BLOCK_MS
+		)
+	})
+
+	it("adds 30 minutes from now once the block has already ended", () => {
+		const nowMs = endsAt + 30_000
+		expect(renMeetingEndsAfterEnpExtend({ nowMs, meetingEndsAtMs: endsAt })).toBe(
+			nowMs + REN_MEETING_BLOCK_MS
+		)
+	})
+
+	it("treats a clock that already moved with the request as applied", () => {
+		const requestedAt = 500
+		expect(
+			renExtensionClockAlreadyApplied({
+				extensionRequestedAtMs: requestedAt,
+				meetingEndsAtMs: requestedAt + REN_MEETING_BLOCK_MS,
+			})
+		).toBe(true)
+		expect(
+			renExtensionClockAlreadyApplied({
+				extensionRequestedAtMs: requestedAt,
+				meetingEndsAtMs: requestedAt + 4 * 60_000,
+			})
+		).toBe(false)
 	})
 })
 

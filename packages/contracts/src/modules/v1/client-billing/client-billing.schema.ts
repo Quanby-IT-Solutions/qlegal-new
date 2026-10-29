@@ -166,6 +166,11 @@ export const EndClientBillingRetainerInputSchema = z.object({
 	accountId: z.string().min(1),
 })
 
+export const UpdateClientBillingRetainerCoverageInputSchema = z.object({
+	accountId: z.string().min(1),
+	coverage: z.string().trim().min(1).max(500),
+})
+
 export const UpdateClientBillingAccountInputSchema = z.object({
 	accountId: z.string().min(1),
 	status: ClientBillingAccountStatusEnum.optional(),
@@ -205,6 +210,9 @@ export type ClientBillingRetainerStatus = z.infer<typeof ClientBillingRetainerSt
 export type ClientBillingRetainer = z.infer<typeof ClientBillingRetainerSchema>
 export type SetClientBillingRetainerInput = z.infer<typeof SetClientBillingRetainerInputSchema>
 export type EndClientBillingRetainerInput = z.infer<typeof EndClientBillingRetainerInputSchema>
+export type UpdateClientBillingRetainerCoverageInput = z.infer<
+	typeof UpdateClientBillingRetainerCoverageInputSchema
+>
 export type ClientBillingAccountStatus = z.infer<typeof ClientBillingAccountStatusEnum>
 export type ClientBillingChargeKind = z.infer<typeof ClientBillingChargeKindEnum>
 export type ClientBillingStatementStatus = z.infer<typeof ClientBillingStatementStatusEnum>
