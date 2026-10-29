@@ -215,28 +215,19 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(left: AppSpacing.sm),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
-                    ),
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        // No ellipsis. SF-03 requires layouts to "reflow and scroll
-                        // rather than shrink text", and a truncated document name at 200%
-                        // is the one piece of text on this screen the user most needs to
-                        // read — it is how they know they opened the right document.
-                        child: Text(
-                          widget.document.title,
-                          style: theme.textTheme.titleLarge,
-                        ),
-                      ),
-                    ),
-                  ],
+              // **Only Back is pinned** (MQA-6, 2026-10-29). The title used to sit beside it,
+              // unellipsised for SF-03, and at 200% it wrapped to four lines and held a third
+              // of a 375x667 screen while the page scrolled under it. The summary card below
+              // already names the document, so the pinned copy was a duplicate; that one is
+              // now the screen's heading and scrolls with the page, still whole.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
+                  ),
                 ),
               ),
 
@@ -770,7 +761,13 @@ class _SummaryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(document.title, style: theme.textTheme.titleMedium),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    document.title,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
                 if (document.updatedAt case final DateTime at) ...<Widget>[
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
