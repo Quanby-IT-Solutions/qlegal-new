@@ -21,7 +21,7 @@ export function lobbyMediaIssue(error: unknown): LobbyMediaIssue {
 export function lobbyMediaIssueMessage(issue: LobbyMediaIssue): string {
 	switch (issue) {
 		case "denied":
-			return "The browser blocked the camera or microphone. Choose Allow on the permission prompt. If you already dismissed it, open the lock icon in the address bar and set Camera and Microphone to Allow, then try again."
+			return "The browser blocked the camera or microphone. Use the browser button to enable them. If that prompt does not appear, open the lock icon in the address bar and set Camera and Microphone to Allow, then try again."
 		case "missing":
 			return "No working camera or microphone was found. Connect both devices, then try again."
 		case "busy":

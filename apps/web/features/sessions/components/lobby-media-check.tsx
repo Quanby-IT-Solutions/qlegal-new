@@ -20,6 +20,7 @@ import {
 	requestLobbyCameraAndMicrophone,
 	type LobbyMediaIssue,
 } from "../lib/lobby-media-access"
+import { BrowserCameraEnable } from "./browser-permission-controls"
 
 function stopStream(stream: MediaStream | null) {
 	stream?.getTracks().forEach(track => track.stop())
@@ -69,11 +70,14 @@ export function LobbyMediaCheck({
 	className,
 	onReadyChange,
 	release = false,
+	compact = false,
 }: {
 	className?: string
 	onReadyChange?: (ready: boolean) => void
 	/** Stop the preview while the meeting is opening so the camera is free for the call. */
 	release?: boolean
+	/** Shorter preview so the check can sit beside the acknowledgment. */
+	compact?: boolean
 }) {
 	const videoRef = React.useRef<HTMLVideoElement>(null)
 	const levelRef = React.useRef<HTMLDivElement>(null)
@@ -92,6 +96,40 @@ export function LobbyMediaCheck({
 		setReady(next)
 		onReadyChangeRef.current?.(next)
 	}, [])
+
+	const adoptStream = React.useCallback(
+		(stream: MediaStream, generation: number) => {
+			if (generation !== generationRef.current) {
+				stopStream(stream)
+				return false
+			}
+			const liveVideo = stream.getVideoTracks().some(track => track.readyState === "live")
+			const liveAudio = stream.getAudioTracks().some(track => track.readyState === "live")
+			if (!liveVideo || !liveAudio) {
+				stopStream(stream)
+				publishReady(false)
+				setIssue("missing")
+				setRequesting(false)
+				return false
+			}
+			if (streamRef.current && streamRef.current !== stream) stopStream(streamRef.current)
+			streamRef.current = stream
+			const video = videoRef.current
+			if (video) {
+				try {
+					video.srcObject = stream
+					void video.play()?.catch(() => {})
+				} catch {
+					// The permission is what unblocks the meeting. Preview is extra.
+				}
+			}
+			setIssue(null)
+			publishReady(true)
+			setRequesting(false)
+			return true
+		},
+		[publishReady]
+	)
 
 	const requestAccess = React.useCallback(async () => {
 		const generation = ++generationRef.current
@@ -117,29 +155,7 @@ export function LobbyMediaCheck({
 			const stream = await requestLobbyCameraAndMicrophone(constraints =>
 				navigator.mediaDevices.getUserMedia(constraints)
 			)
-			if (generation !== generationRef.current) {
-				stopStream(stream)
-				return
-			}
-			const liveVideo = stream.getVideoTracks().some(track => track.readyState === "live")
-			const liveAudio = stream.getAudioTracks().some(track => track.readyState === "live")
-			if (!liveVideo || !liveAudio) {
-				stopStream(stream)
-				publishReady(false)
-				setIssue("missing")
-				return
-			}
-			streamRef.current = stream
-			const video = videoRef.current
-			if (video) {
-				try {
-					video.srcObject = stream
-					void video.play()?.catch(() => {})
-				} catch {
-					// The permission is what unblocks the meeting. Preview is extra.
-				}
-			}
-			publishReady(true)
+			adoptStream(stream, generation)
 		} catch (error) {
 			if (generation !== generationRef.current) return
 			publishReady(false)
@@ -147,7 +163,7 @@ export function LobbyMediaCheck({
 		} finally {
 			if (generation === generationRef.current) setRequesting(false)
 		}
-	}, [publishReady])
+	}, [adoptStream, publishReady])
 
 	React.useEffect(() => {
 		if (release) {
@@ -209,16 +225,23 @@ export function LobbyMediaCheck({
 					: "Allow the camera and microphone before entering the session."
 
 	return (
-		<Card className={cn("flex h-full flex-col", className)}>
-			<CardHeader>
-				<CardTitle className="text-base">Camera and microphone</CardTitle>
-				<CardDescription>
-					This check asks the browser for both devices before you enter, so the meeting does not
-					fail on a permission error.
-				</CardDescription>
+		<Card className={cn("flex h-full flex-col overflow-visible", className)}>
+			<CardHeader className={compact ? "gap-1 px-4 py-3 pb-2" : undefined}>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>Camera and microphone</CardTitle>
+				{compact ? null : (
+					<CardDescription>
+						This check asks the browser for both devices before you enter, so the meeting does not
+						fail on a permission error.
+					</CardDescription>
+				)}
 			</CardHeader>
-			<CardContent className="space-y-3">
-				<div className="bg-muted relative aspect-video overflow-hidden rounded-lg">
+			<CardContent className={cn("space-y-3", compact && "px-4 pt-0 pb-3")}>
+				<div
+					className={cn(
+						"bg-muted relative overflow-hidden rounded-lg",
+						compact ? "h-28" : "aspect-video"
+					)}
+				>
 					<video
 						ref={videoRef}
 						className={cn("size-full object-cover", ready && !release ? "block" : "hidden")}
@@ -252,14 +275,26 @@ export function LobbyMediaCheck({
 					{status}
 				</p>
 
-				<Button
-					type="button"
-					variant={ready ? "outline" : "default"}
-					disabled={requesting || release}
-					onClick={() => void requestAccess()}
-				>
-					{requesting ? "Requesting access…" : ready ? "Test again" : "Allow camera and microphone"}
-				</Button>
+				{issue === "denied" && !ready && !release ? (
+					<BrowserCameraEnable onStream={stream => adoptStream(stream, generationRef.current)}>
+						<Button type="button" onClick={() => void requestAccess()}>
+							Allow camera and microphone
+						</Button>
+					</BrowserCameraEnable>
+				) : (
+					<Button
+						type="button"
+						variant={ready ? "outline" : "default"}
+						disabled={requesting || release}
+						onClick={() => void requestAccess()}
+					>
+						{requesting
+							? "Requesting access…"
+							: ready
+								? "Test again"
+								: "Allow camera and microphone"}
+					</Button>
+				)}
 			</CardContent>
 		</Card>
 	)

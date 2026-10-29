@@ -183,7 +183,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 	return (
 		<div
 			className={cn(
-				"flex items-center gap-2.5 rounded-lg border px-3 py-2.5",
+				"flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 sm:w-auto",
 				done ? "border-emerald-500/30 bg-emerald-500/5" : "bg-background/70"
 			)}
 		>
@@ -194,7 +194,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				)}
 				aria-hidden
 			/>
-			<span className="text-xs font-medium">{label}</span>
+			<span className="whitespace-nowrap text-xs font-medium">{label}</span>
 		</div>
 	)
 }
@@ -1080,7 +1080,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base leading-snug font-semibold">{title}</p>
+						<p className="text-base font-semibold leading-snug">{title}</p>
 						{meetingApt?.sessionMode === "hybrid" ? (
 							<Badge variant="secondary" className="mt-2">
 								{isGuestInvite
@@ -1102,13 +1102,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
@@ -1131,11 +1131,16 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
-				<LobbyMediaCheck className="lg:col-span-12" release={busy} onReadyChange={setMediaOk} />
+				<LobbyMediaCheck
+					className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+					compact={attestationGateActive}
+					release={busy}
+					onReadyChange={setMediaOk}
+				/>
 
 				{attestationGateActive && meetingApt ? (
 					<RenSessionAttestationPanel
-						className="lg:col-span-12"
+						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={lobbyAttestationRole}
 						notarizationType={meetingApt.notarizationType}
@@ -1182,16 +1187,7 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
-							<div
-								className={cn(
-									"grid gap-2",
-									attestationGateActive
-										? "sm:grid-cols-2 lg:grid-cols-4"
-										: isConsultation
-											? "sm:grid-cols-2"
-											: "sm:grid-cols-3"
-								)}
-							>
+							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 								{isConsultation ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
