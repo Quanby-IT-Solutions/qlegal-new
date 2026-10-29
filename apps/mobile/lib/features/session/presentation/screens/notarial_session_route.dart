@@ -57,6 +57,7 @@ import 'package:mobile/features/session/presentation/widgets/session_live_view.d
 import 'package:mobile/features/session/data/meeting_extension_client.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/features/session/presentation/meeting_extension_watch.dart';
+import 'package:mobile/features/session/presentation/screens/extension_receipt_route.dart';
 import 'package:mobile/features/session/presentation/widgets/session_extension_card.dart';
 import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart'
     show ExternalPaymentRejectDialog;
@@ -583,7 +584,25 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         ),
       ),
       onRejectReceipt: () => unawaited(_rejectExtensionReceipt(id)),
+      onSendReceipt: () => unawaited(_sendExtensionReceipt(id, extension)),
     );
+  }
+
+  /// The receipt form, over the room so the call stays up underneath.
+  Future<void> _sendExtensionReceipt(
+    String id,
+    MeetingExtension extension,
+  ) async {
+    await Navigator.of(context).push<void>(
+      QPage.imperative<void>(
+        builder: (BuildContext routeContext) => ExtensionReceiptRoute(
+          appointmentId: id,
+          extension: extension,
+          onDone: (bool _) => Navigator.of(routeContext).pop(),
+        ),
+      ),
+    );
+    await _extensionWatch?.refresh();
   }
 
   Future<void> _rejectExtensionReceipt(String id) async {
