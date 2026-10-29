@@ -39,6 +39,8 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	surfaceEdge,
 	surfaceMark,
+	surfaceRail,
+	surfaceSolid,
 	surfaceText,
 	type SurfaceTone,
 } from "@/core/lib/surface-palette"
@@ -286,10 +288,7 @@ function StatCard({
 			<div className="min-w-0 flex-1">
 				<p className="text-muted-foreground text-xs">{label}</p>
 				<p
-					className={cn(
-						"mt-1 text-xl leading-none font-semibold tabular-nums",
-						surfaceText[tone]
-					)}
+					className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}
 				>
 					{loading ? "…" : value}
 				</p>
@@ -324,12 +323,7 @@ function SectionCard({
 		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
 			<div className="mb-2 flex items-center justify-between gap-3">
 				<h2 className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-					<HugeiconsIcon
-						icon={icon}
-						className="size-4 shrink-0"
-						strokeWidth={2}
-						aria-hidden
-					/>
+					<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} aria-hidden />
 					<span className="break-words">{title}</span>
 				</h2>
 				<Link
@@ -464,7 +458,7 @@ export function ClientActivityBento({
 			<div className="flex min-w-0 items-center gap-4">
 				<Avatar className="size-12">
 					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="bg-[#384B70] text-sm font-medium text-white">
+					<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
 						{initialsFrom(displayName || profile.name || "")}
 					</AvatarFallback>
 				</Avatar>
@@ -573,7 +567,10 @@ export function ClientActivityBento({
 										<div className="min-w-0 flex-1">
 											<Link
 												href={detailsHref}
-												className={cn("font-semibold break-words hover:underline", surfaceText.navy)}
+												className={cn(
+													"font-semibold break-words hover:underline",
+													surfaceText.navy
+												)}
 											>
 												{appointment.title}
 											</Link>
@@ -669,16 +666,16 @@ export function ClientActivityBento({
 											</span>
 											<span className="flex items-center justify-between gap-3 sm:justify-end">
 												<span
-													className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}
+													className={cn(
+														"rounded-md px-2 py-0.5 text-xs font-medium",
+														pill.className
+													)}
 												>
 													{pill.label}
 												</span>
 												{transaction.amount !== null ? (
 													<span
-														className={cn(
-															"text-sm font-medium tabular-nums",
-															surfaceText.navy
-														)}
+														className={cn("text-sm font-medium tabular-nums", surfaceText.navy)}
 													>
 														{formatPeso(transaction.amount)}
 													</span>
@@ -702,7 +699,12 @@ export function ClientActivityBento({
 			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
 				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5">
 					<h2 className={cn("mb-3 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
+						<HugeiconsIcon
+							icon={Shield01FreeIcons}
+							className="size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Document Verification
 					</h2>
 					{identityBlocked ? (
@@ -856,10 +858,17 @@ export function ClientActivityBento({
 			</div>
 
 			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#384B70] p-5 sm:flex-row sm:items-center">
+				<section
+					className={cn(
+						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5 sm:flex-row sm:items-center",
+						surfaceRail.navy
+					)}
+				>
 					<IconMark icon={Award04FreeIcons} tone="navy" />
 					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>Are you a Lawyer?</h2>
+						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
+							Are you a Lawyer?
+						</h2>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							Join the {brand.name} network and be part of a growing community of legal
 							professionals.
@@ -876,7 +885,12 @@ export function ClientActivityBento({
 					</div>
 				</section>
 
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5 sm:flex-row sm:items-center">
+				<section
+					className={cn(
+						"border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 p-5 sm:flex-row sm:items-center",
+						surfaceRail.teal
+					)}
+				>
 					<IconMark icon={File01Icon} tone="teal" />
 					<div className="min-w-0 flex-1">
 						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>

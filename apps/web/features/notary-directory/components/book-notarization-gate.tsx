@@ -21,7 +21,7 @@ import { BookNotarizationSkeleton } from "@/features/notary-directory/components
 import { ModuleMaintenancePage } from "@/features/platform-modules/components/module-maintenance-page"
 
 const ENABLED_DESCRIPTION =
-	"View and manage your notarizations, REN sessions, consultations, and documents — all in one place."
+	"View and manage your notarizations, consultations, and documents — all in one place."
 
 const ENP_ENABLED_DESCRIPTION =
 	"View and manage your notarization and consultation transactions — the ones you notarize and the ones you booked with another notary. Filter by date, search by client or document, and see the status of each."

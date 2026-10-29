@@ -29,11 +29,6 @@ jest.mock("@repo/db/schema", () => ({
 		entryType: "entryType",
 		createdAt: "createdAt",
 	},
-	clientWalletLedger: {
-		appointmentId: "appointmentId",
-		amountPhp: "amountPhp",
-		entryType: "entryType",
-	},
 	fileObjects: { id: "id", purpose: "purpose", deletedAt: "deletedAt" },
 	paymentIntents: {
 		id: "id",
@@ -120,7 +115,6 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		mockSelectResolved([{ feePhp: 100 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([]) // no wallet quote_apply
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
@@ -132,27 +126,15 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		})
 	})
 
-	it("allows non-ENP when wallet credit fully covers fees without a card intent", async () => {
+	it("blocks when there is no succeeded payment even if wallet credit would cover fees", async () => {
 		mockSelectResolved([{ feePhp: 100 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([{ amountPhp: 100, entryType: "quote_apply" }])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
 				bookingPaymentMethod: "online",
 			})
-		).resolves.toBeUndefined()
-	})
-
-	it("blocks when wallet credit only partially covers fees", async () => {
-		mockSelectResolved([{ feePhp: 100 }])
-		mockNoTimeExtension()
-		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([{ amountPhp: 40, entryType: "quote_apply" }])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: "Complete session fee payment before viewing or downloading notarized documents",
@@ -267,7 +249,6 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		mockSelectResolved([{ feePhp: 10 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")

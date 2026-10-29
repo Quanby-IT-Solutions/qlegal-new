@@ -129,7 +129,7 @@ describe("AppointmentsController source contract", () => {
 		expect(sendQuote).toContain("await this.issueQuoteEinvoice(appointmentId)")
 		const acceptQuote = serviceSource.slice(
 			serviceSource.indexOf("async acceptBookingQuote("),
-			serviceSource.indexOf("private async quoteCoveredByWalletCredit(")
+			serviceSource.indexOf("private async emailSignerScheduleChange(")
 		)
 		expect(acceptQuote).toContain('quotePaymentChannel === "waived"')
 		expect(acceptQuote).toContain('quotePaymentChannel === "billing_arrangement"')
@@ -137,6 +137,8 @@ describe("AppointmentsController source contract", () => {
 		expect(acceptQuote).toContain("billingCompanyId")
 		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
 		expect(acceptQuote).toContain("return this.finalizeBookingQuoteAcceptance(row, null)")
+		expect(acceptQuote).toContain("findSucceededMeetingPaymentIntent")
+		expect(acceptQuote).not.toContain("quoteCoveredByWalletCredit")
 	})
 
 	it("stamps reassignment replacement appointments with source workspace", () => {
