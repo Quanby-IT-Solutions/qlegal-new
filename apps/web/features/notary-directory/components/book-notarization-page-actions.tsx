@@ -156,16 +156,16 @@ export function BookNotarizationPageActions({
 				<UploadDocumentDialog
 					open={open}
 					onOpenChange={handleOpenChange}
-								lockedEnp={
-									lockedEnp
-										? {
-												id: lockedEnp.enpId,
-												displayName: lockedEnp.enpDisplayName,
-												inviteToken: lockedEnp.inviteToken,
-												source: lockedEnp.source,
-											}
-										: null
+					lockedEnp={
+						lockedEnp
+							? {
+									id: lockedEnp.enpId,
+									displayName: lockedEnp.enpDisplayName,
+									inviteToken: lockedEnp.inviteToken,
+									source: lockedEnp.source,
 								}
+							: null
+					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
 					lockedPurpose={handoffPurpose}
@@ -174,8 +174,10 @@ export function BookNotarizationPageActions({
 				/>
 			</span>
 			{/*
-			 * Consultations only. The directory is lawyers offering consultations — on the
-			 * notarization tab it sent people looking for a notary to the wrong list.
+			 * Consultations only, and a browse rather than a second "Book": the button beside it
+			 * already opens the booking dialog, while this one opens the directory of
+			 * professionals — lawyers *and* ENPs — to pick one first. On the notarization tab it
+			 * sent people looking for a notary into the consultation list.
 			 */}
 			{isConsultation ? (
 				<Button
@@ -184,7 +186,7 @@ export function BookNotarizationPageActions({
 					onClick={() => router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })}
 				>
 					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-					Find a Lawyer
+					Browse Professionals
 				</Button>
 			) : null}
 		</span>

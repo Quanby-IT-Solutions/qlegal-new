@@ -53,8 +53,8 @@ import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quote
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
 import { ClientTransactionsContent } from "./client-transactions-content"
-import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsList } from "./transactions-list"
 
 export function BookNotarizationContent() {
@@ -196,106 +196,109 @@ export function BookNotarizationContent() {
 											: "text-muted-foreground hover:text-foreground"
 									)}
 								>
-								{option.label}
-							</button>
-							)
-						})}
-						{(
-							[
-								{ key: "lawyer", label: "Find a Lawyer" },
-								{ key: "notary", label: "Find a Notary" },
-							] as const
-						).map(option => {
-							const selected = directory === option.key
-							return (
-								<button
-									key={option.key}
-									type="button"
-									role="tab"
-									aria-selected={selected}
-									onClick={() => navigate({ directory: option.key })}
-									className={cn(
-										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
-										selected
-											? "bg-primary text-primary-foreground shadow-xs"
-											: "text-muted-foreground hover:text-foreground"
-									)}
-								>
 									{option.label}
 								</button>
 							)
 						})}
 					</div>
 
-					{directory !== null ? null : (
+					{/*
+					 * Outside the tablist: these do not filter the list, they replace it with a
+					 * booking directory. Named for the service because the consultation directory
+					 * lists lawyers *and* ENPs, which "Find a Lawyer" read as excluding.
+					 */}
 					<div className="flex flex-wrap items-center gap-2">
-						{/* A notary's client uploads live under Appointments → Document reviews. */}
-						{isEnp ? null : (
+						{(
+							[
+								{ key: "notary", label: "Book a Notarization" },
+								{ key: "lawyer", label: "Book a Consultation" },
+							] as const
+						).map(option => {
+							const open = directory === option.key
+							return (
+								<Button
+									key={option.key}
+									type="button"
+									variant="outline"
+									aria-current={open ? "page" : undefined}
+									onClick={() => navigate({ directory: option.key })}
+									className={cn("h-9", open && "border-primary/40 bg-primary/10 text-primary")}
+								>
+									{option.label}
+								</Button>
+							)
+						})}
+					</div>
+
+					{directory !== null ? null : (
+						<div className="flex flex-wrap items-center gap-2">
+							{/* A notary's client uploads live under Appointments → Document reviews. */}
+							{isEnp ? null : (
+								<Button
+									variant={view === "uploads" ? "default" : "outline"}
+									size="sm"
+									className="h-9 gap-1.5"
+									aria-pressed={view === "uploads"}
+									onClick={() => navigate({ view: view === "uploads" ? "calendar" : "uploads" })}
+								>
+									<HugeiconsIcon icon={CloudUploadIcon} className="size-4" aria-hidden />
+									Uploads
+									{openUploadCount > 0 ? (
+										<Badge
+											variant={view === "uploads" ? "secondary" : "default"}
+											className="px-1.5 text-[0.625rem]"
+										>
+											{openUploadCount}
+										</Badge>
+									) : null}
+								</Button>
+							)}
 							<Button
-								variant={view === "uploads" ? "default" : "outline"}
+								variant={view === "signing" ? "default" : "outline"}
 								size="sm"
 								className="h-9 gap-1.5"
-								aria-pressed={view === "uploads"}
-								onClick={() => navigate({ view: view === "uploads" ? "calendar" : "uploads" })}
+								aria-pressed={view === "signing"}
+								onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
 							>
-								<HugeiconsIcon icon={CloudUploadIcon} className="size-4" aria-hidden />
-								Uploads
-								{openUploadCount > 0 ? (
+								<HugeiconsIcon icon={SignatureIcon} className="size-4" aria-hidden />
+								Principal signing
+								{pendingPrincipalCount > 0 ? (
 									<Badge
-										variant={view === "uploads" ? "secondary" : "default"}
+										variant={view === "signing" ? "secondary" : "default"}
 										className="px-1.5 text-[0.625rem]"
 									>
-										{openUploadCount}
+										{pendingPrincipalCount}
 									</Badge>
 								) : null}
 							</Button>
-						)}
-						<Button
-							variant={view === "signing" ? "default" : "outline"}
-							size="sm"
-							className="h-9 gap-1.5"
-							aria-pressed={view === "signing"}
-							onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
-						>
-							<HugeiconsIcon icon={SignatureIcon} className="size-4" aria-hidden />
-							Principal signing
-							{pendingPrincipalCount > 0 ? (
-								<Badge
-									variant={view === "signing" ? "secondary" : "default"}
-									className="px-1.5 text-[0.625rem]"
-								>
-									{pendingPrincipalCount}
-								</Badge>
-							) : null}
-						</Button>
-						<div
-							role="group"
-							aria-label="View"
-							className="border-border bg-card inline-flex gap-0.5 rounded-xl border p-1"
-						>
-							{VIEW_OPTIONS.map(option => {
-								const selected = view === option.key
-								return (
-									<button
-										key={option.key}
-										id={option.key === "calendar" ? tourAnchors.sidebarAppointments : undefined}
-										type="button"
-										aria-pressed={selected}
-										onClick={() => navigate({ view: option.key })}
-										className={cn(
-											"focus-visible:ring-ring/50 inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
-											selected
-												? "bg-primary/10 text-primary"
-												: "text-muted-foreground hover:bg-muted hover:text-foreground"
-										)}
-									>
-										<HugeiconsIcon icon={option.icon} className="size-4" aria-hidden />
-										{option.label}
-									</button>
-								)
-							})}
+							<div
+								role="group"
+								aria-label="View"
+								className="border-border bg-card inline-flex gap-0.5 rounded-xl border p-1"
+							>
+								{VIEW_OPTIONS.map(option => {
+									const selected = view === option.key
+									return (
+										<button
+											key={option.key}
+											id={option.key === "calendar" ? tourAnchors.sidebarAppointments : undefined}
+											type="button"
+											aria-pressed={selected}
+											onClick={() => navigate({ view: option.key })}
+											className={cn(
+												"focus-visible:ring-ring/50 inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
+												selected
+													? "bg-primary/10 text-primary"
+													: "text-muted-foreground hover:bg-muted hover:text-foreground"
+											)}
+										>
+											<HugeiconsIcon icon={option.icon} className="size-4" aria-hidden />
+											{option.label}
+										</button>
+									)
+								})}
+							</div>
 						</div>
-					</div>
 					)}
 				</div>
 
