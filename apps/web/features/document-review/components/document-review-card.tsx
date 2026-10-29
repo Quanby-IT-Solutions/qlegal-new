@@ -476,7 +476,7 @@ function DeckOfferClock({
 }) {
 	const { mutateAsync: pauseOffer } = usePauseDeckOfferMutation()
 	const { mutateAsync: resumeOffer } = useResumeDeckOfferMutation()
-	const chainRef = React.useRef(Promise.resolve())
+	const chainRef = React.useRef<Promise<unknown>>(Promise.resolve())
 
 	React.useEffect(() => {
 		if (!reviewing) return
