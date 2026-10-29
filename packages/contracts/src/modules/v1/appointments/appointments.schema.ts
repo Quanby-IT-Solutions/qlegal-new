@@ -34,9 +34,9 @@ import {
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
 import {
-	EdstCountSchema,
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	EdstCountSchema,
 	notarialActRequiresEdst,
 } from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
@@ -56,8 +56,18 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
-/** A client has this long to settle a quote after the ENP sends it. */
-export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
+/** A client has 24 hours to settle a quote after the ENP sends it. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 24 * 60
+
+export function formatQuotePaymentWindowLabel(
+	minutes: number = QUOTE_PAYMENT_WINDOW_MINUTES
+): string {
+	if (minutes >= 60 && minutes % 60 === 0) {
+		const hours = minutes / 60
+		return hours === 1 ? "1 hour" : `${hours} hours`
+	}
+	return minutes === 1 ? "1 minute" : `${minutes} minutes`
+}
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
@@ -763,7 +773,8 @@ export const BookingQuoteLineItemSchema = z
 		if (data.notarizationType === "jurat" && data.signingMode === "pre_signed") {
 			ctx.addIssue({
 				code: "custom",
-				message: "Jurat documents must be uploaded unsigned and signed during the notarization session.",
+				message:
+					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
 				path: ["signingMode"],
 			})
 		}

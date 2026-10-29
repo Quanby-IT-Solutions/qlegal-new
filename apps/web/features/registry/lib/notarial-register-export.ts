@@ -3,7 +3,7 @@ import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
 import { brand } from "@/core/brand/brand"
 import { brandAssets } from "@/core/brand/brand-assets"
 
-import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
+import { displayEntryNumber, type RegistryAct } from "./fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
 export { formatScEntryNo } from "./sc-entry-number"
@@ -23,6 +23,8 @@ export type NotarialRegisterExportContext = {
 	enfAccreditationNo?: string
 	/** Saved ENP ledger signature (PNG data URL) for the certification box. */
 	enpSignatureImageData?: string | null
+	/** When false, the opened book stays on screen instead of jumping to print. */
+	autoPrint?: boolean
 }
 
 const REGISTER_ASSET_PATHS = {
@@ -176,15 +178,53 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
+/** How the document was signed, printed under the title in the notarial book. */
+function documentSigningStatusLabel(act: RegistryAct): string {
+	return act.signingMode === "pre_signed" ? "Pre Signed" : "Signed/For Signature"
+}
+
 function documentDescriptionCell(act: RegistryAct): string {
 	const title = act.documentTitle.trim() || "—"
-	if (act.signingMode === "pre_signed") {
-		return `${text(title)}<div class="muted">Pre-signed before the notarization session</div>`
+	return `${text(title)}<div class="muted">${text(documentSigningStatusLabel(act))}</div>`
+}
+
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
+/** Status column paired with ENP remarks: notarized, void, cancelled, or not completed. */
+function notarialBookStatusLabel(act: RegistryAct): string {
+	if (act.completionStatus === "void") return "void"
+	if (act.completionStatus === "completed") return "notarized"
+	if (act.appointmentStatus === "cancelled") return "cancelled"
+	if (act.completionStatus === "incomplete") return "not completed"
+	return "notarized"
+}
+
+function recordedBookReason(...parts: Array<string | null | undefined>): string {
+	for (const part of parts) {
+		const value = part?.trim() ?? ""
+		if (!value || value === MID_SESSION_INCOMPLETE_REASON) continue
+		return value
 	}
-	if (act.signingMode === "live") {
-		return `${text(title)}<div class="muted">Signed during the notarization session</div>`
+	return ""
+}
+
+/** Remarks paired with the status: "completed" for a notarized act, otherwise the recorded reason. */
+function notarialBookRemarks(act: RegistryAct): string {
+	const status = notarialBookStatusLabel(act)
+	if (status === "notarized") return "completed"
+	if (status === "void") return recordedBookReason(act.voidReason, act.voidRequestReason)
+	if (status === "cancelled") {
+		return recordedBookReason(
+			act.appointmentCancelReason,
+			act.incompleteReason,
+			act.incompleteCircumstances
+		)
 	}
-	return text(title)
+	const reason = recordedBookReason(act.incompleteReason)
+	const circumstances = recordedBookReason(act.incompleteCircumstances)
+	if (reason && circumstances) return `${reason}. ${circumstances}`
+	return reason || circumstances
 }
 
 function resolveFeeColumn(act: RegistryAct): string {
@@ -222,10 +262,9 @@ function locationCell(act: RegistryAct): string {
 }
 
 function remarksCell(act: RegistryAct): string {
-	const reasons = formatNotCompletedReasons(act)
-	const note = reasons === "Act completed" ? "" : reasons
+	const note = notarialBookRemarks(act)
 	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
-	const parts = [remark, note].filter(Boolean)
+	const parts = [note, remark].filter(Boolean)
 	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
 }
 
@@ -258,30 +297,77 @@ function purposeCell(act: RegistryAct): string {
 	return chunks.length === 0 ? EMPTY : chunks.join("")
 }
 
+/** "19 Jan 2020" in the notarial book (Philippine date). */
+function documentInfoDate(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso
+	return new Intl.DateTimeFormat("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	})
+		.format(d)
+		.replace(/,/g, "")
+}
+
+function electronicDocumentType(title: string): string {
+	const cleaned = title.trim().replace(/\.pdf$/i, "").trim()
+	return cleaned || "—"
+}
+
+function splitPartyNames(value: string | null | undefined): string[] {
+	return (value ?? "")
+		.split(/[;\n]/)
+		.map(name => name.trim())
+		.filter(Boolean)
+}
+
+/** Date, document type, then principal and witness names, as on the SC register. */
+function documentInfoBlock(
+	date: string,
+	documentType: string,
+	principals: string[],
+	witnesses: string[]
+): string {
+	const rows = [date, documentType, ""]
+	const principalNames = principals.map(name => name.trim()).filter(Boolean)
+	const witnessNames = witnesses.map(name => name.trim()).filter(Boolean)
+	if (principalNames.length > 0) rows.push(`Principal: ${principalNames.join(", ")}`)
+	if (witnessNames.length > 0) rows.push(`Witness: ${witnessNames.join(", ")}`)
+	return `<div class="req">${lines(rows)}</div>`
+}
+
 function requestedDocumentInfoCell(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return EMPTY
-	return requests
-		.map(req => {
-			const form = req.enbComplianceForm ?? req.ctcComplianceForm
-			if (!form) return `<div class="req">${text(req.registryActTitle?.trim() || "—")}</div>`
-			const rows = [
-				`${form.notarialActDate} ${form.documentType}`,
-				`Principal: ${form.principalNames}`,
-			]
-			if (form.witnessNames?.trim()) rows.push(`Witness: ${form.witnessNames.trim()}`)
-			return `<div class="req">${lines(rows)}</div>`
-		})
-		.join("")
+	const blocks = [
+		documentInfoBlock(
+			documentInfoDate(act.executedAt),
+			electronicDocumentType(act.documentTitle),
+			act.principals.map(principal => principal.name),
+			act.witnesses
+		),
+	]
+	for (const req of act.enbAccessRequests ?? []) {
+		const form = req.enbComplianceForm ?? req.ctcComplianceForm
+		if (!form) {
+			const title = req.registryActTitle?.trim()
+			if (title) blocks.push(documentInfoBlock("—", electronicDocumentType(title), [], []))
+			continue
+		}
+		blocks.push(
+			documentInfoBlock(
+				form.notarialActDate.trim() || "—",
+				form.documentType.trim() || "—",
+				splitPartyNames(form.principalNames),
+				splitPartyNames(form.witnessNames)
+			)
+		)
+	}
+	return blocks.join("")
 }
 
 function statusCell(act: RegistryAct): string {
-	const actStatus =
-		act.completionStatus === "void"
-			? "Void"
-			: act.completionStatus === "incomplete"
-				? "Not completed"
-				: "Notarized"
+	const actStatus = notarialBookStatusLabel(act)
 	const items = [actStatus]
 	for (const req of act.enbAccessRequests ?? []) {
 		if (req.outcome === "granted") items.push("Request granted")
@@ -372,6 +458,14 @@ export function buildNotarialRegisterHtml(
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
 	const signatureSrc = signatureImageSrc(ctx.enpSignatureImageData)
+	const printScript =
+		ctx.autoPrint === false
+			? ""
+			: `<script>
+  window.addEventListener("load", function () {
+    window.setTimeout(function () { window.print(); }, 300);
+  });
+</script>`
 	const enpSignatureBox = signatureSrc
 		? `<div class="sig-box signed"><img class="enp-sig-img" src="${escapeHtml(signatureSrc)}" alt="ENP signature" /><div>ENP Digital Signature — ${escapeHtml(enpName)}</div></div>`
 		: `<div class="sig-box"><strong>ENP Digital Signature</strong></div>`
@@ -628,11 +722,7 @@ export function buildNotarialRegisterHtml(
     <div class="page-box"><strong>YEAR NO.</strong>${escapeHtml(yearNo)}</div>
   </div>
 </div>
-<script>
-  window.addEventListener("load", function () {
-    window.setTimeout(function () { window.print(); }, 300);
-  });
-</script>
+${printScript}
 </body>
 </html>`
 }
