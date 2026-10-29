@@ -79,7 +79,10 @@ class _StubAuthClient implements AuthClient {
   final List<String> exchanged = <String>[];
 
   @override
-  Future<Session> exchangeEmailVerification(String verificationToken) async {
+  Future<Session> exchangeEmailVerification(
+    String verificationToken, {
+    String? sessionCookie,
+  }) async {
     exchanged.add(verificationToken);
     return _session;
   }

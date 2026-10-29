@@ -56,17 +56,17 @@ class HttpEmailRegistrar implements EmailRegistrar {
         },
       );
 
-      // **From the header, not the body** — that is where `bearer()` puts it, and a client
-      // reading the body works in a test and fails against the real server (`WN-072`).
-      final String? token = response.headers
-          .value(HttpAuthClient.tokenHeader)
-          ?.trim();
-      if (token == null || token.isEmpty) {
+      // **Read the way sign-in reads it** (`WN-301`): the `bearer()` header when the server
+      // has the plugin, else the body token and the cookie. stg-qlegal sends no header, and
+      // reading only it turned a made account into QL20 (MQA-13).
+      final String? token = HttpAuthClient.issuedToken(response);
+      if (token == null) {
         throw FailureMapper.of(FailureKind.server);
       }
 
       final Session session = await _authClient.exchangeEmailVerification(
         token,
+        sessionCookie: HttpAuthClient.issuedCookie(response),
       );
       await _onSession(session);
 

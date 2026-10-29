@@ -88,19 +88,31 @@ class HttpAuthClient implements AuthClient {
   /// The body `token` is taken as the bearer value when no header is offered. A
   /// cookie-only server ignores it; a server that later gains the plugin sends the header
   /// and this never reads the body at all.
-  _IssuedCredential _credentialFrom(Response<Object?> response) {
+  _IssuedCredential _credentialFrom(Response<Object?> response) =>
+      _IssuedCredential(
+        token: issuedToken(response),
+        cookie: _sessionCookie(response),
+      );
+
+  /// The token a response just issued: the `set-auth-token` header, else the body `token`.
+  ///
+  /// Public because sign-up and the email-code sign-in post through their own clients and
+  /// must read the answer the way sign-in does (MQA-13: both read only the header, and
+  /// email sign-up on stg-qlegal ended on QL20 after the account had been made).
+  static String? issuedToken(Response<Object?> response) {
     final Object? body = response.data;
-    final Map<String, Object?> json = body is Map<String, Object?>
-        ? body
-        : const <String, Object?>{};
-    final Object? bodyToken = json['token'];
-    return _IssuedCredential(
-      token:
-          _header(response, tokenHeader) ??
-          (bodyToken is String ? bodyToken : null),
-      cookie: _sessionCookie(response),
-    );
+    final Object? bodyToken = body is Map<String, Object?>
+        ? body['token']
+        : null;
+    final String? token =
+        _header(response, tokenHeader) ??
+        (bodyToken is String ? bodyToken.trim() : null);
+    return token == null || token.isEmpty ? null : token;
   }
+
+  /// The session cookie a response set, as a `name=value` pair (see [issuedToken]).
+  static String? issuedCookie(Response<Object?> response) =>
+      _sessionCookie(response);
 
   /// Reads the full session for a credential the server has just issued.
   ///
@@ -121,9 +133,6 @@ class HttpAuthClient implements AuthClient {
       fallbackCookie: credential.cookie,
     );
   }
-
-  Future<Session> _sessionForToken(String token) =>
-      _sessionForCredential(_IssuedCredential(token: token));
 
   @override
   Future<Session> refresh(String refreshToken) async {
@@ -154,8 +163,12 @@ class HttpAuthClient implements AuthClient {
   }
 
   @override
-  Future<Session> exchangeEmailVerification(String verificationToken) =>
-      _sessionForToken(verificationToken);
+  Future<Session> exchangeEmailVerification(
+    String verificationToken, {
+    String? sessionCookie,
+  }) => _sessionForCredential(
+    _IssuedCredential(token: verificationToken, cookie: sessionCookie),
+  );
 
   @override
   Future<Session> exchangeGoogleIdToken(String idToken) async {

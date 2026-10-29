@@ -81,12 +81,10 @@ class OtpEmailVerifier implements EmailVerifier {
         data: <String, String>{'email': _email, 'otp': code.trim()},
       );
 
-      // **From the header, not the body.** That is where `bearer()` puts it, and a client
-      // reading the body works in a test and fails against the real server (`WN-072`).
-      final String? token = response.headers
-          .value(HttpAuthClient.tokenHeader)
-          ?.trim();
-      if (token == null || token.isEmpty) {
+      // **Read the way sign-in reads it** (`WN-301`): the `bearer()` header, else the body
+      // token and the cookie, which is all stg-qlegal sends (MQA-13).
+      final String? token = HttpAuthClient.issuedToken(response);
+      if (token == null) {
         // A 2xx with no token is not a session. Advancing on it would leave the app
         // believing it is signed in with every later request failing unexplained.
         throw FailureMapper.of(FailureKind.server);
@@ -94,6 +92,7 @@ class OtpEmailVerifier implements EmailVerifier {
 
       final Session session = await _authClient.exchangeEmailVerification(
         token,
+        sessionCookie: HttpAuthClient.issuedCookie(response),
       );
       await _onSession(session);
       return true;

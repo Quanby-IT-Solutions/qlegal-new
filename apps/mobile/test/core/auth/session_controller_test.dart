@@ -381,7 +381,10 @@ class _RecordingClient implements AuthClient {
   }
 
   @override
-  Future<Session> exchangeEmailVerification(String verificationToken) async {
+  Future<Session> exchangeEmailVerification(
+    String verificationToken, {
+    String? sessionCookie,
+  }) async {
     calls.add('exchange');
     return _answer();
   }

@@ -37,7 +37,13 @@ abstract interface class AuthClient {
   /// ONB-6 has no password to present — the user arrived from a link — so verification
   /// must be exchangeable for a session or the sequencing rule that puts AUTH-1 before
   /// ONB-6 has nothing to deliver.
-  Future<Session> exchangeEmailVerification(String verificationToken);
+  ///
+  /// [sessionCookie] is the cookie the same response set, if any: a backend without the
+  /// `bearer()` plugin honours only the cookie (`WN-301`).
+  Future<Session> exchangeEmailVerification(
+    String verificationToken, {
+    String? sessionCookie,
+  });
 
   /// Issues a session from a Google id token (WIR-26).
   ///
@@ -76,8 +82,10 @@ class UnavailableAuthClient implements AuthClient {
       _unavailable();
 
   @override
-  Future<Session> exchangeEmailVerification(String verificationToken) async =>
-      _unavailable();
+  Future<Session> exchangeEmailVerification(
+    String verificationToken, {
+    String? sessionCookie,
+  }) async => _unavailable();
 
   @override
   Future<Session> exchangeGoogleIdToken(String idToken) async => _unavailable();
