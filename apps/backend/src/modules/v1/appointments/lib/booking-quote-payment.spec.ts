@@ -86,6 +86,27 @@ describe("meetingBaseFeeSettledAsPaid", () => {
 			})
 		).toBe(true)
 	})
+
+	it("does not treat wallet credit as settlement without a succeeded intent", () => {
+		expect(
+			meetingBaseFeeSettledAsPaid({
+				bookingPaymentMethod: "online",
+				required: true,
+				amountDuePhp: 0,
+				tokenCreditAppliedPhp: 500,
+				intentSucceeded: false,
+			})
+		).toBe(false)
+		expect(
+			meetingBaseFeeSettledAsPaid({
+				bookingPaymentMethod: "online",
+				required: true,
+				amountDuePhp: 0,
+				tokenCreditAppliedPhp: 0,
+				intentSucceeded: true,
+			})
+		).toBe(true)
+	})
 })
 
 describe("meetingStartRequiresOnlinePaymentCoverage", () => {
