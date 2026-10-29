@@ -95,42 +95,6 @@ export function quoteRequiresClientPayment(input: {
 	return true
 }
 
-export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
-export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
-export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [
-	QUOTE_PAYMENT_WINDOW_MINUTES,
-	60,
-	24 * 60,
-] as const
-
-export function formatQuotePaymentWindow(durationMinutes: number): string {
-	if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return "the time you choose"
-	if (durationMinutes % (24 * 60) === 0) {
-		const days = durationMinutes / (24 * 60)
-		return days === 1 ? "1 day" : `${days} days`
-	}
-	if (durationMinutes % 60 === 0) {
-		const hours = durationMinutes / 60
-		return hours === 1 ? "1 hour" : `${hours} hours`
-	}
-	return durationMinutes === 1 ? "1 minute" : `${durationMinutes} minutes`
-}
-
-/** True when the client still has to pay on this quote. Waived and retainer quotes do not. */
-export function quoteRequiresClientPayment(input: {
-	quotePaymentChannel?: string | null
-	quoteExternalPaidFeePhp?: number | null
-	quoteTotalPhp?: number | null
-}): boolean {
-	if (input.quotePaymentChannel === "waived") return false
-	if (input.quotePaymentChannel === "billing_arrangement") return false
-	if (typeof input.quoteExternalPaidFeePhp === "number" && input.quoteExternalPaidFeePhp > 0) {
-		return false
-	}
-	if (input.quotePaymentChannel === "altpaynet" && input.quoteTotalPhp === 0) return false
-	return true
-}
-
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
 
