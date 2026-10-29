@@ -16,7 +16,6 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
-import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -53,7 +52,9 @@ import {
 } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 
@@ -205,6 +206,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	// Opened from a transaction: the back link returns to Transactions, not the notary's queue.
 	const cameFromTransactions = searchParams.get("from") === "transactions"
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
+	const requestPreview = requestQ.data
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
+		Boolean(
+			requestPreview &&
+				requestPreview.status === "approved" &&
+				requestPreview.approvedPath === "meeting" &&
+				requestPreview.sessionMode === "remote" &&
+				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+		)
+	)
+	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
+		"documentReviewRequest",
+		requestPreview?.id,
+		Boolean(
+			requestPreview &&
+				requestPreview.status === "approved" &&
+				requestPreview.approvedPath === "quicksign" &&
+				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+		)
+	)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
@@ -472,6 +495,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		isAssignedEnp &&
 		request.status === "approved" &&
 		(request.appointmentPurpose ?? "notarization") !== "consultation"
+	/**
+	 * Paid IEN quotes set `approvedAppointmentId` to a payment shell with no stamped
+	 * documents. The BIR receipt lives on the upload files, same as an unpaid IEN quote.
+	 * REN meetings copy those stamps onto the appointment, so that page is the source.
+	 */
+	const edstDetailsTarget =
+		request.approvedPath === "quicksign" || !request.approvedAppointmentId
+			? { source: "documentReviewRequest" as const, id: request.id }
+			: { source: "appointment" as const, id: request.approvedAppointmentId }
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
@@ -611,7 +643,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	async function openIenSession() {
-		if (!canOpenIen || quicksignBusy) return
+		if (!canOpenIen || quicksignBusy || edstBlocksOpenIen) return
 		setQuicksignBusy(true)
 		try {
 			await Promise.all([
@@ -727,12 +759,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</span>
 					) : null}
 					{!isEnp && request.status === "quote_sent" && !externalPaymentPending ? (
-						<>
-							<QuoteExpiryCountdown expiresAt={request.quoteExpiresAt} />
-							<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
-								Review quote
-							</Button>
-						</>
+						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
+							Review quote
+						</Button>
 					) : null}
 					{isEnp && request.status === "open" ? (
 						<Button
@@ -823,7 +852,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							layout="single"
 						/>
 					) : null}
-					{showStartMeeting && approvedMeetingHref ? (
+					{showStartMeeting &&
+					approvedMeetingHref &&
+					startMeetingLabel === "Start REN" &&
+					edstBlocksStartRen ? (
+						<Button type="button" disabled title={EDST_SESSION_START_BLOCKED_TITLE}>
+							{startMeetingLabel}
+						</Button>
+					) : null}
+					{showStartMeeting &&
+					approvedMeetingHref &&
+					!(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							{startMeetingLabel}
 						</Link>
@@ -863,7 +902,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</span>
 					) : null}
 					{canOpenIen ? (
-						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
+						<Button
+							type="button"
+							onClick={() => void openIenSession()}
+							disabled={quicksignBusy || edstBlocksOpenIen}
+							title={edstBlocksOpenIen ? EDST_SESSION_START_BLOCKED_TITLE : undefined}
+						>
 							{quicksignBusy ? "Opening..." : "Open IEN session"}
 						</Button>
 					) : null}
@@ -908,11 +952,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			) : null}
 
 			{showEdstDetails ? (
-				request.approvedAppointmentId ? (
-					<EdstDetailsCard source="appointment" id={request.approvedAppointmentId} />
-				) : (
-					<EdstDetailsCard source="documentReviewRequest" id={request.id} />
-				)
+				<EdstDetailsCard source={edstDetailsTarget.source} id={edstDetailsTarget.id} />
 			) : null}
 
 			{previewRows.length > 0 ? (

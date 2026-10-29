@@ -24,6 +24,7 @@ import {
 	useDocumentReviewRequestQuery,
 	usePrepareReviewQuicksignSigningMutation,
 } from "@/features/document-review/api/document-review.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -327,6 +328,9 @@ export function StepPlotFields({
 
 	return (
 		<>
+			{ienFromReview && reviewQueue?.reviewRequestId ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewQueue.reviewRequestId} />
+			) : null}
 			<Card
 				className={
 					showReviewDocumentsPanel

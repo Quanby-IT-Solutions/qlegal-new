@@ -22,12 +22,13 @@ import { sessionUsesVideoMeeting, type BookingQuotePaymentStatus } from "@repo/c
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
-import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -495,6 +496,13 @@ export function DocumentReviewCard({
 		r.status === "approved" &&
 		r.approvedPath === "quicksign" &&
 		Boolean(r.activeQuicksignProjectId)
+	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
+		"documentReviewRequest",
+		r.id,
+		isEnp &&
+			isApprovedIenQuicksign &&
+			(r.appointmentPurpose ?? "notarization") !== "consultation"
+	)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const showEnpQreditEstimate = isEnp && enpCanMessageClient(r.status)
@@ -569,7 +577,7 @@ export function DocumentReviewCard({
 	}
 
 	async function handleOpenQuicksign() {
-		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
+		if (!isApprovedIenQuicksign || quicksignLaunchBusy || edstBlocksOpenIen) return
 		setQuicksignLaunchBusy(true)
 		try {
 			await Promise.all([
@@ -725,7 +733,8 @@ export function DocumentReviewCard({
 				<Button
 					size="default"
 					onClick={() => void handleOpenQuicksign()}
-					disabled={quicksignLaunchBusy}
+					disabled={quicksignLaunchBusy || edstBlocksOpenIen}
+					title={edstBlocksOpenIen ? EDST_SESSION_START_BLOCKED_TITLE : undefined}
 				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
@@ -910,7 +919,6 @@ export function DocumentReviewCard({
 							{r.quoteNotes ? (
 								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 							) : null}
-							<QuoteExpiryCountdown expiresAt={r.quoteExpiresAt} className="mt-2" />
 						</ReviewCallout>
 					)}
 

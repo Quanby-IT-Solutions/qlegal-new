@@ -7,6 +7,10 @@ import type { Appointment } from "@repo/contracts"
 
 import { ClientAppointmentCard } from "./client-appointment-card"
 
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+}))
+
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
 	AppointmentQuotePaymentHoldNotice: () => null,
 }))
