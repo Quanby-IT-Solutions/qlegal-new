@@ -25,7 +25,6 @@ import { RateNotaryDialog } from "@/features/notary-directory/components/rate-no
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import {
 	buildIenSignHref,
