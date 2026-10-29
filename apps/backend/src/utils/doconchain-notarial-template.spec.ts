@@ -30,6 +30,24 @@ describe("doconchain notarial templates", () => {
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Deed of Sale of Motor Vehicle",
+				notarizationType: "Jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Special Power of Attorney",
+				notarizationType: "jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Contract Affecting Land",
+				notarizationType: "jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Deed of Sale of Motor Vehicle",
 				notarizationType: "acknowledgment",
 			})
 		).toBe(2)
@@ -38,7 +56,7 @@ describe("doconchain notarial templates", () => {
 				documentType: "Special Power of Attorney",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(0)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Affidavit of Loss",
@@ -56,7 +74,7 @@ describe("doconchain notarial templates", () => {
 				documentType: "Deed of Absolute Sale",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(3)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Contract Affecting Land",
@@ -67,7 +85,7 @@ describe("doconchain notarial templates", () => {
 				documentType: "Deed of Absolute Sale (Contract Affecting Land)",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(3)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Deed of Absolute Sale of Motor Vehicle",
@@ -150,7 +168,7 @@ describe("doconchain notarial templates", () => {
 			{
 				documentType: "Special Power of Attorney",
 				notarizationType: "acknowledgment",
-				template: 0,
+				template: 2,
 			},
 			{ documentType: "Affidavit of Loss", notarizationType: "jurat", template: 1 },
 			{
@@ -161,7 +179,7 @@ describe("doconchain notarial templates", () => {
 			{
 				documentType: "Deed of Absolute Sale",
 				notarizationType: "acknowledgment",
-				template: 3,
+				template: 2,
 			},
 		] as const
 

@@ -1313,7 +1313,7 @@ export class DoconchainAdapterService {
 			type: signerType,
 			signer_role: signerRole,
 			sequence: args.sequence,
-			receives_email_notifs: 1,
+			receives_email_notifs: signerRole === "Viewer" ? 0 : 1,
 		})
 
 		const headers = {
@@ -1404,6 +1404,63 @@ export class DoconchainAdapterService {
 			signerRole,
 			allowMock: args.allowMock,
 		})
+	}
+
+	/**
+	 * Drop stamp-enrolled Signers before a Viewer add. A second POST for the same email
+	 * leaves the old signer_role in place.
+	 */
+	async removeSignersExceptOwner(args: {
+		token: string
+		projectUuid: string
+		ownerEmail: string
+	}): Promise<void> {
+		const ownerEmail = args.ownerEmail.trim().toLowerCase()
+		const projectUuid = args.projectUuid.trim()
+		if (!ownerEmail || !projectUuid) return
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) return
+
+		const details = await this.getProjectDetails({
+			token: args.token,
+			projectUuid,
+			bypassCache: true,
+		})
+		for (const signer of details?.signers ?? []) {
+			if (signer.email.trim().toLowerCase() === ownerEmail) continue
+			await this.deleteProjectSigner({
+				token: args.token,
+				projectUuid,
+				signerId: signer.id,
+				email: signer.email,
+			})
+		}
+	}
+
+	private async deleteProjectSigner(args: {
+		token: string
+		projectUuid: string
+		signerId: string | null
+		email: string
+	}): Promise<void> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) return
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		const signerId = args.signerId?.trim()
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const res = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "DELETE",
+			headers: { Authorization: `Bearer ${args.token}` },
+		})
+		const raw = await res.text()
+		this.projectDetailsCache.delete(args.projectUuid.trim())
+		if (res.ok || res.status === 404) return
+		throw new Error(
+			`DC could not remove ${args.email} from the signing project (${res.status}: ${raw.slice(0, 160)})`
+		)
 	}
 
 	/** PUT role, then DELETE + add, then re-read so a 409 cannot leave a Signer in place. */

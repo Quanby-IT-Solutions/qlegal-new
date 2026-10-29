@@ -51,6 +51,23 @@ export type DoconchainProjectCreateResult = {
 
 export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
+/** DocOnChain's generic create failure. A dedicated certificate must not block signing. */
+function isDoconchainGenericCreateRejection(message: string): boolean {
+	return /DC create project 400: DocOnChain rejected the create request/i.test(message)
+}
+
+/** Drop certificate prose so a template-0 retry is the same project without the rejected act text. */
+function stampJsonWithoutNotarialCertificate(stampJson: string): string {
+	try {
+		const parsed = JSON.parse(stampJson) as Record<string, unknown>
+		delete parsed.description
+		delete parsed.additional_texts
+		return JSON.stringify(parsed)
+	} catch {
+		return stampJson
+	}
+}
+
 async function readableToBuffer(stream: Readable): Promise<Buffer> {
 	const chunks: Buffer[] = []
 	for await (const chunk of stream) {
@@ -239,13 +256,7 @@ export class DoconchainProjectProvisionService {
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
-			// Pre-signed stamp rows are certificate affiants. Leaving the email on
-			// `type: "signer"` makes DocOnChain enroll that person as a Signer, and a
-			// later Viewer add is ignored. The plot step adds them as Viewers.
-			signers:
-				stampLayout === "presigned"
-					? jurat?.signers.map(signer => ({ ...signer, email: "" }))
-					: jurat?.signers,
+			signers: jurat?.signers,
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
 			certificate,
@@ -383,7 +394,29 @@ export class DoconchainProjectProvisionService {
 					await ensureMembership(true)
 					continue
 				}
-				throw createErr
+				// Acknowledgment and jurat certificates are sent first. If DocOnChain rejects
+				// that template, create the same project with the default template so IEN and
+				// REN, live and pre-signed, can still start signing.
+				if (notarialTemplate !== 0 && isDoconchainGenericCreateRejection(msg)) {
+					this.log.warn(
+						`DC create rejected notarial template ${notarialTemplate} ${args.logContext}; retrying with the default template so signing can start`
+					)
+					const created = await this.dc.createProjectFromPdf({
+						token,
+						pdf,
+						filename: DOCONCHAIN_UPLOAD_FILENAME,
+						documentStampJson: stampJsonWithoutNotarialCertificate(docStamp),
+						creatorAsViewer: args.creatorAsViewer ?? false,
+						userListEditable: false,
+						projectType: "DOCUMENT",
+						documentPassword,
+						notarialTemplate: 0,
+						allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+					})
+					uuid = created.uuid
+				} else {
+					throw createErr
+				}
 			}
 
 			if (token.startsWith("mock_dc_token_")) {

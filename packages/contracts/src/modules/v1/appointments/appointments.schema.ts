@@ -796,14 +796,6 @@ export const BookingQuoteLineItemSchema = z
 				})
 			}
 		}
-		if (data.notarizationType === "jurat" && data.signingMode === "pre_signed") {
-			ctx.addIssue({
-				code: "custom",
-				message:
-					"Jurat documents must be uploaded unsigned and signed during the notarization session.",
-				path: ["signingMode"],
-			})
-		}
 		const signingMode = data.signingMode ?? "live"
 		const slots = data.sessionSignerSlots
 		if (slots && slots.length > 0) {
