@@ -61,7 +61,7 @@ export function EnpProfileHero({
 							</h1>
 							{accountBadge === "lawyer" ? (
 								<p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
-									Consultation practice · clients book you on Find a Lawyer
+									Consultation practice · clients book you when booking a consultation
 								</p>
 							) : null}
 							<div className="text-muted-foreground mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">

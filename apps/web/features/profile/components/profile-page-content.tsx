@@ -1249,7 +1249,7 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Open times appear on Find a Lawyer and repeat every week."
+						description="Open times appear to clients booking a consultation and repeat every week."
 						purposes={["consultation"]}
 					/>
 				}
@@ -1302,9 +1302,7 @@ export function ProfilePageContent({
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
 				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
-				paymentPolicyCard={
-					<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />
-				}
+				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">

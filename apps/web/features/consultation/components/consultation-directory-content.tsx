@@ -252,7 +252,9 @@ export function ConsultationDirectoryContent({
 							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
 					}
 				>
-					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
+					{isNotarization
+						? "Find an ENP in the Philippines"
+						: "Book a consultation in the Philippines"}
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
@@ -416,8 +418,8 @@ export function ConsultationDirectoryContent({
 							{isNotarization
 								? "No ENPs match your filters or are available right now."
 								: lawyers.length === 0
-									? "No lawyers are available for consultation right now."
-									: "No lawyers match your filters."}
+									? "No professionals are available for consultation right now."
+									: "No professionals match your filters."}
 							{hasFilters ? (
 								<Button type="button" variant="link" size="sm" onClick={clearFilters}>
 									Clear filters
