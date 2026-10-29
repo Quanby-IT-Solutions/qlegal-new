@@ -221,11 +221,12 @@ export function AppointmentRow({
 								quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
 								quoteTotalPhp: a.quoteTotalPhp ?? 0,
 							}) ? (
-								<div className="flex flex-col items-end gap-1.5">
+								<div className="flex flex-wrap items-center justify-end gap-2">
 									<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
 										Awaiting client payment
 									</span>
 									<QuotePaymentDeadlineControl
+										inline
 										appointmentId={a.id}
 										quoteExpiresAt={a.quoteExpiresAt}
 										align="end"

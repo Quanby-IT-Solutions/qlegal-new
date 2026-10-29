@@ -29,12 +29,15 @@ interface QuotePaymentDeadlineControlProps {
 	appointmentId: string
 	quoteExpiresAt?: string | null
 	align?: "start" | "end"
+	/** Sit the action beside a status label instead of stacking a full-width block. */
+	inline?: boolean
 }
 
 export function QuotePaymentDeadlineControl({
 	appointmentId,
 	quoteExpiresAt,
 	align = "start",
+	inline = false,
 }: QuotePaymentDeadlineControlProps) {
 	const setDeadline = useSetQuotePaymentDeadlineMutation()
 	const [open, setOpen] = React.useState(false)
@@ -81,33 +84,44 @@ export function QuotePaymentDeadlineControl({
 		)
 	}
 
+	const deadlineNote = hasDeadline ? (
+		<p className="text-muted-foreground text-xs">
+			Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
+			{secondsLeft > 0 ? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left` : " · time is up"}
+		</p>
+	) : inline ? null : (
+		<p className="text-muted-foreground text-xs">No payment deadline yet. The quote stays open.</p>
+	)
+
 	return (
-		<div className={cn("flex flex-col gap-1", align === "end" && "items-end")}>
-			{hasDeadline ? (
-				<p className="text-muted-foreground text-xs">
-					Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
-					{secondsLeft > 0
-						? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left`
-						: " · time is up"}
-				</p>
-			) : (
-				<p className="text-muted-foreground text-xs">
-					No payment timer yet. The quote stays open.
-				</p>
+		<div
+			className={cn(
+				"flex w-fit max-w-full gap-1.5",
+				inline ? "flex-wrap items-center" : "flex-col items-start",
+				align === "end" && (inline ? "justify-end" : "items-end")
 			)}
+		>
+			{deadlineNote}
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger
-					render={<Button type="button" size="sm" variant={hasDeadline ? "outline" : "default"} />}
+					render={
+						<Button
+							type="button"
+							size="sm"
+							variant={hasDeadline ? "outline" : "default"}
+							className="w-fit"
+						/>
+					}
 				>
-					{hasDeadline ? "Change payment timer" : "Set payment timer"}
+					{hasDeadline ? "Change deadline" : "Set payment deadline"}
 				</PopoverTrigger>
 				<PopoverContent align={align} className="w-80 gap-3 p-3">
 					<div className="space-y-1">
-						<p className="font-medium">Optional payment timer</p>
+						<p className="font-medium">Payment window</p>
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Pick a preset or a custom time. The client is emailed when you start it, and the
-							quote can be cancelled if it is still unpaid when that time runs out.
-							{hasDeadline ? " A new timer replaces the current one and starts from now." : null}
+							The client is emailed when you start this. The quote is cancelled if it is still
+							unpaid when the time runs out.
+							{hasDeadline ? " A new window replaces the current one and starts from now." : null}
 						</p>
 					</div>
 					<div className="flex flex-wrap gap-1.5">
@@ -127,7 +141,7 @@ export function QuotePaymentDeadlineControl({
 						))}
 					</div>
 					<div className="space-y-1.5">
-						<p className="text-muted-foreground text-xs font-medium">Custom time</p>
+						<p className="text-muted-foreground text-xs font-medium">Custom</p>
 						<div className="flex gap-1.5">
 							<Input
 								type="number"
@@ -175,8 +189,8 @@ export function QuotePaymentDeadlineControl({
 						{setDeadline.isPending
 							? "Saving…"
 							: hasDeadline
-								? `Update timer${windowLabel ? ` · ${windowLabel}` : ""}`
-								: `Start timer${windowLabel ? ` · ${windowLabel}` : ""}`}
+								? `Update deadline${windowLabel ? ` · ${windowLabel}` : ""}`
+								: `Start deadline${windowLabel ? ` · ${windowLabel}` : ""}`}
 					</Button>
 				</PopoverContent>
 			</Popover>

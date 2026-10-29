@@ -113,6 +113,7 @@ function buildDraftRequest(args: {
 		claimToken: null,
 		deckOfferedToViewer: false,
 		deckOfferExpiresAt: null,
+		deckOfferPausedRemainingMs: null,
 		signerAdmissionMode: "shared_room",
 		initiatedBy: "enp",
 		respondedAt: null,

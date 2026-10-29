@@ -29,8 +29,8 @@ import {
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
-	ReplaceDocumentReviewFileSchema,
 	RemoveDocumentReviewFileSchema,
+	ReplaceDocumentReviewFileSchema,
 	SaveHybridParticipantsSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
@@ -307,6 +307,26 @@ export const documentReviewRequestsContract = {
 			path: "/document-review-requests/{id}/pass-deck-offer",
 			summary:
 				"ENP passes on their exclusive decking offer for an open upload; the deck advances to the next ENP immediately",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
+
+	pauseDeckOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/pause-deck-offer",
+			summary: "ENP freezes their decking turn while a document is open",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
+
+	resumeDeckOffer: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/resume-deck-offer",
+			summary: "ENP starts their decking turn clock again after closing a document",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)

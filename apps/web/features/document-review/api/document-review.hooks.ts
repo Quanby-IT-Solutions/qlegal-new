@@ -341,6 +341,32 @@ export function usePassDeckOfferMutation() {
 	})
 }
 
+export function usePauseDeckOfferMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).documentReviewRequest.pauseDeckOffer({
+				id,
+			}) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useResumeDeckOfferMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).documentReviewRequest.resumeDeckOffer({
+				id,
+			}) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useClaimDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
