@@ -78,11 +78,21 @@ describe("decking source contract", () => {
 		expect(listFn).toContain("isNotNull(documentReviewRequests.deckExhaustedAt)")
 		// Opening the ENP app polls this list. That poll is presence, so the
 		// only logged-in notary is online even when the websocket never stamped.
-		const heartbeatAt = listFn.indexOf("touchHeartbeat")
+		const heartbeatAt = listFn.indexOf("touchFromSession")
 		const onlineAfterHeartbeat = listFn.indexOf("isEnpDeckOnline", heartbeatAt)
 		expect(heartbeatAt).toBeGreaterThan(-1)
 		expect(onlineAfterHeartbeat).toBeGreaterThan(heartbeatAt)
 		expect(listFn).toContain("justCameOnline")
+		// A live `/events` socket counts as online even when the presence row is stale,
+		// so the only logged-in notary is offered the upload at create time.
+		const seenFn = section(
+			"private async loadDeckLastSeenByUser(",
+			"private async isEnpDeckOnline("
+		)
+		expect(seenFn).toContain("connectedUserIds")
+		expect(seenFn).toContain("liveWorkspaceByUser")
+		expect(source).toContain("onUserSocketConnected")
+		expect(source).toContain("advanceWaitingDeckUploads")
 		// …so reads must keep the deck alive if the cron dies.
 		expect(listFn).toContain("sweepExpiredDeckOffers")
 		expect(listFn).toContain("lazyDeckSweepAtMs")

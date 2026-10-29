@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
@@ -421,7 +421,7 @@ const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 	"Your notary sets the signing setup. Review it and confirm to continue."
 
 @Injectable()
-export class DocumentReviewRequestsService {
+export class DocumentReviewRequestsService implements OnModuleInit {
 	private readonly log = new Logger(DocumentReviewRequestsService.name)
 	/** Last lazy deck sweep (ms since epoch); throttles the list-read backstop. */
 	private lazyDeckSweepAtMs = 0
@@ -445,6 +445,21 @@ export class DocumentReviewRequestsService {
 		private readonly messages: MessagesService,
 		private readonly enpPresence: EnpPresenceService
 	) {}
+
+	onModuleInit(): void {
+		this.events.onUserSocketConnected(() => {
+			if (!this.deckingEnabled()) return
+			// Offer uploads that were held because nobody was connected. The socket
+			// is already in its user room, so this pass can see them as online.
+			void this.advanceWaitingDeckUploads().catch(error => {
+				this.log.warn(
+					`Waiting deck advance on connect failed: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			})
+		})
+	}
 
 	/** Close a document-review quote whose linked payment shell expired. */
 	async expireQuoteForAppointment(appointmentId: string, reason: string): Promise<boolean> {
@@ -792,17 +807,16 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
-		// Logging in is not presence. The deck only offers to an ENP whose
-		// workspace heartbeat is inside the 3-minute window, and that heartbeat
-		// is otherwise written only by the websocket. The review list polls
-		// while the ENP app is open, so count that poll as being here — then a
-		// waiting upload can be offered in this same response.
+		// Logging in is not presence. A connected socket stamps the ENP personal
+		// org (the id the directory reads) and the server keeps that fresh.
+		// The review list poll does the same stamp, so a waiting upload can be
+		// offered in this response when the socket never connected.
 		const wasOnline = canBrowseOpenPool ? await this.isEnpDeckOnline(ctx.userId) : false
 		if (canBrowseOpenPool) {
-			const workspaceId = await this.deckViewerWorkspaceId(ctx)
-			if (workspaceId) {
-				await this.enpPresence.touchHeartbeat(ctx.userId, workspaceId)
-			}
+			await this.enpPresence.touchFromSession(
+				ctx.userId,
+				ctx.activeContext === "firm" ? "firm" : "personal"
+			)
 		}
 		const viewerOnline = canBrowseOpenPool
 			? wasOnline || (await this.isEnpDeckOnline(ctx.userId))
@@ -6705,18 +6719,18 @@ export class DocumentReviewRequestsService {
 			const parsed = value instanceof Date ? value : new Date(value)
 			return Number.isNaN(parsed.getTime()) ? null : parsed
 		}
-		return new Map(presence.map(row => [row.userId, toDate(row.lastSeenAt)]))
-	}
-
-	/** Workspace the deck should stamp when this ENP is using the app. */
-	private async deckViewerWorkspaceId(ctx: QlegalSessionContext): Promise<string | null> {
-		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, ctx.userId))
-			.limit(1)
-		return enp?.subOrgId ?? null
+		const seen = new Map(presence.map(row => [row.userId, toDate(row.lastSeenAt)]))
+		// A logged-in tab is online even when the presence row is missing or older
+		// than 3 minutes. Sockets on this process and the shared live registry
+		// (other instances) both count.
+		const now = new Date()
+		const [connected, live] = await Promise.all([
+			this.events.connectedUserIds(ids),
+			this.enpPresence.liveWorkspaceByUser(ids),
+		])
+		for (const userId of connected) seen.set(userId, now)
+		for (const userId of live.keys()) seen.set(userId, now)
+		return seen
 	}
 
 	private async isEnpDeckOnline(userId: string, now = new Date()): Promise<boolean> {

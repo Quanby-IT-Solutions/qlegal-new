@@ -283,11 +283,11 @@ export function getQlegalSocket(): Socket {
 	}
 	const startPresencePing = () => {
 		stopPresencePing()
-		/** Keep ENP lastSeenAt fresh while the app tab is open (server throttles DB writes). */
+		/** Ask the server to re-read the active workspace. The connection itself stays online via the server keepalive. */
 		presencePingTimer = setInterval(() => {
-			if (instance.connected) instance.emit("ping")
+			if (instance.connected) instance.emit("presence")
 		}, 45_000)
-		if (instance.connected) instance.emit("ping")
+		if (instance.connected) instance.emit("presence")
 	}
 
 	instance.on("connect", () => {

@@ -77,7 +77,7 @@ describe("buildNotarialRegisterHtml document title", () => {
 		expect(html).toContain("Affidavit of Loss")
 		expect(html).toContain("Pre Signed")
 		expect(html).toContain("<li>notarized</li>")
-		expect(html).toContain("completed")
+		expect(html).not.toContain("completed")
 		expect(html).not.toContain("Signed/For Signature")
 	})
 
@@ -90,7 +90,7 @@ describe("buildNotarialRegisterHtml document title", () => {
 		expect(html).toContain("Affidavit of Loss")
 		expect(html).toContain("Signed/For Signature")
 		expect(html).toContain("<li>notarized</li>")
-		expect(html).toContain("completed")
+		expect(html).not.toContain("completed")
 	})
 })
 

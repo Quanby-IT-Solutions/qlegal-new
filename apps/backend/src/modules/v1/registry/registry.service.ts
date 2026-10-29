@@ -316,6 +316,18 @@ function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): 
 	return noDocument && (noPositiveFee || pendingTitle)
 }
 
+/** A reserved row whose principal was never replaced. It stays out of the notarial book. */
+function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
+	const parties = row.parties as { name?: string; role?: string }[]
+	if (!Array.isArray(parties) || parties.length === 0) return false
+	const principals = parties.filter(party => !/notary|witness/i.test(party.role ?? ""))
+	const relevant = principals.length > 0 ? principals : parties
+	return relevant.every(party => {
+		const name = party.name?.trim() ?? ""
+		return !name || name.toLowerCase() === "pending"
+	})
+}
+
 function escapeEmailText(value: string): string {
 	return value
 		.replace(/&/g, "&amp;")
@@ -1738,6 +1750,94 @@ export class RegistryService {
 		}
 	}
 
+	/** Super-admin list of ENPs who have book entries a principal was actually written onto. */
+	async listAdminEnpNotarialBooks() {
+		const actRows = await db
+			.select({
+				enpUserId: registryActs.enpUserId,
+				parties: registryActs.parties,
+			})
+			.from(registryActs)
+
+		const counts = new Map<string, number>()
+		for (const row of actRows) {
+			if (isPendingPrincipalBookEntry(row)) continue
+			counts.set(row.enpUserId, (counts.get(row.enpUserId) ?? 0) + 1)
+		}
+		const ids = [...counts.keys()]
+		if (ids.length === 0) return []
+
+		const enps = await db
+			.select({
+				userId: enpProfiles.userId,
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				email: users.email,
+				commissionNumber: enpProfiles.npnCommissionNo,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(inArray(enpProfiles.userId, ids))
+
+		return enps
+			.map(enp => ({
+				enpUserId: enp.userId,
+				name: formatEnpPartyName(enp),
+				email: enp.email ?? null,
+				commissionNumber: enp.commissionNumber?.trim() || null,
+				actCount: counts.get(enp.userId) ?? 0,
+			}))
+			.sort((a, b) => a.name.localeCompare(b.name))
+	}
+
+	/**
+	 * The ENP's visible notarial book, plus the header facts the ledger export prints.
+	 * Pending principal rows stay out because this uses {@link findAllForEnp}.
+	 */
+	async getAdminEnpNotarialBook(enpUserId: string) {
+		const [enp] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				middleName: enpProfiles.middleName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				rollDate: enpProfiles.rollDate,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				notaryAddress: enpProfiles.notaryAddress,
+				ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!enp) return null
+
+		const name = [enp.firstName, enp.middleName, enp.lastName, enp.suffix]
+			.map(part => part?.trim() ?? "")
+			.filter(Boolean)
+			.join(" ")
+
+		const acts = await this.findAllForEnp(enpUserId, { runMaintenance: false })
+		return {
+			enpUserId,
+			profile: {
+				name: name || "Notary",
+				namePrefix: enp.prefix?.trim() || null,
+				rollNumber: enp.rollNo?.trim() || null,
+				commissionNumber: enp.npnCommissionNo?.trim() || null,
+				rollDate: enp.rollDate?.toISOString() ?? null,
+				commissionExpiry: enp.commissionValidUntil?.toISOString() ?? null,
+				officeAddress: enp.notaryAddress?.trim() || null,
+			},
+			ledgerSignatureImageData: enp.ledgerSignatureImageData ?? null,
+			acts,
+		}
+	}
+
 	async saveLedgerSignature(
 		enpUserId: string,
 		imageData: string | null
@@ -1846,7 +1946,10 @@ export class RegistryService {
 			this.dedupeRegistryActRows(rows.map(r => r.row)).map(row => row.id)
 		)
 		const visibleRows = rows.filter(
-			({ row }) => canonicalRowIds.has(row.id) && !isUnresolvedDoconchainStampAct(row)
+			({ row }) =>
+				canonicalRowIds.has(row.id) &&
+				!isUnresolvedDoconchainStampAct(row) &&
+				!isPendingPrincipalBookEntry(row)
 		)
 
 		const acts = visibleRows.map(

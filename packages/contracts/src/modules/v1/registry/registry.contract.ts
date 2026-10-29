@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AdminEnpNotarialBookSchema,
+	AdminEnpNotarialBookSummarySchema,
 	BulkScSyncInputSchema,
 	BulkScSyncResultSchema,
 	CreateEnbAccessRequestSchema,
@@ -73,6 +75,25 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.output(RegistryExportContextSchema),
+
+	listAdminEnpBooks: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/enp-books",
+			summary: "List ENP notarial books for a super admin",
+			tags: ["Registry"],
+		})
+		.output(z.array(AdminEnpNotarialBookSummarySchema)),
+
+	getAdminEnpBook: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/enp-books/{enpUserId}",
+			summary: "Open one ENP notarial book for a super admin",
+			tags: ["Registry"],
+		})
+		.input(z.object({ enpUserId: z.string().min(1) }))
+		.output(AdminEnpNotarialBookSchema),
 
 	saveLedgerSignature: oc
 		.route({
