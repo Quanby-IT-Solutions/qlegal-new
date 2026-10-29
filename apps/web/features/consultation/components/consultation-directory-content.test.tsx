@@ -52,6 +52,15 @@ vi.mock("./consultation-lawyer-card", () => ({
 	),
 }))
 
+/**
+ * Hold the fair-rotation shuffle still. These cases are about paging and filtering; the
+ * shuffle has its own tests in `lib/directory-rotation.test.ts`.
+ */
+vi.mock("../lib/directory-rotation", () => ({
+	directoryRotationSeed: () => "test",
+	rotationRanks: (ids: string[]) => new Map(ids.map((id, index) => [id, index])),
+}))
+
 vi.mock("./consultation-booking-dialog", () => ({ ConsultationBookingDialog: () => null }))
 
 vi.mock("./consultation-chat-dialog", () => ({ ConsultationChatDialog: () => null }))

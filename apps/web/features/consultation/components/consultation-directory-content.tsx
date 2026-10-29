@@ -24,6 +24,7 @@ import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointment
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
+import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
 import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
@@ -82,11 +83,25 @@ function FilterField({
 	)
 }
 
-function compareLawyers(sort: SortOption) {
+/**
+ * Every branch ends in the rotation, never in the order the query happened to return.
+ *
+ * `rating` and `reviewCount` are zero for everyone until ratings are stored server-side, so
+ * without a last tiebreaker each of these collapses to database order and the same people
+ * lead the list on every visit. See `directory-rotation` for why that is a shuffle and not a
+ * ranking.
+ */
+function compareLawyers(sort: SortOption, rank: Map<string, number>) {
+	const rotation = (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) =>
+		(rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)
 	return (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) => {
-		if (sort === "name") return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b))
-		if (sort === "rating") return b.rating - a.rating || b.reviewCount - a.reviewCount
-		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating
+		if (sort === "name") {
+			return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b)) || rotation(a, b)
+		}
+		if (sort === "rating") {
+			return b.rating - a.rating || b.reviewCount - a.reviewCount || rotation(a, b)
+		}
+		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating || rotation(a, b)
 	}
 }
 
@@ -107,6 +122,8 @@ export function ConsultationDirectoryContent({
 	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
 	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
+	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
+	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
 	const [specialization, setSpecialization] = React.useState(ANY)
 	const [region, setRegion] = React.useState(ANY)
@@ -138,6 +155,10 @@ export function ConsultationDirectoryContent({
 
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
+		const rank = rotationRanks(
+			lawyers.map(lawyer => lawyer.id),
+			rotationSeed
+		)
 		return lawyers
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
@@ -154,8 +175,8 @@ export function ConsultationDirectoryContent({
 					...(lawyer.legalSpecializations ?? []),
 				].some(value => value?.toLowerCase().includes(q))
 			})
-			.toSorted(compareLawyers(sort))
-	}, [lawyers, kindOf, search, specialization, region, sort, isNotarization])
+			.toSorted(compareLawyers(sort, rank))
+	}, [lawyers, kindOf, search, specialization, region, sort, isNotarization, rotationSeed])
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const currentPage = Math.min(page, totalPages)
 	const paginatedLawyers = React.useMemo(() => {
