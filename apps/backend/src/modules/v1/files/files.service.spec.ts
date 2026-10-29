@@ -61,6 +61,14 @@ jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
 }))
 
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
