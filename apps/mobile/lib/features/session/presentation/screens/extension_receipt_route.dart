@@ -186,6 +186,7 @@ class _ExtensionReceiptRouteState extends ConsumerState<ExtensionReceiptRoute> {
                     const SizedBox(height: AppSpacing.sm),
                     ExternalPaymentPanel(
                       payment: details,
+                      intro: l10n.vidExtReceiptIntro,
                       amountText: PhFormats.currency(
                         widget.extension.amountPhp,
                       ),

@@ -36,6 +36,7 @@ class ExternalPaymentPanel extends StatelessWidget {
     this.chosenIsPhoto = false,
     this.referenceError,
     this.fileError,
+    this.intro,
   });
 
   final ExternalQuotePayment payment;
@@ -61,6 +62,10 @@ class ExternalPaymentPanel extends StatelessWidget {
   final String? referenceError;
   final String? fileError;
 
+  /// The opening line. Null is the quote's own, which ends "so they can confirm your
+  /// booking"; a session extension passes its own (FLOW-4 walk, 10/29).
+  final String? intro;
+
   bool get _busy => phase != ExternalProofPhase.idle;
 
   @override
@@ -83,7 +88,7 @@ class ExternalPaymentPanel extends StatelessWidget {
           )
         else ...<Widget>[
           QWordSafeText(
-            l10n.payExtIntro,
+            intro ?? l10n.payExtIntro,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

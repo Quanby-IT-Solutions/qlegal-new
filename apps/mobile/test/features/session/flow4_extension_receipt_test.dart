@@ -67,6 +67,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('Enp Testing'), findsOneWidget);
+      // Walk 10/29: the quote's line said "so they can confirm your booking".
+      expect(find.text(l10n.vidExtReceiptIntro), findsOneWidget);
+      expect(find.text(l10n.payExtIntro), findsNothing);
       await tester.enterText(find.byType(TextField).first, 'R-77');
       await tester.ensureVisible(find.text(l10n.payExtChooseFile));
       await tester.tap(find.text(l10n.payExtChooseFile));
