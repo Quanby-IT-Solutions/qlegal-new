@@ -7,7 +7,7 @@ import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -17,9 +17,10 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
-import { QuoteExpiryCountdown } from "@/core/components/quote-expiry-countdown"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
@@ -30,6 +31,7 @@ import {
 	canAccessMeetingLobby,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -98,6 +100,11 @@ export function ClientAppointmentCard({
 		: a.sessionMode === "remote"
 			? "Join REN"
 			: "Join meeting"
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		a.id,
+		!isConsultation && a.sessionMode === "remote" && a.status === "confirmed"
+	)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
@@ -115,6 +122,16 @@ export function ClientAppointmentCard({
 	if (a.status === "pending") {
 		statusHint =
 			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	} else if (
+		a.status === "quote_sent" &&
+		a.quoteExpiresAt &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: a.quotePaymentChannel,
+			quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+			quoteTotalPhp: a.quoteTotalPhp ?? 0,
+		})
+	) {
+		statusHint = `Pay by ${formatQuoteDeadline(a.quoteExpiresAt)}. The quote can be cancelled if it is still unpaid.`
 	}
 
 	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
@@ -200,6 +217,15 @@ export function ClientAppointmentCard({
 					>
 						{joinMeetingLabel}
 					</Link>
+				) : showClientStart && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
+					<Button
+						type="button"
+						size={joinButtonSize}
+						disabled
+						title={EDST_SESSION_START_BLOCKED_TITLE}
+					>
+						{startMeetingLabel}
+					</Button>
 				) : showClientStart ? (
 					<Link
 						href={`/appointments/${a.id}/lobby` as Route}
@@ -307,7 +333,7 @@ export function ClientAppointmentCard({
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex flex-wrap items-center gap-2">
-								<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+								<p className="truncate text-base font-semibold leading-snug sm:text-lg">
 									{a.enpName}
 								</p>
 								{statusBadge}
@@ -336,9 +362,6 @@ export function ClientAppointmentCard({
 								<p className="text-muted-foreground line-clamp-2 text-sm leading-relaxed">
 									{statusHint}
 								</p>
-							) : null}
-							{a.status === "quote_sent" ? (
-								<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
 							) : null}
 						</div>
 
@@ -380,9 +403,6 @@ export function ClientAppointmentCard({
 										{statusHint}
 									</p>
 								) : null}
-								{a.status === "quote_sent" ? (
-									<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
-								) : null}
 							</div>
 							<div className="flex flex-wrap items-center gap-2.5">{actionControls}</div>
 						</div>
@@ -408,9 +428,6 @@ export function ClientAppointmentCard({
 									<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
 										{statusHint}
 									</p>
-								) : null}
-								{a.status === "quote_sent" ? (
-									<QuoteExpiryCountdown expiresAt={a.quoteExpiresAt} />
 								) : null}
 							</div>
 

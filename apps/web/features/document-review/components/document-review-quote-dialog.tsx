@@ -24,7 +24,10 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
 import {
 	ExternalPaidQuoteStatement,
@@ -35,6 +38,10 @@ import {
 	BillingArrangementClientNotice,
 	QuoteClientNotice,
 } from "@/features/appointments/components/quote-client-notice"
+import {
+	QuotePaymentCountdown,
+	quotePaymentTimerPaused,
+} from "@/features/appointments/components/quote-payment-countdown"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -137,6 +144,14 @@ export function DocumentReviewQuoteDialog({
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
 	const canPreparePayment =
 		open && mode === "review" && feeRequired && slotReady && hybridGateOpen && Boolean(request)
+	const timerAppointmentId = quoteAppointmentId ?? request?.quoteAppointmentId ?? undefined
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
+		open && request?.status === "quote_sent" ? (timerAppointmentId ?? undefined) : undefined,
+		{
+			enabled: open && request?.status === "quote_sent" && Boolean(timerAppointmentId),
+			pollWhileUnpaid: false,
+		}
+	)
 	const aptQ = useAppointmentQuery(
 		canPreparePayment ? (quoteAppointmentId ?? undefined) : undefined
 	)
@@ -411,6 +426,13 @@ export function DocumentReviewQuoteDialog({
 								: reviewDescription}
 						</DialogDescription>
 					</DialogHeader>
+					{mode === "review" && request?.status === "quote_sent" ? (
+						<QuotePaymentCountdown
+							quoteSentAt={request.quoteSentAt}
+							quoteExpiresAt={request.quoteExpiresAt}
+							paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+						/>
+					) : null}
 				</div>
 
 				{mode === "review" ? (

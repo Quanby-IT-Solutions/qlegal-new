@@ -1,7 +1,8 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
@@ -15,8 +16,16 @@ const directory = vi.hoisted(() => ({
 	}>,
 }))
 
+const profile = vi.hoisted(() => ({
+	name: "",
+}))
+
+const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
+
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+	usePathname: () => "/document-reviews/new",
+	useSearchParams: () => new URLSearchParams(),
 }))
 
 vi.mock("nextstepjs", () => ({
@@ -33,7 +42,7 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 		data: {
 			identityStatus: "verified",
 			phone: "09171234567",
-			name: "",
+			name: profile.name,
 			email: "client@example.com",
 			role: "client",
 			firmBranding: null,
@@ -48,7 +57,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 
 vi.mock("../api/document-review.hooks", () => ({
 	useCreateDocumentReviewRequestMutation: () => ({
-		mutateAsync: vi.fn(),
+		mutateAsync: createRequest,
 		isPending: false,
 	}),
 }))
@@ -72,11 +81,28 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 
 function dropzoneBeforeMode(): boolean {
 	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
-	const mode = screen.getByText(/^Mode$/)
+	const mode = screen.getByText(/^(Select )?Mode of (Notarization|Consultation)$/)
 	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
+async function reachDocumentDetails(container: HTMLElement) {
+	const continueButton = screen.getByRole("button", { name: "Continue to document details" })
+	fireEvent.click(screen.getByRole("button", { name: /Remote \(REN\)/ }))
+	const input = container.querySelector('input[type="file"]')
+	const file = new File(["%PDF"], "deed.pdf", { type: "application/pdf" })
+	fireEvent.change(input as HTMLInputElement, { target: { files: [file] } })
+	await waitFor(() => expect(continueButton).toBeEnabled())
+	fireEvent.click(continueButton)
+	expect(await screen.findByRole("heading", { name: "Signing details" })).toBeInTheDocument()
+}
+
 describe("PrincipalUploadDocumentForm wizard", () => {
+	beforeEach(() => {
+		profile.name = ""
+		directory.data = []
+		createRequest.mockClear()
+	})
+
 	it("opens notarization on the dropzone, disables Continue with no files, and shows both detail errors", async () => {
 		directory.data = []
 		const { container } = render(<PrincipalUploadDocumentForm />)
@@ -93,7 +119,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				"You, the notary and the other signers may each be in the same location or in different locations."
 			)
 		).toBeInTheDocument()
-		expect(screen.getByText(/may be pre-signed/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/Any document type and notarial act can be uploaded already signed/i)
+		).toBeInTheDocument()
 		expect(screen.queryByRole("checkbox", { name: /record/i })).not.toBeInTheDocument()
 
 		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
@@ -126,6 +154,43 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByText("Continue to document details")).not.toBeInTheDocument()
 	})
 
+	it("returns to document details instead of submitting after Back", async () => {
+		profile.name = "Ana Cruz"
+		Element.prototype.scrollIntoView = vi.fn()
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container)
+
+		fireEvent.change(screen.getByLabelText("Place of signing (city / province)"), {
+			target: { value: "Quezon City" },
+		})
+		fireEvent.change(screen.getByLabelText("Purpose of notarization"), {
+			target: { value: "Bank requirement" },
+		})
+		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(await screen.findByRole("option", { name: "Other" }))
+		fireEvent.change(screen.getByLabelText("Document type name"), {
+			target: { value: "Deed of Assignment" },
+		})
+		fireEvent.change(screen.getByLabelText("Appointment time"), {
+			target: { value: "2026-11-01T10:00" },
+		})
+
+		await user.click(screen.getByRole("button", { name: "Back" }))
+		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+
+		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
+		expect(continueButton).toHaveAttribute("type", "button")
+		await user.dblClick(continueButton)
+
+		expect(screen.getByRole("heading", { name: "Signing details" })).toBeInTheDocument()
+		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+		expect(createRequest).not.toHaveBeenCalled()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+	})
+
 	it("shows mode cards without a purpose card when the tab already chose notarization", () => {
 		render(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
 
@@ -156,7 +221,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			/>
 		)
 
-		expect(screen.getByText("Atty. Maria Santos's payment & cancellation policy")).toBeInTheDocument()
+		expect(
+			screen.getByText("Atty. Maria Santos's payment & cancellation policy")
+		).toBeInTheDocument()
 		expect(screen.getByText("Cancel 48 hours ahead for a courtesy reschedule.")).toBeInTheDocument()
 		expect(
 			screen.queryByText(/at least four \(4\) hours before your scheduled appointment/i)

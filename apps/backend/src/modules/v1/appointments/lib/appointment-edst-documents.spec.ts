@@ -14,6 +14,12 @@ describe("appointment-edst-documents", () => {
 		expect(source).toMatch(/loadManagedReviewRequest/)
 	})
 
+	it("reads IEN stamp receipts from the upload when the payment appointment has no documents", () => {
+		expect(source).toMatch(/loadLinkedReviewEdstRows/)
+		expect(source).toMatch(/documentReviewRequests.approvedAppointmentId/)
+		expect(source).toMatch(/documentReviewRequests.quoteAppointmentId/)
+	})
+
 	it("still allocates notarial book entries against the session ENP", () => {
 		expect(source).toMatch(/lockEnpEntryAllocation\(tx, enpUserId\)/)
 		expect(source).toMatch(/syncEdstColumns\(enpUserId,/)

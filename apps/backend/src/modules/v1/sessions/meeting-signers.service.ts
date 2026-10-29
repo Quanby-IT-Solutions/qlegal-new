@@ -23,6 +23,7 @@ import {
 import {
 	appointmentDocuments,
 	appointments,
+	documentReviewRequestFiles,
 	clientProfiles,
 	enpProfiles,
 	meetingSignatureRequests,
@@ -35,6 +36,7 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
@@ -2165,6 +2167,46 @@ export class MeetingSignersService {
 						)
 					}
 				}
+				// An affidavit filename selects the jurat certificate. Rebuild a draft when
+				// the ENP chose a different notarial act, such as acknowledgment.
+				if (!needsRecreate) {
+					const [docAct] = await db
+						.select({
+							notarizationType: appointmentDocuments.notarizationType,
+							documentType: appointmentDocuments.documentType,
+							displayName: appointmentDocuments.displayName,
+						})
+						.from(appointmentDocuments)
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, apt.id),
+								eq(appointmentDocuments.fileObjectId, documentId)
+							)
+						)
+						.limit(1)
+					const [reviewAct] = await db
+						.select({
+							notarizationType: documentReviewRequestFiles.notarizationType,
+							documentType: documentReviewRequestFiles.documentType,
+						})
+						.from(documentReviewRequestFiles)
+						.where(eq(documentReviewRequestFiles.fileObjectId, documentId))
+						.limit(1)
+					needsRecreate = notarialActReplacesFilenameJurat({
+						documentName: docAct?.displayName,
+						documentType: docAct?.documentType || reviewAct?.documentType,
+						notarizationType: docAct?.notarizationType || reviewAct?.notarizationType,
+					})
+				}
+				// Older pre-signed projects enrolled the client from the stamp. Rebuild so
+				// Plot Signature Fields lists only the ENP who created the project.
+				if (isPreSignedEnpDoconchain) {
+					const presignedKey = `${apt.id}:${documentId}`
+					const presignedFail = this.lastApiIntegrationCreateFailureAt.get(presignedKey) ?? 0
+					if (Date.now() - presignedFail >= this.apiIntegrationCreateFailureCooldownMs) {
+						needsRecreate = true
+					}
+				}
 
 				if (needsRecreate) {
 					const cooldownKey = `${apt.id}:${documentId}`
@@ -4019,17 +4061,27 @@ export class MeetingSignersService {
 	}) {
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
-			try {
+			const enp = await this.loadEnpRow(args.enpUserId)
+			if (!enp?.email) {
+				throw new Error("ENP profile email is required for DocOnChain signer registration")
+			}
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: true,
+				preferGenerated: true,
+			})
+			await this.dc.removeSignersExceptOwner({
+				token,
+				projectUuid: args.projectUuid,
+				ownerEmail: enp.email,
+			})
+			// Add Signer does not change an existing email. The stamp enrolled the principal as a
+			// Signer, so that row is removed first, then POST /projects/{uuid}/signers with Viewer.
+			if (guestSigners.length) {
 				await this.syncDoconchainProjectSigners({
 					...args,
 					signers: guestSigners,
 					signerRole: "Viewer",
 				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed plot: skipped DocOnChain viewer registration on project …${args.projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
 			}
 			return
 		}
@@ -4066,8 +4118,11 @@ export class MeetingSignersService {
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
+			bypassCache: args.signerRole === "Viewer",
 		})
-		const onProjectEmails = new Set((details?.signers ?? []).map(s => s.email.trim().toLowerCase()))
+		const existingByEmail = new Map(
+			(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
+		)
 
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		const signingGroup = 1
@@ -4081,19 +4136,31 @@ export class MeetingSignersService {
 			}
 
 			const emailNorm = meta.email.trim().toLowerCase()
-			if (onProjectEmails.has(emailNorm)) continue
-
-			await this.dc.addSigner({
-				token,
-				projectUuid: args.projectUuid,
-				email: meta.email,
-				firstName: meta.firstName,
-				lastName: meta.lastName,
-				sequence: signingGroup,
-				signerType: "GUEST",
-				signerRole: args.signerRole,
-			})
-			onProjectEmails.add(emailNorm)
+			const existing = existingByEmail.get(emailNorm) ?? null
+			if (args.signerRole === "Viewer") {
+				await this.dc.ensureGuestParticipantRole({
+					token,
+					projectUuid: args.projectUuid,
+					email: meta.email,
+					firstName: meta.firstName,
+					lastName: meta.lastName,
+					sequence: signingGroup,
+					signerType: "GUEST",
+					signerRole: "Viewer",
+					existing,
+				})
+			} else {
+				if (existing) continue
+				await this.dc.addSigner({
+					token,
+					projectUuid: args.projectUuid,
+					email: meta.email,
+					firstName: meta.firstName,
+					lastName: meta.lastName,
+					sequence: signingGroup,
+					signerType: "GUEST",
+				})
+			}
 
 			this.log.debug(
 				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`

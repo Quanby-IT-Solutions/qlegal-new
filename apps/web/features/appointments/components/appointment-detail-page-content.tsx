@@ -5,7 +5,12 @@ import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
-import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@repo/contracts"
+import {
+	quoteRequiresClientPayment,
+	sessionUsesVideoMeeting,
+	type Appointment,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -19,12 +24,17 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
@@ -41,7 +51,6 @@ import {
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
-import { AppointmentDocumentsCard } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
@@ -55,6 +64,8 @@ import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
+import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
+import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
@@ -85,7 +96,22 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 
 export function AppointmentDetailPageContent({ appointmentId }: { appointmentId: string }) {
 	const appointmentQ = useAppointmentQuery(appointmentId)
+	const quoteAwaitingPayment = appointmentQ.data?.status === "quote_sent"
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
+		quoteAwaitingPayment ? appointmentId : undefined,
+		{ enabled: quoteAwaitingPayment, pollWhileUnpaid: false }
+	)
 	const profileQ = useAuthProfileMeQuery()
+	const appointmentPreview = appointmentQ.data
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		appointmentId,
+		Boolean(
+			appointmentPreview &&
+				(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+				appointmentPreview.sessionMode === "remote"
+		)
+	)
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
@@ -229,21 +255,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
-	const viewerResolved = Boolean(profile?.id)
-	const showClientQuoteReview =
-		viewerResolved && isClientForAppointment && appointment.status === "quote_sent"
-	const showAwaitingClientQuote =
-		viewerResolved && !isClientForAppointment && appointment.status === "quote_sent"
-
 	const headerActions = (
 		<>
-			{showClientQuoteReview ? (
+			{appointment.status === "quote_sent" ? (
 				<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 					Review quote
 				</Button>
-			) : null}
-			{showAwaitingClientQuote ? (
-				<span className="text-muted-foreground text-xs">Awaiting client response</span>
 			) : null}
 			{isClientForAppointment ? <ClientCancelAppointmentButton appointment={appointment} /> : null}
 			{isEnpForAppointment ? (
@@ -260,7 +277,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Open signing link
 				</Link>
 			) : null}
-			{showStartAction ? (
+			{showStartAction && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
+				<Button type="button" disabled title={EDST_SESSION_START_BLOCKED_TITLE}>
+					{startMeetingLabel}
+				</Button>
+			) : null}
+			{showStartAction && !(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
 					{startMeetingLabel}
 				</Link>
@@ -307,14 +329,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 	return (
 		<div className="space-y-5">
-			{isClientForAppointment ? (
-				<BookingQuoteReviewDialog
-					appointment={appointment}
-					open={quoteReviewOpen}
-					onOpenChange={setQuoteReviewOpen}
-					onResponded={() => setQuoteReviewOpen(false)}
-				/>
-			) : null}
+			<BookingQuoteReviewDialog
+				appointment={appointment}
+				open={quoteReviewOpen}
+				onOpenChange={setQuoteReviewOpen}
+				onResponded={() => setQuoteReviewOpen(false)}
+			/>
 
 			<header className="min-w-0 space-y-4">
 				<Link
@@ -354,6 +374,29 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
 			</header>
+
+			{appointment.status === "quote_sent" ? (
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<QuotePaymentCountdown
+						className="min-w-0 flex-1"
+						quoteSentAt={appointment.quoteSentAt}
+						quoteExpiresAt={appointment.quoteExpiresAt}
+						paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+					/>
+					{isEnpForAppointment &&
+					quoteRequiresClientPayment({
+						quotePaymentChannel: appointment.quotePaymentChannel,
+						quoteExternalPaidFeePhp: appointment.quoteExternalPaidFeePhp,
+						quoteTotalPhp: appointment.quoteTotalPhp ?? 0,
+					}) ? (
+						<QuotePaymentDeadlineControl
+							appointmentId={appointment.id}
+							quoteExpiresAt={appointment.quoteExpiresAt}
+							align="end"
+						/>
+					) : null}
+				</div>
+			) : null}
 
 			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
 
@@ -505,10 +548,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				) : null}
 			</div>
 
-			<AppointmentDocumentsCard
-				appointment={appointment}
-				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
-			/>
+			<Card>
+				<CardHeader>
+					<CardTitle>Documents</CardTitle>
+					<CardDescription>{documentsLabel} attached to this appointment.</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<p className="text-muted-foreground text-sm leading-relaxed">
+						{documentsLabel} currently attached for this appointment.
+					</p>
+				</CardContent>
+			</Card>
 		</div>
 	)
 }

@@ -144,7 +144,11 @@ const input = {
 }
 
 function makeService() {
-	const events = { emitToUser: jest.fn() }
+	const events = {
+		emitToUser: jest.fn(),
+		connectedUserIds: jest.fn(async () => new Set<string>()),
+		onUserSocketConnected: jest.fn(),
+	}
 	const quoteEinvoice = { supersedeOpen: jest.fn(async () => undefined) }
 	const quoteExternalPayment = { supersedeOpen: jest.fn(async () => undefined) }
 	const service = new DocumentReviewRequestsService(
@@ -161,7 +165,12 @@ function makeService() {
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never
+		{} as never,
+		{
+			touchFromSession: jest.fn(async () => undefined),
+			touchHeartbeat: jest.fn(async () => undefined),
+			liveWorkspaceByUser: jest.fn(async () => new Map<string, string>()),
+		} as never
 	)
 	const internals = service as unknown as Record<
 		| "userIsCertifiedEnp"

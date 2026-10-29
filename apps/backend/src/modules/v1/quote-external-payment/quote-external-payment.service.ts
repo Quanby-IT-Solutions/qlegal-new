@@ -285,7 +285,7 @@ export class QuoteExternalPaymentService {
 			.where(
 				and(
 					eq(paymentIntents.provider, "external"),
-					eq(paymentIntents.status, "processing"),
+					inArray(paymentIntents.status, ["pending", "processing"]),
 					eq(paymentIntents.purpose, "meeting_session")
 				)
 			)
@@ -294,6 +294,52 @@ export class QuoteExternalPaymentService {
 				.filter(row => row.appointmentId && externalProofPausesQuoteTimer(row))
 				.map(row => row.appointmentId as string)
 		)
+	}
+
+	/**
+	 * Why an expired quote must not be cancelled.
+	 * `settle` — the meeting fee already succeeded; finish the booking instead.
+	 * `pause` — a receipt is uploaded or a checkout is still in flight.
+	 */
+	async quoteExpiryHold(appointmentId: string): Promise<"settle" | "pause" | null> {
+		const rows = await db
+			.select({
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+				purpose: paymentIntents.purpose,
+				metadata: paymentIntents.metadata,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+				)
+			)
+		let pause = false
+		for (const row of rows) {
+			if (isRenMeetingExtensionPayment(row.metadata)) continue
+			if (row.status === "succeeded") return "settle"
+			if (externalProofPausesQuoteTimer(row)) pause = true
+			if (row.status === "processing" && (row.provider === "tlpe" || row.provider === "esnapped")) {
+				pause = true
+			}
+		}
+		return pause ? "pause" : null
+	}
+
+	/** Keep the receipt on the open direct-payment intent as soon as the file exists. */
+	async rememberUploadedProof(appointmentId: string, fileObjectId: string): Promise<void> {
+		const intent = await this.latestOpenIntent(appointmentId)
+		if (!intent || intent.provider !== "external" || intent.status !== "pending") return
+		if (isRenMeetingExtensionPayment(intent.metadata)) return
+		const meta = externalIntentMetadata(intent)
+		if (!meta || meta.proofFileObjectId === fileObjectId) return
+		await this.patch(intent.id, {
+			status: "pending",
+			metadata: { ...meta, proofFileObjectId: fileObjectId },
+		})
 	}
 
 	/** Client submitted proof; caller has already checked the client owns the appointment. */

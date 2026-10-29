@@ -332,7 +332,7 @@ describe("QuoteEinvoiceService.assertCanInvoiceQuote", () => {
 	})
 })
 
-describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
+describe("QuoteEinvoiceService.issueForAppointment", () => {
 	const esnapped = { isEnabled: jest.fn(() => true) }
 	const walletCredit = {
 		reserveForQuote: jest.fn(),
@@ -386,52 +386,36 @@ describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
 		title: "Affidavit",
 	}
 
-	it("invoices only the amount left after auto-applied credit", async () => {
+	it("invoices the full quote total without applying wallet credit", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(1500)
-		walletCredit.reserveForQuote.mockResolvedValue(400)
 
 		await service.issueForAppointment("apt-1")
 
-		expect(walletCredit.reserveForQuote).toHaveBeenCalledWith({
-			appointmentId: "apt-1",
-			clientUserId: "client-1",
-			workspaceSubOrgId: "ws-1",
-			quoteTotalPhp: 1500,
-		})
+		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
+		expect(walletCredit.confirmQuoteCoveredByCredit).not.toHaveBeenCalled()
 		expect(insertedValues).toMatchObject({
-			amount: 1100,
-			metadata: expect.objectContaining({ walletAppliedPhp: 400 }),
+			amount: 1500,
+			metadata: expect.objectContaining({ walletAppliedPhp: 0 }),
 		})
-		expect(supersedeOpen).toHaveBeenCalledWith(
-			{ appointmentId: "apt-1" },
-			"Quote was revised",
-			null,
-			{
-				keepWalletCredit: true,
-			}
-		)
+		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote was revised")
 		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
 	})
 
-	it("confirms the quote without an invoice when credit covers the full total", async () => {
+	it("does not short-circuit when wallet credit would have covered the full total", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(1500)
 		walletCredit.reserveForQuote.mockResolvedValue(1500)
 
-		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
+		await service.issueForAppointment("apt-1")
 
-		expect(mockDb.insert).not.toHaveBeenCalled()
-		expect(supersedeOpen).toHaveBeenCalledWith(
-			{ appointmentId: "apt-1" },
-			"Quote is fully covered by wallet credit",
-			null,
-			{ keepWalletCredit: true }
-		)
-		expect(walletCredit.confirmQuoteCoveredByCredit).toHaveBeenCalledWith("apt-1")
+		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
+		expect(walletCredit.confirmQuoteCoveredByCredit).not.toHaveBeenCalled()
+		expect(insertedValues).toMatchObject({ amount: 1500 })
+		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
 	})
 
-	it("does not reserve credit for cash bookings", async () => {
+	it("does not create an invoice for cash bookings", async () => {
 		givenAppointment({ ...quoteSent, bookingPaymentMethod: "cash" })
 		givenPricing(1500)
 
@@ -440,7 +424,7 @@ describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
 		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 
-	it("releases held credit (no keep flag) when the quote drops to ₱0", async () => {
+	it("supersedes open invoices when the quote drops to ₱0", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(0)
 

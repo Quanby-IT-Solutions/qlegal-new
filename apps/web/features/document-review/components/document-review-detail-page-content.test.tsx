@@ -7,6 +7,13 @@ import { brand } from "@/core/brand/brand"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
+const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
+		edstGate[source],
+}))
+
 const routerPush = vi.hoisted(() => vi.fn())
 const rejectMutate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
@@ -149,6 +156,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
@@ -210,7 +218,9 @@ vi.mock("./send-review-quote-dialog", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: () => null,
+	EdstDetailsCard: ({ source, id }: { source: string; id: string }) => (
+		<div data-testid="edst-details" data-source={source} data-id={id} />
+	),
 }))
 
 vi.mock("./split-ren-child-meeting-actions", () => ({
@@ -227,6 +237,8 @@ vi.mock("./split-ren-child-meeting-actions", () => ({
 
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
+		edstGate.appointment = false
+		edstGate.documentReviewRequest = false
 		requestData = requestFixture
 		requestPending = false
 		profileData = { role: "user" }
@@ -262,6 +274,83 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
 		expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument()
 		expect(screen.getByText("+639171234567")).toBeVisible()
+	})
+
+	it("keeps Open IEN session disabled until saved eDST details when stamps were added", () => {
+		edstGate.documentReviewRequest = true
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeDisabled()
+	})
+
+	it("keeps Start REN available when no eDST was added", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			sessionMode: "remote",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+	})
+
+	it("asks the ENP for eDST details on the upload after an IEN quote is paid", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_payment_shell",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
+	})
+
+	it("asks the ENP for eDST details on the appointment after a REN quote is paid", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "remote",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_ren",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "appointment")
+		expect(card).toHaveAttribute("data-id", "apt_ren")
 	})
 
 	it("shows the upload detail skeleton while the request is loading", () => {

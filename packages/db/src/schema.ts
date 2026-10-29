@@ -2274,11 +2274,7 @@ export const notarioBillingInvoices = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
 		enpEmail: t.text("enp_email"),
-		status: t
-			.text("status")
-			.notNull()
-			.default("issued")
-			.$type<NotarioBillingInvoiceStatus>(),
+		status: t.text("status").notNull().default("issued").$type<NotarioBillingInvoiceStatus>(),
 		periodStart: t.timestamp("period_start"),
 		periodEnd: t.timestamp("period_end"),
 		dueAt: t.timestamp("due_at"),
@@ -3835,7 +3831,10 @@ export const appointments = createTable(
 		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
-		/** Deadline for the client to pay; quote auto-expires after this time. */
+		/**
+		 * When the client must finish paying. Null until the ENP starts a deadline, so a quote
+		 * stays open with no countdown.
+		 */
 		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
@@ -4956,7 +4955,10 @@ export const documentReviewRequests = createTable(
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
-		/** Deadline for the client to pay; quote auto-expires after this time. */
+		/**
+		 * When the client must finish paying. Copied from the appointment when the ENP starts
+		 * or changes a deadline. Null means the quote stays open.
+		 */
 		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
@@ -5050,6 +5052,12 @@ export const documentReviewRequests = createTable(
 			.references(() => users.id, { onDelete: "set null" }),
 		/** Decking: when the current exclusive offer lapses and the deck advances. */
 		deckOfferExpiresAt: t.timestamp("deck_offer_expires_at"),
+		/** Decking: when this ENP opened a document and froze the decision clock. */
+		deckOfferPausedAt: t.timestamp("deck_offer_paused_at"),
+		/** Decking: last check-in while that document is still open. */
+		deckOfferPauseHeartbeatAt: t.timestamp("deck_offer_pause_heartbeat_at"),
+		/** Decking: decision time left, in ms, frozen at the moment the document opened. */
+		deckOfferPausedRemainingMs: t.integer("deck_offer_paused_remaining_ms"),
 		/**
 		 * Decking: set once every eligible ENP has had a turn without accepting.
 		 * From then on the upload is open to any certified ENP (legacy behavior)
@@ -5217,9 +5225,7 @@ export const clientBillingAccounts = createTable(
 		 * Legacy per-client accounts only. Company accounts leave this null;
 		 * usage attribution lives on charge rows (`usedByClientUserId`).
 		 */
-		clientUserId: t
-			.text("client_user_id")
-			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t.text("client_user_id").references(() => users.id, { onDelete: "cascade" }),
 		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
 		/** Days kept for the account record. Nothing is collected on the platform. */
 		termsDays: t.integer("terms_days").notNull().default(30),
@@ -5317,9 +5323,7 @@ export const clientBillingCharges = createTable(
 		index("client_billing_charges_used_by_client_idx").on(t.usedByClientUserId),
 		uniqueIndex("client_billing_charges_appointment_uidx")
 			.on(t.appointmentId)
-			.where(
-				sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`
-			),
+			.where(sql`${t.kind} IN ('charge', 'retainer_usage') AND ${t.appointmentId} IS NOT NULL`),
 		uniqueIndex("client_billing_charges_review_uidx")
 			.on(t.documentReviewRequestId)
 			.where(

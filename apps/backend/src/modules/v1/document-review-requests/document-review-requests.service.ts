@@ -1,7 +1,7 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 
 import {
 	alignSlotsWithParticipants,
@@ -21,6 +21,7 @@ import {
 	normalizeLegalSpecializations,
 	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -29,7 +30,6 @@ import {
 	sessionUsesVideoMeeting,
 	syncParticipantsToClientMode,
 	validateHybridParticipants,
-	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	validateSessionSignerRolesForSigningMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	witnessEmailsFromSigningDetails,
@@ -55,8 +55,8 @@ import {
 	type EnpClient,
 	type HybridParticipant,
 	type ListEnpClientsInput,
-	type ReplaceDocumentReviewFile,
 	type RemoveDocumentReviewFile,
+	type ReplaceDocumentReviewFile,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -78,12 +78,12 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
-	sessionRoomGuestInvites,
 	fileObjects,
 	hypervergeTransactions,
 	paymentIntents,
 	quicksignProjects,
 	secretarySubOrgMemberships,
+	sessionRoomGuestInvites,
 	subOrgs,
 	users,
 	userWorkspacePresence,
@@ -110,7 +110,7 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
-import { SessionsService } from "../sessions/sessions.service"
+import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -123,6 +123,7 @@ import {
 	normalizeMeetingAddress,
 	rememberEnpMeetingAddress,
 } from "../enp-saved-addresses/enp-saved-addresses.service"
+import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
 import {
 	assertMeetingDocumentRequestTotalBytes,
@@ -146,6 +147,7 @@ import {
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
+import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
@@ -153,7 +155,13 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
-import { computeDeckOfferExpiresAt, pickNextDeckEnp, type DeckCandidate } from "./lib/deck-rotation"
+import {
+	computeDeckOfferExpiresAt,
+	deckReviewPauseIsLive,
+	isDeckCandidateOnline,
+	pickNextDeckEnp,
+	type DeckCandidate,
+} from "./lib/deck-rotation"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import {
 	classifyEnpApproval,
@@ -414,7 +422,7 @@ const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 	"Your notary sets the signing setup. Review it and confirm to continue."
 
 @Injectable()
-export class DocumentReviewRequestsService {
+export class DocumentReviewRequestsService implements OnModuleInit {
 	private readonly log = new Logger(DocumentReviewRequestsService.name)
 	/** Last lazy deck sweep (ms since epoch); throttles the list-read backstop. */
 	private lazyDeckSweepAtMs = 0
@@ -435,8 +443,24 @@ export class DocumentReviewRequestsService {
 		private readonly hybridSignerSetup: HybridSignerSetupService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
-		private readonly messages: MessagesService
+		private readonly messages: MessagesService,
+		private readonly enpPresence: EnpPresenceService
 	) {}
+
+	onModuleInit(): void {
+		this.events.onUserSocketConnected(() => {
+			if (!this.deckingEnabled()) return
+			// Offer uploads that were held because nobody was connected. The socket
+			// is already in its user room, so this pass can see them as online.
+			void this.advanceWaitingDeckUploads().catch(error => {
+				this.log.warn(
+					`Waiting deck advance on connect failed: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			})
+		})
+	}
 
 	/** Close a document-review quote whose linked payment shell expired. */
 	async expireQuoteForAppointment(appointmentId: string, reason: string): Promise<boolean> {
@@ -548,6 +572,107 @@ export class DocumentReviewRequestsService {
 				appointmentId: args.parentAppointmentId,
 			})
 		}
+	}
+
+	/**
+	 * IEN: after online quote payment confirms the staging appointment, approve the review and
+	 * bootstrap QuickSign. REN/hybrid use tryFinalizeDocumentReviewAfterQuotePayment instead;
+	 * IEN previously relied on the client payment UI calling acceptQuote, which often never ran
+	 * when external GCash proof was confirmed asynchronously.
+	 * Safe to call repeatedly — no-ops when not applicable or already approved.
+	 */
+	async finalizeInPersonQuoteAfterOnlinePayment(appointmentId: string): Promise<boolean> {
+		const [review] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
+					eq(documentReviewRequests.status, "quote_sent"),
+					eq(documentReviewRequests.sessionMode, "in_person")
+				)
+			)
+			.limit(1)
+		if (!review) return false
+		if ((review.appointmentPurpose ?? "notarization") === "consultation") return false
+
+		const [apt] = await db
+			.select({
+				status: appointments.status,
+				scheduledAt: appointments.scheduledAt,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.status !== "confirmed") return false
+
+		const enpUserId = requireAssignedEnpUserId(review)
+		const fileLinks = await this.loadOrderedReviewFiles(review.id)
+		const primaryNotarizationType =
+			review.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
+
+		const scheduledAt =
+			review.quoteScheduledAt ?? apt.scheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(review)
+		const now = new Date()
+
+		await db
+			.update(appointments)
+			.set({
+				scheduledAt,
+				canStart: true,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, review.id))
+
+		const enpCtx = await this.buildEnpSessionContext(enpUserId)
+		const result = await this.approveForQuicksign(enpCtx, {
+			id: review.id,
+			approvalPath: "quicksign",
+			notarizationType: primaryNotarizationType,
+		})
+
+		await db
+			.update(documentReviewRequests)
+			.set({
+				approvedAppointmentId: appointmentId,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, review.id))
+
+		this.events.emitToUser(review.clientUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		await this.provisionWitnessInvitesFromSigningDetails({
+			reviewId: review.id,
+			appointmentId,
+		})
+
+		this.events.emitToUser(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+
+		return true
 	}
 
 	/** Additional parties on a remote or in-person upload must name a witness email. */
@@ -683,36 +808,65 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
-		const visibility = canBrowseOpenPool
+		// Logging in is not presence. A connected socket stamps the ENP personal
+		// org (the id the directory reads) and the server keeps that fresh.
+		// The review list poll does the same stamp, so a waiting upload can be
+		// offered in this response when the socket never connected.
+		const wasOnline = canBrowseOpenPool ? await this.isEnpDeckOnline(ctx.userId) : false
+		if (canBrowseOpenPool) {
+			await this.enpPresence.touchFromSession(
+				ctx.userId,
+				ctx.activeContext === "firm" ? "firm" : "personal"
+			)
+		}
+		const viewerOnline = canBrowseOpenPool
+			? wasOnline || (await this.isEnpDeckOnline(ctx.userId))
+			: false
+		// Decking: an upload reserved for another ENP is invisible to everyone
+		// else — including while the window is lapsed but not yet advanced.
+		// Leaking it in that gap made the card flicker into every ENP's list and
+		// briefly revived fastest-click-wins. A waiting upload (no offer yet,
+		// because nobody online can take it) stays hidden too. Only an exhausted
+		// deck, or the ENP who currently holds the turn, shows the document.
+		// With decking off, a null offer is still the open pool.
+		const poolReservation = this.deckingEnabled()
 			? or(
-					ownedVisibility,
-					and(
-						isNull(documentReviewRequests.enpUserId),
-						eq(documentReviewRequests.status, "open"),
-						// Decking: an upload reserved for another ENP is invisible to
-						// everyone else — including while the window is lapsed but not
-						// yet advanced. Leaking it in that gap made the card flicker
-						// into every ENP's list for up to 30s per rotation hop and
-						// briefly revived fastest-click-wins. Only the system (sweep
-						// cron, or the lazy sweep below) moves the deck forward; a
-						// null offer covers both unoffered and exhausted uploads.
-						or(
-							isNull(documentReviewRequests.deckOfferedEnpUserId),
-							eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+					isNotNull(documentReviewRequests.deckExhaustedAt)
+				)
+			: or(
+					isNull(documentReviewRequests.deckOfferedEnpUserId),
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)
+				)
+		const visibility =
+			canBrowseOpenPool && viewerOnline
+				? or(
+						ownedVisibility,
+						and(
+							isNull(documentReviewRequests.enpUserId),
+							eq(documentReviewRequests.status, "open"),
+							poolReservation
 						)
 					)
-				)
-			: ownedVisibility
+				: ownedVisibility
 
 		// Liveness backstop: lapsed offers are hidden from everyone except their
 		// holder, so if the decking cron ever dies nothing would surface them.
 		// Any pool browser's poll nudges the sweep instead (throttled; the cron
 		// remains the primary advancer and concurrent sweeps converge via CAS).
+		// Await it when this viewer is online so a document that was waiting on
+		// them is already in their deck for this response.
 		if (canBrowseOpenPool && this.deckingEnabled()) {
 			const nowMs = Date.now()
-			if (nowMs - this.lazyDeckSweepAtMs > 10_000) {
+			const due = nowMs - this.lazyDeckSweepAtMs > 10_000
+			// A poll that just marked this ENP online must sweep now. The 10s
+			// throttle may have been spent by an earlier pass while they were
+			// still offline, which would leave the upload held and hidden.
+			const justCameOnline = viewerOnline && !wasOnline
+			if (due || justCameOnline) {
 				this.lazyDeckSweepAtMs = nowMs
-				void this.sweepExpiredDeckOffers().catch(() => {})
+				const sweep = this.sweepExpiredDeckOffers().catch(() => {})
+				if (viewerOnline) await sweep
 			}
 		}
 
@@ -1789,10 +1943,46 @@ export class DocumentReviewRequestsService {
 		)
 	}
 
+	/** Client: an ENP declined the upload or passed their turn, so it stays open for someone else. */
+	private async notifyClientUploadNotAccepted(input: {
+		clientUserId: string
+		enpUserId: string
+		title: string
+		reviewId: string
+		reason?: string | null
+		appointmentPurpose: string | null
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const roleLabel =
+				(input.appointmentPurpose ?? "notarization") === "consultation" ? "lawyer" : "notary"
+			const [clientName, enpName] = await Promise.all([
+				this.loadDisplayName(input.clientUserId),
+				this.loadDisplayName(input.enpUserId),
+			])
+			await this.email.sendTransactional(email, "upload_not_accepted", {
+				name: clientName,
+				enpName,
+				title: input.title,
+				roleLabel,
+				reason: input.reason?.trim() ?? "",
+				reviewUrl: `${publicAppUrl()}/upload-document/${input.reviewId}`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`upload not accepted email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
 	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (!clientEmail) return
 		await this.email.sendTransactional(clientEmail, "upload_needs_quote", {
@@ -1808,7 +1998,8 @@ export class DocumentReviewRequestsService {
 	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
@@ -1834,7 +2025,8 @@ export class DocumentReviewRequestsService {
 			typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
 				? review.quoteTotalPhp.toLocaleString("en-PH")
 				: ""
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (clientEmail) {
@@ -1952,6 +2144,14 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
+		// A share-link token is the client's choice of notary and still claims
+		// through the rotation. Every other pool claim requires the ENP to be online.
+		if (this.deckingEnabled() && !claimToken && !(await this.isEnpDeckOnline(ctx.userId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "You need to be online to receive an uploaded document",
+			})
+		}
+
 		const now = new Date()
 		const [updated] = await db
 			.update(documentReviewRequests)
@@ -1961,6 +2161,9 @@ export class DocumentReviewRequestsService {
 				offersOpenUntil: null,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				updatedAt: now,
 			})
 			.where(
@@ -1972,13 +2175,25 @@ export class DocumentReviewRequestsService {
 					// not yet advanced — only they may claim; the lapse is handled by
 					// the sweep, never by a race. A claim carrying the client's
 					// share-link token is the client's direct choice of notary and
-					// takes precedence over the rotation. A null offer covers both
-					// unoffered and exhausted uploads.
-					or(
-						isNull(documentReviewRequests.deckOfferedEnpUserId),
-						eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
-						...(claimToken ? [eq(documentReviewRequests.claimToken, claimToken)] : [])
-					)
+					// takes precedence over the rotation. With decking on, a null
+					// offer is a document waiting for an online ENP and is not
+					// claimable; an exhausted deck is. With decking off, a null
+					// offer is the open pool.
+					...(this.deckingEnabled()
+						? [
+								or(
+									eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+									isNotNull(documentReviewRequests.deckExhaustedAt),
+									...(claimToken ? [eq(documentReviewRequests.claimToken, claimToken)] : [])
+								),
+							]
+						: [
+								or(
+									isNull(documentReviewRequests.deckOfferedEnpUserId),
+									eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+									...(claimToken ? [eq(documentReviewRequests.claimToken, claimToken)] : [])
+								),
+							])
 				)
 			)
 			.returning()
@@ -2187,13 +2402,15 @@ export class DocumentReviewRequestsService {
 
 		const shaped = (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 		if (closed.kind === "pooled") {
-			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(err => {
-				this.log.warn(
-					`ENP denial email failed for review=${shaped.id}: ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			})
+			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(
+				err => {
+					this.log.warn(
+						`ENP denial email failed for review=${shaped.id}: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+				}
+			)
 		}
 		return shaped
 	}
@@ -2976,6 +3193,13 @@ export class DocumentReviewRequestsService {
 						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
 					)
 				)
+			await db
+				.update(appointmentDocuments)
+				.set({
+					notarizationType: item.notarizationType,
+					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+				})
+				.where(eq(appointmentDocuments.fileObjectId, item.fileObjectId))
 		}
 
 		// Persist unique ENP catalog types from the quote so same-type files share one Document Type section.
@@ -3731,6 +3955,7 @@ export class DocumentReviewRequestsService {
 					)
 				}
 			}
+			await tryReserveEnbEntriesForPaidQuote(quoteAppointmentId)
 
 			if (sessionUsesVideoMeeting(row.sessionMode)) {
 				const now = new Date()
@@ -4341,6 +4566,8 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
+		await tryReserveEnbEntriesForPaidQuote(createdAppt.id)
+
 		await this.ensureConsultationDocumentsLinkedToAppointment(row, createdAppt.id)
 
 		if (reviewDocTypes.length) {
@@ -4611,26 +4838,14 @@ export class DocumentReviewRequestsService {
 				status: "open",
 			})
 
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			const enpName = await this.loadDisplayName(actingEnpUserId)
-			if (clientUser?.email) {
-				try {
-					await this.email.sendTransactional(clientUser.email, "appointment_declined", {
-						appointmentTitle: row.title,
-						scheduledAt: new Date().toISOString(),
-						enpName,
-						declineReason: rejectionReason.trim(),
-					})
-				} catch (e) {
-					this.log.warn(
-						`rejection email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
-					)
-				}
-			}
+			await this.notifyClientUploadNotAccepted({
+				clientUserId: row.clientUserId,
+				enpUserId: actingEnpUserId,
+				title: row.title,
+				reviewId: row.id,
+				reason: rejectionReason.trim(),
+				appointmentPurpose: row.appointmentPurpose,
+			})
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
@@ -6086,8 +6301,7 @@ export class DocumentReviewRequestsService {
 		clientNotice: string | null
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
-		const reason =
-			clientNotice?.trim() || "This notary did not proceed with your request."
+		const reason = clientNotice?.trim() || "This notary did not proceed with your request."
 
 		if (row.quoteAppointmentId) {
 			await db
@@ -6294,6 +6508,9 @@ export class DocumentReviewRequestsService {
 				offersOpenUntil: null,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				// Restart the rotation among ENPs who have not yet had a turn on
 				// this upload (the turns ledger keeps past decliners excluded).
 				deckExhaustedAt: null,
@@ -6436,9 +6653,13 @@ export class DocumentReviewRequestsService {
 				)
 			)
 
+		const online = await this.onlineUserIds(enpRows.map(enp => enp.userId))
 		for (const enp of enpRows) {
 			if (enp.kind === "firm" || enp.userId === clientId) continue
 			if (excluded.has(enp.userId)) continue
+			// Share the upload only with ENPs who are online. An offline notary
+			// does not get the document in their deck or as a toast.
+			if (!online.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
@@ -6482,6 +6703,63 @@ export class DocumentReviewRequestsService {
 
 	private deckingEnabled(): boolean {
 		return env.DOCUMENT_REVIEW_DECKING_ENABLED === "true"
+	}
+
+	private async loadDeckLastSeenByUser(userIds: string[]): Promise<Map<string, Date | null>> {
+		const ids = [...new Set(userIds.filter(id => id.trim()))]
+		if (!ids.length) return new Map()
+
+		const presence = await db
+			.select({
+				userId: userWorkspacePresence.userId,
+				lastSeenAt: sql<Date | string | null>`max(${userWorkspacePresence.lastSeenAt})`,
+			})
+			.from(userWorkspacePresence)
+			.where(inArray(userWorkspacePresence.userId, ids))
+			.groupBy(userWorkspacePresence.userId)
+
+		const toDate = (value: Date | string | null): Date | null => {
+			if (!value) return null
+			const parsed = value instanceof Date ? value : new Date(value)
+			return Number.isNaN(parsed.getTime()) ? null : parsed
+		}
+		const seen = new Map(presence.map(row => [row.userId, toDate(row.lastSeenAt)]))
+		// A logged-in tab is online even when the presence row is missing or older
+		// than 3 minutes. Sockets on this process and the shared live registry
+		// (other instances) both count.
+		const now = new Date()
+		const [connected, live] = await Promise.all([
+			this.events.connectedUserIds(ids),
+			this.enpPresence.liveWorkspaceByUser(ids),
+		])
+		for (const userId of connected) seen.set(userId, now)
+		for (const userId of live.keys()) seen.set(userId, now)
+		return seen
+	}
+
+	private async isEnpDeckOnline(userId: string, now = new Date()): Promise<boolean> {
+		const seen = await this.loadDeckLastSeenByUser([userId])
+		return isDeckCandidateOnline(
+			{ userId, lastSeenAt: seen.get(userId) ?? null, lastOfferedAt: null },
+			now
+		)
+	}
+
+	/** Certified ENPs in `userIds` whose workspace presence is still inside the deck window. */
+	private async onlineUserIds(userIds: string[], now = new Date()): Promise<Set<string>> {
+		const seen = await this.loadDeckLastSeenByUser(userIds)
+		const online = new Set<string>()
+		for (const userId of new Set(userIds)) {
+			if (
+				isDeckCandidateOnline(
+					{ userId, lastSeenAt: seen.get(userId) ?? null, lastOfferedAt: null },
+					now
+				)
+			) {
+				online.add(userId)
+			}
+		}
+		return online
 	}
 
 	/** Record how an ENP's deck turn on this upload ended (idempotent upsert). */
@@ -6596,26 +6874,29 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * Offer this open upload to the next ENP in the deck. Falls back to the legacy
-	 * all-ENP broadcast once everyone eligible has had a turn, so a client is
-	 * never stranded by an exhausted deck. Safe to call concurrently: the turn
-	 * ledger's unique index and guarded UPDATEs make racing advancers converge.
+	 * Offer this open upload to the next online ENP in the deck. If every
+	 * remaining candidate is offline, the upload stays unassigned until someone
+	 * is present — it is not placed in an offline deck and the rotation is not
+	 * exhausted. Once everyone eligible has had a turn, fall back to the legacy
+	 * broadcast (still online ENPs only) so a client is never stranded. Safe to
+	 * call concurrently: the turn ledger's unique index and guarded UPDATEs make
+	 * racing advancers converge.
 	 */
-	async advanceDeck(reviewRequestId: string): Promise<void> {
+	async advanceDeck(reviewRequestId: string): Promise<boolean> {
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
 			.limit(1)
-		if (!row || row.status !== "open" || row.enpUserId || row.deckExhaustedAt) return
+		if (!row || row.status !== "open" || row.enpUserId || row.deckExhaustedAt) return false
 
 		const now = new Date()
 		if (
 			row.deckOfferedEnpUserId &&
-			row.deckOfferExpiresAt &&
-			row.deckOfferExpiresAt.getTime() > now.getTime()
+			(deckReviewPauseIsLive(row, now) ||
+				(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > now.getTime()))
 		) {
-			return // a live window is already running
+			return false // a live window is already running
 		}
 
 		const approveLimitOn = await isEnpApproveLimitEnabled()
@@ -6623,7 +6904,10 @@ export class DocumentReviewRequestsService {
 
 		while (remaining.length > 0) {
 			const picked = pickNextDeckEnp(remaining, now)
-			if (!picked) break
+			if (!picked) {
+				// Eligible ENPs remain, but none are online. Hold the upload out of every deck.
+				return false
+			}
 			remaining = remaining.filter(candidate => candidate.userId !== picked.userId)
 
 			// An ENP at their exclusive-upload cap could not accept anyway; skip
@@ -6647,6 +6931,9 @@ export class DocumentReviewRequestsService {
 				.set({
 					deckOfferedEnpUserId: picked.userId,
 					deckOfferExpiresAt: expiresAt,
+					deckOfferPausedAt: null,
+					deckOfferPauseHeartbeatAt: null,
+					deckOfferPausedRemainingMs: null,
 					updatedAt: now,
 				})
 				.where(
@@ -6675,7 +6962,7 @@ export class DocumentReviewRequestsService {
 							eq(documentReviewDeckTurns.outcome, "offered")
 						)
 					)
-				return
+				return false
 			}
 
 			// `document-review:open` reuses the existing "new upload" toast; the
@@ -6693,7 +6980,7 @@ export class DocumentReviewRequestsService {
 				reviewRequestId: row.id,
 				clientId: row.clientUserId,
 			})
-			return
+			return true
 		}
 
 		// Everyone eligible has had a turn: open to all (legacy behavior).
@@ -6703,6 +6990,9 @@ export class DocumentReviewRequestsService {
 				deckExhaustedAt: now,
 				deckOfferedEnpUserId: null,
 				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
 				updatedAt: now,
 			})
 			.where(
@@ -6717,6 +7007,7 @@ export class DocumentReviewRequestsService {
 		if (exhausted) {
 			void this.notifyCertifiedEnpsOfOpenUpload(row.id, row.clientUserId).catch(() => {})
 		}
+		return Boolean(exhausted)
 	}
 
 	/** ENP declines their exclusive window; the deck advances immediately. */
@@ -6729,7 +7020,14 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const [cleared] = await db
 			.update(documentReviewRequests)
-			.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: now })
+			.set({
+				deckOfferedEnpUserId: null,
+				deckOfferExpiresAt: null,
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
+				updatedAt: now,
+			})
 			.where(
 				and(
 					eq(documentReviewRequests.id, id),
@@ -6746,6 +7044,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		await this.settleDeckTurn(id, ctx.userId, "passed")
+		await this.notifyClientUploadNotAccepted({
+			clientUserId: cleared.clientUserId,
+			enpUserId: ctx.userId,
+			title: cleared.title,
+			reviewId: cleared.id,
+			appointmentPurpose: cleared.appointmentPurpose,
+		})
 		void this.advanceDeck(id).catch(error => {
 			this.log.warn(
 				`advanceDeck after pass failed for review=${id}: ${
@@ -6757,12 +7062,145 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([cleared], { viewerUserId: ctx.userId }))[0]!
 	}
 
+	/** Freeze this ENP's decision clock while they have an uploaded document open. */
+	async pauseDeckOffer(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const now = new Date()
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row || row.status !== "open" || row.deckOfferedEnpUserId !== ctx.userId) {
+			throw new ORPCError("BAD_REQUEST", { message: "This upload is not currently offered to you" })
+		}
+		if (deckReviewPauseIsLive(row, now)) {
+			const [beat] = await db
+				.update(documentReviewRequests)
+				.set({ deckOfferPauseHeartbeatAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(documentReviewRequests.id, id),
+						eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+						isNotNull(documentReviewRequests.deckOfferPausedAt)
+					)
+				)
+				.returning()
+			return (await this.shapeMany([beat ?? row], { viewerUserId: ctx.userId }))[0]!
+		}
+		if (!row.deckOfferExpiresAt || row.deckOfferExpiresAt.getTime() <= now.getTime()) {
+			throw new ORPCError("BAD_REQUEST", { message: "Your turn to review this upload has ended" })
+		}
+		const remainingMs = Math.max(0, row.deckOfferExpiresAt.getTime() - now.getTime())
+		const [paused] = await db
+			.update(documentReviewRequests)
+			.set({
+				deckOfferPausedAt: now,
+				deckOfferPauseHeartbeatAt: now,
+				deckOfferPausedRemainingMs: remainingMs,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, id),
+					eq(documentReviewRequests.status, "open"),
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+					isNull(documentReviewRequests.deckOfferPausedAt),
+					gt(documentReviewRequests.deckOfferExpiresAt, now)
+				)
+			)
+			.returning()
+		if (!paused) {
+			throw new ORPCError("BAD_REQUEST", { message: "Your turn to review this upload has ended" })
+		}
+		return (await this.shapeMany([paused], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/** Start the decision clock again from the time that was left when the document opened. */
+	async resumeDeckOffer(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const now = new Date()
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Review request not found" })
+		if (row.deckOfferedEnpUserId !== ctx.userId || row.deckOfferPausedRemainingMs === null) {
+			return (await this.shapeMany([row], { viewerUserId: ctx.userId }))[0]!
+		}
+		const remainingMs = Math.max(0, row.deckOfferPausedRemainingMs)
+		const [resumed] = await db
+			.update(documentReviewRequests)
+			.set({
+				deckOfferExpiresAt: new Date(now.getTime() + remainingMs),
+				deckOfferPausedAt: null,
+				deckOfferPauseHeartbeatAt: null,
+				deckOfferPausedRemainingMs: null,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, id),
+					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
+					isNotNull(documentReviewRequests.deckOfferPausedAt)
+				)
+			)
+			.returning()
+		return (await this.shapeMany([resumed ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/** A closed tab or a review held too long gives the decision clock back its leftover time. */
+	private async releaseStaleDeckReviewPauses(now: Date): Promise<void> {
+		const rows = await db
+			.select({
+				id: documentReviewRequests.id,
+				deckOfferPausedAt: documentReviewRequests.deckOfferPausedAt,
+				deckOfferPauseHeartbeatAt: documentReviewRequests.deckOfferPauseHeartbeatAt,
+				deckOfferPausedRemainingMs: documentReviewRequests.deckOfferPausedRemainingMs,
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNotNull(documentReviewRequests.deckOfferPausedAt)
+				)
+			)
+		for (const row of rows) {
+			if (deckReviewPauseIsLive(row, now)) continue
+			const remainingMs = Math.max(0, row.deckOfferPausedRemainingMs ?? 0)
+			await db
+				.update(documentReviewRequests)
+				.set({
+					deckOfferExpiresAt: new Date(now.getTime() + remainingMs),
+					deckOfferPausedAt: null,
+					deckOfferPauseHeartbeatAt: null,
+					deckOfferPausedRemainingMs: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(documentReviewRequests.id, row.id),
+						eq(documentReviewRequests.deckOfferPausedAt, row.deckOfferPausedAt!)
+					)
+				)
+		}
+	}
+
 	/**
 	 * Advance every deck whose exclusive window has lapsed. Called by the decking
 	 * cron; returns how many uploads were advanced.
 	 */
 	async sweepExpiredDeckOffers(now = new Date()): Promise<number> {
 		if (!this.deckingEnabled()) return 0
+		await this.releaseStaleDeckReviewPauses(now)
 
 		const rows = await db
 			.select({
@@ -6775,6 +7213,7 @@ export class DocumentReviewRequestsService {
 					eq(documentReviewRequests.status, "open"),
 					isNull(documentReviewRequests.enpUserId),
 					isNotNull(documentReviewRequests.deckOfferedEnpUserId),
+					isNull(documentReviewRequests.deckOfferPausedAt),
 					lte(documentReviewRequests.deckOfferExpiresAt, now)
 				)
 			)
@@ -6784,13 +7223,21 @@ export class DocumentReviewRequestsService {
 			try {
 				const [cleared] = await db
 					.update(documentReviewRequests)
-					.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: new Date() })
+					.set({
+						deckOfferedEnpUserId: null,
+						deckOfferExpiresAt: null,
+						deckOfferPausedAt: null,
+						deckOfferPauseHeartbeatAt: null,
+						deckOfferPausedRemainingMs: null,
+						updatedAt: new Date(),
+					})
 					.where(
 						and(
 							eq(documentReviewRequests.id, row.id),
 							eq(documentReviewRequests.status, "open"),
 							isNull(documentReviewRequests.enpUserId),
 							eq(documentReviewRequests.deckOfferedEnpUserId, row.deckOfferedEnpUserId!),
+							isNull(documentReviewRequests.deckOfferPausedAt),
 							lte(documentReviewRequests.deckOfferExpiresAt, now)
 						)
 					)
@@ -6814,7 +7261,130 @@ export class DocumentReviewRequestsService {
 				)
 			}
 		}
+
+		advanced += await this.releaseOffersHeldByOfflineEnps(now)
+		advanced += await this.advanceWaitingDeckUploads()
 		return advanced
+	}
+
+	/**
+	 * A live turn whose ENP has gone offline is not their deck anymore. Withdraw
+	 * the unaccepted turn so it does not count as a pass, then offer the upload
+	 * to whoever is online.
+	 */
+	private async releaseOffersHeldByOfflineEnps(now: Date): Promise<number> {
+		const held = await db
+			.select({
+				id: documentReviewRequests.id,
+				deckOfferedEnpUserId: documentReviewRequests.deckOfferedEnpUserId,
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.deckExhaustedAt),
+					isNotNull(documentReviewRequests.deckOfferedEnpUserId),
+					or(
+						gt(documentReviewRequests.deckOfferExpiresAt, now),
+						isNotNull(documentReviewRequests.deckOfferPausedAt)
+					)
+				)
+			)
+
+		const holders = held.flatMap(row =>
+			row.deckOfferedEnpUserId ? [row.deckOfferedEnpUserId] : []
+		)
+		const seen = await this.loadDeckLastSeenByUser(holders)
+		let released = 0
+
+		for (const row of held) {
+			const holder = row.deckOfferedEnpUserId
+			if (!holder) continue
+			if (
+				isDeckCandidateOnline(
+					{ userId: holder, lastSeenAt: seen.get(holder) ?? null, lastOfferedAt: null },
+					now
+				)
+			) {
+				continue
+			}
+
+			try {
+				const [cleared] = await db
+					.update(documentReviewRequests)
+					.set({
+						deckOfferedEnpUserId: null,
+						deckOfferExpiresAt: null,
+						deckOfferPausedAt: null,
+						deckOfferPauseHeartbeatAt: null,
+						deckOfferPausedRemainingMs: null,
+						updatedAt: new Date(),
+					})
+					.where(
+						and(
+							eq(documentReviewRequests.id, row.id),
+							eq(documentReviewRequests.status, "open"),
+							isNull(documentReviewRequests.enpUserId),
+							eq(documentReviewRequests.deckOfferedEnpUserId, holder)
+						)
+					)
+					.returning({ id: documentReviewRequests.id })
+				if (!cleared) continue
+
+				await db
+					.delete(documentReviewDeckTurns)
+					.where(
+						and(
+							eq(documentReviewDeckTurns.reviewRequestId, row.id),
+							eq(documentReviewDeckTurns.enpUserId, holder),
+							eq(documentReviewDeckTurns.outcome, "offered")
+						)
+					)
+				this.events.emitToUser(holder, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "open",
+				})
+				if (await this.advanceDeck(row.id)) released += 1
+			} catch (error) {
+				this.log.warn(
+					`Offline deck release failed for review=${row.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+
+		return released
+	}
+
+	/** Offer uploads that are waiting because no ENP was online the last time we tried. */
+	private async advanceWaitingDeckUploads(): Promise<number> {
+		const waiting = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.deckExhaustedAt),
+					isNull(documentReviewRequests.deckOfferedEnpUserId)
+				)
+			)
+
+		let offered = 0
+		for (const row of waiting) {
+			try {
+				if (await this.advanceDeck(row.id)) offered += 1
+			} catch (error) {
+				this.log.warn(
+					`Waiting deck advance failed for review=${row.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+		return offered
 	}
 
 	private async assertAccessOrOpenPool(
@@ -8203,10 +8773,19 @@ export class DocumentReviewRequestsService {
 				deckOfferedToViewer:
 					Boolean(viewerUserId) &&
 					row.deckOfferedEnpUserId === viewerUserId &&
-					Boolean(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > Date.now()),
+					(deckReviewPauseIsLive(row, new Date()) ||
+						Boolean(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > Date.now())),
 				deckOfferExpiresAt:
-					viewerUserId && row.deckOfferedEnpUserId === viewerUserId
+					viewerUserId &&
+					row.deckOfferedEnpUserId === viewerUserId &&
+					!deckReviewPauseIsLive(row, new Date())
 						? dateToIsoOrNull(row.deckOfferExpiresAt)
+						: null,
+				deckOfferPausedRemainingMs:
+					viewerUserId &&
+					row.deckOfferedEnpUserId === viewerUserId &&
+					deckReviewPauseIsLive(row, new Date())
+						? row.deckOfferPausedRemainingMs
 						: null,
 				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				initiatedBy: row.initiatedBy ?? "client",

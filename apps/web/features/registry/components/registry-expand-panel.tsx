@@ -176,6 +176,10 @@ export function RegistryExpandPanel({
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 	const isVoid = act.completionStatus === "void"
+	const isCancelled = act.appointmentStatus === "cancelled"
+	const cancelRemarks =
+		act.appointmentCancelReason?.trim() ||
+		(isCancelled ? act.incompleteReason?.trim() || null : null)
 	const hasPendingVoidRequest = Boolean(
 		!isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
 	)
@@ -303,7 +307,11 @@ export function RegistryExpandPanel({
 								Pre-signed
 							</Badge>
 						) : null}
-						{act.completionStatus === "incomplete" ? (
+						{isCancelled ? (
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+								Cancelled
+							</Badge>
+						) : act.completionStatus === "incomplete" ? (
 							<Badge variant="outline" className="text-xs">
 								Incomplete
 							</Badge>
@@ -334,7 +342,11 @@ export function RegistryExpandPanel({
 							Pre-signed
 						</Badge>
 					) : null}
-					{act.completionStatus === "incomplete" ? (
+					{isCancelled ? (
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+							Cancelled
+						</Badge>
+					) : act.completionStatus === "incomplete" ? (
 						<Badge variant="outline" className="text-xs">
 							Incomplete
 						</Badge>
@@ -353,7 +365,23 @@ export function RegistryExpandPanel({
 				</div>
 			)}
 
-			{act.completionStatus === "incomplete" ? (
+			{isCancelled ? (
+				<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
+					<p className="font-medium">This booking was cancelled.</p>
+					{cancelRemarks ? (
+						<p className="mt-1">
+							<span className="font-medium">Reason:</span> {cancelRemarks}
+						</p>
+					) : null}
+					{act.incompleteCircumstances &&
+					act.incompleteCircumstances.trim() !== cancelRemarks ? (
+						<p className="mt-1">
+							<span className="font-medium">Circumstances:</span>{" "}
+							{act.incompleteCircumstances}
+						</p>
+					) : null}
+				</div>
+			) : act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
 					{act.incompleteReason ? (
 						<p>

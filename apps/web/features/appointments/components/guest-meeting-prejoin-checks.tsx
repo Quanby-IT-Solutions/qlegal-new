@@ -28,6 +28,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
@@ -64,6 +65,7 @@ export function GuestMeetingPrejoinChecks({
 	const ok = lobbyOk(lobbyQ.data)
 	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
 	const [livenessOk, setLivenessOk] = React.useState(false)
+	const [mediaOk, setMediaOk] = React.useState(false)
 	/**
 	 * Only true after this visit's LobbyLocationBlocker reports verified. The parent's `geoOk` can
 	 * still be true from an earlier attempt, so it must not open the meeting on its own.
@@ -122,8 +124,19 @@ export function GuestMeetingPrejoinChecks({
 			onAllStepsReady(false)
 			return
 		}
-		onAllStepsReady(kycComplete && livenessOk && locationVerified && geoOk && attestationOk)
-	}, [attestationOk, geoOk, kycComplete, livenessOk, locationVerified, onAllStepsReady, partyRole])
+		onAllStepsReady(
+			kycComplete && livenessOk && locationVerified && geoOk && attestationOk && mediaOk
+		)
+	}, [
+		attestationOk,
+		geoOk,
+		kycComplete,
+		livenessOk,
+		locationVerified,
+		mediaOk,
+		onAllStepsReady,
+		partyRole,
+	])
 
 	if (lobbyQ.isLoading || profileQ.isLoading || aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
@@ -167,6 +180,7 @@ export function GuestMeetingPrejoinChecks({
 		return (
 			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+				<LobbyMediaCheck onReadyChange={setMediaOk} />
 				<ProfileKycRequiredCard
 					profile={profile}
 					context="lobby"
@@ -182,9 +196,11 @@ export function GuestMeetingPrejoinChecks({
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
 				{witnessInvite
-					? "Complete identity verification, acknowledgment, liveness, and location here — then you will enter the meeting automatically."
-					: "Complete the checks below, then you will enter the meeting automatically."}
+					? "Allow your camera and microphone, then complete identity verification, acknowledgment, liveness, and location. You will enter the meeting automatically."
+					: "Allow your camera and microphone, then complete the checks below. You will enter the meeting automatically."}
 			</p>
+
+			<LobbyMediaCheck onReadyChange={setMediaOk} />
 
 			{witnessInvite && !kycComplete ? (
 				<LobbyGuestKycCheck

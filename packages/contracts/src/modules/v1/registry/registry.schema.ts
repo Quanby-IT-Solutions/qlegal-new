@@ -72,6 +72,10 @@ export const RegistryActSchema = z.object({
 	/** SC API the act was synced to; null when never synced. */
 	scEnvironment: RegistryScEnvironmentEnum.nullable().optional(),
 	appointmentId: z.string().nullable(),
+	/** Linked appointment status. Cancelled sessions stay in the book as cancelled. */
+	appointmentStatus: z.string().nullable().default(null),
+	/** Reason stored when the linked appointment was cancelled, including a client no-show. */
+	appointmentCancelReason: z.string().nullable().default(null),
 	/** Client booking purpose / notes from the linked appointment, when any. */
 	appointmentPurpose: z.string().nullable(),
 	/** Why the client asked for this document to be notarized. Null when the upload did not record one. */
@@ -160,6 +164,38 @@ export const BulkScSyncResultSchema = z.object({
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
 
+/** One ENP whose notarial book a super admin can open and export. */
+export const AdminEnpNotarialBookSummarySchema = z.object({
+	enpUserId: z.string(),
+	name: z.string(),
+	email: z.string().nullable(),
+	commissionNumber: z.string().nullable(),
+	actCount: z.number().int(),
+})
+export type AdminEnpNotarialBookSummary = z.infer<typeof AdminEnpNotarialBookSummarySchema>
+
+/** Profile fields the notarial register header prints for the selected ENP. */
+export const AdminEnpLedgerProfileSchema = z.object({
+	name: z.string(),
+	namePrefix: z.string().nullable(),
+	rollNumber: z.string().nullable(),
+	commissionNumber: z.string().nullable(),
+	rollDate: z.string().nullable(),
+	commissionExpiry: z.string().nullable(),
+	officeAddress: z.string().nullable(),
+})
+export type AdminEnpLedgerProfile = z.infer<typeof AdminEnpLedgerProfileSchema>
+
+/** The same book the ENP sees, plus the header facts needed to export the ledger. */
+export const AdminEnpNotarialBookSchema = z.object({
+	enpUserId: z.string(),
+	profile: AdminEnpLedgerProfileSchema,
+	enfAccreditationNo: z.string().nullable(),
+	ledgerSignatureImageData: z.string().nullable(),
+	acts: z.array(RegistryActSchema),
+})
+export type AdminEnpNotarialBook = z.infer<typeof AdminEnpNotarialBookSchema>
+
 /** Deployment-level facts printed on the notarial register export. */
 export const RegistryExportContextSchema = z.object({
 	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */
@@ -183,6 +219,28 @@ export const SaveEnpLedgerSignatureSchema = z.object({
 		.nullable(),
 })
 
+/** ENF accreditation inbox. The monthly book email always goes here. */
+export const ENF_ACCREDITATION_EMAIL = "ens.enfaccreditation@judiciary.gov.ph"
+
+export const EmailMonthlyNotarialBookSchema = z.object({
+	/** Calendar book key: YYYY-MM (book month = MM). */
+	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+	subject: z.string().trim().min(1).max(200),
+	body: z.string().trim().min(1).max(8000),
+})
+
+export const EmailMonthlyNotarialBookResultSchema = z.object({
+	status: z.enum(["sent"]),
+	message: z.string(),
+	sentTo: z.string().email(),
+	bookLabel: z.string(),
+	entryCount: z.number().int().nonnegative(),
+	submittedAt: z.string(),
+	/** Outcome of the Supreme Court `POST /enb/upload` triggered with the same submit. */
+	supremeCourtStatus: z.enum(["submitted", "failed", "skipped"]),
+	supremeCourtMessage: z.string(),
+})
+
 export const SubmitMonthlyNotarialBookSchema = z.object({
 	/** Calendar book key: YYYY-MM (book month = MM). */
 	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
@@ -203,6 +261,8 @@ export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
 export type VoidRegistryAct = z.infer<typeof VoidRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
+export type EmailMonthlyNotarialBook = z.infer<typeof EmailMonthlyNotarialBookSchema>
+export type EmailMonthlyNotarialBookResult = z.infer<typeof EmailMonthlyNotarialBookResultSchema>
 export type SubmitMonthlyNotarialBook = z.infer<typeof SubmitMonthlyNotarialBookSchema>
 export type SubmitMonthlyNotarialBookResult = z.infer<typeof SubmitMonthlyNotarialBookResultSchema>
 export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInputSchema>

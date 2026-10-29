@@ -90,6 +90,10 @@ export interface RegistryAct {
 	pageNo: string | null
 	/** Linked appointment when the act originated from a booking session. */
 	appointmentId: string | null
+	/** Linked appointment status. Cancelled sessions print as cancelled in the book. */
+	appointmentStatus?: string | null
+	/** Reason stored when that appointment was cancelled, including a client no-show. */
+	appointmentCancelReason?: string | null
 	/** Client purpose / notes from linked appointment booking. */
 	appointmentPurpose: string | null
 	/** Why the client asked for this document to be notarized. */

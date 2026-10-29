@@ -95,6 +95,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).toContain("closeOrPoolUpload")
 		expect(rejectFn).toContain('row.status !== "open"')
 		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
+		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).not.toContain('status: "rejected"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),
@@ -232,5 +233,17 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(prepare).toContain("copyReviewAttachmentToMeetingDocument(")
 		expect(prepare).toContain("copyReviewAttachmentToQsOriginal(")
+	})
+
+	it("finalizes IEN quotes after online payment without waiting for client acceptQuote", () => {
+		expect(source).toContain("async finalizeInPersonQuoteAfterOnlinePayment(")
+		const finalize = source.slice(
+			source.indexOf("async finalizeInPersonQuoteAfterOnlinePayment("),
+			source.indexOf("/** Additional parties on a remote or in-person upload must name a witness email. */")
+		)
+		expect(finalize).toContain('eq(documentReviewRequests.sessionMode, "in_person")')
+		expect(finalize).toContain('eq(documentReviewRequests.status, "quote_sent")')
+		expect(finalize).toContain("approveForQuicksign")
+		expect(finalize).toContain("approvedAppointmentId: appointmentId")
 	})
 })

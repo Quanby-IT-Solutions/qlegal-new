@@ -26,7 +26,6 @@ import {
 	useRegistryActsQuery,
 	useRegistryBulkScSyncMutation,
 	useRegistryExportContextQuery,
-	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
@@ -56,7 +55,7 @@ import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RegistryTablePagination } from "./registry-table-pagination"
 import { RoleGate } from "./role-gate"
-import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-dialog"
+import { SubmitMonthlyBookEmailSheet } from "./submit-monthly-book-email-sheet"
 
 const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 
@@ -86,7 +85,6 @@ export function RegistryContent({
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
-	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
 	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
 
 	const acts = React.useMemo(() => {
@@ -213,8 +211,8 @@ export function RegistryContent({
 		return acts.filter(a => bookYearKey(a) === resolvedBookKey)
 	}, [acts, resolvedBookKey])
 
-	const monthlyBookPendingSync = React.useMemo(
-		() => monthlyBookActs.filter(a => a.scSync === "pending" || a.scSync === "not_started").length,
+	const monthlyBookForSubmit = React.useMemo(
+		() => [...monthlyBookActs].sort(compareActsByBookOrder),
 		[monthlyBookActs]
 	)
 
@@ -354,7 +352,6 @@ export function RegistryContent({
 				entryCount={resolvedBookKey ? monthlyBookActs.length : acts.length}
 				onSelectBook={key => setBookFilter(key)}
 				onSubmitBook={resolvedBookKey ? () => setSubmitMonthlyOpen(true) : undefined}
-				submitDisabled={submitMonthlyMutation.isPending}
 			/>
 
 			<RegistryFiltersToolbar
@@ -405,13 +402,14 @@ export function RegistryContent({
 			/>
 
 			{resolvedBookKey ? (
-				<SubmitMonthlyNotarialBookDialog
+				<SubmitMonthlyBookEmailSheet
 					open={submitMonthlyOpen}
 					onOpenChange={setSubmitMonthlyOpen}
 					bookYearKey={resolvedBookKey}
-					entryCount={monthlyBookActs.length}
-					pendingSyncCount={monthlyBookPendingSync}
-					onSubmit={input => submitMonthlyMutation.mutateAsync(input)}
+					acts={monthlyBookForSubmit}
+					profile={profile}
+					enpSignatureImageData={ledgerSignatureQ.data?.imageData ?? null}
+					enfAccreditationNo={exportContextQ.data?.enfAccreditationNo ?? null}
 				/>
 			) : null}
 

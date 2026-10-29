@@ -67,6 +67,104 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 	}
 }
 
+describe("buildNotarialRegisterHtml document title", () => {
+	it("marks a pre-signed document under the title", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), signingMode: "pre_signed" }],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Affidavit of Loss")
+		expect(html).toContain("Pre Signed")
+		expect(html).toContain("<li>notarized</li>")
+		expect(html).not.toContain("completed")
+		expect(html).not.toContain("Signed/For Signature")
+	})
+
+	it("marks a document signed during the session, including when the mode was not stored", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			profile,
+			assetOrigin: "https://example.test",
+		})
+
+		expect(html).toContain("Affidavit of Loss")
+		expect(html).toContain("Signed/For Signature")
+		expect(html).toContain("<li>notarized</li>")
+		expect(html).not.toContain("completed")
+	})
+})
+
+describe("buildNotarialRegisterHtml status and remarks", () => {
+	it("prints void with the reason already entered when the entry was voided", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), completionStatus: "void", voidReason: "Wrong principal name" }],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>void</li>")
+		expect(html).toContain("Wrong principal name")
+		expect(html).not.toContain("Void. Reason")
+	})
+
+	it("prints not completed with the recorded reason", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					completionStatus: "incomplete",
+					incompleteReason: "Signing stopped before the jurat",
+					incompleteCircumstances: "The file would not open",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>not completed</li>")
+		expect(html).toContain("Signing stopped before the jurat. The file would not open")
+		expect(html).not.toContain("<li>cancelled</li>")
+	})
+
+	it("prints cancelled with the recorded no-show reason", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					completionStatus: "incomplete",
+					incompleteReason: "Awaiting end of notarization session",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client unresponsive (no-show after session start)",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>cancelled</li>")
+		expect(html).toContain("Client unresponsive (no-show after session start)")
+		expect(html).not.toContain("Awaiting end of notarization session")
+		expect(html).not.toContain("<li>not completed</li>")
+	})
+
+	it("prints cancelled after quote payment with the cancel reason as remarks", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					completionStatus: "incomplete",
+					incompleteReason: "Client cancelled after paying the quote",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client cancelled after paying the quote",
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("<li>cancelled</li>")
+		expect(html).toContain("Client cancelled after paying the quote")
+		expect(html).not.toContain("<li>notarized</li>")
+		expect(html).not.toContain("<li>not completed</li>")
+	})
+})
+
 describe("buildNotarialRegisterHtml purpose of request", () => {
 	it("prints the upload purpose when the entry has no ENB request", () => {
 		const html = buildNotarialRegisterHtml([registerAct("Bank requirement")], {
@@ -83,7 +181,38 @@ describe("buildNotarialRegisterHtml purpose of request", () => {
 			assetOrigin: "https://example.test",
 		})
 
-		expect(html).not.toContain('<div class="req">')
+		expect(html).not.toContain('<div class="req">Bank requirement</div>')
+	})
+})
+
+describe("buildNotarialRegisterHtml preview", () => {
+	it("leaves the print dialog off when the book is opened for review", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			profile,
+			assetOrigin: "https://example.test",
+			autoPrint: false,
+		})
+
+		expect(html).not.toContain("window.print")
+	})
+})
+
+describe("buildNotarialRegisterHtml document information", () => {
+	it("prints the date, document type, principal, and witness", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					executedAt: "2020-01-19T02:00:00.000Z",
+					documentTitle: "Lease Contract.pdf",
+					principals: [{ name: "Ms. Juan Dela Cruz", role: "principal" }],
+					witnesses: ["Ms. Josefa Garcia"],
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("19 Jan 2020<br />Lease Contract<br /><br />Principal: Ms. Juan Dela Cruz<br />Witness: Ms. Josefa Garcia")
 	})
 })
 

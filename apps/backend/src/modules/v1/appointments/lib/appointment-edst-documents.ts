@@ -188,9 +188,8 @@ function withPreviews(
 }
 
 /**
- * The document being saved keeps its entry number. When it does not have one yet,
- * every stamped document on this set that is still unlocked gets the next book entry,
- * in list order, so the numbers on the card stay stable after the first save.
+ * The document being saved keeps its entry number. Quote payment already locks numbers;
+ * this only allocates for legacy unlocked rows so the card stays stable after the first save.
  */
 async function lockMissingEntryNumbers(
 	enpUserId: string,
@@ -217,6 +216,31 @@ async function lockMissingEntryNumbers(
 		await syncEdstColumns(enpUserId, fileObjectId, { edstEntryNumber: entryNumber }, executor)
 	}
 	return assigned
+}
+
+/** The client may read receipt status so Start REN stays disabled until it is saved. */
+async function loadReadableAppointment(actorUserId: string, appointmentId: string) {
+	const [row] = await db
+		.select({
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			status: appointments.status,
+			parentAppointmentId: appointments.parentAppointmentId,
+			scheduledAt: appointments.scheduledAt,
+		})
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+	if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+	const canEdit =
+		row.enpUserId === actorUserId || (await secretaryCanActForEnp(actorUserId, row.enpUserId))
+	if (!canEdit && row.clientUserId !== actorUserId) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the session ENP or an assigned secretary can manage eDST details",
+		})
+	}
+	return { ...row, canEdit }
 }
 
 /** Split REN children share the parent's instruments; edit them from the parent. */
@@ -255,26 +279,55 @@ async function referenceDateForReview(review: {
 	return appointment?.scheduledAt ?? new Date()
 }
 
+/**
+ * IEN quote appointments are payment shells with no copied instruments.
+ * The stamps stay on the upload that created the shell.
+ */
+async function loadLinkedReviewEdstRows(appointmentId: string, executor: EntryExecutor = db) {
+	const [review] = await executor
+		.select({ id: documentReviewRequests.id })
+		.from(documentReviewRequests)
+		.where(
+			or(
+				eq(documentReviewRequests.approvedAppointmentId, appointmentId),
+				eq(documentReviewRequests.quoteAppointmentId, appointmentId)
+			)
+		)
+		.limit(1)
+	if (!review) return []
+
+	return executor
+		.select(reviewFileEdstColumns)
+		.from(documentReviewRequestFiles)
+		.where(
+			and(
+				eq(documentReviewRequestFiles.reviewRequestId, review.id),
+				gt(documentReviewRequestFiles.edstCount, 0),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
+		.orderBy(asc(documentReviewRequestFiles.sortOrder))
+}
+
 export async function listAppointmentEdstDocuments(
 	actorUserId: string,
 	appointmentId: string
 ): Promise<AppointmentEdstDocumentsResponse> {
-	const appointment = await loadManagedAppointment(actorUserId, appointmentId)
+	const appointment = await loadReadableAppointment(actorUserId, appointmentId)
 	const enpUserId = appointment.enpUserId
-	const rows = await db
+	const rootId = appointment.parentAppointmentId ?? appointment.id
+	const appointmentRows = await db
 		.select(appointmentEdstColumns)
 		.from(appointmentDocuments)
 		.where(
-			and(
-				eq(appointmentDocuments.appointmentId, appointment.parentAppointmentId ?? appointment.id),
-				gt(appointmentDocuments.edstCount, 0)
-			)
+			and(eq(appointmentDocuments.appointmentId, rootId), gt(appointmentDocuments.edstCount, 0))
 		)
 		.orderBy(asc(appointmentDocuments.createdAt))
+	const rows = appointmentRows.length ? appointmentRows : await loadLinkedReviewEdstRows(rootId)
 	const cursor = await loadAllocationCursor(enpUserId, appointment.scheduledAt)
 
 	return {
-		editable: EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status),
+		editable: appointment.canEdit && EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status),
 		documents: withPreviews(rows, cursor, appointment.scheduledAt),
 	}
 }
@@ -295,7 +348,7 @@ export async function updateAppointmentDocumentEdst(
 	const rootId = appointment.parentAppointmentId ?? appointment.id
 	return db.transaction(async tx => {
 		await lockEnpEntryAllocation(tx, enpUserId)
-		const rows = await tx
+		let rows = await tx
 			.select(appointmentEdstColumns)
 			.from(appointmentDocuments)
 			.where(
@@ -317,6 +370,11 @@ export async function updateAppointmentDocumentEdst(
 				)
 				.limit(1)
 			target = fallback ?? null
+		}
+		if (!target) {
+			const reviewRows = await loadLinkedReviewEdstRows(rootId, tx)
+			target = reviewRows.find(row => row.fileObjectId === input.fileObjectId) ?? null
+			if (target) rows = reviewRows
 		}
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", {
@@ -345,10 +403,11 @@ export async function updateAppointmentDocumentEdst(
 	})
 }
 
-async function loadManagedReviewRequest(actorUserId: string, reviewRequestId: string) {
+async function loadReviewRequestEdstRow(reviewRequestId: string) {
 	const [row] = await db
 		.select({
 			enpUserId: documentReviewRequests.enpUserId,
+			clientUserId: documentReviewRequests.clientUserId,
 			status: documentReviewRequests.status,
 			approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
 			quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
@@ -357,6 +416,11 @@ async function loadManagedReviewRequest(actorUserId: string, reviewRequestId: st
 		.where(eq(documentReviewRequests.id, reviewRequestId))
 		.limit(1)
 	if (!row) throw new ORPCError("NOT_FOUND", { message: `Upload ${reviewRequestId} not found` })
+	return row
+}
+
+async function loadManagedReviewRequest(actorUserId: string, reviewRequestId: string) {
+	const row = await loadReviewRequestEdstRow(reviewRequestId)
 	const enpUserId = row.enpUserId
 	if (
 		!enpUserId ||
@@ -369,11 +433,32 @@ async function loadManagedReviewRequest(actorUserId: string, reviewRequestId: st
 	return { ...row, enpUserId }
 }
 
+/** The client may read receipt status so Open IEN session stays disabled until it is saved. */
+async function loadReadableReviewRequest(actorUserId: string, reviewRequestId: string) {
+	const row = await loadReviewRequestEdstRow(reviewRequestId)
+	const enpUserId = row.enpUserId
+	const canEdit = Boolean(
+		enpUserId &&
+			(enpUserId === actorUserId || (await secretaryCanActForEnp(actorUserId, enpUserId)))
+	)
+	if (!canEdit && row.clientUserId !== actorUserId) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the assigned ENP or secretary can manage eDST details",
+		})
+	}
+	if (!enpUserId) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the assigned ENP or secretary can manage eDST details",
+		})
+	}
+	return { ...row, enpUserId, canEdit }
+}
+
 export async function listReviewRequestEdstDocuments(
 	actorUserId: string,
 	reviewRequestId: string
 ): Promise<AppointmentEdstDocumentsResponse> {
-	const review = await loadManagedReviewRequest(actorUserId, reviewRequestId)
+	const review = await loadReadableReviewRequest(actorUserId, reviewRequestId)
 	const referenceDate = await referenceDateForReview(review)
 	const rows = await db
 		.select(reviewFileEdstColumns)
@@ -389,7 +474,7 @@ export async function listReviewRequestEdstDocuments(
 	const cursor = await loadAllocationCursor(review.enpUserId, referenceDate)
 
 	return {
-		editable: review.status === "approved",
+		editable: review.canEdit && review.status === "approved",
 		documents: withPreviews(rows, cursor, referenceDate),
 	}
 }

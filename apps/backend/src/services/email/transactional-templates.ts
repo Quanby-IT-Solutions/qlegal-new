@@ -608,6 +608,27 @@ function renderUploadNeedsQuoteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderUploadNotAcceptedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "A notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reason = vars.reason?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "A notary did not accept your upload"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} did not accept "${title}".`,
+		reason ? `Reason: ${reason}` : "",
+		`Your upload is still open and will be offered to another ${roleLabel}.`,
+		reviewUrl,
+	]
+		.filter(line => line !== "")
+		.join("\n")
+	return { subject, text }
+}
+
 function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
@@ -619,6 +640,27 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 		"",
 		`${clientName} submitted "${title}" and it is waiting for your quote.`,
 		"Open the upload to review the documents and send pricing:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderQuotePaymentDeadlineEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your quote"
+	const windowLabel = vars.windowLabel?.trim() || "the time they chose"
+	const deadlineAt = vars.deadlineAt?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary set a payment deadline"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} gave you ${windowLabel} to pay the quote for "${title}".`,
+		deadlineAt
+			? `Pay by ${deadlineAt}. The quote can be cancelled if it is still unpaid when that time passes.`
+			: "The quote can be cancelled if it is still unpaid when the deadline passes.",
+		"Review and pay:",
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -1193,7 +1235,8 @@ function renderNotarioBillingInvoiceEmail(
 	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
 	const amountPhp = vars.amountPhp?.trim() || "0"
 	const dueDate = vars.dueDate?.trim() || ""
-	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const payUrl =
+		vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
 	const brand = currentBrand().name
 	if (template === "notario_billing_invoice_reminder") {
 		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
@@ -1314,6 +1357,14 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_payment_deadline") {
+		return renderQuotePaymentDeadlineEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_not_accepted") {
+		return renderUploadNotAcceptedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_sent") {

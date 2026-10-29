@@ -350,6 +350,20 @@ describe("quote lifecycle transactional emails", () => {
 		}
 	)
 
+	it("tells the client when a notary does not accept their upload", () => {
+		const mail = renderTransactionalEmail("upload_not_accepted", {
+			...VARS,
+			reason: "The scan is unreadable.",
+		})
+
+		expect(mail.subject).toBe("A notary did not accept your upload")
+		expect(mail.text).toContain("Atty. M. Reyes did not accept")
+		expect(mail.text).toContain("Deed of Absolute Sale")
+		expect(mail.text).toContain("The scan is unreadable.")
+		expect(mail.text).toContain("still open")
+		expect(mail.text).toContain("http://localhost:3001/upload-document/abc")
+	})
+
 	it("tells the client a quote is waiting and the ENP that one is needed", () => {
 		const client = renderTransactionalEmail("upload_needs_quote", VARS)
 		expect(client.subject).toBe("Your upload is waiting for a quote")
@@ -371,5 +385,30 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.subject).toBe("Your quote was sent to the client")
 		expect(enp.text).toContain("was sent to Ada Client")
 		expect(enp.text).toContain("₱1,500")
+
+		const deadline = renderTransactionalEmail("quote_payment_deadline", {
+			...VARS,
+			windowLabel: "1 hour",
+			deadlineAt: "Oct 29, 2026, 9:00 AM",
+		})
+		expect(deadline.subject).toBe("Your notary set a payment deadline")
+		expect(deadline.text).toContain("gave you 1 hour to pay")
+		expect(deadline.text).toContain("Oct 29, 2026, 9:00 AM")
+	})
+
+	it("tells the client when the notary starts a payment deadline", () => {
+		const mail = renderTransactionalEmail("quote_payment_deadline", {
+			name: "Ada Client",
+			enpName: "Atty. M. Reyes",
+			title: "Deed of Absolute Sale",
+			windowLabel: "2 hours",
+			deadlineAt: "Oct 29, 2026, 6:00 PM",
+			reviewUrl: "http://localhost:3001/appointments/apt_1",
+		})
+
+		expect(mail.subject).toBe("Your notary set a payment deadline")
+		expect(mail.text).toContain("gave you 2 hours")
+		expect(mail.text).toContain("Pay by Oct 29, 2026, 6:00 PM")
+		expect(mail.text).toContain("http://localhost:3001/appointments/apt_1")
 	})
 })

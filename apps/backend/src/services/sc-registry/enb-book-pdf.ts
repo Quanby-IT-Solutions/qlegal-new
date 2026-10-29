@@ -25,7 +25,7 @@ const FONT_SIZE = 6
 const HEADER_FONT_SIZE = 5.5
 const LINE_GAP = 1.6
 const CELL_PADDING = 2.5
-const FACILITY_NAME = "Quanby Legal - Electronic Notary Services"
+const FACILITY_NAME = "Quanby Legal - Electronic Notarial Facility"
 
 const COLUMNS: { title: string; weight: number }[] = [
 	{ title: "ENTRY NO.", weight: 1 },
@@ -234,7 +234,7 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),
-		`${[header.notaryFacilityNumber, header.notaryPublicNumber, entryNo].filter(Boolean).join("-")}; NRID: ${nrid(act)}`,
+		`${[header.notaryFacilityNumber, header.notaryPublicNumber].filter(Boolean).join("-")}; Entry No.: ${entryNo}; NRID: ${nrid(act)}`,
 		requestPurposes(act),
 		requestedDocumentInfo(act),
 		actAndRequestStatus(act),

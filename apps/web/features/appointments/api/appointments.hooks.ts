@@ -1,5 +1,10 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query"
 
 import type {
 	AcceptBookingQuote,
@@ -24,6 +29,8 @@ import type {
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	SubmitExternalQuotePayment,
 	UpdateMyEnpAvailability,
 } from "@repo/contracts"
@@ -284,7 +291,7 @@ export function useBookingQuotePaymentStatusQuery(
 		/** Set false when realtime events are enough (e.g. ENP-side cards in long lists). */
 		pollWhileUnpaid?: boolean
 	}
-) {
+): UseQueryResult<BookingQuotePaymentStatus> {
 	const pollWhileUnpaid = options?.pollWhileUnpaid !== false
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
@@ -345,7 +352,7 @@ export function useBookingQuotePaymentStatusQuery(
 		})
 	}, [appointmentId, options?.enabled, refetch])
 
-	return query
+	return query as UseQueryResult<BookingQuotePaymentStatus>
 }
 
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */
@@ -489,6 +496,22 @@ export function useRejectExternalQuotePaymentMutation() {
 	return useExternalQuotePaymentMutation((input: RejectExternalQuotePayment) =>
 		(orpcClient as any).appointment.rejectExternalQuotePayment(input)
 	)
+}
+
+export function useSetQuotePaymentDeadlineMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetQuotePaymentDeadline) =>
+			(orpcClient as any).appointment.setQuotePaymentDeadline(
+				input
+			) as Promise<SetQuotePaymentDeadlineResult>,
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
 }
 
 export function useExternalQuotePaymentProofUrlMutation() {

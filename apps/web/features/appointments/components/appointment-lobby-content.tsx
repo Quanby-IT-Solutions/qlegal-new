@@ -42,6 +42,8 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -74,6 +76,7 @@ import {
 	useSessionSignerQueueQuery,
 } from "@/features/sessions/api/session-signer-queue.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
@@ -180,7 +183,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 	return (
 		<div
 			className={cn(
-				"flex items-center gap-2.5 rounded-lg border px-3 py-2.5",
+				"flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 sm:w-auto",
 				done ? "border-emerald-500/30 bg-emerald-500/5" : "bg-background/70"
 			)}
 		>
@@ -191,7 +194,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				)}
 				aria-hidden
 			/>
-			<span className="text-xs font-medium">{label}</span>
+			<span className="whitespace-nowrap text-xs font-medium">{label}</span>
 		</div>
 	)
 }
@@ -297,6 +300,7 @@ export function AppointmentLobbyContent({
 	const [queueWaiting, setQueueWaiting] = React.useState(false)
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
+	const [mediaOk, setMediaOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -316,6 +320,16 @@ export function AppointmentLobbyContent({
 		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		appointmentId,
+		Boolean(
+			!isGuestInvite &&
+				aptHint &&
+				aptHint.status === "confirmed" &&
+				(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
+		)
+	)
 	const currentUserIdHint = session?.user?.id
 	const isEnpHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
@@ -876,27 +890,31 @@ export function AppointmentLobbyContent({
 			? "Complete today's liveness check in this lobby before entering this session."
 			: !geoOk
 				? "Complete the location verification before entering this session."
-				: !attestationOk
-					? "Confirm the notarial acknowledgment before entering this session."
-					: enpTemplateMissing
-						? "Set attestation template before starting this session."
-						: hearingOutsideStartWindow
-							? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-							: renOutsideStartWindow
-								? isConsultation
-									? "This consultation's scheduled window has ended. Reschedule to continue."
-									: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-								: isGuestInvite && !guestPrejoinReady
-									? "Complete the guest pre-join checks before entering this session."
-									: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-										? "Your notarial commission must be active to start this session."
-										: !canEnterMeeting && meetingNotStartedYet
-											? isCommissionHearing
-												? "The ENA has not started this hearing yet."
-												: "This meeting is not open yet. Start activates at the scheduled time."
-											: !canEnterMeeting
-												? "You cannot enter this session from the lobby yet."
-												: null
+				: !mediaOk
+					? "Allow the camera and microphone in this lobby before entering this session."
+					: !attestationOk
+						? "Confirm the notarial acknowledgment before entering this session."
+						: enpTemplateMissing
+							? "Set attestation template before starting this session."
+							: hearingOutsideStartWindow
+								? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+								: renOutsideStartWindow
+									? isConsultation
+										? "This consultation's scheduled window has ended. Reschedule to continue."
+										: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+									: isGuestInvite && !guestPrejoinReady
+										? "Complete the guest pre-join checks before entering this session."
+										: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+											? "Your notarial commission must be active to start this session."
+											: !canEnterMeeting && meetingNotStartedYet
+												? isCommissionHearing
+													? "The ENA has not started this hearing yet."
+													: "This meeting is not open yet. Start activates at the scheduled time."
+												: !canEnterMeeting
+													? "You cannot enter this session from the lobby yet."
+													: edstBlocksStartRen && enterButtonLabel === "Start REN"
+														? EDST_SESSION_START_BLOCKED_TITLE
+														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -928,6 +946,10 @@ export function AppointmentLobbyContent({
 	}
 
 	async function enterMeeting() {
+		if (edstBlocksStartRen && enterButtonLabel === "Start REN") {
+			setMeetErr(EDST_SESSION_START_BLOCKED_TITLE)
+			return
+		}
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
 			setCommissionGateOpen(true)
 			return
@@ -1058,7 +1080,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base leading-snug font-semibold">{title}</p>
+						<p className="text-base font-semibold leading-snug">{title}</p>
 						{meetingApt?.sessionMode === "hybrid" ? (
 							<Badge variant="secondary" className="mt-2">
 								{isGuestInvite
@@ -1080,13 +1102,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
@@ -1109,9 +1131,16 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
+				<LobbyMediaCheck
+					className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+					compact={attestationGateActive}
+					release={busy}
+					onReadyChange={setMediaOk}
+				/>
+
 				{attestationGateActive && meetingApt ? (
 					<RenSessionAttestationPanel
-						className="lg:col-span-12"
+						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={lobbyAttestationRole}
 						notarizationType={meetingApt.notarizationType}
@@ -1158,20 +1187,12 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
-							<div
-								className={cn(
-									"grid gap-2",
-									attestationGateActive
-										? "sm:grid-cols-2 lg:grid-cols-4"
-										: isConsultation
-											? "sm:grid-cols-2"
-											: "sm:grid-cols-3"
-								)}
-							>
+							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 								{isConsultation ? null : (
 									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep
 										label="Notarial acknowledgment"

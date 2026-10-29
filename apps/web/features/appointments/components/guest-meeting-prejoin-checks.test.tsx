@@ -66,6 +66,17 @@ vi.mock("./lobby-hyperverge-liveness-check", () => ({
 }))
 
 /** Like the real blocker: starts unverified and reports verified only once its check passes. */
+vi.mock("@/features/sessions/components/lobby-media-check", () => ({
+	LobbyMediaCheck: ({ onReadyChange }: { onReadyChange: (ready: boolean) => void }) => {
+		React.useEffect(() => onReadyChange(false), [onReadyChange])
+		return (
+			<button type="button" onClick={() => onReadyChange(true)}>
+				Camera and microphone pass
+			</button>
+		)
+	},
+}))
+
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({
 	LobbyLocationBlocker: ({ onVerifiedChange }: { onVerifiedChange: (v: boolean) => void }) => {
 		React.useEffect(() => onVerifiedChange(false), [onVerifiedChange])
@@ -124,6 +135,7 @@ describe("GuestMeetingPrejoinChecks", () => {
 			/>
 		)
 		fireEvent.click(screen.getByRole("button", { name: "Location passes" }))
+		fireEvent.click(screen.getByRole("button", { name: "Camera and microphone pass" }))
 
 		expect(onAllStepsReady).toHaveBeenLastCalledWith(true)
 	})

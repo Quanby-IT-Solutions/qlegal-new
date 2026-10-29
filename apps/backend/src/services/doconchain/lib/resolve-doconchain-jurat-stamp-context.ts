@@ -219,7 +219,10 @@ async function loadDocumentContext(args: {
 			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
-		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
+		// The session file is the act the ENP confirmed. A review row can still say jurat
+		// after they change the quote, and an affidavit filename must not replace it.
+		notarizationType:
+			trimmed(apptDoc?.notarizationType) || trimmed(reviewDoc?.notarizationType) || null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
 		edstReceipt: edstReceipt ?? null,
 	}

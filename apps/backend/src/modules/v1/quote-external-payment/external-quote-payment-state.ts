@@ -103,7 +103,11 @@ function requireExternalIntent(intent: PaymentIntentRow | null): {
 	return { intent, meta }
 }
 
-/** A quote timer stays frozen while this direct-payment proof is waiting on the ENP. */
+/**
+ * A quote timer stays frozen once a direct-payment receipt is on the intent.
+ * `processing` is a submitted proof waiting on the ENP. `pending` with a file id
+ * is the gap where the upload saved and the proof form did not finish.
+ */
 export function externalProofPausesQuoteTimer(
 	row:
 		| {
@@ -115,13 +119,15 @@ export function externalProofPausesQuoteTimer(
 		| null
 		| undefined
 ): boolean {
-	if (!row || row.provider !== "external" || row.status !== "processing") return false
+	if (!row || row.provider !== "external") return false
+	if (row.status !== "processing" && row.status !== "pending") return false
 	if (row.purpose !== "meeting_session") return false
 	const meta = row.metadata
 	if (!meta || typeof meta !== "object") return false
 	const record = meta as ExternalIntentMetadata
 	if (!record.details || record.renMeetingExtension) return false
-	return true
+	if (row.status === "processing") return true
+	return Boolean(record.proofFileObjectId)
 }
 
 /** Client uploaded proof: pending → processing. */

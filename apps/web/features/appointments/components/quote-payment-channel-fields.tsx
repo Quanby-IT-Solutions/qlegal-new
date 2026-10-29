@@ -321,7 +321,7 @@ export function QuotePaymentChannelFields({
 								<span>
 									<span className="font-medium">AltPayNet e-invoice</span>
 									<span className="text-muted-foreground block text-xs">
-										The client gets an e-Snapped invoice and payment is confirmed automatically.
+										The client pays the e-Snapped invoice; status updates when payment clears.
 									</span>
 								</span>
 							</label>

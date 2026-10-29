@@ -172,7 +172,7 @@ export function isMeetingDocumentUploadLocked(
 
 /**
  * True when clients/witnesses must not view or download notarized PDFs until session payment succeeds.
- * ENP is never locked. Billing-arrangement (`billed`) quotes settle outside the platform.
+ * ENP is never locked. Cash and billing-arrangement (`billed`) quotes settle outside the platform.
  */
 export function isMeetingNotarizedPdfLocked(
 	paymentStatus: MeetingPaymentStatus | null | undefined,
@@ -180,6 +180,11 @@ export function isMeetingNotarizedPdfLocked(
 ): boolean {
 	if (isEnp) return false
 	if (!paymentStatus?.required) return false
-	if (paymentStatus.bookingPaymentMethod === "billed") return false
+	if (
+		paymentStatus.bookingPaymentMethod === "billed" ||
+		paymentStatus.bookingPaymentMethod === "cash"
+	) {
+		return false
+	}
 	return !paymentStatus.paid
 }

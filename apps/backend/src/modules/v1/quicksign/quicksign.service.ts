@@ -37,6 +37,7 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
@@ -1725,21 +1726,28 @@ export class QuicksignService {
 					throttled ?? `Could not apply notarial seal: ${msg.slice(0, 280)}`
 				)
 			}
+		}
 
+		if (projectUuid) {
+			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
+			await this.dc.removeSignersExceptOwner({
+				token,
+				projectUuid,
+				ownerEmail: enpEmail,
+			})
 			const enpEmailNorm = enpEmail.toLowerCase()
-			const parties = this.sortSignersForDoconchain(signers, enpEmailNorm).filter(
-				s => s.email.trim().toLowerCase() !== enpEmailNorm
-			)
-			if (parties.length) {
-				try {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
-					await this.addPresignedPartiesAsDoconchainViewers(token, projectUuid, parties)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`Pre-signed seal: could not add parties as DocOnChain viewers on project ${id}: ${msg.slice(0, 220)}`
-					)
-				}
+			for (const party of signers.filter(s => s.email.trim().toLowerCase() !== enpEmailNorm)) {
+				await this.dc.addSigner({
+					token,
+					projectUuid,
+					email: party.email,
+					firstName: party.firstName,
+					lastName: party.lastName,
+					sequence: 1,
+					signerType: "GUEST",
+					signerRole: "Viewer",
+					allowMock: false,
+				})
 			}
 		}
 
@@ -2133,30 +2141,35 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
 		}
 
-		try {
-			const enp = await this.loadEnpRow(enpUserId)
-			if (!enp) throw new Error("ENP profile missing")
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
-			await this.dc.addSigner({
-				token,
-				projectUuid,
-				email: input.email,
-				firstName: input.firstName,
-				lastName: input.lastName,
-				sequence: sequenceOrder,
-				signerType: isEnpSigner ? "ME" : "GUEST",
-				allowMock: false,
-			})
-			this.log.debug(
-				`DC addSigner quicksign project=…${projectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
-			)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			throwQuicksign(
-				"DC_SIGNER_FAILED",
-				`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
-			)
+		const enpForRole = await this.loadEnpRow(enpUserId)
+		const isEnpSigner =
+			enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
+		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
+		if (!presignedParty) {
+			try {
+				const enp = enpForRole
+				if (!enp?.email) throw new Error("ENP profile missing")
+				const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+				await this.dc.addSigner({
+					token,
+					projectUuid,
+					email: input.email,
+					firstName: input.firstName,
+					lastName: input.lastName,
+					sequence: sequenceOrder,
+					signerType: isEnpSigner ? "ME" : "GUEST",
+					allowMock: false,
+				})
+				this.log.debug(
+					`DC addSigner quicksign project=…${projectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign(
+					"DC_SIGNER_FAILED",
+					`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
+				)
+			}
 		}
 
 		const now = new Date()
@@ -2414,6 +2427,38 @@ export class QuicksignService {
 						`DC api-integration check skipped for plot quicksign=${id}: ${msg.slice(0, 120)}`
 					)
 				}
+				if (!needsRecreate) {
+					const [docAct] = row.appointmentId
+						? await db
+								.select({
+									notarizationType: appointmentDocuments.notarizationType,
+									documentType: appointmentDocuments.documentType,
+									displayName: appointmentDocuments.displayName,
+								})
+								.from(appointmentDocuments)
+								.where(
+									and(
+										eq(appointmentDocuments.appointmentId, row.appointmentId),
+										eq(appointmentDocuments.fileObjectId, row.documentFileObjectId)
+									)
+								)
+								.limit(1)
+						: []
+					const [reviewAct] = await db
+						.select({
+							notarizationType: documentReviewRequestFiles.notarizationType,
+							documentType: documentReviewRequestFiles.documentType,
+						})
+						.from(documentReviewRequestFiles)
+						.where(eq(documentReviewRequestFiles.fileObjectId, row.documentFileObjectId))
+						.limit(1)
+					needsRecreate = notarialActReplacesFilenameJurat({
+						documentName: docAct?.displayName || row.title,
+						documentType: docAct?.documentType || reviewAct?.documentType,
+						notarizationType: docAct?.notarizationType || reviewAct?.notarizationType,
+					})
+				}
+				if (isPreSigned) needsRecreate = true
 
 				if (needsRecreate) {
 					this.log.warn(
@@ -2617,20 +2662,27 @@ export class QuicksignService {
 		)
 
 		if (opts?.preSignedEnpOnly) {
-			// Parties already signed the uploaded PDF; ENP is the only DocOnChain Signer. Parties join
-			// as Viewers so they appear on the audit trail and certificate of completion.
-			if (!guestSigners.length) return
-			try {
-				const viewerToken = await this.dc.getAccessToken(enp.email, {
-					allowOrgFallback: false,
-					preferGenerated: true,
+			const token = await this.dc.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			await this.dc.removeSignersExceptOwner({
+				token,
+				projectUuid,
+				ownerEmail: enp.email,
+			})
+			for (const signer of guestSigners) {
+				await this.dc.addSigner({
+					token,
+					projectUuid,
+					email: signer.email,
+					firstName: signer.firstName,
+					lastName: signer.lastName,
+					sequence: 1,
+					signerType: "GUEST",
+					signerRole: "Viewer",
+					allowMock: false,
 				})
-				await this.addPresignedPartiesAsDoconchainViewers(viewerToken, projectUuid, guestSigners)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed plot: skipped DocOnChain viewer registration on project …${projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
 			}
 			return
 		}
@@ -2660,36 +2712,6 @@ export class QuicksignService {
 			this.log.debug(
 				`DC addSigner quicksign plot project=…${projectUuid.slice(-8)} group=${signingGroup} email=${signer.email} type=GUEST role=${signer.role}`
 			)
-		}
-	}
-
-	/** Best-effort: a failed viewer registration must not block the ENP from plotting or sealing. */
-	private async addPresignedPartiesAsDoconchainViewers(
-		token: string,
-		projectUuid: string,
-		parties: SignerRow[]
-	) {
-		for (const party of parties) {
-			try {
-				await this.dc.addSigner({
-					token,
-					projectUuid,
-					email: party.email,
-					firstName: party.firstName,
-					lastName: party.lastName,
-					sequence: 1,
-					signerType: "GUEST",
-					signerRole: "Viewer",
-				})
-				this.log.debug(
-					`DC addSigner pre-signed viewer project=…${projectUuid.slice(-8)} email=${party.email} role=${party.role}`
-				)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed: could not add ${party.role} ${party.email} as DocOnChain viewer on project …${projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
-			}
 		}
 	}
 

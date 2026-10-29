@@ -124,7 +124,11 @@ const hybridRow = {
 }
 
 function makeService() {
-	const events = { emitToUser: jest.fn() }
+	const events = {
+		emitToUser: jest.fn(),
+		connectedUserIds: jest.fn(async () => new Set<string>()),
+		onUserSocketConnected: jest.fn(),
+	}
 	const quoteEinvoice = {
 		isEnabled: jest.fn(() => true),
 		supersedeOpen: jest.fn(async () => 0),
@@ -150,7 +154,12 @@ function makeService() {
 		{} as never,
 		hybridSignerSetup as never,
 		{} as never,
-		{} as never
+		{} as never,
+		{
+			touchFromSession: jest.fn(async () => undefined),
+			touchHeartbeat: jest.fn(async () => undefined),
+			liveWorkspaceByUser: jest.fn(async () => new Map<string, string>()),
+		} as never
 	)
 	const internals = service as unknown as Record<
 		| "getOne"
@@ -773,5 +782,85 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 				parentAppointmentId: "appt-1",
 			})
 		).rejects.toBe(quicksignError)
+	})
+})
+
+describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
+	const ienRow = {
+		...hybridRow,
+		sessionMode: "in_person" as const,
+		notarizationType: "acknowledgment",
+		quoteProposedSlots: [] as string[],
+	}
+	const confirmedApt = {
+		status: "confirmed" as const,
+		scheduledAt: new Date("2026-11-01T02:00:00Z"),
+	}
+
+	function prepareIenFinalize() {
+		state.selectByTable.set(documentReviewRequests, [ienRow])
+		state.selectByTable.set(appointments, [confirmedApt])
+		const { service, internals } = makeService()
+		internals.loadOrderedReviewFiles = jest.fn(async () => [
+			{ notarizationType: "acknowledgment", feePhp: 500 },
+		])
+		const approveForQuicksign = jest.fn(async () => ({
+			reviewRequest: { id: "rev-1", status: "approved" },
+			appointment: null,
+			quicksign: { quicksignProjectId: "qs-ien-1" },
+		}))
+		const provisionWitness = jest.fn(async () => undefined)
+		;(service as unknown as { approveForQuicksign: jest.Mock }).approveForQuicksign =
+			approveForQuicksign
+		;(
+			service as unknown as { provisionWitnessInvitesFromSigningDetails: jest.Mock }
+		).provisionWitnessInvitesFromSigningDetails = provisionWitness
+		return { service, approveForQuicksign, provisionWitness, internals }
+	}
+
+	it("approves the IEN quote and bootstraps QuickSign after paid confirmation", async () => {
+		const { service, approveForQuicksign, provisionWitness, internals } = prepareIenFinalize()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(true)
+
+		expect(internals.buildEnpSessionContext).toHaveBeenCalledWith("enp-1")
+		expect(approveForQuicksign).toHaveBeenCalledWith(
+			{ userId: "enp-1" },
+			{
+				id: "rev-1",
+				approvalPath: "quicksign",
+				notarizationType: "acknowledgment",
+			}
+		)
+		expect(provisionWitness).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-1",
+		})
+		expect(reviewUpdates().some(u => u.approvedAppointmentId === "appt-1")).toBe(true)
+	})
+
+	it("returns false when there is no quote_sent in-person review for the appointment", async () => {
+		state.selectByTable.set(documentReviewRequests, [])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
+	})
+
+	it("returns false when the staging appointment is not confirmed yet", async () => {
+		state.selectByTable.set(documentReviewRequests, [ienRow])
+		state.selectByTable.set(appointments, [{ status: "quote_sent", scheduledAt: new Date() }])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
+	})
+
+	it("returns false for consultation IEN quotes", async () => {
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...ienRow, appointmentPurpose: "consultation" },
+		])
+		state.selectByTable.set(appointments, [confirmedApt])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
 	})
 })

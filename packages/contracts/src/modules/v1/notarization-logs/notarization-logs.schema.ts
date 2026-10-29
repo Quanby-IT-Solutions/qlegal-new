@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { SessionQreditChargedSchema } from "../tokens/tokens.schema.js"
+
 export const NOTARIZATION_LOG_TIME_ZONE = "Asia/Manila"
 
 export const NotarizationLogActTypeSchema = z.enum([
@@ -68,6 +70,16 @@ export const NotarizationLogRowSchema = z.object({
 	completionStatus: NotarizationLogCompletionStatusSchema,
 	scStatus: NotarizationLogScStatusSchema,
 	appointmentId: z.string().nullable(),
+	/** ENP session Qredits charged for the linked appointment; null when uncharged. */
+	qreditsConsumed: SessionQreditChargedSchema.nullable(),
+	/** When the upload was approved to proceed, or the ENP's claim when that is the only record. */
+	approvedAt: z.string().nullable(),
+	/** When the act was synced to the Supreme Court. */
+	syncedAt: z.string().nullable(),
+	/** Seconds from approval to a completed act. Null until both timestamps exist. */
+	approvalToCompletedSeconds: z.number().int().nonnegative().nullable(),
+	/** Seconds from a completed act to Supreme Court sync. Null until both timestamps exist. */
+	completedToSyncedSeconds: z.number().int().nonnegative().nullable(),
 })
 
 export const NotarizationLogsSummarySchema = z.object({
@@ -77,6 +89,8 @@ export const NotarizationLogsSummarySchema = z.object({
 	voided: z.number().int().nonnegative(),
 	uniqueEnps: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId across acts in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
 	/** Completed count for the immediately previous period of the same length. */
 	previousCompleted: z.number().int().nonnegative(),
 })
@@ -97,6 +111,13 @@ export const NotarizationLogsEnpCountSchema = z.object({
 	count: z.number().int().nonnegative(),
 	completed: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId for this ENP in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
+})
+
+export const NotarizationLogsEnpOptionSchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
 })
 
 export const NotarizationLogsResultSchema = z.object({
@@ -105,6 +126,8 @@ export const NotarizationLogsResultSchema = z.object({
 	to: IsoDateSchema,
 	generatedAt: z.string(),
 	summary: NotarizationLogsSummarySchema,
+	/** Notaries with entries in this range, ignoring the selected-notary filter. */
+	enpOptions: z.array(NotarizationLogsEnpOptionSchema),
 	/** Filled for a single calendar day so the page can show hourly volume. */
 	byHour: z.array(NotarizationLogsHourSchema),
 	byActType: z.array(NotarizationLogsActTypeCountSchema),

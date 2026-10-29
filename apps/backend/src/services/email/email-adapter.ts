@@ -37,8 +37,10 @@ export type TransactionalEmailTemplate =
 	| "client_denied_assigned_enp"
 	| "upload_needs_quote"
 	| "upload_needs_quote_enp"
+	| "upload_not_accepted"
 	| "quote_sent"
 	| "quote_sent_enp"
+	| "quote_payment_deadline"
 	| "client_billing_account_opened"
 	| "client_billing_statement_issued"
 	| "notario_billing_invoice_issued"
@@ -142,8 +144,10 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	client_denied_assigned_enp: "The client chose a different notary",
 	upload_needs_quote: "Your upload is waiting for a quote",
 	upload_needs_quote_enp: "An upload needs a quote from you",
+	upload_not_accepted: "A notary did not accept your upload",
 	quote_sent: "Your notary sent a quote",
 	quote_sent_enp: "Your quote was sent to the client",
+	quote_payment_deadline: "Your notary set a payment deadline",
 	client_billing_account_opened: "Your notary opened a billing account",
 	client_billing_statement_issued: "Your billing statement is ready",
 	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",

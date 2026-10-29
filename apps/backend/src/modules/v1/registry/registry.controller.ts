@@ -57,6 +57,13 @@ async function resolveRegistryEnpUserId(
 	return userId
 }
 
+function assertSuperAdmin(context: unknown): void {
+	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+	if (qlegal?.role !== "super_admin") {
+		throw new ORPCError("FORBIDDEN", { message: "Super admin access required" })
+	}
+}
+
 @Controller()
 export class RegistryController {
 	constructor(
@@ -159,6 +166,27 @@ export class RegistryController {
 		return implement(v1.registry.exportContext).handler(async ({ context }) => {
 			await resolveRegistryEnpUserId(session, context, this.service)
 			return { enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null }
+		})
+	}
+
+	@Implement(v1.registry.listAdminEnpBooks)
+	async listAdminEnpBooks() {
+		return implement(v1.registry.listAdminEnpBooks).handler(async ({ context }) => {
+			assertSuperAdmin(context)
+			return this.service.listAdminEnpNotarialBooks()
+		})
+	}
+
+	@Implement(v1.registry.getAdminEnpBook)
+	async getAdminEnpBook() {
+		return implement(v1.registry.getAdminEnpBook).handler(async ({ input, context }) => {
+			assertSuperAdmin(context)
+			const book = await this.service.getAdminEnpNotarialBook(input.enpUserId)
+			if (!book) throw new ORPCError("NOT_FOUND", { message: "ENP not found" })
+			return {
+				...book,
+				enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null,
+			}
 		})
 	}
 
@@ -358,6 +386,19 @@ export class RegistryController {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.emailMonthlyNotarialBook)
+	@AuditEvent({
+		eventType: "registry.monthly_book_emailed",
+		targetTable: "registry_acts",
+	})
+	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
+			return this.service.emailMonthlyNotarialBook(enpUserId, input)
 		})
 	}
 
