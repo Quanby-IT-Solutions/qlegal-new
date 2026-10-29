@@ -34,6 +34,7 @@ import {
 	useLocationVerification,
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
+import { BrowserLocationEnable } from "@/features/sessions/components/browser-permission-controls"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import {
@@ -171,6 +172,9 @@ export function LobbyLocationBlocker({
 	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
 	/** Bumped on manual retry so the geolocation effect remounts even when stage resets to 0. */
 	const [geoCycle, setGeoCycle] = React.useState(0)
+	const [overridePosition, setOverridePosition] = React.useState<GeolocationPosition | null>(null)
+	/** The denied modal waits until the browser's own enable control has also failed. */
+	const [locationRecoveryFailed, setLocationRecoveryFailed] = React.useState(false)
 	const quickVpnCheckedForAppointmentId = React.useRef<string | null>(null)
 	const livenessWasVerifiedRef = React.useRef(false)
 	const handledGeoErrorRef = React.useRef<GeolocationPositionError | null>(null)
@@ -201,20 +205,34 @@ export function LobbyLocationBlocker({
 		isLoading: isGeoLoading,
 		isTimedOut,
 	} = useGeolocation(geolocationOptions, quickVpnPassed && pipelineActive)
+	const activePosition = position ?? overridePosition
+
+	const acceptBrowserLocation = React.useCallback(
+		(next: GeolocationPosition) => {
+			handledGeoErrorRef.current = geoError
+			setOverridePosition(next)
+			setLocationRecoveryFailed(false)
+			setHasAttemptedVerification(false)
+			setVerificationResult(null)
+			setLocationStatus("checking_location")
+			setGeoCycle(cycle => cycle + 1)
+		},
+		[geoError]
+	)
 
 	React.useEffect(() => {
 		const verified = livenessVerified && locationStatus === "verified"
 		onVerifiedChange(verified)
 		onVerifiedLocationChange?.(
-			verified && position
+			verified && activePosition
 				? {
-						latitude: position.coords.latitude,
-						longitude: position.coords.longitude,
-						accuracyMeters: position.coords.accuracy,
+						latitude: activePosition.coords.latitude,
+						longitude: activePosition.coords.longitude,
+						accuracyMeters: activePosition.coords.accuracy,
 					}
 				: null
 		)
-	}, [livenessVerified, locationStatus, onVerifiedChange, onVerifiedLocationChange, position])
+	}, [activePosition, livenessVerified, locationStatus, onVerifiedChange, onVerifiedLocationChange])
 
 	// Start a fresh location pipeline once liveness completes (including after HyperVerge redirect).
 	React.useEffect(() => {
@@ -235,6 +253,8 @@ export function LobbyLocationBlocker({
 		setIsClientValidationPending(reset.isClientValidationPending)
 		setHasAttemptedVerification(reset.hasAttemptedVerification)
 		setGeoCycle(0)
+		setOverridePosition(null)
+		setLocationRecoveryFailed(false)
 		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
 	}, [livenessVerified])
@@ -268,7 +288,7 @@ export function LobbyLocationBlocker({
 
 	// Step 2 error handler — silent progressive retry for unavailable/timeout before dialog.
 	React.useEffect(() => {
-		if (!pipelineActive) return
+		if (!pipelineActive || overridePosition) return
 		if (!geoError || hasAttemptedVerification) return
 		if (handledGeoErrorRef.current === geoError) return
 		handledGeoErrorRef.current = geoError
@@ -302,7 +322,15 @@ export function LobbyLocationBlocker({
 			})
 		}
 		setHasAttemptedVerification(true)
-	}, [bestPosition, geoError, hasAttemptedVerification, isDebug, isTimedOut, pipelineActive])
+	}, [
+		bestPosition,
+		geoError,
+		hasAttemptedVerification,
+		isDebug,
+		isTimedOut,
+		overridePosition,
+		pipelineActive,
+	])
 
 	React.useEffect(() => {
 		if (!pipelineActive) return
@@ -329,9 +357,9 @@ export function LobbyLocationBlocker({
 		if (!pipelineActive) return
 		if (locationStatus === "vpn_detected") return
 		if (locationStatus !== "checking_location") return
-		if (!position || hasAttemptedVerification) return
+		if (!activePosition || hasAttemptedVerification) return
 
-		const accuracy = position.coords.accuracy
+		const accuracy = activePosition.coords.accuracy
 
 		setHasAttemptedVerification(true)
 		setLocationStatus("verifying")
@@ -339,8 +367,8 @@ export function LobbyLocationBlocker({
 		if (isDebug) {
 			// eslint-disable-next-line no-console
 			console.log("[Location Verification Debug] Submitting verification", {
-				latitude: position.coords.latitude,
-				longitude: position.coords.longitude,
+				latitude: activePosition.coords.latitude,
+				longitude: activePosition.coords.longitude,
 				accuracyMeters: accuracy,
 				appointmentId,
 			})
@@ -348,8 +376,8 @@ export function LobbyLocationBlocker({
 
 		verifyLocation.mutate(
 			{
-				latitude: position.coords.latitude,
-				longitude: position.coords.longitude,
+				latitude: activePosition.coords.latitude,
+				longitude: activePosition.coords.longitude,
 				accuracyMeters: accuracy,
 				appointmentId,
 				browserPublicIp: browserPublicIp ?? undefined,
@@ -393,7 +421,7 @@ export function LobbyLocationBlocker({
 			}
 		)
 	}, [
-		position,
+		activePosition,
 		hasAttemptedVerification,
 		appointmentId,
 		isDebug,
@@ -488,6 +516,8 @@ export function LobbyLocationBlocker({
 		if (isRetryingLocation) return
 		setIsRetryingLocation(true)
 		setHasAttemptedVerification(false)
+		setLocationRecoveryFailed(false)
+		setOverridePosition(null)
 		setLocationStatus("checking_vpn")
 		setVerificationResult(null)
 		setVpnInfo(null)
@@ -503,7 +533,7 @@ export function LobbyLocationBlocker({
 		pipelineActive &&
 		!showVpnDialog &&
 		(locationStatus === "error" ||
-			locationStatus === "permission_denied" ||
+			(locationStatus === "permission_denied" && locationRecoveryFailed) ||
 			locationStatus === "unavailable" ||
 			locationStatus === "timeout")
 	const errorDetails: LocationVerificationDetails | undefined = verificationResult?.details
@@ -545,6 +575,8 @@ export function LobbyLocationBlocker({
 			statusLabel = "Location Verified"
 		} else if (locationStatus === "vpn_detected") {
 			statusLabel = "VPN or proxy detected — turn it off to continue"
+		} else if (locationStatus === "permission_denied") {
+			statusLabel = locationRecoveryFailed ? "Location permission denied" : "Location is turned off"
 		}
 	}
 
@@ -571,7 +603,7 @@ export function LobbyLocationBlocker({
 	return (
 		<>
 			<div className={cn("flex h-full min-h-0 flex-col", className)}>
-				<Card className="shadow-xs flex h-full flex-col">
+				<Card className="shadow-xs flex h-full flex-col overflow-visible">
 					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
 						<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
@@ -604,6 +636,16 @@ export function LobbyLocationBlocker({
 										Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
 										continue.
 									</p>
+								) : locationStatus === "permission_denied" && !locationRecoveryFailed ? (
+									<div className="space-y-2">
+										<p className="text-muted-foreground text-xs">
+											Location is turned off for this site. Use the browser button to enable it.
+										</p>
+										<BrowserLocationEnable
+											onPosition={acceptBrowserLocation}
+											onDenied={() => setLocationRecoveryFailed(true)}
+										/>
+									</div>
 								) : locationStatus !== "verified" ? (
 									<p className="text-muted-foreground text-xs">{permissionPromptMessage}</p>
 								) : null}

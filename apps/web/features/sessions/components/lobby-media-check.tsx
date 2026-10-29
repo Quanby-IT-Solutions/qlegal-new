@@ -20,6 +20,7 @@ import {
 	requestLobbyCameraAndMicrophone,
 	type LobbyMediaIssue,
 } from "../lib/lobby-media-access"
+import { BrowserCameraEnable } from "./browser-permission-controls"
 
 function stopStream(stream: MediaStream | null) {
 	stream?.getTracks().forEach(track => track.stop())
@@ -93,6 +94,40 @@ export function LobbyMediaCheck({
 		onReadyChangeRef.current?.(next)
 	}, [])
 
+	const adoptStream = React.useCallback(
+		(stream: MediaStream, generation: number) => {
+			if (generation !== generationRef.current) {
+				stopStream(stream)
+				return false
+			}
+			const liveVideo = stream.getVideoTracks().some(track => track.readyState === "live")
+			const liveAudio = stream.getAudioTracks().some(track => track.readyState === "live")
+			if (!liveVideo || !liveAudio) {
+				stopStream(stream)
+				publishReady(false)
+				setIssue("missing")
+				setRequesting(false)
+				return false
+			}
+			if (streamRef.current && streamRef.current !== stream) stopStream(streamRef.current)
+			streamRef.current = stream
+			const video = videoRef.current
+			if (video) {
+				try {
+					video.srcObject = stream
+					void video.play()?.catch(() => {})
+				} catch {
+					// The permission is what unblocks the meeting. Preview is extra.
+				}
+			}
+			setIssue(null)
+			publishReady(true)
+			setRequesting(false)
+			return true
+		},
+		[publishReady]
+	)
+
 	const requestAccess = React.useCallback(async () => {
 		const generation = ++generationRef.current
 		setRequesting(true)
@@ -117,29 +152,7 @@ export function LobbyMediaCheck({
 			const stream = await requestLobbyCameraAndMicrophone(constraints =>
 				navigator.mediaDevices.getUserMedia(constraints)
 			)
-			if (generation !== generationRef.current) {
-				stopStream(stream)
-				return
-			}
-			const liveVideo = stream.getVideoTracks().some(track => track.readyState === "live")
-			const liveAudio = stream.getAudioTracks().some(track => track.readyState === "live")
-			if (!liveVideo || !liveAudio) {
-				stopStream(stream)
-				publishReady(false)
-				setIssue("missing")
-				return
-			}
-			streamRef.current = stream
-			const video = videoRef.current
-			if (video) {
-				try {
-					video.srcObject = stream
-					void video.play()?.catch(() => {})
-				} catch {
-					// The permission is what unblocks the meeting. Preview is extra.
-				}
-			}
-			publishReady(true)
+			adoptStream(stream, generation)
 		} catch (error) {
 			if (generation !== generationRef.current) return
 			publishReady(false)
@@ -147,7 +160,7 @@ export function LobbyMediaCheck({
 		} finally {
 			if (generation === generationRef.current) setRequesting(false)
 		}
-	}, [publishReady])
+	}, [adoptStream, publishReady])
 
 	React.useEffect(() => {
 		if (release) {
@@ -209,7 +222,7 @@ export function LobbyMediaCheck({
 					: "Allow the camera and microphone before entering the session."
 
 	return (
-		<Card className={cn("flex h-full flex-col", className)}>
+		<Card className={cn("flex h-full flex-col overflow-visible", className)}>
 			<CardHeader>
 				<CardTitle className="text-base">Camera and microphone</CardTitle>
 				<CardDescription>
@@ -252,14 +265,26 @@ export function LobbyMediaCheck({
 					{status}
 				</p>
 
-				<Button
-					type="button"
-					variant={ready ? "outline" : "default"}
-					disabled={requesting || release}
-					onClick={() => void requestAccess()}
-				>
-					{requesting ? "Requesting access…" : ready ? "Test again" : "Allow camera and microphone"}
-				</Button>
+				{issue === "denied" && !ready && !release ? (
+					<BrowserCameraEnable onStream={stream => adoptStream(stream, generationRef.current)}>
+						<Button type="button" onClick={() => void requestAccess()}>
+							Allow camera and microphone
+						</Button>
+					</BrowserCameraEnable>
+				) : (
+					<Button
+						type="button"
+						variant={ready ? "outline" : "default"}
+						disabled={requesting || release}
+						onClick={() => void requestAccess()}
+					>
+						{requesting
+							? "Requesting access…"
+							: ready
+								? "Test again"
+								: "Allow camera and microphone"}
+					</Button>
+				)}
 			</CardContent>
 		</Card>
 	)

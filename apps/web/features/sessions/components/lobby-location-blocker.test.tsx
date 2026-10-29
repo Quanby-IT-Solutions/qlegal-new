@@ -136,6 +136,31 @@ describe("LobbyLocationBlocker", () => {
 		})
 	})
 
+	it("shows the browser location control when permission is denied", async () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: null,
+			bestPosition: null,
+			error: {
+				code: 1,
+				message: "denied",
+				PERMISSION_DENIED: 1,
+				POSITION_UNAVAILABLE: 2,
+				TIMEOUT: 3,
+			},
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+
+		expect(await screen.findByRole("button", { name: "Enable location" })).toBeVisible()
+		expect(
+			screen.queryByRole("heading", { name: "Location Permission Denied" })
+		).not.toBeInTheDocument()
+	})
+
 	it("increments the geolocation cycle when no GPS fix is available", async () => {
 		mockUseQuickVpnCheckPassed()
 		mockUseGeolocation.mockReturnValue({
