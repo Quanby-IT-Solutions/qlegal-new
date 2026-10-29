@@ -17,7 +17,11 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { sessionUsesVideoMeeting, type BookingQuotePaymentStatus } from "@repo/contracts"
+import {
+	quoteRequiresClientPayment,
+	sessionUsesVideoMeeting,
+	type BookingQuotePaymentStatus,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -26,7 +30,9 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
+import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
+import { formatQuoteDeadline } from "@/features/appointments/lib/quote-payment-deadline"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -324,45 +330,45 @@ function ReviewRequestFilesList({
 										</div>
 									</div>
 									{removedReason ? null : (
-									<div className="flex shrink-0 items-center gap-1">
-										{onView ? (
+										<div className="flex shrink-0 items-center gap-1">
+											{onView ? (
+												<Button
+													type="button"
+													size="default"
+													variant="outline"
+													className="h-8 px-3.5 text-sm"
+													onClick={() => onView(f.fileObjectId, f.displayName)}
+													disabled={anyBusy}
+													aria-label={`Review ${f.displayName ?? "document"}`}
+												>
+													{isViewBusy ? "Opening…" : "Review"}
+												</Button>
+											) : null}
+											{replaceRequest ? (
+												<ReplaceReviewFileButton
+													request={replaceRequest}
+													fileObjectId={f.fileObjectId}
+													displayName={f.displayName}
+													disabled={anyBusy}
+												/>
+											) : null}
 											<Button
 												type="button"
-												size="default"
-												variant="outline"
-												className="h-8 px-3.5 text-sm"
-												onClick={() => onView(f.fileObjectId, f.displayName)}
+												size="icon"
+												variant="ghost"
+												onClick={() => onDownload(f.fileObjectId, f.displayName)}
 												disabled={anyBusy}
-												aria-label={`Review ${f.displayName ?? "document"}`}
+												aria-label={`Download ${f.displayName ?? "document"}`}
+												title="Download"
 											>
-												{isViewBusy ? "Opening…" : "Review"}
+												<HugeiconsIcon
+													icon={Download04FreeIcons}
+													className="size-4"
+													strokeWidth={2}
+												/>
 											</Button>
-										) : null}
-										{replaceRequest ? (
-											<ReplaceReviewFileButton
-												request={replaceRequest}
-												fileObjectId={f.fileObjectId}
-												displayName={f.displayName}
-												disabled={anyBusy}
-											/>
-										) : null}
-										<Button
-											type="button"
-											size="icon"
-											variant="ghost"
-											onClick={() => onDownload(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Download ${f.displayName ?? "document"}`}
-											title="Download"
-										>
-											<HugeiconsIcon
-												icon={Download04FreeIcons}
-												className="size-4"
-												strokeWidth={2}
-											/>
-										</Button>
-										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
-									</div>
+											<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+										</div>
 									)}
 								</li>
 							)
@@ -901,6 +907,25 @@ export function DocumentReviewCard({
 														? "The visit is confirmed as soon as the client pays."
 														: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
+							{quoteRequiresClientPayment({
+								quotePaymentChannel: r.quotePaymentChannel,
+								quoteExternalPaidFeePhp: r.quoteExternalPaidFeePhp,
+								quoteTotalPhp: r.quoteTotalPhp ?? 0,
+							}) && r.quoteAppointmentId ? (
+								isEnp ? (
+									<div className="mt-2">
+										<QuotePaymentDeadlineControl
+											appointmentId={r.quoteAppointmentId}
+											quoteExpiresAt={r.quoteExpiresAt}
+										/>
+									</div>
+								) : r.quoteExpiresAt ? (
+									<p className="mt-1.5">
+										Pay by {formatQuoteDeadline(r.quoteExpiresAt)}. The quote can be cancelled if it
+										is still unpaid.
+									</p>
+								) : null
+							) : null}
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">
 									Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>

@@ -9,10 +9,14 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-// The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
-// and no test here drives external payment proof state.
+// Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof state.
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => null,
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -112,6 +116,40 @@ describe("DocumentReviewCard", () => {
 			"/upload-document/review_123"
 		)
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+
+	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "altpaynet",
+					quoteTotalPhp: 1500,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+	})
+
+	it("does not offer a payment deadline when nothing is due on the platform", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "waived",
+					quoteTotalPhp: 0,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Set payment deadline" })).not.toBeInTheDocument()
 	})
 
 	it("shows Approve for open-pool uploads", () => {

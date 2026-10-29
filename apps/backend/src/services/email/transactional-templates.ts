@@ -624,6 +624,27 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 	return { subject, text }
 }
 
+function renderQuotePaymentDeadlineEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your quote"
+	const windowLabel = vars.windowLabel?.trim() || "the time they chose"
+	const deadlineAt = vars.deadlineAt?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary set a payment deadline"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} gave you ${windowLabel} to pay the quote for "${title}".`,
+		deadlineAt
+			? `Pay by ${deadlineAt}. The quote can be cancelled if it is still unpaid when that time passes.`
+			: "The quote can be cancelled if it is still unpaid when the deadline passes.",
+		"Review and pay:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderQuoteSentEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const enpName = vars.enpName?.trim() || "Your notary"
@@ -1193,7 +1214,8 @@ function renderNotarioBillingInvoiceEmail(
 	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
 	const amountPhp = vars.amountPhp?.trim() || "0"
 	const dueDate = vars.dueDate?.trim() || ""
-	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const payUrl =
+		vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
 	const brand = currentBrand().name
 	if (template === "notario_billing_invoice_reminder") {
 		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
@@ -1314,6 +1336,10 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "quote_payment_deadline") {
+		return renderQuotePaymentDeadlineEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_sent") {

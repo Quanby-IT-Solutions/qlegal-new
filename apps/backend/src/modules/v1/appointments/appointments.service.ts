@@ -30,13 +30,14 @@ import {
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	formatQuotePaymentWindow,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
-	persistedEdstQuote,
 	normalizeFeeRemarks,
-	QUOTE_PAYMENT_WINDOW_MINUTES,
+	persistedEdstQuote,
+	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -84,6 +85,7 @@ import {
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
 	type SessionSignerSlot,
+	type SetQuotePaymentDeadline,
 	type SigningScreenShareStatus,
 	type SubmitExternalQuotePayment,
 	type UpdateAppointmentDocumentEdst,
@@ -185,8 +187,8 @@ import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
-import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+import { reviewFileSigningModeForAppointmentFile } from "../quicksign/lib/review-file-signing-mode"
 import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
@@ -288,16 +290,16 @@ import {
 } from "./lib/meeting-payment-provider"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import {
-	isRenNotarizedEnpLeftEligible,
-	REN_NOTARIZED_ENP_LEFT_MS,
-} from "./lib/ren-notarized-enp-left"
-import {
 	applyRenMeetingExtensionFee,
 	isRenMeetingExtensionPayment,
 	REN_MEETING_EXTENSION_DECISION_MS,
 	renExtensionClientPhpPerBlock,
 	withRenMeetingExtensionMetadata,
 } from "./lib/ren-meeting-extension"
+import {
+	isRenNotarizedEnpLeftEligible,
+	REN_NOTARIZED_ENP_LEFT_MS,
+} from "./lib/ren-notarized-enp-left"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
@@ -2738,8 +2740,7 @@ export class AppointmentsService {
 				}
 				if (!out.signingMode) {
 					const perFile = fileModeBySha.get(typeof r.sha256 === "string" ? r.sha256 : "")
-					const source =
-						perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
+					const source = perFile ?? (reviewModesMixed ? null : linkedReview?.signingMode) ?? null
 					if (source) {
 						out.signingMode = resolveQuicksignSigningModeFromReview(source, notarizationType)
 					}
@@ -4150,8 +4151,7 @@ export class AppointmentsService {
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
 		const quotedTotalPhp = input.lineItems.reduce(
-			(sum, li) =>
-				sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
+			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 			0
 		)
 		let quoteExternalPaidFeePhp: number | null
@@ -4205,10 +4205,7 @@ export class AppointmentsService {
 					quotedTotalPhp
 				)
 			} else {
-				await this.clientBilling.assertActiveRetainerForCompany(
-					row.enpUserId,
-					billingCompanyId
-				)
+				await this.clientBilling.assertActiveRetainerForCompany(row.enpUserId, billingCompanyId)
 			}
 			quoteExternalPaidFeePhp = null
 		}
@@ -4530,6 +4527,45 @@ export class AppointmentsService {
 		} catch (error) {
 			this.log.error(
 				`Failed to send quote-sent email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
+	private async notifyQuotePaymentDeadline(
+		row: typeof appointments.$inferSelect,
+		quoteExpiresAt: Date,
+		durationMinutes: number
+	): Promise<void> {
+		try {
+			const [client] = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1)
+			if (!client?.email) return
+			const [enp] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, row.enpUserId))
+				.limit(1)
+			const deadlineAt = new Intl.DateTimeFormat("en-PH", {
+				dateStyle: "medium",
+				timeStyle: "short",
+				timeZone: "Asia/Manila",
+			}).format(quoteExpiresAt)
+			await this.email.sendTransactional(client.email, "quote_payment_deadline", {
+				name: client.name.trim() || "there",
+				enpName: enp?.name.trim() || "Your notary",
+				title: row.title,
+				windowLabel: formatQuotePaymentWindow(durationMinutes),
+				deadlineAt,
+				reviewUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+			})
+		} catch (error) {
+			this.log.error(
+				`Failed to send payment-deadline email for appointment ${row.id}: ${
 					error instanceof Error ? error.message : String(error)
 				}`
 			)
@@ -5456,17 +5492,16 @@ export class AppointmentsService {
 		return shaped
 	}
 
-	/** Cancel unpaid platform quotes after the client payment window closes. */
+	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */
 	async expireUnpaidQuotes(now = new Date()): Promise<number> {
-		const cutoff = new Date(now.getTime() - QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
 		const rows = await db
 			.select()
 			.from(appointments)
 			.where(
 				and(
 					eq(appointments.status, "quote_sent"),
-					isNotNull(appointments.quoteSentAt),
-					lte(appointments.quoteSentAt, cutoff)
+					isNotNull(appointments.quoteExpiresAt),
+					lte(appointments.quoteExpiresAt, now)
 				)
 			)
 
@@ -5489,13 +5524,13 @@ export class AppointmentsService {
 				await this.finalizeCancellation(
 					systemCtx,
 					row,
-					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`,
+					"Quote expired because the payment deadline passed without payment",
 					"enp",
 					{ skipWalletCredit: true, reasonCode: "other" }
 				)
 				await this.documentReviewRequests.expireQuoteForAppointment(
 					row.id,
-					`Quote expired after ${QUOTE_PAYMENT_WINDOW_MINUTES} minutes without payment`
+					"Quote expired because the payment deadline passed without payment"
 				)
 				expired += 1
 			} catch (error) {
@@ -7175,15 +7210,16 @@ export class AppointmentsService {
 		}
 
 		const now = new Date()
-		const windowEndsAt =
-			row.quoteExpiresAt ??
-			(row.quoteSentAt
-				? new Date(row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
-				: now)
+		const windowEndsAt = row.quoteExpiresAt
+		if (windowEndsAt && windowEndsAt.getTime() <= now.getTime()) {
+			throw new ORPCError("BAD_REQUEST", { message: "The payment deadline has passed" })
+		}
 		await this.quoteExternalPayment.submitProof(row.id, {
 			proofFileObjectId: input.proofFileObjectId,
 			referenceNo: input.referenceNo,
-			pausedQuoteRemainingMs: Math.max(0, windowEndsAt.getTime() - now.getTime()),
+			pausedQuoteRemainingMs: windowEndsAt
+				? Math.max(0, windowEndsAt.getTime() - now.getTime())
+				: undefined,
 		})
 		const payload = { appointmentId: row.id, status: "external_proof_submitted" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", payload)
@@ -7404,6 +7440,67 @@ export class AppointmentsService {
 		}
 		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
 		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	/** ENP starts a payment window, or replaces the current one so it begins from now. */
+	async setQuotePaymentDeadline(
+		ctx: QlegalSessionContext | null,
+		input: SetQuotePaymentDeadline
+	): Promise<{ quoteExpiresAt: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
+		if (!(await this.canActAsQuoteEnp(ctx.userId, row.enpUserId))) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can set this deadline" })
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
+		}
+		if (
+			!quoteRequiresClientPayment({
+				quotePaymentChannel: row.quotePaymentChannel,
+				quoteExternalPaidFeePhp: row.quoteExternalPaidFeePhp,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote does not need a payment deadline" })
+		}
+		const paused = await this.quoteExternalPayment.quoteTimerPausedAppointmentIds()
+		if (paused.has(row.id)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Review the payment proof before changing the deadline",
+			})
+		}
+
+		const now = new Date()
+		const quoteExpiresAt = new Date(now.getTime() + input.durationMinutes * 60_000)
+		await db
+			.update(appointments)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(appointments.id, row.id))
+		const reviews = await db
+			.update(documentReviewRequests)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(documentReviewRequests.quoteAppointmentId, row.id))
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+		const appointmentPayload = { appointmentId: row.id, status: "quote_sent" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:updated", appointmentPayload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:updated", appointmentPayload)
+		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", appointmentPayload)
+		for (const review of reviews) {
+			const payload = { reviewRequestId: review.id, status: "quote_sent" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+			}
+		}
+		await this.notifyQuotePaymentDeadline(row, quoteExpiresAt, input.durationMinutes)
+		return { quoteExpiresAt: quoteExpiresAt.toISOString() }
 	}
 
 	/** Start the frozen payment window again from the time that was left at submission. */
@@ -8089,10 +8186,7 @@ export class AppointmentsService {
 		const extensionClientPhp =
 			extension.extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
 		const grossPhp = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
-		const chargePhp = Math.max(
-			0,
-			grossPhp - extensionClientPhp - walletAppliedAfterCredit
-		)
+		const chargePhp = Math.max(0, grossPhp - extensionClientPhp - walletAppliedAfterCredit)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
 			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
 			throw new ORPCError("BAD_REQUEST", {
@@ -8446,10 +8540,7 @@ export class AppointmentsService {
 		const now = new Date()
 		const extensionClientPhp =
 			extension.extensionBlocks * renExtensionClientPhpPerBlock(breakdown.notarialFeePhp)
-		const simulateAmountPhp = Math.max(
-			0,
-			breakdown.totalPhp + outstandingPhp - extensionClientPhp
-		)
+		const simulateAmountPhp = Math.max(0, breakdown.totalPhp + outstandingPhp - extensionClientPhp)
 		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!intent) {
 			const [inserted] = await db
@@ -9448,10 +9539,7 @@ export class AppointmentsService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
 			.limit(1)
-		const perFile = await reviewFileSigningModeForAppointmentFile(
-			args.appointmentId,
-			fileObjectId
-		)
+		const perFile = await reviewFileSigningModeForAppointmentFile(args.appointmentId, fileObjectId)
 		const signingMode = resolveQuicksignSigningModeFromReview(
 			existingQs?.signingMode ??
 				perFile.mode ??
@@ -9834,11 +9922,7 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
-				quoteExpiresAt: row.quoteSentAt
-					? new Date(
-							row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
-						).toISOString()
-					: null,
+				quoteExpiresAt: row.quoteExpiresAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

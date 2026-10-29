@@ -371,5 +371,14 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.subject).toBe("Your quote was sent to the client")
 		expect(enp.text).toContain("was sent to Ada Client")
 		expect(enp.text).toContain("₱1,500")
+
+		const deadline = renderTransactionalEmail("quote_payment_deadline", {
+			...VARS,
+			windowLabel: "1 hour",
+			deadlineAt: "Oct 29, 2026, 9:00 AM",
+		})
+		expect(deadline.subject).toBe("Your notary set a payment deadline")
+		expect(deadline.text).toContain("gave you 1 hour to pay")
+		expect(deadline.text).toContain("Oct 29, 2026, 9:00 AM")
 	})
 })
