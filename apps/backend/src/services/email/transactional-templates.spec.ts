@@ -372,4 +372,20 @@ describe("quote lifecycle transactional emails", () => {
 		expect(enp.text).toContain("was sent to Ada Client")
 		expect(enp.text).toContain("₱1,500")
 	})
+
+	it("tells the client when the notary starts a payment deadline", () => {
+		const mail = renderTransactionalEmail("quote_payment_deadline", {
+			name: "Ada Client",
+			enpName: "Atty. M. Reyes",
+			title: "Deed of Absolute Sale",
+			windowLabel: "2 hours",
+			deadlineAt: "Oct 29, 2026, 6:00 PM",
+			reviewUrl: "http://localhost:3001/appointments/apt_1",
+		})
+
+		expect(mail.subject).toBe("Your notary set a payment deadline")
+		expect(mail.text).toContain("gave you 2 hours")
+		expect(mail.text).toContain("Pay by Oct 29, 2026, 6:00 PM")
+		expect(mail.text).toContain("http://localhost:3001/appointments/apt_1")
+	})
 })

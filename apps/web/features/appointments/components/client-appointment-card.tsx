@@ -7,7 +7,7 @@ import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -23,6 +23,7 @@ import { RateNotaryDialog } from "@/features/notary-directory/components/rate-no
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
+import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import {
 	buildIenSignHref,
@@ -114,6 +115,16 @@ export function ClientAppointmentCard({
 	if (a.status === "pending") {
 		statusHint =
 			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	} else if (
+		a.status === "quote_sent" &&
+		a.quoteExpiresAt &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: a.quotePaymentChannel,
+			quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+			quoteTotalPhp: a.quoteTotalPhp ?? 0,
+		})
+	) {
+		statusHint = `Pay by ${formatQuoteDeadline(a.quoteExpiresAt)}. The quote can be cancelled if it is still unpaid.`
 	}
 
 	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"

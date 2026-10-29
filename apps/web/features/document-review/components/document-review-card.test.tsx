@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 // and no test here drives external payment proof state.
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({

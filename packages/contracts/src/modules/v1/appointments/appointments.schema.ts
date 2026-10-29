@@ -56,17 +56,43 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
-/** A client has 24 hours to settle a quote after the ENP sends it. */
-export const QUOTE_PAYMENT_WINDOW_MINUTES = 24 * 60
+/** Short preset an ENP can start. Quotes do not expire until the ENP sets a deadline. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
 
-export function formatQuotePaymentWindowLabel(
-	minutes: number = QUOTE_PAYMENT_WINDOW_MINUTES
-): string {
-	if (minutes >= 60 && minutes % 60 === 0) {
-		const hours = minutes / 60
+export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
+export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
+export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [
+	QUOTE_PAYMENT_WINDOW_MINUTES,
+	60,
+	24 * 60,
+] as const
+
+export function formatQuotePaymentWindow(durationMinutes: number): string {
+	if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return "the time you choose"
+	if (durationMinutes % (24 * 60) === 0) {
+		const days = durationMinutes / (24 * 60)
+		return days === 1 ? "1 day" : `${days} days`
+	}
+	if (durationMinutes % 60 === 0) {
+		const hours = durationMinutes / 60
 		return hours === 1 ? "1 hour" : `${hours} hours`
 	}
-	return minutes === 1 ? "1 minute" : `${minutes} minutes`
+	return durationMinutes === 1 ? "1 minute" : `${durationMinutes} minutes`
+}
+
+/** True when the client still has to pay on this quote. Waived and retainer quotes do not. */
+export function quoteRequiresClientPayment(input: {
+	quotePaymentChannel?: string | null
+	quoteExternalPaidFeePhp?: number | null
+	quoteTotalPhp?: number | null
+}): boolean {
+	if (input.quotePaymentChannel === "waived") return false
+	if (input.quotePaymentChannel === "billing_arrangement") return false
+	if (typeof input.quoteExternalPaidFeePhp === "number" && input.quoteExternalPaidFeePhp > 0) {
+		return false
+	}
+	if (input.quotePaymentChannel === "altpaynet" && input.quoteTotalPhp === 0) return false
+	return true
 }
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
@@ -161,7 +187,7 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
-	/** Absolute deadline for client payment after the quote was sent. */
+	/** Absolute payment deadline. Null until the ENP starts one. */
 	quoteExpiresAt: z.string().nullable().optional(),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().optional(),
@@ -936,6 +962,18 @@ export const RejectExternalQuotePaymentSchema = AppointmentIdSchema.extend({
 	reason: z.string().trim().min(1).max(500),
 })
 
+export const SetQuotePaymentDeadlineSchema = AppointmentIdSchema.extend({
+	durationMinutes: z
+		.number()
+		.int()
+		.min(QUOTE_PAYMENT_DEADLINE_MIN_MINUTES)
+		.max(QUOTE_PAYMENT_DEADLINE_MAX_MINUTES),
+})
+
+export const SetQuotePaymentDeadlineResultSchema = z.object({
+	quoteExpiresAt: z.string(),
+})
+
 export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema.extend({
 	intentId: z.string().min(1).optional(),
 })
@@ -1258,6 +1296,8 @@ export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
 export type SubmitExternalQuotePayment = z.infer<typeof SubmitExternalQuotePaymentSchema>
 export type ConfirmExternalQuotePayment = z.infer<typeof ConfirmExternalQuotePaymentSchema>
 export type RejectExternalQuotePayment = z.infer<typeof RejectExternalQuotePaymentSchema>
+export type SetQuotePaymentDeadline = z.infer<typeof SetQuotePaymentDeadlineSchema>
+export type SetQuotePaymentDeadlineResult = z.infer<typeof SetQuotePaymentDeadlineResultSchema>
 export type ExternalQuotePaymentProofUrl = z.infer<typeof ExternalQuotePaymentProofUrlSchema>
 export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>

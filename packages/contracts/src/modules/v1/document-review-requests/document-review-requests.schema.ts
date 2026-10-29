@@ -573,7 +573,7 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
-	/** Deadline for the client to pay the quote; null when no quote is active. */
+	/** Absolute payment deadline. Null until the ENP starts one. */
 	quoteExpiresAt: z.string().nullable().default(null),
 	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
 	quoteVatApplied: z.boolean().default(false),

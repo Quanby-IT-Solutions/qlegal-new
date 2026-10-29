@@ -21,6 +21,8 @@ import type {
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	RejectExternalQuotePayment,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
@@ -489,6 +491,22 @@ export function useRejectExternalQuotePaymentMutation() {
 	return useExternalQuotePaymentMutation((input: RejectExternalQuotePayment) =>
 		(orpcClient as any).appointment.rejectExternalQuotePayment(input)
 	)
+}
+
+export function useSetQuotePaymentDeadlineMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetQuotePaymentDeadline) =>
+			(orpcClient as any).appointment.setQuotePaymentDeadline(
+				input
+			) as Promise<SetQuotePaymentDeadlineResult>,
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
 }
 
 export function useExternalQuotePaymentProofUrlMutation() {

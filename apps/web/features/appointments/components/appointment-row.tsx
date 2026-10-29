@@ -2,7 +2,7 @@
 
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -15,6 +15,7 @@ import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 
 type RowMode = AppointmentRowModel["mode"]
 
@@ -208,9 +209,28 @@ export function AppointmentRow({
 							</>
 						)}
 						{a.status === "quote_sent" ? (
-							<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
-								Awaiting client response
-							</span>
+							quoteRequiresClientPayment({
+								quotePaymentChannel: a.quotePaymentChannel,
+								quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+								quoteTotalPhp: a.quoteTotalPhp ?? 0,
+							}) ? (
+								<div className="flex flex-col items-end gap-1.5">
+									<span
+										className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}
+									>
+										Awaiting client payment
+									</span>
+									<QuotePaymentDeadlineControl
+										appointmentId={a.id}
+										quoteExpiresAt={a.quoteExpiresAt}
+										align="end"
+									/>
+								</div>
+							) : (
+								<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
+									Awaiting client response
+								</span>
+							)
 						) : null}
 						{showStartOrJoin && kycVerified ? (
 							<Button

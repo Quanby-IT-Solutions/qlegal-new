@@ -5,12 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 
-import {
-	QUOTE_PAYMENT_WINDOW_MINUTES,
-	type Appointment,
-	type BookingQuotePaymentStatus,
-	type DocumentReviewRequest,
-} from "@repo/contracts"
+import type { Appointment, BookingQuotePaymentStatus, DocumentReviewRequest } from "@repo/contracts"
 
 import { Progress } from "@/core/components/ui/progress"
 import { orpc } from "@/services/orpc/client"
@@ -19,7 +14,10 @@ import {
 	useAppointmentsQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
-import { formatQuotePaymentCountdown } from "@/features/appointments/components/quote-payment-countdown"
+import {
+	formatQuotePaymentCountdown,
+	quotePaymentTimerPaused,
+} from "@/features/appointments/components/quote-payment-countdown"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -30,8 +28,6 @@ import { DocumentReviewQuoteDialog } from "@/features/document-review/components
 // oRPC's OpenAPI client does not infer router keys.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const quoteListApi = orpc as any
-
-const QUOTE_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60 * 1000
 
 function formatPhp(amount: number | null | undefined): string {
 	if (typeof amount !== "number") return "Price unavailable"
@@ -118,12 +114,10 @@ export function ClientPendingQuoteCountdown() {
 			...reviewItems.filter(review => !appointmentItems.some(item => item.id === review.id)),
 		]
 		const ranked = items
-			.filter(isPendingQuote)
+			.filter(item => isPendingQuote(item) && Boolean(item.quoteExpiresAt))
 			.map(item => ({
 				item,
-				expiresAt: item.quoteExpiresAt
-					? new Date(item.quoteExpiresAt).getTime()
-					: new Date(item.quoteSentAt as string).getTime() + QUOTE_WINDOW_MS,
+				expiresAt: new Date(item.quoteExpiresAt as string).getTime(),
 			}))
 			.sort((left, right) => left.expiresAt - right.expiresAt)
 		// A submitted proof freezes the deadline, so a paused quote can sit past the original
@@ -134,13 +128,10 @@ export function ClientPendingQuoteCountdown() {
 			null
 		)
 	}, [appointmentsQ.data, nowMs, reviewsQ.data])
-	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(
-		appointment?.item.quotePaymentChannel === "external" ? appointment.item.id : undefined,
-		{
-			enabled: appointment?.item.quotePaymentChannel === "external",
-			pollWhileUnpaid: false,
-		}
-	)
+	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(appointment?.item.id, {
+		enabled: Boolean(appointment?.item.id),
+		pollWhileUnpaid: false,
+	})
 	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
 	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
@@ -172,7 +163,7 @@ export function ClientPendingQuoteCountdown() {
 
 	if (
 		!appointment ||
-		externalPaymentProofStatus === "submitted" ||
+		quotePaymentTimerPaused(externalPaymentStatus) ||
 		appointment.expiresAt <= nowMs
 	) {
 		return null

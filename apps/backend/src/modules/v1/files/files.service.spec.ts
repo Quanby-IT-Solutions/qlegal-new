@@ -104,12 +104,16 @@ describe("FilesService", () => {
 			orgName: "Test Firm",
 			personName: "Atty. Test Enp",
 		})
-		service = new FilesService(storage, {
-			optimizeUpload: jest.fn().mockResolvedValue(null),
-			cleanupOutput: jest.fn().mockResolvedValue(undefined),
-			shouldRun: jest.fn().mockReturnValue(false),
-			isEnabled: jest.fn().mockReturnValue(true),
-		} as never)
+		service = new FilesService(
+			storage,
+			{
+				optimizeUpload: jest.fn().mockResolvedValue(null),
+				cleanupOutput: jest.fn().mockResolvedValue(undefined),
+				shouldRun: jest.fn().mockReturnValue(false),
+				isEnabled: jest.fn().mockReturnValue(true),
+			} as never,
+			{ rememberUploadedProof: jest.fn() } as never
+		)
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)

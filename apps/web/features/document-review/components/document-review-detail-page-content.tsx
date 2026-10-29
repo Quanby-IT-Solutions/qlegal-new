@@ -10,6 +10,7 @@ import { toast } from "sonner"
 
 import {
 	nonEnpSessionSignerSlots,
+	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
@@ -41,7 +42,11 @@ import { ExternalPaidQuoteStatement } from "@/features/appointments/components/e
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
-import { QuotePaymentCountdown } from "@/features/appointments/components/quote-payment-countdown"
+import {
+	QuotePaymentCountdown,
+	quotePaymentTimerPaused,
+} from "@/features/appointments/components/quote-payment-countdown"
+import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -878,11 +883,27 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			</div>
 
 			{request.status === "quote_sent" ? (
-				<QuotePaymentCountdown
-					quoteSentAt={request.quoteSentAt}
-					quoteExpiresAt={request.quoteExpiresAt}
-					paused={externalPaymentPending}
-				/>
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<QuotePaymentCountdown
+						className="min-w-0 flex-1"
+						quoteSentAt={request.quoteSentAt}
+						quoteExpiresAt={request.quoteExpiresAt}
+						paused={quotePaymentTimerPaused(quotePaymentStatus)}
+					/>
+					{isAssignedEnp &&
+					request.quoteAppointmentId &&
+					quoteRequiresClientPayment({
+						quotePaymentChannel: request.quotePaymentChannel,
+						quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
+						quoteTotalPhp: request.quoteTotalPhp ?? 0,
+					}) ? (
+						<QuotePaymentDeadlineControl
+							appointmentId={request.quoteAppointmentId}
+							quoteExpiresAt={request.quoteExpiresAt}
+							align="end"
+						/>
+					) : null}
+				</div>
 			) : null}
 
 			{multipleIenDocuments ? (

@@ -176,6 +176,8 @@ export type {
 	SubmitExternalQuotePayment,
 	ConfirmExternalQuotePayment,
 	RejectExternalQuotePayment,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
@@ -189,7 +191,11 @@ export {
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
-	formatQuotePaymentWindowLabel,
+	QUOTE_PAYMENT_DEADLINE_MIN_MINUTES,
+	QUOTE_PAYMENT_DEADLINE_MAX_MINUTES,
+	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
+	formatQuotePaymentWindow,
+	quoteRequiresClientPayment,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_WAIVER_REASONS,

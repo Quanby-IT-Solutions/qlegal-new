@@ -21,7 +21,6 @@ import {
 	normalizeLegalSpecializations,
 	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
-	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -8108,11 +8107,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
-				quoteExpiresAt: row.quoteSentAt
-					? new Date(
-							row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
-						).toISOString()
-					: null,
+				quoteExpiresAt: dateToIsoOrNull(row.quoteExpiresAt),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

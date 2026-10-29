@@ -3811,6 +3811,11 @@ export const appointments = createTable(
 		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/**
+		 * When the client must finish paying. Null until the ENP starts a deadline, so a quote
+		 * stays open with no countdown.
+		 */
+		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
@@ -4930,6 +4935,11 @@ export const documentReviewRequests = createTable(
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/**
+		 * When the client must finish paying. Copied from the appointment when the ENP starts
+		 * or changes a deadline. Null means the quote stays open.
+		 */
+		quoteExpiresAt: t.timestamp("quote_expires_at"),
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),

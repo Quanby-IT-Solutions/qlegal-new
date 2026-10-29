@@ -62,6 +62,8 @@ import {
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
+	SetQuotePaymentDeadlineResultSchema,
+	SetQuotePaymentDeadlineSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
@@ -539,6 +541,16 @@ export const appointmentsContract = {
 		})
 		.input(RejectExternalQuotePaymentSchema)
 		.output(BookingQuotePaymentStatusSchema),
+
+	setQuotePaymentDeadline: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment-deadline",
+			summary: "ENP starts or replaces the client's payment window",
+			tags: ["Appointments"],
+		})
+		.input(SetQuotePaymentDeadlineSchema)
+		.output(SetQuotePaymentDeadlineResultSchema),
 
 	getExternalQuotePaymentProofUrl: oc
 		.route({

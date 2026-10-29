@@ -30,14 +30,14 @@ import {
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	FEE_REMARKS_REQUIRED_MESSAGE,
-	formatQuotePaymentWindowLabel,
+	formatQuotePaymentWindow,
+	quoteRequiresClientPayment,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	persistedEdstQuote,
-	QUOTE_PAYMENT_WINDOW_MINUTES,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -80,6 +80,7 @@ import {
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
 	type RejectExternalQuotePayment,
+	type SetQuotePaymentDeadline,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
@@ -4532,6 +4533,45 @@ export class AppointmentsService {
 		}
 	}
 
+	private async notifyQuotePaymentDeadline(
+		row: typeof appointments.$inferSelect,
+		quoteExpiresAt: Date,
+		durationMinutes: number
+	): Promise<void> {
+		try {
+			const [client] = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1)
+			if (!client?.email) return
+			const [enp] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, row.enpUserId))
+				.limit(1)
+			const deadlineAt = new Intl.DateTimeFormat("en-PH", {
+				dateStyle: "medium",
+				timeStyle: "short",
+				timeZone: "Asia/Manila",
+			}).format(quoteExpiresAt)
+			await this.email.sendTransactional(client.email, "quote_payment_deadline", {
+				name: client.name.trim() || "there",
+				enpName: enp?.name.trim() || "Your notary",
+				title: row.title,
+				windowLabel: formatQuotePaymentWindow(durationMinutes),
+				deadlineAt,
+				reviewUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+			})
+		} catch (error) {
+			this.log.error(
+				`Failed to send payment-deadline email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
 	private async notifyAppointmentLifecycle(
 		row: typeof appointments.$inferSelect,
 		template:
@@ -4706,11 +4746,15 @@ export class AppointmentsService {
 				enpProfile?.subOrgId && (succeeded || row.bookingPaymentMethod || row.quoteSentAt)
 			)
 
-			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
+			const cancelled = await this.finalizeCancellation(ctx, row, input.reason, "enp", {
 				skipWalletCredit: preserveQuoteForSubOrgReassignment,
 				skipQuoteApplyRestore: preserveQuoteForSubOrgReassignment,
 				reasonCode: input.reasonCode,
 			})
+			if (!cancelled) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+			}
+			return cancelled
 		}
 
 		if (!canClientCancelAppointment(row.status)) {
@@ -4760,11 +4804,15 @@ export class AppointmentsService {
 			})
 			.where(eq(clientProfiles.userId, row.clientUserId))
 
-		return this.finalizeCancellation(ctx, row, input.reason, "client", {
+		const cancelled = await this.finalizeCancellation(ctx, row, input.reason, "client", {
 			skipWalletCredit: true,
 			skipQuoteApplyRestore: true,
 			reasonCode: input.reasonCode,
 		})
+		if (!cancelled) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+		}
+		return cancelled
 	}
 
 	async getClientCancelPreview(ctx: QlegalSessionContext | null, appointmentId: string) {
@@ -5378,8 +5426,44 @@ export class AppointmentsService {
 		row: typeof appointments.$inferSelect,
 		reason: string,
 		cancelledBy: "client" | "enp",
-		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean; reasonCode?: string }
-	): Promise<Appointment> {
+		opts?: {
+			skipWalletCredit?: boolean
+			skipQuoteApplyRestore?: boolean
+			reasonCode?: string
+			/** Do not cancel if the appointment already left this status (payment won the race). */
+			onlyWhileStatus?: "quote_sent"
+		}
+	): Promise<Appointment | null> {
+		const now = new Date()
+		const reasonOptions =
+			cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
+		const cancelReasonCode = normalizeAppointmentCancelReasonCode(
+			opts?.reasonCode ?? "other",
+			reasonOptions
+		)
+		const cancelPatch = {
+			status: "cancelled" as const,
+			declineReason: reason.trim(),
+			cancelledBy,
+			cancelReasonCode,
+			canStart: false,
+			canRejoin: false,
+			updatedAt: now,
+		}
+
+		// Payment can confirm the quote while this job is in flight. Claim the row first
+		// so a lost race does not refund a payment that already went through.
+		let updated: typeof appointments.$inferSelect | undefined
+		if (opts?.onlyWhileStatus) {
+			const [claimed] = await db
+				.update(appointments)
+				.set(cancelPatch)
+				.where(and(eq(appointments.id, row.id), eq(appointments.status, opts.onlyWhileStatus)))
+				.returning()
+			if (!claimed) return null
+			updated = claimed
+		}
+
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
 			if (succeeded) {
@@ -5407,28 +5491,15 @@ export class AppointmentsService {
 			})
 		}
 
-		const now = new Date()
-		const reasonOptions =
-			cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
-		const cancelReasonCode = normalizeAppointmentCancelReasonCode(
-			opts?.reasonCode ?? "other",
-			reasonOptions
-		)
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status: "cancelled",
-				declineReason: reason.trim(),
-				cancelledBy,
-				cancelReasonCode,
-				canStart: false,
-				canRejoin: false,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, row.id))
-			.returning()
-
-		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+		if (!updated) {
+			const [written] = await db
+				.update(appointments)
+				.set(cancelPatch)
+				.where(eq(appointments.id, row.id))
+				.returning()
+			if (!written) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+			updated = written
+		}
 
 		if (row.status === "in_session") {
 			await this.sessions.endRoomForAppointment(row.id)
@@ -5469,24 +5540,35 @@ export class AppointmentsService {
 		return shaped
 	}
 
-	/** Cancel unpaid platform quotes after the client payment window closes. */
+	/** Cancel quotes whose ENP-set payment deadline has passed. Quotes with no deadline stay open. */
 	async expireUnpaidQuotes(now = new Date()): Promise<number> {
-		const cutoff = new Date(now.getTime() - QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
 		const rows = await db
 			.select()
 			.from(appointments)
 			.where(
 				and(
 					eq(appointments.status, "quote_sent"),
-					isNotNull(appointments.quoteSentAt),
-					lte(appointments.quoteSentAt, cutoff)
+					isNotNull(appointments.quoteExpiresAt),
+					lte(appointments.quoteExpiresAt, now)
 				)
 			)
 
-		const pausedAppointmentIds = await this.quoteExternalPayment.quoteTimerPausedAppointmentIds()
+		const reason = "Quote expired because the payment deadline passed without payment"
 		let expired = 0
 		for (const row of rows) {
-			if (pausedAppointmentIds.has(row.id)) continue
+			const hold = await this.quoteExternalPayment.quoteExpiryHold(row.id)
+			if (hold === "settle") {
+				try {
+					await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
+				} catch (error) {
+					this.log.error(
+						`Failed to finish paid quote ${row.id}: ${error instanceof Error ? error.message : String(error)}`
+					)
+				}
+				continue
+			}
+			if (hold === "pause") continue
+
 			const systemCtx: QlegalSessionContext = {
 				userId: row.enpUserId,
 				sessionId: "system:quote-expiry",
@@ -5499,17 +5581,13 @@ export class AppointmentsService {
 			}
 
 			try {
-				await this.finalizeCancellation(
-					systemCtx,
-					row,
-					`Quote expired after ${formatQuotePaymentWindowLabel()} without payment`,
-					"enp",
-					{ skipWalletCredit: true, reasonCode: "other" }
-				)
-				await this.documentReviewRequests.expireQuoteForAppointment(
-					row.id,
-					`Quote expired after ${formatQuotePaymentWindowLabel()} without payment`
-				)
+				const cancelled = await this.finalizeCancellation(systemCtx, row, reason, "enp", {
+					skipWalletCredit: true,
+					reasonCode: "other",
+					onlyWhileStatus: "quote_sent",
+				})
+				if (!cancelled) continue
+				await this.documentReviewRequests.expireQuoteForAppointment(row.id, reason)
 				expired += 1
 			} catch (error) {
 				this.log.error(
@@ -7188,15 +7266,16 @@ export class AppointmentsService {
 		}
 
 		const now = new Date()
-		const windowEndsAt =
-			row.quoteExpiresAt ??
-			(row.quoteSentAt
-				? new Date(row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000)
-				: now)
+		const windowEndsAt = row.quoteExpiresAt
+		if (windowEndsAt && windowEndsAt.getTime() <= now.getTime()) {
+			throw new ORPCError("BAD_REQUEST", { message: "The payment deadline has passed" })
+		}
 		await this.quoteExternalPayment.submitProof(row.id, {
 			proofFileObjectId: input.proofFileObjectId,
 			referenceNo: input.referenceNo,
-			pausedQuoteRemainingMs: Math.max(0, windowEndsAt.getTime() - now.getTime()),
+			pausedQuoteRemainingMs: windowEndsAt
+				? Math.max(0, windowEndsAt.getTime() - now.getTime())
+				: undefined,
 		})
 		const payload = { appointmentId: row.id, status: "external_proof_submitted" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", payload)
@@ -7417,6 +7496,70 @@ export class AppointmentsService {
 		}
 		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
 		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	/** ENP starts a payment window, or replaces the current one so it begins from now. */
+	async setQuotePaymentDeadline(
+		ctx: QlegalSessionContext | null,
+		input: SetQuotePaymentDeadline
+	): Promise<{ quoteExpiresAt: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
+		if (!(await this.canActAsQuoteEnp(ctx.userId, row.enpUserId))) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can set this deadline" })
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
+		}
+		if (
+			!quoteRequiresClientPayment({
+				quotePaymentChannel: row.quotePaymentChannel,
+				quoteExternalPaidFeePhp: row.quoteExternalPaidFeePhp,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote does not need a payment deadline" })
+		}
+		const hold = await this.quoteExternalPayment.quoteExpiryHold(row.id)
+		if (hold) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					hold === "settle"
+						? "This quote is already paid"
+						: "Review the payment proof before changing the deadline",
+			})
+		}
+
+		const now = new Date()
+		const quoteExpiresAt = new Date(now.getTime() + input.durationMinutes * 60_000)
+		await db
+			.update(appointments)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(appointments.id, row.id))
+		const reviews = await db
+			.update(documentReviewRequests)
+			.set({ quoteExpiresAt, updatedAt: now })
+			.where(eq(documentReviewRequests.quoteAppointmentId, row.id))
+			.returning({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+		const appointmentPayload = { appointmentId: row.id, status: "quote_sent" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:updated", appointmentPayload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:updated", appointmentPayload)
+		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", appointmentPayload)
+		for (const review of reviews) {
+			const payload = { reviewRequestId: review.id, status: "quote_sent" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+			}
+		}
+		await this.notifyQuotePaymentDeadline(row, quoteExpiresAt, input.durationMinutes)
+		return { quoteExpiresAt: quoteExpiresAt.toISOString() }
 	}
 
 	/** Start the frozen payment window again from the time that was left at submission. */
@@ -9838,11 +9981,7 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
-				quoteExpiresAt: row.quoteSentAt
-					? new Date(
-							row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
-						).toISOString()
-					: null,
+				quoteExpiresAt: row.quoteExpiresAt?.toISOString() ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

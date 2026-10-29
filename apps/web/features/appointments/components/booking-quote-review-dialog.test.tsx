@@ -9,6 +9,7 @@ import { BILLING_ARRANGEMENT_CLIENT_NOTICE } from "./quote-client-notice"
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAcceptBookingQuoteMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useAppointmentQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
