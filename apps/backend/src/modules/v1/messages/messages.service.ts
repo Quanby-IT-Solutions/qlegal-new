@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
+import { ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
 
@@ -30,8 +30,9 @@ import {
 	QUANBY_LEGAL_SYSTEM_USER_ID,
 } from "@/utils/quanby-legal-system-user"
 
+import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
-import { isEnpOnline } from "../events/lib/enp-presence"
+import { isOnlineInWorkspace } from "../events/lib/enp-presence"
 import {
 	assertClientEnaDmAllowed,
 	isClientEnaDmPair,
@@ -118,7 +119,8 @@ function participantKindFromProfile(row: {
 export class MessagesService {
 	constructor(
 		private readonly events: EventsService,
-		private readonly contentFilter: ContentFilterService
+		private readonly contentFilter: ContentFilterService,
+		@Optional() private readonly enpPresence?: EnpPresenceService
 	) {}
 
 	getFilterTerms() {
@@ -1130,6 +1132,7 @@ export class MessagesService {
 				bionote: enpProfiles.bionote,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
 				scCommissionStatus: enpProfiles.scCommissionStatus,
+				enpSubOrgId: enpProfiles.subOrgId,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
 			})
 			.from(users)
@@ -1181,6 +1184,9 @@ export class MessagesService {
 					}
 				: null
 
+		const live = this.enpPresence
+			? await this.enpPresence.liveWorkspaceByUser([peer.id])
+			: new Map<string, string>()
 		const enpName = [peer.enpPrefix, peer.enpFirstName, peer.enpLastName]
 			.map(part => part?.trim())
 			.filter(Boolean)
@@ -1213,7 +1219,9 @@ export class MessagesService {
 										: null,
 			joinedAt: peer.createdAt.toISOString(),
 			location: peer.hasEnpProfile ? profileLocation(peer.cityProvince) : null,
-			isOnline: peer.hasEnpProfile ? isEnpOnline(peer.lastSeenAt) : false,
+			isOnline: peer.hasEnpProfile
+				? isOnlineInWorkspace(peer.lastSeenAt, live.get(peer.id), peer.enpSubOrgId)
+				: false,
 			legalSpecializations: peer.legalSpecializations ?? [],
 			scAccredited: peer.hasEnpProfile ? isScAccredited(peer.scCommissionStatus) : false,
 			commissionNo: peer.npnCommissionNo?.trim() || null,

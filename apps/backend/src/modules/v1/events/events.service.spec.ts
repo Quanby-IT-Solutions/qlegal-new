@@ -44,6 +44,30 @@ describe("EventsService", () => {
 		expect(metrics.onCrossUserReject).not.toHaveBeenCalled()
 	})
 
+	it("connectedUserIds returns users who have a live socket", async () => {
+		const fetchSockets = jest.fn(async () => [{ id: "socket-1" }])
+		const empty = jest.fn(async () => [])
+		const roomIn = jest.fn((room: string) => ({
+			fetchSockets: room === "user:user-a" ? fetchSockets : empty,
+		}))
+		service.attachServer({ to: toMock, emit: emitMock, in: roomIn } as never)
+
+		const online = await service.connectedUserIds(["user-a", "user-b", " user-a "])
+
+		expect([...online]).toEqual(["user-a"])
+		expect(roomIn).toHaveBeenCalledWith("user:user-a")
+		expect(roomIn).toHaveBeenCalledWith("user:user-b")
+	})
+
+	it("notifyUserSocketConnected invokes the deck handler once per user", () => {
+		const handler = jest.fn()
+		service.onUserSocketConnected(handler)
+		service.notifyUserSocketConnected("user-a")
+		service.notifyUserSocketConnected("  ")
+		expect(handler).toHaveBeenCalledTimes(1)
+		expect(handler).toHaveBeenCalledWith("user-a")
+	})
+
 	it("emitToUserScoped rejects cross-user", () => {
 		expect(() => service.emitToUserScoped("user-a", "user-b", "ping", {})).toThrow(
 			ForbiddenException
