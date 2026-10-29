@@ -73,7 +73,6 @@ import { orpcClient } from "@/services/orpc/client"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
-import { sessionModeIcon } from "@/features/appointments/lib/session-mode-icon"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
@@ -142,12 +141,13 @@ const DOCUMENT_TYPES = [
 ]
 
 /**
- * Hue says which service; the label and the icon say which mode.
+ * Hue says which service; the label says which mode.
  *
  * `ren` and `consultation` used to share one tone, which is why the column read as a single
  * colour. They are now the two sides of the split that matters here — a notarization (either
- * mode) against a consultation — and REN / IEN / Hybrid is told apart by [sessionModeIcon] and
- * by the words in [clientTransactionTypeLabel], not by a third tint neither brand palette has.
+ * mode) against a consultation. REN / IEN / Hybrid is told apart by the words in
+ * [clientTransactionTypeLabel] alone, not by a third tint neither brand palette has: this
+ * column already overflows its table, so the mode does not get to spend width on an icon too.
  */
 const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
 	notarization: "navy",
@@ -900,13 +900,10 @@ function TypePill({ row }: { row: ClientTransactionRow }) {
 	return (
 		<span
 			className={cn(
-				"inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium",
+				"inline-flex rounded-md px-2 py-0.5 text-xs font-medium",
 				surfaceMark[KIND_TONE[row.kind]]
 			)}
 		>
-			{row.sessionMode ? (
-				<HugeiconsIcon icon={sessionModeIcon(row.sessionMode)} className="size-3.5" aria-hidden />
-			) : null}
 			{clientTransactionTypeLabel(row)}
 		</span>
 	)
