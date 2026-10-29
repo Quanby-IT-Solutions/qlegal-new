@@ -6,6 +6,13 @@ import type { Appointment } from "@repo/contracts"
 
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
 
+const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
+		edstGate[source],
+}))
+
 const appointmentFixture: Appointment = {
 	id: "apt_123",
 	clientId: "client_123",
@@ -154,6 +161,8 @@ vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
 
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
+		edstGate.appointment = false
+		edstGate.documentReviewRequest = false
 		appointmentData = appointmentFixture
 		profileData = {
 			id: "client_123",
@@ -324,6 +333,30 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
+	})
+
+	it("keeps Start REN disabled until saved eDST details when stamps were added", () => {
+		edstGate.appointment = true
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting before the schedule window", () => {

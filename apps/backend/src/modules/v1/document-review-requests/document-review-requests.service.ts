@@ -1884,6 +1884,41 @@ export class DocumentReviewRequestsService {
 		)
 	}
 
+	/** Client: an ENP declined the upload or passed their turn, so it stays open for someone else. */
+	private async notifyClientUploadNotAccepted(input: {
+		clientUserId: string
+		enpUserId: string
+		title: string
+		reviewId: string
+		reason?: string | null
+		appointmentPurpose: string | null
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const roleLabel =
+				(input.appointmentPurpose ?? "notarization") === "consultation" ? "lawyer" : "notary"
+			const [clientName, enpName] = await Promise.all([
+				this.loadDisplayName(input.clientUserId),
+				this.loadDisplayName(input.enpUserId),
+			])
+			await this.email.sendTransactional(email, "upload_not_accepted", {
+				name: clientName,
+				enpName,
+				title: input.title,
+				roleLabel,
+				reason: input.reason?.trim() ?? "",
+				reviewUrl: `${publicAppUrl()}/upload-document/${input.reviewId}`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`upload not accepted email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
 	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
@@ -4692,26 +4727,14 @@ export class DocumentReviewRequestsService {
 				status: "open",
 			})
 
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			const enpName = await this.loadDisplayName(actingEnpUserId)
-			if (clientUser?.email) {
-				try {
-					await this.email.sendTransactional(clientUser.email, "appointment_declined", {
-						appointmentTitle: row.title,
-						scheduledAt: new Date().toISOString(),
-						enpName,
-						declineReason: rejectionReason.trim(),
-					})
-				} catch (e) {
-					this.log.warn(
-						`rejection email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
-					)
-				}
-			}
+			await this.notifyClientUploadNotAccepted({
+				clientUserId: row.clientUserId,
+				enpUserId: actingEnpUserId,
+				title: row.title,
+				reviewId: row.id,
+				reason: rejectionReason.trim(),
+				appointmentPurpose: row.appointmentPurpose,
+			})
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
@@ -6804,6 +6827,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		await this.settleDeckTurn(id, ctx.userId, "passed")
+		await this.notifyClientUploadNotAccepted({
+			clientUserId: cleared.clientUserId,
+			enpUserId: ctx.userId,
+			title: cleared.title,
+			reviewId: cleared.id,
+			appointmentPurpose: cleared.appointmentPurpose,
+		})
 		void this.advanceDeck(id).catch(error => {
 			this.log.warn(
 				`advanceDeck after pass failed for review=${id}: ${
