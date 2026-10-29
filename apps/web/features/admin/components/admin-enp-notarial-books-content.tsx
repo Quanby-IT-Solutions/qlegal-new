@@ -94,7 +94,7 @@ export function AdminEnpNotarialBooksContent() {
 					</label>
 					<Select
 						value={enpUserId}
-						onValueChange={setEnpUserId}
+						onValueChange={value => setEnpUserId(value ?? "")}
 						disabled={booksQ.isLoading || books.length === 0}
 					>
 						<SelectTrigger id="enp-book-select" className="w-full">
