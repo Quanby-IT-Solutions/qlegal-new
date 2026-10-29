@@ -101,6 +101,7 @@ class QSignaturePad extends StatefulWidget {
     required this.semanticLabel,
     required this.tapAlternative,
     required this.onConfirmed,
+    this.confirmed,
   });
 
   final QSignatureController controller;
@@ -125,6 +126,16 @@ class QSignaturePad extends StatefulWidget {
 
   /// Fires only from the explicit confirm action.
   final ValueChanged<QSignature> onConfirmed;
+
+  /// What the pad says once the screen has accepted the signature, or null while it has
+  /// not (MQA-6, 2026-10-29).
+  ///
+  /// **The screen owns the state, the pad only shows it.** The certified copy form keeps
+  /// the confirmed mark until the person draws again, and a session sheet moves on at
+  /// once and never sets this. Set, the confirm button reads [QSignatureConfirmed.label]
+  /// with a check and stays inactive, [QSignatureConfirmed.note] under it: a press
+  /// that changed nothing visible was the finding.
+  final QSignatureConfirmed? confirmed;
 
   @override
   State<QSignaturePad> createState() => _QSignaturePadState();
@@ -226,18 +237,43 @@ class _QSignaturePadState extends State<QSignaturePad> {
               fullWidth: true,
             ),
             const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
-            QButton.primary(
-              label: widget.confirmLabel,
-              onPressed: hasSignature
-                  ? () => widget.onConfirmed(widget.controller.value)
-                  : null,
-              disabledReason: hasSignature ? null : widget.emptyConfirmReason,
-            ),
+            if (widget.confirmed case final QSignatureConfirmed done?)
+              // The reason a disabled `QButton` prints under itself carries the note, so
+              // the two are one node to a screen reader, announced when they appear.
+              Semantics(
+                liveRegion: true,
+                child: QButton.primary(
+                  label: done.label,
+                  icon: Icons.check,
+                  onPressed: null,
+                  disabledReason: done.note,
+                ),
+              )
+            else
+              QButton.primary(
+                label: widget.confirmLabel,
+                onPressed: hasSignature
+                    ? () => widget.onConfirmed(widget.controller.value)
+                    : null,
+                disabledReason: hasSignature ? null : widget.emptyConfirmReason,
+              ),
           ],
         );
       },
     );
   }
+}
+
+/// The words a [QSignaturePad] shows once its signature has been accepted.
+@immutable
+class QSignatureConfirmed {
+  const QSignatureConfirmed({required this.label, required this.note});
+
+  /// The confirm button's label in this state: "Signature saved".
+  final String label;
+
+  /// Shown and announced under the button: "Drawing again replaces it."
+  final String note;
 }
 
 /// A pan recognizer that claims every touch inside the canvas immediately.

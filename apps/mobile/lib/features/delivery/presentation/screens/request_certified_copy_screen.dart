@@ -72,7 +72,17 @@ class _RequestCertifiedCopyScreenState
 
   late final TextEditingController _address = TextEditingController();
   late final TextEditingController _identityCheck = TextEditingController();
-  late final TextEditingController _actDate = TextEditingController();
+  // Prefilled from the server's record of the act (MQA-6), in the `YYYY-MM-DD` shape
+  // web's date input stores, and still editable: the client may know it differently.
+  late final TextEditingController _actDate = TextEditingController(
+    text: switch (widget.record.completedAt?.toLocal()) {
+      final DateTime at =>
+        '${at.year.toString().padLeft(4, '0')}-'
+            '${at.month.toString().padLeft(2, '0')}-'
+            '${at.day.toString().padLeft(2, '0')}',
+      null => '',
+    },
+  );
   late final TextEditingController _documentType = TextEditingController(
     text: _prefilledDocumentType,
   );
@@ -97,6 +107,10 @@ class _RequestCertifiedCopyScreenState
 
   String? _error;
 
+  /// Whether Send has been refused once. From then on the message is worked out again on
+  /// every edit (MQA-6): it used to stay up, unchanged, after the blank was filled.
+  bool _refused = false;
+
   /// `Deed of Sale — Mabini lot`, the way web composes it: the server's document type
   /// qualified by the title, or the title alone where there is no type.
   String get _prefilledDocumentType {
@@ -118,28 +132,41 @@ class _RequestCertifiedCopyScreenState
     // Drawing again after confirming withdraws the confirmation — otherwise a user could
     // accept a mark, keep drawing, and file the earlier one.
     _signature.addListener(_onStrokesChanged);
+    for (final TextEditingController controller in _answers) {
+      controller.addListener(_recheck);
+    }
   }
+
+  List<TextEditingController> get _answers => <TextEditingController>[
+    _address,
+    _identityCheck,
+    _actDate,
+    _documentType,
+    _principals,
+    _witnesses,
+    _purpose,
+    _entry,
+    _courtOrderNotes,
+  ];
 
   void _onStrokesChanged() {
     if (_captured == null) return;
     setState(() => _captured = null);
+    _recheck();
+  }
+
+  void _recheck() {
+    if (!_refused) return;
+    final String? next = _problem(context.l10n);
+    if (next != _error) setState(() => _error = next);
   }
 
   @override
   void dispose() {
     _signature.removeListener(_onStrokesChanged);
     _signature.dispose();
-    for (final TextEditingController controller in <TextEditingController>[
-      _address,
-      _identityCheck,
-      _actDate,
-      _documentType,
-      _principals,
-      _witnesses,
-      _purpose,
-      _entry,
-      _courtOrderNotes,
-    ]) {
+    for (final TextEditingController controller in _answers) {
+      controller.removeListener(_recheck);
       controller.dispose();
     }
     super.dispose();
@@ -151,46 +178,64 @@ class _RequestCertifiedCopyScreenState
   /// `lawEnforcementNotes` is not something a person reading a form can act on, and the
   /// round trip spends their data to tell them so.
   void _submit() {
-    final AppL10n l10n = context.l10n;
-    final String address = _address.text.trim();
+    final String? problem = _problem(context.l10n);
     final QSignature? signature = _captured;
-
-    final CtcComplianceForm compliance = CtcComplianceForm(
-      requestingPartyIdentityCheck: _identityCheck.text,
-      notarialActDate: _actDate.text,
-      documentType: _documentType.text,
-      principalNames: _principals.text,
-      witnessNames: _witnesses.text,
-      purposeOfRequest: _purpose.text,
-      entryRequested: _entry.text,
-      lawEnforcementCourtOrderAttached: _courtOrderAttached,
-      lawEnforcementNotes: _courtOrderNotes.text,
-      paymentMethod: _paymentMethod,
-    );
-
-    // Ordered as the user should be told: the field they can see is empty, then the one
-    // cross-field rule, then the signature at the bottom of the screen.
-    final String? problem = address.isEmpty || address.length > 1000
-        ? l10n.ctcFormAddressMissing
-        : _courtOrderAttached && _courtOrderNotes.text.trim().isEmpty
-        ? l10n.ctcFormCourtOrderMissing
-        : !compliance.isComplete
-        ? l10n.ctcFormIncomplete
-        : signature == null
-        ? l10n.ctcFormSignatureMissing
-        : null;
-
     if (problem != null || signature == null) {
-      setState(() => _error = problem);
+      setState(() {
+        _refused = true;
+        _error = problem;
+      });
       return;
     }
 
     setState(() => _error = null);
     widget.onSubmit(
-      requesterAddress: address,
-      compliance: compliance,
+      requesterAddress: _address.text.trim(),
+      compliance: _compliance,
       signature: signature,
     );
+  }
+
+  CtcComplianceForm get _compliance => CtcComplianceForm(
+    requestingPartyIdentityCheck: _identityCheck.text,
+    notarialActDate: _actDate.text,
+    documentType: _documentType.text,
+    principalNames: _principals.text,
+    witnessNames: _witnesses.text,
+    purposeOfRequest: _purpose.text,
+    entryRequested: _entry.text,
+    lawEnforcementCourtOrderAttached: _courtOrderAttached,
+    lawEnforcementNotes: _courtOrderNotes.text,
+    paymentMethod: _paymentMethod,
+  );
+
+  /// What stops the request being sent, or null when nothing does.
+  ///
+  /// Ordered as the user should be told: the field they can see is empty, then the one
+  /// cross-field rule, then the signature at the bottom of the screen. **Blank answers are
+  /// named by their labels** (MQA-6): "Please answer every question above" left the person
+  /// scrolling a ten-question form for the one they missed.
+  String? _problem(AppL10n l10n) {
+    final String address = _address.text.trim();
+    if (address.isEmpty || address.length > 1000) {
+      return l10n.ctcFormAddressMissing;
+    }
+    if (_courtOrderAttached && _courtOrderNotes.text.trim().isEmpty) {
+      return l10n.ctcFormCourtOrderMissing;
+    }
+    final List<String> blank = <(String, TextEditingController)>[
+      (l10n.ctcFieldIdentityCheck, _identityCheck),
+      (l10n.ctcFieldActDate, _actDate),
+      (l10n.ctcFieldDocumentType, _documentType),
+      (l10n.ctcFieldPrincipals, _principals),
+      (l10n.ctcFieldPurpose, _purpose),
+      (l10n.ctcFieldEntry, _entry),
+    ].where((e) => e.$2.text.trim().isEmpty).map((e) => e.$1).toList();
+    if (blank.isNotEmpty) return l10n.ctcFormMissingFields(blank.join(', '));
+    // Nothing blank but still refused: an answer over the contract's length bound.
+    if (!_compliance.isComplete) return l10n.ctcFormIncomplete;
+    if (_captured == null) return l10n.ctcFormSignatureMissing;
+    return null;
   }
 
   @override
@@ -400,8 +445,16 @@ class _RequestCertifiedCopyScreenState
                       label: l10n.ctcSignTapAlternative,
                       onTap: widget.onGetHelp,
                     ),
-                    onConfirmed: (QSignature signature) =>
-                        setState(() => _captured = signature),
+                    onConfirmed: (QSignature signature) {
+                      setState(() => _captured = signature);
+                      _recheck();
+                    },
+                    confirmed: _captured == null
+                        ? null
+                        : QSignatureConfirmed(
+                            label: l10n.vidSignConfirmed,
+                            note: l10n.vidSignConfirmedNote,
+                          ),
                   ),
 
                   if (_error case final String problem?) ...<Widget>[

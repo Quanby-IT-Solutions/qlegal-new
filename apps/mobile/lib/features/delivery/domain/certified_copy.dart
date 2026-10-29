@@ -388,6 +388,7 @@ class SignedDocumentRecord {
     this.documentType,
     this.registryEntryHint,
     this.registryActId,
+    this.completedAt,
     this.ctc,
     this.voidRequest = const VoidRequest(stage: VoidStage.available),
   });
@@ -415,6 +416,12 @@ class SignedDocumentRecord {
   /// **Void is offered only where one exists.** There is nothing to void without a
   /// registry entry, which is exactly the rule web applies (`canRequestVoid`).
   final String? registryActId;
+
+  /// When the notarial act was completed, as the server records it (`completedAt`).
+  ///
+  /// The compliance form asks for the date of the act, and the client should not have to
+  /// look up what the server already knows (MQA-6). Null where the row carries none.
+  final DateTime? completedAt;
 
   /// The latest certified-copy request, or null when none has been made.
   final CertifiedCopyRequest? ctc;
@@ -494,6 +501,7 @@ class SignedDocumentRecord {
       documentType: json['documentType'] as String?,
       registryEntryHint: json['registryEntryHint'] as String?,
       registryActId: json['registryActId'] as String?,
+      completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
       ctc: ctc is Map<String, Object?>
           ? CertifiedCopyRequest.fromJson(ctc)
           : null,
@@ -517,6 +525,7 @@ class SignedDocumentRecord {
         documentType: documentType,
         registryEntryHint: registryEntryHint,
         registryActId: registryActId,
+        completedAt: completedAt,
         ctc: next,
         voidRequest: voidRequest,
       );

@@ -4263,6 +4263,12 @@ class AppL10nEn extends AppL10n {
   String get vidSignConfirm => 'Use this signature';
 
   @override
+  String get vidSignConfirmed => 'Signature saved';
+
+  @override
+  String get vidSignConfirmedNote => 'Drawing again replaces it.';
+
+  @override
   String get vidSignEmptyReason =>
       'Draw your signature above, then we\'ll save it.';
 
@@ -6120,6 +6126,11 @@ class AppL10nEn extends AppL10n {
   @override
   String ctcFormEntry(String entry) {
     return 'Registry entry: $entry';
+  }
+
+  @override
+  String ctcFormMissingFields(String fields) {
+    return 'Please answer: $fields.';
   }
 
   @override
@@ -14454,6 +14465,12 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidSignConfirm => '«Ûšé ţĥîš šîğñáţûřé ng ang mga»';
 
   @override
+  String get vidSignConfirmed => '«Šîğñáţûřé šávéð ng ang»';
+
+  @override
+  String get vidSignConfirmedNote => '«Ðřáŵîñğ áğáîñ řépļáçéš îţ. ng ang mga»';
+
+  @override
   String get vidSignEmptyReason =>
       '«Ðřáŵ ÿôûř šîğñáţûřé ábôvé, ţĥéñ ŵé\'ļļ šávé îţ. ng ang mga sa ay at»';
 
@@ -16379,6 +16396,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String ctcFormEntry(String entry) {
     return '«Řéğîšţřÿ éñţřÿ: $entry ng ang»';
+  }
+
+  @override
+  String ctcFormMissingFields(String fields) {
+    return '«Pļéášé áñšŵéř: $fields. ng ang»';
   }
 
   @override

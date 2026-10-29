@@ -7176,6 +7176,18 @@ abstract class AppL10n {
   /// **'Use this signature'**
   String get vidSignConfirm;
 
+  /// MQA-6 — the confirm button once the drawn signature was accepted. Inactive until the person draws again.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature saved'**
+  String get vidSignConfirmed;
+
+  /// MQA-6 — under the "Signature saved" button, saying how to change the accepted signature. Announced with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing again replaces it.'**
+  String get vidSignConfirmedNote;
+
   /// VID-2 / SF-08 — why the confirm control is unavailable.
   ///
   /// In en, this message translates to:
@@ -10373,6 +10385,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Registry entry: {entry}'**
   String ctcFormEntry(String entry);
+
+  /// MQA-6 — the required answers still blank, named by their labels and joined with commas, so the person knows which to fill. Rechecked as they type.
+  ///
+  /// In en, this message translates to:
+  /// **'Please answer: {fields}.'**
+  String ctcFormMissingFields(String fields);
 
   /// WN-246 — a blank required answer. Caught here so the server's field names never reach the user.
   ///

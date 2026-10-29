@@ -5484,6 +5484,14 @@
   "@vidSignConfirm": {
     "description": "VID-2 / FR-VID-06 — confirms before final submission."
   },
+  "vidSignConfirmed": "Signature saved",
+  "@vidSignConfirmed": {
+    "description": "MQA-6 — the confirm button once the drawn signature was accepted. Inactive until the person draws again."
+  },
+  "vidSignConfirmedNote": "Drawing again replaces it.",
+  "@vidSignConfirmedNote": {
+    "description": "MQA-6 — under the \"Signature saved\" button, saying how to change the accepted signature. Announced with it."
+  },
   "vidSignEmptyReason": "Draw your signature above, then we'll save it.",
   "@vidSignEmptyReason": {
     "description": "VID-2 / SF-08 — why the confirm control is unavailable."
@@ -7807,6 +7815,16 @@
       "entry": {
         "type": "String",
         "example": "Book 6 / Entry 103"
+      }
+    }
+  },
+  "ctcFormMissingFields": "Please answer: {fields}.",
+  "@ctcFormMissingFields": {
+    "description": "MQA-6 — the required answers still blank, named by their labels and joined with commas, so the person knows which to fill. Rechecked as they type.",
+    "placeholders": {
+      "fields": {
+        "type": "String",
+        "example": "How your identity was checked, Purpose of the request"
       }
     }
   },
