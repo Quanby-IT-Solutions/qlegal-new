@@ -3,12 +3,11 @@
 import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { InformationCircleIcon, Search01Icon } from "@hugeicons/core-free-icons"
+import { Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
-import { brand } from "@/core/brand/brand"
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -270,36 +269,6 @@ export function ConsultationDirectoryContent({
 						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
-
-			{/*
-			 * Consultations only. The notarization half of this notice said electronic notarization
-			 * is available within the Philippines and to await the Supreme Court's word on
-			 * transactions abroad — which `EnotarizationPhNotice` already says, on every page,
-			 * from the shell. Two notices making the same point taught the reader to skip both.
-			 */}
-			{isNotarization ? null : (
-				<aside
-					aria-labelledby="consultation-notice-title"
-					className="mx-auto flex w-full max-w-5xl items-start gap-3 rounded-2xl border border-green-300 bg-green-50 p-4 text-left text-green-900 sm:gap-4 sm:p-5 dark:border-green-700/60 dark:bg-green-950/30 dark:text-green-200"
-				>
-					<div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-800 shadow-sm ring-1 ring-green-300/60 sm:size-10 dark:bg-green-900/40 dark:text-green-300 dark:ring-green-700/60">
-						<HugeiconsIcon
-							icon={InformationCircleIcon}
-							strokeWidth={1.75}
-							className="size-5"
-							aria-hidden
-						/>
-					</div>
-					<div className="min-w-0 space-y-1">
-						<h2 id="consultation-notice-title" className="text-sm font-semibold">
-							Online Legal Consultation&mdash;Anywhere, Anytime!
-						</h2>
-						<p className="text-sm leading-relaxed">
-							{`Access legal consultation from anywhere in the Philippines or abroad. Choose from the lawyers listed below and connect with a legal professional for convenient online consultation through ${brand.name}.`}
-						</p>
-					</div>
-				</aside>
-			)}
 
 			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
 				<div className="relative">
