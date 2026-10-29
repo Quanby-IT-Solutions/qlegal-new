@@ -174,7 +174,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
               context,
             ).copyWith(bottom: MediaQuery.paddingOf(context).bottom + reserved),
           ),
-          child: widget.child,
+          child: _snackBarsClearOf(context, reserved, widget.child),
         ),
 
         // SF-29: after the same step fails twice, help arrives without being looked for.
@@ -267,6 +267,34 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   }
 
   void _close() => setState(() => _isSheetOpen = false);
+
+  /// Floating snackbars stand above the pill (FLOW-4 walk, 2026-10-29).
+  ///
+  /// A `Scaffold` places a floating snackbar from its own bottom edge and does not read
+  /// the bottom padding this scope reserves, so on every full-bleed screen the bar landed
+  /// under the pill, which covered the end of the message. Lifted here by the same
+  /// [reserved] the screens get, so it is zero where the pill is not drawn (inside the
+  /// shell) and while the keyboard is up.
+  static Widget _snackBarsClearOf(
+    BuildContext context,
+    double reserved,
+    Widget child,
+  ) {
+    if (reserved == 0) return child;
+    final ThemeData theme = Theme.of(context);
+    // Material 3's own default inset, which the app theme does not override.
+    final EdgeInsets inset =
+        theme.snackBarTheme.insetPadding ??
+        const EdgeInsets.fromLTRB(15, 5, 15, 10);
+    return Theme(
+      data: theme.copyWith(
+        snackBarTheme: theme.snackBarTheme.copyWith(
+          insetPadding: inset.copyWith(bottom: inset.bottom + reserved),
+        ),
+      ),
+      child: child,
+    );
+  }
 
   /// [opener] with this sheet closed first. The sheet is drawn above the Navigator, so a
   /// chat opened under it (the opening sheet, then the thread) would sit behind it.
