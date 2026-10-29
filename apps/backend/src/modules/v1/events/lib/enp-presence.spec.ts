@@ -2,6 +2,8 @@ import {
 	directoryPresenceWorkspaceId,
 	ENP_ONLINE_TTL_MS,
 	isEnpOnline,
+	isOnlineInWorkspace,
+	presenceWorkspaceToStamp,
 	workspacePresenceIdToClearOnSwitch,
 } from "./enp-presence"
 
@@ -20,6 +22,60 @@ describe("isEnpOnline", () => {
 
 	it("returns false when older than TTL", () => {
 		expect(isEnpOnline(new Date(now - ENP_ONLINE_TTL_MS - 1), now)).toBe(false)
+	})
+})
+
+describe("presenceWorkspaceToStamp", () => {
+	it("stamps the ENP personal org, not the client profile org", () => {
+		expect(
+			presenceWorkspaceToStamp({
+				activeContext: "personal",
+				activeSubOrgId: "client-personal",
+				enpSubOrgId: "enp-personal",
+				firmSubOrgId: null,
+			})
+		).toBe("enp-personal")
+	})
+
+	it("stamps the firm while that workspace is active", () => {
+		expect(
+			presenceWorkspaceToStamp({
+				activeContext: "firm",
+				activeSubOrgId: "firm-1",
+				enpSubOrgId: "enp-personal",
+				firmSubOrgId: "firm-1",
+			})
+		).toBe("firm-1")
+	})
+
+	it("stamps the ENP profile org even when that org is a legacy firm", () => {
+		expect(
+			presenceWorkspaceToStamp({
+				activeContext: "personal",
+				activeSubOrgId: "client-personal",
+				enpSubOrgId: "legacy-firm",
+				firmSubOrgId: "legacy-firm",
+			})
+		).toBe("legacy-firm")
+	})
+})
+
+describe("isOnlineInWorkspace", () => {
+	const now = Date.parse("2026-09-20T05:00:00.000Z")
+
+	it("treats a matching live socket as online when the DB row is stale", () => {
+		const stale = new Date(now - ENP_ONLINE_TTL_MS - 60_000)
+		expect(isOnlineInWorkspace(stale, "enp-personal", "enp-personal", now)).toBe(true)
+	})
+
+	it("stays offline when the live socket is in a different workspace", () => {
+		const stale = new Date(now - ENP_ONLINE_TTL_MS - 60_000)
+		expect(isOnlineInWorkspace(stale, "firm-1", "enp-personal", now)).toBe(false)
+		expect(isOnlineInWorkspace(null, null, "enp-personal", now)).toBe(false)
+	})
+
+	it("stays online from a fresh heartbeat without a live socket", () => {
+		expect(isOnlineInWorkspace(new Date(now), null, "enp-personal", now)).toBe(true)
 	})
 })
 
