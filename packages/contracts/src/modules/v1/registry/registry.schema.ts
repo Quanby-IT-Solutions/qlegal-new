@@ -164,6 +164,38 @@ export const BulkScSyncResultSchema = z.object({
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
 
+/** One ENP whose notarial book a super admin can open and export. */
+export const AdminEnpNotarialBookSummarySchema = z.object({
+	enpUserId: z.string(),
+	name: z.string(),
+	email: z.string().nullable(),
+	commissionNumber: z.string().nullable(),
+	actCount: z.number().int(),
+})
+export type AdminEnpNotarialBookSummary = z.infer<typeof AdminEnpNotarialBookSummarySchema>
+
+/** Profile fields the notarial register header prints for the selected ENP. */
+export const AdminEnpLedgerProfileSchema = z.object({
+	name: z.string(),
+	namePrefix: z.string().nullable(),
+	rollNumber: z.string().nullable(),
+	commissionNumber: z.string().nullable(),
+	rollDate: z.string().nullable(),
+	commissionExpiry: z.string().nullable(),
+	officeAddress: z.string().nullable(),
+})
+export type AdminEnpLedgerProfile = z.infer<typeof AdminEnpLedgerProfileSchema>
+
+/** The same book the ENP sees, plus the header facts needed to export the ledger. */
+export const AdminEnpNotarialBookSchema = z.object({
+	enpUserId: z.string(),
+	profile: AdminEnpLedgerProfileSchema,
+	enfAccreditationNo: z.string().nullable(),
+	ledgerSignatureImageData: z.string().nullable(),
+	acts: z.array(RegistryActSchema),
+})
+export type AdminEnpNotarialBook = z.infer<typeof AdminEnpNotarialBookSchema>
+
 /** Deployment-level facts printed on the notarial register export. */
 export const RegistryExportContextSchema = z.object({
 	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */

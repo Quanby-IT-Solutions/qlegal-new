@@ -9,7 +9,7 @@ export { formatScEntryNo } from "./sc-entry-number"
 
 const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = `${brand.name} — Electronic Notary Services`
+const FACILITY_NAME = "Quanby Legal - Electronic Notarial Facility"
 
 /** Columns of the SC Electronic Notary Services notarial register template. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 16
@@ -209,10 +209,10 @@ function recordedBookReason(...parts: Array<string | null | undefined>): string 
 	return ""
 }
 
-/** Remarks paired with the status: "completed" for a notarized act, otherwise the recorded reason. */
+/** Remarks paired with the status. A notarized act leaves remarks blank; other statuses keep the recorded reason. */
 function notarialBookRemarks(act: RegistryAct): string {
 	const status = notarialBookStatusLabel(act)
-	if (status === "notarized") return "completed"
+	if (status === "notarized") return ""
 	if (status === "void") return recordedBookReason(act.voidReason, act.voidRequestReason)
 	if (status === "cancelled") {
 		return recordedBookReason(
@@ -596,9 +596,10 @@ export function buildNotarialRegisterHtml(
   }
   .quanby-logo {
     display: block;
-    height: 46px;
+    height: auto;
+    max-height: 44px;
     width: auto;
-    max-width: 180px;
+    max-width: 280px;
     object-fit: contain;
   }
   .legend {
@@ -666,7 +667,7 @@ export function buildNotarialRegisterHtml(
     <div>
       <div class="box dashed" style="margin-bottom:4px;">
         <div class="enf-logo-wrap">
-          <img src="${escapeHtml(enfLogoUrl)}" alt="${escapeHtml(ENF_NAME)}" />
+          <img src="${escapeHtml(quanbyLogoUrl)}" alt="${escapeHtml(brand.operator)}" />
         </div>
       </div>
       <div class="box">ENF Accreditation No. ${escapeHtml(enfAccreditation)}</div>
@@ -719,7 +720,7 @@ export function buildNotarialRegisterHtml(
   </table>
 
   <div class="footer">
-    <img class="quanby-logo" src="${escapeHtml(quanbyLogoUrl)}" alt="${escapeHtml(brand.operator)}" />
+    <img class="quanby-logo" src="${escapeHtml(enfLogoUrl)}" alt="${escapeHtml(ENF_NAME)}" />
     <div class="legend">
       <div><strong>Legend of columns:</strong></div>
       <div><span class="g">Green</span> – auto-filled data</div>
