@@ -1,0 +1,262 @@
+import { Logger } from "@nestjs/common"
+import { and, asc, eq, like, or } from "drizzle-orm"
+
+import {
+	appointmentDocuments,
+	appointments,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	registryActs,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/registry-storage-validation"
+
+import {
+	allocateEnbEntries,
+	registryFieldsFromEntryNumber,
+} from "./enb-entry-allocation"
+import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
+
+/** Reserved at quote payment; stays off the book until the session ends or is cancelled. */
+export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"
+
+const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
+const log = new Logger("ReserveEnbOnQuotePaid")
+
+type EntryExecutor = Pick<typeof db, "select" | "execute" | "update" | "insert">
+
+function actTypeFromNotarization(
+	notarizationType: string | null | undefined
+): (typeof registryActs.$inferInsert)["actType"] {
+	switch (notarizationType) {
+		case "acknowledgment":
+		case "jurat":
+			return notarizationType
+		case "oath_affirmation":
+			return "oath"
+		case "copy_certification":
+			return "certification"
+		default:
+			return "other"
+	}
+}
+
+async function syncEntryNumber(
+	enpUserId: string,
+	fileObjectId: string,
+	entryNumber: string,
+	executor: EntryExecutor
+): Promise<void> {
+	const appointmentIds = (
+		await executor
+			.select({ id: appointments.id })
+			.from(appointmentDocuments)
+			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+			.where(
+				and(
+					eq(appointmentDocuments.fileObjectId, fileObjectId),
+					eq(appointments.enpUserId, enpUserId)
+				)
+			)
+	).map(row => row.id)
+	const reviewIds = (
+		await executor
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+					eq(documentReviewRequests.enpUserId, enpUserId)
+				)
+			)
+	).map(row => row.id)
+
+	for (const appointmentId of appointmentIds) {
+		await executor
+			.update(appointmentDocuments)
+			.set({ edstEntryNumber: entryNumber })
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId)
+				)
+			)
+	}
+	for (const reviewId of reviewIds) {
+		await executor
+			.update(documentReviewRequestFiles)
+			.set({ edstEntryNumber: entryNumber })
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, reviewId),
+					eq(documentReviewRequestFiles.fileObjectId, fileObjectId)
+				)
+			)
+	}
+}
+
+async function findExistingDraft(
+	enpUserId: string,
+	appointmentId: string,
+	fileObjectId: string,
+	executor: EntryExecutor
+) {
+	const marker = `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`
+	const [row] = await executor
+		.select({ id: registryActs.id, entryNumber: registryActs.entryNumber })
+		.from(registryActs)
+		.where(
+			and(
+				eq(registryActs.enpUserId, enpUserId),
+				eq(registryActs.appointmentId, appointmentId),
+				or(eq(registryActs.description, marker), like(registryActs.description, `%${marker}%`))
+			)
+		)
+		.limit(1)
+	return row ?? null
+}
+
+/**
+ * When a booking quote is paid/confirmed, reserve one ENB entry per notarization document.
+ * Idempotent: existing locks and draft acts are reused.
+ */
+export async function reserveEnbEntriesForPaidQuote(appointmentId: string): Promise<number> {
+	const [apt] = await db
+		.select({
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			status: appointments.status,
+			appointmentPurpose: appointments.appointmentPurpose,
+			notarizationType: appointments.notarizationType,
+			title: appointments.title,
+			scheduledAt: appointments.scheduledAt,
+		})
+		.from(appointments)
+		.where(eq(appointments.id, appointmentId))
+		.limit(1)
+	if (!apt) return 0
+	if (apt.status !== "confirmed" && apt.status !== "in_session") return 0
+	if ((apt.appointmentPurpose ?? "notarization") === "consultation") return 0
+
+	const docs = await db
+		.select({
+			fileObjectId: appointmentDocuments.fileObjectId,
+			displayName: appointmentDocuments.displayName,
+			documentType: appointmentDocuments.documentType,
+			notarizationType: appointmentDocuments.notarizationType,
+			edstEntryNumber: appointmentDocuments.edstEntryNumber,
+			createdAt: appointmentDocuments.createdAt,
+		})
+		.from(appointmentDocuments)
+		.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		.orderBy(asc(appointmentDocuments.createdAt))
+
+	if (!docs.length) return 0
+
+	const referenceDate = apt.scheduledAt ?? new Date()
+	let reserved = 0
+
+	await db.transaction(async tx => {
+		await lockEnpEntryAllocation(tx, apt.enpUserId)
+		const missing = docs.filter(doc => !doc.edstEntryNumber?.trim())
+		const assigned = new Map<string, string>()
+		for (const doc of docs) {
+			const locked = doc.edstEntryNumber?.trim()
+			if (locked) assigned.set(doc.fileObjectId, locked)
+		}
+
+		if (missing.length) {
+			const cursor = await loadAllocationCursor(apt.enpUserId, referenceDate, tx)
+			const slots = allocateEnbEntries(cursor, missing.length, referenceDate)
+			for (let i = 0; i < missing.length; i++) {
+				const slot = slots[i]
+				const doc = missing[i]
+				if (!slot || !doc) continue
+				assigned.set(doc.fileObjectId, slot.entryNumber)
+				await syncEntryNumber(apt.enpUserId, doc.fileObjectId, slot.entryNumber, tx)
+				reserved += 1
+			}
+		}
+
+		const now = new Date()
+		for (const doc of docs) {
+			const entryNumber = assigned.get(doc.fileObjectId)?.trim()
+			if (!entryNumber) continue
+			const fields = registryFieldsFromEntryNumber(entryNumber)
+			if (!fields) continue
+
+			const existing = await findExistingDraft(apt.enpUserId, appointmentId, doc.fileObjectId, tx)
+			if (existing) {
+				if (!existing.entryNumber?.trim()) {
+					await tx
+						.update(registryActs)
+						.set({
+							...fields,
+							updatedAt: now,
+						})
+						.where(eq(registryActs.id, existing.id))
+				}
+				continue
+			}
+
+			const title =
+				doc.displayName?.trim() ||
+				doc.documentType?.trim() ||
+				apt.title?.trim() ||
+				"Document awaiting notarization"
+			await tx.insert(registryActs).values({
+				enpUserId: apt.enpUserId,
+				appointmentId,
+				actNumber: fields.actNumber,
+				actType: actTypeFromNotarization(doc.notarizationType ?? apt.notarizationType),
+				title,
+				parties: [],
+				executedAt: referenceDate,
+				documentUrl: null,
+				bookNo: fields.bookNo,
+				pageNo: fields.pageNo,
+				feePhp: null,
+				description: `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`,
+				scStatus: "draft",
+				scSubmittedAt: null,
+				scSyncedAt: null,
+				scRejectionReason: null,
+				scExternalRef: null,
+				scEnvironment: null,
+				entryNumber: fields.entryNumber,
+				completionStatus: "incomplete",
+				incompleteReason: AWAITING_NOTARIZATION_REASON,
+				incompleteCircumstances: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(referenceDate),
+				createdAt: now,
+				updatedAt: now,
+			})
+			reserved += 1
+		}
+	})
+
+	if (reserved > 0) {
+		log.log(
+			`Reserved ${reserved} ENB slot(s) for paid quote appointment ${appointmentId.slice(0, 8)}…`
+		)
+	}
+	return reserved
+}
+
+/** Best-effort wrapper so payment confirmation never fails on ENB reservation errors. */
+export async function tryReserveEnbEntriesForPaidQuote(appointmentId: string): Promise<void> {
+	try {
+		await reserveEnbEntriesForPaidQuote(appointmentId)
+	} catch (error) {
+		log.warn(
+			`ENB reservation after quote payment failed for ${appointmentId}: ${
+				error instanceof Error ? error.message : String(error)
+			}`
+		)
+	}
+}

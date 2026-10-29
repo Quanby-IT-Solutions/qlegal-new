@@ -237,6 +237,7 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
@@ -4664,6 +4665,8 @@ export class AppointmentsService {
 			notifyEnp: true,
 		})
 
+		await tryReserveEnbEntriesForPaidQuote(row.id)
+
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			row.id,
 			(clientId, enpId, payload) => {
@@ -5501,22 +5504,27 @@ export class AppointmentsService {
 
 		if (row.status === "in_session") {
 			await this.sessions.endRoomForAppointment(row.id)
-			if (row.appointmentPurpose !== "consultation") {
-				try {
-					await this.registry.recordCancelledInSessionAct({
-						enpUserId: row.enpUserId,
-						appointmentId: row.id,
-						reason: reason.trim(),
-						title: row.title?.trim() || "Cancelled notarization session",
-						notarizationType: row.notarizationType,
-					})
-				} catch (error) {
-					this.log.warn(
-						`Cancelled session was not written to the notarial book for ${row.id}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					)
-				}
+		}
+
+		/** Paid/confirmed (and in-session) notarizations keep reserved ENB numbers in the book. */
+		if (
+			(row.status === "in_session" || row.status === "confirmed") &&
+			row.appointmentPurpose !== "consultation"
+		) {
+			try {
+				await this.registry.recordCancelledInSessionAct({
+					enpUserId: row.enpUserId,
+					appointmentId: row.id,
+					reason: reason.trim(),
+					title: row.title?.trim() || "Cancelled notarization session",
+					notarizationType: row.notarizationType,
+				})
+			} catch (error) {
+				this.log.warn(
+					`Cancelled booking was not written to the notarial book for ${row.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
 			}
 		}
 

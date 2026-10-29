@@ -134,7 +134,11 @@ import {
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
-import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import {
+	loadAllocationCursor,
+	lookupLockedEdstEntryNumber,
+} from "./lib/enb-entry-allocation.db"
+import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -300,6 +304,8 @@ function fileLabelFromS3Key(key: string): string {
 	}
 }
 
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
 function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): boolean {
 	const parties = row.parties as { name?: string }[]
@@ -314,6 +320,36 @@ function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): 
 	const noPositiveFee = positiveFeePhp(row.feePhp) === null
 	const pendingTitle = /pending notarization/i.test(row.title ?? "")
 	return noDocument && (noPositiveFee || pendingTitle)
+}
+
+/** Hide unresolved stamp shells unless the booking was cancelled or a real cancel reason was written. */
+function shouldHideUnresolvedStampAct(
+	row: typeof registryActs.$inferSelect,
+	appointmentStatus: string | null
+): boolean {
+	if (!isUnresolvedDoconchainStampAct(row)) return false
+	if (appointmentStatus === "cancelled") return false
+	const reason = row.incompleteReason?.trim()
+	if (
+		row.completionStatus === "incomplete" &&
+		reason &&
+		reason !== MID_SESSION_INCOMPLETE_REASON &&
+		reason !== AWAITING_NOTARIZATION_REASON
+	) {
+		return false
+	}
+	return true
+}
+
+function isRealNotarizedAct(row: typeof registryActs.$inferSelect): boolean {
+	if (row.completionStatus !== "completed") return false
+	if (isUnresolvedDoconchainStampAct(row)) return false
+	const parties = row.parties as { name?: string }[]
+	const hasRealParty = parties.some(p => {
+		const name = p.name?.trim() ?? ""
+		return name.length > 0 && name !== "Pending"
+	})
+	return hasRealParty || Boolean(row.documentUrl?.trim())
 }
 
 function escapeEmailText(value: string): string {
@@ -345,8 +381,6 @@ function formatEnpPartyName(row: {
 	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
 	return parts.join(" ").trim() || "Notary"
 }
-
-const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 
 function registryActTypeForCancelledSession(
 	notarizationType: string
@@ -1844,7 +1878,9 @@ export class RegistryService {
 			this.dedupeRegistryActRows(rows.map(r => r.row)).map(row => row.id)
 		)
 		const visibleRows = rows.filter(
-			({ row }) => canonicalRowIds.has(row.id) && !isUnresolvedDoconchainStampAct(row)
+			({ row, appointmentStatus }) =>
+				canonicalRowIds.has(row.id) &&
+				!shouldHideUnresolvedStampAct(row, appointmentStatus ?? null)
 		)
 
 		const acts = visibleRows.map(
@@ -4184,8 +4220,10 @@ export class RegistryService {
 	}
 
 	/**
-	 * Keep a started notarization that was cancelled (client no-show and similar) in the book.
-	 * Uses the reason already stored on the cancellation. Does not overwrite a finished or void entry.
+	 * Publish every reserved ENB slot for a paid/confirmed booking that was cancelled.
+	 * Demotes unresolved stamp shells, updates draft/incomplete rows with the cancel reason,
+	 * and creates book rows from locked eDST entry numbers when no act exists yet.
+	 * Does not overwrite a real notarized completed act or an already void act.
 	 */
 	async recordCancelledInSessionAct(args: {
 		enpUserId: string
@@ -4197,6 +4235,7 @@ export class RegistryService {
 		const reason = args.reason.trim()
 		if (!reason) return
 
+		const now = new Date()
 		const existing = await db
 			.select()
 			.from(registryActs)
@@ -4207,24 +4246,108 @@ export class RegistryService {
 				)
 			)
 
-		const now = new Date()
-		if (existing.length > 0) {
-			for (const row of existing) {
-				if (row.completionStatus === "completed" || row.completionStatus === "void") continue
-				const current = row.incompleteReason?.trim()
-				if (current && current !== MID_SESSION_INCOMPLETE_REASON) continue
-				await db
-					.update(registryActs)
-					.set({
-						completionStatus: "incomplete",
-						incompleteReason: reason,
-						updatedAt: now,
-					})
-					.where(eq(registryActs.id, row.id))
+		const coveredEntryNumbers = new Set<string>()
+		for (const row of existing) {
+			const entry = row.entryNumber?.trim()
+			if (entry) coveredEntryNumbers.add(entry)
+
+			if (row.completionStatus === "void") continue
+			if (isRealNotarizedAct(row)) continue
+
+			const placeholderReasons = new Set([
+				MID_SESSION_INCOMPLETE_REASON,
+				AWAITING_NOTARIZATION_REASON,
+			])
+			const current = row.incompleteReason?.trim()
+			const shouldPublish =
+				isUnresolvedDoconchainStampAct(row) ||
+				row.completionStatus === "incomplete" ||
+				!current ||
+				placeholderReasons.has(current)
+
+			if (!shouldPublish) continue
+
+			await db
+				.update(registryActs)
+				.set({
+					completionStatus: "incomplete",
+					incompleteReason: reason,
+					updatedAt: now,
+				})
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+		}
+
+		const lockedDocs = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+				documentType: appointmentDocuments.documentType,
+				notarizationType: appointmentDocuments.notarizationType,
+				edstEntryNumber: appointmentDocuments.edstEntryNumber,
+			})
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, args.appointmentId))
+			.orderBy(asc(appointmentDocuments.createdAt))
+
+		for (const doc of lockedDocs) {
+			const entryNumber = doc.edstEntryNumber?.trim()
+			if (!entryNumber || coveredEntryNumbers.has(entryNumber)) continue
+
+			const fields = registryFieldsFromEntryNumber(entryNumber)
+			if (!fields) continue
+
+			const marker = `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`
+			const alreadyLinked = existing.some(row => {
+				const desc = row.description ?? ""
+				return desc === marker || desc.includes(marker)
+			})
+			if (alreadyLinked) continue
+
+			const title =
+				doc.displayName?.trim() ||
+				doc.documentType?.trim() ||
+				args.title.trim() ||
+				"Cancelled notarization session"
+			const [row] = await db
+				.insert(registryActs)
+				.values({
+					enpUserId: args.enpUserId,
+					appointmentId: args.appointmentId,
+					actNumber: fields.actNumber,
+					actType: registryActTypeForCancelledSession(
+						doc.notarizationType ?? args.notarizationType
+					),
+					title,
+					parties: [],
+					executedAt: now,
+					documentUrl: null,
+					bookNo: fields.bookNo,
+					pageNo: fields.pageNo,
+					feePhp: null,
+					description: marker,
+					scStatus: "draft",
+					scSubmittedAt: null,
+					scSyncedAt: null,
+					scRejectionReason: null,
+					scExternalRef: null,
+					scEnvironment: null,
+					entryNumber: fields.entryNumber,
+					completionStatus: "incomplete",
+					incompleteReason: reason,
+					incompleteCircumstances: null,
+					storageExpiresAt: computeInitialStorageExpiresAt(now),
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning({ id: registryActs.id })
+			if (row) {
+				coveredEntryNumbers.add(entryNumber)
 				this.scheduleEnbBackup(row.id)
 			}
-			return
 		}
+
+		if (coveredEntryNumbers.size > 0 || existing.length > 0) return
 
 		const actNumber = await this.nextActNumber(args.enpUserId)
 		const bookNo = this.resolveEnbBookNo(now)

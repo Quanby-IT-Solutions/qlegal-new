@@ -110,6 +110,7 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -3933,6 +3934,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 					)
 				}
 			}
+			await tryReserveEnbEntriesForPaidQuote(quoteAppointmentId)
 
 			if (sessionUsesVideoMeeting(row.sessionMode)) {
 				const now = new Date()
@@ -4542,6 +4544,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				}))
 			)
 		}
+
+		await tryReserveEnbEntriesForPaidQuote(createdAppt.id)
 
 		await this.ensureConsultationDocumentsLinkedToAppointment(row, createdAppt.id)
 
@@ -7084,7 +7088,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Review request not found" })
-		if (row.deckOfferedEnpUserId !== ctx.userId || row.deckOfferPausedRemainingMs == null) {
+		if (row.deckOfferedEnpUserId !== ctx.userId || row.deckOfferPausedRemainingMs === null) {
 			return (await this.shapeMany([row], { viewerUserId: ctx.userId }))[0]!
 		}
 		const remainingMs = Math.max(0, row.deckOfferPausedRemainingMs)

@@ -223,7 +223,19 @@ export function RegistryTable({
 											<span className="block truncate" title={displayEntryNumber(act)}>
 												{displayEntryNumber(act)}
 											</span>
-											{act.completionStatus === "incomplete" ? (
+											{act.appointmentStatus === "cancelled" ? (
+												<Badge
+													variant="outline"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
+													title={
+														act.appointmentCancelReason?.trim() ||
+														act.incompleteReason?.trim() ||
+														undefined
+													}
+												>
+													Cancelled
+												</Badge>
+											) : act.completionStatus === "incomplete" ? (
 												<Badge variant="outline" className="mt-1 text-[0.5625rem]">
 													Incomplete
 												</Badge>
