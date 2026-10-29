@@ -21,8 +21,6 @@ import type {
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	RejectExternalQuotePayment,
-	SetQuotePaymentDeadline,
-	SetQuotePaymentDeadlineResult,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,

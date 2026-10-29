@@ -78,7 +78,6 @@ import {
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
 	type RejectExternalQuotePayment,
-	type SetQuotePaymentDeadline,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
