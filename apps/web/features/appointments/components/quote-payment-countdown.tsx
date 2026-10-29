@@ -35,7 +35,7 @@ export function quotePaymentTimerPaused(
 	if (status.paid || status.status === "succeeded") return true
 	const proof = status.externalPayment
 	if (!proof) return false
-	return proof.proofStatus === "submitted" || proof.hasProof
+	return proof.proofStatus === "submitted" || proof.hasProof === true
 }
 
 interface QuotePaymentCountdownProps {

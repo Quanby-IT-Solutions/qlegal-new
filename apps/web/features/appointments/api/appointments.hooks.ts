@@ -1,5 +1,10 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query"
 
 import type {
 	AcceptBookingQuote,
@@ -286,7 +291,7 @@ export function useBookingQuotePaymentStatusQuery(
 		/** Set false when realtime events are enough (e.g. ENP-side cards in long lists). */
 		pollWhileUnpaid?: boolean
 	}
-) {
+): UseQueryResult<BookingQuotePaymentStatus> {
 	const pollWhileUnpaid = options?.pollWhileUnpaid !== false
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
@@ -347,7 +352,7 @@ export function useBookingQuotePaymentStatusQuery(
 		})
 	}, [appointmentId, options?.enabled, refetch])
 
-	return query
+	return query as UseQueryResult<BookingQuotePaymentStatus>
 }
 
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */
