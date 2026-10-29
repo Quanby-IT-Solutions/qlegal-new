@@ -105,6 +105,21 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				)
 			}
 		},
+		// BEN-6: the passwordless sign-in code reuses the email verification template.
+		onSignInOtpEmail: async ({ email: address, otp, type }) => {
+			try {
+				await email.sendTransactional(address, "email_verification_otp", {
+					otp,
+					expiresMinutes: "5",
+					name: "",
+				})
+			} catch (error) {
+				// The code itself must never reach a log.
+				logger.error(
+					`Sign-in OTP email failed for ${address} (type=${type}): ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
 		onPasswordResetEmail: async ({ user, url }) => {
 			try {
 				await email.sendTransactional(user.email, "password_reset", {
