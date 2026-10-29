@@ -14,6 +14,7 @@ import { estimateSessionTokenCharge } from "@repo/contracts"
 import {
 	appointments,
 	clientTokenLedger,
+	documentReviewEnpApprovals,
 	documentReviewRequests,
 	enpProfiles,
 	quicksignProjects,
@@ -40,6 +41,14 @@ import {
 } from "./notarization-log-range"
 
 type LogRow = NotarizationLogsResult["rows"][number]
+type ListedAct = Omit<
+	LogRow,
+	| "qreditsConsumed"
+	| "approvedAt"
+	| "syncedAt"
+	| "approvalToCompletedSeconds"
+	| "completedToSyncedSeconds"
+> & { scSyncedAt: string | null }
 type ActType = LogRow["actType"]
 type CompletionStatus = LogRow["completionStatus"]
 type ScStatus = LogRow["scStatus"]
@@ -78,6 +87,12 @@ function toIsoOrNull(value: Date | string | null): string | null {
 	return value === null ? null : toIso(value)
 }
 
+function elapsedSeconds(start: Date | null, end: Date | null): number | null {
+	if (!start || !end) return null
+	const seconds = Math.round((end.getTime() - start.getTime()) / 1000)
+	return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
+}
+
 function likePattern(value: string): string {
 	return `%${value.replace(/[%_\\]/g, "")}%`
 }
@@ -89,12 +104,13 @@ export class NotarizationLogsService {
 		const singleDay = query.from === query.to
 		const prior = previousPeriod(query.from, query.to)
 
-		const [summaryBase, previousCompleted, byActType, byEnpBase, hourRows, rowsBase, qreditTotals] =
+		const [summaryBase, previousCompleted, byActType, byEnpBase, enpOptions, hourRows, rowsBase, qreditTotals] =
 			await Promise.all([
 				this.summarize(query),
 				this.countCompleted({ ...query, from: prior.from, to: prior.to }),
 				this.countByActType(query),
 				this.countByEnp(query),
+				this.listEnpOptions(query),
 				singleDay ? this.countByHour(query) : Promise.resolve([]),
 				this.selectRows(query),
 				this.sumQreditsByEnp(query),
@@ -105,14 +121,31 @@ export class NotarizationLogsService {
 				rowsBase.map(row => row.appointmentId).filter((id): id is string => Boolean(id))
 			),
 		]
-		const chargedByAppointment = await this.loadQreditsConsumedByAppointment(pageAppointmentIds)
+		const [chargedByAppointment, approvedAtByAct] = await Promise.all([
+			this.loadQreditsConsumedByAppointment(pageAppointmentIds),
+			this.loadApprovedAtByAct(rowsBase),
+		])
 
-		const rows: LogRow[] = rowsBase.map(row => ({
-			...row,
-			qreditsConsumed: row.appointmentId
-				? (chargedByAppointment.get(row.appointmentId) ?? null)
-				: null,
-		}))
+		const rows: LogRow[] = rowsBase.map(row => {
+			const approvedAt =
+				(row.appointmentId
+					? (approvedAtByAct.get(`${row.appointmentId}:${row.enpUserId}`) ??
+						approvedAtByAct.get(row.appointmentId))
+					: null) ?? null
+			const completedAt = row.completionStatus === "completed" ? new Date(row.executedAt) : null
+			const syncedAt = row.scSyncedAt ? new Date(row.scSyncedAt) : null
+			const { scSyncedAt, ...rest } = row
+			return {
+				...rest,
+				qreditsConsumed: row.appointmentId
+					? (chargedByAppointment.get(row.appointmentId) ?? null)
+					: null,
+				approvedAt: approvedAt ? approvedAt.toISOString() : null,
+				syncedAt: scSyncedAt,
+				approvalToCompletedSeconds: elapsedSeconds(approvedAt, completedAt),
+				completedToSyncedSeconds: elapsedSeconds(completedAt, syncedAt),
+			}
+		})
 
 		const byEnp = byEnpBase.map(row => ({
 			...row,
@@ -139,6 +172,7 @@ export class NotarizationLogsService {
 				: [],
 			byActType,
 			byEnp,
+			enpOptions,
 			total: summaryBase.total,
 			limit: query.limit,
 			offset: query.offset,
@@ -445,6 +479,106 @@ export class NotarizationLogsService {
 			.slice(0, 8)
 	}
 
+	/** Every notary in the range, so the dropdown stays complete after one notary is selected. */
+	private async listEnpOptions(
+		query: ResolvedQuery
+	): Promise<NotarizationLogsResult["enpOptions"]> {
+		const rows = await db
+			.select({
+				enpUserId: registryActs.enpUserId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.innerJoin(users, eq(users.id, registryActs.enpUserId))
+			.where(and(...this.conditions({ ...query, enpUserId: undefined })))
+			.groupBy(
+				registryActs.enpUserId,
+				enpProfiles.prefix,
+				enpProfiles.firstName,
+				enpProfiles.lastName
+			)
+		return rows
+			.map(row => ({
+				enpUserId: row.enpUserId,
+				enpName: row.enpName.trim() || "Unnamed notary",
+			}))
+			.sort((a, b) => a.enpName.localeCompare(b.enpName))
+	}
+
+	/**
+	 * Start of the notarization clock: the review's approval time for this appointment,
+	 * or the ENP's claim time when the review was never marked approved.
+	 */
+	private async loadApprovedAtByAct(
+		rows: { appointmentId: string | null; enpUserId: string }[]
+	): Promise<Map<string, Date>> {
+		const approvedAt = new Map<string, Date>()
+		const appointmentIds = [
+			...new Set(rows.map(row => row.appointmentId).filter((id): id is string => Boolean(id))),
+		]
+		if (appointmentIds.length === 0) return approvedAt
+
+		const reviews = await db
+			.select({
+				id: documentReviewRequests.id,
+				enpUserId: documentReviewRequests.enpUserId,
+				status: documentReviewRequests.status,
+				respondedAt: documentReviewRequests.respondedAt,
+				approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+				quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+			})
+			.from(documentReviewRequests)
+			.where(
+				or(
+					inArray(documentReviewRequests.approvedAppointmentId, appointmentIds),
+					inArray(documentReviewRequests.quoteAppointmentId, appointmentIds)
+				)
+			)
+		if (reviews.length === 0) return approvedAt
+
+		const approvals = await db
+			.select({
+				reviewRequestId: documentReviewEnpApprovals.reviewRequestId,
+				enpUserId: documentReviewEnpApprovals.enpUserId,
+				approvedAt: documentReviewEnpApprovals.approvedAt,
+			})
+			.from(documentReviewEnpApprovals)
+			.where(
+				inArray(
+					documentReviewEnpApprovals.reviewRequestId,
+					reviews.map(review => review.id)
+				)
+			)
+		const approvalsByReview = new Map<string, { enpUserId: string; approvedAt: Date }[]>()
+		for (const approval of approvals) {
+			const list = approvalsByReview.get(approval.reviewRequestId) ?? []
+			list.push(approval)
+			approvalsByReview.set(approval.reviewRequestId, list)
+		}
+
+		const remember = (appointmentId: string | null, enpUserId: string | null, at: Date | null) => {
+			if (!appointmentId || !at) return
+			const keys = enpUserId ? [`${appointmentId}:${enpUserId}`, appointmentId] : [appointmentId]
+			for (const key of keys) {
+				const existing = approvedAt.get(key)
+				if (!existing || at.getTime() < existing.getTime()) approvedAt.set(key, at)
+			}
+		}
+
+		for (const review of reviews) {
+			const appointmentId = review.approvedAppointmentId ?? review.quoteAppointmentId
+			if (review.status === "approved" && review.respondedAt) {
+				remember(appointmentId, review.enpUserId, review.respondedAt)
+				continue
+			}
+			for (const approval of approvalsByReview.get(review.id) ?? []) {
+				remember(appointmentId, approval.enpUserId, approval.approvedAt)
+			}
+		}
+		return approvedAt
+	}
+
 	/**
 	 * Sum ENP session Qredits for appointments linked to filtered acts, counting each
 	 * appointment once even when multiple acts share it.
@@ -485,9 +619,7 @@ export class NotarizationLogsService {
 		return { total, byEnp }
 	}
 
-	private async selectRows(
-		query: ResolvedQuery
-	): Promise<Omit<LogRow, "qreditsConsumed">[]> {
+	private async selectRows(query: ResolvedQuery): Promise<ListedAct[]> {
 		const rows = await db
 			.select({
 				id: registryActs.id,
@@ -505,6 +637,7 @@ export class NotarizationLogsService {
 				feePhp: registryActs.feePhp,
 				completionStatus: registryActs.completionStatus,
 				scStatus: registryActs.scStatus,
+				scSyncedAt: registryActs.scSyncedAt,
 				appointmentId: registryActs.appointmentId,
 			})
 			.from(registryActs)
@@ -531,6 +664,7 @@ export class NotarizationLogsService {
 			feePhp: row.feePhp,
 			completionStatus: row.completionStatus,
 			scStatus: row.scStatus,
+			scSyncedAt: toIsoOrNull(row.scSyncedAt),
 			appointmentId: row.appointmentId,
 		}))
 	}

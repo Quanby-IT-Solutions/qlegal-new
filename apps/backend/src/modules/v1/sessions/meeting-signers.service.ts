@@ -4016,18 +4016,11 @@ export class MeetingSignersService {
 	}) {
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
-			try {
-				await this.syncDoconchainProjectSigners({
-					...args,
-					signers: guestSigners,
-					signerRole: "Viewer",
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Pre-signed plot: skipped DocOnChain viewer registration on project …${args.projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
-				)
-			}
+			await this.syncDoconchainProjectSigners({
+				...args,
+				signers: guestSigners,
+				signerRole: "Viewer",
+			})
 			return
 		}
 		if (!guestSigners.length) {
@@ -4063,8 +4056,11 @@ export class MeetingSignersService {
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
+			bypassCache: args.signerRole === "Viewer",
 		})
-		const onProjectEmails = new Set((details?.signers ?? []).map(s => s.email.trim().toLowerCase()))
+		const existingByEmail = new Map(
+			(details?.signers ?? []).map(s => [s.email.trim().toLowerCase(), s])
+		)
 
 		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		const signingGroup = 1
@@ -4078,9 +4074,7 @@ export class MeetingSignersService {
 			}
 
 			const emailNorm = meta.email.trim().toLowerCase()
-			if (onProjectEmails.has(emailNorm)) continue
-
-			await this.dc.addSigner({
+			await this.dc.ensureGuestParticipantRole({
 				token,
 				projectUuid: args.projectUuid,
 				email: meta.email,
@@ -4089,8 +4083,8 @@ export class MeetingSignersService {
 				sequence: signingGroup,
 				signerType: "GUEST",
 				signerRole: args.signerRole,
+				existing: existingByEmail.get(emailNorm) ?? null,
 			})
-			onProjectEmails.add(emailNorm)
 
 			this.log.debug(
 				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`

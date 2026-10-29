@@ -11,6 +11,10 @@ vi.mock("next/navigation", () => ({
 
 // The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
 // and no test here drives external payment proof state.
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))

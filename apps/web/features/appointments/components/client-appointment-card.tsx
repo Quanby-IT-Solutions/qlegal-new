@@ -19,6 +19,8 @@ import {
 } from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
@@ -97,6 +99,11 @@ export function ClientAppointmentCard({
 		: a.sessionMode === "remote"
 			? "Join REN"
 			: "Join meeting"
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		a.id,
+		!isConsultation && a.sessionMode === "remote" && a.status === "confirmed"
+	)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
@@ -199,6 +206,15 @@ export function ClientAppointmentCard({
 					>
 						{joinMeetingLabel}
 					</Link>
+				) : showClientStart && startMeetingLabel === "Start REN" && edstBlocksStartRen ? (
+					<Button
+						type="button"
+						size={joinButtonSize}
+						disabled
+						title={EDST_SESSION_START_BLOCKED_TITLE}
+					>
+						{startMeetingLabel}
+					</Button>
 				) : showClientStart ? (
 					<Link
 						href={`/appointments/${a.id}/lobby` as Route}

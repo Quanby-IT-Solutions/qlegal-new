@@ -68,6 +68,7 @@ import {
 	bookPageLabel,
 	COMPLETION_OPTIONS,
 	completionLabel,
+	formatElapsed,
 	formatFeePhp,
 	formatManilaDateTime,
 	SC_STATUS_OPTIONS,
@@ -203,7 +204,13 @@ export function AdminNotarizationLogsContent() {
 		}
 	}
 
-	const selectedEnp = data?.byEnp.find(row => row.enpUserId === enpUserId)
+	const enpOptions = React.useMemo(() => {
+		const options = data?.enpOptions ?? []
+		if (enpUserId && !options.some(option => option.enpUserId === enpUserId)) {
+			return [{ enpUserId, enpName: "Selected notary" }, ...options]
+		}
+		return options
+	}, [data?.enpOptions, enpUserId])
 	const singleDay = from === to
 	const pageStart = data && data.total > 0 ? data.offset + 1 : 0
 	const pageEnd = data ? Math.min(data.offset + data.rows.length, data.total) : 0
@@ -295,6 +302,28 @@ export function AdminNotarizationLogsContent() {
 							/>
 						</div>
 						<div className="space-y-2">
+							<Label htmlFor="log-enp">Notary</Label>
+							<Select
+								value={enpUserId ?? "all"}
+								onValueChange={value => {
+									setEnpUserId(!value || value === "all" ? undefined : value)
+									setOffset(0)
+								}}
+							>
+								<SelectTrigger id="log-enp" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">All notaries</SelectItem>
+									{enpOptions.map(option => (
+										<SelectItem key={option.enpUserId} value={option.enpUserId}>
+											{option.enpName}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="space-y-2">
 							<Label htmlFor="log-type">Act type</Label>
 							<Select
 								value={actType}
@@ -361,15 +390,6 @@ export function AdminNotarizationLogsContent() {
 							</Select>
 						</div>
 					</div>
-					{enpUserId ? (
-						<div className="flex items-center gap-2 text-sm">
-							<span className="text-muted-foreground">Notary</span>
-							<Badge variant="secondary">{selectedEnp?.enpName ?? "Selected notary"}</Badge>
-							<Button type="button" variant="ghost" size="sm" onClick={() => selectEnp(enpUserId)}>
-								Clear
-							</Button>
-						</div>
-					) : null}
 					<p className="text-muted-foreground text-xs">
 						Dates use Asia/Manila. {formatRangeLabel(from, to)}
 						{data ? ` · Updated ${formatManilaDateTime(data.generatedAt)}` : ""}
@@ -516,6 +536,7 @@ export function AdminNotarizationLogsContent() {
 										<TableHead>Book / page</TableHead>
 										<TableHead className="text-right">Fee</TableHead>
 										<TableHead className="text-right">Qredits</TableHead>
+										<TableHead>Duration</TableHead>
 										<TableHead>Status</TableHead>
 									</TableRow>
 								</TableHeader>
@@ -562,6 +583,12 @@ export function AdminNotarizationLogsContent() {
 												) : (
 													<span className="text-muted-foreground">—</span>
 												)}
+											</TableCell>
+											<TableCell className="whitespace-nowrap text-xs">
+												<div>Complete {formatElapsed(row.approvalToCompletedSeconds)}</div>
+												<div className="text-muted-foreground">
+													Sync {formatElapsed(row.completedToSyncedSeconds)}
+												</div>
 											</TableCell>
 											<TableCell>
 												<div className="flex flex-col items-start gap-1">

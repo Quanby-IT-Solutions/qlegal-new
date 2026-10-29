@@ -42,6 +42,8 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -316,6 +318,16 @@ export function AppointmentLobbyContent({
 		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		appointmentId,
+		Boolean(
+			!isGuestInvite &&
+				aptHint &&
+				aptHint.status === "confirmed" &&
+				(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
+		)
+	)
 	const currentUserIdHint = session?.user?.id
 	const isEnpHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
@@ -896,7 +908,9 @@ export function AppointmentLobbyContent({
 												: "This meeting is not open yet. Start activates at the scheduled time."
 											: !canEnterMeeting
 												? "You cannot enter this session from the lobby yet."
-												: null
+												: edstBlocksStartRen && enterButtonLabel === "Start REN"
+													? EDST_SESSION_START_BLOCKED_TITLE
+													: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -928,6 +942,10 @@ export function AppointmentLobbyContent({
 	}
 
 	async function enterMeeting() {
+		if (edstBlocksStartRen && enterButtonLabel === "Start REN") {
+			setMeetErr(EDST_SESSION_START_BLOCKED_TITLE)
+			return
+		}
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
 			setCommissionGateOpen(true)
 			return

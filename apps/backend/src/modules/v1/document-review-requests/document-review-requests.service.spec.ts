@@ -95,6 +95,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).toContain("closeOrPoolUpload")
 		expect(rejectFn).toContain('row.status !== "open"')
 		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
+		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).not.toContain('status: "rejected"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),

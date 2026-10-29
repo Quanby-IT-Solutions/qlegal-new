@@ -239,7 +239,13 @@ export class DoconchainProjectProvisionService {
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
-			signers: jurat?.signers,
+			// Pre-signed stamp rows are certificate affiants. Leaving the email on
+			// `type: "signer"` makes DocOnChain enroll that person as a Signer, and a
+			// later Viewer add is ignored. The plot step adds them as Viewers.
+			signers:
+				stampLayout === "presigned"
+					? jurat?.signers.map(signer => ({ ...signer, email: "" }))
+					: jurat?.signers,
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
 			certificate,
