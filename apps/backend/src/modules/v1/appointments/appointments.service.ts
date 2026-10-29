@@ -4412,21 +4412,11 @@ export class AppointmentsService {
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded && !(await this.quoteCoveredByWalletCredit(row))) {
+		if (!succeeded) {
 			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		return this.finalizeBookingQuoteAcceptance(row, "online")
-	}
-
-	private async quoteCoveredByWalletCredit(
-		row: typeof appointments.$inferSelect
-	): Promise<boolean> {
-		const walletAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(row.id)
-		if (walletAppliedPhp <= 0) return false
-		const { breakdown } = await this.resolveMeetingPaymentFees(row.id)
-		const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
-		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
 	/**
@@ -6351,7 +6341,7 @@ export class AppointmentsService {
 		})
 		let required = breakdown.notarialFeePhp > 0 || outstandingCancellationFeePhp > 0
 		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
-		/** Token-credit-only / billed retainers have no succeeded intent — still treat as paid. */
+		/** Billed retainers have no succeeded intent — still treat as paid. Wallet credit does not. */
 		let paid = meetingBaseFeeSettledAsPaid({
 			bookingPaymentMethod: opts?.bookingPaymentMethod,
 			appointmentStatus: opts?.appointmentStatus,
@@ -6871,17 +6861,17 @@ export class AppointmentsService {
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 			const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
-			const [tokenCreditAppliedPhp, reusableBalancePhp, outstanding] = await Promise.all([
-				this.wallet.walletAppliedPhpForAppointment(appointmentId),
+			const [reusableBalancePhp, outstanding] = await Promise.all([
 				workspaceSubOrgId
 					? this.wallet.loadAvailableBalancePhp(row.clientUserId, workspaceSubOrgId)
 					: Promise.resolve(0),
 				this.outstandingCancellationFeesForClient(row.clientUserId),
 			])
+			// Wallet credit no longer settles quotes; keep applied at 0 for payment status.
+			const tokenCreditAppliedPhp = 0
 			const tokenCreditAppliedTokens = 0
-			/** Quote-stage wallet pay (and unpaid online sessions) use the no-MDR tokens fee path. */
-			const useTokensFees =
-				row.bookingPaymentMethod !== "cash" && (tokenCreditAppliedPhp > 0 || !succeeded)
+			/** Unpaid online sessions use the no-MDR tokens fee path. */
+			const useTokensFees = row.bookingPaymentMethod !== "cash" && !succeeded
 			const previewBrand = useTokensFees ? null : paymentOptionCode?.trim() || null
 			const intentBrand =
 				!useTokensFees && (active ?? succeeded)
@@ -7504,8 +7494,7 @@ export class AppointmentsService {
 	): Promise<CreateBookingQuotePaymentResult> {
 		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
 		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"Booking quotes are paid from your QLegal Wallet. Top up your wallet if you need more balance.",
+			message: "Pay the e-invoice emailed to you to complete this quote.",
 		})
 	}
 
@@ -7896,14 +7885,15 @@ export class AppointmentsService {
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ""
-		const [reusableBalancePhp, tokenCreditAppliedPhp, outstanding, extension] = await Promise.all([
+		const [reusableBalancePhp, outstanding, extension] = await Promise.all([
 			workspaceSubOrgId
 				? this.wallet.loadAvailableBalancePhp(row.clientUserId, workspaceSubOrgId)
 				: Promise.resolve(0),
-			this.wallet.walletAppliedPhpForAppointment(appointmentId),
 			this.outstandingCancellationFeesForClient(row.clientUserId),
 			this.extensionSettlementOpts(appointmentId),
 		])
+		// Wallet credit no longer settles quotes; e-invoice / card intent amount is the full total.
+		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const previewBrand = feeMode === "tokens" ? null : paymentOptionCode?.trim() || null
 		const intentBrand =
@@ -7930,14 +7920,7 @@ export class AppointmentsService {
 			feeMode,
 			!isExternalPaymentIntent(active ?? succeeded)
 		)
-		const totalWithDebts = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
 
-		if (tokenCreditAppliedPhp >= totalWithDebts && totalWithDebts > 0) {
-			return {
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx),
-				status: "succeeded",
-			}
-		}
 		if (succeeded) {
 			await this.healOnlineBookingPaymentSideEffects(appointmentId, row.clientUserId, row.enpUserId)
 			const [fresh] = await db
@@ -8067,7 +8050,8 @@ export class AppointmentsService {
 			})
 		}
 
-		const tokenCreditAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		// Wallet credit no longer settles session fees; charge the full fee total.
+		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const workspaceSubOrgId = row.workspaceSubOrgId?.trim() || ctx.activeSubOrgId?.trim() || ""
 		const reusableBalancePhp = workspaceSubOrgId
@@ -8096,30 +8080,14 @@ export class AppointmentsService {
 			}
 		}
 
-		/** Wallet credit is auto-applied when the quote e-invoice is issued (QuoteEinvoiceService). */
-		const walletAppliedAfterCredit = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
-		const tokenCreditAppliedTokensAfterCredit = 0
 		const paymentCtxAfterCredit = {
-			...this.meetingPaymentShapeContext(
-				row,
-				walletAppliedAfterCredit,
-				tokenCreditAppliedTokensAfterCredit,
-				outstanding
-			),
-			reusableTokenCreditPhp: reusableBalancePhp,
-			reusableTokenCreditTokens: 0,
+			...paymentCtx,
 			...extension,
 		}
 		const extensionClientPhp =
 			extension.extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
 		const grossPhp = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
-		const chargePhp = Math.max(0, grossPhp - extensionClientPhp - walletAppliedAfterCredit)
-		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
-			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This quote is fully covered by your QLegal Wallet credit",
-			})
-		}
+		const chargePhp = Math.max(0, grossPhp - extensionClientPhp)
 		if (chargePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "No amount due for this quote",
@@ -8199,40 +8167,24 @@ export class AppointmentsService {
 				description:
 					extension.extensionBlocks > 0 && existingPaid
 						? `Extra 30-minute meeting time · ${row.title}`
-						: walletAppliedAfterCredit > 0
-							? `Meeting session fees · ${row.title} (₱${walletAppliedAfterCredit} from wallet credit)`
-							: `Meeting session fees · ${row.title}`,
+						: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
 				provider,
 				metadata: extension.extensionPaymentPending
 					? withRenMeetingExtensionMetadata(
-							walletAppliedAfterCredit > 0
+							outstanding.outstandingCancellationFeePhp > 0
 								? {
-										tokenCreditAppliedPhp: walletAppliedAfterCredit,
-										tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
 										quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 										outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 									}
-								: outstanding.outstandingCancellationFeePhp > 0
-									? {
-											quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-											outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
-										}
-									: null
+								: null
 						)
-					: walletAppliedAfterCredit > 0
+					: outstanding.outstandingCancellationFeePhp > 0
 						? {
-								tokenCreditAppliedPhp: walletAppliedAfterCredit,
-								tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
 								quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 								outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							}
-						: outstanding.outstandingCancellationFeePhp > 0
-							? {
-									quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-									outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
-								}
-							: null,
+						: null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -8258,8 +8210,6 @@ export class AppointmentsService {
 						status: "processing",
 						metadata: {
 							feeBreakdown: breakdown,
-							tokenCreditAppliedPhp: walletAppliedAfterCredit,
-							tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
 							quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 							outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							merchantReferenceId: intent.id,
@@ -8312,8 +8262,6 @@ export class AppointmentsService {
 						status: "processing",
 						metadata: {
 							feeBreakdown: breakdown,
-							tokenCreditAppliedPhp: walletAppliedAfterCredit,
-							tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
 							quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 							outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							checkoutUrl: tlpeResult.link,
@@ -8562,15 +8510,12 @@ export class AppointmentsService {
 		const extensionPhp = extensionBlocks * renExtensionClientPhpPerBlock(notarialFeePhp)
 		const totalDuePhp = Math.max(0, breakdown.totalPhp + outstandingPhp - extensionPhp)
 
-		const tokenCreditApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
-		if (tokenCreditApplied >= totalDuePhp) return
-
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
 		if (paidOnline > 0) {
 			const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(appointmentId)
 			const cardDuePhp = Math.max(0, cardBreakdown.totalPhp + outstandingPhp - extensionPhp)
-			if (tokenCreditApplied + paidOnline >= cardDuePhp) return
+			if (paidOnline >= cardDuePhp) return
 		}
 
 		if (!succeeded) {
@@ -8795,7 +8740,7 @@ export class AppointmentsService {
 				}
 
 				const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
-				const { notarialFeePhp, breakdown: tokensBreakdown } = await this.resolveMeetingPaymentFees(
+				const { notarialFeePhp } = await this.resolveMeetingPaymentFees(
 					id,
 					null,
 					row.bookingPaymentMethod,
@@ -8809,13 +8754,10 @@ export class AppointmentsService {
 						sessionMode: row.sessionMode,
 					})
 				) {
-					const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 					const succeeded = await this.findSucceededMeetingPaymentIntent(id)
 					const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
-					const tokensDuePhp = tokensBreakdown.totalPhp + outstandingPhp
-					const coveredByTokens = walletApplied >= tokensDuePhp
 					let coveredByCard = false
-					if (!coveredByTokens && paidOnline > 0) {
+					if (paidOnline > 0) {
 						// e-Snapped invoices and direct ENP payments are billed without MDR.
 						const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
 							id,
@@ -8825,9 +8767,9 @@ export class AppointmentsService {
 							succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
 						)
 						const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
-						coveredByCard = walletApplied + paidOnline >= cardDuePhp
+						coveredByCard = paidOnline >= cardDuePhp
 					}
-					if (!coveredByTokens && !coveredByCard) {
+					if (!coveredByCard) {
 						throw new ORPCError("FORBIDDEN", {
 							message: isAssignedClient
 								? "Complete payment before you can start this meeting"
