@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { SessionQreditChargedSchema } from "../tokens/tokens.schema.js"
+
 export const NOTARIZATION_LOG_TIME_ZONE = "Asia/Manila"
 
 export const NotarizationLogActTypeSchema = z.enum([
@@ -68,6 +70,8 @@ export const NotarizationLogRowSchema = z.object({
 	completionStatus: NotarizationLogCompletionStatusSchema,
 	scStatus: NotarizationLogScStatusSchema,
 	appointmentId: z.string().nullable(),
+	/** ENP session Qredits charged for the linked appointment; null when uncharged. */
+	qreditsConsumed: SessionQreditChargedSchema.nullable(),
 })
 
 export const NotarizationLogsSummarySchema = z.object({
@@ -77,6 +81,8 @@ export const NotarizationLogsSummarySchema = z.object({
 	voided: z.number().int().nonnegative(),
 	uniqueEnps: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId across acts in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
 	/** Completed count for the immediately previous period of the same length. */
 	previousCompleted: z.number().int().nonnegative(),
 })
@@ -97,6 +103,8 @@ export const NotarizationLogsEnpCountSchema = z.object({
 	count: z.number().int().nonnegative(),
 	completed: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId for this ENP in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
 })
 
 export const NotarizationLogsResultSchema = z.object({

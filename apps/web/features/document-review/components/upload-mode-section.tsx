@@ -116,14 +116,24 @@ export function UploadModeSection({
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
 	hybridParticipantsDisabled?: boolean
 }) {
-	const sessionModeOptions = reviewSessionModesForPurpose(lockedPurpose ?? appointmentPurpose)
+	const effectivePurpose = lockedPurpose ?? appointmentPurpose
+	const sessionModeOptions = reviewSessionModesForPurpose(effectivePurpose)
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
+	// "Mode" alone did not say mode of what. The purpose is pickable right below when it
+	// is not locked, so the heading follows the choice instead of always saying notarization.
+	const selectModeLabel =
+		effectivePurpose === "consultation"
+			? "Select Mode of Consultation"
+			: "Select Mode of Notarization"
 
 	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
+				{/* Fixed here, so the heading names the mode without inviting a choice. */}
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Mode of {lockedToNotarizationRen ? "Notarization" : "Consultation"}
+				</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
 					<p className="text-sm font-semibold tracking-tight">
 						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
@@ -141,7 +151,9 @@ export function UploadModeSection({
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
-			<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				{selectModeLabel}
+			</p>
 			<div className="space-y-3">
 				{lockedPurpose ? null : (
 					<div className="grid gap-2 sm:grid-cols-2">
@@ -172,7 +184,7 @@ export function UploadModeSection({
 				) : null}
 				{showHybridAppearance ? (
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Your appearance
 						</p>
 						<div className="grid gap-2 sm:grid-cols-2">

@@ -79,7 +79,7 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 
 function dropzoneBeforeMode(): boolean {
 	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
-	const mode = screen.getByText(/^Mode$/)
+	const mode = screen.getByText(/^(Select )?Mode of (Notarization|Consultation)$/)
 	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
@@ -217,7 +217,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			/>
 		)
 
-		expect(screen.getByText("Atty. Maria Santos's payment & cancellation policy")).toBeInTheDocument()
+		expect(
+			screen.getByText("Atty. Maria Santos's payment & cancellation policy")
+		).toBeInTheDocument()
 		expect(screen.getByText("Cancel 48 hours ahead for a courtesy reschedule.")).toBeInTheDocument()
 		expect(
 			screen.queryByText(/at least four \(4\) hours before your scheduled appointment/i)

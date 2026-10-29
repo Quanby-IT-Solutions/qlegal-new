@@ -5,7 +5,12 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
-import type { NotarizationLogRow, NotarizationLogsResult } from "@repo/contracts"
+import type {
+	NotarizationLogRow,
+	NotarizationLogsResult,
+	SessionQreditCharged,
+} from "@repo/contracts"
+import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -31,6 +36,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@/core/components/ui/sheet"
 import {
 	Table,
 	TableBody,
@@ -67,6 +79,7 @@ import {
 	rangeForPreset,
 	type NotarizationLogPreset,
 } from "@/features/admin/lib/notarization-log-range"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 const PAGE_SIZE = 25
 const EXPORT_LIMIT = 2000
@@ -121,6 +134,7 @@ export function AdminNotarizationLogsContent() {
 	const [scStatus, setScStatus] = React.useState<NotarizationLogRow["scStatus"] | "all">("all")
 	const [offset, setOffset] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
+	const [breakdownRow, setBreakdownRow] = React.useState<NotarizationLogRow | null>(null)
 	const queryClient = useQueryClient()
 
 	React.useEffect(() => {
@@ -367,7 +381,7 @@ export function AdminNotarizationLogsContent() {
 				<p className="text-destructive text-sm">Could not load notarization logs.</p>
 			) : null}
 
-			<div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+			<div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
 				<SummaryCard
 					label="Completed"
 					value={data ? data.summary.completed.toLocaleString() : "—"}
@@ -405,6 +419,11 @@ export function AdminNotarizationLogsContent() {
 							? `${data.summary.total.toLocaleString()} entries in the filter`
 							: "Recorded notarial fees"
 					}
+				/>
+				<SummaryCard
+					label="Qredits"
+					value={data ? formatQreditsLabel(data.summary.qreditsConsumed) : "—"}
+					detail="ENP session charges (unique per appointment)"
 				/>
 			</div>
 
@@ -465,7 +484,8 @@ export function AdminNotarizationLogsContent() {
 								>
 									<span className="min-w-0 truncate">{row.enpName}</span>
 									<span className="text-muted-foreground shrink-0 tabular-nums">
-										{row.completed.toLocaleString()} completed · {formatFeePhp(row.feePhp)}
+										{row.completed.toLocaleString()} completed · {formatFeePhp(row.feePhp)} ·{" "}
+										{formatQreditsLabel(row.qreditsConsumed)}
 									</span>
 								</button>
 							))
@@ -495,6 +515,7 @@ export function AdminNotarizationLogsContent() {
 										<TableHead>Parties</TableHead>
 										<TableHead>Book / page</TableHead>
 										<TableHead className="text-right">Fee</TableHead>
+										<TableHead className="text-right">Qredits</TableHead>
 										<TableHead>Status</TableHead>
 									</TableRow>
 								</TableHeader>
@@ -528,6 +549,19 @@ export function AdminNotarizationLogsContent() {
 											</TableCell>
 											<TableCell className="text-right text-xs">
 												{formatFeePhp(row.feePhp)}
+											</TableCell>
+											<TableCell className="text-right text-xs">
+												{row.qreditsConsumed ? (
+													<button
+														type="button"
+														className="text-primary hover:underline tabular-nums"
+														onClick={() => setBreakdownRow(row)}
+													>
+														{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
+													</button>
+												) : (
+													<span className="text-muted-foreground">—</span>
+												)}
 											</TableCell>
 											<TableCell>
 												<div className="flex flex-col items-start gap-1">
@@ -576,6 +610,71 @@ export function AdminNotarizationLogsContent() {
 					) : null}
 				</CardContent>
 			</Card>
+
+			<Sheet
+				open={breakdownRow !== null}
+				onOpenChange={open => {
+					if (!open) setBreakdownRow(null)
+				}}
+			>
+				<SheetContent side="right" className="overflow-y-auto sm:max-w-md">
+					{breakdownRow?.qreditsConsumed ? (
+						<>
+							<SheetHeader>
+								<SheetTitle>Qredits consumed</SheetTitle>
+								<SheetDescription className="break-words">
+									{breakdownRow.title} · {breakdownRow.enpName}
+								</SheetDescription>
+							</SheetHeader>
+							<div className="px-4 pb-6">
+								<QreditsConsumedBreakdown charged={breakdownRow.qreditsConsumed} />
+							</div>
+						</>
+					) : null}
+				</SheetContent>
+			</Sheet>
+		</div>
+	)
+}
+
+function formatChargedAt(iso: string | null): string | null {
+	if (!iso) return null
+	const d = parseISO(iso)
+	return Number.isNaN(d.getTime()) ? null : format(d, "MMM d, yyyy h:mm a")
+}
+
+function QreditsConsumedBreakdown({ charged }: { charged: SessionQreditCharged }) {
+	const chargedAt = formatChargedAt(charged.chargedAt)
+	return (
+		<div className="space-y-3 text-sm">
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				{chargedAt
+					? `Charged when the session ended (${chargedAt}).`
+					: "Charged when the session ended."}
+			</p>
+			<ul className="space-y-1.5">
+				{charged.lines.map((line, index) => (
+					<li
+						key={`${index}-${line.label}`}
+						className="flex items-start justify-between gap-3 text-xs"
+					>
+						<span className="text-muted-foreground min-w-0 break-words">{line.label}</span>
+						<span className="shrink-0 font-medium tabular-nums">
+							{formatQreditsLabel(line.tokens)}
+						</span>
+					</li>
+				))}
+			</ul>
+			<div className="border-border flex items-center justify-between border-t pt-2 font-semibold">
+				<span>Total</span>
+				<span className="tabular-nums">{formatQreditsLabel(charged.totalTokens)}</span>
+			</div>
+			{charged.postpaidTokens > 0 ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					{formatQreditsLabel(charged.coveredByBalanceTokens)} from balance ·{" "}
+					{formatQreditsLabel(charged.postpaidTokens)} billed on postpaid statement
+				</p>
+			) : null}
 		</div>
 	)
 }
