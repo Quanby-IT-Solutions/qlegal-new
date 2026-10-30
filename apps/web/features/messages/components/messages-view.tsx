@@ -144,17 +144,9 @@ function MessagesContent() {
 				</div>
 			</div>
 			{/*
-			 * Tablet only (md to lg): at xl the panel lives in the right column, and on a phone
-			 * the conversation list is the whole point of the screen — a 46vh directory beneath
-			 * it ate half the viewport before the first conversation could be read. From lg
-			 * (~1024px, usually with the app shell sidebar open) to xl it is hidden too, so the
-			 * conversation list and the conversation pane get the full height (QUA-152).
+			 * No inline directory strip below xl: the header's Directory button (QUA-154) is the
+			 * single entry point there, so the list and empty state keep the full height (QUA-155).
 			 */}
-			{isClientQChat && !selectedId ? (
-				<div className="hidden max-h-[46vh] overflow-y-auto border-t md:block lg:hidden">
-					<MessagesWhoPanel />
-				</div>
-			) : null}
 		</div>
 	)
 }
