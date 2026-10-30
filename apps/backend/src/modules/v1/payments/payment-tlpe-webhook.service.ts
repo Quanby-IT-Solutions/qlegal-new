@@ -22,7 +22,6 @@ import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-set
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
 
@@ -37,8 +36,6 @@ export class PaymentTlpeWebhookService {
 	constructor(
 		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
-		@Inject(forwardRef(() => WalletService))
-		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => SubOrgTokensService))
@@ -284,11 +281,5 @@ export class PaymentTlpeWebhookService {
 			}
 		)
 		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
-
-		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
-		await this.wallet.collectPendingCancellationFeeDebts({
-			clientUserId: apt.clientUserId,
-			collectedOnAppointmentId: appointmentId,
-		})
 	}
 }

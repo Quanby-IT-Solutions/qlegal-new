@@ -334,11 +334,6 @@ describe("QuoteEinvoiceService.assertCanInvoiceQuote", () => {
 
 describe("QuoteEinvoiceService.issueForAppointment", () => {
 	const esnapped = { isEnabled: jest.fn(() => true) }
-	const walletCredit = {
-		reserveForQuote: jest.fn(),
-		releaseQuoteCredit: jest.fn(),
-		confirmQuoteCoveredByCredit: jest.fn(),
-	}
 	const mockDb = db as unknown as { select: jest.Mock; insert: jest.Mock }
 	let insertedValues: Record<string, unknown> | null
 	let service: QuoteEinvoiceService
@@ -369,7 +364,6 @@ describe("QuoteEinvoiceService.issueForAppointment", () => {
 			},
 		}))
 		service = new QuoteEinvoiceService(esnapped as never, {} as never, {} as never)
-		service.registerWalletCredit(walletCredit)
 		supersedeOpen = jest.spyOn(service, "supersedeOpen").mockResolvedValue(0)
 		jest.spyOn(service as never, "findReusableOpenIntent").mockResolvedValue(null as never)
 		attemptIssue = jest
@@ -386,32 +380,17 @@ describe("QuoteEinvoiceService.issueForAppointment", () => {
 		title: "Affidavit",
 	}
 
-	it("invoices the full quote total without applying wallet credit", async () => {
+	it("invoices the full quote total", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(1500)
 
 		await service.issueForAppointment("apt-1")
 
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
-		expect(walletCredit.confirmQuoteCoveredByCredit).not.toHaveBeenCalled()
 		expect(insertedValues).toMatchObject({
 			amount: 1500,
-			metadata: expect.objectContaining({ walletAppliedPhp: 0 }),
+			metadata: expect.objectContaining({ feeBreakdown: { totalPhp: 1500 } }),
 		})
 		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote was revised")
-		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
-	})
-
-	it("does not short-circuit when wallet credit would have covered the full total", async () => {
-		givenAppointment(quoteSent)
-		givenPricing(1500)
-		walletCredit.reserveForQuote.mockResolvedValue(1500)
-
-		await service.issueForAppointment("apt-1")
-
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
-		expect(walletCredit.confirmQuoteCoveredByCredit).not.toHaveBeenCalled()
-		expect(insertedValues).toMatchObject({ amount: 1500 })
 		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
 	})
 
@@ -420,7 +399,6 @@ describe("QuoteEinvoiceService.issueForAppointment", () => {
 		givenPricing(1500)
 
 		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
 		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 
@@ -429,17 +407,11 @@ describe("QuoteEinvoiceService.issueForAppointment", () => {
 		givenPricing(0)
 
 		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
 		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote total is now ₱0")
 	})
 })
 
-describe("QuoteEinvoiceService.supersedeOpen wallet credit", () => {
-	const walletCredit = {
-		reserveForQuote: jest.fn(),
-		releaseQuoteCredit: jest.fn(),
-		confirmQuoteCoveredByCredit: jest.fn(),
-	}
+describe("QuoteEinvoiceService.supersedeOpen", () => {
 	const mockDb = db as unknown as { select: jest.Mock }
 	let service: QuoteEinvoiceService
 
@@ -447,22 +419,17 @@ describe("QuoteEinvoiceService.supersedeOpen wallet credit", () => {
 		jest.clearAllMocks()
 		mockDb.select = jest.fn(() => ({ from: () => ({ where: async () => [] }) }))
 		service = new QuoteEinvoiceService({} as never, {} as never, {} as never)
-		service.registerWalletCredit(walletCredit)
 	})
 
-	it("returns appointment credit unless the caller keeps it for a replacement invoice", async () => {
-		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was cancelled")
-		expect(walletCredit.releaseQuoteCredit).toHaveBeenCalledWith("apt-1")
-
-		walletCredit.releaseQuoteCredit.mockClear()
-		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was revised", null, {
-			keepWalletCredit: true,
-		})
-		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
+	it("cancels open appointment invoices without wallet credit release", async () => {
+		await expect(
+			service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was cancelled")
+		).resolves.toBe(0)
 	})
 
-	it("never touches wallet credit for CTC invoices", async () => {
-		await service.supersedeOpen({ enbAccessRequestId: "ctc-1" }, "CTC quote revised")
-		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
+	it("cancels open CTC invoices", async () => {
+		await expect(
+			service.supersedeOpen({ enbAccessRequestId: "ctc-1" }, "CTC quote revised")
+		).resolves.toBe(0)
 	})
 })

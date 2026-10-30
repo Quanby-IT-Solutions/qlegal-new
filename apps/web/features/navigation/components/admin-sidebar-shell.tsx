@@ -6,6 +6,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
 	BookOpen01Icon,
+	Calendar03FreeIcons,
 	Chart01Icon,
 	Coupon01FreeIcons,
 	CreditCardIcon,
@@ -97,6 +98,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/notarization-logs": BookOpen01Icon,
 	"/admin/consultation-logs": BookOpen01Icon,
 	"/admin/enp-notarial-books": BookOpen01Icon,
+	"/admin/submit-scp-date": Calendar03FreeIcons,
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/enb-access": BookOpen01Icon,
 	"/admin/ctc-requests": FileEditIcon,
@@ -152,6 +154,7 @@ const adminNavGroups = [
 			"/admin/notarization-logs",
 			"/admin/consultation-logs",
 			"/admin/enp-notarial-books",
+			"/admin/submit-scp-date",
 			"/admin/compliance",
 			"/admin/enb-access",
 			"/admin/ctc-requests",

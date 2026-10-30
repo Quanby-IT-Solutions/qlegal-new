@@ -28,6 +28,15 @@ describe("admin navigation", () => {
 		)
 	})
 
+	it("shows Submit SCP Date only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({ href: "/admin/submit-scp-date", label: "Submit SCP Date" })
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/submit-scp-date" })
+		)
+	})
+
 	it("shows notarization logs only to super admins", () => {
 		expect(getNavItemsByRole("super_admin")).toContainEqual(
 			expect.objectContaining({ href: "/admin/notarization-logs", label: "Notarization Logs" })

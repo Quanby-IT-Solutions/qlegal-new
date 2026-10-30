@@ -79,6 +79,7 @@ import {
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
+	scpEnbSubmitSchedule,
 	registryProtestProceedings,
 	users,
 	type ClientTokenLedgerEntryType,
@@ -353,6 +354,30 @@ function isRealNotarizedAct(row: typeof registryActs.$inferSelect): boolean {
 }
 
 /** A reserved row whose principal was never replaced. It stays out of the notarial book. */
+function manilaCalendarDate(date: Date): string {
+	const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000)
+	const year = shifted.getUTCFullYear()
+	const month = String(shifted.getUTCMonth() + 1).padStart(2, "0")
+	const day = String(shifted.getUTCDate()).padStart(2, "0")
+	return `${year}-${month}-${day}`
+}
+
+function formatManilaCalendarDate(day: string): string {
+	const [year, month, date] = day.split("-").map(part => Number.parseInt(part, 10))
+	if (!year || !month || !date) return day
+	return new Date(Date.UTC(year, month - 1, date)).toLocaleDateString("en-PH", {
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	})
+}
+
+function isMissingScpSubmitScheduleTable(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error)
+	return message.includes("scp_enb_submit_schedule") && /does not exist|undefined table/i.test(message)
+}
+
 function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
 	const parties = row.parties as { name?: string; role?: string }[]
 	if (!Array.isArray(parties) || parties.length === 0) return false
@@ -3682,6 +3707,77 @@ export class RegistryService {
 		return fresh ? { bytes: fresh, fileName } : null
 	}
 
+	async getScpEnbSubmitSchedule(): Promise<{ enabledOn: string | null; updatedAt: string | null }> {
+		try {
+			const [row] = await db
+				.select({
+					enabledOn: scpEnbSubmitSchedule.enabledOn,
+					updatedAt: scpEnbSubmitSchedule.updatedAt,
+				})
+				.from(scpEnbSubmitSchedule)
+				.where(eq(scpEnbSubmitSchedule.id, "singleton"))
+				.limit(1)
+			return {
+				enabledOn: row?.enabledOn ?? null,
+				updatedAt: row?.updatedAt?.toISOString() ?? null,
+			}
+		} catch (error) {
+			if (!isMissingScpSubmitScheduleTable(error)) throw error
+			return { enabledOn: null, updatedAt: null }
+		}
+	}
+
+	async setScpEnbSubmitSchedule(
+		enabledOn: string | null,
+		updatedByUserId: string
+	): Promise<{ enabledOn: string | null; updatedAt: string | null }> {
+		const now = new Date()
+		try {
+			const [row] = await db
+				.insert(scpEnbSubmitSchedule)
+				.values({
+					id: "singleton",
+					enabledOn,
+					updatedByUserId,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: scpEnbSubmitSchedule.id,
+					set: { enabledOn, updatedByUserId, updatedAt: now },
+				})
+				.returning({
+					enabledOn: scpEnbSubmitSchedule.enabledOn,
+					updatedAt: scpEnbSubmitSchedule.updatedAt,
+				})
+			return {
+				enabledOn: row?.enabledOn ?? null,
+				updatedAt: row?.updatedAt?.toISOString() ?? null,
+			}
+		} catch (error) {
+			if (isMissingScpSubmitScheduleTable(error)) {
+				throw new BadRequestException(
+					"The SCP submit date is not on this database yet. Create the scp_enb_submit_schedule table, then save again."
+				)
+			}
+			throw error
+		}
+	}
+
+	/** Null when the book may be uploaded. Otherwise the sentence shown to the ENP. */
+	private async scpMonthlyBookSubmitBlockReason(bookYearKey: string): Promise<string | null> {
+		const today = new Date()
+		if (bookYearKey < manilaBookYearKey(today)) return null
+		const schedule = await this.getScpEnbSubmitSchedule()
+		const enabledOn = schedule.enabledOn
+		const todayManila = manilaCalendarDate(today)
+		if (enabledOn && enabledOn.slice(0, 7) === bookYearKey && todayManila >= enabledOn) return null
+		const bookLabel = this.formatMonthlyBookLabel(bookYearKey)
+		if (enabledOn && enabledOn.slice(0, 7) === bookYearKey) {
+			return `${bookLabel} can be submitted on ${formatManilaCalendarDate(enabledOn)}. Each monthly book is submitted only once.`
+		}
+		return `${bookLabel} can be submitted once the month has ended — each monthly book is submitted only once.`
+	}
+
 	private formatMonthlyBookLabel(bookYearKey: string): string {
 		const [yearStr, monthStr] = bookYearKey.split("-")
 		const year = Number.parseInt(yearStr ?? "", 10)
@@ -3840,11 +3936,8 @@ export class RegistryService {
 		enpUserId: string,
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
-		if (input.bookYearKey >= manilaBookYearKey(new Date())) {
-			throw new BadRequestException(
-				`${this.formatMonthlyBookLabel(input.bookYearKey)} can be submitted once the month has ended — each monthly book is submitted only once.`
-			)
-		}
+		const blockReason = await this.scpMonthlyBookSubmitBlockReason(input.bookYearKey)
+		if (blockReason) throw new BadRequestException(blockReason)
 
 		// Months without entries are still submitted (as an empty book) so no book number is skipped.
 		const acts = await this.findAllForEnp(enpUserId)

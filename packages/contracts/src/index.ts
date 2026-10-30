@@ -425,6 +425,8 @@ export type {
 	EmailMonthlyNotarialBookResult,
 	SubmitMonthlyNotarialBook,
 	SubmitMonthlyNotarialBookResult,
+	ScpEnbSubmitSchedule,
+	SetScpEnbSubmitSchedule,
 	UpsertProtestProceedings,
 	VoidRegistryAct,
 } from "./modules/v1/registry/registry.schema.js"

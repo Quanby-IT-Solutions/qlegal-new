@@ -169,3 +169,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # END Ruler Generated Files
 .worktrees/
 apps/web/public/home/demo.mp4
+reports/

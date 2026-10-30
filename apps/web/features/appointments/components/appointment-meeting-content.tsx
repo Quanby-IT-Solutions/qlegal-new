@@ -20,7 +20,6 @@ import { toast } from "sonner"
 
 import {
 	canAccessRenSessionRecording,
-	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requireMeetingScreenShareForParticipant,
@@ -2049,8 +2048,7 @@ export function AppointmentMeetingContent({
 						{keepWaitingAfterNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote; credited to your earnings when they pay).
+								cancel as a no-show. Any held online payment stays with you.
 							</>
 						) : (
 							<>
@@ -2068,7 +2066,7 @@ export function AppointmentMeetingContent({
 						{keepWaitingAfterEnpNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a notary no-show. Any held payment is refunded to your wallet.
+								cancel as a notary no-show. Any held online payment is not returned.
 							</>
 						) : (
 							<>
@@ -2491,8 +2489,7 @@ export function AppointmentMeetingContent({
 								client no-show fee.
 							</div>
 							<div>
-								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote), wait for the grace prompt or use{" "}
+								To cancel as a no-show, wait for the grace prompt or use{" "}
 								<span className="text-foreground font-medium">Cancel appointment</span> after
 								choosing Keep waiting.
 							</div>
@@ -2583,10 +2580,8 @@ export function AppointmentMeetingContent({
 								you can cancel as a no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
-								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
-								(credited to your earnings when they pay). Any held online payment is credited in
-								full to their wallet.
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. No
+								client cancellation fee is charged. Any held online payment stays with you.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
@@ -2619,9 +2614,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
-							to your earnings when they pay. Any held online payment is returned in full to their
-							wallet.
+							No client cancellation fee is charged. Any held online payment stays with you.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
@@ -2686,7 +2679,7 @@ export function AppointmentMeetingContent({
 							</div>
 							<div>
 								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is refunded in full to your wallet. You may reschedule with this or
+								online payment is not returned. You may reschedule with this or
 								another notary at no cancellation fee.
 							</div>
 						</div>
@@ -2720,7 +2713,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							Any held online payment is returned in full to your wallet. No client cancellation fee
+							Any held online payment is not returned. No client cancellation fee
 							applies.
 						</div>
 						<AlertDialogFooter>
@@ -2780,15 +2773,8 @@ function ClientNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next booking
-									quote. The notary is credited when that quote is paid. Any held online payment
-									from this booking goes in full to the client wallet.
-								</span>
-							</li>
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>
-									Unpaid or cash bookings still record the same deferred fee on the next quote.
+									No client no-show fee is charged. Any held online payment from this booking stays
+									with the notary.
 								</span>
 							</li>
 							{isEnp ? (
@@ -2853,8 +2839,7 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									Any held online payment is refunded in full to the client wallet. No client
-									cancellation fee applies.
+									Any held online payment is not returned. No client cancellation fee applies.
 								</span>
 							</li>
 							<li className="flex gap-3">

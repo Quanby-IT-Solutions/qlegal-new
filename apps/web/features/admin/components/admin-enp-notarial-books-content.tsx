@@ -124,9 +124,14 @@ export function AdminEnpNotarialBooksContent() {
 			</div>
 
 			{booksQ.isError ? (
-				<p className="text-destructive text-sm">Could not load the ENP list.</p>
+				<p className="text-destructive text-sm">
+					Could not load the ENP list.
+					{booksQ.error instanceof Error && booksQ.error.message
+						? ` ${booksQ.error.message}`
+						: ""}
+				</p>
 			) : null}
-			{!booksQ.isLoading && books.length === 0 ? (
+			{booksQ.isSuccess && books.length === 0 ? (
 				<p className="text-muted-foreground text-sm">No ENP notarial books yet.</p>
 			) : null}
 			{bookQ.isLoading ? <p className="text-muted-foreground text-sm">Loading the book…</p> : null}

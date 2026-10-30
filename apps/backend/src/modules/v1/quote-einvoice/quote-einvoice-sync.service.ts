@@ -6,7 +6,6 @@ import { paymentIntents } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { CtcPaymentService } from "@/modules/v1/signed/ctc-payment.service"
-import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { esnappedIntentMetadata, QuoteEinvoiceService } from "./quote-einvoice.service"
 
@@ -28,8 +27,7 @@ export class QuoteEinvoiceSyncService {
 	constructor(
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly appointments: AppointmentsService,
-		private readonly ctcPayments: CtcPaymentService,
-		private readonly wallet: WalletService
+		private readonly ctcPayments: CtcPaymentService
 	) {}
 
 	/** Idempotent success path for the status poll (and admin retries). */
@@ -44,13 +42,9 @@ export class QuoteEinvoiceSyncService {
 
 		if (intent.status === "cancelled" && meta.supersededAt) {
 			if (meta.supersededPaidHandledAt) return "ignored"
-			const { creditedPhp } = await this.wallet.creditFromSupersededEsnappedInvoice({
-				intent,
-				reason: `Paid superseded e-invoice ${meta.esnappedReferenceNo ?? intent.id} (${meta.supersededReason ?? "quote changed"})`,
-			})
 			await this.quoteEinvoice.markSupersededPaidHandled(intent.id)
 			this.log.warn(
-				`Superseded e-Snapped invoice was paid: intent=${intent.id} ref=${meta.esnappedReferenceNo ?? "?"} credited=₱${creditedPhp} source=${source}`
+				`Superseded e-Snapped invoice was paid: intent=${intent.id} ref=${meta.esnappedReferenceNo ?? "?"} amount=₱${Math.floor(intent.amount)} stays with ENP source=${source}`
 			)
 			return "refunded"
 		}
