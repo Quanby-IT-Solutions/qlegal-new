@@ -208,6 +208,6 @@ describe("AppointmentRow", () => {
 		)
 
 		expect(screen.getByText("Awaiting client payment")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 })
