@@ -212,10 +212,11 @@ const STATUS_PILL: Record<
 		className: "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950",
 		icon: Video01Icon,
 	},
-	// Terminal and quiet, but still a definite chip — `bg-muted` is all but invisible on a card.
+	// Done and good — a light green chip, so it reads as success without competing with the
+	// solid green "In session" pill (same emerald family as `transaction-status-badge.tsx`).
 	completed: {
 		label: "Completed",
-		className: "bg-slate-200 text-slate-800 dark:bg-slate-600/40 dark:text-slate-100",
+		className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
 		icon: CheckmarkCircle02Icon,
 	},
 	cancelled: {
