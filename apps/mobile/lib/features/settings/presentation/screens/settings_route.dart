@@ -20,7 +20,9 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/settings/data/greeting_name_cache.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/settings/data/legal_content.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
@@ -66,7 +68,19 @@ Future<UserProfile?> currentProfile(Ref ref) async {
   }
 
   try {
-    return last.value = await ref.read(profileClientProvider).me();
+    final UserProfile profile = await ref.read(profileClientProvider).me();
+    last.value = profile;
+    // Kept for the next cold start without a connection (MQA-3, 2026-10-30): only the
+    // names Home greets with, never the profile. A failed write costs a greeting, not
+    // the profile, so it is not awaited, and its failure is dropped rather than left to
+    // surface as an uncaught error.
+    unawaited(
+      ref
+          .read(greetingNameCacheProvider)
+          .save(profile)
+          .catchError((Object _) {}),
+    );
+    return profile;
   } on Object catch (error) {
     // **No connection is not a different person** (MQA-3, 10/29). Pulling Home to refresh
     // offline invalidated a profile the app had just shown, the fetch failed, and Home lost
@@ -91,6 +105,23 @@ class _LastProfile {
 final Provider<_LastProfile> _lastProfileProvider = Provider<_LastProfile>(
   (Ref ref) => _LastProfile(),
 );
+
+/// Where Home's greeting names are kept between launches. Its own provider so tests can
+/// substitute the vault, as DOC-2's cache does.
+final Provider<GreetingNameCache> greetingNameCacheProvider =
+    Provider<GreetingNameCache>(
+      (Ref ref) =>
+          const GreetingNameCache(FlutterSecureKeyValueStore(qSecureStorage)),
+    );
+
+/// The greeting kept from the last profile, for Home to fall back on when [currentProfile]
+/// has nothing: a cold start without a connection (MQA-3, 2026-10-30). Null without a
+/// session, so a signed-out screen never names anyone.
+final FutureProvider<CachedGreeting?> cachedGreetingProvider =
+    FutureProvider<CachedGreeting?>((Ref ref) async {
+      if (!ref.watch(hasValidSessionProvider)) return null;
+      return ref.watch(greetingNameCacheProvider).read();
+    });
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
 @Riverpod(keepAlive: true)

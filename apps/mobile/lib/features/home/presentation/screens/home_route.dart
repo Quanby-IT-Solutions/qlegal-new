@@ -104,7 +104,11 @@ class HomeRoute extends ConsumerWidget {
           // WIR-11 — the real first name. Null while loading or when the fetch failed,
           // which NAV-1 already draws as "Welcome back!" — greeting someone by a blank, or
           // by "user", is worse than greeting them warmly without a name.
-          firstName: ref.watch(currentProfileProvider).value?.greetingName,
+          // ...and, offline from a cold start, the name kept from the last profile
+          // (MQA-3, 2026-10-30), so the greeting does not forget who it is talking to.
+          firstName:
+              ref.watch(currentProfileProvider).value?.greetingName ??
+              ref.watch(cachedGreetingProvider).value?.first,
         );
 
     final List<PendingIenSigning> pending =
@@ -144,7 +148,8 @@ class HomeRoute extends ConsumerWidget {
         // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
         onOpenSettings: () => context.push(AppRoutes.settings),
         initials: QScreenHeader.initialsFrom(
-          ref.watch(currentProfileProvider).value?.name,
+          ref.watch(currentProfileProvider).value?.name ??
+              ref.watch(cachedGreetingProvider).value?.name,
         ),
         // QC-9 (D-4): QChat's home. Only with a signed-in profile, since Messages is gated
         // on a session. Pushed, as Settings is: a thread is somewhere the user comes back

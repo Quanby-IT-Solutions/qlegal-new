@@ -141,6 +141,10 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // so the list's clear would take these records first and leave the files unnamed.
     () => ref.read(savedDocumentStoreProvider).clearAll(),
     () => ref.read(documentListCacheProvider).clearAll(),
+    // Home's kept greeting (MQA-3, 2026-10-30): a person's name, so it goes with the
+    // account like the list above, and the next user of a shared handset is not greeted
+    // as the last one.
+    () => ref.read(greetingNameCacheProvider).clear(),
     // NOT-1's push registration and stored messages (FR-NOT-01, FR-AU-05). The device
     // token is retired with the backend *and* deleted locally; a live token surviving
     // means the next user of a shared handset receives the last one's notifications, and
@@ -164,6 +168,7 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
       final ProviderContainer container = ref.container;
       // SET-1's account card and NAV-1's greeting. The reported symptom of `QA-AUTH-2`.
       container.invalidate(currentProfileProvider);
+      container.invalidate(cachedGreetingProvider);
       // DOC-2's list. The cache is cleared above; without this the previous user's titles
       // and reference numbers stay on screen until a fetch happens to replace them.
       container.invalidate(documentListControllerProvider);
