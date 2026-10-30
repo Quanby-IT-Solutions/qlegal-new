@@ -189,7 +189,18 @@ export function IdentityVerificationCard({
 			<div className="space-y-1">
 				<p className="text-muted-foreground text-xs font-medium">Status</p>
 				<div className="flex flex-wrap items-center gap-2">
-					<Badge variant={duplicateBlocked ? "destructive" : "outline"} className="w-fit">
+					<Badge
+						variant={duplicateBlocked ? "destructive" : "outline"}
+						className={cn(
+							"w-fit",
+							!duplicateBlocked &&
+								profile.identityStatus === "verified" &&
+								"border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
+							!duplicateBlocked &&
+								profile.identityStatus === "pending" &&
+								"border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+						)}
+					>
 						{duplicateBlocked ? "Blocked" : statusLabel(profile.identityStatus)}
 					</Badge>
 					{identityVerified && profile.identityDedupeEnrolled ? (
@@ -268,7 +279,16 @@ export function IdentityVerificationCard({
 				<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
-						<p className="text-sm font-medium">{idTypeDisplay}</p>
+						{idTypeLabel ? (
+							<p className="text-sm font-medium">{idTypeDisplay}</p>
+						) : (
+							<Badge
+								variant="outline"
+								className="w-fit border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+							>
+								{idTypeDisplay}
+							</Badge>
+						)}
 					</div>
 					{expiryKind === "dated" && profile.governmentIdExpiry ? (
 						<div className="space-y-1">

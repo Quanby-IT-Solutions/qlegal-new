@@ -44,7 +44,17 @@ export function DailyLivenessCard({ profile, className }: DailyLivenessCardProps
 							lobby on your first session of the day. Later sessions reuse that pass.
 						</CardDescription>
 					</div>
-					<Badge variant={isComplete ? "default" : statusPending ? "outline" : "secondary"}>
+					<Badge
+						variant="outline"
+						className={cn(
+							"shrink-0",
+							isComplete
+								? "border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100"
+								: statusPending
+									? undefined
+									: "border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+						)}
+					>
 						{isComplete ? "Complete" : statusPending ? "Checking…" : "Pending"}
 					</Badge>
 				</div>
