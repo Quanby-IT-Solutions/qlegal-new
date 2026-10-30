@@ -94,8 +94,13 @@ function MessagesContent() {
 					{isClientQChat ? <MessagesWhoPanel /> : <MessagesDetailsPanel />}
 				</div>
 			</div>
+			{/*
+			 * Tablet only: at xl the panel lives in the right column, and on a phone the
+			 * conversation list is the whole point of the screen — a 46vh directory beneath
+			 * it ate half the viewport before the first conversation could be read.
+			 */}
 			{isClientQChat && !selectedId ? (
-				<div className="max-h-[46vh] overflow-y-auto border-t xl:hidden">
+				<div className="hidden max-h-[46vh] overflow-y-auto border-t md:block xl:hidden">
 					<MessagesWhoPanel />
 				</div>
 			) : null}

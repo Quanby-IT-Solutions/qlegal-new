@@ -19,9 +19,9 @@ describe("QuotePaymentDeadlineControl", () => {
 		mutate.mockClear()
 		render(<QuotePaymentDeadlineControl appointmentId="apt_1" />)
 
-		await user.click(screen.getByRole("button", { name: "Set payment deadline" }))
+		await user.click(screen.getByRole("button", { name: "Send payment notice" }))
 		await user.click(screen.getByRole("button", { name: "1 hour" }))
-		await user.click(screen.getByRole("button", { name: "Start deadline · 1 hour" }))
+		await user.click(screen.getByRole("button", { name: "Send notice · 1 hour" }))
 
 		expect(mutate).toHaveBeenCalledWith(
 			{ id: "apt_1", durationMinutes: 60 },
@@ -31,7 +31,7 @@ describe("QuotePaymentDeadlineControl", () => {
 		await user.click(screen.getByRole("button", { name: "Days" }))
 		await user.clear(screen.getByRole("spinbutton", { name: "Custom payment window" }))
 		await user.type(screen.getByRole("spinbutton", { name: "Custom payment window" }), "2")
-		await user.click(screen.getByRole("button", { name: "Start deadline · 2 days" }))
+		await user.click(screen.getByRole("button", { name: "Send notice · 2 days" }))
 
 		expect(mutate).toHaveBeenLastCalledWith(
 			{ id: "apt_1", durationMinutes: 2 * 24 * 60 },
@@ -44,12 +44,35 @@ describe("QuotePaymentDeadlineControl", () => {
 		mutate.mockClear()
 		render(<QuotePaymentDeadlineControl appointmentId="apt_1" />)
 
-		await user.click(screen.getByRole("button", { name: "Set payment deadline" }))
+		await user.click(screen.getByRole("button", { name: "Send payment notice" }))
 		await user.clear(screen.getByRole("spinbutton", { name: "Custom payment window" }))
 		await user.type(screen.getByRole("spinbutton", { name: "Custom payment window" }), "10")
 
 		expect(screen.getByText("Use 15 minutes up to 7 days.")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Start deadline" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Send notice" })).toBeDisabled()
 		expect(mutate).not.toHaveBeenCalled()
+	})
+
+	it("keeps change deadline after a notice is already out", async () => {
+		const user = userEvent.setup()
+		mutate.mockClear()
+		render(
+			<QuotePaymentDeadlineControl
+				appointmentId="apt_1"
+				quoteExpiresAt="2026-10-29T01:00:00.000Z"
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: "Change deadline" }))
+		expect(
+			screen.getByText(/A new window replaces the current one and starts from now/)
+		).toBeVisible()
+		await user.click(screen.getByRole("button", { name: "1 hour" }))
+		await user.click(screen.getByRole("button", { name: "Update deadline · 1 hour" }))
+
+		expect(mutate).toHaveBeenCalledWith(
+			{ id: "apt_1", durationMinutes: 60 },
+			expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
+		)
 	})
 })
