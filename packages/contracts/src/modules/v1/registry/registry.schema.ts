@@ -196,6 +196,24 @@ export const AdminEnpNotarialBookSchema = z.object({
 })
 export type AdminEnpNotarialBook = z.infer<typeof AdminEnpNotarialBookSchema>
 
+/** Manila day when that month's ENB may be uploaded to SCP before the month ends. */
+export const ScpEnbSubmitScheduleSchema = z.object({
+	enabledOn: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.nullable(),
+	updatedAt: z.string().nullable(),
+})
+export type ScpEnbSubmitSchedule = z.infer<typeof ScpEnbSubmitScheduleSchema>
+
+export const SetScpEnbSubmitScheduleSchema = z.object({
+	enabledOn: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.nullable(),
+})
+export type SetScpEnbSubmitSchedule = z.infer<typeof SetScpEnbSubmitScheduleSchema>
+
 /** Deployment-level facts printed on the notarial register export. */
 export const RegistryExportContextSchema = z.object({
 	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */

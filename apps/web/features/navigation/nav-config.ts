@@ -168,6 +168,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Submit SCP Date",
+		shortLabel: "SCP Date",
+		href: "/admin/submit-scp-date" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Compliance Audit",
 		shortLabel: "Audit",
 		href: "/admin/compliance" as Route,

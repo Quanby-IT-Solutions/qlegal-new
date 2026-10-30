@@ -4536,6 +4536,7 @@ export class AppointmentsService {
 				title: row.title,
 				windowLabel: formatQuotePaymentWindow(durationMinutes),
 				deadlineAt,
+				replaced: row.quoteExpiresAt ? "yes" : "no",
 				reviewUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
 			})
 		} catch (error) {

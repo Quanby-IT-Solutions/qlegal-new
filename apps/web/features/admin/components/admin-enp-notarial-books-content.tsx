@@ -93,14 +93,20 @@ export function AdminEnpNotarialBooksContent() {
 						Electronic notary
 					</label>
 					<Select
-						value={enpUserId}
+						value={enpUserId || null}
 						onValueChange={value => setEnpUserId(value ?? "")}
 						disabled={booksQ.isLoading || books.length === 0}
 					>
 						<SelectTrigger id="enp-book-select" className="w-full">
-							<SelectValue
-								placeholder={booksQ.isLoading ? "Loading notaries…" : "Select an ENP"}
-							/>
+							<SelectValue>
+								{(value: string | null) => {
+									const book = books.find(item => item.enpUserId === value)
+									if (!book) {
+										return booksQ.isLoading ? "Loading notaries…" : "Select an ENP"
+									}
+									return `${book.name}${book.commissionNumber ? ` · ${book.commissionNumber}` : ""} (${book.actCount})`
+								}}
+							</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							{books.map(book => (
@@ -118,9 +124,14 @@ export function AdminEnpNotarialBooksContent() {
 			</div>
 
 			{booksQ.isError ? (
-				<p className="text-destructive text-sm">Could not load the ENP list.</p>
+				<p className="text-destructive text-sm">
+					Could not load the ENP list.
+					{booksQ.error instanceof Error && booksQ.error.message
+						? ` ${booksQ.error.message}`
+						: ""}
+				</p>
 			) : null}
-			{!booksQ.isLoading && books.length === 0 ? (
+			{booksQ.isSuccess && books.length === 0 ? (
 				<p className="text-muted-foreground text-sm">No ENP notarial books yet.</p>
 			) : null}
 			{bookQ.isLoading ? <p className="text-muted-foreground text-sm">Loading the book…</p> : null}

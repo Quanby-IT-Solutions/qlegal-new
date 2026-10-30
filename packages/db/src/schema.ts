@@ -2646,6 +2646,20 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 }))
 
 /**
+ * Super-admin day when the current month's ENB may be uploaded to the Supreme Court
+ * before that month ends. Single row, id = "singleton". Null keeps the month-end rule.
+ */
+export const scpEnbSubmitSchedule = createTable("scp_enb_submit_schedule", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	/** Manila calendar day `YYYY-MM-DD`. That month's book can be submitted on or after this day. */
+	enabledOn: t.text("enabled_on"),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+/**
  * Runtime platform module kill-switches (super_admin).
  * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
  */
@@ -6658,6 +6672,7 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		scpEnbSubmitSchedule,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,
@@ -8069,6 +8084,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		scpEnbSubmitSchedule,
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,

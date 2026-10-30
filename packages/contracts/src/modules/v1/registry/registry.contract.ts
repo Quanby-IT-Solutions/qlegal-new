@@ -19,6 +19,8 @@ import {
 	RegistryActIdSchema,
 	RegistryActSchema,
 	RegistryExportContextSchema,
+	ScpEnbSubmitScheduleSchema,
+	SetScpEnbSubmitScheduleSchema,
 	SaveEnpLedgerSignatureSchema,
 	SendCtcQuoteSchema,
 	EmailMonthlyNotarialBookResultSchema,
@@ -94,6 +96,25 @@ export const registryContract = {
 		})
 		.input(z.object({ enpUserId: z.string().min(1) }))
 		.output(AdminEnpNotarialBookSchema),
+
+	getScpEnbSubmitSchedule: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/scp-submit-date",
+			summary: "Day when the current month's ENB may be uploaded to the Supreme Court",
+			tags: ["Registry"],
+		})
+		.output(ScpEnbSubmitScheduleSchema),
+
+	setScpEnbSubmitSchedule: oc
+		.route({
+			method: "PUT",
+			path: "/registry/admin/scp-submit-date",
+			summary: "Set or clear the day when the current month's ENB may be uploaded",
+			tags: ["Registry"],
+		})
+		.input(SetScpEnbSubmitScheduleSchema)
+		.output(ScpEnbSubmitScheduleSchema),
 
 	saveLedgerSignature: oc
 		.route({

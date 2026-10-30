@@ -391,8 +391,9 @@ describe("quote lifecycle transactional emails", () => {
 			windowLabel: "1 hour",
 			deadlineAt: "Oct 29, 2026, 9:00 AM",
 		})
-		expect(deadline.subject).toBe("Your notary set a payment deadline")
-		expect(deadline.text).toContain("gave you 1 hour to pay")
+		expect(deadline.subject).toBe("Your notary sent a payment notice")
+		expect(deadline.text).toContain("sent a payment notice")
+		expect(deadline.text).toContain("1 hour to pay")
 		expect(deadline.text).toContain("Oct 29, 2026, 9:00 AM")
 	})
 
@@ -406,9 +407,26 @@ describe("quote lifecycle transactional emails", () => {
 			reviewUrl: "http://localhost:3001/appointments/apt_1",
 		})
 
-		expect(mail.subject).toBe("Your notary set a payment deadline")
-		expect(mail.text).toContain("gave you 2 hours")
+		expect(mail.subject).toBe("Your notary sent a payment notice")
+		expect(mail.text).toContain("sent a payment notice")
+		expect(mail.text).toContain("2 hours")
 		expect(mail.text).toContain("Pay by Oct 29, 2026, 6:00 PM")
 		expect(mail.text).toContain("http://localhost:3001/appointments/apt_1")
+	})
+
+	it("tells the client when the notary replaces the payment window", () => {
+		const mail = renderTransactionalEmail("quote_payment_deadline", {
+			name: "Ada Client",
+			enpName: "Atty. M. Reyes",
+			title: "Deed of Absolute Sale",
+			windowLabel: "30 minutes",
+			deadlineAt: "Oct 29, 2026, 6:30 PM",
+			replaced: "yes",
+			reviewUrl: "http://localhost:3001/appointments/apt_1",
+		})
+
+		expect(mail.subject).toBe("Your notary updated the payment deadline")
+		expect(mail.text).toContain("replaced the payment window")
+		expect(mail.text).toContain("30 minutes from now")
 	})
 })

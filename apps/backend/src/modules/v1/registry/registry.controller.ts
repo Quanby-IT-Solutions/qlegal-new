@@ -57,8 +57,14 @@ async function resolveRegistryEnpUserId(
 	return userId
 }
 
-function assertSuperAdmin(context: unknown): void {
-	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+function assertSuperAdmin(req: Request, session: UserSession, context: unknown): void {
+	if (!session.user?.id) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	}
+	const qlegal =
+		(context as { qlegal: QlegalSessionContext | null }).qlegal ??
+		req.qlegalSessionContext ??
+		null
 	if (qlegal?.role !== "super_admin") {
 		throw new ORPCError("FORBIDDEN", { message: "Super admin access required" })
 	}
@@ -170,17 +176,35 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.listAdminEnpBooks)
-	async listAdminEnpBooks() {
+	async listAdminEnpBooks(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.listAdminEnpBooks).handler(async ({ context }) => {
-			assertSuperAdmin(context)
+			assertSuperAdmin(req, session, context)
 			return this.service.listAdminEnpNotarialBooks()
 		})
 	}
 
+	@Implement(v1.registry.getScpEnbSubmitSchedule)
+	async getScpEnbSubmitSchedule(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.getScpEnbSubmitSchedule).handler(async ({ context }) => {
+			assertSuperAdmin(req, session, context)
+			return this.service.getScpEnbSubmitSchedule()
+		})
+	}
+
+	@Implement(v1.registry.setScpEnbSubmitSchedule)
+	async setScpEnbSubmitSchedule(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.setScpEnbSubmitSchedule).handler(async ({ input, context }) => {
+			assertSuperAdmin(req, session, context)
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setScpEnbSubmitSchedule(input.enabledOn, actorId)
+		})
+	}
+
 	@Implement(v1.registry.getAdminEnpBook)
-	async getAdminEnpBook() {
+	async getAdminEnpBook(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.getAdminEnpBook).handler(async ({ input, context }) => {
-			assertSuperAdmin(context)
+			assertSuperAdmin(req, session, context)
 			const book = await this.service.getAdminEnpNotarialBook(input.enpUserId)
 			if (!book) throw new ORPCError("NOT_FOUND", { message: "ENP not found" })
 			return {
