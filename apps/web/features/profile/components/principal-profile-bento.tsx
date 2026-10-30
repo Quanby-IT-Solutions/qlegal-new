@@ -171,13 +171,13 @@ export function PrincipalProfileBento({
 				</div>
 			</header>
 
-			<div className="grid items-start gap-4 lg:grid-cols-12">
-				<div className="flex min-w-0 flex-col gap-4 lg:col-span-6 xl:col-span-7">
+			<div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-3">
+				<div className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-7">
 					{personalInformationCard}
 					{accountTypeCard}
 					{walletCard}
 				</div>
-				<aside className="flex min-w-0 flex-col gap-4 lg:col-span-6 xl:col-span-5">
+				<aside className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-5">
 					{identityCard}
 				</aside>
 			</div>

@@ -33,9 +33,9 @@ export function DailyLivenessCard({ profile, className }: DailyLivenessCardProps
 	return (
 		<Card
 			id="profile-daily-liveness"
-			className={cn("border-border/80 scroll-mt-24 shadow-sm", className)}
+			className={cn("border-border/80 scroll-mt-24 shadow-sm lg:gap-3 lg:py-3", className)}
 		>
-			<CardHeader className="space-y-2 pb-3">
+			<CardHeader className="space-y-2 pb-3 lg:pb-1">
 				<div className="flex items-start justify-between gap-3">
 					<div className="space-y-1">
 						<CardTitle className="text-base">Today&apos;s liveness</CardTitle>
