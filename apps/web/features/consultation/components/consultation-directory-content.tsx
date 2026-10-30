@@ -40,11 +40,10 @@ import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 const ANY = "any"
 const DIRECTORY_PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
 
-type SortOption = "recommended" | "rating" | "name"
+type SortOption = "recommended" | "name"
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "recommended", label: "Recommended" },
-	{ value: "rating", label: "Highest rated" },
 	{ value: "name", label: "Name (A–Z)" },
 ]
 
@@ -86,10 +85,10 @@ function FilterField({
 /**
  * Every branch ends in the rotation, never in the order the query happened to return.
  *
- * `rating` and `reviewCount` are zero for everyone until ratings are stored server-side, so
- * without a last tiebreaker each of these collapses to database order and the same people
- * lead the list on every visit. See `directory-rotation` for why that is a shuffle and not a
- * ranking.
+ * There is no rating sort because there are no ratings: the directory returns zero for
+ * everyone until reviews are stored server-side, and a dropdown option that sorts a column
+ * of zeros is a control that does nothing. See `directory-rotation` for why the tiebreaker
+ * is a shuffle and not a ranking.
  */
 function compareLawyers(sort: SortOption, rank: Map<string, number>) {
 	const rotation = (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) =>
@@ -98,10 +97,7 @@ function compareLawyers(sort: SortOption, rank: Map<string, number>) {
 		if (sort === "name") {
 			return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b)) || rotation(a, b)
 		}
-		if (sort === "rating") {
-			return b.rating - a.rating || b.reviewCount - a.reviewCount || rotation(a, b)
-		}
-		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating || rotation(a, b)
+		return Number(b.isOnline) - Number(a.isOnline) || rotation(a, b)
 	}
 }
 

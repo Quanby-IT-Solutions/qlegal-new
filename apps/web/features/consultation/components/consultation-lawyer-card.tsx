@@ -1,13 +1,9 @@
 "use client"
 
-import { StarIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
-import { cn } from "@/core/lib/utils"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
 import { ConsultationProfileChatQr } from "./consultation-profile-chat-qr"
@@ -109,31 +105,12 @@ export function ConsultationLawyerCard({
 							</div>
 						) : null}
 
+						{/* No rating figure: the platform does not store reviews yet, so every card
+						    would read "New · No reviews yet" — a feature-shaped empty state. */}
 						<div className="space-y-1 pt-1">
 							<p className="text-foreground text-sm font-medium">
 								{purpose === "notarization" ? "Remote notarization" : "Online consultation"}
 							</p>
-							<div className="flex flex-wrap items-end gap-x-6 gap-y-1">
-								<div>
-									<p
-										className={cn(
-											"flex items-center gap-1 text-base font-semibold tabular-nums",
-											lawyer.reviewCount > 0 ? "text-foreground" : "text-muted-foreground"
-										)}
-									>
-										{lawyer.reviewCount > 0 ? lawyer.rating.toFixed(2) : "New"}
-										<HugeiconsIcon
-											icon={StarIcon}
-											strokeWidth={0}
-											className="size-4 fill-amber-400 text-amber-400"
-											aria-hidden
-										/>
-									</p>
-									<p className="text-muted-foreground text-xs">
-										{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
-									</p>
-								</div>
-							</div>
 						</div>
 					</div>
 				</div>
