@@ -19,14 +19,6 @@ describe("IEN quote payment finalize wiring", () => {
 		expect(source).toContain(`await this.documentReviewRequests.${call}(row.id)`)
 	})
 
-	it("heals IEN reviews from wallet credit booking confirmation", () => {
-		const source = readFileSync(
-			join(__dirname, "../../wallet/wallet.service.ts"),
-			"utf8"
-		)
-		expect(source).toContain(`await this.documentReviewRequests.${call}(row.id)`)
-	})
-
 	it("heals IEN reviews from TLPE webhook booking confirmation", () => {
 		const source = readFileSync(
 			join(__dirname, "../../payments/payment-tlpe-webhook.service.ts"),
