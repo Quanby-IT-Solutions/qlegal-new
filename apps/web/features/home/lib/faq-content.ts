@@ -571,11 +571,8 @@ export const faqs: FaqEntry[] = [
 				text: "Cancellation during an ongoing notarization session",
 			},
 			{
-				type: "ul",
-				items: [
-					"First cancellation: The cancellation fee is waived.",
-					"Second and subsequent cancellations: A ₱75 cancellation fee will apply when the cancellation is initiated by the client/signatory during an ongoing session.",
-				],
+				type: "p",
+				text: "Client-initiated cancellations and client no-shows do not add a platform cancellation fee to a later quote. Online payments already made for a cancelled appointment are not returned as wallet credit.",
 			},
 			{
 				type: "h",
@@ -594,7 +591,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "A ₱50 no-show fee applies if the client/signatory fails to appear or participate during the scheduled notarization session.",
+				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. No deferred platform no-show fee is added to a later quote.",
 			},
 			{
 				type: "p",

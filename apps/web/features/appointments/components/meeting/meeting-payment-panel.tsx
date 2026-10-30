@@ -374,15 +374,6 @@ export function MeetingPaymentPanel({
 							) : null}
 						</div>
 						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
-						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
-								{(status.outstandingCancellationFeeCount ?? 0) > 1
-									? ` fees (${status.outstandingCancellationFeeCount})`
-									: " fee"}{" "}
-								— billed with this payment (no MDR/VAT on this line).
-							</p>
-						) : null}
 						{chargePhp < totalFeePhp ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{formatFeePhp(totalFeePhp - chargePhp)} is already covered. Pay the remaining{" "}

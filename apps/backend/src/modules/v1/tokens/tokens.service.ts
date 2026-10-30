@@ -3785,10 +3785,7 @@ export class TokensService {
 			qreditsConsumed,
 			row?.quoteVatApplied ?? false
 		).totalPhp
-		const outstanding = row?.clientUserId
-			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
-			: 0
-		return breakdownTotal + outstanding
+		return breakdownTotal
 	}
 
 	/** Debit wallet tokens for a quote and prefer cancel-origin remaining for segmentation. */

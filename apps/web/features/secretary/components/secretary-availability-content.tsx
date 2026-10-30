@@ -39,7 +39,7 @@ export function SecretaryAvailabilityContent() {
 				</label>
 				<Select
 					value={selectedId || undefined}
-					onValueChange={value => setEnpUserId(value)}
+					onValueChange={value => setEnpUserId(value ?? "")}
 					disabled={enpsQ.isPending || enps.length === 0}
 				>
 					<SelectTrigger id="secretary-availability-enp" className="mt-2 w-full">

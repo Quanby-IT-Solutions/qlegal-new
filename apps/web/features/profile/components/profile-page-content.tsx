@@ -25,7 +25,6 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
@@ -1355,7 +1354,6 @@ export function ProfilePageContent({
 						id="profile-wallet"
 						className="bg-card border-border/80 scroll-mt-24 rounded-xl border p-5 shadow-sm empty:hidden"
 					>
-						<ClientWalletBanner />
 					</div>
 				) : undefined
 			}

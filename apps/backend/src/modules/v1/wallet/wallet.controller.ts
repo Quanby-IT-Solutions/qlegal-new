@@ -51,22 +51,6 @@ function resolveQlegalAuth(
 export class WalletController {
 	constructor(private readonly service: WalletService) {}
 
-	@Implement(v1.wallet.get)
-	async get(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.wallet.get).handler(async ({ context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() => this.service.getWallet(ctx))
-		})
-	}
-
-	@Implement(v1.wallet.listLedger)
-	async listLedger(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.wallet.listLedger).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() => this.service.listLedger(ctx, input))
-		})
-	}
-
 	@Implement(v1.wallet.getEnpEarnings)
 	async getEnpEarnings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.wallet.getEnpEarnings).handler(async ({ context }) => {
@@ -83,11 +67,4 @@ export class WalletController {
 		})
 	}
 
-	@Implement(v1.wallet.requestRefund)
-	async requestRefund(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.wallet.requestRefund).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() => this.service.requestRefund(ctx, input))
-		})
-	}
 }

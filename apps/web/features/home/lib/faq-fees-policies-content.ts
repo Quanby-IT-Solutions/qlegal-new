@@ -290,7 +290,7 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the ENP does not join within 10 minutes after the session starts, the client may close the appointment as a notary no-show. Any held online payment is refunded in full to the client wallet, and no client cancellation fee applies. The client should be offered free rescheduling or a refund consistent with Section 6.",
+				text: "If the ENP does not join within 10 minutes after the session starts, the client may close the appointment as a notary no-show. No client cancellation fee applies. The client should be offered free rescheduling consistent with Section 6.",
 			},
 			{
 				type: "h",

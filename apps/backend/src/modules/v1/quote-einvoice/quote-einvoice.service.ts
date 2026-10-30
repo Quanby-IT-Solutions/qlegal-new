@@ -6,7 +6,6 @@ import type { EsnappedInvoiceSummary, MeetingFeeBreakdown } from "@repo/contract
 import {
 	appointmentDocuments,
 	appointments,
-	clientCancellationFeeDebts,
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
@@ -27,7 +26,6 @@ import {
 	type EsnappedInvoiceStatus,
 } from "@/services/esnapped/esnapped-invoices"
 import {
-	applyEsnappedCreditToItems,
 	buildEsnappedBilling,
 	buildEsnappedCustomer,
 	buildEsnappedInvoiceRequest,
@@ -89,21 +87,6 @@ export type EsnappedIntentMetadata = {
 	accountUnavailable?: boolean
 }
 
-/**
- * Client wallet credit applied to booking/review quotes. Implemented by WalletService, which
- * registers itself at startup so this module stays free of domain-module imports.
- */
-export interface QuoteWalletCredit {
-	reserveForQuote(input: {
-		appointmentId: string
-		clientUserId: string
-		workspaceSubOrgId?: string | null
-		quoteTotalPhp: number
-	}): Promise<number>
-	releaseQuoteCredit(appointmentId: string): Promise<number>
-	confirmQuoteCoveredByCredit(appointmentId: string): Promise<void>
-}
-
 export type EsnappedPollResult = {
 	status: EsnappedInvoiceStatus | null
 	paid: boolean
@@ -157,7 +140,6 @@ export function esnappedInvoiceSummary(
 export class QuoteEinvoiceService {
 	private readonly log = new Logger(QuoteEinvoiceService.name)
 	private readonly inflightPolls = new Map<string, Promise<EsnappedPollResult | null>>()
-	private walletCredit: QuoteWalletCredit | null = null
 
 	constructor(
 		private readonly esnapped: EsnappedService,
@@ -167,10 +149,6 @@ export class QuoteEinvoiceService {
 
 	isEnabled(): boolean {
 		return this.esnapped.isEnabled()
-	}
-
-	registerWalletCredit(credit: QuoteWalletCredit): void {
-		this.walletCredit = credit
 	}
 
 	/**
@@ -269,8 +247,6 @@ export class QuoteEinvoiceService {
 				provider: "esnapped",
 				metadata: {
 					feeBreakdown: pricing.breakdown,
-					outstandingCancellationFeesPhp: pricing.outstandingCancellationFeesPhp,
-					walletAppliedPhp: 0,
 					issueAttempts: 0,
 				} satisfies EsnappedIntentMetadata,
 				createdAt: now,
@@ -513,18 +489,13 @@ export class QuoteEinvoiceService {
 	 * Cancel open esnapped intents for a target. The portal has PATCH /invoices/{id}/cancel,
 	 * but this path does not call it: sent invoices are flagged `needsManualVoid` and keep
 	 * being polled in case the client pays them anyway.
-	 * For appointment quotes, wallet credit held by the quote is returned to the client unless
-	 * `keepWalletCredit` is set (the caller re-reserves it for a replacement invoice).
 	 */
 	async supersedeOpen(
 		target: { appointmentId?: string; enbAccessRequestId?: string },
 		reason: string,
 		supersededBy: string | null = null,
-		opts?: { keepWalletCredit?: boolean }
+		_opts?: { keepWalletCredit?: boolean }
 	): Promise<number> {
-		if (target.appointmentId && !opts?.keepWalletCredit) {
-			await this.walletCredit?.releaseQuoteCredit(target.appointmentId)
-		}
 		const targetCond = target.appointmentId
 			? and(
 					eq(paymentIntents.appointmentId, target.appointmentId),
@@ -773,7 +744,7 @@ export class QuoteEinvoiceService {
 		return row
 	}
 
-	/** Client total for a quote appointment (notarial fees + platform fees + pending cancellation fees). */
+	/** Client total for a quote appointment (notarial fees + platform fees). */
 	async appointmentPricing(apt: typeof appointments.$inferSelect): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
@@ -800,31 +771,12 @@ export class QuoteEinvoiceService {
 			vatApplicable: apt.quoteVatApplied,
 			includeProcessingFee: false,
 		})
-		const outstandingCancellationFeesPhp =
-			notarialFeePhp > 0 ? await this.sumPendingCancellationFeePhp(apt.clientUserId) : 0
 		return {
 			notarialFeePhp,
 			breakdown,
-			outstandingCancellationFeesPhp,
-			totalPhp: notarialFeePhp > 0 ? breakdown.totalPhp + outstandingCancellationFeesPhp : 0,
+			outstandingCancellationFeesPhp: 0,
+			totalPhp: notarialFeePhp > 0 ? breakdown.totalPhp : 0,
 		}
-	}
-
-	private async sumPendingCancellationFeePhp(clientUserId: string): Promise<number> {
-		const [row] = await db
-			.select({
-				total: sql<number>`coalesce(sum(${clientCancellationFeeDebts.amountPhp}), 0)`.mapWith(
-					Number
-				),
-			})
-			.from(clientCancellationFeeDebts)
-			.where(
-				and(
-					eq(clientCancellationFeeDebts.clientUserId, clientUserId),
-					eq(clientCancellationFeeDebts.status, "pending")
-				)
-			)
-		return Math.max(0, Math.floor(row?.total ?? 0))
 	}
 
 	private async loadIssueContext(intent: PaymentIntentRow): Promise<{
@@ -929,17 +881,12 @@ export class QuoteEinvoiceService {
 					.join(" ")
 			: null
 
-		const walletCreditPhp = Math.max(0, Math.floor(meta.walletAppliedPhp ?? 0))
-		const items = applyEsnappedCreditToItems(
-			buildEsnappedQuoteItems(documents, {
-				qreditsConsumed: breakdown.qreditsConsumed,
-				qreditsFeePhp: breakdown.qreditsFeePhp,
-				processingFeePhp: breakdown.processingFeePhp,
-				vatPhp: breakdown.vatPhp,
-				outstandingCancellationFeesPhp: meta.outstandingCancellationFeesPhp ?? 0,
-			}),
-			walletCreditPhp
-		)
+		const items = buildEsnappedQuoteItems(documents, {
+			qreditsConsumed: breakdown.qreditsConsumed,
+			qreditsFeePhp: breakdown.qreditsFeePhp,
+			processingFeePhp: breakdown.processingFeePhp,
+			vatPhp: breakdown.vatPhp,
+		})
 		if (sumEsnappedItems(items) !== Math.floor(intent.amount)) {
 			throw new Error(
 				`e-Snapped line items (${sumEsnappedItems(items)}) do not match intent amount (${intent.amount})`
@@ -972,7 +919,6 @@ export class QuoteEinvoiceService {
 				tin: enp?.tin,
 				vatRegistered: enp ? enp.vatRegistrationType === "vat" : null,
 				context,
-				walletCreditPhp,
 			}),
 		}
 	}
