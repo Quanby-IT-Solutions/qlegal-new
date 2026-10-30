@@ -388,6 +388,7 @@ class SignedDocumentRecord {
     this.documentType,
     this.registryEntryHint,
     this.registryActId,
+    this.documentCode,
     this.completedAt,
     this.ctc,
     this.voidRequest = const VoidRequest(stage: VoidStage.available),
@@ -416,6 +417,11 @@ class SignedDocumentRecord {
   /// **Void is offered only where one exists.** There is nothing to void without a
   /// registry entry, which is exactly the rule web applies (`canRequestVoid`).
   final String? registryActId;
+
+  /// The DocOnChain code the seal's QR carries (`doconchainDocumentCode`), from the
+  /// document's registry entry. Prefills Verify from this document's page; null until the
+  /// entry records one, and then Verify opens empty as before.
+  final String? documentCode;
 
   /// When the notarial act was completed, as the server records it (`completedAt`).
   ///
@@ -501,6 +507,7 @@ class SignedDocumentRecord {
       documentType: json['documentType'] as String?,
       registryEntryHint: json['registryEntryHint'] as String?,
       registryActId: json['registryActId'] as String?,
+      documentCode: json['doconchainDocumentCode'] as String?,
       completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
       ctc: ctc is Map<String, Object?>
           ? CertifiedCopyRequest.fromJson(ctc)
@@ -525,6 +532,7 @@ class SignedDocumentRecord {
         documentType: documentType,
         registryEntryHint: registryEntryHint,
         registryActId: registryActId,
+        documentCode: documentCode,
         completedAt: completedAt,
         ctc: next,
         voidRequest: voidRequest,

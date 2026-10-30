@@ -223,11 +223,13 @@ class _QSignaturePadState extends State<QSignaturePad> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
+            // **Always enabled** (Miguel, 2026-10-30). Disabled, SF-08 made it print the
+            // same reason as the confirm button, so an empty pad said it twice. Clearing an
+            // empty pad does nothing, so there is nothing to explain.
             QButton.secondary(
               label: widget.clearLabel,
               icon: Icons.refresh,
-              onPressed: hasSignature ? widget.controller.clear : null,
-              disabledReason: hasSignature ? null : widget.emptyConfirmReason,
+              onPressed: widget.controller.clear,
             ),
             const SizedBox(height: AppSpacing.md),
             // The SF-14 equivalent sits beside the drawn path, not behind a menu.

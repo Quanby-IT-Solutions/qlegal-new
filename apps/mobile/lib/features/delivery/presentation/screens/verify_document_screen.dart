@@ -8,12 +8,11 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// Checking a notarized document against the registry, from the document screen
 /// (`WN-246`).
 ///
-/// **The reference is typed, and that is not a shortcoming.** Web's Verify control opens
-/// the public verifier with nothing filled in, because the thing being verified is a
-/// document someone is holding — often not the one on screen, and often handed over by a
-/// third party. `POST /verify/document` takes the DocOnChain code and nothing else will
-/// do; the signed-documents payload carries no code, so there is nothing to prefill and
-/// pretending otherwise would mean checking a different document than the user meant.
+/// **Prefilled from the document page, typed or scanned otherwise.** `POST /verify/document`
+/// takes the DocOnChain code and nothing else will do. Opened from a notarized document's
+/// own page, the route passes that document's `doconchainDocumentCode` (Miguel, 2026-10-30,
+/// replacing WN-246's always-empty field, which mirrored web); the field stays editable for
+/// a document someone else handed over. Without a code it opens empty, as before.
 ///
 /// The verdict rendering is DEL-1's, deliberately: three outcomes, each with its own glyph
 /// and its own sentence, and a transport failure never rendered as "not verified".

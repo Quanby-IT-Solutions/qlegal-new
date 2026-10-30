@@ -98,4 +98,59 @@ void main() {
     await tester.tap(find.text('Affidavit'));
     expect(opened.single.status, PlainStatus.sessionEnded);
   });
+
+  group('MQA (2026-10-30) — Join counts its grace from the later end', () {
+    // Booked 02:00 for 30 min: booked end 02:30, old close 04:30.
+    DocumentSummary extended(DateTime? endsAt) => DocumentSummary(
+      id: 'a-x',
+      title: 'Affidavit',
+      status: PlainStatus.sessionLive,
+      scheduledAt: start,
+      durationMinutes: 30,
+      meetingEndsAt: endsAt,
+    );
+
+    test('an extension past the booked end moves the close with it', () {
+      final DateTime liveEnd = DateTime.utc(
+        2026,
+        10,
+        9,
+        5,
+      ); // four 30-min extensions
+      final DocumentSummary row = extended(liveEnd);
+      expect(row.joinDeadline, DateTime.utc(2026, 10, 9, 7));
+      // Joinable at 06:00, where the booked rule had closed it at 04:30.
+      expect(row.isJoinableAt(DateTime.utc(2026, 10, 9, 6)), isTrue);
+      expect(
+        row.settledAt(DateTime.utc(2026, 10, 9, 7, 1)).status,
+        PlainStatus.sessionEnded,
+      );
+    });
+
+    test('a live end before the booked end never shortens the window', () {
+      final DocumentSummary row = extended(DateTime.utc(2026, 10, 9, 2, 10));
+      expect(row.joinDeadline, DateTime.utc(2026, 10, 9, 4, 30));
+    });
+
+    test(
+      'no live end keeps the booked rule; a live end alone still closes',
+      () {
+        expect(extended(null).joinDeadline, DateTime.utc(2026, 10, 9, 4, 30));
+        final DocumentSummary untimed = DocumentSummary(
+          id: 'a-y',
+          title: 'x',
+          status: PlainStatus.sessionLive,
+          meetingEndsAt: DateTime.utc(2026, 10, 9, 3),
+        );
+        expect(untimed.joinDeadline, DateTime.utc(2026, 10, 9, 5));
+      },
+    );
+
+    test('the live end survives the cache round trip', () {
+      final DocumentSummary row = extended(DateTime.utc(2026, 10, 9, 5));
+      final DocumentSummary? back = DocumentSummary.fromJson(row.toJson());
+      expect(back?.meetingEndsAt, DateTime.utc(2026, 10, 9, 5));
+      expect(back?.joinDeadline, row.joinDeadline);
+    });
+  });
 }

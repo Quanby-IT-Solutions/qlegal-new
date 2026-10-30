@@ -336,7 +336,7 @@ class _NotarizedDocumentSectionState
             failure: _failure,
             onRequestCertifiedCopy: () => _openRequestForm(resolved),
             onPayCheckout: () => _pay(resolved),
-            onVerify: _openVerify,
+            onVerify: () => _openVerify(resolved),
             onRequestVoid: () => _openVoidForm(resolved),
             // **A control, as well as the poll.** Several stage sentences already tell the
             // user to refresh; until now the screen had no way for them to do it.
@@ -483,10 +483,17 @@ class _NotarizedDocumentSectionState
   /// Answers the push, so the control that opened it stays held while it is open — a
   /// `void` here releases the guard as soon as the screen *starts* opening, which is the
   /// window a second press lands in (see `_openPreview` on the documents list).
-  Future<void> _openVerify() {
+  ///
+  /// **Opens on this document's own code** where the server sent one (Miguel, 2026-10-30,
+  /// replacing WN-246's empty field): the user pressed Verify on this document, so the
+  /// check runs on it the way a scanned QR does, and the field stays editable.
+  Future<void> _openVerify(SignedDocumentRecord record) {
+    final String? code = record.documentCode?.trim();
     return Navigator.of(context).push<void>(
       QPage.imperative<void>(
-        builder: (BuildContext _) => const VerifyDocumentRoute(),
+        builder: (BuildContext _) => VerifyDocumentRoute(
+          initialCode: (code == null || code.isEmpty) ? null : code,
+        ),
       ),
     );
   }

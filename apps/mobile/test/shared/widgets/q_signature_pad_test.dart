@@ -177,4 +177,27 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'MQA-6 (2026-10-30) — an empty pad states its reason once; Clear stays enabled',
+    (WidgetTester tester) async {
+      await pump(tester);
+
+      // Clear used to be disabled with the same reason, so the line printed twice.
+      expect(
+        find.text('Draw your signature in the box above first.'),
+        findsOneWidget,
+      );
+      final QButton clear = tester.widget<QButton>(
+        find.widgetWithText(QButton, 'Clear and start again'),
+      );
+      expect(clear.onPressed, isNotNull);
+
+      // Pressing it on an empty pad does nothing and costs nothing.
+      await tester.tap(find.text('Clear and start again'));
+      await tester.pump();
+      expect(controller.isEmpty, isTrue);
+      expect(confirmed, isEmpty);
+    },
+  );
 }

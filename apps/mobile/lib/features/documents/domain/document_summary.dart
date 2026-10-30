@@ -50,6 +50,7 @@ class DocumentSummary {
     this.enpName,
     this.scheduledAt,
     this.durationMinutes,
+    this.meetingEndsAt,
   });
 
   final String id;
@@ -145,6 +146,10 @@ class DocumentSummary {
   /// The booked length. A consultation's is the client's choice; null where none was sent.
   final int? durationMinutes;
 
+  /// The live meeting's end as the server last moved it (`meetingEndsAt`): REN extensions
+  /// push it past the booked end. Null where no session room recorded one.
+  final DateTime? meetingEndsAt;
+
   /// Whether this was cancelled because the client never joined (NPR-3).
   ///
   /// **Its own state, because it has its own recovery.** Every other cancellation tells the
@@ -201,15 +206,26 @@ class DocumentSummary {
   /// Length assumed where the row carries none: `CreateAppointmentSchema`'s default.
   static const int defaultSessionMinutes = 60;
 
-  /// When the join window closes, or null where the row has no booked time (then it is
-  /// never judged late: no time means no evidence).
+  /// When the join window closes, or null where the row has no booked time and no live end
+  /// (then it is never judged late: no time means no evidence).
+  ///
+  /// **The grace counts from the later end** (Miguel, 2026-10-30): an extended session's
+  /// `meetingEndsAt` moves past the booked end, and Join closing at the booked end + grace
+  /// locked a client out of a meeting still running after four or more extensions.
   DateTime? get joinDeadline {
     final DateTime? at = scheduledAt;
-    if (at == null) return null;
     final int minutes = (durationMinutes ?? 0) > 0
         ? durationMinutes!
         : defaultSessionMinutes;
-    return at.add(Duration(minutes: minutes + joinGraceMinutes));
+    final DateTime? bookedEnd = at?.add(Duration(minutes: minutes));
+    final DateTime? liveEnd = meetingEndsAt;
+    final DateTime? end = switch ((bookedEnd, liveEnd)) {
+      (null, null) => null,
+      (final DateTime b, null) => b,
+      (null, final DateTime l) => l,
+      (final DateTime b, final DateTime l) => l.isAfter(b) ? l : b,
+    };
+    return end?.add(const Duration(minutes: joinGraceMinutes));
   }
 
   /// The one rule for "Join now": the server says the session is running and the join
@@ -244,6 +260,7 @@ class DocumentSummary {
           enpName: enpName,
           scheduledAt: scheduledAt,
           durationMinutes: durationMinutes,
+          meetingEndsAt: meetingEndsAt,
         )
       : this;
 
@@ -287,6 +304,7 @@ class DocumentSummary {
     'enpName': enpName,
     'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
     'durationMinutes': durationMinutes,
+    'meetingEndsAt': meetingEndsAt?.toUtc().toIso8601String(),
     // MQA-6: the routing NPR-3 relies on, dropped until now. Under the server's own keys,
     // so the readers below are the same ones the server row goes through.
     'sessionMode': sessionMode?.wireName,
@@ -337,6 +355,7 @@ class DocumentSummary {
       durationMinutes: json['durationMinutes'] is int
           ? json['durationMinutes']! as int
           : null,
+      meetingEndsAt: DateTime.tryParse(json['meetingEndsAt'] as String? ?? ''),
       // Absent in anything cached before MQA-6, which reads as unstated: what the row
       // carried before, until the next refresh.
       sessionMode: SessionMode.fromWire(json['sessionMode'] as String?),
@@ -366,7 +385,8 @@ class DocumentSummary {
       other.enpId == enpId &&
       other.enpName == enpName &&
       other.scheduledAt == scheduledAt &&
-      other.durationMinutes == durationMinutes;
+      other.durationMinutes == durationMinutes &&
+      other.meetingEndsAt == meetingEndsAt;
 
   @override
   int get hashCode => Object.hash(
@@ -380,6 +400,7 @@ class DocumentSummary {
     enpName,
     scheduledAt,
     durationMinutes,
+    meetingEndsAt,
   );
 }
 

@@ -286,6 +286,7 @@ class HttpDocumentSource implements DocumentSource {
       enpName: json['enpName'] as String?,
       scheduledAt: _time(json['scheduledAt']),
       durationMinutes: minutes is num ? minutes.toInt() : null,
+      meetingEndsAt: _time(json['meetingEndsAt']),
       reference: json['referenceNumber'] as String?,
       updatedAt: _time(json['updatedAt']) ?? _time(json['scheduledAt']),
       // **The fields the row was dropping** (NPR-3).
