@@ -652,7 +652,9 @@ export function MessagesChatArea() {
 									Some words will be hidden before sending.
 								</p>
 							) : (
-								<p className="text-muted-foreground text-xs">
+								// Keyboard advice: three wrapped lines under the composer on a phone,
+								// about a key the phone keyboard does not surface the same way.
+								<p className="text-muted-foreground hidden text-xs sm:block">
 									Press Enter to send, Shift + Enter for a new line. Attach images, PDF, or DOCX
 									(max 10MB).
 								</p>
