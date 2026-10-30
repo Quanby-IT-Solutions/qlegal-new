@@ -4,7 +4,6 @@ import * as React from "react"
 import {
 	ArrowDown01Icon,
 	ArrowUp01Icon,
-	CheckmarkBadge01Icon,
 	SecurityCheckIcon,
 	StarIcon,
 	Video01Icon,
@@ -13,7 +12,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { NotaryDirectoryEntry } from "@repo/contracts"
 
-import { brand } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { formatDirectoryLocation } from "@/core/lib/directory-location"
@@ -146,35 +144,33 @@ export function ConsultationLawyerCard({
 						) : null}
 
 						<div className="flex flex-wrap gap-2">
+							{/*
+							 * One accreditation badge, with its words. This row used to draw the same
+							 * fact twice for an ENP — an emerald shield with no text at all beside an
+							 * "SC Accredited" pill — so the reader met a wordless icon and a piece of
+							 * jargon where one labelled claim belongs. The title spells the acronym
+							 * out for whoever hovers or reads by screen reader.
+							 */}
 							{kind === "enp" ? (
-								<>
-									<span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-										<HugeiconsIcon
-											icon={SecurityCheckIcon}
-											strokeWidth={2}
-											className="size-4"
-											aria-hidden
-										/>
-									</span>
-									<span className="bg-primary/10 text-primary inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium">
-										<HugeiconsIcon
-											icon={CheckmarkBadge01Icon}
-											strokeWidth={2}
-											className="size-4"
-											aria-hidden
-										/>
-										SC Accredited
-									</span>
-								</>
+								<span
+									title="Commissioned Electronic Notary Public, accredited by the Supreme Court of the Philippines"
+									className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+								>
+									<HugeiconsIcon
+										icon={SecurityCheckIcon}
+										strokeWidth={2}
+										className="size-4"
+										aria-hidden
+									/>
+									Supreme Court Accredited
+								</span>
 							) : null}
-							<span
-								className={cn(
-									"inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium tabular-nums",
-									lawyer.reviewCount > 0
-										? "bg-muted text-foreground"
-										: "bg-amber-500/10 text-amber-800 dark:text-amber-300"
-								)}
-							>
+							{/*
+							 * Zero reviews is a neutral fact, not a caution: the amber "New to …" pill
+							 * read like a warning sticker on exactly the professionals who need their
+							 * first booking.
+							 */}
+							<span className="bg-muted text-foreground inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium tabular-nums">
 								<HugeiconsIcon
 									icon={StarIcon}
 									strokeWidth={0}
@@ -183,7 +179,7 @@ export function ConsultationLawyerCard({
 								/>
 								{lawyer.reviewCount > 0
 									? `${lawyer.rating.toFixed(2)} · ${lawyer.reviewCount} reviews`
-									: `New to ${brand.shortName}`}
+									: "No reviews yet"}
 							</span>
 						</div>
 					</div>
