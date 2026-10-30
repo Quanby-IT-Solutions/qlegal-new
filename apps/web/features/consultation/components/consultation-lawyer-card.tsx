@@ -5,7 +5,6 @@ import {
 	ArrowDown01Icon,
 	ArrowUp01Icon,
 	SecurityCheckIcon,
-	StarIcon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -165,22 +164,8 @@ export function ConsultationLawyerCard({
 									Supreme Court Accredited
 								</span>
 							) : null}
-							{/*
-							 * Zero reviews is a neutral fact, not a caution: the amber "New to …" pill
-							 * read like a warning sticker on exactly the professionals who need their
-							 * first booking.
-							 */}
-							<span className="bg-muted text-foreground inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium tabular-nums">
-								<HugeiconsIcon
-									icon={StarIcon}
-									strokeWidth={0}
-									className="size-4 fill-amber-400 text-amber-400"
-									aria-hidden
-								/>
-								{lawyer.reviewCount > 0
-									? `${lawyer.rating.toFixed(2)} · ${lawyer.reviewCount} reviews`
-									: "No reviews yet"}
-							</span>
+							{/* No review pill: the platform does not store reviews yet, so every card
+							    would read "No reviews yet" — a feature-shaped empty state. */}
 						</div>
 					</div>
 				</div>
