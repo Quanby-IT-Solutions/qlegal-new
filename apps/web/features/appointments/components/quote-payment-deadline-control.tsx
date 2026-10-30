@@ -74,7 +74,7 @@ export function QuotePaymentDeadlineControl({
 					toast.success(
 						hasDeadline
 							? `Deadline updated. The client has ${formatQuotePaymentWindow(durationMinutes)} from now.`
-							: `Payment deadline started. The client has ${formatQuotePaymentWindow(durationMinutes)} to pay.`
+							: `Payment notice sent. The client has ${formatQuotePaymentWindow(durationMinutes)} to pay.`
 					)
 				},
 				onError: error => {
@@ -113,7 +113,7 @@ export function QuotePaymentDeadlineControl({
 						/>
 					}
 				>
-					{hasDeadline ? "Change deadline" : "Set payment deadline"}
+					{hasDeadline ? "Change deadline" : "Send payment notice"}
 				</PopoverTrigger>
 				<PopoverContent align={align} className="w-80 gap-3 p-3">
 					<div className="space-y-1">
@@ -190,7 +190,7 @@ export function QuotePaymentDeadlineControl({
 							? "Saving…"
 							: hasDeadline
 								? `Update deadline${windowLabel ? ` · ${windowLabel}` : ""}`
-								: `Start deadline${windowLabel ? ` · ${windowLabel}` : ""}`}
+								: `Send notice${windowLabel ? ` · ${windowLabel}` : ""}`}
 					</Button>
 				</PopoverContent>
 			</Popover>

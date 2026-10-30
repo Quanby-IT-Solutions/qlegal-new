@@ -41,7 +41,7 @@ function MessagesContent() {
 			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
 				<MessagesPageHeader />
 				<div className="flex min-h-0 flex-1">
-					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex lg:w-80">
+					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex xl:w-80">
 						<div className="bg-muted mb-4 h-9 w-2/3 animate-pulse rounded-md" />
 						<div className="bg-muted mb-4 h-9 w-full animate-pulse rounded-full" />
 						<div className="bg-muted mb-2 h-16 w-full animate-pulse rounded-xl" />
@@ -71,7 +71,7 @@ function MessagesContent() {
 			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
 				<div
 					className={cn(
-						"bg-muted/20 flex min-h-0 w-full flex-col border-r md:w-72 lg:w-80",
+						"bg-muted/20 flex min-h-0 w-full flex-col border-r md:w-72 xl:w-80",
 						selectedId ? "hidden md:flex" : "flex"
 					)}
 				>
@@ -85,12 +85,22 @@ function MessagesContent() {
 				>
 					<MessagesChatArea />
 				</div>
-				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-l lg:flex">
+				{/*
+				 * xl, not lg: with the app shell sidebar expanded (16rem) a 1024px viewport leaves
+				 * ~768px for this row, and a 320px panel plus a 320px conversation list squeezed
+				 * the chat itself to ~128px. The panel waits until there is room to pay for it.
+				 */}
+				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-l xl:flex">
 					{isClientQChat ? <MessagesWhoPanel /> : <MessagesDetailsPanel />}
 				</div>
 			</div>
+			{/*
+			 * Tablet only: at xl the panel lives in the right column, and on a phone the
+			 * conversation list is the whole point of the screen — a 46vh directory beneath
+			 * it ate half the viewport before the first conversation could be read.
+			 */}
 			{isClientQChat && !selectedId ? (
-				<div className="max-h-[46vh] overflow-y-auto border-t lg:hidden">
+				<div className="hidden max-h-[46vh] overflow-y-auto border-t md:block xl:hidden">
 					<MessagesWhoPanel />
 				</div>
 			) : null}

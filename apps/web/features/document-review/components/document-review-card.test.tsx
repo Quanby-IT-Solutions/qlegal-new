@@ -159,7 +159,7 @@ describe("DocumentReviewCard", () => {
 		)
 
 		expect(screen.getByText("Awaiting client payment")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Set payment deadline" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
 	})
 
 	it("does not offer a payment deadline when nothing is due on the platform", () => {
@@ -176,7 +176,7 @@ describe("DocumentReviewCard", () => {
 		)
 
 		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
-		expect(screen.queryByRole("button", { name: "Set payment deadline" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
 	})
 
 	it("shows Approve for open-pool uploads", () => {
