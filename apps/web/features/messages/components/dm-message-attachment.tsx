@@ -109,8 +109,14 @@ export function DmMessageAttachment({
 							<Spinner className="size-5" />
 						</div>
 					) : previewUrl ? (
+						// min() with 100%: a 320px cap alone overflowed the ~270px bubble on phones,
+						// and the wrapper's overflow-hidden silently cut the photo's right edge.
 						// eslint-disable-next-line @next/next/no-img-element -- authenticated blob preview
-						<img src={previewUrl} alt={label} className="max-h-64 max-w-xs object-contain" />
+						<img
+							src={previewUrl}
+							alt={label}
+							className="max-h-64 max-w-[min(20rem,100%)] object-contain"
+						/>
 					) : (
 						<button
 							type="button"

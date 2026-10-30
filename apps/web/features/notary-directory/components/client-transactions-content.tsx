@@ -279,8 +279,6 @@ export function ClientTransactionsContent({
 	 * The same boolean neutralises the filter: left applied while hidden, a stale "IEN" would
 	 * empty the Consultations list with no visible control to explain why.
 	 */
-	/** A booking directory is open, so the page body is a directory rather than the list. */
-	const isDirectory = location.tab === "find-lawyer" || location.tab === "find-notary"
 	const modeFilterApplies = location.tab !== "consultation"
 	const appliedSessionMode: SessionModeTab = modeFilterApplies ? sessionMode : "all"
 	const filtered = React.useMemo(
@@ -429,23 +427,6 @@ export function ClientTransactionsContent({
 							</Button>
 						)
 					})}
-					{isDirectory ? null : (
-						<label className="border-border relative block min-w-0 xl:w-80">
-							<span className="sr-only">Search transactions</span>
-							<input
-								type="search"
-								value={search}
-								onChange={event => setSearch(event.target.value)}
-								placeholder="Search by document name, ENP, date, or reference..."
-								className="border-border bg-card text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
-							/>
-							<HugeiconsIcon
-								icon={Search01Icon}
-								className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-								aria-hidden
-							/>
-						</label>
-					)}
 				</div>
 			</div>
 
@@ -483,6 +464,21 @@ export function ClientTransactionsContent({
 									onChange={value => setSessionMode(value as SessionModeTab)}
 								/>
 							) : null}
+							<label className="relative min-w-0 grow sm:w-56 sm:grow-0 lg:w-64">
+								<span className="sr-only">Search transactions</span>
+								<input
+									type="search"
+									value={search}
+									onChange={event => setSearch(event.target.value)}
+									placeholder="Search by document name, ENP, date, or reference..."
+									className="border-border bg-card text-foreground placeholder:text-muted-foreground h-10 w-full rounded-xl border pr-3 pl-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_30%,transparent)] dark:focus-visible:ring-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_40%,transparent)]"
+								/>
+								<HugeiconsIcon
+									icon={Search01Icon}
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+									aria-hidden
+								/>
+							</label>
 						</div>
 						<div
 							role="group"

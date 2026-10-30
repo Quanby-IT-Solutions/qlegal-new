@@ -31,6 +31,7 @@ import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointment
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
+import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
 import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
@@ -47,18 +48,11 @@ const ANY = "any"
 const DIRECTORY_PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
 
 type SortOption = "recommended" | "rating" | "name"
-type KindFilter = typeof ANY | ConsultationProfessionalKind
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "recommended", label: "Recommended" },
 	{ value: "rating", label: "Highest rated" },
 	{ value: "name", label: "Name (A–Z)" },
-]
-
-const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
-	{ value: ANY, label: "All" },
-	{ value: "lawyer", label: "Lawyers" },
-	{ value: "enp", label: "ENPs" },
 ]
 
 const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
@@ -96,11 +90,25 @@ function FilterField({
 	)
 }
 
-function compareLawyers(sort: SortOption) {
+/**
+ * Every branch ends in the rotation, never in the order the query happened to return.
+ *
+ * `rating` and `reviewCount` are zero for everyone until ratings are stored server-side, so
+ * without a last tiebreaker each of these collapses to database order and the same people
+ * lead the list on every visit. See `directory-rotation` for why that is a shuffle and not a
+ * ranking.
+ */
+function compareLawyers(sort: SortOption, rank: Map<string, number>) {
+	const rotation = (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) =>
+		(rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)
 	return (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) => {
-		if (sort === "name") return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b))
-		if (sort === "rating") return b.rating - a.rating || b.reviewCount - a.reviewCount
-		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating
+		if (sort === "name") {
+			return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b)) || rotation(a, b)
+		}
+		if (sort === "rating") {
+			return b.rating - a.rating || b.reviewCount - a.reviewCount || rotation(a, b)
+		}
+		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating || rotation(a, b)
 	}
 }
 
@@ -121,9 +129,10 @@ export function ConsultationDirectoryContent({
 	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
 	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
+	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
+	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
 	const [specialization, setSpecialization] = React.useState(ANY)
-	const [kind, setKind] = React.useState<KindFilter>(ANY)
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
 	const [page, setPage] = React.useState(1)
@@ -153,11 +162,14 @@ export function ConsultationDirectoryContent({
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
 		const searchedLocation = getDirectoryLocation({ city: search })
+		const rank = rotationRanks(
+			lawyers.map(lawyer => lawyer.id),
+			rotationSeed
+		)
 		return lawyers
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
 				if (isNotarization && lawyerKind !== "enp") return false
-				if (!isNotarization && kind !== ANY && lawyerKind !== kind) return false
 				if (!matchesSpecialization(lawyer, specialization)) return false
 				if (region !== ANY && getDirectoryLocation(lawyer)?.value !== region) {
 					return false
@@ -174,8 +186,8 @@ export function ConsultationDirectoryContent({
 					...(lawyer.legalSpecializations ?? []),
 				].some(value => value?.toLowerCase().includes(q))
 			})
-			.toSorted(compareLawyers(sort))
-	}, [lawyers, kindOf, search, kind, specialization, region, sort, isNotarization])
+			.toSorted(compareLawyers(sort, rank))
+	}, [lawyers, kindOf, search, specialization, region, sort, isNotarization, rotationSeed])
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const currentPage = Math.min(page, totalPages)
 	const paginatedLawyers = React.useMemo(() => {
@@ -220,23 +232,18 @@ export function ConsultationDirectoryContent({
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, specialization, kind, region, sort])
+	}, [search, specialization, region, sort])
 	React.useEffect(() => {
 		if (page > totalPages) setPage(totalPages)
 	}, [page, totalPages])
 
-	const hasFilters =
-		search.trim() !== "" ||
-		specialization !== ANY ||
-		(!isNotarization && kind !== ANY) ||
-		region !== ANY
+	const hasFilters = search.trim() !== "" || specialization !== ANY || region !== ANY
 	const isPending = allQuery.isPending || lawyersQuery.isPending
 	const isError = allQuery.isError || lawyersQuery.isError
 
 	function clearFilters() {
 		setSearch("")
 		setSpecialization(ANY)
-		setKind(ANY)
 		setRegion(ANY)
 	}
 
@@ -325,39 +332,6 @@ export function ConsultationDirectoryContent({
 						className="bg-background h-11 rounded-lg pl-10"
 					/>
 				</div>
-
-				{!isNotarization ? (
-					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-						<p id="consultation-kind-label" className="text-muted-foreground text-xs font-medium">
-							Professional
-						</p>
-						<div
-							role="group"
-							aria-labelledby="consultation-kind-label"
-							className="bg-muted inline-flex w-full rounded-lg p-1 sm:w-auto"
-						>
-							{KIND_OPTIONS.map(option => {
-								const selected = kind === option.value
-								return (
-									<button
-										key={option.value}
-										type="button"
-										aria-pressed={selected}
-										onClick={() => setKind(option.value)}
-										className={cn(
-											"h-9 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors sm:flex-none sm:px-4",
-											selected
-												? "bg-background text-foreground shadow-sm"
-												: "text-muted-foreground hover:text-foreground"
-										)}
-									>
-										{option.label}
-									</button>
-								)
-							})}
-						</div>
-					</div>
-				) : null}
 
 				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					<FilterField id="consultation-specialization" label="Specialization">

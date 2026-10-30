@@ -52,6 +52,15 @@ vi.mock("./consultation-lawyer-card", () => ({
 	),
 }))
 
+/**
+ * Hold the fair-rotation shuffle still. These cases are about paging and filtering; the
+ * shuffle has its own tests in `lib/directory-rotation.test.ts`.
+ */
+vi.mock("../lib/directory-rotation", () => ({
+	directoryRotationSeed: () => "test",
+	rotationRanks: (ids: string[]) => new Map(ids.map((id, index) => [id, index])),
+}))
+
 vi.mock("./consultation-booking-dialog", () => ({ ConsultationBookingDialog: () => null }))
 
 vi.mock("./consultation-chat-dialog", () => ({ ConsultationChatDialog: () => null }))
@@ -87,24 +96,18 @@ describe("lawyer directory pagination", () => {
 		queryState.lawyersPending = false
 	})
 
-	it("filters the directory to lawyers or ENPs", async () => {
-		const user = userEvent.setup()
+	it("lists lawyers and commissioned ENPs together, with no way to sort them apart", () => {
 		render(<ConsultationDirectoryContent isLoggedIn={false} />)
 
-		expect(screen.getByRole("button", { name: "All", pressed: true })).toBeInTheDocument()
+		// Both kinds, unfiltered. The old All/Lawyers/ENPs switch sorted on whether someone
+		// held a live notarial commission, which decides nothing about a consultation.
 		expect(screen.getByText("Notary")).toBeInTheDocument()
 		expect(screen.getByText("Lawyer 1")).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Lawyers" }))
-
-		expect(screen.queryByText("Notary")).not.toBeInTheDocument()
-		expect(screen.getByText("Lawyer 1")).toBeInTheDocument()
-		expect(screen.getByText("Lawyer 5")).toBeInTheDocument()
-
-		await user.click(screen.getByRole("button", { name: "ENPs" }))
-
-		expect(screen.getByText("Notary")).toBeInTheDocument()
-		expect(screen.queryByText("Lawyer 1")).not.toBeInTheDocument()
+		expect(screen.queryByText("Professional")).not.toBeInTheDocument()
+		for (const name of ["All", "Lawyers", "ENPs"]) {
+			expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
+		}
 	})
 
 	it("changes the page size and advances through the remaining results", async () => {
