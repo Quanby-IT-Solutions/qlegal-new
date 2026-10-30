@@ -80,13 +80,14 @@ const TIPS = [
 	`For urgent concerns, you can also contact ${brand.supportEmail}.`,
 ]
 
-export function MessagesWhoPanel() {
+export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void } = {}) {
 	const { startConversationWithPeer } = useMessagesContext()
 	const supportPeersQuery = useSupportPeersQuery(true)
 	const peers = (supportPeersQuery.data ?? []) as DmPeer[]
 
 	function openPeer(peer: DmPeer) {
 		void startConversationWithPeer(peer.id, peer.existingConversationId)
+		onPeerOpened?.()
 	}
 
 	return (
