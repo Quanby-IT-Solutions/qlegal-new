@@ -163,9 +163,7 @@ export function BookingQuotePaymentPanel({
 							settledAt={status?.settledAt}
 							className="text-muted-foreground text-left text-xs leading-relaxed"
 						/>
-						{!paidWithSavedCredit &&
-						status?.settlementStatus !== "pending" &&
-						status?.settlementStatus !== "settled" ? (
+						{status?.settlementStatus !== "pending" && status?.settlementStatus !== "settled" ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Your appointment is confirmed.
 							</p>
