@@ -375,6 +375,8 @@ class _MessagesEntry extends StatelessWidget {
                       QStatusBadge(
                         label: badge,
                         tone: QStatusTone.inProgress,
+                        // Not the rotating arrows, which read as "loading".
+                        icon: Icons.mark_chat_unread_outlined,
                         wordSafe: true,
                       ),
                   ],

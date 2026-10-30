@@ -11,6 +11,7 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
@@ -77,6 +78,57 @@ void main() {
       await tester.tap(entry);
       expect(opened, 1);
       semantics.dispose();
+    });
+
+    testWidgets('unread wears an unread icon, not the "loading" arrows '
+        '(MQA, 2026-10-30)', (WidgetTester tester) async {
+      await tester.pumpWidget(dashboard(onOpen: () {}, unread: 3));
+      await tester.pumpAndSettle();
+      final Finder entry = find.byKey(const Key('home-messages'));
+      expect(
+        find.descendant(
+          of: entry,
+          matching: find.byIcon(Icons.mark_chat_unread_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: entry, matching: find.byIcon(Icons.autorenew)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the Messages list marks an unread conversation the same way', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: AnalyticsScope(
+            service: AnalyticsService.disabled(),
+            child: MessagesScreen(
+              conversations: <DmConversation>[
+                DmConversation(
+                  id: 'c-1',
+                  unreadCount: 2,
+                  participantNames: const <String>['Atty. Maria Santos'],
+                  participantIds: const <String>['enp-1'],
+                ),
+              ],
+              selfId: 'client-1',
+              onOpen: (_) {},
+              onBack: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.msgUnreadBadge(2)), findsOneWidget);
+      expect(find.byIcon(Icons.mark_chat_unread_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.autorenew), findsNothing);
     });
 
     testWidgets('QC9-T02 — no badge for zero or an unknown count; no entry '

@@ -173,6 +173,9 @@ class _ConversationRow extends StatelessWidget {
         ? QStatusBadge(
             label: l10n.msgUnreadBadge(conversation.unreadCount),
             tone: QStatusTone.inProgress,
+            // The tone's rotating arrows read as "loading" (MQA, 2026-10-30); unread
+            // mail is not something in progress.
+            icon: Icons.mark_chat_unread_outlined,
             wordSafe: true,
           )
         : null;
