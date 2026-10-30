@@ -42,8 +42,7 @@ interface BookingQuotePaymentPanelProps {
 
 /**
  * Quote settlement through the e-Snapped e-invoice, or directly to the ENP (GCash, Maya,
- * bank transfer) with a client-uploaded proof the ENP confirms. Wallet credit (from cancellations) is
- * applied automatically by the server and shown here read-only.
+ * bank transfer) with a client-uploaded proof the ENP confirms.
  */
 export function BookingQuotePaymentPanel({
 	appointmentId,
@@ -163,8 +162,7 @@ export function BookingQuotePaymentPanel({
 							settledAt={status?.settledAt}
 							className="text-muted-foreground text-left text-xs leading-relaxed"
 						/>
-						{!paidWithSavedCredit &&
-						status?.settlementStatus !== "pending" &&
+						{status?.settlementStatus !== "pending" &&
 						status?.settlementStatus !== "settled" ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Your appointment is confirmed.
