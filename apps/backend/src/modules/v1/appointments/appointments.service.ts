@@ -9372,6 +9372,7 @@ export class AppointmentsService {
 		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
 		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
 		const reassignmentProposalMap = await this.loadActiveReassignmentProposalByAppointmentId(ids)
+		const meetingEndsAtMap = await this.loadMeetingEndsAtByAppointmentId(ids)
 
 		const childAppointmentRows =
 			ids.length > 0
@@ -9476,6 +9477,7 @@ export class AppointmentsService {
 				releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
 				appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
 				activeReassignmentProposal: reassignmentProposalMap.get(row.id) ?? null,
+				meetingEndsAt: meetingEndsAtMap.get(row.id) ?? null,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: row.sessionSignerSlots ?? [],
@@ -9512,6 +9514,35 @@ export class AppointmentsService {
 			if (!row.appointmentId || map.has(row.appointmentId)) continue
 			map.set(row.appointmentId, row.status)
 		}
+		return map
+	}
+
+	/**
+	 * Latest live meeting end per appointment (`session_rooms.meeting_ends_at`), which REN
+	 * extensions push forward. Lets list rows keep "Join" open for an extended session instead
+	 * of closing at the booked end. Null where no room has recorded an end.
+	 */
+	private async loadMeetingEndsAtByAppointmentId(
+		appointmentIds: string[]
+	): Promise<Map<string, string>> {
+		const map = new Map<string, string>()
+		if (!appointmentIds.length) return map
+
+		const rows = await db
+			.select({
+				appointmentId: sessionRooms.appointmentId,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+			})
+			.from(sessionRooms)
+			.where(inArray(sessionRooms.appointmentId, appointmentIds))
+
+		const latest = new Map<string, Date>()
+		for (const row of rows) {
+			if (!row.appointmentId || !row.meetingEndsAt) continue
+			const prev = latest.get(row.appointmentId)
+			if (!prev || row.meetingEndsAt > prev) latest.set(row.appointmentId, row.meetingEndsAt)
+		}
+		for (const [id, at] of latest) map.set(id, at.toISOString())
 		return map
 	}
 

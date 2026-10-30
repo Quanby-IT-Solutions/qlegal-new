@@ -182,6 +182,11 @@ export const AppointmentSchema = z.object({
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
 	/** Pending or recently decided ENP replacement request tied to this cancelled appointment. */
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable().optional(),
+	/**
+	 * Latest live meeting end across the appointment's session rooms, moved forward by REN
+	 * extensions. Null when no room has recorded one; clients fall back to the booked end.
+	 */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 	/** Total signers expected in session (ENP + principal + co-signers). */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
