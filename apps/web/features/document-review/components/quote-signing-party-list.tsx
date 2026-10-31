@@ -8,17 +8,23 @@ import {
 	type SessionSigningMode,
 } from "@repo/contracts"
 
-type QuoteSigningParty = Pick<
-	DocumentSigningPartyDetail,
-	| "name"
-	| "role"
-	| "firstName"
-	| "middleName"
-	| "lastName"
-	| "suffix"
-	| "signedAt"
-	| "signedLocation"
->
+type QuoteSigningParty = Omit<
+	Pick<
+		DocumentSigningPartyDetail,
+		| "name"
+		| "role"
+		| "firstName"
+		| "middleName"
+		| "lastName"
+		| "suffix"
+		| "signedAt"
+		| "signedLocation"
+	>,
+	"role"
+> & {
+	/** Legacy rows may still say `enp` until the data migration runs. */
+	role?: string | null
+}
 
 /** Calendar date for a client-supplied signedAt, stable across time zones. */
 export function formatQuoteSigningPartyDate(value: string): string {

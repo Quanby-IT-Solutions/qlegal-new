@@ -5439,7 +5439,12 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
-				/** Added parties. Missing on older rows, which are witnesses. */
+				/**
+				 * Added parties. Missing on older rows, which are witnesses.
+				 * Legacy `enp` remains readable until
+				 * `20261031160000_signing_party_enp_to_witness` rewrites it to `witness`.
+				 * New writes are only `client` or `witness`. This is jsonb text, not a Postgres enum.
+				 */
 				role?: "enp" | "client" | "witness" | null
 				/** Legacy split name. New rows store the full name in `name`. */
 				firstName?: string | null
