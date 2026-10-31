@@ -6,7 +6,7 @@ import { brand } from "@/core/brand/brand"
 import { useLiveFacilityAnalyticsQuery } from "@/features/home/api/live-analytics.hooks"
 
 function formatAverage(seconds: number | null): string {
-	if (seconds == null) return "—"
+	if (seconds === null) return "—"
 	const total = Math.max(0, Math.round(seconds))
 	const minutes = Math.floor(total / 60)
 	const hours = Math.floor(minutes / 60)
