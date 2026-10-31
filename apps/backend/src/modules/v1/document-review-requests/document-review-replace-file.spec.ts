@@ -84,7 +84,6 @@ function makeService() {
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never,
 		{
 			touchFromSession: jest.fn(async () => undefined),
 			touchHeartbeat: jest.fn(async () => undefined),

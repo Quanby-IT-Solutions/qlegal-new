@@ -20,7 +20,10 @@ import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
+import {
+	resolveEffectiveIdentityStatus,
+	type IdentityStatusProfile,
+} from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
@@ -250,6 +253,7 @@ export class OnboardingService {
 	private async assertNoKycAwaitingDecision(
 		profile:
 			| Pick<typeof enpProfiles.$inferSelect, "identityStatus" | "latestHypervergeTxnId">
+			| IdentityStatusProfile
 			| undefined
 	): Promise<void> {
 		if (profile?.identityStatus !== "pending" || !profile.latestHypervergeTxnId) return

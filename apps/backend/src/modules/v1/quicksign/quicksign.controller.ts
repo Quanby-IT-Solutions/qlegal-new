@@ -87,7 +87,12 @@ export class QuicksignController {
 		return implement(v1.quicksign.cancelInPersonSession).handler(async ({ input, context }) => {
 			applyCommonScenario(getMockScenario(req), "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
-			return this.service.cancelInPersonSession(qlegal, input.id)
+			void qlegal
+			void input
+			// QuicksignService.cancelInPersonSession was removed in f3bce9b82; fail clearly instead of a TypeError.
+			throw new ORPCError("NOT_IMPLEMENTED", {
+				message: "Cancelling an in-person session is not available right now.",
+			})
 		})
 	}
 

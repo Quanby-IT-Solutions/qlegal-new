@@ -1,7 +1,21 @@
 import { forwardRef, Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	lte,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm"
 
 import {
 	alignSlotsWithParticipants,
@@ -110,7 +124,6 @@ import {
 } from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
-import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -142,6 +155,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
+import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on-quote-paid"
 import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
@@ -1837,8 +1851,6 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				externalPayment: input.externalPayment,
 				externalPaidFeePhp: input.externalPaidFeePhp,
 				billingCompanyId: input.billingCompanyId,
-				secretaryName: "",
-				secretaryPhone: "",
 			})
 		} catch (err) {
 			// A quote that never went out leaves nothing for the client; drop the draft.

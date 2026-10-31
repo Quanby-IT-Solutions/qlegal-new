@@ -405,7 +405,9 @@ async function loadSignerIdentity(
 				: ""
 			// Profile page shows the ENP record for notaries and the client record for everyone else.
 			const profileName =
-				candidate.userId && roleByUser.get(candidate.userId) === "enp" && enpName
+				candidate.userId &&
+				(roleByUser.get(candidate.userId) as string | undefined) === "enp" &&
+				enpName
 					? enpName
 					: clientName
 
@@ -414,9 +416,7 @@ async function loadSignerIdentity(
 				email: candidate.email,
 				validIdType,
 				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,
-				idDateOfIssuance: evidence.issueYmd
-					? new Date(`${evidence.issueYmd}T12:00:00.000Z`)
-					: null,
+				idDateOfIssuance: evidence.issueYmd ? new Date(`${evidence.issueYmd}T12:00:00.000Z`) : null,
 				idPlaceOfIssuance: placeOfIssue,
 			}
 		})
@@ -438,10 +438,16 @@ async function resolveIdEvidence(
 		  }
 		| undefined,
 	kycLogs: HypervergeKycLogsService | undefined
-): Promise<{ ocr: Record<string, unknown> | null; idType: string | null; issueYmd: string | null }> {
+): Promise<{
+	ocr: Record<string, unknown> | null
+	idType: string | null
+	issueYmd: string | null
+}> {
 	const stored = flattenKycOcrJson(txn?.ocrJson)
 	let ocr = stored
-	let idType = formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson))
+	let idType = formatGovernmentIdTypeLabel(
+		readHypervergeTransactionDocumentType(txn?.rawResponseJson)
+	)
 
 	const hvTransactionId = trimmed(txn?.hvTransactionId)
 	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType
