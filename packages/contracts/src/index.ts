@@ -519,6 +519,10 @@ export {
 	notarialRegisterRoleLabel,
 } from "./modules/v1/shared/notarial-party-role.js"
 export {
+	ENP_REMARKS_COMPLETED,
+	enpRemarksForNotarialBook,
+} from "./modules/v1/shared/enp-remarks.js"
+export {
 	composeCanonicalDisplayName,
 	type CanonicalUserName,
 } from "./modules/v1/shared/canonical-display-name.js"

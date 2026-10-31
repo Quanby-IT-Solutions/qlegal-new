@@ -1,4 +1,5 @@
 import {
+	enpRemarksForNotarialBook,
 	parseDocumentNoFromActNumber,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
@@ -168,9 +169,21 @@ export function notarizedPdfDownloadFilename(
 		: `${safe}-notarized.pdf`
 }
 
+/** On-screen ENP remarks. An explicit note wins; a notarized act with none shows Completed. */
+export function formatLedgerEnpRemarks(
+	act: Pick<RegistryAct, "completionStatus" | "feeRemarks">
+): string {
+	const status = act.completionStatus === "completed" ? "notarized" : act.completionStatus
+	return enpRemarksForNotarialBook({
+		status,
+		remark: act.feeRemarks,
+		empty: "—",
+	})
+}
+
 /**
  * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, or void + reason.
- * Used by PDF ledger export and CSV export so both stay aligned.
+ * A notarized act with no explicit ENP remark shows Completed.
  */
 export function formatNotCompletedReasons(
 	act: Pick<
@@ -183,6 +196,7 @@ export function formatNotCompletedReasons(
 		| "scSync"
 		| "scFailureReason"
 		| "pdfUploadPending"
+		| "feeRemarks"
 	>
 ): string {
 	if (act.completionStatus === "void") {
@@ -203,7 +217,9 @@ export function formatNotCompletedReasons(
 	if (act.pdfUploadPending) {
 		return "Not completed: notarized electronic document pending upload to ENF"
 	}
-	return "Act completed"
+	const explicitRemark = act.feeRemarks?.trim() ?? ""
+	if (explicitRemark) return explicitRemark
+	return enpRemarksForNotarialBook({ status: "completed", remark: null, empty: "—" })
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {

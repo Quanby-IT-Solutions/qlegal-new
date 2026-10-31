@@ -6,6 +6,7 @@ import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
 import { buildEnbBookPdf, layoutEnbCertification } from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
+import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
 
 jest.mock("./supreme-court-client", () => ({
 	mapRegistryActTypeToSc: jest.fn(),
@@ -63,6 +64,81 @@ describe("joinEnpRemarks", () => {
 
 	it("does not invent a remark for a paid row", () => {
 		expect(joinEnpRemarks("-", 110, "Re-notarization after the notary's own error")).toBe("-")
+	})
+})
+
+describe("Electronic Notarial Book ENP remarks", () => {
+	const header = {
+		enpName: "Atty. Ana Cruz",
+		rollNumber: "12345",
+		notaryPublicNumber: "NPN-1",
+		commissionValidUntil: null,
+		notaryFacilityNumber: "ENF-1",
+		bookNumber: 10,
+		year: 2026,
+		month: 10,
+	}
+
+	beforeEach(() => {
+		jest.mocked(mapRegistryActTypeToSc).mockReturnValue("acknowledgments")
+		jest.mocked(resolveModeOfNotarization).mockReturnValue("REN")
+	})
+
+	async function remarksText(row: Partial<RegistryAct>): Promise<string> {
+		const pdf = await buildEnbBookPdf(
+			[
+				act({
+					parties: [],
+					title: "Affidavit of Loss",
+					actType: "acknowledgment",
+					executedAt: "2026-10-30T02:00:00.000Z",
+					entryNumber: "80-080-10-2026",
+					actNumber: "ACT-2026-080",
+					completionStatus: "completed",
+					feePhp: 500,
+					feeRemarks: null,
+					signingMode: null,
+					notarizationLocation: "Pasay",
+					sessionMode: "remote",
+					principalEnbSignatures: [],
+					partyIdentityEvidence: [],
+					scExternalRef: null,
+					...row,
+				}),
+			],
+			header
+		)
+		return pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+	}
+
+	it("prints Completed when a notarized entry has no ENP remark", async () => {
+		const text = await remarksText({})
+		expect(text).toContain("Completed")
+	})
+
+	it("keeps an explicit remark on a notarized entry", async () => {
+		const text = await remarksText({
+			feePhp: 0,
+			feeRemarks: "Re-notarization after the notary's own error",
+		})
+		expect(text).toContain("Re-notarization")
+		expect(text).not.toContain("Completed")
+	})
+
+	it("keeps a paid entry's explicit remark", async () => {
+		const text = await remarksText({ feePhp: 500, feeRemarks: "Collected at the office" })
+		expect(text).toContain("Collected at the office")
+		expect(text).not.toContain("Completed")
+	})
+
+	it("leaves a void reason unchanged", async () => {
+		const text = await remarksText({
+			completionStatus: "void",
+			voidReason: "Wrong principal name",
+			feeRemarks: null,
+		})
+		expect(text).toContain("Wrong principal name")
+		expect(text).not.toContain("Completed")
 	})
 })
 
