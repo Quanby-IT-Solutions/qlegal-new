@@ -332,6 +332,24 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(10)
 	})
 
+	it("keeps a long document type inside its column", () => {
+		rows.current = [
+			row({
+				reviewRequestId: "review-waiver",
+				documentKey: "waiver",
+				documentName: "quitclaim.pdf",
+				category: "waiver_release_quitclaim",
+			}),
+		]
+
+		render(<AvailableDocumentsContent />)
+
+		const cell = screen.getByRole("cell", { name: "Waiver/Release/Quitclaim" })
+		expect(cell).toHaveClass("break-words")
+		expect(cell).toHaveAttribute("title", "Waiver/Release/Quitclaim")
+		expect(cell.querySelector("wbr")).toBeInTheDocument()
+	})
+
 	it("renders Review, QChat, and Approve on each row", () => {
 		render(<AvailableDocumentsContent />)
 

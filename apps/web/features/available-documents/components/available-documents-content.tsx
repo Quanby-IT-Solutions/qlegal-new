@@ -122,6 +122,21 @@ function AvailableDocumentClaimButton({
 const actionCellClass =
 	"sticky right-0 z-10 bg-background whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] xl:w-[22rem]"
 
+/** Text columns stay inside their fixed-layout width instead of painting over the next cell. */
+const textCellClass = "max-w-0 min-w-0 whitespace-normal break-words"
+
+function withSlashBreaks(value: string) {
+	const parts = value.split("/")
+	if (parts.length < 2) return value
+	return parts.map((part, index) => (
+		<React.Fragment key={`${part}-${index}`}>
+			{index > 0 ? "/" : null}
+			{part}
+			{index < parts.length - 1 ? <wbr /> : null}
+		</React.Fragment>
+	))
+}
+
 export function AvailableDocumentsContent() {
 	const router = useRouter()
 	const searchParams = useSearchParams()
@@ -332,17 +347,22 @@ export function AvailableDocumentsContent() {
 										data-state={highlighted ? "selected" : undefined}
 										className={cn(highlighted && "ring-primary ring-2 ring-inset")}
 									>
-										<TableCell className="whitespace-normal">
-											{availableDocumentTypeLabel(row)}
+										<TableCell className={textCellClass} title={availableDocumentTypeLabel(row)}>
+											{withSlashBreaks(availableDocumentTypeLabel(row))}
 										</TableCell>
-										<TableCell className="max-w-xs whitespace-normal font-medium">
+										<TableCell
+											className={cn(textCellClass, "font-medium")}
+											title={row.documentName}
+										>
 											{row.documentName}
 										</TableCell>
-										<TableCell className="whitespace-normal">
+										<TableCell className={textCellClass}>
 											{formatUploadedAt(row.uploadedAt)}
 										</TableCell>
-										<TableCell className="whitespace-normal">{row.clientName}</TableCell>
-										<TableCell className="whitespace-normal">
+										<TableCell className={textCellClass} title={row.clientName}>
+											{row.clientName}
+										</TableCell>
+										<TableCell className={textCellClass}>
 											<div className="flex flex-wrap items-center gap-2">
 												<span>Open for quotes</span>
 												{row.offersOpenUntil ? (
