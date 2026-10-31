@@ -16,6 +16,7 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	displayDocNo,
 	displayEntryNumber,
+	formatLedgerEnpRemarks,
 	SC_SYNC_LABELS,
 	type RegistryAct,
 	type SCSyncStatus,
@@ -124,7 +125,7 @@ export function RegistryTable({
 	return (
 		<>
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table
 						data-slot="table"
 						className={cn(
@@ -165,6 +166,7 @@ export function RegistryTable({
 								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"
+								const enpRemarks = formatLedgerEnpRemarks(act)
 
 								return (
 									<TableRow
@@ -302,8 +304,8 @@ export function RegistryTable({
 										>
 											₱{act.fee.toLocaleString()}
 										</TableCell>
-										<TableCell className="truncate text-xs" title={act.feeRemarks ?? undefined}>
-											{act.feeRemarks?.trim() || "—"}
+										<TableCell className="truncate text-xs" title={enpRemarks}>
+											{enpRemarks}
 										</TableCell>
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge
@@ -329,7 +331,7 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowPassword : undefined}
-											className="align-top whitespace-normal"
+											className="whitespace-normal align-top"
 										>
 											<RegistryPasswordCell
 												password={act.documentPassword}
@@ -339,7 +341,7 @@ export function RegistryTable({
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowNotarizedPdf : undefined}
 											onClick={e => e.stopPropagation()}
-											className="text-foreground align-top whitespace-normal"
+											className="text-foreground whitespace-normal align-top"
 										>
 											<RegistryNotarizedPdfCell act={act} />
 										</TableCell>

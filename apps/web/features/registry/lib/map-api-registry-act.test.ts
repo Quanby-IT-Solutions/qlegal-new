@@ -33,7 +33,7 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 		expect(row.feeRemarks).toBe("Collected at the office")
 	})
 
-	it("maps a blank note to null so the book can show an em dash", () => {
+	it("maps a blank note to null so the book can show Completed without storing it", () => {
 		const row = mapApiRegistryActToRow(apiAct("  ", 0))
 		expect(row.fee).toBe(0)
 		expect(row.feeRemarks).toBeNull()
