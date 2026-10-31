@@ -148,6 +148,7 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import { enpReviewsDirectExtensionPayment } from "./meeting/meeting-payment-tab"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
@@ -612,6 +613,8 @@ export function AppointmentMeetingContent({
 		isClient &&
 		Boolean(paymentStatus?.required) &&
 		(extensionTopUpDue || (!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
+	const showPaymentTab =
+		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -2171,7 +2174,7 @@ export function AppointmentMeetingContent({
 												) : null}
 											</span>
 										</TabsTrigger>
-										{showClientPaymentTab ? (
+										{showPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
 											</TabsTrigger>
@@ -2224,7 +2227,7 @@ export function AppointmentMeetingContent({
 											documentPlotting={documentPlotting}
 										/>
 									</TabsContent>
-									{showClientPaymentTab ? (
+									{showPaymentTab ? (
 										<TabsContent
 											value="payment"
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
