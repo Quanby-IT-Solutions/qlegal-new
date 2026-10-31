@@ -12,17 +12,19 @@ export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
 
-function signingPartyRoleFromUnknown(party: unknown): "enp" | "client" | "witness" | null {
+function signingPartyRoleFromUnknown(party: unknown): "client" | "witness" | null {
 	if (!party || typeof party !== "object" || !("role" in party)) return null
 	const role = (party as { role?: unknown }).role
-	if (role === "enp" || role === "client" || role === "witness") return role
+	if (role === "client") return "client"
+	// Legacy party role `enp` is a witness. The session notary is a separate seat.
+	if (role === "witness" || role === "enp") return "witness"
 	return null
 }
 
 /**
  * Session seats implied by the client's party list.
  * Live: the quoting ENP, the booking client, then each added client or witness.
- * A named ENP fills that single ENP seat rather than adding another notary.
+ * A legacy party role of `enp` takes a witness seat.
  * Pre-signed: the principal (and any added client) already signed. Witnesses still
  * attend. A missing role stays a witness so older rows keep the same seats.
  */

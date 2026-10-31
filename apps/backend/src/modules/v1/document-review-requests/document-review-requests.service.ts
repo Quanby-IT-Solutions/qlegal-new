@@ -33,6 +33,7 @@ import {
 	resolveQuoteExternalPaidFeePhp,
 	sessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
+	storedSigningPartyRole,
 	syncParticipantsToClientMode,
 	toAvailableDocumentRows,
 	validateHybridParticipants,
@@ -183,6 +184,7 @@ import {
 	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { assertNoEnpSigningPartyRoles } from "./lib/reject-enp-signing-party"
 import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
@@ -288,8 +290,7 @@ function backfillLegacySigningPartyNames(value: unknown): unknown {
 			const suffix = typeof row.suffix === "string" ? row.suffix.trim() : ""
 			const storedName = typeof row.name === "string" ? row.name.trim() : ""
 			const composed = [first, middle, last, suffix].filter(Boolean).join(" ")
-			const role =
-				row.role === "enp" || row.role === "client" || row.role === "witness" ? row.role : "witness"
+			const role = storedSigningPartyRole(row.role)
 			const next: typeof row = { ...row, role }
 			if (composed) next.name = composed
 			else if (storedName) next.name = storedName
@@ -1263,6 +1264,7 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
@@ -1556,6 +1558,7 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
