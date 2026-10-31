@@ -91,13 +91,18 @@ class MeetingExtensionWatch extends ChangeNotifier {
   /// True once per block, at zero: the moment web asks the notary "Add another 30
   /// minutes?". [blockEndsAt] identifies the block, so a block the client paid for asks
   /// again at its own end.
+  ///
+  /// **Not before the first read, and not while a block is owed.** A notary rejoining past
+  /// zero starts with no answer from the server, and may already have asked: the question
+  /// would sit on top of a receipt waiting to be checked.
   bool takeNotaryPrompt(DateTime? blockEndsAt, Duration? timeLeft) {
     if (blockEndsAt == null || timeLeft == null || timeLeft > Duration.zero) {
       return false;
     }
-    if (_promptedFor == blockEndsAt) return false;
+    final MeetingExtension? known = _current;
+    if (known == null || _promptedFor == blockEndsAt) return false;
     _promptedFor = blockEndsAt;
-    return true;
+    return !known.owed;
   }
 
   void _set(MeetingExtension next, {bool notify = true}) {

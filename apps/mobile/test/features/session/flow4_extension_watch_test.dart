@@ -66,11 +66,12 @@ void main() {
     },
   );
 
-  test('FLOW4-W03 the notary is asked once per block, at zero', () {
+  test('FLOW4-W03 the notary is asked once per block, at zero', () async {
     final MeetingExtensionWatch watch = MeetingExtensionWatch(
       client: _Client(clear),
       appointmentId: 'a1',
     );
+    await watch.refresh();
     final DateTime first = DateTime.utc(2026, 10, 29, 6);
     final DateTime second = first.add(const Duration(minutes: 30));
     expect(watch.takeNotaryPrompt(first, const Duration(seconds: 3)), isFalse);
@@ -78,6 +79,48 @@ void main() {
     expect(watch.takeNotaryPrompt(first, Duration.zero), isFalse);
     expect(watch.takeNotaryPrompt(second, Duration.zero), isTrue);
     expect(watch.takeNotaryPrompt(null, Duration.zero), isFalse);
+    watch.dispose();
+  });
+
+  test('FLOW4-W03b no prompt on rejoin while a block is already owed', () async {
+    final _Client client = _Client(owed);
+    final MeetingExtensionWatch watch = MeetingExtensionWatch(
+      client: client,
+      appointmentId: 'a1',
+    );
+    final DateTime block = DateTime.utc(2026, 10, 31, 5);
+
+    // Rejoined past zero, and the first read has not come back yet.
+    expect(
+      watch.takeNotaryPrompt(block, Duration.zero),
+      isFalse,
+      reason: 'the room does not know yet whether a block is owed',
+    );
+
+    await watch.refresh();
+    expect(
+      watch.takeNotaryPrompt(block, Duration.zero),
+      isFalse,
+      reason: 'the notary already asked; a receipt may be waiting',
+    );
+
+    // Rejected and then settled some other way: this block has been decided.
+    client.answer = clear;
+    await watch.refresh();
+    expect(watch.takeNotaryPrompt(block, Duration.zero), isFalse);
+    watch.dispose();
+  });
+
+  test('FLOW4-W03c rejoined past zero with nothing owed: asked once', () async {
+    final MeetingExtensionWatch watch = MeetingExtensionWatch(
+      client: _Client(clear),
+      appointmentId: 'a1',
+    );
+    final DateTime block = DateTime.utc(2026, 10, 31, 5);
+    expect(watch.takeNotaryPrompt(block, Duration.zero), isFalse);
+    await watch.refresh();
+    expect(watch.takeNotaryPrompt(block, Duration.zero), isTrue);
+    expect(watch.takeNotaryPrompt(block, Duration.zero), isFalse);
     watch.dispose();
   });
 
