@@ -127,7 +127,7 @@ const clientNavTourAnchorByHref: Record<string, string> = {
 
 function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
+		<SidebarGroupLabel className="text-muted-foreground px-2 text-[0.6875rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -172,7 +172,7 @@ function ClientNavLink({
 				<span>{item.label}</span>
 			</SidebarMenuButton>
 			{item.href === "/messages" && unreadMsgCount > 0 ? (
-				<SidebarMenuBadge className="bg-primary text-primary-foreground min-w-5 text-[0.625rem] font-semibold">
+				<SidebarMenuBadge className="bg-primary text-primary-foreground h-5 min-w-5 rounded-full px-1.5 text-[0.6875rem] font-semibold">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>
 			) : null}
@@ -344,6 +344,8 @@ export function ClientSidebarShell({
 				defaultOpen
 				className={cn(
 					"client-notarioph bg-background relative",
+					// QUA-177: narrower sidebar between md and xl so it doesn't squeeze the content.
+					"md:max-xl:[--sidebar-width:13.5rem]!",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
 				style={firmThemeStyle(profile?.firmBranding)}
@@ -404,11 +406,11 @@ export function ClientSidebarShell({
 								"w-full min-w-0",
 								fullBleedContent
 									? "flex min-h-0 flex-1 flex-col overflow-hidden"
-									: "px-4 py-4 sm:px-5 lg:px-6"
+									: "px-3 py-3 sm:px-5 sm:py-4 lg:px-6"
 							)}
 						>
-							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
-								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
+							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-3 sm:mb-4")}>
+								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} compact />
 							</div>
 							<motion.div
 								key={pathname}
