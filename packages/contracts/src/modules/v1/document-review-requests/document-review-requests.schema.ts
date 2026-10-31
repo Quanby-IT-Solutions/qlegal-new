@@ -89,20 +89,6 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
 export const DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS = 3
 
 /**
- * Decking: how long one ENP holds the exclusive right to approve a pool upload
- * before the deck advances to the next ENP in rotation.
- * Three minutes is long enough to read the card and decide; opening a document
- * pauses this clock instead of making the window longer.
- */
-export const DOCUMENT_REVIEW_DECK_OFFER_WINDOW_MS = 3 * 60 * 1000
-
-/** A document review can hold the deck this long. After that the decision clock runs again. */
-export const DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_MAX_MS = 10 * 60 * 1000
-
-/** If the review screen stops checking in, the decision clock resumes. */
-export const DOCUMENT_REVIEW_DECK_REVIEW_PAUSE_STALE_MS = 45 * 1000
-
-/**
  * After the client denies an ENP who approved their upload, that ENP may approve
  * the same upload again once this cooldown has elapsed.
  */
@@ -670,22 +656,9 @@ export const DocumentReviewRequestSchema = z.object({
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
 	/**
 	 * Share-link secret, present only when the viewer is the upload's client.
-	 * Embedded in the QR / claim link so the client's chosen notary can claim
-	 * through a live deck reservation.
+	 * Embedded in the QR / claim link so a notary can open the upload and approve it.
 	 */
 	claimToken: z.string().nullable().optional().default(null),
-	/**
-	 * Decking: true when this open upload is currently reserved for the viewing
-	 * ENP. Only they may approve it until `deckOfferExpiresAt`.
-	 */
-	deckOfferedToViewer: z.boolean().optional().default(false),
-	/** Decking: ISO expiry of the viewer's exclusive window (null when not offered to them). */
-	deckOfferExpiresAt: z.string().nullable().optional().default(null),
-	/**
-	 * Decking: decision time frozen while this ENP has a document open.
-	 * Null when the turn clock is running.
-	 */
-	deckOfferPausedRemainingMs: z.number().int().nonnegative().nullable().optional().default(null),
 	/** `queued_1to1` admits signers one at a time; default is a shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
@@ -867,7 +840,7 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
-/** Claim an open upload; `claimToken` comes from the client's QR / share link. */
+/** Claim an open upload. `claimToken` is optional and comes from the client's QR / share link. */
 export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	claimToken: z.string().trim().min(1).optional(),
 })

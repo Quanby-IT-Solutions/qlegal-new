@@ -120,15 +120,8 @@ describe("client accept or deny assigned ENP", () => {
 		const claim = section("async claim(", "async acceptAssignedEnp(")
 		expect(claim).toContain('eq(documentReviewRequests.status, "open")')
 		expect(claim).toContain("isNull(documentReviewRequests.enpUserId)")
-		expect(claim).toContain("isNull(documentReviewRequests.deckOfferedEnpUserId)")
-		expect(claim).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
+		expect(claim).not.toContain("deckOfferedEnpUserId")
 		expect(claim).toContain("already approved by another notary")
-	})
-
-	it("lets an expired denial back into the deck", () => {
-		const deck = section("private async loadDeckCandidates(", "async advanceDeck(")
-		expect(deck).toContain("enpExcludedFromDeck")
-		expect(deck).toContain("clientDeniedAt")
 	})
 
 	it("clears the client's acceptance when the upload returns to the pool", () => {

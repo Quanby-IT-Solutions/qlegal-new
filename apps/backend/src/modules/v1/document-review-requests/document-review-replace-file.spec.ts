@@ -83,12 +83,7 @@ function makeService() {
 		{} as never,
 		{} as never,
 		{} as never,
-		{} as never,
-		{
-			touchFromSession: jest.fn(async () => undefined),
-			touchHeartbeat: jest.fn(async () => undefined),
-			liveWorkspaceByUser: jest.fn(async () => new Map<string, string>()),
-		} as never
+		{} as never
 	)
 	const internals = service as unknown as Record<string, jest.Mock>
 	internals.loadOrderedReviewFiles = jest.fn(async () => files)

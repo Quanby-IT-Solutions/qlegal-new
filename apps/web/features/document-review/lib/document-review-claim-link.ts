@@ -1,6 +1,6 @@
 /** Query flag: ENP opens upload detail → claim (if open) → send-quote dialog. */
 export const DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM = "claimAndQuote"
-/** The client's share-link secret: lets their chosen notary claim through a deck reservation. */
+/** The client's share-link secret. Opening the link starts claim-and-quote. */
 export const DOCUMENT_REVIEW_CLAIM_TOKEN_PARAM = "claimToken"
 
 export function buildDocumentReviewClaimAndQuotePath(

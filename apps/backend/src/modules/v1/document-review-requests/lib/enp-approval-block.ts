@@ -34,19 +34,3 @@ export function denialCooldownMessage(reclaimAvailableAt: Date, now: Date): stri
 	const minutes = Math.max(1, Math.ceil((reclaimAvailableAt.getTime() - now.getTime()) / 60_000))
 	return `You can approve this upload again in ${minutes} minute${minutes === 1 ? "" : "s"}`
 }
-
-/**
- * Deck rotation exclusion. An expired client denial no longer keeps the ENP out,
- * including the deck turn recorded when they first approved.
- */
-export function enpExcludedFromDeck(input: {
-	hasDeckTurn: boolean
-	hasApproval: boolean
-	clientDeniedAt: Date | string | null | undefined
-	now: Date
-}): boolean {
-	if (!input.hasApproval) return input.hasDeckTurn
-	const block = classifyEnpApproval({ clientDeniedAt: input.clientDeniedAt ?? null }, input.now)
-	if (block.kind === "reclaimable") return false
-	return true
-}

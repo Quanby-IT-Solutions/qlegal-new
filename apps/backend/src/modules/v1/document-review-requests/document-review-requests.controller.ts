@@ -285,7 +285,7 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.claim(qlegal, input.id, input.claimToken)
+			return this.service.claim(qlegal, input.id)
 		})
 	}
 
@@ -307,37 +307,6 @@ export class DocumentReviewRequestsController {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.denyAssignedEnp(qlegal, input)
-			}
-		)
-	}
-
-	@Implement(v1.documentReviewRequest.passDeckOffer)
-	async passDeckOffer(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.passDeckOffer).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.passDeckOffer(qlegal, input.id)
-		})
-	}
-
-	@Implement(v1.documentReviewRequest.pauseDeckOffer)
-	async pauseDeckOffer(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.pauseDeckOffer).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.pauseDeckOffer(qlegal, input.id)
-			}
-		)
-	}
-
-	@Implement(v1.documentReviewRequest.resumeDeckOffer)
-	async resumeDeckOffer(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.resumeDeckOffer).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.resumeDeckOffer(qlegal, input.id)
 			}
 		)
 	}

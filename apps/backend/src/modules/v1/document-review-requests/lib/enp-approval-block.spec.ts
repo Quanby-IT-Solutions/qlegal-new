@@ -1,10 +1,6 @@
 import { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "@repo/contracts"
 
-import {
-	classifyEnpApproval,
-	denialCooldownMessage,
-	enpExcludedFromDeck,
-} from "./enp-approval-block"
+import { classifyEnpApproval, denialCooldownMessage } from "./enp-approval-block"
 
 const now = new Date("2026-10-24T12:00:00.000Z")
 
@@ -33,48 +29,5 @@ describe("classifyEnpApproval", () => {
 	it("allows reclaim once 30 minutes have passed", () => {
 		const deniedAt = new Date(now.getTime() - DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS)
 		expect(classifyEnpApproval({ clientDeniedAt: deniedAt }, now)).toEqual({ kind: "reclaimable" })
-	})
-})
-
-describe("enpExcludedFromDeck", () => {
-	it("keeps a cooling denial out of the rotation", () => {
-		expect(
-			enpExcludedFromDeck({
-				hasDeckTurn: true,
-				hasApproval: true,
-				clientDeniedAt: new Date(now.getTime() - 5 * 60 * 1000),
-				now,
-			})
-		).toBe(true)
-	})
-
-	it("lets an expired denial back into the rotation despite the old deck turn", () => {
-		expect(
-			enpExcludedFromDeck({
-				hasDeckTurn: true,
-				hasApproval: true,
-				clientDeniedAt: new Date(now.getTime() - DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS - 1),
-				now,
-			})
-		).toBe(false)
-	})
-
-	it("still excludes a permanent approval and a turn that was never denied", () => {
-		expect(
-			enpExcludedFromDeck({
-				hasDeckTurn: true,
-				hasApproval: true,
-				clientDeniedAt: null,
-				now,
-			})
-		).toBe(true)
-		expect(
-			enpExcludedFromDeck({
-				hasDeckTurn: true,
-				hasApproval: false,
-				clientDeniedAt: null,
-				now,
-			})
-		).toBe(true)
 	})
 })
