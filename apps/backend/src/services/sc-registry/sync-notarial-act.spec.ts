@@ -138,6 +138,19 @@ describe("buildScPartyLists", () => {
 		expect(() => buildScPartyLists([{ name: "Atty. Notary", role: "Notary" }])).toThrow(
 			/Principal name is required/
 		)
+		expect(() => buildScPartyLists([{ name: "Atty. Lee", role: "enp" }])).toThrow(
+			/Principal name is required/
+		)
+	})
+
+	it("treats an added client as a principal and an added ENP as the notary", () => {
+		const { listOfPrincipals, listOfWitness } = buildScPartyLists([
+			{ name: "Maria Santos", role: "client", address: JUAN },
+			{ name: "Atty. Lee", role: "enp" },
+			{ name: "Pedro Reyes", role: "witness", address: PEDRO },
+		])
+		expect(listOfPrincipals).toEqual([{ principalName: "Maria Santos", principalAddress: JUAN }])
+		expect(listOfWitness).toEqual([{ witnessName: "Pedro Reyes", witnessAddress: PEDRO }])
 	})
 })
 

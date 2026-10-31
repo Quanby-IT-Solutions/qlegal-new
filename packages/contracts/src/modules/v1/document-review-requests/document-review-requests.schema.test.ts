@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	additionalPartyInvitesFromSigningDetails,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
@@ -383,18 +384,24 @@ describe("resolveCreateFileSigning", () => {
 
 		expect(resolved.requestSigningMode).toBe("pre_signed")
 		expect(resolved.requestExpectedSessionSignerCount).toBe(3)
+		const stored = {
+			...preSigned,
+			parties: preSigned.parties.map((party, index) =>
+				index === 0 ? party : { ...party, role: "witness" as const }
+			),
+		}
 		expect(resolved.files).toEqual([
 			{
 				signingMode: "pre_signed",
 				clientSigningMode: "pre_signed",
 				expectedSessionSignerCount: 3,
-				clientSigningDetails: preSigned,
+				clientSigningDetails: stored,
 			},
 			{
 				signingMode: "pre_signed",
 				clientSigningMode: "pre_signed",
 				expectedSessionSignerCount: 3,
-				clientSigningDetails: preSigned,
+				clientSigningDetails: stored,
 			},
 		])
 	})
@@ -432,7 +439,44 @@ describe("resolveCreateFileSigning", () => {
 		})
 
 		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.name).toBe("Juan Dela Cruz Jr.")
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.role).toBe("witness")
 		expect(resolved.files[0]?.clientSigningDetails?.parties[0]?.name).toBe("Maria Santos")
+	})
+
+	it("keeps a full name when the added party has no split parts", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [
+				{
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signedAt: null,
+								signedLocation: null,
+							},
+							{
+								partyIndex: 1,
+								name: "Ana Maria Reyes",
+								role: "client",
+								email: "ana@example.com",
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		})
+
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]).toMatchObject({
+			name: "Ana Maria Reyes",
+			role: "client",
+		})
+		expect(resolved.files[0]?.expectedSessionSignerCount).toBe(3)
 	})
 })
 
@@ -587,6 +631,67 @@ describe("witness emails", () => {
 				"client@example.com"
 			)[0]
 		).toMatch(/not yours/)
+	})
+
+	it("rejects a second named ENP", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			mode: "live",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null },
+				{
+					partyIndex: 1,
+					name: "Atty. Ana Reyes",
+					role: "enp",
+					email: "ana@example.com",
+					signedAt: null,
+					signedLocation: null,
+				},
+				{
+					partyIndex: 2,
+					name: "Atty. Ben Cruz",
+					role: "enp",
+					email: "ben@example.com",
+					signedAt: null,
+					signedLocation: null,
+				},
+			],
+		})
+		expect(result.success).toBe(false)
+		if (!result.success) {
+			expect(
+				result.error.issues.some(issue => issue.message === "Only one ENP can be named.")
+			).toBe(true)
+		}
+	})
+
+	it("invites a client as a principal and does not invite an ENP as a guest", () => {
+		expect(
+			additionalPartyInvitesFromSigningDetails(
+				[
+					{
+						clientSigningDetails: {
+							parties: [
+								{ email: "client@example.com" },
+								{ role: "client", email: "Ana@Example.com" },
+								{ role: "enp", email: "notary@example.com" },
+								{ role: "witness", email: "witness@example.com" },
+							],
+						},
+					},
+				],
+				"client@example.com"
+			)
+		).toEqual([
+			{ email: "ana@example.com", intendedRole: "principal" },
+			{ email: "witness@example.com", intendedRole: "witness" },
+		])
+		expect(
+			witnessPartyEmailErrors({
+				parties: [{}, { role: "client", email: "" }, { role: "enp", email: "not-an-email" }],
+			})
+		).toEqual(["Party 2: enter the client email.", "Party 3: enter a valid ENP email."])
 	})
 })
 

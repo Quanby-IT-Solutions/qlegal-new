@@ -1,10 +1,11 @@
 import {
-	composedSigningPartyName,
+	signingPartyDisplayName,
 	signingPartyLegalNameError,
 	witnessPartyEmailErrors,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
 	type SigningMode,
+	type SigningPartyRole,
 } from "@repo/contracts"
 
 export type SigningDetailsValidation = { valid: boolean; errors: string[] }
@@ -13,10 +14,7 @@ export function createEmptyParty(index: number): DocumentSigningPartyDetail {
 	return {
 		partyIndex: index,
 		name: "",
-		firstName: "",
-		middleName: "",
-		lastName: "",
-		suffix: "",
+		role: index === 0 ? undefined : "witness",
 		email: null,
 		signedAt: null,
 		signedLocation: null,
@@ -34,20 +32,13 @@ export function createDefaultSigningDetails(principalName = ""): DocumentSigning
 
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
 	const parties = value.parties.map((party, index) => {
-		const firstName = party.firstName?.trim().replace(/\s+/g, " ") ?? ""
-		const middleName = party.middleName?.trim().replace(/\s+/g, " ") ?? ""
-		const lastName = party.lastName?.trim().replace(/\s+/g, " ") ?? ""
-		const suffix = party.suffix?.trim().replace(/\s+/g, " ") ?? ""
-		const composed =
-			index > 0 ? composedSigningPartyName({ firstName, middleName, lastName, suffix }) : null
+		const name = index === 0 ? party.name.trim() : signingPartyDisplayName(party)
+		const role: SigningPartyRole | undefined = index === 0 ? undefined : (party.role ?? "witness")
 		return {
 			...party,
 			partyIndex: index,
-			name: composed ?? party.name.trim(),
-			firstName,
-			middleName,
-			lastName,
-			suffix,
+			name,
+			role,
 			email: index === 0 ? null : party.email?.trim().toLowerCase() || null,
 			signedAt: party.signedAt?.trim() || null,
 			signedLocation: party.signedLocation?.trim() || null,
@@ -84,7 +75,12 @@ export function validateSigningDetails(
 	const normalized = normalizeSigningDetails(value)
 	const errors: string[] = []
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
+	let namedEnpCount = 0
 	normalized.parties.forEach((party, index) => {
+		if (index > 0 && party.role === "enp") {
+			namedEnpCount += 1
+			if (namedEnpCount > 1) errors.push(`Party ${index + 1}: only one ENP can be named.`)
+		}
 		if (index > 0) {
 			const legalName = signingPartyLegalNameError(party)
 			if (legalName) errors.push(`Party ${index + 1}: ${legalName}`)

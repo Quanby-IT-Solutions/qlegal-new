@@ -188,21 +188,29 @@ const witnessEmailSchema = z.string().trim().toLowerCase().email()
 
 /** At least two letters. Rejects a single initial such as "J". */
 const SIGNING_PARTY_NAME_PART = /^[A-Za-zÑñ][A-Za-zÑñ'\-. ]{1,}$/
+/** One token of a full name. The first and last tokens must be at least two letters. */
+const SIGNING_PARTY_NAME_TOKEN = /^[A-Za-zÑñ][A-Za-zÑñ'\-.]*$/
+const SIGNING_PARTY_SUFFIX = /^(jr|sr|ii|iii|iv|v|vi|vii|viii|ix|x)\.?$/i
 
 export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
+
+/** Role of an added signing party. Older rows omit it and are read as witnesses. */
+export const SigningPartyRoleSchema = z.enum(["enp", "client", "witness"])
+export type SigningPartyRole = z.infer<typeof SigningPartyRoleSchema>
 
 function cleanSigningNamePart(value: string | null | undefined): string {
 	return value?.trim().replace(/\s+/g, " ") ?? ""
 }
 
 type SigningPartyNameParts = {
+	name?: string | null
 	firstName?: string | null
 	middleName?: string | null
 	lastName?: string | null
 	suffix?: string | null
 }
 
-/** Composed display name, or null when first or last name is missing. */
+/** Composed display name from legacy split parts, or null when first or last name is missing. */
 export function composedSigningPartyName(party: SigningPartyNameParts): string | null {
 	const firstName = cleanSigningNamePart(party.firstName)
 	const lastName = cleanSigningNamePart(party.lastName)
@@ -215,31 +223,94 @@ export function composedSigningPartyName(party: SigningPartyNameParts): string |
 	})
 }
 
-/** Additional parties need a full first and last name. The principal uses the verified profile. */
-export function signingPartyLegalNameError(party: SigningPartyNameParts): string | null {
-	const firstName = cleanSigningNamePart(party.firstName)
-	const lastName = cleanSigningNamePart(party.lastName)
-	if (
-		!firstName ||
-		!lastName ||
-		!SIGNING_PARTY_NAME_PART.test(firstName) ||
-		!SIGNING_PARTY_NAME_PART.test(lastName)
-	) {
+/** Full name for display. Legacy rows with split parts compose; newer rows use `name`. */
+export function signingPartyDisplayName(party: SigningPartyNameParts): string {
+	return composedSigningPartyName(party) ?? cleanSigningNamePart(party.name)
+}
+
+/** A single full-name field: given name and surname, with an optional suffix. */
+export function signingPartyFullNameError(name: string | null | undefined): string | null {
+	const tokens = cleanSigningNamePart(name).split(" ").filter(Boolean)
+	let end = tokens.length
+	if (end > 1 && SIGNING_PARTY_SUFFIX.test(tokens[end - 1] ?? "")) end -= 1
+	const core = tokens.slice(0, end)
+	if (core.length < 2) return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+	const first = core[0] ?? ""
+	const last = core[core.length - 1] ?? ""
+	if (!SIGNING_PARTY_NAME_PART.test(first) || !SIGNING_PARTY_NAME_PART.test(last)) {
+		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+	}
+	if (core.slice(1, -1).some(token => !SIGNING_PARTY_NAME_TOKEN.test(token))) {
 		return SIGNING_PARTY_LEGAL_NAME_MESSAGE
 	}
 	return null
 }
 
+/**
+ * Additional parties need a full legal name. Legacy rows are checked on first and last.
+ * Newer rows are checked on the single full-name field. The principal uses the verified profile.
+ */
+export function signingPartyLegalNameError(party: SigningPartyNameParts): string | null {
+	const firstName = cleanSigningNamePart(party.firstName)
+	const lastName = cleanSigningNamePart(party.lastName)
+	if (firstName || lastName) {
+		if (
+			!firstName ||
+			!lastName ||
+			!SIGNING_PARTY_NAME_PART.test(firstName) ||
+			!SIGNING_PARTY_NAME_PART.test(lastName)
+		) {
+			return SIGNING_PARTY_LEGAL_NAME_MESSAGE
+		}
+		return null
+	}
+	return signingPartyFullNameError(party.name)
+}
+
+export function signingPartyRoleOf(role: string | null | undefined): SigningPartyRole | null {
+	if (role === "enp" || role === "client" || role === "witness") return role
+	return null
+}
+
+/** Form label for an added party's email. Witness stays the label for older rows. */
+export function signingPartyEmailLabel(role: string | null | undefined): string {
+	const resolved = signingPartyRoleOf(role) ?? "witness"
+	if (resolved === "enp") return "ENP email"
+	if (resolved === "client") return "Client email"
+	return "Witness email"
+}
+
+function signingPartyEmailPhrase(role: string | null | undefined): string {
+	const resolved = signingPartyRoleOf(role) ?? "witness"
+	if (resolved === "enp") return "ENP email"
+	if (resolved === "client") return "client email"
+	return "witness email"
+}
+
+/** Quote and register label. The booking client is always the principal. */
+export function signingPartyRoleLabel(role: string | null | undefined, index: number): string {
+	if (index === 0) return "Principal"
+	const resolved = signingPartyRoleOf(role) ?? "witness"
+	if (resolved === "enp") return "ENP"
+	if (resolved === "client") return "Client"
+	return "Witness"
+}
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
-	/** Composed display name. Additional parties derive this from the structured parts. */
+	/** Full legal name. Legacy rows may still store this as a composed display name. */
 	name: z.string().trim().min(1).max(255),
-	/** Additional parties only. The principal stays the verified profile name. */
+	/**
+	 * Added parties only. Missing on older rows, which are witnesses.
+	 * The booking client (party 0) does not set this.
+	 */
+	role: SigningPartyRoleSchema.optional(),
+	/** Legacy split name. New writes use `name`. Kept so older rows still parse. */
 	firstName: z.string().trim().max(100).optional(),
 	middleName: z.string().trim().max(100).nullable().optional(),
 	lastName: z.string().trim().max(100).optional(),
 	suffix: z.string().trim().max(100).nullable().optional(),
-	/** Witness address for parties after the booking client. Omitted on older rows. */
+	/** Address for parties after the booking client. Omitted on older rows. */
 	email: z.string().trim().max(255).nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
@@ -260,13 +331,24 @@ export const DocumentSigningDetailsSchema = z
 				message: "Individual signing requires one party",
 			})
 		}
+		let namedEnpCount = 0
 		value.parties.forEach((party, index) => {
+			if (index > 0 && party.role === "enp") {
+				namedEnpCount += 1
+				if (namedEnpCount > 1) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "role"],
+						message: "Only one ENP can be named.",
+					})
+				}
+			}
 			if (index > 0) {
 				const legalName = signingPartyLegalNameError(party)
 				if (legalName) {
 					ctx.addIssue({
 						code: "custom",
-						path: ["parties", index, "firstName"],
+						path: ["parties", index, party.firstName || party.lastName ? "firstName" : "name"],
 						message: legalName,
 					})
 				}
@@ -307,11 +389,26 @@ export function normalizeWitnessEmail(value: string | null | undefined): string 
 }
 
 /**
- * Additional parties are witnesses. Each one needs a unique email that is not the
- * booking client's. The principal row is skipped.
+ * Guest invite role for an added party. ENPs are the session notary, not guests.
+ * A missing role is a witness, matching rows saved before the role selector.
+ */
+export function guestInviteRoleForSigningParty(
+	role: string | null | undefined
+): "principal" | "witness" | null {
+	const resolved = signingPartyRoleOf(role) ?? "witness"
+	if (resolved === "enp") return null
+	if (resolved === "client") return "principal"
+	return "witness"
+}
+
+type SigningPartyEmailRow = { email?: string | null; role?: string | null }
+
+/**
+ * Each added party needs a unique email that is not the booking client's.
+ * The principal row is skipped. The message names the selected role.
  */
 export function witnessPartyEmailErrors(
-	details: { parties: ReadonlyArray<{ email?: string | null }> },
+	details: { parties: ReadonlyArray<SigningPartyEmailRow> },
 	clientEmail?: string | null
 ): string[] {
 	const reserved = clientEmail?.trim().toLowerCase() ?? ""
@@ -319,14 +416,15 @@ export function witnessPartyEmailErrors(
 	const errors: string[] = []
 	details.parties.forEach((party, index) => {
 		if (index === 0) return
+		const phrase = signingPartyEmailPhrase(party.role)
 		const raw = party.email?.trim().toLowerCase() ?? ""
 		if (!raw) {
-			errors.push(`Party ${index + 1}: enter the witness email.`)
+			errors.push(`Party ${index + 1}: enter the ${phrase}.`)
 			return
 		}
 		const email = normalizeWitnessEmail(raw)
 		if (!email) {
-			errors.push(`Party ${index + 1}: enter a valid witness email.`)
+			errors.push(`Party ${index + 1}: enter a valid ${phrase}.`)
 			return
 		}
 		if (reserved && email === reserved) {
@@ -334,7 +432,7 @@ export function witnessPartyEmailErrors(
 			return
 		}
 		if (seen.has(email)) {
-			errors.push(`Party ${index + 1}: that email is already used for another witness.`)
+			errors.push(`Party ${index + 1}: that email is already used for another party.`)
 			return
 		}
 		seen.add(email)
@@ -342,27 +440,46 @@ export function witnessPartyEmailErrors(
 	return errors
 }
 
-/** Unique witness emails across a review's files, omitting the booking client. */
-export function witnessEmailsFromSigningDetails(
+export type AdditionalPartyInvite = {
+	email: string
+	intendedRole: "principal" | "witness"
+}
+
+/** Unique client and witness invites across a review's files. ENP parties are not guests. */
+export function additionalPartyInvitesFromSigningDetails(
 	files: ReadonlyArray<{
-		clientSigningDetails?: { parties?: ReadonlyArray<{ email?: string | null }> } | null
+		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
 	}>,
 	clientEmail?: string | null
-): string[] {
+): AdditionalPartyInvite[] {
 	const reserved = clientEmail?.trim().toLowerCase() ?? ""
 	const seen = new Set<string>()
-	const emails: string[] = []
+	const invites: AdditionalPartyInvite[] = []
 	for (const file of files) {
 		const parties = file.clientSigningDetails?.parties ?? []
 		parties.forEach((party, index) => {
 			if (index === 0) return
+			const intendedRole = guestInviteRoleForSigningParty(party.role)
+			if (!intendedRole) return
 			const email = normalizeWitnessEmail(party.email)
 			if (!email || email === reserved || seen.has(email)) return
 			seen.add(email)
-			emails.push(email)
+			invites.push({ email, intendedRole })
 		})
 	}
-	return emails
+	return invites
+}
+
+/** Unique witness emails across a review's files, omitting the booking client. */
+export function witnessEmailsFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
+	}>,
+	clientEmail?: string | null
+): string[] {
+	return additionalPartyInvitesFromSigningDetails(files, clientEmail)
+		.filter(invite => invite.intendedRole === "witness")
+		.map(invite => invite.email)
 }
 
 export type CreatedFileSigning = {
@@ -377,9 +494,11 @@ function withComposedAdditionalPartyNames(details: DocumentSigningDetails): Docu
 	const parties = details.parties.map((party, index) => {
 		if (index === 0) return party
 		const composed = composedSigningPartyName(party)
-		if (!composed || composed === party.name) return party
+		const name = composed ?? party.name
+		const role = party.role ?? "witness"
+		if (name === party.name && party.role === role) return party
 		changed = true
-		return { ...party, name: composed }
+		return { ...party, name, role }
 	})
 	return changed ? { ...details, parties } : details
 }

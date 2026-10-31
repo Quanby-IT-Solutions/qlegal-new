@@ -1,5 +1,7 @@
 import { Logger } from "@nestjs/common"
 
+import { isNotarialPrincipalRole, isNotarialWitnessRole } from "@repo/contracts"
+
 import { isScCommissionStatusBlocked } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import { persistEnpScCommissionStatus } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 
@@ -57,11 +59,11 @@ export type SyncResult = {
 }
 
 function isPrincipal(p: SyncNotarialActParty): boolean {
-	return !/\bwitness\b/i.test(p.role) && !/\bnotary\b/i.test(p.role)
+	return isNotarialPrincipalRole(p.role)
 }
 
 function isWitness(p: SyncNotarialActParty): boolean {
-	return /\bwitness\b/i.test(p.role)
+	return isNotarialWitnessRole(p.role)
 }
 
 function missingAddressNames(parties: SyncNotarialActParty[]): string[] {

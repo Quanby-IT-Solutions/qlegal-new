@@ -5414,6 +5414,13 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
+				/** Added parties. Missing on older rows, which are witnesses. */
+				role?: "enp" | "client" | "witness" | null
+				/** Legacy split name. New rows store the full name in `name`. */
+				firstName?: string | null
+				middleName?: string | null
+				lastName?: string | null
+				suffix?: string | null
 				email?: string | null
 				signedAt: string | null
 				signedLocation: string | null

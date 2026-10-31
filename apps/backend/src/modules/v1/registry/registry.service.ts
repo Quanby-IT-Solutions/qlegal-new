@@ -31,9 +31,11 @@ import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	isNotarialPrincipalRole,
 	manilaBookYearKey,
 	manilaYearMonth,
 	notarialBookFeePhp,
+	notarialRegisterRoleLabel,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
@@ -380,7 +382,7 @@ function isMissingScpSubmitScheduleTable(error: unknown): boolean {
 function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
 	const parties = row.parties as { name?: string; role?: string }[]
 	if (!Array.isArray(parties) || parties.length === 0) return false
-	const principals = parties.filter(party => !/notary|witness/i.test(party.role ?? ""))
+	const principals = parties.filter(party => isNotarialPrincipalRole(party.role))
 	const relevant = principals.length > 0 ? principals : parties
 	return relevant.every(party => {
 		const name = party.name?.trim() ?? ""
@@ -981,12 +983,7 @@ export class RegistryService {
 						: u?.clientFirst && u?.clientLast
 							? `${u.clientFirst} ${u.clientLast}`.trim()
 							: (u?.email?.split("@")[0] ?? "Signer")
-				const role =
-					r.signerRole === "notary"
-						? "Notary"
-						: r.signerRole === "witness"
-							? "Witness"
-							: "Principal"
+				const role = notarialRegisterRoleLabel(r.signerRole)
 				return {
 					name,
 					role,
@@ -1020,7 +1017,7 @@ export class RegistryService {
 			const userId = userIdByEmail.get(emailNorm) ?? null
 			return {
 				name: `${s.firstName} ${s.lastName}`.trim(),
-				role: isNotary ? "Notary" : "Principal",
+				role: isNotary ? "Notary" : notarialRegisterRoleLabel(s.role),
 				userId,
 				email: emailNorm || null,
 				address: isNotary || !userId ? null : (signerAddresses.get(userId) ?? null),
