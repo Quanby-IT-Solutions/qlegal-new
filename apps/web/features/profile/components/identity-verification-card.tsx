@@ -1,12 +1,15 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -153,6 +156,26 @@ export function IdentityVerificationCard({
 
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
+
+	// A KYC gate (e.g. the locked-notary upload dialog) sends ?returnTo=<path> so the
+	// client resumes where they left off once verification lands. Same-app paths only.
+	const router = useRouter()
+	const searchParams = useSearchParams()
+	const rawReturnTo = searchParams.get("returnTo")?.trim() ?? ""
+	const returnTo =
+		rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") ? rawReturnTo : null
+	const verifiedOnMountRef = React.useRef<boolean | null>(null)
+	React.useEffect(() => {
+		if (verifiedOnMountRef.current === null) {
+			verifiedOnMountRef.current = identityVerified
+			return
+		}
+		// Redirect only on the flip to verified during this visit — arriving already
+		// verified keeps the profile page open with the Continue button below.
+		if (!identityVerified || verifiedOnMountRef.current) return
+		verifiedOnMountRef.current = true
+		if (returnTo) router.replace(returnTo as Route)
+	}, [identityVerified, returnTo, router])
 	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
 	const idTypeLabel =
 		formatGovernmentIdTypeLabel(profile.governmentIdType) ||
@@ -220,6 +243,14 @@ export function IdentityVerificationCard({
 			) : null}
 			{hv.error && !identityVerified && !duplicateBlocked ? (
 				<p className="text-destructive text-xs break-words">{hv.error}</p>
+			) : null}
+			{identityVerified && returnTo ? (
+				<Link
+					href={returnTo as Route}
+					className={cn(buttonVariants({ size: "lg" }), "min-h-11 w-full sm:w-auto")}
+				>
+					Continue where you left off
+				</Link>
 			) : null}
 		</>
 	)

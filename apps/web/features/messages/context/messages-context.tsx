@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { scan } from "@/core/lib/content-filter/client-filter"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -440,8 +441,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 				)
 				setSelectedId(conversation.id)
 				return { ok: true }
-			} catch {
-				return { ok: false, message: "Could not start the conversation. Please try again." }
+			} catch (error) {
+				return {
+					ok: false,
+					message: getOrpcMutationErrorMessage(
+						error,
+						"Could not start the conversation. Please try again."
+					),
+				}
 			}
 		},
 		[openConversation]

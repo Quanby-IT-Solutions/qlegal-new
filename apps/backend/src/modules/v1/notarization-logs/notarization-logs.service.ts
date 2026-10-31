@@ -238,6 +238,17 @@ export class NotarizationLogsService {
 					scheduledAt: sql<Date | null>`coalesce(${appointments.scheduledAt}, ${documentReviewRequests.quoteScheduledAt})`,
 					createdAt: documentReviewRequests.createdAt,
 					lastActivityAt: lastActivity,
+					drrStatus: documentReviewRequests.status,
+					appointmentStatus: appointments.status,
+					signingStatus: appointments.enbSigningStatus,
+					quicksignStatus: quicksignProjects.status,
+					approvedPath: documentReviewRequests.approvedPath,
+					appointmentId: documentReviewRequests.approvedAppointmentId,
+					cancelledBy: appointments.cancelledBy,
+					cancelReason: sql<string | null>`coalesce(${appointments.declineReason}, ${appointments.cancelReasonCode}, ${documentReviewRequests.declineReason}, ${documentReviewRequests.rejectionReason})`,
+					quoteSentAt: documentReviewRequests.quoteSentAt,
+					respondedAt: documentReviewRequests.respondedAt,
+					paymentChannel: sql<string | null>`coalesce(${appointments.quotePaymentChannel}, ${documentReviewRequests.quotePaymentChannel})`,
 				})
 				.from(documentReviewRequests)
 				.innerJoin(client, eq(client.id, documentReviewRequests.clientUserId))
@@ -305,6 +316,17 @@ export class NotarizationLogsService {
 				scheduledAt: toIsoOrNull(row.scheduledAt),
 				createdAt: toIso(row.createdAt),
 				lastActivityAt: toIso(row.lastActivityAt),
+				drrStatus: row.drrStatus,
+				appointmentStatus: row.appointmentStatus ?? null,
+				signingStatus: row.signingStatus ?? null,
+				quicksignStatus: row.quicksignStatus ?? null,
+				approvedPath: row.approvedPath ?? null,
+				appointmentId: row.appointmentId ?? null,
+				cancelledBy: row.cancelledBy ?? null,
+				cancelReason: row.cancelReason ?? null,
+				quoteSentAt: toIsoOrNull(row.quoteSentAt ?? null),
+				respondedAt: toIsoOrNull(row.respondedAt ?? null),
+				paymentChannel: row.paymentChannel ?? null,
 			})),
 		}
 	}

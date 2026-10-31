@@ -555,6 +555,91 @@ export class FilesService {
 		return { fileObjectId, status: "pending" }
 	}
 
+	async uploadLawyerVerificationDocument(args: {
+		userId: string
+		file: Express.Multer.File
+		purpose: "lawyer_ibp_card" | "lawyer_mcle_certificate" | "lawyer_ptr_receipt"
+	}): Promise<{ fileObjectId: string }> {
+		const columnMap = {
+			lawyer_ibp_card: "ibpCardFileObjectId",
+			lawyer_mcle_certificate: "mcleCardFileObjectId",
+			lawyer_ptr_receipt: "ptrReceiptFileObjectId",
+		} as const
+
+		const [enp] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Start the ENP application before uploading lawyer documents")
+		}
+		if (enp.lawyerVerificationStatus === "approved") {
+			throw new BadRequestException("Your lawyer verification is already approved")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: args.purpose,
+		})
+
+		await db
+			.update(enpProfiles)
+			.set({
+				[columnMap[args.purpose]]: fileObjectId,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, args.userId))
+
+		return { fileObjectId }
+	}
+
+	async submitLawyerVerification(userId: string): Promise<{ status: "pending" }> {
+		const [enp] = await db
+			.select({
+				ibpCardFileObjectId: enpProfiles.ibpCardFileObjectId,
+				mcleCardFileObjectId: enpProfiles.mcleCardFileObjectId,
+				ptrReceiptFileObjectId: enpProfiles.ptrReceiptFileObjectId,
+				lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+
+		if (!enp) {
+			throw new BadRequestException("Start the ENP application first")
+		}
+		if (enp.lawyerVerificationStatus === "approved") {
+			throw new BadRequestException("Your lawyer verification is already approved")
+		}
+		if (!enp.ibpCardFileObjectId || !enp.mcleCardFileObjectId || !enp.ptrReceiptFileObjectId) {
+			throw new BadRequestException(
+				"Upload all three documents (IBP card, MCLE certificate, PTR receipt) before submitting"
+			)
+		}
+
+		await db
+			.update(enpProfiles)
+			.set({
+				lawyerVerificationStatus: "pending",
+				lawyerVerificationSubmittedAt: new Date(),
+				lawyerVerificationReviewedAt: null,
+				lawyerVerificationReviewedByUserId: null,
+				lawyerVerificationRejectionReason: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, userId))
+
+		return { status: "pending" }
+	}
+
 	/** Client's proof of a direct (GCash, Maya, bank) payment; stored in their own workspace. */
 	async uploadQuotePaymentProof(args: {
 		userId: string

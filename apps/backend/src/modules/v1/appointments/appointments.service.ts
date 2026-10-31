@@ -2612,7 +2612,10 @@ export class AppointmentsService {
 							inArray(quicksignProjects.documentFileObjectId, fileIds)
 						)
 					)
-					.orderBy(desc(quicksignProjects.createdAt))
+					.orderBy(
+						desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+						desc(quicksignProjects.createdAt)
+					)
 
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
@@ -4250,12 +4253,14 @@ export class AppointmentsService {
 
 		const primaryAct = input.lineItems[0]!.notarizationType
 		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
+		const quoteExpiresAt = new Date(now.getTime() + 30 * 60_000)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "quote_sent",
 				notarizationType: primaryAct,
 				quoteSentAt: now,
+				quoteExpiresAt,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
 				quoteSecretaryName: input.secretaryName.trim() || null,
@@ -4328,6 +4333,12 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only appointments with a sent quote can be accepted",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
@@ -9149,6 +9160,9 @@ export class AppointmentsService {
 			displayName: args.documentName,
 		})
 
+		// Prefer a DocOnChain-backed QuickSign row when duplicates exist (draft placeholder +
+		// provisioned project). An unordered limit(1) can land on the UUID-less draft and race-create
+		// another project, or skip password/appointment linking on the real row.
 		const [existingQs] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -9164,6 +9178,10 @@ export class AppointmentsService {
 					eq(quicksignProjects.enpUserId, args.enpUserId),
 					eq(quicksignProjects.documentFileObjectId, fileObjectId)
 				)
+			)
+			.orderBy(
+				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(quicksignProjects.updatedAt)
 			)
 			.limit(1)
 

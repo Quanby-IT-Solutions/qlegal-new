@@ -8,6 +8,7 @@ import { chatbotContract } from "./chatbot/chatbot.contract.js"
 import { clientBillingContract } from "./client-billing/client-billing.contract.js"
 import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
+import { consultationLogsContract } from "./consultation-logs/consultation-logs.schema.js"
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
@@ -129,6 +130,7 @@ export type V1Contract = {
 	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
+	consultationLogs: typeof consultationLogsContract
 	notarizationLogs: typeof notarizationLogsContract
 	notarioBilling: typeof notarioBillingContract
 	wallet: typeof walletContract
@@ -198,6 +200,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
+		consultationLogs: consultationLogsContract,
 		notarizationLogs: notarizationLogsContract,
 		notarioBilling: notarioBillingContract,
 		wallet: walletContract,

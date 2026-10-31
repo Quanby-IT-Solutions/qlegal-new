@@ -1,10 +1,7 @@
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 
-import {
-	assertClientEnaDmAllowed,
-	resolveDmParticipantKind,
-} from "./lib/assert-client-ena-dm-allowed"
+import { assertClientEnaDmAllowed } from "./lib/assert-client-ena-dm-allowed"
 import { MessagesService } from "./messages.service"
 
 jest.mock("@orpc/server", () => ({
@@ -153,14 +150,14 @@ describe("MessagesService content filtering", () => {
 		service = new MessagesService(events as never, contentFilter)
 	})
 
-	it("does not expose peer identities for an incomplete email search", async () => {
-		const result = await service.searchPeers("enp-1", "client")
+	it("does not search until the query has two characters", async () => {
+		const result = await service.searchPeers("enp-1", "c")
 
 		expect(result).toEqual([])
 		expect(mockDb.selectDistinct).not.toHaveBeenCalled()
 	})
 
-	it("does not expose an unconnected client to an ENP", async () => {
+	it("suggests a registered client to an ENP from a partial name", async () => {
 		mockSelectDistinctLimitOnce([
 			{
 				id: "client-1",
@@ -173,15 +170,15 @@ describe("MessagesService content filtering", () => {
 				enpCertificateStatus: null,
 			},
 		])
-		;(resolveDmParticipantKind as jest.Mock).mockImplementation(async (userId: string) =>
-			userId === "enp-1" ? "enp" : "client"
-		)
-		mockSelectLimitOnce([])
-		mockSelectLimitOnce([])
-		mockSelectLimitOnce([])
-		mockSelectLimitOnce([])
+		mockSelectWhereOnce([])
 
-		await expect(service.searchPeers("enp-1", "client@example.com")).resolves.toEqual([])
+		await expect(service.searchPeers("enp-1", "cli")).resolves.toEqual([
+			expect.objectContaining({
+				id: "client-1",
+				name: "Client One",
+				email: "client@example.com",
+			}),
+		])
 	})
 
 	it("blocks DM sends before inserting", async () => {

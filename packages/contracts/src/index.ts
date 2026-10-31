@@ -632,6 +632,8 @@ export type {
 	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminGrantQreditsToEnpInput,
+	AdminGrantQreditsToEnpResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
 	AdminListCtcRequestsInput,
@@ -680,19 +682,34 @@ export {
 } from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
+	GetIntegrationQreditUsageSummaryInput,
 	IntegrationEnpProfile,
+	IntegrationEnpQreditUsageSummary,
+	IntegrationQreditService,
+	IntegrationQreditUsageEnp,
+	IntegrationQreditUsageItem,
+	IntegrationQreditUsageSummaryResult,
 	ListIntegrationEnpsInput,
 	ListIntegrationEnpsResult,
+	ListIntegrationQreditUsageInput,
+	ListIntegrationQreditUsageResult,
 } from "./modules/v1/external-api/external-api.schema.js"
 export {
 	GetIntegrationEnpInputSchema,
+	GetIntegrationQreditUsageSummaryInputSchema,
 	IntegrationEnpCertificateStatusEnum,
 	IntegrationEnpGovernmentIdExpiryKindEnum,
 	IntegrationEnpIdentityStatusEnum,
 	IntegrationEnpProfileSchema,
+	IntegrationEnpQreditUsageSummarySchema,
+	IntegrationQreditServiceEnum,
+	IntegrationQreditUsageItemSchema,
+	IntegrationQreditUsageSummaryResultSchema,
 	IntegrationSubOrgKindEnum,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationQreditUsageInputSchema,
+	ListIntegrationQreditUsageResultSchema,
 } from "./modules/v1/external-api/external-api.schema.js"
 export type {
 	PartnerConnectApproveInput,
@@ -904,6 +921,12 @@ export type {
 	NotarizationUploadStage,
 } from "./modules/v1/notarization-logs/notarization-logs.schema.js"
 export type {
+	ConsultationLogRow,
+	ConsultationLogsQuery,
+	ConsultationLogsResult,
+	ConsultationLogStage,
+} from "./modules/v1/consultation-logs/consultation-logs.schema.js"
+export type {
 	AccessLogEntry,
 	AvRecording,
 	ChainVerifyResult,
@@ -1088,6 +1111,21 @@ export type {
 	AdminRejectEnpCommissionCertificateInput,
 	EnpCommissionCertificate,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export {
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminApproveLawyerVerificationSchema,
+	AdminRejectLawyerVerificationSchema,
+	LawyerVerificationSchema,
+	LawyerVerificationStatusEnum,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
+export type {
+	AdminApproveLawyerVerificationInput,
+	AdminLawyerVerification,
+	AdminListLawyerVerificationsInput,
+	AdminRejectLawyerVerificationInput,
+	LawyerVerification,
+} from "./modules/v1/lawyer-verification/lawyer-verification.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,

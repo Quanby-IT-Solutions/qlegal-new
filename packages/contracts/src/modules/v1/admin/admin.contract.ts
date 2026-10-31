@@ -14,6 +14,12 @@ import {
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "../external-api/external-api.schema.js"
+import {
+	AdminApproveLawyerVerificationSchema,
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminRejectLawyerVerificationSchema,
+} from "../lawyer-verification/lawyer-verification.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
@@ -61,6 +67,8 @@ import {
 	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
+	AdminGrantQreditsToEnpInputSchema,
+	AdminGrantQreditsToEnpResultSchema,
 	AdminIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
@@ -423,6 +431,36 @@ export const adminContract = {
 		})
 		.input(AdminRejectEnpCommissionCertificateSchema)
 		.output(AdminEnpCommissionCertificateSchema),
+
+	listLawyerVerifications: oc
+		.route({
+			method: "GET",
+			path: "/admin/lawyer-verifications",
+			summary: "List lawyer credential verifications submitted by applicants",
+			tags: ["Admin"],
+		})
+		.input(AdminListLawyerVerificationsInputSchema)
+		.output(z.array(AdminLawyerVerificationSchema)),
+
+	approveLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/approve",
+			summary: "Approve a lawyer's credential verification",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
+
+	rejectLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/reject",
+			summary: "Reject a lawyer's credential verification with a reason",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
 
 	identityAudits: oc
 		.route({
@@ -1053,4 +1091,14 @@ export const adminContract = {
 		})
 		.input(GetIntegrationEnpInputSchema)
 		.output(IntegrationEnpProfileSchema),
+
+	grantQreditsToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/grant-qredits",
+			summary: "Grant Qredits directly to an ENP (super admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminGrantQreditsToEnpInputSchema)
+		.output(AdminGrantQreditsToEnpResultSchema),
 }

@@ -137,9 +137,10 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ol",
 				items: [
-					"Upload your document. Create an account, provide the required information, and upload your document.",
-					"Verify your identity and meet your ENP. Complete identity verification and meet with a commissioned ENP via secure video or in person.",
-					"Sign, notarize, and get your secure document. Electronically sign, have your document notarized, and receive a copy with a digital seal and verification.",
+					"Click Book an ENP and select the schedule you would like to have the notarization done",
+					"Create a Free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization.",
+					"Upload a document. Fill up the required information and choose between remote electronic notarization or in person notarization. Make sure you are within the Philippines for notarization.",
+					"Pay and Join the notarization session you scheduled. Sign and Get your document Notarized.",
 				],
 			},
 		],

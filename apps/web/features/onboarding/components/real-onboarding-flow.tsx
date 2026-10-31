@@ -23,6 +23,7 @@ import {
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { LawyerVerificationCard } from "@/features/lawyer-verification/components/lawyer-verification-card"
 import { EnpOnboardingPartnerCard } from "@/features/enp-onboarding/components/enp-onboarding-partner-card"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -267,7 +268,19 @@ export function RealOnboardingFlow() {
 			)}
 
 			{(step === "professional_profile" || step === "certification_course") && (
-				<EnpCommissionCertificateCard profile={profile} />
+				<>
+					<LawyerVerificationCard profile={profile} />
+					<EnpCommissionCertificateCard profile={profile} />
+					{step === "professional_profile" ? (
+						<div className="flex justify-center pt-2">
+							<CancelEnpOnboardingButton
+								variant="outline"
+								size="lg"
+								className="min-h-11"
+							/>
+						</div>
+					) : null}
+				</>
 			)}
 
 			{step === "certificate_upload" &&

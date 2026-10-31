@@ -245,6 +245,8 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 				id: "rev-new",
 				paymentChannel: "altpaynet",
 				lineItems: input.lineItems,
+				secretaryName: "",
+				secretaryPhone: "",
 			})
 		)
 		// Client/ENP quote emails come from sendQuote → notifyQuoteSent.

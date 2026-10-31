@@ -13,6 +13,14 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+const SIGN_VERIFY_ATTEMPTS = 3
+const SIGN_VERIFY_RETRY_MS = 1500
+const SIGN_NOT_FINISHED_MSG =
+	"Signing not finished — your notary seal was not recorded. Click Sign as notary again when you're ready."
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
 
 function isDoconchainDeclinedMessage(message: string): boolean {
 	return /declined this document/i.test(message)
@@ -146,38 +154,41 @@ export function useIenEnpSignCompletion(
 				return
 			}
 
-			try {
-				await (orpcClient as any).session.markSignedForCurrentUser({
-					meetingId,
-					documentId,
-				})
-				clearEnpSignPending(meetingId, documentId)
-				setLocalEnpSigned(true)
-				await refetchDocumentSigners()
-				toast.success("Notary signature recorded — preparing the sealed document.")
-				return
-			} catch (e) {
-				const msg = getOrpcMutationErrorMessage(e, "")
-				if (isDoconchainDeclinedMessage(msg)) {
+			for (let attempt = 0; attempt < SIGN_VERIFY_ATTEMPTS; attempt++) {
+				if (attempt > 0) await sleep(SIGN_VERIFY_RETRY_MS)
+				try {
+					await (orpcClient as any).session.markSignedForCurrentUser({
+						meetingId,
+						documentId,
+					})
 					clearEnpSignPending(meetingId, documentId)
-					setLocalEnpSigned(false)
+					setLocalEnpSigned(true)
 					await refetchDocumentSigners()
-					toast.error(msg)
+					toast.success("Notary signature recorded — preparing the sealed document.")
 					return
+				} catch (e) {
+					const msg = getOrpcMutationErrorMessage(e, "")
+					if (isDoconchainDeclinedMessage(msg)) {
+						clearEnpSignPending(meetingId, documentId)
+						setLocalEnpSigned(false)
+						await refetchDocumentSigners()
+						toast.error(msg)
+						return
+					}
 				}
 			}
 		} catch {
-			// Fall through to manual confirm if sync fetch fails.
+			// Fall through to sign-not-finished if sync fetch fails.
 		}
 
-		setSignConfirmOpen(true)
+		toast.info(SIGN_NOT_FINISHED_MSG)
+		signMarkTriggeredRef.current = false
 	}, [
 		clearSignWatchers,
 		documentId,
 		meetingId,
 		queryClient,
 		refetchDocumentSigners,
-		setSignConfirmOpen,
 	])
 
 	const openEnpSigningTab = React.useCallback(
@@ -284,6 +295,15 @@ export function useIenEnpSignCompletion(
 		}
 	}, [documentId, localEnpSigned, meetingId, signConfirmOpen, tryOpenSignConfirmDialog])
 
+	const handleCancelSign = React.useCallback(() => {
+		if (meetingId && documentId) {
+			clearEnpSignPending(meetingId, documentId)
+		}
+		signMarkTriggeredRef.current = false
+		setSignConfirmOpen(false)
+		toast.info(SIGN_NOT_FINISHED_MSG)
+	}, [documentId, meetingId, setSignConfirmOpen])
+
 	const promptSignConfirm = React.useCallback(() => {
 		signMarkTriggeredRef.current = true
 		setSignConfirmOpen(true)
@@ -296,6 +316,7 @@ export function useIenEnpSignCompletion(
 		setSignConfirmOpen,
 		isConfirmingSign,
 		handleConfirmSignDone,
+		handleCancelSign,
 		localEnpSigned,
 	}
 }

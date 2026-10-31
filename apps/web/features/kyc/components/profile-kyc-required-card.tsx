@@ -23,6 +23,18 @@ interface ProfileKycRequiredCardProps {
 	context: "booking" | "lobby" | "respond" | "applyEnp"
 	backHref?: Route
 	backLabel?: string
+	/** Same-app path to resume after verification (the profile page redirects back to it). */
+	returnTo?: string
+}
+
+/** Appends returnTo to the profile link's query, keeping the #profile-kyc-verification hash. */
+function kycHrefWithReturnTo(href: string, returnTo?: string): Route {
+	const path = returnTo?.trim()
+	if (!path || !path.startsWith("/") || path.startsWith("//")) return href as Route
+	const [pathAndQuery, hash] = href.split("#")
+	const separator = pathAndQuery!.includes("?") ? "&" : "?"
+	const next = `${pathAndQuery}${separator}returnTo=${encodeURIComponent(path)}`
+	return (hash ? `${next}#${hash}` : next) as Route
 }
 
 export function ProfileKycRequiredCard({
@@ -30,6 +42,7 @@ export function ProfileKycRequiredCard({
 	context,
 	backHref,
 	backLabel = "Back",
+	returnTo,
 }: ProfileKycRequiredCardProps) {
 	return (
 		<Card className="border-border/80">
@@ -39,7 +52,7 @@ export function ProfileKycRequiredCard({
 			</CardHeader>
 			<CardContent className="flex flex-wrap gap-3">
 				<Link
-					href={profilePath(profile.role, { hashKyc: true })}
+					href={kycHrefWithReturnTo(profilePath(profile.role, { hashKyc: true }), returnTo)}
 					className={cn(buttonVariants({ variant: "default" }))}
 				>
 					Go to Profile verification

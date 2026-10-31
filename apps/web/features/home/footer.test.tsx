@@ -13,20 +13,22 @@ describe("Footer", () => {
 			"link"
 		)
 		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+			["Book a Notary", "https://notario.ph/consultation?purpose=notarization"],
 			["Book Consultation", "https://notario.ph/consultation"],
-			["Upcoming Events", "/#upcoming-events"],
-			["Services", "/#services"],
-			["How It Works", "/#how-it-works-faq"],
+			["Events", "/#upcoming-events"],
+			["Check My Document", "/#services"],
 			["Notarization Options", "/#notarize-options"],
-			["Frequently Asked Questions", "/#faqs"],
+			["How It Works", "/#how-it-works-faq"],
 			["Support", "https://support.notario.ph/"],
 		])
 
-		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
-		expect(screen.getByRole("link", { name: "Frequently Asked Questions" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Check My Document" })).toHaveAttribute(
 			"href",
-			"/#faqs"
+			"/#services"
 		)
+		expect(
+			screen.queryByRole("link", { name: "Frequently Asked Questions" })
+		).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Contact" })).not.toBeInTheDocument()
 		expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: "Terms of Use" })).toBeInTheDocument()

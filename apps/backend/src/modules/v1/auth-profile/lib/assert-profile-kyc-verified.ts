@@ -1,11 +1,21 @@
 import { eq } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles } from "@repo/db/schema"
+import { clientProfiles, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isKycBypassed } from "@/modules/v1/auth-profile/lib/kyc-bypass"
+
+const PLATFORM_ENTRY_KYC_EXEMPT_ROLES = new Set([
+	"admin",
+	"super_admin",
+	"sub_org_admin",
+	"secretary",
+	"warehouse",
+	"accounting",
+	"sales",
+])
 
 export type ProfileKycRole = "client" | "enp"
 
@@ -50,6 +60,13 @@ export async function assertPlatformEntryKycVerified(
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	if (devRelaxesPlatformEntryKyc()) return { ok: true }
 	if (await isKycBypassed(userId)) return { ok: true }
+
+	const [user] = await db
+		.select({ platformRole: users.platformRole })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	if (user && PLATFORM_ENTRY_KYC_EXEMPT_ROLES.has(user.platformRole)) return { ok: true }
 
 	await expireIdentityIfNeeded(userId)
 

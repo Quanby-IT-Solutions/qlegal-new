@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 
 import {
 	alignSlotsWithParticipants,
@@ -1817,12 +1817,19 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		try {
 			quoted = await this.sendQuote(ctx, {
 				id: inserted.id,
-				clientTimeDecision: "no_client_time",
+				clientTimeDecision: input.clientTimeDecision ?? "no_client_time",
+				reviewerProposedSlot: input.reviewerProposedSlot,
 				quoteProposedSlots: input.quoteProposedSlots,
 				durationMinutes: input.durationMinutes,
 				notarizationType: input.notarizationType,
 				signingMode: input.signingMode,
 				notes: input.notes,
+				// Zod defaults these on the HTTP parse. This call skips that parse, so
+				// an omitted name or phone must still be a string before sendQuote trims it.
+				secretaryName: input.secretaryName ?? "",
+				secretaryPhone: input.secretaryPhone ?? "",
+				meetingAddress: input.meetingAddress,
+				quoteFeeRemarks: input.quoteFeeRemarks,
 				enpRecordingRequested: input.enpRecordingRequested,
 				signerAdmissionMode: input.signerAdmissionMode,
 				lineItems: input.lineItems,
@@ -2566,8 +2573,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				.update(documentReviewOffers)
 				.set({
 					quoteNotes: input.notes?.trim() || null,
-					quoteSecretaryName: input.secretaryName.trim() || null,
-					quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+					quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+					quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 					quoteProposedSlots,
 					quoteDurationMinutes: resolvedDurationMinutes ?? null,
 					quoteFeePhp: consultationOnlyFee,
@@ -2583,8 +2590,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				enpUserId: ctx.userId,
 				status: "active",
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
 				quoteDurationMinutes: resolvedDurationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
@@ -2821,8 +2828,9 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
 		// updated status before a later step failed (e.g. zero-fee payment shell).
+		// ENP Secretaries send quotes on the ENP's behalf (assertEnpCanRespondToReview
+		// admits them); the quote stays attributed to row.enpUserId either way.
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
-			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
 		if (row.hybridSetupLockedAt) {
@@ -3232,12 +3240,13 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				quoteExpiresAt: new Date(now.getTime() + 30 * 60_000),
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
 				quoteClientTimeDecision: input.clientTimeDecision,
 				quoteReviewerProposedSlot: input.reviewerProposedSlot
@@ -3381,6 +3390,12 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Quote payment is only available while a quote is open",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		const stampHybridConfirmed = this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)
@@ -3791,6 +3806,12 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only review requests with a sent quote can be accepted",
+			})
+		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
 		if (stampHybridConfirmed) {
@@ -5572,7 +5593,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
-		opts?: { allowedStatuses?: Array<"pending" | "quote_sent">; enpOnly?: boolean }
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
@@ -5587,11 +5608,6 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 			})
 		}
 		const isAssignedEnp = row.enpUserId === ctx.userId
-		if (opts?.enpOnly && !isAssignedEnp) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can send a quote",
-			})
-		}
 		const isSecretaryForEnp = isAssignedEnp
 			? false
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -6501,6 +6517,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				rejectionReason: opts.clientNotice,
 				declineReason: null,
 				quoteSentAt: null,
+				quoteExpiresAt: null,
 				quoteNotes: null,
 				quoteSecretaryName: null,
 				quoteSecretaryPhone: null,
@@ -6541,6 +6558,33 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		}
 
 		return updated
+	}
+
+	async expireQuotedRequests(): Promise<number> {
+		const now = new Date()
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "quote_sent"),
+					isNotNull(documentReviewRequests.quoteExpiresAt),
+					lt(documentReviewRequests.quoteExpiresAt, now)
+				)
+			)
+		let expired = 0
+		for (const row of rows) {
+			try {
+				await this.releaseUploadToOpenPool(row, {
+					previousEnpUserId: row.enpUserId,
+					clientNotice: "The quote expired because it was not paid within 30 minutes.",
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire quoted request ${row.id}`, error as Error)
+			}
+		}
+		return expired
 	}
 
 	/**
@@ -7620,6 +7664,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 									notes: row.quoteNotes ?? null,
 									location: row.quoteMeetingAddress ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+									...(row.quoteExpiresAt ? { quoteExpiresAt: row.quoteExpiresAt } : {}),
 									quoteVatApplied: row.quoteVatApplied,
 								}
 							: {}),
@@ -7750,6 +7795,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
+				quoteExpiresAt: row.quoteExpiresAt ?? new Date(now.getTime() + 30 * 60_000),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

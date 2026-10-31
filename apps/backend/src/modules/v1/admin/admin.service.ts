@@ -58,6 +58,8 @@ import {
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTicketsResult,
+	type AdminGrantQreditsToEnpInput,
+	type AdminGrantQreditsToEnpResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -93,6 +95,8 @@ import {
 	chatbotOcrUploads,
 	clientProfiles,
 	clientTokenLedger,
+	clientTokenWallets,
+	type ClientTokenLedgerEntryType,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
@@ -171,6 +175,7 @@ import {
 	PaymentRefundService,
 	type RefundExecutionResult,
 } from "../payments/payment-refund.service"
+import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
 import { PaymentsService } from "../payments/payments.service"
 import {
 	newSubOrgAdminInviteToken,
@@ -182,6 +187,11 @@ import {
 	listEnpCommissionCertificates,
 	rejectEnpCommissionCertificate,
 } from "./lib/enp-commission-certificates"
+import {
+	approveLawyerVerification,
+	listLawyerVerifications,
+	rejectLawyerVerification,
+} from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
@@ -2140,6 +2150,34 @@ export class AdminService {
 			"enp_profiles",
 			userId,
 			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
+		)
+		return result
+	}
+
+	listLawyerVerifications(status: "pending" | "approved" | "rejected" | "all") {
+		return listLawyerVerifications(status)
+	}
+
+	async approveLawyerVerification(userId: string, actorUserId: string) {
+		const result = await approveLawyerVerification(userId, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_lawyer_verification_approved",
+			"enp_profiles",
+			userId,
+			{ actorId: actorUserId }
+		)
+		return result
+	}
+
+	async rejectLawyerVerification(userId: string, reason: string, actorUserId: string) {
+		const result = await rejectLawyerVerification(userId, reason, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_lawyer_verification_rejected",
+			"enp_profiles",
+			userId,
+			{ reason, actorId: actorUserId }
 		)
 		return result
 	}
@@ -5967,6 +6005,78 @@ export class AdminService {
 			revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async grantQreditsToEnp(
+		input: AdminGrantQreditsToEnpInput,
+		adminActorId: string
+	): Promise<AdminGrantQreditsToEnpResult> {
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, input.enpUserId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("NOT_FOUND", { message: "User is not a registered ENP" })
+		}
+
+		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
+		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		const tokens = Math.floor(input.tokens)
+
+		const result = await db.transaction(async tx => {
+			const now = new Date()
+			await tx
+				.insert(clientTokenWallets)
+				.values({
+					userId: input.enpUserId,
+					workspaceSubOrgId,
+					availableTokens: 0,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing()
+
+			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+				userId: input.enpUserId,
+				workspaceSubOrgId,
+				creditTokens: tokens,
+				now,
+			})
+
+			const [ledger] = await tx
+				.insert(clientTokenLedger)
+				.values({
+					userId: input.enpUserId,
+					workspaceSubOrgId,
+					amountTokens: tokens,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "admin_grant" satisfies ClientTokenLedgerEntryType,
+					metadata: {
+						adminActorId,
+						reason: input.reason,
+						debtRepaid: applied.debtRepaid,
+						creditedToBalance: applied.creditedToBalance,
+					},
+					createdAt: now,
+				})
+				.returning({ id: clientTokenLedger.id })
+
+			return { availableTokens: applied.availableTokens, ledgerEntryId: ledger!.id }
+		})
+
+		await this.insertAudit(adminActorId, "admin_qredit_grant", "client_token_ledger", result.ledgerEntryId, {
+			enpUserId: input.enpUserId,
+			tokens,
+			reason: input.reason,
+		})
+
+		return {
+			ok: true,
+			enpAvailableTokens: result.availableTokens,
+			ledgerEntryId: result.ledgerEntryId,
 		}
 	}
 }

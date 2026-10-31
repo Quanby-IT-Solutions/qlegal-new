@@ -147,3 +147,88 @@ export const UPLOAD_STAGE_OPTIONS = Object.entries(UPLOAD_STAGE_LABELS) as [
 	NotarizationUploadStage,
 	string,
 ][]
+
+const DRR_STATUS_LABELS: Record<NonNullable<NotarizationUploadRow["drrStatus"]>, string> = {
+	open: "Open",
+	pending: "Pending review",
+	quote_sent: "Quote sent",
+	approved: "Approved",
+	rejected: "Rejected",
+	declined: "Declined",
+	cancelled: "Cancelled",
+}
+
+const APPOINTMENT_STATUS_LABELS: Record<
+	NonNullable<NotarizationUploadRow["appointmentStatus"]>,
+	string
+> = {
+	pending: "Pending",
+	quote_sent: "Quote sent",
+	confirmed: "Confirmed",
+	in_session: "In session",
+	ended: "Ended",
+	declined: "Declined",
+	cancelled: "Cancelled",
+}
+
+const SIGNING_STATUS_LABELS: Record<
+	NonNullable<NotarizationUploadRow["signingStatus"]>,
+	string
+> = {
+	not_started: "Not started",
+	active: "Active",
+	completed: "Completed",
+}
+
+const QUICKSIGN_STATUS_LABELS: Record<
+	NonNullable<NotarizationUploadRow["quicksignStatus"]>,
+	string
+> = {
+	draft: "Draft",
+	pending_signatures: "Pending signatures",
+	partially_signed: "Partially signed",
+	completed: "Completed",
+	expired: "Expired",
+	cancelled: "Cancelled",
+}
+
+export function drrStatusLabel(value: NotarizationUploadRow["drrStatus"]): string {
+	return DRR_STATUS_LABELS[value] ?? value
+}
+
+export function appointmentStatusLabel(
+	value: NotarizationUploadRow["appointmentStatus"]
+): string {
+	if (!value) return "—"
+	return APPOINTMENT_STATUS_LABELS[value] ?? value
+}
+
+export function signingStatusLabel(value: NotarizationUploadRow["signingStatus"]): string {
+	if (!value) return "—"
+	return SIGNING_STATUS_LABELS[value] ?? value
+}
+
+export function quicksignStatusLabel(
+	value: NotarizationUploadRow["quicksignStatus"]
+): string {
+	if (!value) return "—"
+	return QUICKSIGN_STATUS_LABELS[value] ?? value
+}
+
+export function approvedPathLabel(value: NotarizationUploadRow["approvedPath"]): string {
+	if (value === "meeting") return "REN (video)"
+	if (value === "quicksign") return "IEN (in-person)"
+	return "—"
+}
+
+export function paymentChannelLabel(value: NotarizationUploadRow["paymentChannel"]): string {
+	if (!value) return "—"
+	const labels: Record<string, string> = {
+		altpaynet: "AltPayNet",
+		external: "External",
+		cash: "Cash",
+		billing_arrangement: "Billing arrangement",
+		waived: "Waived",
+	}
+	return labels[value] ?? value
+}

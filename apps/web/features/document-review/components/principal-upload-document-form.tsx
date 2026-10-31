@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
@@ -143,6 +143,8 @@ export function PrincipalUploadDocumentForm({
 	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
+	const kycPathname = usePathname()
+	const kycSearchParams = useSearchParams()
 	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -499,9 +501,17 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	if (profile && !kycVerified) {
+		// Re-add upload=1 (stripped after auto-open) so finishing KYC returns the client
+		// straight into this upload — with the invite-locked notary still applied.
+		const kycReturnParams = new URLSearchParams(kycSearchParams.toString())
+		kycReturnParams.set("upload", "1")
 		return (
 			<div className="px-5 py-5 sm:px-6">
-				<ProfileKycRequiredCard profile={profile} context="booking" />
+				<ProfileKycRequiredCard
+					profile={profile}
+					context="booking"
+					returnTo={`${kycPathname}?${kycReturnParams.toString()}`}
+				/>
 			</div>
 		)
 	}

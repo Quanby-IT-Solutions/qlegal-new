@@ -25,6 +25,15 @@ export const EnterpriseSchema = z.object({
 
 export const EnterpriseListSchema = z.array(EnterpriseSchema)
 
+/** ~2MB binary, base64-encoded. */
+const ENTERPRISE_LOGO_BASE64_MAX = 2_800_000
+
+export const EnterpriseLogoUploadSchema = z.object({
+	fileName: z.string().trim().min(1).max(255),
+	mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]),
+	contentBase64: z.string().trim().min(1).max(ENTERPRISE_LOGO_BASE64_MAX),
+})
+
 export const CreateEnterpriseSchema = z.object({
 	name: z.string().trim().min(1).max(255),
 	address: z.string().trim().min(1).max(500),
@@ -32,10 +41,12 @@ export const CreateEnterpriseSchema = z.object({
 	adminName: z.string().trim().min(1).max(255),
 	adminEmail: z.string().trim().email(),
 	parentId: z.string().trim().min(1).nullable().optional(),
+	logo: EnterpriseLogoUploadSchema.optional(),
 })
 
 export const CreateEnterpriseResultSchema = EnterpriseSchema.extend({
 	inviteEmail: z.string().email(),
+	logoSaved: z.boolean(),
 })
 
 export const EnterpriseIdSchema = z.object({

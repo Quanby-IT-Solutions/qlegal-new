@@ -321,6 +321,31 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listLawyerVerifications)
+	listLawyerVerifications() {
+		return implement(v1.admin.listLawyerVerifications).handler(async ({ input }) =>
+			this.service.listLawyerVerifications(input.status)
+		)
+	}
+
+	@Implement(v1.admin.approveLawyerVerification)
+	approveLawyerVerification(@Session() session: UserSession) {
+		return implement(v1.admin.approveLawyerVerification).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveLawyerVerification(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.rejectLawyerVerification)
+	rejectLawyerVerification(@Session() session: UserSession) {
+		return implement(v1.admin.rejectLawyerVerification).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectLawyerVerification(input.userId, input.reason, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {
@@ -945,6 +970,16 @@ export class AdminController {
 	async getIntegrationEnp() {
 		return implement(v1.admin.getIntegrationEnp).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.externalApi.getEnp(input))
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.grantQreditsToEnp)
+	async grantQreditsToEnp(@Session() session: UserSession) {
+		return implement(v1.admin.grantQreditsToEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.grantQreditsToEnp(input, actorId)
 		})
 	}
 }

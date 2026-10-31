@@ -63,6 +63,11 @@ export async function navigateToMfa(
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}
+	// prepareFreshAuthSignIn() wipes the sessionStorage copy saved by the login/register
+	// page, and /mfa cannot receive this in-memory path. Re-save it so MFA success
+	// (navigateAfterAuth with no path) still returns to e.g. the booking upload flow.
+	const pendingRedirect = safeAppPath(postAuthRedirectPath?.trim() ?? null)
+	if (pendingRedirect) savePostLoginRedirect(pendingRedirect)
 	replaceRoute(router, "/mfa", options)
 }
 
@@ -117,7 +122,7 @@ export async function navigateAfterAuth(
 
 	if (storedRedirect) {
 		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
-		const gated = me
+		const gated = me?.termsAcceptedAt !== undefined && me.identityStatus !== undefined
 			? needsPlatformEntryModal({
 					termsAcceptedAt: me.termsAcceptedAt ?? null,
 					identityStatus: me.identityStatus,

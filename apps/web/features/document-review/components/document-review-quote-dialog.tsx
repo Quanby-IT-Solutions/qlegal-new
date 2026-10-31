@@ -133,7 +133,7 @@ export function DocumentReviewQuoteDialog({
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const isBillingArrangement = request?.quotePaymentChannel === "billing_arrangement"
 	const isWaivedQuote = request?.quotePaymentChannel === "waived"
-	/** Platform collection — billing arrangement / waive never charge the client on QLegal. */
+	/** Platform collection — billing arrangement / waive never charge the client on-platform. */
 	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
 	const externalPaidFeePhp =
 		typeof request?.quoteExternalPaidFeePhp === "number" && request.quoteExternalPaidFeePhp > 0

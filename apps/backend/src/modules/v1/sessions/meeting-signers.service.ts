@@ -3859,7 +3859,10 @@ export class MeetingSignersService {
 				.select(this.quicksignProjectSelectFields)
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(quicksignProjects.createdAt)
+				)
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentId) return byAppointment
 		}

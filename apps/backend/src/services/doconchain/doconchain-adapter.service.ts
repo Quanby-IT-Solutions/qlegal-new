@@ -1251,6 +1251,17 @@ export class DoconchainAdapterService {
 					`DC create project 400: DocOnChain rejected the PDF (corrupted, encrypted, or unsupported). Re-upload an unlocked PDF and try again.`
 				)
 			}
+			if (
+				res.status === 400 &&
+				/an error has occurred while creating the project/i.test(raw)
+			) {
+				this.log.warn(
+					`DC create project generic 400 pdfBytes=${args.pdf.length} notarialTemplate=${fields.notarial_template ?? "—"} body=${raw.slice(0, 200)}`
+				)
+				throw new Error(
+					`DC create project 400: DocOnChain rejected the create request (their generic failure). Wait a few seconds and try Initiate Signing again. If it keeps failing, remint the notary DocOnChain token or re-upload the PDF.`
+				)
+			}
 			throw new Error(`DC create project ${res.status}: ${raw.slice(0, 400)}`)
 		}
 		const root = json as { data?: Record<string, unknown> }

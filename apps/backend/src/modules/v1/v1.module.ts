@@ -8,6 +8,7 @@ import { ChatbotModule } from "./chatbot/chatbot.module"
 import { ClientBillingModule } from "./client-billing/client-billing.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
+import { ConsultationLogsModule } from "./consultation-logs/consultation-logs.module"
 import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // Contract Agent is temporarily disabled on the public branch.
@@ -134,6 +135,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		NotificationReadStateModule,
 		LegalTemplatesModule,
 		LivekitUsageModule,
+		ConsultationLogsModule,
 		NotarizationLogsModule,
 		WalletModule,
 		TokensModule,

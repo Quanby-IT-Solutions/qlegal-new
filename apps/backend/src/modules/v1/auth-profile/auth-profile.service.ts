@@ -829,6 +829,7 @@ export class AuthProfileService {
 					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
@@ -1046,6 +1047,18 @@ export class AuthProfileService {
 							),
 						}
 					: null,
+				lawyerVerification:
+					hasEnpProfile && enpRow
+						? {
+								status: enpRow.lawyerVerificationStatus,
+								ibpCardFileObjectId: enpRow.ibpCardFileObjectId ?? null,
+								mcleCardFileObjectId: enpRow.mcleCardFileObjectId ?? null,
+								ptrReceiptFileObjectId: enpRow.ptrReceiptFileObjectId ?? null,
+								submittedAt: dateToIsoOrNull(enpRow.lawyerVerificationSubmittedAt ?? undefined),
+								reviewedAt: dateToIsoOrNull(enpRow.lawyerVerificationReviewedAt ?? undefined),
+								rejectionReason: enpRow.lawyerVerificationRejectionReason ?? null,
+							}
+						: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1241,6 +1254,7 @@ export class AuthProfileService {
 					: (enpRow?.commissionCertificateStatus ?? null),
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId

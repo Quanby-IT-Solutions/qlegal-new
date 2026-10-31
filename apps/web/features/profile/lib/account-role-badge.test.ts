@@ -33,8 +33,21 @@ describe("resolveProfileAccountRoleBadge", () => {
 				hasEnpProfile: true,
 				rollNumber: null,
 				commissionNumber: null,
+			})
+		).toBe("client")
+		expect(
+			resolveProfileAccountRoleBadge({
+				hasEnpProfile: true,
+				rollNumber: null,
+				commissionNumber: null,
 				courseCompletedAt: "2026-01-01T00:00:00.000Z",
 				commissionCertificateStatus: "pending",
+			})
+		).toBe("lawyer")
+		expect(
+			resolveProfileAccountRoleBadge({
+				hasEnpProfile: true,
+				lawyerVerificationStatus: "approved",
 			})
 		).toBe("lawyer")
 		expect(

@@ -80,6 +80,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Lawyer Verifications",
+		shortLabel: "Lawyers",
+		href: "/admin/lawyer-verifications" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Users & Roles",
 		shortLabel: "Users",
 		href: "/admin/users" as Route,
@@ -162,6 +168,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Consultation Logs",
+		shortLabel: "Consult",
+		href: "/admin/consultation-logs" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "ENP Notarial Books",
 		shortLabel: "Books",
 		href: "/admin/enp-notarial-books" as Route,
@@ -197,8 +209,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Token transactions",
-		shortLabel: "Tokens",
+		label: "Qredit consumption",
+		shortLabel: "Qredits",
 		href: "/admin/token-transactions" as Route,
 		roles: ["super_admin"],
 	},
