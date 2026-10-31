@@ -41,6 +41,7 @@ import {
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -493,7 +494,7 @@ export function RegistryExpandPanel({
 				{act.appointmentPurpose?.trim() ? (
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
-				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+				<DetailRow label="Fee" value={formatRegistryScreenFee(act)} />
 				<DetailRow label="Remarks" value={act.feeRemarks?.trim() || "—"} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
