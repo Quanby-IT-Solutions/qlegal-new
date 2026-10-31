@@ -5353,6 +5353,21 @@ export const documentReviewEnpApprovals = createTable(
 	]
 )
 
+/** Categories offered in the client Upload a Document modal. */
+export const phNotarialDocumentTypeEnum = pgEnum("ph_notarial_document_type", [
+	"affidavit",
+	"power_of_attorney",
+	"deed",
+	"contract_agreement",
+	"mortgage_security",
+	"waiver_release_quitclaim",
+	"consent_authorization",
+	"certification_sworn_declaration",
+	"promissory_note",
+	"notarial_will",
+	"other",
+])
+
 export const documentReviewRequestFiles = createTable(
 	"document_review_request_files",
 	t => ({
@@ -5375,6 +5390,16 @@ export const documentReviewRequestFiles = createTable(
 			.$type<{ category: string; subtype: string; notarialAct: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
+		/**
+		 * Standard PH notarial category from the upload modal.
+		 * Null on rows created before the category list; `document_type` keeps their original name.
+		 */
+		phDocumentType: phNotarialDocumentTypeEnum("ph_document_type"),
+		/**
+		 * Free-text name when `ph_document_type` is `other`.
+		 * Trimmed, at most 120 characters. Null for listed categories and legacy rows.
+		 */
+		documentTypeOther: t.text("document_type_other"),
 		/** Immutable copy of the client's original document type proposal. */
 		clientDocumentType: t.text("client_document_type"),
 		/** Why the client needs this file notarized. One reason per attached document. */

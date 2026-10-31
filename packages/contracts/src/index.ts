@@ -1183,6 +1183,20 @@ export type {
 	UserRole,
 } from "./modules/v1/shared/enums.js"
 export { AccountTierEnum } from "./modules/v1/shared/enums.js"
+export {
+	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
+	PH_NOTARIAL_DOCUMENT_TYPE_LABELS,
+	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
+	PH_NOTARIAL_DOCUMENT_TYPES,
+	PhDocumentTypeOtherSchema,
+	PhDocumentTypeSelectionSchema,
+	PhNotarialDocumentTypeEnum,
+	refinePhDocumentTypeSelection,
+} from "./modules/v1/shared/ph-notarial-document-type.js"
+export type {
+	PhDocumentTypeSelectionInput,
+	PhNotarialDocumentType,
+} from "./modules/v1/shared/ph-notarial-document-type.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeSdkConfigResponse,

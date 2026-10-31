@@ -169,6 +169,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
@@ -1371,14 +1372,17 @@ export class DocumentReviewRequestsService {
 			const fileRows = uniqueDocuments.map((doc, index) => {
 				const signing = resolvedSigning.files[index]!
 				const signers = persistedSignerFields(signing)
+				const category = persistedPhDocumentTypeForUploadFile(doc, input)
 				return {
 					reviewRequestId: inserted.id,
 					fileObjectId: doc.fileObjectId,
 					dmsReference: doc.dmsReference ?? null,
 					dmsMetadata: doc.dmsMetadata ?? null,
 					displayName: doc.displayName?.trim() || null,
-					documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
-					clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+					documentType: category.documentType,
+					phDocumentType: category.phDocumentType,
+					documentTypeOther: category.documentTypeOther,
+					clientDocumentType: category.documentType,
 					purposeOfNotarization:
 						doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
 					signingMode: signing.signingMode,
@@ -1611,12 +1615,15 @@ export class DocumentReviewRequestsService {
 		const fileRows = uniqueDocuments.map((doc, index) => {
 			const signing = resolvedSigning.files[index]!
 			const signers = persistedSignerFields(signing)
+			const category = persistedPhDocumentTypeForUploadFile(doc, input)
 			return {
 				reviewRequestId: inserted.id,
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName?.trim() || null,
-				documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
-				clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+				documentType: category.documentType,
+				phDocumentType: category.phDocumentType,
+				documentTypeOther: category.documentTypeOther,
+				clientDocumentType: category.documentType,
 				purposeOfNotarization:
 					doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
 				signingMode: signing.signingMode,
@@ -5556,6 +5563,8 @@ export class DocumentReviewRequestsService {
 				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				displayName: documentReviewRequestFiles.displayName,
 				documentType: documentReviewRequestFiles.documentType,
+				phDocumentType: documentReviewRequestFiles.phDocumentType,
+				documentTypeOther: documentReviewRequestFiles.documentTypeOther,
 				clientDocumentType: documentReviewRequestFiles.clientDocumentType,
 				purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
 				sortOrder: documentReviewRequestFiles.sortOrder,
@@ -7590,6 +7599,8 @@ export class DocumentReviewRequestsService {
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
 						documentType: documentReviewRequestFiles.documentType,
+						phDocumentType: documentReviewRequestFiles.phDocumentType,
+						documentTypeOther: documentReviewRequestFiles.documentTypeOther,
 						clientDocumentType: documentReviewRequestFiles.clientDocumentType,
 						purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
 						sortOrder: documentReviewRequestFiles.sortOrder,
@@ -7738,6 +7749,8 @@ export class DocumentReviewRequestsService {
 				dmsMetadata: f.dmsMetadata ?? null,
 				displayName: f.displayName ?? null,
 				documentType: f.documentType?.trim() || null,
+				phDocumentType: f.phDocumentType ?? null,
+				documentTypeOther: f.documentTypeOther?.trim() || null,
 				clientDocumentType: f.clientDocumentType?.trim() || null,
 				purposeOfNotarization: f.purposeOfNotarization?.trim() || null,
 				mimeType: f.mime ?? "application/octet-stream",

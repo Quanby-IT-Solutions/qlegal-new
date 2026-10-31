@@ -55,7 +55,7 @@ import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-s
 import {
 	createInitialNotarizationDocumentDetails,
 	createInitialNotarizationRequestDetails,
-	resolveNotarizationDocumentType,
+	resolvePersistedNotarizationDocumentType,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
 	type NotarizationDocumentDetails,
@@ -445,16 +445,24 @@ export function PrincipalUploadDocumentForm({
 					: {}),
 				documents: uploadedDocs.map(doc => {
 					const details = notarizationDetailsFor(doc.fileObjectId)
+					if (isConsultation) {
+						return { fileObjectId: doc.fileObjectId, displayName: doc.displayName }
+					}
+					const persisted = resolvePersistedNotarizationDocumentType(details)
 					return {
 						fileObjectId: doc.fileObjectId,
 						displayName: doc.displayName,
-						...(isConsultation
-							? {}
-							: {
-									documentType: resolveNotarizationDocumentType(details),
-									purposeOfNotarization: details.purposeOfNotarization.trim(),
-									signingDetails: signingDetailsFor(doc.fileObjectId),
-								}),
+						...(persisted
+							? {
+									documentType: persisted.documentType,
+									phDocumentType: persisted.phDocumentType,
+									...(persisted.documentTypeOther
+										? { documentTypeOther: persisted.documentTypeOther }
+										: {}),
+								}
+							: {}),
+						purposeOfNotarization: details.purposeOfNotarization.trim(),
+						signingDetails: signingDetailsFor(doc.fileObjectId),
 					}
 				}),
 				proposedSlots: scheduledSlotIso
@@ -777,7 +785,6 @@ export function PrincipalUploadDocumentForm({
 									setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
 								}
 								notarizationType="acknowledgment"
-								enpId={targetEnpId}
 								disabled={createMutation.isPending}
 								showErrors={detailsAttempted}
 							/>

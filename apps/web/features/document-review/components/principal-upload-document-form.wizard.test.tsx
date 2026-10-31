@@ -165,7 +165,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			target: { value: "Bank requirement" },
 		})
 		await user.click(screen.getByRole("combobox", { name: "Document type" }))
-		await user.click(await screen.findByRole("option", { name: "Other" }))
+		await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
 		fireEvent.change(screen.getByLabelText("Document type name"), {
 			target: { value: "Deed of Assignment" },
 		})
@@ -186,6 +186,17 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
 		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		expect(createRequest).toHaveBeenCalledWith(
+			expect.objectContaining({
+				documents: [
+					expect.objectContaining({
+						documentType: "Deed of Assignment",
+						phDocumentType: "other",
+						documentTypeOther: "Deed of Assignment",
+					}),
+				],
+			})
+		)
 	})
 
 	it("shows mode cards without a purpose card when the tab already chose notarization", () => {

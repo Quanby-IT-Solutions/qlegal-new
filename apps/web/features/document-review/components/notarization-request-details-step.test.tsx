@@ -1,0 +1,66 @@
+import { useState } from "react"
+import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS } from "@repo/contracts"
+
+import {
+	createInitialNotarizationDocumentDetails,
+	type NotarizationDocumentDetails,
+} from "../lib/notarization-request-details"
+import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
+
+function Harness({ showErrors = false }: { showErrors?: boolean }) {
+	const [details, setDetails] = useState<NotarizationDocumentDetails>(
+		createInitialNotarizationDocumentDetails()
+	)
+	return (
+		<NotarizationRequestDetailsStep
+			documents={[{ fileObjectId: "file-1", displayName: "deed.pdf" }]}
+			detailsByFile={{ "file-1": details }}
+			onDocumentChange={(_fileObjectId, value) => setDetails(value)}
+			scheduledNotarizationAt="2026-11-01T10:00"
+			onScheduleChange={() => {}}
+			notarizationType="acknowledgment"
+			showErrors={showErrors}
+		/>
+	)
+}
+
+describe("NotarizationRequestDetailsStep document type", () => {
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn()
+	})
+
+	it("opens exactly the 11 Philippine categories in order", async () => {
+		const user = userEvent.setup()
+		render(<Harness />)
+
+		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		const options = await screen.findAllByRole("option")
+
+		expect(options.map(option => option.textContent?.trim())).toEqual(
+			PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS.map(option => option.label)
+		)
+		expect(screen.queryByText(/Loading your notary/i)).not.toBeInTheDocument()
+	})
+
+	it("shows a required name after Other and a validation error when it is empty", async () => {
+		const user = userEvent.setup()
+		render(<Harness showErrors />)
+
+		fireEvent.change(screen.getByLabelText("Purpose of notarization"), {
+			target: { value: "Bank requirement" },
+		})
+		await user.click(screen.getByRole("combobox", { name: "Document type" }))
+		await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
+
+		const name = screen.getByLabelText("Document type name")
+		expect(name).toBeRequired()
+		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+
+		fireEvent.change(name, { target: { value: "   " } })
+		expect(screen.getByRole("alert")).toHaveTextContent("Enter the name of your document type.")
+	})
+})

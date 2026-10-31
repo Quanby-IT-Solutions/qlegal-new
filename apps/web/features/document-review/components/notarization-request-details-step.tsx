@@ -1,5 +1,10 @@
 "use client"
 
+import {
+	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
+	PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS,
+} from "@repo/contracts"
+
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import {
 	Card,
@@ -10,11 +15,6 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import {
-	DOCUMENT_INSTRUMENT_OPTIONS,
-	DOCUMENT_INSTRUMENT_OTHER_VALUE,
-} from "@/features/legal-templates/lib/document-instrument-options"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -35,7 +35,6 @@ interface NotarizationRequestDetailsStepProps {
 	scheduledNotarizationAt: string
 	onScheduleChange: (scheduledNotarizationAt: string) => void
 	notarizationType: WizardNotarizationType
-	enpId?: string | null
 	disabled?: boolean
 	/** Show field errors even before the client has typed in the field. */
 	showErrors?: boolean
@@ -48,21 +47,9 @@ export function NotarizationRequestDetailsStep({
 	scheduledNotarizationAt,
 	onScheduleChange,
 	notarizationType,
-	enpId = null,
 	disabled = false,
 	showErrors = false,
 }: NotarizationRequestDetailsStepProps) {
-	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
-	const documentTypes = documentTypesQ.data ?? []
-	const documentTypeOptions = [
-		...documentTypes.map(documentType => ({
-			value: documentType.name,
-			label: `${documentType.name} · ₱${documentType.pricePhp.toLocaleString("en-PH")}`,
-		})),
-		...DOCUMENT_INSTRUMENT_OPTIONS.filter(
-			option => !documentTypes.some(documentType => documentType.name === option.value)
-		),
-	]
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
 	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
 
@@ -124,19 +111,16 @@ export function NotarizationRequestDetailsStep({
 										onDocumentChange(document.fileObjectId, { ...value, customDocumentType })
 									}
 									disabled={disabled}
-									options={documentTypeOptions}
+									options={PH_NOTARIAL_DOCUMENT_TYPE_OPTIONS}
+									otherValue="other"
+									otherMaxLength={PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH}
 									placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
 									otherDescription="The notary sees this name when reviewing your request."
 								/>
-								{value.documentTypeSelection !== DOCUMENT_INSTRUMENT_OTHER_VALUE ? (
+								{value.documentTypeSelection !== "other" ? (
 									<p className="text-muted-foreground text-xs">
 										Choose the closest match. If your document is not listed, select Other and type
 										its name.
-									</p>
-								) : null}
-								{documentTypesQ.isLoading ? (
-									<p className="text-muted-foreground text-xs">
-										Loading your notary&apos;s document types…
 									</p>
 								) : null}
 							</div>

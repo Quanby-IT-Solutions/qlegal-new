@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { DOCUMENT_INSTRUMENT_OTHER_VALUE } from "../../legal-templates/lib/document-instrument-options"
 import {
 	createInitialNotarizationRequestDetails,
 	resolveNotarizationDocumentType,
+	resolvePersistedNotarizationDocumentType,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
 	validateNotarizationRequestDetails,
@@ -11,7 +11,7 @@ import {
 
 const complete = {
 	purposeOfNotarization: "Bank requirement",
-	documentTypeSelection: "Contract of Lease",
+	documentTypeSelection: "contract_agreement",
 	customDocumentType: "",
 	scheduledNotarizationAt: "2026-10-22T09:00",
 }
@@ -27,22 +27,29 @@ describe("notarization request document type", () => {
 	it("keeps a listed document type and ignores leftover custom text", () => {
 		const value = {
 			...complete,
-			documentTypeSelection: "Deed of Donation",
+			documentTypeSelection: "deed",
 			customDocumentType: "Should not be sent",
 		}
 
-		expect(resolveNotarizationDocumentType(value)).toBe("Deed of Donation")
+		expect(resolveNotarizationDocumentType(value)).toBe(
+			"Deed (Sale, Donation, Assignment, Extrajudicial Settlement)"
+		)
+		expect(resolvePersistedNotarizationDocumentType(value)).toEqual({
+			phDocumentType: "deed",
+			documentType: "Deed (Sale, Donation, Assignment, Extrajudicial Settlement)",
+		})
 		expect(validateNotarizationRequestDetails(value).valid).toBe(true)
 	})
 
 	it("requires a typed name after Other is selected", () => {
 		const value = {
 			...complete,
-			documentTypeSelection: DOCUMENT_INSTRUMENT_OTHER_VALUE,
+			documentTypeSelection: "other",
 			customDocumentType: "   ",
 		}
 
 		expect(resolveNotarizationDocumentType(value)).toBe("")
+		expect(resolvePersistedNotarizationDocumentType(value)).toBeNull()
 		expect(validateNotarizationRequestDetails(value)).toMatchObject({
 			valid: false,
 			errors: expect.arrayContaining(["Enter the name of your document type."]),
@@ -50,21 +57,40 @@ describe("notarization request document type", () => {
 	})
 
 	it("checks each document without requiring the shared appointment", () => {
-		const { scheduledNotarizationAt: _appointment, ...document } = complete
+		const document = {
+			purposeOfNotarization: complete.purposeOfNotarization,
+			documentTypeSelection: complete.documentTypeSelection,
+			customDocumentType: complete.customDocumentType,
+		}
 		expect(validateNotarizationDocumentDetails(document).valid).toBe(true)
 		expect(validateNotarizationAppointment("").valid).toBe(false)
 		expect(validateNotarizationAppointment(complete.scheduledNotarizationAt).valid).toBe(true)
 	})
 
-	it("sends the typed name for Other and never the internal sentinel", () => {
+	it("sends the typed name for Other and never the category key", () => {
 		const value = {
 			...complete,
-			documentTypeSelection: DOCUMENT_INSTRUMENT_OTHER_VALUE,
+			documentTypeSelection: "other",
 			customDocumentType: "  Deed of Assignment  ",
 		}
 
 		expect(resolveNotarizationDocumentType(value)).toBe("Deed of Assignment")
-		expect(resolveNotarizationDocumentType(value)).not.toBe(DOCUMENT_INSTRUMENT_OTHER_VALUE)
+		expect(resolvePersistedNotarizationDocumentType(value)).toEqual({
+			phDocumentType: "other",
+			documentType: "Deed of Assignment",
+			documentTypeOther: "Deed of Assignment",
+		})
 		expect(validateNotarizationRequestDetails(value).valid).toBe(true)
+	})
+
+	it("rejects a free-text name longer than 120 characters", () => {
+		const value = {
+			...complete,
+			documentTypeSelection: "other",
+			customDocumentType: "a".repeat(121),
+		}
+		expect(validateNotarizationDocumentDetails(value).errors).toContain(
+			"Document type name must be 120 characters or fewer."
+		)
 	})
 })

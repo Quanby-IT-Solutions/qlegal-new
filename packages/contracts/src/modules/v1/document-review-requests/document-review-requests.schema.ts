@@ -34,6 +34,11 @@ import {
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
 import {
+	PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH,
+	PhNotarialDocumentTypeEnum,
+	refinePhDocumentTypeSelection,
+} from "../shared/ph-notarial-document-type.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
@@ -586,6 +591,10 @@ export const DocumentReviewRequestFileSchema = z.object({
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
 	documentType: z.string().nullable(),
+	/** Standard PH notarial category. Null on uploads created before the category list. */
+	phDocumentType: PhNotarialDocumentTypeEnum.nullable().optional(),
+	/** Free-text name when `phDocumentType` is `other`. */
+	documentTypeOther: z.string().nullable().optional(),
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
@@ -815,6 +824,10 @@ export const CreateDocumentReviewRequestSchema = z
 		documentSigningDetails: DocumentSigningDetailsSchema.optional(),
 		purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
 		documentType: z.string().trim().min(1).max(255).optional(),
+		/** Standard PH notarial category. Invalid values fail input validation (BAD_REQUEST). */
+		phDocumentType: PhNotarialDocumentTypeEnum.optional(),
+		/** Required when `phDocumentType` is `other`. Trimmed, at most 120 characters. */
+		documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
 		scheduledNotarizationAt: z.string().datetime().optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
@@ -839,6 +852,10 @@ export const CreateDocumentReviewRequestSchema = z
 					displayName: z.string().min(1).max(255).optional(),
 					/** Instrument name for this file. Falls back to the request-level documentType. */
 					documentType: z.string().min(1).max(255).optional(),
+					/** Standard PH notarial category for this file. */
+					phDocumentType: PhNotarialDocumentTypeEnum.optional(),
+					/** Required when this file's category is `other`. */
+					documentTypeOther: z.string().trim().max(PH_DOCUMENT_TYPE_OTHER_MAX_LENGTH).optional(),
 					/** Why the client needs this file notarized. */
 					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
 					/** Status and parties for this file. Omitted callers keep the request-level answer. */
@@ -871,6 +888,10 @@ export const CreateDocumentReviewRequestSchema = z
 		signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	})
 	.superRefine((value, ctx) => {
+		refinePhDocumentTypeSelection(value, ctx)
+		value.documents.forEach((doc, index) => {
+			refinePhDocumentTypeSelection(doc, ctx, ["documents", index])
+		})
 		if (value.dmsBatchId) {
 			const refs = value.documents.map(doc => doc.dmsReference)
 			const documentIds = refs.map(ref => ref?.documentId)
