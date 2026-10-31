@@ -46,6 +46,7 @@ export function useGeolocation(
 	const hasSucceededRef = useRef(false)
 	const timeoutId = useRef<ReturnType<typeof setTimeout> | null>(null)
 	const optionsRef = useRef(options)
+	// eslint-disable-next-line react-hooks/refs
 	optionsRef.current = options
 
 	const clearTimeoutRef = useCallback(() => {

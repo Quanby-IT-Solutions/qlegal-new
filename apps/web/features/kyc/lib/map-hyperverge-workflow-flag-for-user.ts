@@ -90,14 +90,14 @@ function splitWorkflowFlag(flag: string): { moduleLabel: string; message: string
 }
 
 function fallbackFromModule(moduleLabel: string): string | null {
-	const module = moduleLabel.toLowerCase()
-	if (module.includes("facematch") || module.includes("selfie") || module.includes("face match")) {
+	const moduleName = moduleLabel.toLowerCase()
+	if (moduleName.includes("facematch") || moduleName.includes("selfie") || moduleName.includes("face match")) {
 		return "We could not match your selfie with your ID. Retake both photos in good lighting."
 	}
-	if (module.includes("liveness")) {
+	if (moduleName.includes("liveness")) {
 		return "We could not confirm a live selfie. Retake your photo facing the camera in good lighting."
 	}
-	if (module.includes("ocr") || module.includes(" id") || module.endsWith("id")) {
+	if (moduleName.includes("ocr") || moduleName.includes(" id") || moduleName.endsWith("id")) {
 		return "We could not verify your government ID. Retake a clear, well-lit photo of the full ID."
 	}
 	return null

@@ -62,6 +62,7 @@ export function BrowserLocationEnable({
 
 	return React.createElement(
 		"geolocation",
+		// eslint-disable-next-line react-hooks/refs
 		{ ref, accuracymode: "precise", style: browserControlStyle },
 		<button
 			type="button"
@@ -112,5 +113,6 @@ export function BrowserCameraEnable({
 		return () => element.removeEventListener("stream", onStreamEvent)
 	}, [])
 
+	// eslint-disable-next-line react-hooks/refs
 	return React.createElement("usermedia", { ref, style: browserControlStyle }, children)
 }

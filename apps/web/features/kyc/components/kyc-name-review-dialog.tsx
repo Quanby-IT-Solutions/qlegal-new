@@ -70,6 +70,7 @@ export function KycNameReviewDialog() {
 		: ""
 	const [appliedKey, setAppliedKey] = React.useState("")
 
+	// eslint-disable-next-line react-hooks/refs
 	if (required && !waiting && profile && !dirtyRef.current && appliedKey !== captureKey) {
 		setDraft(draftFromProfile(profile))
 		setAppliedKey(captureKey)

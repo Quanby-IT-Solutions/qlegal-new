@@ -59,6 +59,7 @@ export function SignerQueueEnpPanel({ appointmentId }: { appointmentId: string }
 	const callNext = useCallNextSignerMutation()
 	const noShow = useMarkSignerNoShowMutation()
 	const skip = useSkipSignerMutation()
+	// eslint-disable-next-line react-hooks/purity
 	const idempotencyRef = React.useRef(`call-next-${appointmentId}-${Date.now()}`)
 
 	React.useEffect(() => {

@@ -56,12 +56,12 @@ export function QuotePaymentCountdown({
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
 
 	React.useEffect(() => {
-		if (paused || deadlineMs == null || deadlineMs <= Date.now()) return
+		if (paused || (deadlineMs === null || deadlineMs === undefined) || deadlineMs <= Date.now()) return
 		const intervalId = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(intervalId)
 	}, [deadlineMs, paused])
 
-	if (deadlineMs == null) return null
+	if ((deadlineMs === null || deadlineMs === undefined)) return null
 
 	const remainingMs = deadlineMs - nowMs
 	const open = !paused && remainingMs > 0

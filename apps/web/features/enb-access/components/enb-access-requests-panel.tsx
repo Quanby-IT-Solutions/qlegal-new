@@ -240,10 +240,10 @@ export function EnbAccessRequestsPanel({
 												variant="outline"
 												disabled={
 													row.certifiedTrueCopy &&
-													(row.quotedFeePhp == null || row.ctcPaymentStatus !== "succeeded")
+													((row.quotedFeePhp === null || row.quotedFeePhp === undefined) || row.ctcPaymentStatus !== "succeeded")
 												}
 												title={
-													row.certifiedTrueCopy && row.quotedFeePhp == null
+													row.certifiedTrueCopy && (row.quotedFeePhp === null || row.quotedFeePhp === undefined)
 														? "Send a fee quote first"
 														: row.certifiedTrueCopy && row.ctcPaymentStatus !== "succeeded"
 															? "Client must pay the e-invoice before you can grant"

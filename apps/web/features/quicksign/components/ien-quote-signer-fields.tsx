@@ -399,7 +399,7 @@ export function IenQuoteSignerFields({
 	}
 
 	function scheduleEditableAt(slotIndex: number | undefined): boolean {
-		if (slotIndex == null) return false
+		if ((slotIndex === null || slotIndex === undefined)) return false
 		// Identity fields may lock after links/principal sign; schedules stay editable until that signer signs.
 		if (!schedulesEditable) return false
 		if (slotSignedByIndex?.[slotIndex]) return false
@@ -408,7 +408,7 @@ export function IenQuoteSignerFields({
 	}
 
 	function scheduleSignedAt(slotIndex: number | undefined): boolean {
-		if (slotIndex == null) return false
+		if ((slotIndex === null || slotIndex === undefined)) return false
 		return Boolean(slotSignedByIndex?.[slotIndex])
 	}
 
@@ -434,7 +434,7 @@ export function IenQuoteSignerFields({
 				scheduledAt={
 					hideEnpSchedule
 						? undefined
-						: indexes.enp[0] != null
+						: (indexes.enp[0] !== null && indexes.enp[0] !== undefined)
 							? scheduleSlots[indexes.enp[0]!]?.scheduledAt
 							: undefined
 				}
@@ -442,7 +442,7 @@ export function IenQuoteSignerFields({
 				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
 				signed={scheduleSignedAt(indexes.enp[0])}
 				onScheduleChange={
-					indexes.enp[0] != null ? next => updateSlotSchedule(indexes.enp[0]!, next) : undefined
+					(indexes.enp[0] !== null && indexes.enp[0] !== undefined) ? next => updateSlotSchedule(indexes.enp[0]!, next) : undefined
 				}
 			/>
 			{slots.principalCount > 0 ? (
@@ -451,14 +451,14 @@ export function IenQuoteSignerFields({
 					signer={primaryPrincipal}
 					idPrefix={`${idPrefix}-principal`}
 					scheduledAt={
-						indexes.principal[0] != null
+						(indexes.principal[0] !== null && indexes.principal[0] !== undefined)
 							? scheduleSlots[indexes.principal[0]!]?.scheduledAt
 							: undefined
 					}
 					scheduleEditable={scheduleEditableAt(indexes.principal[0])}
 					signed={scheduleSignedAt(indexes.principal[0])}
 					onScheduleChange={
-						indexes.principal[0] != null
+						(indexes.principal[0] !== null && indexes.principal[0] !== undefined)
 							? next => updateSlotSchedule(indexes.principal[0]!, next)
 							: undefined
 					}
@@ -505,7 +505,7 @@ export function IenQuoteSignerFields({
 							? undefined
 							: (signerIndex, next) => {
 									const slotIndex = indexes.enp[signerIndex + 1]
-									if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+									if ((slotIndex !== null && slotIndex !== undefined)) updateSlotSchedule(slotIndex, next)
 								}
 					}
 				/>
@@ -524,7 +524,7 @@ export function IenQuoteSignerFields({
 					scheduleSignedFlags={indexes.principal.slice(1).map(i => scheduleSignedAt(i))}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.principal[signerIndex + 1]
-						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+						if ((slotIndex !== null && slotIndex !== undefined)) updateSlotSchedule(slotIndex, next)
 					}}
 				/>
 			) : null}
@@ -542,7 +542,7 @@ export function IenQuoteSignerFields({
 					scheduleSignedFlags={indexes.witness.map(i => scheduleSignedAt(i))}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.witness[signerIndex]
-						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+						if ((slotIndex !== null && slotIndex !== undefined)) updateSlotSchedule(slotIndex, next)
 					}}
 				/>
 			) : null}

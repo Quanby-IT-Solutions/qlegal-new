@@ -71,9 +71,9 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 				row.parties,
 				row.bookNo ?? "",
 				row.pageNo ?? "",
-				row.feePhp == null ? "" : String(row.feePhp),
-				row.qreditsConsumed == null ? "" : String(row.qreditsConsumed.totalTokens),
-				row.qreditsConsumed == null ? "" : String(row.qreditsConsumed.postpaidTokens),
+				(row.feePhp === null || row.feePhp === undefined) ? "" : String(row.feePhp),
+				(row.qreditsConsumed === null || row.qreditsConsumed === undefined) ? "" : String(row.qreditsConsumed.totalTokens),
+				(row.qreditsConsumed === null || row.qreditsConsumed === undefined) ? "" : String(row.qreditsConsumed.postpaidTokens),
 				qreditsBreakdownLabel(row),
 				completionLabel(row.completionStatus),
 				scStatusLabel(row.scStatus),
@@ -99,12 +99,12 @@ function truncate(text: string, max: number): string {
 }
 
 function pdfFee(value: number | null): string {
-	if (value == null) return "-"
+	if ((value === null || value === undefined)) return "-"
 	return `PHP ${value.toLocaleString("en-US")}`
 }
 
 function pdfQredits(value: number | null): string {
-	if (value == null) return "-"
+	if ((value === null || value === undefined)) return "-"
 	return String(value)
 }
 

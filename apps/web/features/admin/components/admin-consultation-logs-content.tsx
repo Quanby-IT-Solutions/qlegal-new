@@ -224,13 +224,13 @@ function SummaryCard({
 	value: number
 	comparison?: number
 }) {
-	const delta = comparison != null ? value - comparison : null
+	const delta = (comparison !== null && comparison !== undefined) ? value - comparison : null
 	return (
 		<Card>
 			<CardContent className="pt-4 pb-3">
 				<p className="text-muted-foreground text-xs font-medium">{label}</p>
 				<p className="text-2xl font-bold tabular-nums">{value.toLocaleString()}</p>
-				{delta != null ? (
+				{(delta !== null && delta !== undefined) ? (
 					<p
 						className={cn(
 							"text-xs tabular-nums",

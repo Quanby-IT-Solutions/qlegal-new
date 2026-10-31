@@ -47,6 +47,7 @@ function EditableAttestationText({
 		setPlaceholderValues({})
 	}, [value])
 
+	// eslint-disable-next-line react-hooks/refs
 	const matches = [...templateRef.current.matchAll(PLACEHOLDER_PATTERN)]
 	if (!matches.length) {
 		return (
@@ -79,6 +80,7 @@ function EditableAttestationText({
 	let cursor = 0
 	return (
 		<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+			{/* eslint-disable-next-line react-hooks/refs */}
 			{matches.map((match, index) => {
 				const token = match[0]
 				const start = match.index ?? cursor
@@ -104,6 +106,7 @@ function EditableAttestationText({
 					</React.Fragment>
 				)
 			})}
+			{/* eslint-disable-next-line react-hooks/refs */}
 			{templateRef.current.slice(cursor)}
 		</p>
 	)

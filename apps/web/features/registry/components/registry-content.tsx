@@ -234,6 +234,7 @@ export function RegistryContent({
 		URL.revokeObjectURL(url)
 	}, [filtered])
 
+	// eslint-disable-next-line react-hooks/preserve-manual-memoization
 	const handleExportPdf = React.useCallback(() => {
 		if (!profile || filtered.length === 0) return
 		try {

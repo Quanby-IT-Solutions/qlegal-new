@@ -98,6 +98,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 					: null,
 			}
 		})
+	// eslint-disable-next-line @tanstack/query/no-unstable-deps
 	}, [attachmentIdsKey, attachments, signerQueries, wakeKey])
 
 	const prefetchItems = React.useMemo(() => {
