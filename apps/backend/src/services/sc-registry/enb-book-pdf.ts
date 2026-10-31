@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf
 
 import {
 	ENB_FACILITY_NAME,
+	enpRemarksForNotarialBook,
+	formatFeesCharged,
 	isNotarialNotaryRole,
 	isNotarialWitnessRole,
 	type RegistryAct,
@@ -307,7 +309,21 @@ function notCompletedReason(act: RegistryAct): string {
 				.filter(Boolean)
 				.join(" - ") || "Incomplete"
 	}
-	return joinEnpRemarks(note, act.feePhp, act.feeRemarks)
+	const status =
+		act.completionStatus === "void"
+			? "void"
+			: act.completionStatus === "incomplete"
+				? "not completed"
+				: "notarized"
+	const joined = joinEnpRemarks(note, act.feePhp, act.feeRemarks)
+	const explicit = act.feeRemarks?.trim() ?? ""
+	const blankJoined = joined === "-" || joined.length === 0
+	const remark = status === "notarized" && blankJoined && explicit ? explicit : joined
+	return enpRemarksForNotarialBook({
+		status,
+		remark,
+		empty: "-",
+	})
 }
 
 function notarialActOrRequest(act: RegistryAct): string {
@@ -378,7 +394,11 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		signatures(act, false),
 		partiesWithEvidence(act, true),
 		signatures(act, true),
-		`PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		formatFeesCharged({
+			feePhp: act.feePhp,
+			edstAmountPhp: act.edstAmountPhp,
+			positiveFeeLabel: `PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		}),
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),

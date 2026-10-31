@@ -100,6 +100,11 @@ export const RegistryActSchema = z.object({
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
+	/**
+	 * DST pesos on the stored quote. Null when the quote has no eDST.
+	 * Omitted on responses written before this field existed.
+	 */
+	edstAmountPhp: z.number().nullable().optional(),
 	/** ENP note shown on every notarial book row. Null when none was entered. */
 	feeRemarks: z.string().nullable().default(null),
 	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */

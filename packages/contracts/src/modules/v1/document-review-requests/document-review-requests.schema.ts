@@ -199,9 +199,28 @@ const SIGNING_PARTY_SUFFIX = /^(jr|sr|ii|iii|iv|v|vi|vii|viii|ix|x)\.?$/i
 
 export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
 
-/** Role of an added signing party. Older rows omit it and are read as witnesses. */
-export const SigningPartyRoleSchema = z.enum(["enp", "client", "witness"])
+/** Role a client can assign to an added signing party. Legacy `enp` is not a choice. */
+export const SigningPartyRoleSchema = z.enum(["client", "witness"])
 export type SigningPartyRole = z.infer<typeof SigningPartyRoleSchema>
+
+export const ENP_SIGNING_PARTY_ROLE_MESSAGE = "Party role must be client or witness."
+
+/** Message when a create or update payload still names the removed ENP party role. */
+export function enpSigningPartyRoleMessage(
+	details: { parties?: ReadonlyArray<unknown> | null } | null | undefined
+): string | null {
+	const parties = details?.parties ?? []
+	for (const party of parties) {
+		if (!party || typeof party !== "object" || !("role" in party)) continue
+		if ((party as { role?: unknown }).role === "enp") return ENP_SIGNING_PARTY_ROLE_MESSAGE
+	}
+	return null
+}
+
+/** Stored and displayed role. A missing role and legacy `enp` are witnesses. */
+export function storedSigningPartyRole(role: unknown): SigningPartyRole {
+	return role === "client" ? "client" : "witness"
+}
 
 function cleanSigningNamePart(value: string | null | undefined): string {
 	return value?.trim().replace(/\s+/g, " ") ?? ""
@@ -272,33 +291,35 @@ export function signingPartyLegalNameError(party: SigningPartyNameParts): string
 	return signingPartyFullNameError(party.name)
 }
 
-export function signingPartyRoleOf(role: string | null | undefined): SigningPartyRole | null {
-	if (role === "enp" || role === "client" || role === "witness") return role
-	return null
-}
-
-/** Form label for an added party's email. Witness stays the label for older rows. */
+/** Form label for an added party's email. Legacy `enp` uses the witness label. */
 export function signingPartyEmailLabel(role: string | null | undefined): string {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP email"
-	if (resolved === "client") return "Client email"
-	return "Witness email"
+	return storedSigningPartyRole(role) === "client" ? "Client email" : "Witness email"
 }
 
 function signingPartyEmailPhrase(role: string | null | undefined): string {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP email"
-	if (resolved === "client") return "client email"
-	return "witness email"
+	return storedSigningPartyRole(role) === "client" ? "client email" : "witness email"
 }
 
-/** Quote and register label. The booking client is always the principal. */
+/** Quote and register label. The booking client is always the principal. Legacy `enp` is Witness. */
 export function signingPartyRoleLabel(role: string | null | undefined, index: number): string {
 	if (index === 0) return "Principal"
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP"
-	if (resolved === "client") return "Client"
-	return "Witness"
+	return storedSigningPartyRole(role) === "client" ? "Client" : "Witness"
+}
+
+/** Per-party status for a pre-signed document with multiple parties. */
+export const PartySigningStatusSchema = z.enum(
+	["pre_signed", "to_sign"],
+	"Signing status must be pre_signed or to_sign."
+)
+
+export type PartySigningStatus = z.infer<typeof PartySigningStatusSchema>
+
+/** The dropdown exists only for an already pre-signed document with multiple parties. */
+export function partySigningStatusApplies(details: {
+	mode: string
+	partyStructure: string
+}): boolean {
+	return details.mode === "pre_signed" && details.partyStructure === "multiple"
 }
 
 export const DocumentSigningPartyDetailSchema = z.object({
@@ -317,70 +338,103 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	suffix: z.string().trim().max(100).nullable().optional(),
 	/** Address for parties after the booking client. Omitted on older rows. */
 	email: z.string().trim().max(255).nullable().optional(),
+	/**
+	 * Pre-signed + multiple parties only.
+	 * `pre_signed` already signed; `to_sign` signs during the session.
+	 * Null on older rows and on every other flow.
+	 */
+	signingStatus: PartySigningStatusSchema.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })
 
-export const DocumentSigningDetailsSchema = z
-	.object({
-		mode: SigningModeEnum,
-		partyStructure: z.enum(["individual", "multiple"]),
-		principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-		parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
-	})
-	.superRefine((value, ctx) => {
-		if (value.partyStructure === "individual" && value.parties.length !== 1) {
+const DocumentSigningDetailsObjectSchema = z.object({
+	mode: SigningModeEnum,
+	partyStructure: z.enum(["individual", "multiple"]),
+	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+})
+
+type SigningDetailsDraft = z.infer<typeof DocumentSigningDetailsObjectSchema>
+
+const PARTY_SIGNING_STATUS_REQUIRED =
+	"Choose whether this party already signed or will sign during the session."
+
+function refineDocumentSigningDetails(
+	value: SigningDetailsDraft,
+	ctx: z.RefinementCtx,
+	options: { requireSigningStatus: boolean }
+) {
+	if (value.partyStructure === "individual" && value.parties.length !== 1) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["parties"],
+			message: "Individual signing requires one party",
+		})
+	}
+	const applies = partySigningStatusApplies(value)
+	value.parties.forEach((party, index) => {
+		if (index > 0) {
+			const legalName = signingPartyLegalNameError(party)
+			if (legalName) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, party.firstName || party.lastName ? "firstName" : "name"],
+					message: legalName,
+				})
+			}
+		} else if (!party.name) {
 			ctx.addIssue({
 				code: "custom",
-				path: ["parties"],
-				message: "Individual signing requires one party",
+				path: ["parties", index, "name"],
+				message: "Party name is required",
 			})
 		}
-		let namedEnpCount = 0
-		value.parties.forEach((party, index) => {
-			if (index > 0 && party.role === "enp") {
-				namedEnpCount += 1
-				if (namedEnpCount > 1) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "role"],
-						message: "Only one ENP can be named.",
-					})
-				}
-			}
-			if (index > 0) {
-				const legalName = signingPartyLegalNameError(party)
-				if (legalName) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, party.firstName || party.lastName ? "firstName" : "name"],
-						message: legalName,
-					})
-				}
-			} else if (!party.name) {
-				ctx.addIssue({
-					code: "custom",
-					path: ["parties", index, "name"],
-					message: "Party name is required",
-				})
-			}
-			// Collected only when the upload is already signed. A live session records place later.
-			if (value.mode === "pre_signed" && !party.signedLocation) {
-				ctx.addIssue({
-					code: "custom",
-					path: ["parties", index, "signedLocation"],
-					message: "Place of signing is required.",
-				})
-			}
-			if (value.mode === "pre_signed" && !party.signedAt) {
-				ctx.addIssue({
-					code: "custom",
-					path: ["parties", index, "signedAt"],
-					message: "Signing date is required",
-				})
-			}
-		})
+		const status = party.signingStatus ?? null
+		if (
+			applies &&
+			options.requireSigningStatus &&
+			status !== "pre_signed" &&
+			status !== "to_sign"
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "signingStatus"],
+				message: PARTY_SIGNING_STATUS_REQUIRED,
+			})
+		}
+		// Date and place are required for a pre-signed upload, and for each party
+		// marked pre-signed. To sign saves both as null. Older multi-party rows
+		// have no status, so a read still expects the facts they already stored.
+		const needsSignedFacts =
+			value.mode === "pre_signed" &&
+			(!applies || status === "pre_signed" || (!options.requireSigningStatus && status === null))
+		if (needsSignedFacts && !party.signedLocation) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "signedLocation"],
+				message: "Place of signing is required.",
+			})
+		}
+		if (needsSignedFacts && !party.signedAt) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "signedAt"],
+				message: "Signing date is required",
+			})
+		}
 	})
+}
+
+/** Stored shape. Older rows may omit signing status; a missing status stays null. */
+export const DocumentSigningDetailsSchema = DocumentSigningDetailsObjectSchema.superRefine(
+	(value, ctx) => refineDocumentSigningDetails(value, ctx, { requireSigningStatus: false })
+)
+
+/** Upload input. Pre-signed with multiple parties must choose a status for every party. */
+export const DocumentSigningDetailsInputSchema = DocumentSigningDetailsObjectSchema.superRefine(
+	(value, ctx) => refineDocumentSigningDetails(value, ctx, { requireSigningStatus: true })
+)
 
 export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
 export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
@@ -394,15 +448,13 @@ export function normalizeWitnessEmail(value: string | null | undefined): string 
 }
 
 /**
- * Guest invite role for an added party. ENPs are the session notary, not guests.
- * A missing role is a witness, matching rows saved before the role selector.
+ * Guest invite role for an added party.
+ * A missing role, and a legacy `enp` role, is a witness.
  */
 export function guestInviteRoleForSigningParty(
 	role: string | null | undefined
 ): "principal" | "witness" | null {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return null
-	if (resolved === "client") return "principal"
+	if (storedSigningPartyRole(role) === "client") return "principal"
 	return "witness"
 }
 
@@ -450,7 +502,7 @@ export type AdditionalPartyInvite = {
 	intendedRole: "principal" | "witness"
 }
 
-/** Unique client and witness invites across a review's files. ENP parties are not guests. */
+/** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
 export function additionalPartyInvitesFromSigningDetails(
 	files: ReadonlyArray<{
 		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
@@ -494,6 +546,37 @@ export type CreatedFileSigning = {
 	clientSigningDetails: DocumentSigningDetails | null
 }
 
+/**
+ * Other flows store a null status. A party who signs during the session
+ * stores a null date and place even if the client sent them.
+ */
+export function withPersistedPartySigningStatus(
+	details: DocumentSigningDetails
+): DocumentSigningDetails {
+	const applies = partySigningStatusApplies(details)
+	let changed = false
+	const parties = details.parties.map(party => {
+		const status =
+			party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
+				? party.signingStatus
+				: null
+		const signingStatus = applies ? status : null
+		const signedAt = applies && status === "to_sign" ? null : party.signedAt
+		const signedLocation = applies && status === "to_sign" ? null : party.signedLocation
+		const currentStatus = party.signingStatus ?? null
+		if (
+			signingStatus === currentStatus &&
+			signedAt === party.signedAt &&
+			signedLocation === party.signedLocation
+		) {
+			return party
+		}
+		changed = true
+		return { ...party, signingStatus, signedAt, signedLocation }
+	})
+	return changed ? { ...details, parties } : details
+}
+
 function withComposedAdditionalPartyNames(details: DocumentSigningDetails): DocumentSigningDetails {
 	let changed = false
 	const parties = details.parties.map((party, index) => {
@@ -524,7 +607,9 @@ export function resolveCreateFileSigning(input: {
 	files: CreatedFileSigning[]
 } {
 	const fallbackDetails = input.documentSigningDetails
-		? withComposedAdditionalPartyNames(input.documentSigningDetails)
+		? withPersistedPartySigningStatus(
+				withComposedAdditionalPartyNames(input.documentSigningDetails)
+			)
 		: input.documentSigningDetails
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
 	const fallbackCount =
@@ -547,7 +632,9 @@ export function resolveCreateFileSigning(input: {
 
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
 		const rawDetails = doc.signingDetails ?? fallbackDetails
-		const details = rawDetails ? withComposedAdditionalPartyNames(rawDetails) : rawDetails
+		const details = rawDetails
+			? withPersistedPartySigningStatus(withComposedAdditionalPartyNames(rawDetails))
+			: rawDetails
 		if (!details) {
 			return {
 				signingMode: fallbackMode,
@@ -761,8 +848,9 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * When the client accepted the ENP who approved this upload.
-	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 * When the ENP approval became final.
+	 * Stamped when the ENP claims the upload, and lazily for rows left on the removed
+	 * client accept/deny step. Null only before an ENP is assigned. Quotes do not wait on it.
 	 */
 	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
 	/**
@@ -821,7 +909,7 @@ export const CreateDocumentReviewRequestSchema = z
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
 		signingMode: SigningModeEnum.default("live").optional(),
-		documentSigningDetails: DocumentSigningDetailsSchema.optional(),
+		documentSigningDetails: DocumentSigningDetailsInputSchema.optional(),
 		purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
 		documentType: z.string().trim().min(1).max(255).optional(),
 		/** Standard PH notarial category. Invalid values fail input validation (BAD_REQUEST). */
@@ -859,7 +947,7 @@ export const CreateDocumentReviewRequestSchema = z
 					/** Why the client needs this file notarized. */
 					purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
 					/** Status and parties for this file. Omitted callers keep the request-level answer. */
-					signingDetails: DocumentSigningDetailsSchema.optional(),
+					signingDetails: DocumentSigningDetailsInputSchema.optional(),
 				})
 			)
 			.max(100)

@@ -118,6 +118,7 @@ describe("buildNotarialRegisterHtml status and remarks", () => {
 		expect(html).toContain("<li>void</li>")
 		expect(html).toContain("Wrong principal name")
 		expect(html).not.toContain("Void. Reason")
+		expect(html).not.toContain("Completed")
 	})
 
 	it("prints not completed with the recorded reason", () => {
@@ -136,6 +137,7 @@ describe("buildNotarialRegisterHtml status and remarks", () => {
 		expect(html).toContain("<li>not completed</li>")
 		expect(html).toContain("Signing stopped before the jurat. The file would not open")
 		expect(html).not.toContain("<li>cancelled</li>")
+		expect(html).not.toContain("Completed")
 	})
 
 	it("prints cancelled with the recorded no-show reason", () => {
@@ -156,6 +158,7 @@ describe("buildNotarialRegisterHtml status and remarks", () => {
 		expect(html).toContain("Client unresponsive (no-show after session start)")
 		expect(html).not.toContain("Awaiting end of notarization session")
 		expect(html).not.toContain("<li>not completed</li>")
+		expect(html).not.toContain("Completed")
 	})
 
 	it("prints cancelled after quote payment with the cancel reason as remarks", () => {
@@ -269,6 +272,7 @@ describe("buildNotarialRegisterHtml ENP remarks", () => {
 		)
 
 		expect(html).toContain("Re-notarization after the notary's own error")
+		expect(html).not.toContain("Completed")
 	})
 
 	it("prints the client's place of signing when the session has no verified location", () => {
@@ -307,13 +311,24 @@ describe("buildNotarialRegisterHtml ENP remarks", () => {
 		expect(html).not.toContain("Quezon City")
 	})
 
-	it("does not invent a remark for a paid row", () => {
+	it("prints Completed for a notarized row that has no ENP remark", () => {
 		const html = buildNotarialRegisterHtml([registerAct(null)], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
 
+		expect(html).toContain("Completed")
 		expect(html).not.toContain("Re-notarization after the notary's own error")
+	})
+
+	it("keeps an explicit remark on a paid notarized row", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), fee: 500, feeRemarks: "Collected at the office" }],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Collected at the office")
+		expect(html).not.toContain("Completed")
 	})
 })
 

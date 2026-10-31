@@ -55,7 +55,7 @@ describe("QuoteSigningPartyList", () => {
 		expect(screen.getByText(`Ana L. Reyes — Witness — Makati — ${signedOn}`)).toBeInTheDocument()
 	})
 
-	it("labels an added client and ENP from the stored role and still reads a split name", () => {
+	it("labels an added client and a legacy ENP party as Witness", () => {
 		render(
 			<QuoteSigningPartyList
 				parties={[
@@ -74,7 +74,25 @@ describe("QuoteSigningPartyList", () => {
 		)
 
 		expect(screen.getByText("Ana L. Reyes — Client — Makati")).toBeInTheDocument()
-		expect(screen.getByText("Atty. Reyes — ENP — Manila")).toBeInTheDocument()
+		expect(screen.getByText("Atty. Reyes — Witness — Manila")).toBeInTheDocument()
+	})
+
+	it("shows each party's signing status to the ENP and leaves older rows blank", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+					{ ...witness, signingStatus: "to_sign", signedAt: null, signedLocation: null },
+					{ ...witness, name: "Older Row", signedAt: null },
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={3}
+			/>
+		)
+
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText("To sign (signs during session)")).toBeInTheDocument()
+		expect(screen.getAllByText(/Pre-signed|To sign/)).toHaveLength(2)
 	})
 
 	it("warns when the quote signer count leaves the client party list, without a form control", () => {

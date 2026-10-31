@@ -26,6 +26,7 @@ export const AvailableDocumentSchema = z.object({
 	viewerBusyWithExclusiveUpload: z.boolean(),
 	reclaimAvailableAt: z.string().nullable(),
 	appointmentPurpose: AppointmentPurposeEnum,
+	clientId: z.string(),
 	clientName: z.string(),
 })
 
@@ -139,6 +140,7 @@ export function toAvailableDocumentRows(
 				viewerBusyWithExclusiveUpload: Boolean(request.viewerBusyWithExclusiveUpload),
 				reclaimAvailableAt: request.reclaimAvailableAt ?? null,
 				appointmentPurpose: request.appointmentPurpose ?? "notarization",
+				clientId: request.clientId,
 				clientName: request.clientName?.trim() || "Client",
 			})
 		})

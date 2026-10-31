@@ -128,6 +128,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
+import { attachQuotedEdstAmounts } from "@/modules/v1/registry/attach-quoted-edst"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
@@ -2046,6 +2047,7 @@ export class RegistryService {
 			withPasswords,
 			withAccessRequests,
 			withPurposes,
+			withEdst,
 		] = await Promise.all([
 			this.attachPrincipalEnbSignatures(acts),
 			this.attachIenNotarialAttestations(acts),
@@ -2055,6 +2057,7 @@ export class RegistryService {
 			this.attachDocumentPasswords(acts),
 			this.attachEnbAccessRequests(enpUserId, acts),
 			this.attachPurposeOfNotarization(acts),
+			attachQuotedEdstAmounts(acts),
 		])
 
 		return acts.map((base, i) => ({
@@ -2072,6 +2075,7 @@ export class RegistryService {
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
 			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
+			edstAmountPhp: withEdst[i]?.edstAmountPhp ?? null,
 		}))
 	}
 

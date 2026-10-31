@@ -24,9 +24,7 @@ function mapScSync(api: RegistryActApi): SCSyncStatus {
 	}
 }
 
-function formatPartyAddress(
-	address: RegistryActApi["parties"][number]["address"]
-): string | null {
+function formatPartyAddress(address: RegistryActApi["parties"][number]["address"]): string | null {
 	if (!address) return null
 	const line = [address.homeStreet, address.barangay, address.cityProvince]
 		.map(part => part.trim())
@@ -109,6 +107,8 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentTitle: api.title,
 		actType: api.actType,
 		fee: api.feePhp ?? 0,
+		quotedFeePhp: api.feePhp ?? null,
+		edstAmountPhp: api.edstAmountPhp ?? null,
 		feeRemarks: api.feeRemarks?.trim() || null,
 		scSync,
 		nrid,

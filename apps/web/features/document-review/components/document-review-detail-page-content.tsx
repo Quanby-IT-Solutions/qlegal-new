@@ -68,13 +68,12 @@ import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-she
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 
 import {
-	useAcceptAssignedEnpMutation,
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
-import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
+import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -96,7 +95,6 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
-import { DenyAssignedEnpDialog } from "./deny-assigned-enp-dialog"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
@@ -243,10 +241,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
-	const acceptEnpMutation = useAcceptAssignedEnpMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
-	const [denyEnpOpen, setDenyEnpOpen] = React.useState(false)
 	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
@@ -549,17 +545,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
-	async function acceptAssignedEnp() {
-		if (acceptEnpMutation.isPending) return
-		try {
-			await acceptEnpMutation.mutateAsync({ id: request.id })
-			toast.success(`You accepted ${request.enpName ?? `this ${assignedEnpRoleLabel(request)}`}`)
-			await requestQ.refetch()
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not accept this notary"))
-		}
-	}
-
 	async function cancelRequest() {
 		try {
 			const updated = await cancelMutation.mutateAsync(request.id)
@@ -583,18 +568,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			const updated = await claimMutation.mutateAsync({
+			await claimMutation.mutateAsync({
 				id: request.id,
 				claimToken: claimTokenFromLink,
 			})
-			const waiting = clientMustDecideAssignedEnp(updated)
-			toast.success(
-				waiting
-					? "Upload approved — waiting for the client to accept you"
-					: "Upload approved — send your quote next"
-			)
+			toast.success("Upload approved — send your quote next")
 			await requestQ.refetch()
-			if (!waiting) setSendQuoteOpen(true)
+			setSendQuoteOpen(true)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -624,14 +604,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
-			/>
-			<DenyAssignedEnpDialog
-				request={request}
-				open={denyEnpOpen}
-				onOpenChange={open => {
-					setDenyEnpOpen(open)
-					if (!open) void requestQ.refetch()
-				}}
 			/>
 			<DmPeerChatSheet
 				open={chatOpen}
@@ -674,7 +646,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
+							<h1 className="text-2xl font-semibold leading-tight">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -741,28 +713,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{claimMutation.isPending ? "Approving…" : "Approve"}
 						</Button>
 					) : null}
-					{!isEnp && clientMustDecideAssignedEnp(request) ? (
-						<>
-							<Button
-								type="button"
-								onClick={() => void acceptAssignedEnp()}
-								disabled={acceptEnpMutation.isPending}
-							>
-								{acceptEnpMutation.isPending
-									? "Accepting…"
-									: `Accept ${assignedEnpRoleLabel(request)}`}
-							</Button>
-							<Button type="button" variant="outline" onClick={() => setDenyEnpOpen(true)}>
-								Deny {assignedEnpRoleLabel(request)}
-							</Button>
-						</>
-					) : null}
-					{isEnp && request.status === "pending" && clientMustDecideAssignedEnp(request) ? (
-						<span className="text-muted-foreground text-xs">
-							Waiting for the client to accept you
+					{!isEnp && request.status === "pending" && request.enpId ? (
+						<span className="text-muted-foreground text-sm">
+							{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
 						</span>
 					) : null}
-					{isEnp && request.status === "pending" && !clientMustDecideAssignedEnp(request) ? (
+					{isEnp && request.status === "pending" ? (
 						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
 							Send quote
 						</Button>
@@ -1070,7 +1026,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 				>
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Quote
 						</p>
 						<p className="text-sm font-medium">
@@ -1085,7 +1041,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						</p>
 					</div>
 					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Documents
 						</p>
 						<p className="text-sm font-medium">
@@ -1094,17 +1050,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 					{request.quoteMeetingAddress ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Meeting address
 							</p>
-							<p className="text-sm font-medium whitespace-pre-wrap">
+							<p className="whitespace-pre-wrap text-sm font-medium">
 								{request.quoteMeetingAddress}
 							</p>
 						</div>
 					) : null}
 					{consultationDurationLabel ? (
 						<div className="space-y-1">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Duration
 							</p>
 							<p className="text-sm font-medium">{consultationDurationLabel}</p>
@@ -1115,7 +1071,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					meetingScheduleIso &&
 					!showSplitSignerSchedules ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Schedule
 							</p>
 							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
@@ -1123,7 +1079,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 						<div className="space-y-2 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Signer schedules
 							</p>
 							<ul className="space-y-1.5">
@@ -1144,7 +1100,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{recordingLabel ? (
 						<div className="space-y-1 sm:col-span-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Recording
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>

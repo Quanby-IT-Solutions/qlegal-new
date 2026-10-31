@@ -8,6 +8,7 @@ import {
 	type AttestationPrincipalCapacity,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
+	type PartySigningStatus,
 	type SigningMode,
 	type SigningPartyRole,
 } from "@repo/contracts"
@@ -23,6 +24,13 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 
 import {
 	createEmptyParty,
@@ -32,10 +40,21 @@ import {
 } from "../lib/document-signing-details"
 
 const ADDED_PARTY_ROLES = [
-	{ value: "enp", label: "ENP" },
 	{ value: "client", label: "Client" },
 	{ value: "witness", label: "Witness" },
 ] as const
+
+const PARTY_SIGNING_STATUS_OPTIONS = [
+	{ value: "pre_signed", label: "Pre-signed" },
+	{ value: "to_sign", label: "To sign (signs during session)" },
+] as const
+
+function partySigningStatusLabel(status: string | null): string {
+	return (
+		PARTY_SIGNING_STATUS_OPTIONS.find(option => option.value === status)?.label ??
+		"Select signing status"
+	)
+}
 
 interface DocumentSigningDetailsStepProps {
 	value: DocumentSigningDetails
@@ -69,6 +88,8 @@ export function DocumentSigningDetailsStep({
 			index === 0 && principalName.trim() ? { ...party, name: principalName.trim() } : party
 		),
 	})
+	const perPartySigningStatus =
+		normalized.mode === "pre_signed" && normalized.partyStructure === "multiple"
 	const validation = validateSigningDetails(normalized, {
 		clientEmail,
 		requireWitnessEmail: sessionMode !== "hybrid",
@@ -206,7 +227,7 @@ export function DocumentSigningDetailsStep({
 												}
 												disabled={disabled}
 												aria-labelledby={`${idPrefix}upload-party-role-${index}`}
-												className="grid gap-2 sm:grid-cols-3"
+												className="grid gap-2 sm:grid-cols-2"
 											>
 												{ADDED_PARTY_ROLES.map(option => (
 													<Label
@@ -272,7 +293,46 @@ export function DocumentSigningDetailsStep({
 									/>
 								</div>
 							) : null}
-							{normalized.mode === "pre_signed" ? (
+							{perPartySigningStatus ? (
+								<div className="space-y-1.5">
+									<Label htmlFor={`${idPrefix}upload-party-signing-status-${index}`}>
+										Signing status
+									</Label>
+									<Select
+										value={party.signingStatus ?? null}
+										onValueChange={next => {
+											if (next !== "pre_signed" && next !== "to_sign") return
+											const signingStatus = next as PartySigningStatus
+											updateParty(
+												index,
+												signingStatus === "to_sign"
+													? { signingStatus, signedAt: null, signedLocation: null }
+													: { signingStatus }
+											)
+										}}
+										disabled={disabled}
+									>
+										<SelectTrigger
+											id={`${idPrefix}upload-party-signing-status-${index}`}
+											className="w-full"
+											aria-required
+										>
+											<SelectValue>
+												{(selected: string | null) => partySigningStatusLabel(selected)}
+											</SelectValue>
+										</SelectTrigger>
+										<SelectContent>
+											{PARTY_SIGNING_STATUS_OPTIONS.map(option => (
+												<SelectItem key={option.value} value={option.value}>
+													{option.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
+							) : null}
+							{normalized.mode === "pre_signed" &&
+							(!perPartySigningStatus || party.signingStatus === "pre_signed") ? (
 								<div className="grid gap-4 sm:grid-cols-2">
 									<div className="space-y-1.5">
 										<Label htmlFor={`${idPrefix}upload-party-date-${index}`}>

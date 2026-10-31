@@ -1,9 +1,11 @@
 import {
+	enpRemarksForNotarialBook,
 	parseDocumentNoFromActNumber,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
 
+import { formatRegistryCsvFee } from "./format-registry-fees-charged"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
 
@@ -81,6 +83,13 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
+	/**
+	 * Stored quote fee. Null when the row has no quote.
+	 * Omitted on older fixtures, which then use `fee`.
+	 */
+	quotedFeePhp?: number | null
+	/** DST pesos on that quote. Null or omitted when none was stored. */
+	edstAmountPhp?: number | null
 	/** ENP note. Null when the quote left remarks blank. */
 	feeRemarks: string | null
 	scSync: SCSyncStatus
@@ -170,9 +179,21 @@ export function notarizedPdfDownloadFilename(
 		: `${safe}-notarized.pdf`
 }
 
+/** On-screen ENP remarks. An explicit note wins; a notarized act with none shows Completed. */
+export function formatLedgerEnpRemarks(
+	act: Pick<RegistryAct, "completionStatus" | "feeRemarks">
+): string {
+	const status = act.completionStatus === "completed" ? "notarized" : act.completionStatus
+	return enpRemarksForNotarialBook({
+		status,
+		remark: act.feeRemarks,
+		empty: "—",
+	})
+}
+
 /**
  * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, or void + reason.
- * Used by PDF ledger export and CSV export so both stay aligned.
+ * A notarized act with no explicit ENP remark shows Completed.
  */
 export function formatNotCompletedReasons(
 	act: Pick<
@@ -185,6 +206,7 @@ export function formatNotCompletedReasons(
 		| "scSync"
 		| "scFailureReason"
 		| "pdfUploadPending"
+		| "feeRemarks"
 	>
 ): string {
 	if (act.completionStatus === "void") {
@@ -205,7 +227,9 @@ export function formatNotCompletedReasons(
 	if (act.pdfUploadPending) {
 		return "Not completed: notarized electronic document pending upload to ENF"
 	}
-	return "Act completed"
+	const explicitRemark = act.feeRemarks?.trim() ?? ""
+	if (explicitRemark) return explicitRemark
+	return enpRemarksForNotarialBook({ status: "completed", remark: null, empty: "—" })
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
@@ -255,7 +279,7 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			principals,
 			witnesses,
 			identity,
-			String(a.fee),
+			formatRegistryCsvFee(a),
 			a.notarizationLocation ?? a.location ?? "",
 			mode,
 			incomplete,

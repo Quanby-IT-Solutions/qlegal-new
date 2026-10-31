@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 /**
- * Source contract for the client accept/deny step between ENP approval and the quote.
+ * Source contract: ENP approval is final. The client accept/deny step is retired.
  */
 const source = readFileSync(join(__dirname, "document-review-requests.service.ts"), "utf8")
 
@@ -14,7 +14,7 @@ function section(from: string, to: string): string {
 	return source.slice(start, end)
 }
 
-describe("client accept or deny assigned ENP", () => {
+describe("ENP approval is final", () => {
 	it("marks a valid ENP invite upload as already accepted", () => {
 		const create = section("async create(", "async createOnBehalfOfClient(")
 		expect(create).toContain("enpClientInviteToken")
@@ -26,28 +26,55 @@ describe("client accept or deny assigned ENP", () => {
 		expect(create).toContain("enpProfiles.personalClientJoinToken")
 	})
 
-	it("gates a client-initiated quote until the client accepts, and leaves ENP-initiated quotes open", () => {
+	it("does not gate a quote on the client accepting the notary", () => {
 		const sendQuote = section("async sendQuote(", "async acceptQuote(")
-		expect(sendQuote).toContain('!== "enp"')
-		expect(sendQuote).toContain("!existing.clientAcceptedEnpAt")
-		expect(sendQuote).toContain("Wait for the client to accept you before sending a quote")
+		expect(sendQuote).toContain("Approve this upload first, then send a quote")
+		expect(sendQuote).toContain("That approval is final")
+		expect(sendQuote).not.toContain("Wait for the client to accept you before sending a quote")
+		expect(sendQuote).not.toContain("!existing.clientAcceptedEnpAt")
 	})
 
-	it("accept stamps the decision and tells the assigned ENP", () => {
+	it("stamps ENP approval as final and sends the old acceptance notices once", () => {
+		const claim = section("async claim(", "async acceptAssignedEnp(")
+		expect(claim).toContain("clientAcceptedEnpAt: now")
+		expect(claim).toContain("enpApprovalFinal: true")
+		expect(claim).toContain("notifyClientOfAssignedEnp(shaped)")
+		expect(claim).toContain('notifyEnpOfClientDecision(shaped, "accepted")')
+		expect(claim).toContain("notifyClientUploadNeedsQuote(shaped)")
+	})
+
+	it("retired accept and deny endpoints fail without changing the request", () => {
 		const accept = section("async acceptAssignedEnp(", "async denyAssignedEnp(")
-		expect(accept).toContain("clientAcceptedEnpAt: now")
-		expect(accept).toContain('eq(documentReviewRequests.status, "pending")')
-		expect(accept).toContain('eq(documentReviewRequests.initiatedBy, "client")')
-		expect(accept).toContain('clientEnpDecision: "accepted"')
-		expect(accept).toContain('notifyEnpOfClientDecision(shaped, "accepted")')
+		expect(accept).toContain('throw new ORPCError("CONFLICT"')
+		expect(accept).toContain("approval is final")
+		expect(accept).not.toContain(".update(")
+		expect(accept).not.toContain("clientAcceptedEnpAt: now")
+		const deny = section("async denyAssignedEnp(", "private async sendMarketplaceOffer")
+		expect(deny).toContain('throw new ORPCError("CONFLICT"')
+		expect(deny).toContain("approval is final")
+		expect(deny).not.toContain(".update(")
+		expect(deny).not.toContain("closeOrPoolUpload")
+		expect(deny).not.toContain("clientDeniedAt")
 	})
 
-	it("deny records the cooldown and closes or returns the upload", () => {
-		const deny = section("async denyAssignedEnp(", "private async sendMarketplaceOffer")
-		expect(deny).toContain("clientDeniedAt: now")
-		expect(deny).toContain("closeOrPoolUpload")
-		expect(deny).toContain('clientEnpDecision: "denied"')
-		expect(deny).toContain('notifyEnpOfClientDecision(shaped, "denied"')
+	it("finalizes legacy pending-client-acceptance rows without dropping the ENP", () => {
+		const promote = section(
+			"private async promoteLegacyPendingClientAcceptances(",
+			"private async notifyPromotedEnpApprovals("
+		)
+		expect(promote).toContain("isLegacyPendingClientAcceptance")
+		expect(promote).toContain("clientAcceptedEnpAt: now")
+		expect(promote).toContain("isNull(documentReviewRequests.clientAcceptedEnpAt)")
+		expect(promote).toContain('eq(documentReviewRequests.status, "pending")')
+		expect(promote).not.toContain("enpUserId: null")
+		const notice = section("private async notifyPromotedEnpApprovals(", "async claim(")
+		expect(notice).toContain('notifyEnpOfClientDecision(review, "accepted")')
+		expect(notice).toContain("notifyClientUploadNeedsQuote(review)")
+		expect(notice).toContain("enpApprovalFinal: true")
+		const list = section("async list(", "async listAvailableDocuments(")
+		expect(list).toContain("promoteLegacyPendingClientAcceptances")
+		const getOne = section("async getOne(", "async getClientKycId(")
+		expect(getOne).toContain("promoteLegacyPendingClientAcceptances")
 	})
 
 	it("cancels a directory booking instead of returning it to the open pool", () => {

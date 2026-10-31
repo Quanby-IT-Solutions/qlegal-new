@@ -285,7 +285,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (first to claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. Open uploads are available to every eligible certified ENP with no per-ENP timer. A client denial blocks that ENP for 30 minutes, then they may approve again.",
+				"Certified ENP approves an open client upload (first to claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. Open uploads are available to every eligible certified ENP with no per-ENP timer. ENP approval is final — the client is not asked to accept or deny. A historical client denial still blocks that ENP for 30 minutes.",
 			tags: ["Document Review Requests"],
 		})
 		.input(ClaimDocumentReviewRequestSchema)
@@ -295,7 +295,8 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/accept-enp",
-			summary: "Client accepts the ENP who approved their upload so that ENP can send a quote",
+			summary:
+				"Retired. ENP approval is final, so this does not change the request and returns 409",
 			tags: ["Document Review Requests"],
 		})
 		.input(AcceptAssignedEnpSchema)
@@ -306,7 +307,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/deny-enp",
 			summary:
-				"Client denies the ENP who approved their upload. Pool uploads return to the open pool; direct bookings are cancelled",
+				"Retired. ENP approval is final, so this does not change the request and returns 409",
 			tags: ["Document Review Requests"],
 		})
 		.input(DenyAssignedEnpSchema)

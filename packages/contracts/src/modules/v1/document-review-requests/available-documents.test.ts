@@ -55,6 +55,7 @@ describe("toAvailableDocumentRows", () => {
 			otherName: null,
 			uploadedAt: "2026-10-31T07:05:00.000Z",
 			offersOpenUntil: null,
+			clientId: "client-1",
 		})
 		expect(row).not.toHaveProperty("fileObjectId")
 	})
