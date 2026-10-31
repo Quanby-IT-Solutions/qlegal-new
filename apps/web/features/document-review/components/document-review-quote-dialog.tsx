@@ -415,7 +415,7 @@ export function DocumentReviewQuoteDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="shrink-0 space-y-1.5 border-b px-4 pb-3 pr-12 pt-4">
+				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
 						<DialogTitle>
 							{mode === "decline" ? "Decline quote" : "Review notary quote"}
@@ -437,7 +437,7 @@ export function DocumentReviewQuoteDialog({
 
 				{mode === "review" ? (
 					<>
-						<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4">
+						<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
 							<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 								<p className="text-muted-foreground text-xs font-medium">
 									{isVideoMeeting ? "Meeting" : "Visit"}
@@ -575,7 +575,7 @@ export function DocumentReviewQuoteDialog({
 							{request?.quoteMeetingAddress ? (
 								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 									<p className="text-muted-foreground text-xs font-medium">Meeting address</p>
-									<p className="whitespace-pre-wrap leading-relaxed">
+									<p className="leading-relaxed whitespace-pre-wrap">
 										{request.quoteMeetingAddress}
 									</p>
 								</div>
