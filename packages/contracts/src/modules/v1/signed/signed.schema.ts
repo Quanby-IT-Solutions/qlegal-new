@@ -62,6 +62,11 @@ export const SignedDocumentSchema = z.object({
 	registryEntryHint: z.string().nullable(),
 	/** Linked notarial book entry id when available. */
 	registryActId: z.string().nullable(),
+	/**
+	 * DocOnChain vault code of the sealed document, from its registry entry. The same code the
+	 * seal's QR carries; clients use it to prefill Verify. Null until the entry records one.
+	 */
+	doconchainDocumentCode: z.string().nullable().optional(),
 	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
 	documentPassword: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
