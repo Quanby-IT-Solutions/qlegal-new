@@ -20,6 +20,7 @@ import {
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
 	sessionSignerDisplayNames,
+	sessionSignerRolesFromDocumentSigning,
 	shouldSplitRenIntoChildMeetings,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
@@ -74,6 +75,47 @@ describe("session signer slots", () => {
 				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
 			})
 		).toEqual(["Atty. Rivera", "Ana Reyes"])
+	})
+
+	it("maps added client and witness roles onto session seats", () => {
+		const parties = [
+			{ name: "Maria Cruz" },
+			{ name: "Ana Reyes", role: "client" },
+			{ name: "Ben Cruz", role: "witness" },
+			{ name: "Atty. Lee", role: "enp" },
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "live", parties })).toEqual([
+			"enp",
+			"principal",
+			"principal",
+			"witness",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "live", parties })).toBe(4)
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties,
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes", "Ben Cruz"])
+
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "client-party", role: "client" },
+					{ userId: "named-enp", role: "enp" },
+					{ userId: "witness", role: "witness" },
+				],
+				[
+					{ role: "enp", scheduledAt: shared },
+					{ role: "principal", scheduledAt: later },
+					{ role: "witness", scheduledAt: shared },
+				],
+				"quoting-enp"
+			).map(signer => signer.userId)
+		).toEqual(["witness", "client-party"])
 	})
 
 	it("treats same-minute schedules as shared", () => {

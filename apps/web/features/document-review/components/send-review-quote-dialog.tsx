@@ -29,6 +29,7 @@ import {
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
+	sessionSignerRolesFromDocumentSigning,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
@@ -388,13 +389,24 @@ export function SendReviewQuoteDialog({
 								? DOCUMENT_INSTRUMENT_OTHER_VALUE
 								: "")
 					const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
-					const signerCount = f.expectedSessionSignerCount ?? 2
+					const derivedRoles = f.clientSigningDetails
+						? sessionSignerRolesFromDocumentSigning({
+								mode: signingMode,
+								parties: f.clientSigningDetails.parties,
+							})
+						: defaultSessionSignerRolesForSigningMode(
+								signingMode,
+								f.expectedSessionSignerCount ?? 2
+							)
+					const signerCount = f.expectedSessionSignerCount ?? derivedRoles.length
 					const scheduledAt = seededAt ?? new Date().toISOString()
 					const savedSlots =
 						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
 							? f.sessionSignerSlots
 							: sessionSignerSlotsFromRoles(
-									defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
+									derivedRoles.length === signerCount
+										? derivedRoles
+										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 									scheduledAt
 								)
 					const seededSlots = seededAt
@@ -1032,7 +1044,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -1185,7 +1197,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>

@@ -31,9 +31,10 @@ function appearanceLabel(
 	return null
 }
 
-function roleLabel(role: ListMeetingDocumentSignersResult["signers"][number]["role"]): string {
-	if (role === "notary") return "Notary"
-	if (role === "witness") return "Witness"
+function roleLabel(role: string): string {
+	const value = role.trim().toLowerCase()
+	if (value === "notary" || value === "enp") return "Notary"
+	if (value === "witness") return "Witness"
 	return "Principal"
 }
 
@@ -76,7 +77,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 
 	return (
 		<div className="border-border bg-muted/30 space-y-2 rounded-md border p-2.5">
-			<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 				Signers
 			</p>
 			<ul className="space-y-1.5">

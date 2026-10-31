@@ -1,6 +1,6 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
-import type { RegistryAct } from "@repo/contracts"
+import { isNotarialNotaryRole, isNotarialWitnessRole, type RegistryAct } from "@repo/contracts"
 
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
@@ -103,8 +103,11 @@ function titleCase(value: string): string {
 
 function partyNamesFor(act: RegistryAct, witness: boolean): string[] {
 	return act.parties
-		.filter(p => /witness/i.test(p.role) === witness)
-		.map(p => p.name.trim())
+		.filter(party => {
+			if (isNotarialNotaryRole(party.role)) return false
+			return isNotarialWitnessRole(party.role) === witness
+		})
+		.map(party => party.name.trim())
 		.filter(Boolean)
 }
 

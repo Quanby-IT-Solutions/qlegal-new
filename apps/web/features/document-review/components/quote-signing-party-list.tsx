@@ -1,15 +1,23 @@
 "use client"
 
 import {
-	composedSigningPartyName,
 	expectedSessionSignerCountForDocumentSigning,
+	signingPartyDisplayName,
+	signingPartyRoleLabel,
 	type DocumentSigningPartyDetail,
 	type SessionSigningMode,
 } from "@repo/contracts"
 
 type QuoteSigningParty = Pick<
 	DocumentSigningPartyDetail,
-	"name" | "firstName" | "middleName" | "lastName" | "suffix" | "signedAt" | "signedLocation"
+	| "name"
+	| "role"
+	| "firstName"
+	| "middleName"
+	| "lastName"
+	| "suffix"
+	| "signedAt"
+	| "signedLocation"
 >
 
 /** Calendar date for a client-supplied signedAt, stable across time zones. */
@@ -30,21 +38,13 @@ export function formatQuoteSigningPartyDate(value: string): string {
 	return date.toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "UTC" })
 }
 
-function partyDisplayName(party: QuoteSigningParty): string {
-	return composedSigningPartyName(party) ?? party.name.trim()
-}
-
-function partyRoleLabel(index: number): string {
-	return index === 0 ? "Principal" : "Witness"
-}
-
 function partyLine(
 	party: QuoteSigningParty,
 	index: number,
 	signingMode: SessionSigningMode
 ): string {
 	const place = party.signedLocation?.trim() ?? ""
-	const parts = [partyDisplayName(party), partyRoleLabel(index)]
+	const parts = [signingPartyDisplayName(party), signingPartyRoleLabel(party.role, index)]
 	if (place) parts.push(place)
 	if (signingMode === "pre_signed" && party.signedAt?.trim()) {
 		parts.push(formatQuoteSigningPartyDate(party.signedAt))
@@ -68,14 +68,12 @@ export function quoteSigningPartyCountMismatch(
 }
 
 export function quoteSigningPartyCountWarning(
-	partyCount: number,
+	parties: readonly unknown[],
 	signingMode: SessionSigningMode,
 	expectedSessionSignerCount: number
 ): string {
-	const implied = expectedSessionSignerCountForDocumentSigning({
-		mode: signingMode,
-		parties: Array.from({ length: partyCount }),
-	})
+	const partyCount = parties.length
+	const implied = expectedSessionSignerCountForDocumentSigning({ mode: signingMode, parties })
 	const partyLabel = partyCount === 1 ? "party" : "parties"
 	return `The client listed ${partyCount} signing ${partyLabel}, which calls for ${implied} session signers. This quote is set to ${expectedSessionSignerCount}.`
 }
@@ -105,7 +103,7 @@ export function QuoteSigningPartyList({
 					role="status"
 					className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100"
 				>
-					{quoteSigningPartyCountWarning(parties.length, signingMode, expectedSessionSignerCount)}
+					{quoteSigningPartyCountWarning(parties, signingMode, expectedSessionSignerCount)}
 				</p>
 			) : null}
 		</div>

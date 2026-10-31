@@ -18,12 +18,14 @@ import {
 } from "drizzle-orm"
 
 import {
+	additionalPartyInvitesFromSigningDetails,
 	alignSlotsWithParticipants,
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	defaultSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	DocumentSigningDetailsSchema,
@@ -41,12 +43,12 @@ import {
 	resolveCreateFileSigning,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
+	sessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
 	syncParticipantsToClientMode,
 	validateHybridParticipants,
 	validateSessionSignerRolesForSigningMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
-	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
@@ -297,17 +299,29 @@ function backfillLegacySigningPartyNames(value: unknown): unknown {
 			if (!party || typeof party !== "object" || index === 0) return party
 			const row = party as {
 				name?: unknown
+				role?: unknown
 				firstName?: unknown
+				middleName?: unknown
 				lastName?: unknown
+				suffix?: unknown
 			}
 			const first = typeof row.firstName === "string" ? row.firstName.trim() : ""
+			const middle = typeof row.middleName === "string" ? row.middleName.trim() : ""
 			const last = typeof row.lastName === "string" ? row.lastName.trim() : ""
-			if (first && last) return party
-			const name = typeof row.name === "string" ? row.name.trim() : ""
-			const parts = name.split(/\s+/).filter(Boolean)
-			if (parts.length < 2) return party
+			const suffix = typeof row.suffix === "string" ? row.suffix.trim() : ""
+			const storedName = typeof row.name === "string" ? row.name.trim() : ""
+			const composed = [first, middle, last, suffix].filter(Boolean).join(" ")
+			const role =
+				row.role === "enp" || row.role === "client" || row.role === "witness" ? row.role : "witness"
+			const next: typeof row = { ...row, role }
+			if (composed) next.name = composed
+			else if (storedName) next.name = storedName
+			if (first && last) return next
+			const parts = storedName.split(/\s+/).filter(Boolean)
+			if (parts.length < 2) return next
 			return {
-				...row,
+				...next,
+				name: storedName,
 				firstName: parts[0],
 				middleName: parts.slice(1, -1).join(" "),
 				lastName: parts[parts.length - 1],
@@ -381,6 +395,50 @@ function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
 		})
 	}
 	return row.enpUserId
+}
+
+function persistedSignerFields(signing: {
+	signingMode: "live" | "pre_signed"
+	expectedSessionSignerCount: number
+	clientSigningDetails: { mode: "live" | "pre_signed"; parties: readonly unknown[] } | null
+}): {
+	expectedSessionSignerCount: number
+	sessionSignerRoles: ("enp" | "principal" | "witness")[]
+} {
+	const sessionSignerRoles = signing.clientSigningDetails
+		? sessionSignerRolesFromDocumentSigning(signing.clientSigningDetails)
+		: defaultSessionSignerRolesForSigningMode(
+				signing.signingMode,
+				signing.expectedSessionSignerCount
+			)
+	return {
+		expectedSessionSignerCount: sessionSignerRoles.length,
+		sessionSignerRoles,
+	}
+}
+
+function persistedRequestSignerFields(files: Parameters<typeof persistedSignerFields>[0][]): {
+	expectedSessionSignerCount: number
+	sessionSignerRoles: ("enp" | "principal" | "witness")[]
+} {
+	if (files.length === 0) {
+		return {
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: defaultSessionSignerRoles(2),
+		}
+	}
+	const perFile = files.map(persistedSignerFields)
+	const roles = pickSessionSignerRolesForEstimate(
+		files.map((file, index) => ({
+			signingMode: file.signingMode,
+			expectedSessionSignerCount: perFile[index]?.expectedSessionSignerCount,
+			sessionSignerRoles: perFile[index]?.sessionSignerRoles,
+		}))
+	)
+	return {
+		expectedSessionSignerCount: roles.length,
+		sessionSignerRoles: roles,
+	}
 }
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
@@ -689,7 +747,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		return true
 	}
 
-	/** Additional parties on a remote or in-person upload must name a witness email. */
+	/** Additional parties on a remote or in-person upload must name an email. */
 	private async assertWitnessEmails(
 		files: Array<{ clientSigningDetails: { parties: { email?: string | null }[] } | null }>,
 		clientUserId: string,
@@ -709,7 +767,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 		}
 	}
 
-	/** Emails each uploaded witness once the remote or in-person session is confirmed. */
+	/** Emails each added client or witness once the remote or in-person session is confirmed. */
 	private async provisionWitnessInvitesFromSigningDetails(args: {
 		reviewId: string
 		appointmentId: string
@@ -738,8 +796,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				.from(users)
 				.where(eq(users.id, apt.clientUserId))
 				.limit(1)
-			const emails = witnessEmailsFromSigningDetails(files, clientUser?.email)
-			if (emails.length === 0) return
+			const invites = additionalPartyInvitesFromSigningDetails(files, clientUser?.email)
+			if (invites.length === 0) return
 
 			const room = await this.sessions.prepareGuestInviteRoom(apt.id)
 			const existing = await db
@@ -748,17 +806,17 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
 			const existingEmails = new Set(existing.map(row => row.inviteeEmail.trim().toLowerCase()))
 
-			for (const email of emails) {
-				if (existingEmails.has(email)) continue
+			for (const invite of invites) {
+				if (existingEmails.has(invite.email)) continue
 				try {
 					await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
-						recipientEmail: email,
-						intendedRole: "witness",
+						recipientEmail: invite.email,
+						intendedRole: invite.intendedRole,
 					})
-					existingEmails.add(email)
+					existingEmails.add(invite.email)
 				} catch (error) {
 					this.log.error(
-						`Witness invite failed appointment=${apt.id} email=${email}: ${
+						`Party invite failed appointment=${apt.id} email=${invite.email} role=${invite.intendedRole}: ${
 							error instanceof Error ? error.message : String(error)
 						}`
 					)
@@ -1288,6 +1346,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,
 			ctx.userId,
@@ -1376,7 +1435,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 							: [],
 					// The schema refuses a consultation without it; this is when we received it.
 					clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-					expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
+					expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+					sessionSignerRoles: requestSigners.sessionSignerRoles,
 					uploadLimitMb,
 					quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -1410,6 +1470,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 
 			const fileRows = uniqueDocuments.map((doc, index) => {
 				const signing = resolvedSigning.files[index]!
+				const signers = persistedSignerFields(signing)
 				return {
 					reviewRequestId: inserted.id,
 					fileObjectId: doc.fileObjectId,
@@ -1423,7 +1484,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 					signingMode: signing.signingMode,
 					clientSigningMode: signing.clientSigningMode,
 					clientSigningDetails: signing.clientSigningDetails,
-					expectedSessionSignerCount: signing.expectedSessionSignerCount,
+					expectedSessionSignerCount: signers.expectedSessionSignerCount,
+					sessionSignerRoles: signers.sessionSignerRoles,
 					sortOrder: index,
 					createdAt: now,
 				}
@@ -1585,6 +1647,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,
 			clientUserId,
@@ -1641,7 +1704,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 						: [],
 				// The schema refuses a consultation without it; this is when we received it.
 				clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-				expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
+				expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+				sessionSignerRoles: requestSigners.sessionSignerRoles,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				signerAdmissionMode,
@@ -1656,6 +1720,7 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 
 		const fileRows = uniqueDocuments.map((doc, index) => {
 			const signing = resolvedSigning.files[index]!
+			const signers = persistedSignerFields(signing)
 			return {
 				reviewRequestId: inserted.id,
 				fileObjectId: doc.fileObjectId,
@@ -1667,7 +1732,8 @@ export class DocumentReviewRequestsService implements OnModuleInit {
 				signingMode: signing.signingMode,
 				clientSigningMode: signing.clientSigningMode,
 				clientSigningDetails: signing.clientSigningDetails,
-				expectedSessionSignerCount: signing.expectedSessionSignerCount,
+				expectedSessionSignerCount: signers.expectedSessionSignerCount,
+				sessionSignerRoles: signers.sessionSignerRoles,
 				sortOrder: index,
 				createdAt: now,
 			}

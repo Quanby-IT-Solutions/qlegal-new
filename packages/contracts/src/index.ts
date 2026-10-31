@@ -461,6 +461,7 @@ export {
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	expectedSessionSignerCountForDocumentSigning,
+	sessionSignerRolesFromDocumentSigning,
 	sessionSignerDisplayNames,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
@@ -505,6 +506,12 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export {
+	isNotarialNotaryRole,
+	isNotarialPrincipalRole,
+	isNotarialWitnessRole,
+	notarialRegisterRoleLabel,
+} from "./modules/v1/shared/notarial-party-role.js"
 export {
 	composeCanonicalDisplayName,
 	type CanonicalUserName,
@@ -1050,13 +1057,23 @@ export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,
+	guestInviteRoleForSigningParty,
 	normalizeWitnessEmail,
+	signingPartyDisplayName,
+	signingPartyEmailLabel,
 	signingPartyLegalNameError,
+	signingPartyRoleLabel,
+	SigningPartyRoleSchema,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type {
+	AdditionalPartyInvite,
+	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

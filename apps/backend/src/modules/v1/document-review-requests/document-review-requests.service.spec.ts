@@ -240,7 +240,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		const finalize = source.slice(
 			source.indexOf("async finalizeInPersonQuoteAfterOnlinePayment("),
 			source.indexOf(
-				"/** Additional parties on a remote or in-person upload must name a witness email. */"
+				"/** Additional parties on a remote or in-person upload must name an email. */"
 			)
 		)
 		expect(finalize).toContain('eq(documentReviewRequests.sessionMode, "in_person")')

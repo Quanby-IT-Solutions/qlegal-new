@@ -115,6 +115,79 @@ describe("document signing details", () => {
 		).toMatch(/already used/)
 	})
 
+	it("allows one named ENP and rejects a second", () => {
+		const principal = { ...createEmptyParty(0), name: "Maria Santos" }
+		const enp = {
+			...createEmptyParty(1),
+			name: "Atty. Ana Reyes",
+			role: "enp" as const,
+			email: "ana@example.com",
+		}
+		const details = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [principal, enp],
+		}
+
+		expect(validateSigningDetails(details).valid).toBe(true)
+		expect(
+			validateSigningDetails({
+				...details,
+				parties: [
+					principal,
+					enp,
+					{ ...createEmptyParty(2), name: "Atty. Ben Cruz", role: "enp", email: "ben@example.com" },
+				],
+			}).errors
+		).toContain("Party 3: only one ENP can be named.")
+	})
+
+	it("requires a full name on an added party and keeps a legacy composed name", () => {
+		const base = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{ ...createEmptyParty(0), name: "Maria Santos" },
+				{
+					...createEmptyParty(1),
+					name: "JD",
+					role: "witness" as const,
+					email: "jd@example.com",
+				},
+			],
+		}
+
+		expect(validateSigningDetails(base).errors).toContain(
+			"Party 2: Enter the full legal name as it appears on the ID."
+		)
+		expect(
+			validateSigningDetails({
+				...base,
+				parties: [base.parties[0]!, { ...base.parties[1]!, name: "Juan Dela Cruz Jr." }],
+			}).valid
+		).toBe(true)
+
+		expect(
+			validateSigningDetails({
+				...base,
+				parties: [
+					base.parties[0]!,
+					{
+						...createEmptyParty(1),
+						name: "",
+						role: "client",
+						email: "",
+					},
+				],
+			}).errors
+		).toEqual([
+			"Party 2: Enter the full legal name as it appears on the ID.",
+			"Party 2: enter the client email.",
+		])
+	})
+
 	it("rejects an additional party named JD or John alone and composes a full name", () => {
 		const base = {
 			mode: "live" as const,

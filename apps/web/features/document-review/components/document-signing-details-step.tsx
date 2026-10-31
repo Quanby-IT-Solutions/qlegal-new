@@ -2,11 +2,14 @@
 
 import * as React from "react"
 
-import type {
-	AttestationPrincipalCapacity,
-	DocumentSigningDetails,
-	DocumentSigningPartyDetail,
-	SigningMode,
+import {
+	signingPartyDisplayName,
+	signingPartyEmailLabel,
+	type AttestationPrincipalCapacity,
+	type DocumentSigningDetails,
+	type DocumentSigningPartyDetail,
+	type SigningMode,
+	type SigningPartyRole,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -27,6 +30,12 @@ import {
 	switchSigningMode,
 	validateSigningDetails,
 } from "../lib/document-signing-details"
+
+const ADDED_PARTY_ROLES = [
+	{ value: "enp", label: "ENP" },
+	{ value: "client", label: "Client" },
+	{ value: "witness", label: "Witness" },
+] as const
 
 interface DocumentSigningDetailsStepProps {
 	value: DocumentSigningDetails
@@ -187,49 +196,45 @@ export function DocumentSigningDetailsStep({
 										</p>
 									</div>
 								) : (
-									<div className="grid flex-1 gap-4 sm:grid-cols-2">
+									<div className="flex-1 space-y-4">
 										<div className="space-y-1.5">
-											<Label htmlFor={`${idPrefix}upload-party-first-${index}`}>First name</Label>
-											<Input
-												id={`${idPrefix}upload-party-first-${index}`}
-												value={party.firstName ?? ""}
-												onChange={event => updateParty(index, { firstName: event.target.value })}
+											<Label id={`${idPrefix}upload-party-role-${index}`}>Role</Label>
+											<RadioGroup
+												value={party.role ?? "witness"}
+												onValueChange={role =>
+													updateParty(index, { role: role as SigningPartyRole })
+												}
 												disabled={disabled}
-												autoComplete="given-name"
-											/>
+												aria-labelledby={`${idPrefix}upload-party-role-${index}`}
+												className="grid gap-2 sm:grid-cols-3"
+											>
+												{ADDED_PARTY_ROLES.map(option => (
+													<Label
+														key={option.value}
+														className="flex cursor-pointer items-center gap-2 rounded-md border p-3"
+													>
+														<RadioGroupItem value={option.value} />
+														{option.label}
+													</Label>
+												))}
+											</RadioGroup>
 										</div>
 										<div className="space-y-1.5">
-											<Label htmlFor={`${idPrefix}upload-party-middle-${index}`}>
-												Middle name (optional)
-											</Label>
+											<Label htmlFor={`${idPrefix}upload-party-name-${index}`}>Full name</Label>
 											<Input
-												id={`${idPrefix}upload-party-middle-${index}`}
-												value={party.middleName ?? ""}
-												onChange={event => updateParty(index, { middleName: event.target.value })}
+												id={`${idPrefix}upload-party-name-${index}`}
+												value={signingPartyDisplayName(party)}
+												onChange={event =>
+													updateParty(index, {
+														name: event.target.value,
+														firstName: "",
+														middleName: "",
+														lastName: "",
+														suffix: "",
+													})
+												}
 												disabled={disabled}
-												autoComplete="additional-name"
-											/>
-										</div>
-										<div className="space-y-1.5">
-											<Label htmlFor={`${idPrefix}upload-party-last-${index}`}>Last name</Label>
-											<Input
-												id={`${idPrefix}upload-party-last-${index}`}
-												value={party.lastName ?? ""}
-												onChange={event => updateParty(index, { lastName: event.target.value })}
-												disabled={disabled}
-												autoComplete="family-name"
-											/>
-										</div>
-										<div className="space-y-1.5">
-											<Label htmlFor={`${idPrefix}upload-party-suffix-${index}`}>
-												Suffix (optional)
-											</Label>
-											<Input
-												id={`${idPrefix}upload-party-suffix-${index}`}
-												value={party.suffix ?? ""}
-												onChange={event => updateParty(index, { suffix: event.target.value })}
-												disabled={disabled}
-												autoComplete="honorific-suffix"
+												autoComplete="name"
 											/>
 										</div>
 									</div>
@@ -254,7 +259,9 @@ export function DocumentSigningDetailsStep({
 							</div>
 							{index > 0 && sessionMode !== "hybrid" ? (
 								<div className="space-y-1.5">
-									<Label htmlFor={`${idPrefix}upload-party-email-${index}`}>Witness email</Label>
+									<Label htmlFor={`${idPrefix}upload-party-email-${index}`}>
+										{signingPartyEmailLabel(party.role)}
+									</Label>
 									<Input
 										id={`${idPrefix}upload-party-email-${index}`}
 										type="email"

@@ -55,6 +55,28 @@ describe("QuoteSigningPartyList", () => {
 		expect(screen.getByText(`Ana L. Reyes — Witness — Makati — ${signedOn}`)).toBeInTheDocument()
 	})
 
+	it("labels an added client and ENP from the stored role and still reads a split name", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					principal,
+					{ ...witness, role: "client", name: "ignored", signedAt: null },
+					{
+						name: "Atty. Reyes",
+						role: "enp",
+						signedAt: null,
+						signedLocation: "Manila",
+					},
+				]}
+				signingMode="live"
+				expectedSessionSignerCount={3}
+			/>
+		)
+
+		expect(screen.getByText("Ana L. Reyes — Client — Makati")).toBeInTheDocument()
+		expect(screen.getByText("Atty. Reyes — ENP — Manila")).toBeInTheDocument()
+	})
+
 	it("warns when the quote signer count leaves the client party list, without a form control", () => {
 		render(
 			<QuoteSigningPartyList
