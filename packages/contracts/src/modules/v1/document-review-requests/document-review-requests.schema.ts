@@ -753,8 +753,9 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * When the client accepted the ENP who approved this upload.
-	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 * When the ENP approval became final.
+	 * Stamped when the ENP claims the upload, and lazily for rows left on the removed
+	 * client accept/deny step. Null only before an ENP is assigned. Quotes do not wait on it.
 	 */
 	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
 	/**

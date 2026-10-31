@@ -5074,8 +5074,9 @@ export const documentReviewRequests = createTable(
 			.text("direct_enp_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		/**
-		 * When the client accepted the ENP who approved this upload.
-		 * Null until then; a client-initiated quote cannot be sent without it.
+		 * When the ENP approval became final.
+		 * Historically the moment the client accepted that notary. Now stamped on ENP claim.
+		 * Null before an ENP is assigned. Column kept so existing rows stay valid; no migration.
 		 */
 		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
 		respondedAt: t.timestamp("responded_at"),

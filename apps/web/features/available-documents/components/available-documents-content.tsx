@@ -34,7 +34,6 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useClaimDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { EnpReviewDocumentDialog } from "@/features/document-review/components/enp-review-document-dialog"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
-import { clientMustDecideAssignedEnp } from "@/features/document-review/lib/client-enp-decision"
 import { pageWindow } from "@/features/document-review/lib/document-review-pagination"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -266,13 +265,8 @@ export function AvailableDocumentsContent() {
 
 	async function claimRequest(reviewRequestId: string) {
 		try {
-			const updated = await claimMutation.mutateAsync(reviewRequestId)
-			const waiting = clientMustDecideAssignedEnp(updated)
-			toast.success(
-				waiting
-					? "Upload approved — waiting for the client to accept you"
-					: "Upload approved — send your quote next"
-			)
+			await claimMutation.mutateAsync(reviewRequestId)
+			toast.success("Upload approved — send your quote next")
 			invalidate()
 			router.push(appointmentReviewHref(reviewRequestId) as Route)
 		} catch (error) {
