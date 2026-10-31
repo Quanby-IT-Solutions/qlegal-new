@@ -46,7 +46,7 @@ describe("DocumentSigningDetailsStep", () => {
 		expect(screen.getByText("Who is signing?")).toBeInTheDocument()
 	})
 
-	it("asks for a place of signing on a live document and keeps the date for the session", () => {
+	it("keeps the signing date for the session and does not ask where a live document will be signed", () => {
 		render(
 			<DocumentSigningDetailsStep
 				value={{
@@ -59,8 +59,9 @@ describe("DocumentSigningDetailsStep", () => {
 			/>
 		)
 
-		expect(screen.getByLabelText("Place of signing (city / province)")).toBeInTheDocument()
-		expect(screen.getByText(/printed in the notarial register/i)).toBeInTheDocument()
+		expect(screen.queryByLabelText("Place of signing (city / province)")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Location where this was signed")).not.toBeInTheDocument()
+		expect(screen.queryByText(/printed in the notarial register/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/captured during the notarization session/i)).toBeInTheDocument()
 		expect(screen.queryByLabelText("Date document was signed")).not.toBeInTheDocument()
 	})

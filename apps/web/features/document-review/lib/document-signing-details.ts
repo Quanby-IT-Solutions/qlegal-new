@@ -72,6 +72,7 @@ export function switchSigningMode(
 		parties: normalized.parties.map(party => ({
 			...party,
 			signedAt: null,
+			signedLocation: null,
 		})),
 	}
 }
@@ -90,7 +91,8 @@ export function validateSigningDetails(
 		} else if (!party.name) {
 			errors.push(`Party ${index + 1}: enter the party name.`)
 		}
-		if (!party.signedLocation) {
+		// Place of signing is only asked for on an already-signed upload.
+		if (normalized.mode === "pre_signed" && !party.signedLocation) {
 			errors.push(`Party ${index + 1}: Place of signing is required.`)
 		}
 		if (normalized.mode === "pre_signed" && !party.signedAt) {

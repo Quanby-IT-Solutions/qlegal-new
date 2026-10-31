@@ -161,9 +161,6 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = render(<PrincipalUploadDocumentForm />)
 		await reachDocumentDetails(container)
 
-		fireEvent.change(screen.getByLabelText("Place of signing (city / province)"), {
-			target: { value: "Quezon City" },
-		})
 		fireEvent.change(screen.getByLabelText("Purpose of notarization"), {
 			target: { value: "Bank requirement" },
 		})

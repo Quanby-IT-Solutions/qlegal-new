@@ -291,7 +291,8 @@ export const DocumentSigningDetailsSchema = z
 					message: "Party name is required",
 				})
 			}
-			if (!party.signedLocation) {
+			// Collected only when the upload is already signed. A live session records place later.
+			if (value.mode === "pre_signed" && !party.signedLocation) {
 				ctx.addIssue({
 					code: "custom",
 					path: ["parties", index, "signedLocation"],

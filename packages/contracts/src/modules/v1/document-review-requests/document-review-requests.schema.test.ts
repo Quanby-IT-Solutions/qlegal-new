@@ -205,23 +205,29 @@ describe("DocumentSigningDetailsSchema", () => {
 		expect(result.success).toBe(false)
 	})
 
-	it("requires a place of signing for a live document", () => {
-		const result = DocumentSigningDetailsSchema.safeParse({
-			mode: "live",
-			partyStructure: "individual",
-			principalCapacity: "individual",
-			parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+	it("requires a place of signing only for a pre-signed document", () => {
+		const missingPlace = DocumentSigningDetailsSchema.safeParse({
+			...base,
+			parties: [{ ...base.parties[0], signedLocation: null }],
 		})
-
-		expect(result.success).toBe(false)
-		if (!result.success) {
-			expect(result.error.issues).toContainEqual(
+		expect(missingPlace.success).toBe(false)
+		if (!missingPlace.success) {
+			expect(missingPlace.error.issues).toContainEqual(
 				expect.objectContaining({
 					path: ["parties", 0, "signedLocation"],
 					message: "Place of signing is required.",
 				})
 			)
 		}
+
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "live",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null }],
+			}).success
+		).toBe(true)
 	})
 
 	it("rejects an additional party named JD or John alone", () => {

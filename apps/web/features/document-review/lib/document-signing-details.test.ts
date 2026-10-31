@@ -26,7 +26,7 @@ describe("document signing details", () => {
 			"live"
 		)
 
-		expect(next.parties[0]).toMatchObject({ signedAt: null, signedLocation: "Manila" })
+		expect(next.parties[0]).toMatchObject({ signedAt: null, signedLocation: null })
 	})
 
 	it("requires representative capacity to be selected explicitly", () => {
@@ -161,12 +161,23 @@ describe("document signing details", () => {
 		expect(saved.parties[0]?.name).toBe("Maria Santos")
 	})
 
-	it("requires a place of signing for every party on a live document", () => {
+	it("does not require a place of signing on a live document", () => {
+		expect(
+			validateSigningDetails({
+				mode: "live",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [{ ...createEmptyParty(0), name: "Maria Santos" }],
+			}).valid
+		).toBe(true)
+	})
+
+	it("requires a place of signing for every party on a pre-signed document", () => {
 		const details = {
-			mode: "live" as const,
+			mode: "pre_signed" as const,
 			partyStructure: "individual" as const,
 			principalCapacity: "individual" as const,
-			parties: [{ ...createEmptyParty(0), name: "Maria Santos" }],
+			parties: [{ ...createEmptyParty(0), name: "Maria Santos", signedAt: "2026-10-01" }],
 		}
 
 		expect(validateSigningDetails(details).valid).toBe(false)
