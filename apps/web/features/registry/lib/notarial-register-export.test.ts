@@ -185,6 +185,29 @@ describe("buildNotarialRegisterHtml purpose of request", () => {
 	})
 })
 
+describe("buildNotarialRegisterHtml facility name", () => {
+	it("underlines Quanby Legal operated by Quanby Solutions Inc. in English and Filipino", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			profile,
+			assetOrigin: "https://example.test",
+		})
+		const name = "Quanby Legal operated by Quanby Solutions Inc."
+
+		expect(html).toContain(
+			`in this Electronic Notarial Book, using the facility <span class="facility-line">${name}</span>`
+		)
+		expect(html).toContain(
+			`Sa aklat na ito, na isinagawa gamit ang pasilidad <span class="facility-line">${name}</span>`
+		)
+		expect(html).not.toContain("Inc..</span>")
+		expect(html).not.toContain(`${name}.`)
+		expect(html).toContain("border-bottom: 1px solid #000")
+		expect(html).toContain("white-space: nowrap")
+		expect(html).not.toContain("Electronic Notarial Facility")
+		expect(html).not.toContain("Quanby Legal - Electronic")
+	})
+})
+
 describe("buildNotarialRegisterHtml preview", () => {
 	it("leaves the print dialog off when the book is opened for review", () => {
 		const html = buildNotarialRegisterHtml([registerAct(null)], {

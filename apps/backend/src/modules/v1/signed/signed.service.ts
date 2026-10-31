@@ -317,6 +317,7 @@ export class SignedService {
 				completedAt: dateToIsoOrEpoch(completedAt),
 				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				registryActId: meta?.registryActId ?? null,
+				doconchainDocumentCode: meta?.doconchainDocumentCode ?? null,
 				documentPassword: qs?.documentPassword ?? null,
 				ctcRequest: ctc
 					? (() => {

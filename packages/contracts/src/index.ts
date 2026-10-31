@@ -17,6 +17,7 @@ export {
 	isBrandId,
 } from "./common/brand.js"
 export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+export { ENB_FACILITY_NAME } from "./common/enb-facility-name.js"
 export {
 	CUSTOMER_SERVICE_REVIEW_URL,
 	LiveFacilityAnalyticsSchema,
