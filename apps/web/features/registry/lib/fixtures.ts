@@ -55,6 +55,8 @@ export const REGISTRY_SC_ENVIRONMENT_LABELS: Record<RegistryScEnvironment, strin
 export interface RegistryPrincipal {
 	name: string
 	role: string
+	/** Home address from the principal's profile. Null when none is on file. */
+	address?: string | null
 }
 
 export interface RegistryAct {
@@ -107,6 +109,8 @@ export interface RegistryAct {
 	/** Client places of signing. Used when no session location was verified. */
 	partySigningLocations?: string[]
 	principals: RegistryPrincipal[]
+	/** Witness home addresses keyed by lowercase name. Absent when that witness has none on file. */
+	witnessAddressByName?: Record<string, string>
 	/** Principal ENB e-signatures from the live session (Rule §4). */
 	principalEnbSignatures: {
 		signerName: string
@@ -218,8 +222,16 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 		"Inspect / Copy / CTC Requests",
 	].join(",")
 	const rows = acts.map(a => {
-		const principals = a.principals.map(p => p.name).join("; ")
-		const witnesses = a.witnesses.join("; ")
+		const principals = a.principals
+			.map(p => [p.name, p.address?.trim()].filter(Boolean).join(", "))
+			.join("; ")
+		const witnesses = a.witnesses
+			.map(name =>
+				[name, a.witnessAddressByName?.[name.trim().toLowerCase()]?.trim()]
+					.filter(Boolean)
+					.join(", ")
+			)
+			.join("; ")
 		const identity = a.principals
 			.map(p => `${p.name}: ${p.role || "on file"}`)
 			.concat(a.witnesses.map(w => `${w}: on file`))

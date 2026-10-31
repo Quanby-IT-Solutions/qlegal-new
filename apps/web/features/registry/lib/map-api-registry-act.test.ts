@@ -39,6 +39,44 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 		expect(row.feeRemarks).toBeNull()
 	})
 
+	it("keeps each principal and witness address from their own profile", () => {
+		const row = mapApiRegistryActToRow({
+			...apiAct(null),
+			parties: [
+				{
+					name: "Ana Cruz",
+					role: "principal",
+					address: {
+						homeStreet: "12 Mabini St",
+						barangay: "San Roque",
+						cityProvince: "Quezon City",
+					},
+				},
+				{
+					name: "Jose Reyes",
+					role: "witness",
+					address: {
+						homeStreet: "8 Luna St",
+						barangay: "Poblacion",
+						cityProvince: "Makati",
+					},
+				},
+				{ name: "Atty. Vega", role: "Notary" },
+			],
+		})
+		expect(row.principals).toEqual([
+			{
+				name: "Ana Cruz",
+				role: "principal",
+				address: "12 Mabini St, San Roque, Quezon City",
+			},
+		])
+		expect(row.witnesses).toEqual(["Jose Reyes"])
+		expect(row.witnessAddressByName).toEqual({
+			"jose reyes": "8 Luna St, Poblacion, Makati",
+		})
+	})
+
 	it("keeps the purpose the client entered at upload", () => {
 		const row = mapApiRegistryActToRow({
 			...apiAct(null),

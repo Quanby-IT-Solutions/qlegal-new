@@ -101,26 +101,42 @@ function titleCase(value: string): string {
 	return value.replace(/\b\w/g, c => c.toUpperCase())
 }
 
+function partyRowsFor(act: RegistryAct, witness: boolean): RegistryAct["parties"] {
+	return act.parties.filter(party => {
+		if (!party.name.trim()) return false
+		if (isNotarialNotaryRole(party.role)) return false
+		return isNotarialWitnessRole(party.role) === witness
+	})
+}
+
 function partyNamesFor(act: RegistryAct, witness: boolean): string[] {
-	return act.parties
-		.filter(party => {
-			if (isNotarialNotaryRole(party.role)) return false
-			return isNotarialWitnessRole(party.role) === witness
-		})
-		.map(party => party.name.trim())
+	return partyRowsFor(act, witness).map(party => party.name.trim())
+}
+
+/** The party's own address. A missing address stays blank rather than using the notary's. */
+function formatPartyAddress(party: RegistryAct["parties"][number]): string | null {
+	const address = party.address
+	if (!address) return null
+	const line = [address.homeStreet, address.barangay, address.cityProvince]
+		.map(part => part.trim())
 		.filter(Boolean)
+		.join(", ")
+	return line || null
 }
 
 function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
-	const names = partyNamesFor(act, witness)
-	if (names.length === 0) return "-"
+	const parties = partyRowsFor(act, witness)
+	if (parties.length === 0) return "-"
 	const role = witness ? "witness" : "principal"
-	return names
-		.map(name => {
+	return parties
+		.map(party => {
+			const name = party.name.trim()
 			const evidence = (act.partyIdentityEvidence ?? []).find(
 				r => r.role === role && r.name.trim().toLowerCase() === name.toLowerCase()
 			)
-			return `${name} (${evidence?.governmentIdType?.trim() || "evidence of identity on file"})`
+			const address = formatPartyAddress(party)
+			const who = address ? `${name}, ${address}` : name
+			return `${who} (${evidence?.governmentIdType?.trim() || "evidence of identity on file"})`
 		})
 		.join("; ")
 }

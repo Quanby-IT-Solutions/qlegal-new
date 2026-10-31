@@ -394,6 +394,12 @@ function escapeEmailText(value: string): string {
 	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
 
+/** Keep the submitting account on the message even if the editable body omits it. */
+function withAccountEmail(body: string, accountEmail: string): string {
+	if (body.toLowerCase().includes(accountEmail.toLowerCase())) return body
+	return `${body}\n\nAccount email: ${accountEmail}`
+}
+
 function monthlyBookErrorDetail(error: unknown): string {
 	if (error instanceof HttpException) {
 		const response = error.getResponse()
@@ -550,7 +556,11 @@ function rowToAct(
 	appointmentPurpose: string | null = null,
 	now = new Date()
 ): RegistryAct {
-	const parties = row.parties as { name: string; role: string }[]
+	const parties = (row.parties ?? []).map(party => ({
+		name: party.name,
+		role: party.role,
+		address: party.address ?? null,
+	}))
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
@@ -2005,9 +2015,19 @@ export class RegistryService {
 			return !isPendingPrincipalBookEntry(row)
 		})
 
+		const resolvedParties = await Promise.all(
+			visibleRows.map(({ row }) => this.resolveScPartiesForAct(row))
+		)
 		const acts = visibleRows.map(
-			({ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason }) => ({
-				...rowToAct(row, sessionMode ?? null, appointmentPurpose),
+			(
+				{ row, sessionMode, appointmentPurpose, appointmentStatus, appointmentCancelReason },
+				index
+			) => ({
+				...rowToAct(
+					{ ...row, parties: resolvedParties[index] ?? row.parties },
+					sessionMode ?? null,
+					appointmentPurpose
+				),
 				appointmentStatus: appointmentStatus ?? null,
 				appointmentCancelReason: appointmentCancelReason?.trim() || null,
 			})
@@ -3807,9 +3827,15 @@ export class RegistryService {
 		const monthActs = acts.filter(
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
+		const accountEmail = await this.loadEnpEmail(enpUserId)
+		if (!accountEmail) {
+			throw new BadRequestException(
+				"Your account email is required before emailing the monthly book."
+			)
+		}
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const pdfBytes = await this.renderMonthlyBookPdf(enpUserId, input.bookYearKey, monthActs)
-		const text = input.body.trim()
+		const text = withAccountEmail(input.body.trim(), accountEmail)
 		const html = `<div style="font-family:sans-serif;white-space:pre-wrap">${escapeEmailText(text)}</div>`
 		const filename = `notarial-book-${input.bookYearKey}.pdf`
 
@@ -3819,6 +3845,7 @@ export class RegistryService {
 			text,
 			filename,
 			pdf: pdfBytes,
+			replyTo: accountEmail,
 		})
 
 		const entryCount = monthActs.length

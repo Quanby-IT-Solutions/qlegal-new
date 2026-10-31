@@ -64,6 +64,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 			html?: string
 			attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
 			fromName?: string
+			replyTo?: string
 		}
 	) {
 		if (!isSmtpEmailConfigured()) {
@@ -72,11 +73,13 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		}
 
 		try {
+			const replyTo = opts?.replyTo?.trim()
 			const info = await this.getTransporter().sendMail({
 				from: this.formatFrom(opts?.fromName),
 				to,
 				subject,
 				text,
+				...(replyTo ? { replyTo } : {}),
 				...(opts?.html ? { html: opts.html } : {}),
 				...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
 			})
@@ -127,6 +130,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 	) {
 		await this.deliver(to, payload.subject, payload.text, {
 			html: payload.html,
+			replyTo: payload.replyTo,
 			attachments: [
 				{
 					filename: payload.filename,

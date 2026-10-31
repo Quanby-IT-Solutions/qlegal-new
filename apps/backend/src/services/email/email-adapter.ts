@@ -88,6 +88,8 @@ export interface EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			/** Account that submitted the attachment. Replies go here; From stays the server mailbox. */
+			replyTo?: string
 		}
 	): Promise<void>
 

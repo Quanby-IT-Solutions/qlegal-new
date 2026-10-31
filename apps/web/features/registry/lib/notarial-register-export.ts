@@ -106,19 +106,24 @@ function identityEvidenceFor(
 	return row?.governmentIdType?.trim() || null
 }
 
-/** Name, address and competent evidence of identity, one block per party. */
+/** Name, that party's own address, and competent evidence of identity. */
 function partyBlocks(
 	act: RegistryAct,
 	names: string[],
 	role: "principal" | "witness",
-	address: string
+	addresses: Array<string | null>
 ): string {
-	const parties = names.map(n => n.trim()).filter(Boolean)
+	const parties = names
+		.map((raw, index) => ({
+			name: raw.trim(),
+			address: addresses[index]?.trim() || "—",
+		}))
+		.filter(party => party.name)
 	if (parties.length === 0) return EMPTY
 	return parties
-		.map(name => {
-			const evidence = identityEvidenceFor(act, name, role) ?? "Evidence of identity on file"
-			return `<div class="party">${lines([name, address])}<div class="evidence">${text(evidence)}</div></div>`
+		.map(party => {
+			const evidence = identityEvidenceFor(act, party.name, role) ?? "Evidence of identity on file"
+			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
 }
@@ -382,21 +387,20 @@ function statusCell(act: RegistryAct): string {
 }
 
 function registerRowCells(act: RegistryAct, profile: UserProfile, nfn: string | null): Cell[] {
-	const address =
-		profile.officeAddress?.trim() ||
-		profile.residentialAddress?.trim() ||
-		profile.regionProvinceCity?.trim() ||
-		"Address on file"
 	const principalNames = act.principals.map(p => p.name)
+	const principalAddresses = act.principals.map(p => p.address?.trim() || null)
+	const witnessAddresses = act.witnesses.map(
+		name => act.witnessAddressByName?.[name.trim().toLowerCase()]?.trim() || null
+	)
 
 	return [
 		auto(text(displayEntryNumber(act))),
 		manual(notarialActCell(act)),
 		manual(dateTimeCell(act.executedAt)),
 		manual(documentDescriptionCell(act)),
-		auto(partyBlocks(act, principalNames, "principal", address)),
+		auto(partyBlocks(act, principalNames, "principal", principalAddresses)),
 		auto(signatureCell(act, "principal", principalNames.length)),
-		auto(partyBlocks(act, act.witnesses, "witness", address)),
+		auto(partyBlocks(act, act.witnesses, "witness", witnessAddresses)),
 		auto(signatureCell(act, "witness", act.witnesses.length)),
 		auto(text(resolveFeeColumn(act))),
 		auto(locationCell(act)),

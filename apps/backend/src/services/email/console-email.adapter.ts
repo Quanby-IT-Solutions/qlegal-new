@@ -39,10 +39,12 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			replyTo?: string
 		}
 	) {
+		const replyTo = payload.replyTo?.trim()
 		this.log.log(
-			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
+			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)${replyTo ? ` replyTo=${replyTo}` : ""}`
 		)
 	}
 

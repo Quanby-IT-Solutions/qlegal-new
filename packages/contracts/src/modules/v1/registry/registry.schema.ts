@@ -34,6 +34,13 @@ export const RegistryPartyIdentityEvidenceSchema = z.object({
 	governmentIdType: z.string(),
 })
 
+/** Principal or witness home address. Never the notary's office address. */
+export const RegistryActPartyAddressSchema = z.object({
+	homeStreet: z.string(),
+	barangay: z.string(),
+	cityProvince: z.string(),
+})
+
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
@@ -53,7 +60,13 @@ export const RegistryActSchema = z.object({
 	voidReason: z.string().nullable(),
 	actType: ActTypeEnum,
 	title: z.string(),
-	parties: z.array(z.object({ name: z.string(), role: z.string() })),
+	parties: z.array(
+		z.object({
+			name: z.string(),
+			role: z.string(),
+			address: RegistryActPartyAddressSchema.nullable().optional(),
+		})
+	),
 	executedAt: z.string(),
 	documentUrl: z.string().nullable(),
 	/** Set for acts synced when a meeting ends (`description` includes `qlegal-file:{id}`). */
