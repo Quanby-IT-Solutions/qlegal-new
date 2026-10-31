@@ -111,8 +111,6 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRejectDocumentReviewRequestMutation: () => ({
 		mutateAsync: rejectMutate,
 		isPending: false,
@@ -694,7 +692,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
 	})
 
-	it("lets the client accept or deny the notary who approved the upload", () => {
+	it("shows the assigned notary and the quote step without accept or deny controls", () => {
 		profileData = { id: "client_123", role: "user" }
 		requestData = {
 			...requestFixture,
@@ -706,13 +704,16 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Accept notary" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Deny notary" })).toBeVisible()
+		expect(
+			screen.getByText("Atty. Reyes approved this upload and will send a quote next.")
+		).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Accept notary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny notary" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 		expect(screen.getByText("Contact details")).toBeVisible()
 	})
 
-	it("hides send quote from the ENP until the client accepts", () => {
+	it("lets the ENP send a quote while the client acceptance stamp is still empty", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
 			...requestFixture,
@@ -724,8 +725,8 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getAllByText(/Waiting for the client to accept you/).length).toBeGreaterThan(0)
-		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(screen.queryByText(/Waiting for the client to accept you/)).not.toBeInTheDocument()
 	})
 
 	it("still describes a notarization as one", () => {

@@ -1,8 +1,14 @@
-import { ENB_FACILITY_NAME, type EnbAccessRequest, type UserProfile } from "@repo/contracts"
+import {
+	ENB_FACILITY_NAME,
+	enpRemarksForNotarialBook,
+	type EnbAccessRequest,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 
 import { displayEntryNumber, type RegistryAct } from "./fixtures"
+import { formatRegistryBookFee } from "./format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
 export { formatScEntryNo } from "./sc-entry-number"
@@ -214,7 +220,7 @@ function recordedBookReason(...parts: Array<string | null | undefined>): string 
 	return ""
 }
 
-/** Remarks paired with the status. A notarized act leaves remarks blank; other statuses keep the recorded reason. */
+/** Status reason for ENP's Remarks. A notarized act has none; a blank cell then shows Completed. */
 function notarialBookRemarks(act: RegistryAct): string {
 	const status = notarialBookStatusLabel(act)
 	if (status === "notarized") return ""
@@ -233,7 +239,7 @@ function notarialBookRemarks(act: RegistryAct): string {
 }
 
 function resolveFeeColumn(act: RegistryAct): string {
-	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
+	return formatRegistryBookFee(act)
 }
 
 function partySigningPlace(act: RegistryAct): string {
@@ -268,9 +274,20 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const note = notarialBookRemarks(act)
-	const remark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
-	const parts = [note, remark].filter(Boolean)
-	return parts.length === 0 ? EMPTY : parts.map(part => text(part)).join("<br />")
+	const zeroFeeRemark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const parts = [note, zeroFeeRemark].filter(Boolean)
+	const status = notarialBookStatusLabel(act)
+	const explicit = act.feeRemarks?.trim() || ""
+	// A notarized row with no status reason still keeps an explicit ENP note.
+	const remark = parts.length > 0 ? parts.join("\n") : status === "notarized" ? explicit : ""
+	const resolved = enpRemarksForNotarialBook({
+		status,
+		remark,
+		empty: "—",
+	})
+	if (resolved === "—") return EMPTY
+	if (parts.length > 1) return parts.map(part => text(part)).join("<br />")
+	return text(resolved)
 }
 
 /** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */

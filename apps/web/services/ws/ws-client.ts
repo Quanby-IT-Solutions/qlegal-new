@@ -107,6 +107,8 @@ export type QlegalServerToClientEvents = {
 		status: string
 		appointmentId?: string
 		clientEnpDecision?: "accepted" | "denied"
+		/** ENP approval is final; the client is not asked to accept or deny. */
+		enpApprovalFinal?: boolean
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void

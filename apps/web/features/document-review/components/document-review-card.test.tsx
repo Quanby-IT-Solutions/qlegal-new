@@ -418,37 +418,34 @@ describe("DocumentReviewCard", () => {
 		expect(badge).toHaveAttribute("data-peer", "client_123")
 	})
 
-	it("asks the client to accept or deny the notary before a quote", () => {
-		const onAcceptEnp = vi.fn()
-		const onDenyEnp = vi.fn()
+	it("shows the assigned notary's quote step without accept or deny controls", () => {
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp={false}
-				onAcceptEnp={onAcceptEnp}
-				onDenyEnp={onDenyEnp}
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Accept notary" }))
-		expect(onAcceptEnp).toHaveBeenCalledWith("review_123")
-		expect(screen.getByRole("button", { name: "Deny notary" })).toBeInTheDocument()
-		expect(screen.getByText(/Accept or deny this notary/)).toBeInTheDocument()
+		expect(screen.getByText("Waiting for Atty. Reyes to send a quote.")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Accept notary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny notary" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
-	it("hides send quote until the client accepts the notary", () => {
+	it("lets the ENP send a quote as soon as the upload is pending", () => {
+		const onSendQuote = vi.fn()
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp
-				onSendQuote={vi.fn()}
+				onSendQuote={onSendQuote}
 				onReject={vi.fn()}
 			/>
 		)
 
-		expect(screen.getByText("Waiting for the client to accept you")).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onSendQuote).toHaveBeenCalled()
+		expect(screen.queryByText("Waiting for the client to accept you")).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 	})
 

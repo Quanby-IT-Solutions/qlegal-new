@@ -408,6 +408,7 @@ export type {
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
+export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,
@@ -518,6 +519,10 @@ export {
 	isNotarialWitnessRole,
 	notarialRegisterRoleLabel,
 } from "./modules/v1/shared/notarial-party-role.js"
+export {
+	ENP_REMARKS_COMPLETED,
+	enpRemarksForNotarialBook,
+} from "./modules/v1/shared/enp-remarks.js"
 export {
 	composeCanonicalDisplayName,
 	type CanonicalUserName,
@@ -1105,6 +1110,12 @@ export type {
 } from "./modules/v1/document-review-requests/available-documents.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	finalizeLegacyEnpApproval,
+	isLegacyPendingClientAcceptance,
+	legacyClientAcceptanceStamp,
+} from "./modules/v1/document-review-requests/enp-approval-final.js"
+export type { EnpApprovalDecisionRow } from "./modules/v1/document-review-requests/enp-approval-final.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
