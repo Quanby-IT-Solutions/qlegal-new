@@ -47,13 +47,10 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(listFn).toContain("isVisibleInPersonalWorkspace")
 		expect(listFn).toContain('ctx.activeContext !== "firm"')
-		// Marketplace open rows still allowed without personal workspace equality,
-		// now gated so a deck reservation — live OR lapsed — hides the row from
-		// everyone but its holder; the sweep alone advances the deck.
+		// Open-pool rows are visible to every eligible certified ENP.
 		expect(listFn).toContain("isNull(documentReviewRequests.enpUserId)")
 		expect(listFn).toContain('eq(documentReviewRequests.status, "open")')
-		expect(listFn).toContain("eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)")
-		expect(listFn).not.toContain("lte(documentReviewRequests.deckOfferExpiresAt, new Date())")
+		expect(listFn).not.toContain("deckOfferedEnpUserId")
 		expect(listFn).toContain("loadAlreadyApprovedReviewIds")
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})
@@ -94,7 +91,8 @@ describe("DocumentReviewRequestsService source contract", () => {
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
 		expect(rejectFn).toContain("closeOrPoolUpload")
 		expect(rejectFn).toContain('row.status !== "open"')
-		expect(rejectFn).toContain("row.deckOfferedEnpUserId === ctx.userId")
+		expect(rejectFn).toContain("row.enpUserId === ctx.userId")
+		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
 		expect(rejectFn).not.toContain('status: "rejected"')
 		const helper = source.slice(

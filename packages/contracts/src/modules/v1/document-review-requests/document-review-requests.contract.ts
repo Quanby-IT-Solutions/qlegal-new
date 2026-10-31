@@ -274,7 +274,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/claim",
 			summary:
-				"Certified ENP approves an open client upload (exclusive claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. A claimToken from the client's share link claims through a live deck reservation. A client denial blocks that ENP for 30 minutes, then they may approve again.",
+				"Certified ENP approves an open client upload (first to claim); up to 3 active exclusive uploads at a time; each ENP may approve a given upload only once. Open uploads are available to every eligible certified ENP with no per-ENP timer. A client denial blocks that ENP for 30 minutes, then they may approve again.",
 			tags: ["Document Review Requests"],
 		})
 		.input(ClaimDocumentReviewRequestSchema)
@@ -299,37 +299,6 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(DenyAssignedEnpSchema)
-		.output(DocumentReviewRequestSchema),
-
-	passDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/pass-deck-offer",
-			summary:
-				"ENP passes on their exclusive decking offer for an open upload; the deck advances to the next ENP immediately",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
-		.output(DocumentReviewRequestSchema),
-
-	pauseDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/pause-deck-offer",
-			summary: "ENP freezes their decking turn while a document is open",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
-		.output(DocumentReviewRequestSchema),
-
-	resumeDeckOffer: oc
-		.route({
-			method: "POST",
-			path: "/document-review-requests/{id}/resume-deck-offer",
-			summary: "ENP starts their decking turn clock again after closing a document",
-			tags: ["Document Review Requests"],
-		})
-		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
 
 	getClientKycId: oc

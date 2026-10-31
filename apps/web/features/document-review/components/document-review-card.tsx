@@ -21,6 +21,7 @@ import {
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type BookingQuotePaymentStatus,
+	type DocumentReviewRequest,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -38,13 +39,7 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
-import { env } from "@/env"
 
-import {
-	usePauseDeckOfferMutation,
-	useResumeDeckOfferMutation,
-	type DocumentReviewRequest,
-} from "../api/document-review.hooks"
 import { assignedEnpRoleLabel, clientMustDecideAssignedEnp } from "../lib/client-enp-decision"
 import {
 	CLIENT_REQUESTED_TIME_LABEL,
@@ -88,10 +83,6 @@ interface DocumentReviewCardProps {
 	onAcceptEnp?: (id: string) => void
 	acceptEnpPending?: boolean
 	onDenyEnp?: (request: DocumentReviewRequest) => void
-	onPassDeckOffer?: (id: string) => void
-	passPending?: boolean
-	/** Fired once when the viewer's deck window hits 0:00; refetch the list. */
-	onDeckOfferExpired?: () => void
 	onReviewQuote?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
@@ -262,7 +253,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -387,120 +378,6 @@ function ReviewRequestFilesList({
 	)
 }
 
-function formatDeckRemaining(remainingMs: number): string {
-	const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000))
-	const minutes = Math.floor(totalSeconds / 60)
-	const seconds = totalSeconds % 60
-	return `${minutes}:${String(seconds).padStart(2, "0")}`
-}
-
-/**
- * Live "mm:ss left" for the viewer's exclusive deck window.
- *
- * `expired` flips the instant the window lapses so the "Your turn" affordances
- * leave the screen at 0:00 instead of lingering until the next poll, and
- * `onExpired` fires once so the caller can refetch the row's real state.
- * A frozen remaining time (document open) holds the label and does not expire.
- */
-function useDeckCountdown(
-	expiresAtIso: string | null | undefined,
-	onExpired?: () => void,
-	frozenRemainingMs?: number | null
-): { label: string | null; expired: boolean } {
-	const [label, setLabel] = React.useState<string | null>(null)
-	const [expired, setExpired] = React.useState(false)
-	const onExpiredRef = React.useRef(onExpired)
-
-	React.useEffect(() => {
-		onExpiredRef.current = onExpired
-	}, [onExpired])
-
-	React.useEffect(() => {
-		if (typeof frozenRemainingMs === "number") {
-			setLabel(formatDeckRemaining(frozenRemainingMs))
-			setExpired(false)
-			return
-		}
-		if (!expiresAtIso) {
-			setLabel(null)
-			setExpired(false)
-			return
-		}
-		const expiresAt = new Date(expiresAtIso).getTime()
-		if (Number.isNaN(expiresAt)) {
-			setLabel(null)
-			setExpired(false)
-			return
-		}
-		let fired = false
-		const tick = () => {
-			const remainingMs = expiresAt - Date.now()
-			if (remainingMs <= 0) {
-				setLabel(null)
-				setExpired(true)
-				if (!fired) {
-					fired = true
-					onExpiredRef.current?.()
-				}
-				return
-			}
-			setExpired(false)
-			setLabel(formatDeckRemaining(remainingMs))
-		}
-		tick()
-		const timer = window.setInterval(tick, 1_000)
-		return () => window.clearInterval(timer)
-	}, [expiresAtIso, frozenRemainingMs])
-
-	return { label, expired }
-}
-
-function resumeDeckOfferKeepalive(reviewRequestId: string) {
-	void fetch(
-		`${env.NEXT_PUBLIC_API_BASE_URL}/v1/document-review-requests/${reviewRequestId}/resume-deck-offer`,
-		{
-			method: "POST",
-			credentials: "include",
-			headers: { "Content-Type": "application/json" },
-			body: "{}",
-			keepalive: true,
-		}
-	).catch(() => undefined)
-}
-
-/** Pauses the decision clock only while this ENP has a document open on their turn. */
-function DeckOfferClock({
-	reviewRequestId,
-	reviewing,
-}: {
-	reviewRequestId: string
-	reviewing: boolean
-}) {
-	const { mutateAsync: pauseOffer } = usePauseDeckOfferMutation()
-	const { mutateAsync: resumeOffer } = useResumeDeckOfferMutation()
-	const chainRef = React.useRef<Promise<unknown>>(Promise.resolve())
-
-	React.useEffect(() => {
-		if (!reviewing) return
-		const enqueue = (task: () => Promise<unknown>) => {
-			chainRef.current = chainRef.current.then(task, task)
-		}
-		enqueue(() => pauseOffer(reviewRequestId).catch(() => undefined))
-		const heartbeat = window.setInterval(() => {
-			enqueue(() => pauseOffer(reviewRequestId).catch(() => undefined))
-		}, 20_000)
-		const onPageHide = () => resumeDeckOfferKeepalive(reviewRequestId)
-		window.addEventListener("pagehide", onPageHide)
-		return () => {
-			window.clearInterval(heartbeat)
-			window.removeEventListener("pagehide", onPageHide)
-			enqueue(() => resumeOffer(reviewRequestId).catch(() => undefined))
-		}
-	}, [pauseOffer, resumeOffer, reviewing, reviewRequestId])
-
-	return null
-}
-
 export function DocumentReviewCard({
 	request: r,
 	isEnp,
@@ -512,9 +389,6 @@ export function DocumentReviewCard({
 	onAcceptEnp,
 	acceptEnpPending,
 	onDenyEnp,
-	onPassDeckOffer,
-	passPending,
-	onDeckOfferExpired,
 	onReviewQuote,
 	onSendQuote,
 	onReject,
@@ -529,8 +403,6 @@ export function DocumentReviewCard({
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
-	const [frozenRemainingMs, setFrozenRemainingMs] = React.useState<number | null>(null)
-	const [optimisticExpiresAt, setOptimisticExpiresAt] = React.useState<string | null>(null)
 	const isNotarizationComplete = r.notarizationComplete === true
 	const canReviewDocuments =
 		isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")
@@ -629,19 +501,6 @@ export function DocumentReviewCard({
 				: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
-		const onDeckTurn = isEnp && r.status === "open" && Boolean(r.deckOfferedToViewer)
-		if (onDeckTurn) {
-			const fromClock = r.deckOfferExpiresAt
-				? new Date(r.deckOfferExpiresAt).getTime() - Date.now()
-				: null
-			const fromServer =
-				typeof r.deckOfferPausedRemainingMs === "number" ? r.deckOfferPausedRemainingMs : null
-			const remaining =
-				fromClock !== null && fromClock !== undefined && fromClock > 0 ? fromClock : fromServer
-			if (remaining !== null && remaining !== undefined && remaining > 0)
-				setFrozenRemainingMs(remaining)
-			setOptimisticExpiresAt(null)
-		}
 		setReviewTarget({ fileObjectId, displayName })
 		setReviewDialogOpen(true)
 	}
@@ -683,35 +542,6 @@ export function DocumentReviewCard({
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(detailHref)
 
-	const serverPausedMs =
-		typeof r.deckOfferPausedRemainingMs === "number" ? r.deckOfferPausedRemainingMs : null
-	const reviewingThisTurn =
-		reviewDialogOpen && isEnp && r.status === "open" && Boolean(r.deckOfferedToViewer)
-	const clockPausedMs = reviewingThisTurn
-		? (frozenRemainingMs ?? serverPausedMs)
-		: optimisticExpiresAt
-			? null
-			: serverPausedMs
-	const countdownExpiresAt =
-		clockPausedMs !== null && clockPausedMs !== undefined
-			? null
-			: (optimisticExpiresAt ?? (isEnp ? r.deckOfferExpiresAt : null))
-	const deck = useDeckCountdown(
-		countdownExpiresAt,
-		clockPausedMs !== null && clockPausedMs !== undefined ? undefined : onDeckOfferExpired,
-		clockPausedMs
-	)
-	const deckCountdown = deck.label
-	React.useEffect(() => {
-		if (!optimisticExpiresAt) return
-		if ((serverPausedMs === null || serverPausedMs === undefined) && r.deckOfferExpiresAt)
-			setOptimisticExpiresAt(null)
-	}, [optimisticExpiresAt, r.deckOfferExpiresAt, serverPausedMs])
-	// Client-side expiry gate: the server flag is only as fresh as the last
-	// fetch, so without this the badge and Pass button outlived the window.
-	const showDeckReservedBanner =
-		isEnp && r.status === "open" && Boolean(r.deckOfferedToViewer) && !deck.expired
-
 	const viewDetailsLink = detailHref ? (
 		<Link href={detailHref} className={cn(buttonVariants({ size: "default", variant: "outline" }))}>
 			<ActionIcon icon={ViewIcon} />
@@ -721,16 +551,6 @@ export function DocumentReviewCard({
 
 	const actionButtons = (
 		<>
-			{showDeckReservedBanner && (
-				<span
-					className="text-primary inline-flex items-center gap-1 self-center text-xs font-medium"
-					title="This upload is reserved for you — no other notary can approve it until your window ends"
-				>
-					{clockPausedMs !== null && clockPausedMs !== undefined
-						? `Your turn — paused at ${deckCountdown ?? formatDeckRemaining(clockPausedMs)}`
-						: `Your turn${deckCountdown ? ` — ${deckCountdown} left` : ""}`}
-				</span>
-			)}
 			{!isEnp && awaitingClientDecision ? (
 				<>
 					<Button size="default" onClick={() => onAcceptEnp?.(r.id)} disabled={acceptEnpPending}>
@@ -783,17 +603,6 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{viewDetailsLink}
-					{showDeckReservedBanner && onPassDeckOffer ? (
-						<Button
-							size="default"
-							variant="outline"
-							disabled={passPending}
-							title="Decline your turn; the upload moves to the next notary in rotation"
-							onClick={() => onPassDeckOffer(r.id)}
-						>
-							{passPending ? "Passing…" : "Pass"}
-						</Button>
-					) : null}
 					<Button
 						size="default"
 						onClick={() => onApprove?.(r.id)}
@@ -871,7 +680,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -880,14 +689,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
+								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
+						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -1220,12 +1029,6 @@ export function DocumentReviewCard({
 						</div>
 					) : null}
 
-					{showDeckReservedBanner && canReviewDocuments ? (
-						<p className="text-muted-foreground text-xs">
-							Review pauses your turn clock until you close the document.
-						</p>
-					) : null}
-
 					{!isNotarizationComplete && r.files.length > 0 ? (
 						<ReviewRequestFilesList
 							files={r.files}
@@ -1270,19 +1073,12 @@ export function DocumentReviewCard({
 					</div>
 				) : null}
 			</Card>
-			{isEnp && r.status === "open" && r.deckOfferedToViewer ? (
-				<DeckOfferClock reviewRequestId={r.id} reviewing={reviewDialogOpen} />
-			) : null}
 			<EnpReviewDocumentDialog
 				open={reviewDialogOpen}
 				onOpenChange={open => {
 					setReviewDialogOpen(open)
 					if (open) return
 					setReviewTarget(null)
-					if (frozenRemainingMs !== null && frozenRemainingMs !== undefined) {
-						setOptimisticExpiresAt(new Date(Date.now() + frozenRemainingMs).toISOString())
-					}
-					setFrozenRemainingMs(null)
 				}}
 				reviewRequestId={r.id}
 				clientName={r.clientName}

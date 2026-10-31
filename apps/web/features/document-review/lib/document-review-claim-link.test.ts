@@ -21,7 +21,7 @@ describe("document-review-claim-link", () => {
 		)
 	})
 
-	it("embeds the claim token so the chosen notary can claim through a deck reservation", () => {
+	it("embeds the claim token on the share link", () => {
 		expect(buildDocumentReviewClaimAndQuotePath("abc-123", "tok 1")).toBe(
 			"/upload-document/abc-123?claimAndQuote=1&claimToken=tok%201"
 		)

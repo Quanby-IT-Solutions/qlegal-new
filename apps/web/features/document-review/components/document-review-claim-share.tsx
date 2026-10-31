@@ -23,7 +23,7 @@ export function DocumentReviewClaimShare({
 	className,
 }: {
 	reviewRequestId: string
-	/** From the shaped request (owner-only); lets the scanned notary skip the deck. */
+	/** From the shaped request (owner-only); included on the share link. */
 	claimToken?: string | null
 	variant?: DocumentReviewClaimShareVariant
 	className?: string

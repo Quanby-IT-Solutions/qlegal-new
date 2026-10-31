@@ -5050,34 +5050,11 @@ export const documentReviewRequests = createTable(
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
 		/**
-		 * Secret the client's QR / share link carries. A claim presenting it
-		 * expresses the client's direct choice of notary, so it bypasses the deck
-		 * reservation — and without it, knowing an upload's id is no longer enough
-		 * to claim a client who was being handed to a specific notary.
+		 * Secret the client's QR / share link carries. Opening that link starts
+		 * the claim-and-quote flow. Any eligible certified ENP can still approve
+		 * an open upload without the token.
 		 */
 		claimToken: t.text("claim_token"),
-		/**
-		 * Decking: the one ENP currently holding the exclusive offer window. While
-		 * set (and unexpired), only this ENP may claim — replacing the former
-		 * broadcast free-for-all where the fastest click won.
-		 */
-		deckOfferedEnpUserId: t
-			.text("deck_offered_enp_user_id")
-			.references(() => users.id, { onDelete: "set null" }),
-		/** Decking: when the current exclusive offer lapses and the deck advances. */
-		deckOfferExpiresAt: t.timestamp("deck_offer_expires_at"),
-		/** Decking: when this ENP opened a document and froze the decision clock. */
-		deckOfferPausedAt: t.timestamp("deck_offer_paused_at"),
-		/** Decking: last check-in while that document is still open. */
-		deckOfferPauseHeartbeatAt: t.timestamp("deck_offer_pause_heartbeat_at"),
-		/** Decking: decision time left, in ms, frozen at the moment the document opened. */
-		deckOfferPausedRemainingMs: t.integer("deck_offer_paused_remaining_ms"),
-		/**
-		 * Decking: set once every eligible ENP has had a turn without accepting.
-		 * From then on the upload is open to any certified ENP (legacy behavior)
-		 * so a client is never stranded by an exhausted deck.
-		 */
-		deckExhaustedAt: t.timestamp("deck_exhausted_at"),
 		/** Copied onto the approved appointment. `queued_1to1` admits signers one at a time. */
 		signerAdmissionMode: t
 			.text("signer_admission_mode")
@@ -5115,47 +5092,6 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
-		index("document_review_requests_deck_offer_expires_at_idx").on(t.deckOfferExpiresAt),
-	]
-)
-
-/**
- * Decking turn ledger: one row per (upload, ENP) exclusive-offer turn.
- *
- * The unique index is the deck's memory — an ENP who passed or let a turn lapse
- * is never offered the same upload again (mirrors the one-approval rule on
- * `document_review_enp_approvals`). `max(offered_at)` per ENP across all rows is
- * the fairness key: the ENP who has waited longest since their last turn is next.
- */
-export const documentReviewDeckTurns = createTable(
-	"document_review_deck_turns",
-	t => ({
-		id: t
-			.text("id")
-			.primaryKey()
-			.default(sql`gen_random_uuid()::text`),
-		reviewRequestId: t
-			.text("review_request_id")
-			.notNull()
-			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
-		enpUserId: t
-			.text("enp_user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
-		offeredAt: t.timestamp("offered_at").notNull().defaultNow(),
-		respondedAt: t.timestamp("responded_at"),
-		/** `offered` = window still live; terminal states record how the turn ended. */
-		outcome: t
-			.text("outcome")
-			.notNull()
-			.default("offered")
-			.$type<"offered" | "accepted" | "passed" | "expired" | "superseded">(),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	}),
-	t => [
-		uniqueIndex("document_review_deck_turns_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
-		index("document_review_deck_turns_review_request_id_idx").on(t.reviewRequestId),
-		index("document_review_deck_turns_enp_offered_idx").on(t.enpUserId, t.offeredAt),
 	]
 )
 
