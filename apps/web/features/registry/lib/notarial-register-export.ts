@@ -1,4 +1,4 @@
-import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
+import { ENB_FACILITY_NAME, type EnbAccessRequest, type UserProfile } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 
@@ -9,7 +9,7 @@ export { formatScEntryNo } from "./sc-entry-number"
 
 const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = `${brand.operator} - Electronic Notarial Facility`
+const FACILITY_NAME = ENB_FACILITY_NAME
 
 /** Columns of the SC Electronic Notary Services notarial register template. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 16
@@ -542,7 +542,7 @@ export function buildNotarialRegisterHtml(
   .cert p { margin: 0; }
   .cert .fil { font-style: italic; color: #555; font-size: 6.5pt; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 16px; }
   .cert-facility { display: flex; align-items: flex-end; gap: 12px; }
-  .facility-line { border-bottom: 1px solid #000; min-width: 220px; padding: 0 4px; font-weight: 700; }
+  .facility-line { border-bottom: 1px solid #000; min-width: 220px; padding: 0 4px; font-weight: 700; color: #000; font-style: normal; white-space: nowrap; display: inline-block; }
   .sig-box {
     border: 1px solid #000;
     min-width: 170px;
@@ -689,8 +689,8 @@ export function buildNotarialRegisterHtml(
     </div>
     <div class="cert-facility">
       <div>
-        <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span>.</p>
-        <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad</span></div>
+        <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></p>
+        <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></span></div>
       </div>
       ${enpSignatureBox}
     </div>

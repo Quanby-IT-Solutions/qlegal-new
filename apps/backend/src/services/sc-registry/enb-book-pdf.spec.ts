@@ -1,7 +1,16 @@
-import type { RegistryAct } from "@repo/contracts"
+import { inflateSync } from "node:zlib"
+import { PDFDocument, StandardFonts } from "pdf-lib"
 
+import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
+
+import { buildEnbBookPdf, layoutEnbCertification } from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
+
+jest.mock("./supreme-court-client", () => ({
+	mapRegistryActTypeToSc: jest.fn(),
+	resolveModeOfNotarization: jest.fn(),
+}))
 
 function act(overrides: Partial<RegistryAct> = {}): RegistryAct {
 	return {
@@ -56,3 +65,122 @@ describe("joinEnpRemarks", () => {
 		expect(joinEnpRemarks("-", 110, "Re-notarization after the notary's own error")).toBe("-")
 	})
 })
+
+describe("Electronic Notarial Book facility name", () => {
+	const pageWidth = 841.89 - 48
+
+	async function font() {
+		const doc = await PDFDocument.create()
+		return doc.embedFont(StandardFonts.Helvetica)
+	}
+
+	it("underlines the full facility name on the English and Filipino lines without breaking it", async () => {
+		const helvetica = await font()
+		const paragraphs = [
+			[
+				{
+					text: "I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility ",
+				},
+				{ text: ENB_FACILITY_NAME, underline: true },
+			],
+			[
+				{ text: "Sa aklat na ito, na isinagawa gamit ang pasilidad " },
+				{ text: ENB_FACILITY_NAME, underline: true },
+			],
+		]
+
+		for (const parts of paragraphs) {
+			const lines = layoutEnbCertification(parts, helvetica, 6.5, pageWidth)
+			const underlined = lines.flat().filter(segment => segment.underline)
+			expect(underlined).toHaveLength(1)
+			expect(underlined[0]?.text).toBe(ENB_FACILITY_NAME)
+			expect(underlined[0]?.width).toBe(helvetica.widthOfTextAtSize(ENB_FACILITY_NAME, 6.5))
+			expect((underlined[0]?.x ?? 0) + (underlined[0]?.width ?? 0)).toBeLessThanOrEqual(pageWidth)
+			expect(
+				lines.every(line => line.every(segment => segment.x + segment.width <= pageWidth))
+			).toBe(true)
+		}
+	})
+
+	it("moves the facility name intact to the next line when the current line is too short", async () => {
+		const helvetica = await font()
+		const nameWidth = helvetica.widthOfTextAtSize(ENB_FACILITY_NAME, 6.5)
+		const lines = layoutEnbCertification(
+			[
+				{ text: "using the facility " },
+				{ text: ENB_FACILITY_NAME, underline: true },
+				{ text: "." },
+			],
+			helvetica,
+			6.5,
+			nameWidth + 8
+		)
+		const nameLine = lines.find(line => line.some(segment => segment.underline))
+		const name = nameLine?.find(segment => segment.underline)
+		expect(name?.text).toBe(ENB_FACILITY_NAME)
+		expect(name?.x).toBe(0)
+		expect(lines.some(line => line.some(segment => segment.text.includes("facility")))).toBe(true)
+	})
+
+	it("prints the underlined facility name in the generated register PDF", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			enpName: "Atty. Ana Cruz",
+			rollNumber: "12345",
+			notaryPublicNumber: "NPN-1",
+			commissionValidUntil: null,
+			notaryFacilityNumber: "ENF-1",
+			bookNumber: 10,
+			year: 2026,
+			month: 10,
+		})
+		const content = inflatePdfStreams(pdf)
+		const shown = pdfTextOperands(content)
+		expect(shown.filter(value => value === ENB_FACILITY_NAME)).toHaveLength(2)
+		expect(shown.join("")).toContain(`Facility: ${ENB_FACILITY_NAME}`)
+		expect(shown.join("")).toContain("Sa aklat na ito, na isinagawa gamit ang pasilidad ")
+		expect(shown.join("")).toContain("in this Electronic Notarial Book, using the facility ")
+		expect(shown.join("")).not.toContain("Electronic Notarial Facility")
+		expect(shown.join("")).not.toContain("Quanby Legal - Electronic")
+		expect(shown.join("")).not.toContain("Inc..")
+
+		const helvetica = await font()
+		const nameWidth = helvetica.widthOfTextAtSize(ENB_FACILITY_NAME, 6.5)
+		const underlines = horizontalRuleWidths(content).filter(
+			width => Math.abs(width - nameWidth) < 0.02
+		)
+		expect(underlines).toHaveLength(2)
+	})
+})
+
+function inflatePdfStreams(pdf: Buffer): string {
+	const raw = pdf.toString("latin1")
+	const parts: string[] = []
+	for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
+		const body = Buffer.from(match[1] ?? "", "latin1")
+		try {
+			parts.push(inflateSync(body).toString("latin1"))
+		} catch {
+			parts.push(body.toString("latin1"))
+		}
+	}
+	return parts.join("\n")
+}
+
+function pdfTextOperands(content: string): string[] {
+	return [...content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)].map(match =>
+		Buffer.from(match[1] ?? "", "hex").toString("latin1")
+	)
+}
+
+function horizontalRuleWidths(content: string): number[] {
+	const widths: number[] = []
+	const re = /([\d.]+) ([\d.]+) m\n(?:[\d.]+ [\d.]+ m\n)?([\d.]+) ([\d.]+) l/g
+	for (const match of content.matchAll(re)) {
+		const y1 = Number(match[2])
+		const y2 = Number(match[4])
+		const x1 = Number(match[1])
+		const x2 = Number(match[3])
+		if (Math.abs(y1 - y2) < 0.01 && x2 > x1) widths.push(x2 - x1)
+	}
+	return widths
+}

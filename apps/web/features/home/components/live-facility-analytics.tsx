@@ -43,7 +43,7 @@ export function LiveFacilityAnalytics() {
 				<div className="flex flex-wrap items-end justify-between gap-3">
 					<div>
 						<h2 id="live-facility-heading" className="text-sm font-semibold">
-							Live at {brand.name}
+							Live at {brand.shortName}
 						</h2>
 						<p className="text-muted-foreground mt-1 text-xs">
 							Average time is notarizations finished in the last 30 days. Online means active in

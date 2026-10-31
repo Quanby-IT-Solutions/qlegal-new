@@ -1,6 +1,11 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
-import { isNotarialNotaryRole, isNotarialWitnessRole, type RegistryAct } from "@repo/contracts"
+import {
+	ENB_FACILITY_NAME,
+	isNotarialNotaryRole,
+	isNotarialWitnessRole,
+	type RegistryAct,
+} from "@repo/contracts"
 
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
@@ -26,7 +31,12 @@ const FONT_SIZE = 6
 const HEADER_FONT_SIZE = 5.5
 const LINE_GAP = 1.6
 const CELL_PADDING = 2.5
-const FACILITY_NAME = "Quanby Legal - Electronic Notarial Facility"
+const FACILITY_NAME = ENB_FACILITY_NAME
+const CERT_FONT_SIZE = 6.5
+const CERT_LEADING = 8.5
+const ENGLISH_CERT_BEFORE =
+	"I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility "
+const FILIPINO_CERT_BEFORE = "Sa aklat na ito, na isinagawa gamit ang pasilidad "
 
 const COLUMNS: { title: string; weight: number }[] = [
 	{ title: "ENTRY NO.", weight: 1 },
@@ -81,6 +91,95 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 	}
 	if (line) lines.push(line)
 	return lines
+}
+
+export type EnbCertificationSegment = {
+	text: string
+	underline: boolean
+	x: number
+	width: number
+}
+
+/**
+ * Wraps ordinary words and keeps each underlined part, the facility name, on one line.
+ * When the name does not fit in the space left on the current line, it moves intact
+ * to the next line so the underline can span it without a break.
+ */
+export function layoutEnbCertification(
+	parts: ReadonlyArray<{ text: string; underline?: boolean }>,
+	font: PDFFont,
+	size: number,
+	maxWidth: number
+): EnbCertificationSegment[][] {
+	const lines: EnbCertificationSegment[][] = []
+	let line: EnbCertificationSegment[] = []
+	let x = 0
+
+	const commit = () => {
+		if (line.length > 0) lines.push(line)
+		line = []
+		x = 0
+	}
+
+	const place = (text: string, underline: boolean) => {
+		const width = font.widthOfTextAtSize(text, size)
+		line.push({ text, underline, x, width })
+		x += width
+	}
+
+	for (const part of parts) {
+		const text = toWinAnsi(part.text)
+		if (!text) continue
+		if (part.underline) {
+			const width = font.widthOfTextAtSize(text, size)
+			if (width > maxWidth) {
+				throw new Error("Electronic Notarial Book facility name does not fit on one line")
+			}
+			if (x > 0 && x + width > maxWidth) commit()
+			place(text, true)
+			continue
+		}
+		for (const token of text.split(/(\s+)/)) {
+			if (!token) continue
+			const blank = token.trim().length === 0
+			if (blank && x === 0) continue
+			const width = font.widthOfTextAtSize(token, size)
+			if (!blank && x > 0 && x + width > maxWidth) commit()
+			if (blank && x === 0) continue
+			place(token, false)
+		}
+	}
+	commit()
+	return lines
+}
+
+/** Wraps on spaces, but never breaks `phrase` across lines. */
+function wrapKeepingPhrase(
+	text: string,
+	phrase: string,
+	font: PDFFont,
+	size: number,
+	maxWidth: number
+): string[] {
+	const marker = "\u0000"
+	const shielded = phrase ? text.replaceAll(phrase, phrase.replaceAll(" ", marker)) : text
+	const words = shielded
+		.split(/\s+/)
+		.filter(Boolean)
+		.map(word => word.replaceAll(marker, " "))
+	const lines: string[] = []
+	let line = ""
+	for (const word of words) {
+		const candidate = line ? `${line} ${word}` : word
+		if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+			line = candidate
+			continue
+		}
+		if (line) lines.push(line)
+		line = word
+	}
+	if (line) lines.push(line)
+	return lines.length > 0 ? lines : [""]
 }
 
 function formatDateTime(iso: string): string {
@@ -370,16 +469,26 @@ export async function buildEnbBookPdf(
 					year: "numeric",
 				})
 			: "-"
-		const meta = [
-			`ENP Name: ${header.enpName}`,
-			`Roll Number: ${header.rollNumber}`,
-			`ENP NPN: ${header.notaryPublicNumber}`,
-			`Commission valid until: ${validUntil}`,
-			`Facility: ${FACILITY_NAME}`,
-			`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
-		].join("   |   ")
-		page.drawText(toWinAnsi(meta), { x: MARGIN, y: y - 32, size: 6.5, font })
-		y -= 40
+		const meta = toWinAnsi(
+			[
+				`ENP Name: ${header.enpName}`,
+				`Roll Number: ${header.rollNumber}`,
+				`ENP NPN: ${header.notaryPublicNumber}`,
+				`Commission valid until: ${validUntil}`,
+				`Facility: ${FACILITY_NAME}`,
+				`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
+			].join("   |   ")
+		)
+		const metaSize = 6.5
+		const metaLines =
+			font.widthOfTextAtSize(meta, metaSize) <= tableWidth
+				? [meta]
+				: wrapKeepingPhrase(meta, toWinAnsi(FACILITY_NAME), font, metaSize, tableWidth)
+		const metaLeading = 8
+		metaLines.forEach((line, i) => {
+			page.drawText(line, { x: MARGIN, y: y - 32 - i * metaLeading, size: metaSize, font })
+		})
+		y -= 40 + Math.max(0, metaLines.length - 1) * metaLeading
 		drawCellRow(headerCells, headerRowHeight, bold, HEADER_FONT_SIZE, true)
 	}
 
@@ -410,17 +519,42 @@ export async function buildEnbBookPdf(
 		drawCellRow(cells, rowHeight, font, FONT_SIZE, false)
 	}
 
-	const certification = toWinAnsi(
-		`I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility ${FACILITY_NAME}.`
+	const certificationParagraphs = [
+		[{ text: ENGLISH_CERT_BEFORE }, { text: FACILITY_NAME, underline: true }],
+		[{ text: FILIPINO_CERT_BEFORE }, { text: FACILITY_NAME, underline: true }],
+	]
+	const certificationLines = certificationParagraphs.map(parts =>
+		layoutEnbCertification(parts, font, CERT_FONT_SIZE, tableWidth)
 	)
-	const certLines = wrapText(certification, font, 6.5, tableWidth)
+	const certHeight =
+		certificationLines.reduce((sum, lines) => sum + 12 + lines.length * CERT_LEADING, 0) + 4
 	const sigBoxWidth = 160
 	const sigBoxHeight = 44
-	if (y - certLines.length * 8.5 - 18 - sigBoxHeight < MARGIN + 14) startPage()
-	certLines.forEach((line, i) => {
-		page.drawText(line, { x: MARGIN, y: y - 12 - i * 8.5, size: 6.5, font })
-	})
-	y -= 12 + certLines.length * 8.5 + 4
+	if (y - certHeight - sigBoxHeight < MARGIN + 14) startPage()
+	for (const lines of certificationLines) {
+		lines.forEach((segments, i) => {
+			const baseline = y - 12 - i * CERT_LEADING
+			for (const segment of segments) {
+				page.drawText(segment.text, {
+					x: MARGIN + segment.x,
+					y: baseline,
+					size: CERT_FONT_SIZE,
+					font,
+					color: black,
+				})
+				if (!segment.underline) continue
+				const underlineY = baseline - 1.15
+				page.drawLine({
+					start: { x: MARGIN + segment.x, y: underlineY },
+					end: { x: MARGIN + segment.x + segment.width, y: underlineY },
+					thickness: 0.8,
+					color: black,
+				})
+			}
+		})
+		y -= 12 + lines.length * CERT_LEADING
+	}
+	y -= 4
 
 	const sigX = PAGE_WIDTH - MARGIN - sigBoxWidth
 	page.drawRectangle({
