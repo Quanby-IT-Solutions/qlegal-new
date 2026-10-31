@@ -5611,6 +5611,8 @@ export class RegistryService {
 			string,
 			{
 				registryActId: string
+				/** DocOnChain vault code of the sealed document (from the act description), when recorded. */
+				doconchainDocumentCode: string | null
 				voidRequest: {
 					status: "pending" | "voided"
 					reason: string
@@ -5625,6 +5627,8 @@ export class RegistryService {
 			string,
 			{
 				registryActId: string
+				/** DocOnChain vault code of the sealed document (from the act description), when recorded. */
+				doconchainDocumentCode: string | null
 				voidRequest: {
 					status: "pending" | "voided"
 					reason: string
@@ -5693,6 +5697,7 @@ export class RegistryService {
 
 			out.set(key, {
 				registryActId: act.id,
+				doconchainDocumentCode: parseRegistryActDescription(act.description).doconchainDocumentCode,
 				voidRequest,
 			})
 		}
