@@ -85,9 +85,13 @@ describe("assertPartySigningStatuses", () => {
 		).toBe("Party 1: signing status must be pre_signed or to_sign.")
 	})
 
-	it("records a nullable signingStatus on existing party rows", () => {
+	it("records a nullable signingStatus on existing party rows and skips non-objects", () => {
 		expect(migrationSql).toMatch(/signingStatus/)
-		expect(migrationSql).toMatch(/jsonb_build_object\('signingStatus', NULL\)/)
+		expect(migrationSql).toMatch(/jsonb_typeof\(party\.value\) <> 'object'/)
+		expect(migrationSql).toMatch(/'\{\"signingStatus\": null\}'::jsonb/)
+		expect(migrationSql).toMatch(
+			/jsonb_typeof\(party\.value\) = 'object'\s+AND NOT \(party\.value \? 'signingStatus'\)/
+		)
 		expect(migrationSql).not.toMatch(/ADD COLUMN/)
 		expect(migrationSql).not.toMatch(/\bDROP\b/)
 	})
