@@ -18,6 +18,11 @@ export {
 } from "./common/brand.js"
 export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
 export { ENB_FACILITY_NAME } from "./common/enb-facility-name.js"
+export {
+	CUSTOMER_SERVICE_REVIEW_URL,
+	LiveFacilityAnalyticsSchema,
+} from "./modules/v1/home/home.schema.js"
+export type { LiveFacilityAnalytics } from "./modules/v1/home/home.schema.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
