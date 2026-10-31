@@ -4,6 +4,7 @@ import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
 	appointments,
+	documentReviewRequestFiles,
 	quicksignProjectDocumentTypes,
 	quicksignProjects,
 	quicksignSigners,
@@ -11,6 +12,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 
+import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { QuicksignService } from "./quicksign.service"
 
 jest.mock("@orpc/server", () => ({
@@ -69,6 +71,7 @@ jest.mock("@repo/db/schema", () => {
 			"kind",
 			"notarizationType",
 			"sessionMode",
+			"enbSigningStatus",
 			"confirmedAt",
 			"canStart",
 			"canRejoin",
@@ -86,7 +89,11 @@ jest.mock("@repo/db/schema", () => {
 			"email",
 			"subOrgId",
 		]),
-		meetingSignatureRequests: table("meetingSignatureRequests", []),
+		meetingSignatureRequests: table("meetingSignatureRequests", [
+			"appointmentId",
+			"documentFileObjectId",
+			"status",
+		]),
 		quicksignProjectDocumentTypes: table("quicksignProjectDocumentTypes", [
 			"projectId",
 			"enpDocumentTypeId",
@@ -123,7 +130,7 @@ jest.mock("@repo/db/schema", () => {
 			"createdAt",
 			"updatedAt",
 		]),
-		registryActs: table("registryActs", []),
+		registryActs: table("registryActs", ["id", "enpUserId", "appointmentId", "description"]),
 		documentReviewRequestFiles: table("documentReviewRequestFiles", [
 			"reviewRequestId",
 			"fileObjectId",
@@ -954,6 +961,127 @@ describe("QuicksignService", () => {
 			)
 
 			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("cancelInPersonSession", () => {
+		const activeProject = {
+			...baseProject,
+			status: "pending_signatures" as const,
+			appointmentId: "apt-1",
+			completedAt: null,
+			notarizedFileObjectId: null,
+		}
+
+		function mockOpenInPersonReads() {
+			mockSelectLimitRows([
+				{
+					kind: "quicksign",
+					sessionMode: "in_person",
+					enbSigningStatus: "pending",
+					status: "confirmed",
+				},
+			])
+			mockSelectLimitRows([])
+			mockSelectRows([])
+		}
+
+		it("cancels an active in-person session and unlinks the review file", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue(activeProject)
+			mockOpenInPersonReads()
+			const projectUpdate = mockUpdateWhere(quicksignProjects)
+			const reviewUnlink = mockUpdateWhere(documentReviewRequestFiles)
+
+			const result = await service.cancelInPersonSession(ctx, "qs-1")
+
+			expect(result).toEqual({ id: "qs-1", status: "cancelled" })
+			expect(projectUpdate.set).toHaveBeenCalledWith(
+				expect.objectContaining({ status: "cancelled", updatedAt: expect.any(Date) })
+			)
+			expect(projectUpdate.where).toHaveBeenCalled()
+			expect(reviewUnlink.set).toHaveBeenCalledWith({ quicksignProjectId: null })
+			expect(reviewUnlink.where).toHaveBeenCalled()
+		})
+
+		it("returns a conflict when the session is already cancelled", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...activeProject,
+				status: "cancelled",
+			})
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "This in-person session is already cancelled",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+			expect(mockDb.select).not.toHaveBeenCalled()
+		})
+
+		it("returns a handled error when the session is already completed", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...activeProject,
+				status: "completed",
+				completedAt: new Date("2026-06-16T00:00:00.000Z"),
+			})
+			mockSelectLimitRows([
+				{
+					kind: "quicksign",
+					sessionMode: "in_person",
+					enbSigningStatus: "pending",
+					status: "confirmed",
+				},
+			])
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: "A finished in-person session cannot be deleted",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+
+		it("returns not found when the project is missing or owned by another ENP", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockRestore()
+			mockSelectLimitRows([])
+
+			await expect(service.cancelInPersonSession(ctx, "missing")).rejects.toMatchObject({
+				code: "NOT_FOUND",
+				message: "QuickSign project missing not found",
+			})
+
+			mockSelectLimitRows([{ ...activeProject, enpUserId: "other-enp" }])
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "NOT_FOUND",
+				message: "QuickSign project qs-1 not found",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+
+		it("returns unauthorized when the caller has no session", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "assertEnp").mockRestore()
+			;(assertEnpSessionAccess as jest.Mock).mockImplementationOnce(async (sessionCtx: unknown) => {
+				const userId = (sessionCtx as { userId?: string } | null)?.userId
+				if (!userId) {
+					throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+				}
+				return sessionCtx
+			})
+
+			await expect(service.cancelInPersonSession(null, "qs-1")).rejects.toMatchObject({
+				code: "UNAUTHORIZED",
+				message: "Authentication required",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+			expect(mockDb.select).not.toHaveBeenCalled()
 		})
 	})
 
