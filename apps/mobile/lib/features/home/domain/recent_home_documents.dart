@@ -93,9 +93,12 @@ List<HomeDocument> recentHomeDocuments(
 /// under the heading "Your notarizations" does not.
 ///
 /// So Home shows the acts it can name and leaves the rest to "See all", which lists
-/// everything with its own words.
+/// everything with its own words. A session whose time has passed
+/// ([PlainStatus.sessionEnded]) is not finished on the server, but it is not in progress
+/// for the person reading it either, so it goes with them.
 bool _homeCanLabel(DocumentSummary d) =>
-    _isCompleted(d) || !d.status.isFinished;
+    _isCompleted(d) ||
+    (!d.status.isFinished && d.status != PlainStatus.sessionEnded);
 
 /// A finished act Home can call "Completed": a notarisation, or a consultation (CON-15),
 /// which completes without being notarised.

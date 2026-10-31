@@ -60,11 +60,17 @@ void main() {
     },
   );
 
-  test('UIP2-T04 — Home ranks and labels a stale live row as past', () {
+  test('UIP2-T04 — Home leaves a stale live row to See all', () {
     final List<dynamic> rows = recentHomeDocuments(<DocumentSummary>[
       live(),
     ], now: DateTime.utc(2026, 10, 14));
-    expect(rows.single.plainStatus, PlainStatus.sessionEnded);
+    expect(
+      rows,
+      isEmpty,
+      reason:
+          'Home has only "In Progress" and "Completed", and a session whose time has '
+          'passed is neither; the Requests list files it under Finished',
+    );
   });
 
   testWidgets('UIP2-T05 — a past session row says so and never "Join now"', (
