@@ -350,7 +350,7 @@ export function MeetingPaymentPanel({
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
 			<CardHeader className="px-3 pb-2">
-				<CardTitle className="text-sm">Pay session fees</CardTitle>
+				<CardTitle className="text-sm">{isEnp ? "Session payment" : "Pay session fees"}</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">
 					{paid
 						? "Payment received. The notary can end the session."

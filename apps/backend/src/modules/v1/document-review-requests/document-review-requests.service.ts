@@ -4317,6 +4317,30 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	/**
+	 * `sendQuote` creates a `quote_sent` appointment for the payment routes. A quote accepted
+	 * without paying gets a new appointment instead, and the unused one used to stay until the
+	 * expiry job cancelled it, so the client saw a Cancelled copy beside the live session. Any
+	 * payment history keeps it. Failing here must not fail the acceptance: the job still runs.
+	 */
+	private async removeUnusedQuoteShell(shellId: string | null): Promise<void> {
+		if (!shellId) return
+		try {
+			const [intent] = await db
+				.select({ id: paymentIntents.id })
+				.from(paymentIntents)
+				.where(eq(paymentIntents.appointmentId, shellId))
+				.limit(1)
+			if (intent) return
+			await db
+				.delete(appointments)
+				.where(and(eq(appointments.id, shellId), eq(appointments.status, "quote_sent")))
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Unused quote appointment ${shellId} not removed: ${msg.slice(0, 120)}`)
+		}
+	}
+
 	private async createRenMeetingFromReview(
 		row: DocumentReviewRequestRow,
 		input: {
@@ -4500,6 +4524,7 @@ export class DocumentReviewRequestsService {
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
 		}
+		await this.removeUnusedQuoteShell(row.quoteAppointmentId)
 		// A free (or otherwise directly approved) hybrid quote skips the payment finalize, which is
 		// where the setup is locked and the participants are invited; do both here.
 		if (row.sessionMode === "hybrid") {
