@@ -91,7 +91,7 @@ describe("QuoteSigningPartyList", () => {
 		)
 
 		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
-		expect(screen.getByText("To sign (signs during session)")).toBeInTheDocument()
+		expect(screen.getByText("To sign")).toBeInTheDocument()
 		expect(screen.getAllByText(/Pre-signed|To sign/)).toHaveLength(2)
 	})
 

@@ -262,6 +262,53 @@ describe("DocumentReviewDetailPageContent", () => {
 		vi.restoreAllMocks()
 	})
 
+	it("shows per-party signing status on the client and ENP upload detail", () => {
+		const withParties = {
+			...requestFixture,
+			files: [
+				{
+					...requestFixture.files[0],
+					signingMode: "pre_signed" as const,
+					clientSigningDetails: {
+						mode: "pre_signed" as const,
+						partyStructure: "multiple" as const,
+						principalCapacity: "individual" as const,
+						parties: [
+							{
+								partyIndex: 0,
+								name: "clients Testing",
+								signingStatus: "pre_signed" as const,
+								signedAt: "2026-10-01",
+								signedLocation: "Manila",
+							},
+							{
+								partyIndex: 1,
+								name: "Ana Reyes",
+								role: "witness" as const,
+								signingStatus: "to_sign" as const,
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		}
+		requestData = withParties
+		const clientView = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("To sign")).toBeVisible()
+		clientView.unmount()
+
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = { ...withParties, enpId: "enp_123" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("To sign")).toBeVisible()
+	})
+
 	it("shows the client's mobile number on the contact details", () => {
 		requestData = { ...requestFixture, clientPhone: "+639171234567" }
 

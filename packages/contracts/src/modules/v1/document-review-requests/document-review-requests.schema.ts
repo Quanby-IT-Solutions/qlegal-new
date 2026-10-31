@@ -322,6 +322,13 @@ export function partySigningStatusApplies(details: {
 	return details.mode === "pre_signed" && details.partyStructure === "multiple"
 }
 
+/** Short label for one party's status. Null when the row has no status. */
+export function partySigningStatusLabel(status: string | null | undefined): string | null {
+	if (status === "pre_signed") return "Pre-signed"
+	if (status === "to_sign") return "To sign"
+	return null
+}
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
 	/** Full legal name. Legacy rows may still store this as a composed display name. */

@@ -4,7 +4,9 @@ import type { SessionSignerRole, SessionSignerSlot, SigningMode } from "@repo/co
 
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 
+import { signingPartyHasStatus, type SigningPartyStatusInput } from "../lib/signing-party-status"
 import { QUOTE_SIGNING_MODE_LABELS } from "./quote-signing-mode-field"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 
 function resolveSignerCount(
 	expectedSessionSignerCount?: number,
@@ -51,6 +53,7 @@ export function QuoteLineSessionDetails({
 	sessionSignerRoles,
 	sessionSignerSlots,
 	signerNames,
+	parties,
 	showSigningDetails = true,
 }: {
 	documentType?: string | null
@@ -60,6 +63,11 @@ export function QuoteLineSessionDetails({
 	sessionSignerSlots?: SessionSignerSlot[]
 	/** Optional display names aligned to signer slots. */
 	signerNames?: Array<string | null | undefined>
+	/**
+	 * Client party list. When present, these rows replace the session-seat
+	 * list so the principal is the client, not the ENP user.
+	 */
+	parties?: readonly SigningPartyStatusInput[]
 	/** False for consultation quotes (no signing/signers). */
 	showSigningDetails?: boolean
 }) {
@@ -74,6 +82,10 @@ export function QuoteLineSessionDetails({
 			? sessionSignerSlots
 			: (sessionSignerRoles ?? []).map(role => ({ role, scheduledAt: "" }))
 
+	const listedParties = parties ?? []
+	const showParties = listedParties.length > 0
+	const showDocumentStatus = !signingPartyHasStatus(listedParties)
+
 	if (!trimmedDocumentType && !showSigningDetails) return null
 
 	return (
@@ -86,20 +98,34 @@ export function QuoteLineSessionDetails({
 			) : null}
 			{showSigningDetails ? (
 				<>
-					<dt className="font-medium">Signing status</dt>
-					<dd>{QUOTE_SIGNING_MODE_LABELS[signingMode]}</dd>
-					<dt className="font-medium">Signers</dt>
-					<dd>
-						{signerNames?.some(name => name?.trim()) ? (
-							<ul className="space-y-0.5">
-								{slots.map((slot, index) => (
-									<li key={`${slot.role}-${index}`}>{roleLabel(slot.role, signerNames[index])}</li>
-								))}
-							</ul>
-						) : (
-							formatQuoteSignerCountLabel(signerCount, signingMode)
-						)}
-					</dd>
+					{showDocumentStatus ? (
+						<>
+							<dt className="font-medium">Signing status</dt>
+							<dd>{QUOTE_SIGNING_MODE_LABELS[signingMode]}</dd>
+						</>
+					) : null}
+					{showParties ? (
+						<div className="sm:col-span-2">
+							<SigningPartyStatusList parties={listedParties} signingMode={signingMode} />
+						</div>
+					) : (
+						<>
+							<dt className="font-medium">Signers</dt>
+							<dd>
+								{signerNames?.some(name => name?.trim()) ? (
+									<ul className="space-y-0.5">
+										{slots.map((slot, index) => (
+											<li key={`${slot.role}-${index}`}>
+												{roleLabel(slot.role, signerNames[index])}
+											</li>
+										))}
+									</ul>
+								) : (
+									formatQuoteSignerCountLabel(signerCount, signingMode)
+								)}
+							</dd>
+						</>
+					)}
 					{!HIDE_SCHEDULE_TIMES && slots.some(slot => slot.scheduledAt.trim()) ? (
 						<>
 							<dt className="font-medium">Schedules</dt>

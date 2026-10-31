@@ -77,6 +77,31 @@ describe("session signer slots", () => {
 		).toEqual(["Atty. Rivera", "Ana Reyes"])
 	})
 
+	it("names the principal from the parties list, not the ENP user or a legacy enp role", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [{ name: "clients Testing", role: "enp" }],
+			})
+		).toEqual(["New Testing", "clients Testing"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [
+					{ name: "clients Testing", role: "enp" },
+					{ name: "Ana Reyes", role: "witness" },
+				],
+			})
+		).toEqual(["New Testing", "clients Testing", "Ana Reyes"])
+	})
+
 	it("maps added client and witness roles onto session seats", () => {
 		const parties = [
 			{ name: "Maria Cruz" },

@@ -8,6 +8,7 @@ import {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
+	partySigningStatusLabel,
 	RemoveDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
@@ -892,6 +893,14 @@ describe("witness emails", () => {
 				documents: [{ fileObjectId: "file-1" }],
 			}).success
 		).toBe(false)
+	})
+
+	it("labels a party's own signing status and ignores other values", () => {
+		expect(partySigningStatusLabel("pre_signed")).toBe("Pre-signed")
+		expect(partySigningStatusLabel("to_sign")).toBe("To sign")
+		expect(partySigningStatusLabel(null)).toBeNull()
+		expect(partySigningStatusLabel("enp")).toBeNull()
+		expect(partySigningStatusLabel("signed")).toBeNull()
 	})
 
 	it("reads a legacy enp party as a witness and still invites them", () => {

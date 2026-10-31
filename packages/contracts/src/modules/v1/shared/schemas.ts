@@ -83,6 +83,10 @@ export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
  * Otherwise names follow party order: live includes the booking client, and
  * pre-signed maps later parties onto witnesses. Hybrid extras fill remaining
  * non-ENP seats after the booking client.
+ *
+ * The principal is always the first party (or an added client). A legacy party
+ * role of `enp` is not the session notary, so that seat keeps `enpName` and
+ * never replaces the principal.
  */
 export function sessionSignerDisplayNames(args: {
 	slots: ReadonlyArray<{ role: SessionSignerRole }>
@@ -110,15 +114,15 @@ export function sessionSignerDisplayNames(args: {
 			const name = party.name?.trim() || null
 			if (!name) return
 			const role = index === 0 ? null : signingPartyRoleFromUnknown(party)
+			// Index 0 stays the principal on pre-signed quotes too. A stored role of
+			// `enp` is ignored here so the ENP user record cannot take this name.
 			if (index === 0 || role === "client") {
-				if (args.signingMode !== "pre_signed") principalNames.push(name)
+				principalNames.push(name)
 				return
 			}
 			if (role === "witness") witnessNames.push(name)
 		})
-		if (principalNames.length === 0 && clientName && args.signingMode !== "pre_signed") {
-			principalNames.push(clientName)
-		}
+		if (principalNames.length === 0 && clientName) principalNames.push(clientName)
 		let principalIndex = 0
 		let witnessIndex = 0
 		let hybridIndex = 0
@@ -150,9 +154,20 @@ export function sessionSignerDisplayNames(args: {
 		nonEnpPool.push(...hybridLabels)
 	}
 
+	const principalFromParties = partyNames[0] ?? null
 	let nonEnpIndex = 0
+	let usedPrincipalFromParties = false
 	return args.slots.map(slot => {
 		if (slot.role === "enp") return enpName
+		// Pre-signed witness seats still use later parties. The principal seat
+		// uses party 0, not the ENP user and not the next witness.
+		if (args.signingMode === "pre_signed" && slot.role === "principal") {
+			if (!usedPrincipalFromParties) {
+				usedPrincipalFromParties = true
+				if (principalFromParties) return principalFromParties
+			}
+			return clientName
+		}
 		const fromPool = nonEnpPool[nonEnpIndex++] ?? null
 		if (fromPool) return fromPool
 		if (slot.role === "principal") return clientName

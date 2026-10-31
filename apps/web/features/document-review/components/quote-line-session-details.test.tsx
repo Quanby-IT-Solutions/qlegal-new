@@ -51,6 +51,40 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.queryByText("2 — you and the principal")).not.toBeInTheDocument()
 	})
 
+	it("shows each party's status and the client as principal, not the ENP seat", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="pre_signed"
+				sessionSignerRoles={["enp"]}
+				signerNames={["New Testing"]}
+				parties={[
+					{
+						name: "clients Testing",
+						role: "enp",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+					{
+						name: "Ana Reyes",
+						role: "witness",
+						signingStatus: "to_sign",
+						signedAt: null,
+						signedLocation: null,
+					},
+				]}
+			/>
+		)
+
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeInTheDocument()
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText(/Ana Reyes — Witness/)).toBeInTheDocument()
+		expect(screen.getByText("To sign")).toBeInTheDocument()
+		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
+		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
+	})
+
 	it("hides signing details for consultation quotes", () => {
 		render(<QuoteLineSessionDetails documentType="Affidavit of Loss" showSigningDetails={false} />)
 

@@ -1080,6 +1080,7 @@ export {
 	signingPartyEmailLabel,
 	signingPartyLegalNameError,
 	partySigningStatusApplies,
+	partySigningStatusLabel,
 	signingPartyRoleLabel,
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,

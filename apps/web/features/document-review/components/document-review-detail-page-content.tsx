@@ -103,6 +103,7 @@ import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
 	canUploadReviewFileVersion,
@@ -165,6 +166,26 @@ function renRecordingSummary(request: DocumentReviewRequest): string | null {
 	if (clientOpted) return "Yes — client only"
 	if (enpOpted) return "Yes — ENP only"
 	return "No"
+}
+
+function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }) {
+	const files = request.files.filter(file => {
+		if (file.removedReason?.trim()) return false
+		return (file.clientSigningDetails?.parties.length ?? 0) > 0
+	})
+	if (files.length === 0) return null
+	return (
+		<div className="space-y-3">
+			{files.map(file => (
+				<SigningPartyStatusList
+					key={file.fileObjectId}
+					heading={files.length > 1 ? (file.displayName ?? "Document") : "Signing parties"}
+					parties={file.clientSigningDetails?.parties ?? []}
+					signingMode={file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"}
+				/>
+			))}
+		</div>
+	)
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
@@ -972,6 +993,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								)
 							})}
 						</ul>
+						<SigningPartiesOnRequest request={request} />
 						{selectedPreview ? (
 							<div className="overflow-hidden rounded-lg border">
 								<DocumentPreviewWithKycPanel

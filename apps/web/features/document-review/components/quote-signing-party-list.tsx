@@ -2,71 +2,16 @@
 
 import {
 	expectedSessionSignerCountForDocumentSigning,
-	signingPartyDisplayName,
-	signingPartyRoleLabel,
-	type DocumentSigningPartyDetail,
 	type SessionSigningMode,
 } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
+import {
+	formatQuoteSigningPartyDate,
+	type SigningPartyStatusInput,
+} from "../lib/signing-party-status"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 
-type QuoteSigningParty = Omit<
-	Pick<
-		DocumentSigningPartyDetail,
-		| "name"
-		| "role"
-		| "firstName"
-		| "middleName"
-		| "lastName"
-		| "suffix"
-		| "signedAt"
-		| "signedLocation"
-		| "signingStatus"
-	>,
-	"role"
-> & {
-	/** Legacy rows may still say `enp` until the data migration runs. */
-	role?: string | null
-}
-
-/** Calendar date for a client-supplied signedAt, stable across time zones. */
-export function formatQuoteSigningPartyDate(value: string): string {
-	const trimmed = value.trim()
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed)
-	if (dateOnly) {
-		const year = Number(dateOnly[1])
-		const month = Number(dateOnly[2])
-		const day = Number(dateOnly[3])
-		return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-PH", {
-			dateStyle: "medium",
-			timeZone: "UTC",
-		})
-	}
-	const date = new Date(trimmed)
-	if (Number.isNaN(date.getTime())) return trimmed
-	return date.toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "UTC" })
-}
-
-function partyLine(
-	party: QuoteSigningParty,
-	index: number,
-	signingMode: SessionSigningMode
-): string {
-	const place = party.signedLocation?.trim() ?? ""
-	const parts = [signingPartyDisplayName(party), signingPartyRoleLabel(party.role, index)]
-	if (place) parts.push(place)
-	if (signingMode === "pre_signed" && party.signedAt?.trim()) {
-		parts.push(formatQuoteSigningPartyDate(party.signedAt))
-	}
-	return parts.join(" — ")
-}
-
-/** Label shown to the ENP. Older rows have no status and stay blank. */
-export function partySigningStatusBadgeLabel(status: string | null | undefined): string | null {
-	if (status === "pre_signed") return "Pre-signed"
-	if (status === "to_sign") return "To sign (signs during session)"
-	return null
-}
+export { formatQuoteSigningPartyDate }
 
 /**
  * Live session seats include the ENP, so a matching quote has
@@ -99,7 +44,7 @@ export function QuoteSigningPartyList({
 	signingMode,
 	expectedSessionSignerCount,
 }: {
-	parties: readonly QuoteSigningParty[]
+	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
 	expectedSessionSignerCount: number
 }) {
@@ -108,22 +53,11 @@ export function QuoteSigningPartyList({
 
 	return (
 		<div className="space-y-2">
-			<p className="text-sm font-medium">Client signing parties</p>
-			<ul className="text-muted-foreground space-y-1 text-xs leading-relaxed">
-				{parties.map((party, index) => {
-					const statusLabel = partySigningStatusBadgeLabel(party.signingStatus)
-					return (
-						<li key={`${party.name}-${index}`} className="flex flex-wrap items-center gap-2">
-							<span>{partyLine(party, index, signingMode)}</span>
-							{statusLabel ? (
-								<Badge variant={party.signingStatus === "to_sign" ? "secondary" : "outline"}>
-									{statusLabel}
-								</Badge>
-							) : null}
-						</li>
-					)
-				})}
-			</ul>
+			<SigningPartyStatusList
+				parties={parties}
+				signingMode={signingMode}
+				heading="Client signing parties"
+			/>
 			{mismatch ? (
 				<p
 					role="status"
