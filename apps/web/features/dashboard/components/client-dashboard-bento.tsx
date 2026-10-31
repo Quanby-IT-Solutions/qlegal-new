@@ -33,6 +33,7 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
+import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -56,6 +57,7 @@ import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/cl
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { usePhNoticeInitiallyHidden } from "@/features/navigation/lib/ph-notice-hidden"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
@@ -476,6 +478,7 @@ export function ClientActivityBento({
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
 	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
+	const phNoticeInitiallyHidden = usePhNoticeInitiallyHidden()
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
@@ -520,6 +523,8 @@ export function ClientActivityBento({
 					</div>
 				</div>
 			</div>
+
+			<EnotarizationPhNotice initiallyHidden={phNoticeInitiallyHidden} compact />
 
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard

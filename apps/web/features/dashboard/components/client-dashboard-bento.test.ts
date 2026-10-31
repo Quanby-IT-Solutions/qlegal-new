@@ -55,4 +55,15 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).not.toContain("truncate")
 		expect(clientBentoSource).toContain("break-words")
 	})
+
+	it("places the info banner below the welcome block", () => {
+		const welcomeAt = clientBentoSource.indexOf("{welcome}")
+		const bannerAt = clientBentoSource.indexOf("<EnotarizationPhNotice")
+		const statsAt = clientBentoSource.indexOf("Action Required")
+
+		expect(welcomeAt).toBeGreaterThan(-1)
+		expect(bannerAt).toBeGreaterThan(welcomeAt)
+		expect(statsAt).toBeGreaterThan(bannerAt)
+		expect(clientBentoSource).toContain("usePhNoticeInitiallyHidden")
+	})
 })
