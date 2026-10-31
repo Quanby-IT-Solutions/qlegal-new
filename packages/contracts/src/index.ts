@@ -17,6 +17,7 @@ export {
 	isBrandId,
 } from "./common/brand.js"
 export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+export { ENB_FACILITY_NAME } from "./common/enb-facility-name.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
