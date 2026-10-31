@@ -126,6 +126,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			replyTo?: string
 		}
 	) {
 		await this.deliver(to, payload.subject, payload.text, {
