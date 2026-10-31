@@ -5074,8 +5074,9 @@ export const documentReviewRequests = createTable(
 			.text("direct_enp_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		/**
-		 * When the client accepted the ENP who approved this upload.
-		 * Null until then; a client-initiated quote cannot be sent without it.
+		 * When the ENP approval became final.
+		 * Historically the moment the client accepted that notary. Now stamped on ENP claim.
+		 * Null before an ENP is assigned. Column kept so existing rows stay valid; no migration.
 		 */
 		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
 		respondedAt: t.timestamp("responded_at"),
@@ -5439,7 +5440,12 @@ export const documentReviewRequestFiles = createTable(
 			parties: {
 				partyIndex: number
 				name: string
-				/** Added parties. Missing on older rows, which are witnesses. */
+				/**
+				 * Added parties. Missing on older rows, which are witnesses.
+				 * Legacy `enp` remains readable until
+				 * `20261031160000_signing_party_enp_to_witness` rewrites it to `witness`.
+				 * New writes are only `client` or `witness`. This is jsonb text, not a Postgres enum.
+				 */
 				role?: "enp" | "client" | "witness" | null
 				/** Legacy split name. New rows store the full name in `name`. */
 				firstName?: string | null

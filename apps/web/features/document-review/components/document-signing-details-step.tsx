@@ -32,7 +32,6 @@ import {
 } from "../lib/document-signing-details"
 
 const ADDED_PARTY_ROLES = [
-	{ value: "enp", label: "ENP" },
 	{ value: "client", label: "Client" },
 	{ value: "witness", label: "Witness" },
 ] as const
@@ -206,7 +205,7 @@ export function DocumentSigningDetailsStep({
 												}
 												disabled={disabled}
 												aria-labelledby={`${idPrefix}upload-party-role-${index}`}
-												className="grid gap-2 sm:grid-cols-3"
+												className="grid gap-2 sm:grid-cols-2"
 											>
 												{ADDED_PARTY_ROLES.map(option => (
 													<Label

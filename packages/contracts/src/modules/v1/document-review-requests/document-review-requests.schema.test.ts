@@ -6,9 +6,13 @@ import {
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
 	DocumentSigningDetailsSchema,
+	enpSigningPartyRoleMessage,
 	RemoveDocumentReviewFileSchema,
 	resolveCreateFileSigning,
 	SendDocumentReviewQuoteSchema,
+	signingPartyEmailLabel,
+	signingPartyRoleLabel,
+	storedSigningPartyRole,
 	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 } from "./document-review-requests.schema.js"
@@ -633,40 +637,52 @@ describe("witness emails", () => {
 		).toMatch(/not yours/)
 	})
 
-	it("rejects a second named ENP", () => {
-		const result = DocumentSigningDetailsSchema.safeParse({
-			mode: "live",
-			partyStructure: "multiple",
-			principalCapacity: "individual",
+	it("rejects party role enp on create and request-level signing details", () => {
+		const enpParty = {
+			partyIndex: 1,
+			name: "Atty. Ana Reyes",
+			role: "enp" as const,
+			email: "ana@example.com",
+			signedAt: null,
+			signedLocation: null,
+		}
+		const details = {
+			mode: "live" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
 			parties: [
 				{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null },
-				{
-					partyIndex: 1,
-					name: "Atty. Ana Reyes",
-					role: "enp",
-					email: "ana@example.com",
-					signedAt: null,
-					signedLocation: null,
-				},
-				{
-					partyIndex: 2,
-					name: "Atty. Ben Cruz",
-					role: "enp",
-					email: "ben@example.com",
-					signedAt: null,
-					signedLocation: null,
-				},
+				enpParty,
 			],
-		})
-		expect(result.success).toBe(false)
-		if (!result.success) {
-			expect(
-				result.error.issues.some(issue => issue.message === "Only one ENP can be named.")
-			).toBe(true)
 		}
+
+		expect(DocumentSigningDetailsSchema.safeParse(details).success).toBe(false)
+		expect(enpSigningPartyRoleMessage(details)).toBe("Party role must be client or witness.")
+		expect(
+			CreateDocumentReviewRequestSchema.safeParse({
+				title: "Deed",
+				appointmentPurpose: "notarization",
+				sessionMode: "remote",
+				documents: [{ fileObjectId: "file-1", signingDetails: details }],
+			}).success
+		).toBe(false)
+		expect(
+			CreateDocumentReviewRequestSchema.safeParse({
+				title: "Deed",
+				appointmentPurpose: "notarization",
+				sessionMode: "remote",
+				documentSigningDetails: details,
+				documents: [{ fileObjectId: "file-1" }],
+			}).success
+		).toBe(false)
 	})
 
-	it("invites a client as a principal and does not invite an ENP as a guest", () => {
+	it("reads a legacy enp party as a witness and still invites them", () => {
+		expect(storedSigningPartyRole("enp")).toBe("witness")
+		expect(storedSigningPartyRole("client")).toBe("client")
+		expect(signingPartyRoleLabel("enp", 1)).toBe("Witness")
+		expect(signingPartyRoleLabel("client", 1)).toBe("Client")
+		expect(signingPartyEmailLabel("enp")).toBe("Witness email")
 		expect(
 			additionalPartyInvitesFromSigningDetails(
 				[
@@ -685,13 +701,14 @@ describe("witness emails", () => {
 			)
 		).toEqual([
 			{ email: "ana@example.com", intendedRole: "principal" },
+			{ email: "notary@example.com", intendedRole: "witness" },
 			{ email: "witness@example.com", intendedRole: "witness" },
 		])
 		expect(
 			witnessPartyEmailErrors({
 				parties: [{}, { role: "client", email: "" }, { role: "enp", email: "not-an-email" }],
 			})
-		).toEqual(["Party 2: enter the client email.", "Party 3: enter a valid ENP email."])
+		).toEqual(["Party 2: enter the client email.", "Party 3: enter a valid witness email."])
 	})
 })
 

@@ -18,6 +18,7 @@ import {
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	isConsultationDurationMinutes,
 	isEnpAvailableDocumentsRole,
+	isLegacyPendingClientAcceptance,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
@@ -32,6 +33,7 @@ import {
 	resolveQuoteExternalPaidFeePhp,
 	sessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
+	storedSigningPartyRole,
 	syncParticipantsToClientMode,
 	toAvailableDocumentRows,
 	validateHybridParticipants,
@@ -182,6 +184,7 @@ import {
 	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { assertNoEnpSigningPartyRoles } from "./lib/reject-enp-signing-party"
 import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
@@ -287,8 +290,7 @@ function backfillLegacySigningPartyNames(value: unknown): unknown {
 			const suffix = typeof row.suffix === "string" ? row.suffix.trim() : ""
 			const storedName = typeof row.name === "string" ? row.name.trim() : ""
 			const composed = [first, middle, last, suffix].filter(Boolean).join(" ")
-			const role =
-				row.role === "enp" || row.role === "client" || row.role === "witness" ? row.role : "witness"
+			const role = storedSigningPartyRole(row.role)
 			const next: typeof row = { ...row, role }
 			if (composed) next.name = composed
 			else if (storedName) next.name = storedName
@@ -882,7 +884,8 @@ export class DocumentReviewRequestsService {
 			candidateRows = rows.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
 		}
 
-		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
+		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
+		const shaped = await this.shapeMany(visibleRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
 		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
@@ -938,8 +941,9 @@ export class DocumentReviewRequestsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
 		await this.assertAccessOrOpenPool(ctx, row)
-		const current = await this.relinkAcceptedReassignment(row)
-		return (await this.shapeMany([current], { viewerUserId: ctx.userId }))[0]!
+		const relinked = await this.relinkAcceptedReassignment(row)
+		const [current] = await this.promoteLegacyPendingClientAcceptances([relinked])
+		return (await this.shapeMany([current ?? relinked], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -1260,6 +1264,7 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
@@ -1553,6 +1558,7 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
@@ -2046,6 +2052,74 @@ export class DocumentReviewRequestsService {
 		})
 	}
 
+	/**
+	 * Rows left in the removed client accept/deny step (pending, ENP assigned,
+	 * clientAcceptedEnpAt null). Stamp the approval as final without changing the
+	 * assigned ENP or skipping the quote. A second pass matches nothing.
+	 */
+	private async promoteLegacyPendingClientAcceptances(
+		rows: DocumentReviewRequestRow[]
+	): Promise<DocumentReviewRequestRow[]> {
+		const legacyIds = rows
+			.filter(row =>
+				isLegacyPendingClientAcceptance({
+					status: row.status,
+					initiatedBy: row.initiatedBy,
+					enpUserId: row.enpUserId,
+					clientAcceptedEnpAt: row.clientAcceptedEnpAt,
+				})
+			)
+			.map(row => row.id)
+		if (legacyIds.length === 0) return rows
+
+		const now = new Date()
+		const promoted = await db
+			.update(documentReviewRequests)
+			.set({ clientAcceptedEnpAt: now, updatedAt: now })
+			.where(
+				and(
+					inArray(documentReviewRequests.id, legacyIds),
+					eq(documentReviewRequests.status, "pending"),
+					eq(documentReviewRequests.initiatedBy, "client"),
+					isNotNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.clientAcceptedEnpAt)
+				)
+			)
+			.returning()
+
+		if (promoted.length > 0) {
+			void this.notifyPromotedEnpApprovals(promoted).catch(err => {
+				this.log.warn(
+					`legacy ENP approval finalize failed: ${err instanceof Error ? err.message : String(err)}`
+				)
+			})
+		}
+
+		const promotedById = new Map(promoted.map(row => [row.id, row]))
+		return rows.map(row => promotedById.get(row.id) ?? row)
+	}
+
+	private async notifyPromotedEnpApprovals(rows: DocumentReviewRequestRow[]): Promise<void> {
+		const shaped = await this.shapeMany(rows)
+		await Promise.all(
+			shaped.map(async review => {
+				const row = rows.find(item => item.id === review.id)
+				if (!row) return
+				const payload = {
+					reviewRequestId: row.id,
+					status: "pending" as const,
+					enpApprovalFinal: true,
+				}
+				this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+				if (row.enpUserId) {
+					this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+				}
+				await this.notifyEnpOfClientDecision(review, "accepted")
+				await this.notifyClientUploadNeedsQuote(review)
+			})
+		)
+	}
+
 	async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2139,6 +2213,8 @@ export class DocumentReviewRequestsService {
 			.set({
 				enpUserId: ctx.userId,
 				status: "pending",
+				// ENP approval is final. The client is not asked to accept or deny.
+				clientAcceptedEnpAt: now,
 				offersOpenUntil: null,
 				updatedAt: now,
 			})
@@ -2163,6 +2239,7 @@ export class DocumentReviewRequestsService {
 		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
 			reviewRequestId: updated.id,
 			status: "pending",
+			enpApprovalFinal: true,
 		})
 		if (updated.enpUserId) {
 			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", {
@@ -2180,151 +2257,53 @@ export class DocumentReviewRequestsService {
 					}`
 				)
 			})
+			// Notices that used to fire when the client accepted, once, on this approval.
+			void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
+				this.log.warn(
+					`ENP approval quote email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
+			void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
+				this.log.warn(
+					`upload-needs-quote client email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
 		}
 		return shaped
 	}
 
 	/**
-	 * Client accepts the ENP who approved their upload. That ENP may then send a quote.
+	 * Retired. ENP approval is final, so the client cannot accept the notary.
+	 * The route stays so an older client gets 409 instead of a missing handler.
+	 * Nothing is read or written.
 	 */
 	async acceptAssignedEnp(
 		ctx: QlegalSessionContext | null,
 		input: AcceptAssignedEnp
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const now = new Date()
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({ clientAcceptedEnpAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(documentReviewRequests.id, input.id),
-					eq(documentReviewRequests.clientUserId, ctx.userId),
-					eq(documentReviewRequests.status, "pending"),
-					eq(documentReviewRequests.initiatedBy, "client"),
-					isNotNull(documentReviewRequests.enpUserId),
-					isNull(documentReviewRequests.clientAcceptedEnpAt)
-				)
-			)
-			.returning()
-
-		if (!updated) {
-			throw new ORPCError("CONFLICT", {
-				message: "This notary is no longer waiting for you to accept them",
-			})
-		}
-
-		const payload = {
-			reviewRequestId: updated.id,
-			status: "pending" as const,
-			clientEnpDecision: "accepted" as const,
-		}
-		this.events.emitToUser(updated.clientUserId, "document-review:updated", payload)
-		if (updated.enpUserId) {
-			this.events.emitToUser(updated.enpUserId, "document-review:updated", payload)
-			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", payload)
-		}
-
-		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
-		void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
-			this.log.warn(
-				`ENP acceptance email failed for review=${shaped.id}: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
+		throw new ORPCError("CONFLICT", {
+			message: `Accepting a notary is no longer required (${input.id}). The notary's approval is final.`,
 		})
-		// ENP already got the "send the quote" email above; confirm to the client only.
-		void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
-			this.log.warn(
-				`upload-needs-quote client email failed for review=${shaped.id}: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-		})
-		return shaped
 	}
 
 	/**
-	 * Client denies the ENP who approved their upload. The upload returns to the pool
-	 * and that ENP cannot approve it again until the denial cooldown elapses.
+	 * Retired. ENP approval is final, so the client cannot deny the notary.
+	 * The route stays so an older client gets 409 instead of a missing handler.
+	 * Nothing is read or written.
 	 */
 	async denyAssignedEnp(
 		ctx: QlegalSessionContext | null,
 		input: DenyAssignedEnp
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, input.id))
-			.limit(1)
-		if (!row) {
-			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
-		}
-		if (row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can deny this notary" })
-		}
-		if (
-			row.status !== "pending" ||
-			!row.enpUserId ||
-			row.initiatedBy !== "client" ||
-			row.clientAcceptedEnpAt
-		) {
-			throw new ORPCError("CONFLICT", {
-				message: "This notary is no longer waiting for you to accept them",
-			})
-		}
-
-		const now = new Date()
-		const previousEnpUserId = row.enpUserId
-		await db
-			.insert(documentReviewEnpApprovals)
-			.values({
-				reviewRequestId: row.id,
-				enpUserId: previousEnpUserId,
-				approvedAt: now,
-				clientDeniedAt: now,
-			})
-			.onConflictDoUpdate({
-				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
-				set: { clientDeniedAt: now },
-			})
-
-		const reason = input.reason?.trim()
-		const closed = await this.closeOrPoolUpload(row, {
-			previousEnpUserId,
-			clientNotice: reason || "The client chose not to continue with this notary",
-			enpInitiated: {
-				status: "cancelled",
-				rejectionReason: reason || "The client chose not to continue with this notary",
-			},
+		throw new ORPCError("CONFLICT", {
+			message: `Denying a notary is no longer available (${input.id}). The notary's approval is final.`,
 		})
-
-		if (closed.kind === "pooled") {
-			const payload = {
-				reviewRequestId: row.id,
-				status: "open" as const,
-				clientEnpDecision: "denied" as const,
-			}
-			this.events.emitToUser(previousEnpUserId, "document-review:updated", payload)
-			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", payload)
-		}
-
-		const shaped = (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
-		if (closed.kind === "pooled") {
-			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(
-				err => {
-					this.log.warn(
-						`ENP denial email failed for review=${shaped.id}: ${
-							err instanceof Error ? err.message : String(err)
-						}`
-					)
-				}
-			)
-		}
-		return shaped
 	}
 
 	/**
@@ -2720,21 +2699,10 @@ export class DocumentReviewRequestsService {
 		}
 
 		// Open-pool exclusivity: ENP must approve (claim) before sending a quote.
+		// That approval is final — sending a quote does not wait for the client.
 		if (existing.status === "open" && !existing.enpUserId) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Approve this upload first, then send a quote",
-			})
-		}
-
-		// Client-initiated uploads wait for the client to accept this ENP. ENP-prepared
-		// uploads already land on the quote and are not gated.
-		if (
-			(existing.initiatedBy ?? "client") !== "enp" &&
-			existing.status === "pending" &&
-			!existing.clientAcceptedEnpAt
-		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the client to accept you before sending a quote",
 			})
 		}
 

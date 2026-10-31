@@ -533,7 +533,7 @@ function renderEnpApprovedClientUploadEmail(vars: Vars, subjectFallback?: string
 		`Hello ${name},`,
 		"",
 		`${enpName} approved "${title}".`,
-		`Accept or deny this ${roleLabel} before they can send a quote:`,
+		`That approval is final. Your ${roleLabel} will send a quote next:`,
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -552,12 +552,12 @@ function renderClientEnpDecisionEmail(
 	const reason = vars.reason?.trim()
 	const subject =
 		subjectFallback ??
-		(accepted ? "The client accepted you for their upload" : "The client chose a different notary")
+		(accepted ? "Send a quote for an approved upload" : "The client chose a different notary")
 	const text = accepted
 		? [
 				`Hello ${name},`,
 				"",
-				`${clientName} accepted you for "${title}".`,
+				`Your approval of "${title}" for ${clientName} is final.`,
 				"You can send the quote now:",
 				reviewUrl,
 			].join("\n")

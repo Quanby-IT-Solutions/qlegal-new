@@ -1,6 +1,7 @@
 import {
 	signingPartyDisplayName,
 	signingPartyLegalNameError,
+	storedSigningPartyRole,
 	witnessPartyEmailErrors,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
@@ -33,7 +34,8 @@ export function createDefaultSigningDetails(principalName = ""): DocumentSigning
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
 	const parties = value.parties.map((party, index) => {
 		const name = index === 0 ? party.name.trim() : signingPartyDisplayName(party)
-		const role: SigningPartyRole | undefined = index === 0 ? undefined : (party.role ?? "witness")
+		const role: SigningPartyRole | undefined =
+			index === 0 ? undefined : storedSigningPartyRole(party.role)
 		return {
 			...party,
 			partyIndex: index,
@@ -75,12 +77,7 @@ export function validateSigningDetails(
 	const normalized = normalizeSigningDetails(value)
 	const errors: string[] = []
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
-	let namedEnpCount = 0
 	normalized.parties.forEach((party, index) => {
-		if (index > 0 && party.role === "enp") {
-			namedEnpCount += 1
-			if (namedEnpCount > 1) errors.push(`Party ${index + 1}: only one ENP can be named.`)
-		}
 		if (index > 0) {
 			const legalName = signingPartyLegalNameError(party)
 			if (legalName) errors.push(`Party ${index + 1}: ${legalName}`)

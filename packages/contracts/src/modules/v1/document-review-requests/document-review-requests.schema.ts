@@ -199,9 +199,28 @@ const SIGNING_PARTY_SUFFIX = /^(jr|sr|ii|iii|iv|v|vi|vii|viii|ix|x)\.?$/i
 
 export const SIGNING_PARTY_LEGAL_NAME_MESSAGE = "Enter the full legal name as it appears on the ID."
 
-/** Role of an added signing party. Older rows omit it and are read as witnesses. */
-export const SigningPartyRoleSchema = z.enum(["enp", "client", "witness"])
+/** Role a client can assign to an added signing party. Legacy `enp` is not a choice. */
+export const SigningPartyRoleSchema = z.enum(["client", "witness"])
 export type SigningPartyRole = z.infer<typeof SigningPartyRoleSchema>
+
+export const ENP_SIGNING_PARTY_ROLE_MESSAGE = "Party role must be client or witness."
+
+/** Message when a create or update payload still names the removed ENP party role. */
+export function enpSigningPartyRoleMessage(
+	details: { parties?: ReadonlyArray<unknown> | null } | null | undefined
+): string | null {
+	const parties = details?.parties ?? []
+	for (const party of parties) {
+		if (!party || typeof party !== "object" || !("role" in party)) continue
+		if ((party as { role?: unknown }).role === "enp") return ENP_SIGNING_PARTY_ROLE_MESSAGE
+	}
+	return null
+}
+
+/** Stored and displayed role. A missing role and legacy `enp` are witnesses. */
+export function storedSigningPartyRole(role: unknown): SigningPartyRole {
+	return role === "client" ? "client" : "witness"
+}
 
 function cleanSigningNamePart(value: string | null | undefined): string {
 	return value?.trim().replace(/\s+/g, " ") ?? ""
@@ -272,33 +291,19 @@ export function signingPartyLegalNameError(party: SigningPartyNameParts): string
 	return signingPartyFullNameError(party.name)
 }
 
-export function signingPartyRoleOf(role: string | null | undefined): SigningPartyRole | null {
-	if (role === "enp" || role === "client" || role === "witness") return role
-	return null
-}
-
-/** Form label for an added party's email. Witness stays the label for older rows. */
+/** Form label for an added party's email. Legacy `enp` uses the witness label. */
 export function signingPartyEmailLabel(role: string | null | undefined): string {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP email"
-	if (resolved === "client") return "Client email"
-	return "Witness email"
+	return storedSigningPartyRole(role) === "client" ? "Client email" : "Witness email"
 }
 
 function signingPartyEmailPhrase(role: string | null | undefined): string {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP email"
-	if (resolved === "client") return "client email"
-	return "witness email"
+	return storedSigningPartyRole(role) === "client" ? "client email" : "witness email"
 }
 
-/** Quote and register label. The booking client is always the principal. */
+/** Quote and register label. The booking client is always the principal. Legacy `enp` is Witness. */
 export function signingPartyRoleLabel(role: string | null | undefined, index: number): string {
 	if (index === 0) return "Principal"
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return "ENP"
-	if (resolved === "client") return "Client"
-	return "Witness"
+	return storedSigningPartyRole(role) === "client" ? "Client" : "Witness"
 }
 
 export const DocumentSigningPartyDetailSchema = z.object({
@@ -336,18 +341,7 @@ export const DocumentSigningDetailsSchema = z
 				message: "Individual signing requires one party",
 			})
 		}
-		let namedEnpCount = 0
 		value.parties.forEach((party, index) => {
-			if (index > 0 && party.role === "enp") {
-				namedEnpCount += 1
-				if (namedEnpCount > 1) {
-					ctx.addIssue({
-						code: "custom",
-						path: ["parties", index, "role"],
-						message: "Only one ENP can be named.",
-					})
-				}
-			}
 			if (index > 0) {
 				const legalName = signingPartyLegalNameError(party)
 				if (legalName) {
@@ -394,15 +388,13 @@ export function normalizeWitnessEmail(value: string | null | undefined): string 
 }
 
 /**
- * Guest invite role for an added party. ENPs are the session notary, not guests.
- * A missing role is a witness, matching rows saved before the role selector.
+ * Guest invite role for an added party.
+ * A missing role, and a legacy `enp` role, is a witness.
  */
 export function guestInviteRoleForSigningParty(
 	role: string | null | undefined
 ): "principal" | "witness" | null {
-	const resolved = signingPartyRoleOf(role) ?? "witness"
-	if (resolved === "enp") return null
-	if (resolved === "client") return "principal"
+	if (storedSigningPartyRole(role) === "client") return "principal"
 	return "witness"
 }
 
@@ -450,7 +442,7 @@ export type AdditionalPartyInvite = {
 	intendedRole: "principal" | "witness"
 }
 
-/** Unique client and witness invites across a review's files. ENP parties are not guests. */
+/** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
 export function additionalPartyInvitesFromSigningDetails(
 	files: ReadonlyArray<{
 		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
@@ -761,8 +753,9 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Legacy competing ENP quotes (unused by the approve → send-quote flow). */
 	offers: z.array(DocumentReviewOfferSchema).default([]),
 	/**
-	 * When the client accepted the ENP who approved this upload.
-	 * Null while that decision is still open. Client-initiated quotes wait for it.
+	 * When the ENP approval became final.
+	 * Stamped when the ENP claims the upload, and lazily for rows left on the removed
+	 * client accept/deny step. Null only before an ENP is assigned. Quotes do not wait on it.
 	 */
 	clientAcceptedEnpAt: z.string().nullable().optional().default(null),
 	/**

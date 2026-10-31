@@ -89,8 +89,9 @@ describe("session signer slots", () => {
 			"principal",
 			"principal",
 			"witness",
+			"witness",
 		])
-		expect(expectedSessionSignerCountForDocumentSigning({ mode: "live", parties })).toBe(4)
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "live", parties })).toBe(5)
 		expect(
 			sessionSignerDisplayNames({
 				slots: [{ role: "enp" }, { role: "principal" }, { role: "principal" }, { role: "witness" }],

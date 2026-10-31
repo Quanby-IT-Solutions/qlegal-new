@@ -115,32 +115,28 @@ describe("document signing details", () => {
 		).toMatch(/already used/)
 	})
 
-	it("allows one named ENP and rejects a second", () => {
-		const principal = { ...createEmptyParty(0), name: "Maria Santos" }
-		const enp = {
-			...createEmptyParty(1),
-			name: "Atty. Ana Reyes",
-			role: "enp" as const,
-			email: "ana@example.com",
-		}
-		const details = {
-			mode: "live" as const,
-			partyStructure: "multiple" as const,
-			principalCapacity: "individual" as const,
-			parties: [principal, enp],
-		}
+	it("normalizes a legacy ENP party to witness and keeps the name and email", () => {
+		const normalized = normalizeSigningDetails({
+			mode: "live",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [
+				{ ...createEmptyParty(0), name: "Maria Santos" },
+				{
+					...createEmptyParty(1),
+					name: "Atty. Ana Reyes",
+					role: "enp" as never,
+					email: "Ana@Example.com",
+				},
+			],
+		})
 
-		expect(validateSigningDetails(details).valid).toBe(true)
-		expect(
-			validateSigningDetails({
-				...details,
-				parties: [
-					principal,
-					enp,
-					{ ...createEmptyParty(2), name: "Atty. Ben Cruz", role: "enp", email: "ben@example.com" },
-				],
-			}).errors
-		).toContain("Party 3: only one ENP can be named.")
+		expect(normalized.parties[1]).toMatchObject({
+			name: "Atty. Ana Reyes",
+			role: "witness",
+			email: "ana@example.com",
+		})
+		expect(validateSigningDetails(normalized).valid).toBe(true)
 	})
 
 	it("requires a full name on an added party and keeps a legacy composed name", () => {

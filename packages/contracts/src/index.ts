@@ -1063,9 +1063,11 @@ export type {
 export {
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	ENP_SIGNING_PARTY_ROLE_MESSAGE,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
 	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,
+	enpSigningPartyRoleMessage,
 	guestInviteRoleForSigningParty,
 	normalizeWitnessEmail,
 	signingPartyDisplayName,
@@ -1073,6 +1075,7 @@ export {
 	signingPartyLegalNameError,
 	signingPartyRoleLabel,
 	SigningPartyRoleSchema,
+	storedSigningPartyRole,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,
@@ -1098,6 +1101,12 @@ export type {
 } from "./modules/v1/document-review-requests/available-documents.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	finalizeLegacyEnpApproval,
+	isLegacyPendingClientAcceptance,
+	legacyClientAcceptanceStamp,
+} from "./modules/v1/document-review-requests/enp-approval-final.js"
+export type { EnpApprovalDecisionRow } from "./modules/v1/document-review-requests/enp-approval-final.js"
 export {
 	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
