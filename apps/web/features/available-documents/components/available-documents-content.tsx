@@ -12,6 +12,7 @@ import {
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	type AvailableDocument,
 	type AvailableDocumentCategoryFilter,
+	type DocumentReviewRequest,
 } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
@@ -26,13 +27,17 @@ import {
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { appointmentReviewHref } from "@/features/appointments/lib/appointment-review-link"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useClaimDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
+import { EnpReviewDocumentDialog } from "@/features/document-review/components/enp-review-document-dialog"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
 import { clientMustDecideAssignedEnp } from "@/features/document-review/lib/client-enp-decision"
 import { pageWindow } from "@/features/document-review/lib/document-review-pagination"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import {
 	isConsultationOnlyPurpose,
 	isLawyerAccount,
@@ -44,6 +49,7 @@ import {
 	useAvailableDocumentsQuery,
 	useInvalidateAvailableDocuments,
 } from "../api/available-documents.hooks"
+import { availableDocumentReviewTarget } from "../lib/available-document-review-target"
 import {
 	AVAILABLE_DOCUMENT_PAGE_SIZES,
 	availableDocumentPageCount,
@@ -113,7 +119,8 @@ function AvailableDocumentClaimButton({
 	)
 }
 
-const actionCellClass = "sticky right-0 z-10 bg-background whitespace-nowrap"
+const actionCellClass =
+	"sticky right-0 z-10 bg-background whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] xl:w-[22rem]"
 
 export function AvailableDocumentsContent() {
 	const router = useRouter()
@@ -124,6 +131,13 @@ export function AvailableDocumentsContent() {
 	const documentsQ = useAvailableDocumentsQuery()
 	const invalidate = useInvalidateAvailableDocuments()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
+	const [reviewTarget, setReviewTarget] = React.useState<{
+		reviewRequestId: string
+		clientName: string
+		target: { fileObjectId: string; displayName: string | null }
+	} | null>(null)
+	const [reviewPendingKey, setReviewPendingKey] = React.useState<string | null>(null)
+	const [chatTarget, setChatTarget] = React.useState<AvailableDocument | null>(null)
 	const [filter, setFilter] = React.useState<AvailableDocumentCategoryFilter>("all")
 	const [page, setPage] = React.useState(1)
 	const [pageSize, setPageSize] = React.useState<AvailableDocumentPageSize>(
@@ -203,6 +217,38 @@ export function AvailableDocumentsContent() {
 		setPage(1)
 	}
 
+	async function reviewDocument(row: AvailableDocument) {
+		const key = `${row.reviewRequestId}:${row.documentKey}`
+		setReviewPendingKey(key)
+		try {
+			const request = (await (
+				orpcClient as {
+					documentReviewRequest: {
+						get: (input: { id: string }) => Promise<DocumentReviewRequest>
+					}
+				}
+			).documentReviewRequest.get({ id: row.reviewRequestId })) as DocumentReviewRequest
+			const target = availableDocumentReviewTarget(request.files, row)
+			if (!target) {
+				toast.error("Could not open this document")
+				return
+			}
+			setReviewTarget({
+				reviewRequestId: row.reviewRequestId,
+				clientName: row.clientName,
+				target,
+			})
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not open this document"))
+		} finally {
+			setReviewPendingKey(null)
+		}
+	}
+
+	function openQChat(row: AvailableDocument) {
+		setChatTarget(row)
+	}
+
 	async function claimRequest(reviewRequestId: string) {
 		try {
 			const updated = await claimMutation.mutateAsync(reviewRequestId)
@@ -271,7 +317,7 @@ export function AvailableDocumentsContent() {
 								<TableHead>Uploaded</TableHead>
 								<TableHead>Uploaded by</TableHead>
 								<TableHead>Status</TableHead>
-								<TableHead className={cn(actionCellClass, "w-28")}>Action</TableHead>
+								<TableHead className={actionCellClass}>Action</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -289,7 +335,7 @@ export function AvailableDocumentsContent() {
 										<TableCell className="whitespace-normal">
 											{availableDocumentTypeLabel(row)}
 										</TableCell>
-										<TableCell className="max-w-xs font-medium whitespace-normal">
+										<TableCell className="max-w-xs whitespace-normal font-medium">
 											{row.documentName}
 										</TableCell>
 										<TableCell className="whitespace-normal">
@@ -308,13 +354,36 @@ export function AvailableDocumentsContent() {
 												) : null}
 											</div>
 										</TableCell>
-										<TableCell className={cn(actionCellClass, "w-28")}>
-											<AvailableDocumentClaimButton
-												row={row}
-												pending={pending}
-												nowMs={nowMs}
-												onClaim={id => void claimRequest(id)}
-											/>
+										<TableCell className={actionCellClass}>
+											<div className="flex items-center justify-end gap-2">
+												<Button
+													type="button"
+													variant="outline"
+													disabled={
+														reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
+													}
+													onClick={() => void reviewDocument(row)}
+												>
+													{reviewPendingKey === `${row.reviewRequestId}:${row.documentKey}`
+														? "Opening…"
+														: "Review"}
+												</Button>
+												<Button
+													type="button"
+													variant="outline"
+													className="relative"
+													onClick={() => openQChat(row)}
+												>
+													QChat
+													<DmPeerUnreadBadge peerUserId={row.clientId} />
+												</Button>
+												<AvailableDocumentClaimButton
+													row={row}
+													pending={pending}
+													nowMs={nowMs}
+													onClaim={id => void claimRequest(id)}
+												/>
+											</div>
 										</TableCell>
 									</TableRow>
 								)
@@ -334,6 +403,25 @@ export function AvailableDocumentsContent() {
 					onPageSizeChange={selectPageSize}
 				/>
 			) : null}
+
+			<EnpReviewDocumentDialog
+				open={reviewTarget !== null}
+				onOpenChange={open => {
+					if (!open) setReviewTarget(null)
+				}}
+				reviewRequestId={reviewTarget?.reviewRequestId ?? ""}
+				clientName={reviewTarget?.clientName ?? ""}
+				target={reviewTarget?.target ?? null}
+			/>
+			<DmPeerChatSheet
+				open={chatTarget !== null}
+				onOpenChange={open => {
+					if (!open) setChatTarget(null)
+				}}
+				peerUserId={chatTarget?.clientId ?? null}
+				peerName={chatTarget?.clientName ?? "Client"}
+				contextLabel={chatTarget?.documentName}
+			/>
 		</div>
 	)
 }

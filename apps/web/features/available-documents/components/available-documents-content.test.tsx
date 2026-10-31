@@ -23,8 +23,49 @@ const router = vi.hoisted(() => ({
 	push: vi.fn(),
 }))
 
+const getReview = vi.hoisted(() => vi.fn())
+
 vi.mock("sonner", () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpcClient: {
+		documentReviewRequest: {
+			get: (...args: unknown[]) => getReview(...args),
+		},
+	},
+}))
+
+vi.mock("@/features/document-review/components/enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: ({
+		open,
+		target,
+	}: {
+		open: boolean
+		target: { fileObjectId: string; displayName: string | null } | null
+	}) => (open ? <div>Review open {target?.fileObjectId}</div> : null),
+}))
+
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
+	DmPeerChatSheet: ({
+		open,
+		peerUserId,
+		peerName,
+	}: {
+		open: boolean
+		peerUserId: string | null
+		peerName: string
+	}) =>
+		open ? (
+			<div>
+				QChat open {peerUserId} {peerName}
+			</div>
+		) : null,
+}))
+
+vi.mock("@/features/messages/components/dm-peer-unread-badge", () => ({
+	DmPeerUnreadBadge: () => null,
 }))
 
 vi.mock("next/navigation", () => ({
@@ -75,6 +116,7 @@ function row(overrides: Partial<AvailableDocument> = {}): AvailableDocument {
 		viewerBusyWithExclusiveUpload: false,
 		reclaimAvailableAt: null,
 		appointmentPurpose: "notarization",
+		clientId: "client-maya",
 		clientName: "Maya Cruz",
 		...overrides,
 	}
@@ -104,6 +146,7 @@ describe("AvailableDocumentsContent", () => {
 		]
 		rows.isLoading = false
 		rows.isError = false
+		getReview.mockReset()
 		claim.mutateAsync.mockReset()
 		claim.isPending = false
 		claim.variables = undefined
@@ -287,6 +330,51 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "deed-11.pdf" })).not.toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(10)
+	})
+
+	it("renders Review, QChat, and Approve on each row", () => {
+		render(<AvailableDocumentsContent />)
+
+		expect(screen.getAllByRole("button", { name: "Review" })).toHaveLength(2)
+		expect(screen.getAllByRole("button", { name: "QChat" })).toHaveLength(2)
+		expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2)
+	})
+
+	it("opens the existing review dialog for that row's file", async () => {
+		const user = userEvent.setup()
+		getReview.mockResolvedValue({
+			id: "review-deed",
+			files: [
+				{
+					documentKey: "deed",
+					fileObjectId: "file-deed",
+					displayName: "deed.pdf",
+					removedAt: null,
+				},
+				{
+					documentKey: "other",
+					fileObjectId: "file-other",
+					displayName: "clearance.pdf",
+					removedAt: null,
+				},
+			],
+		})
+
+		render(<AvailableDocumentsContent />)
+		await user.click(screen.getAllByRole("button", { name: "Review" })[0]!)
+
+		expect(getReview).toHaveBeenCalledWith({ id: "review-deed" })
+		expect(await screen.findByText("Review open file-deed")).toBeInTheDocument()
+	})
+
+	it("opens the existing QChat sheet for the client who uploaded the row", async () => {
+		const user = userEvent.setup()
+		render(<AvailableDocumentsContent />)
+
+		await user.click(screen.getAllByRole("button", { name: "QChat" })[1]!)
+
+		expect(screen.getByText("QChat open client-maya Maya Cruz")).toBeInTheDocument()
+		expect(getReview).not.toHaveBeenCalled()
 	})
 
 	it("redirects to the claimed request on Appointments after Approve", async () => {
