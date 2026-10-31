@@ -302,3 +302,40 @@ describe("buildNotarialRegisterHtml ENP remarks", () => {
 		expect(html).not.toContain("Re-notarization after the notary's own error")
 	})
 })
+
+describe("buildNotarialRegisterHtml party address", () => {
+	it("prints the principal's address and leaves the notary's office off that line", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [
+						{
+							name: "Ana Cruz",
+							role: "principal",
+							address: "12 Mabini St, San Roque, Quezon City",
+						},
+					],
+					witnesses: ["Jose Reyes"],
+					witnessAddressByName: { "jose reyes": "8 Luna St, Poblacion, Makati" },
+				},
+			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain("Ana Cruz<br />12 Mabini St, San Roque, Quezon City")
+		expect(html).toContain("Jose Reyes<br />8 Luna St, Poblacion, Makati")
+		expect(html).not.toContain("Ana Cruz<br />Pasay")
+		expect(html).not.toContain("Jose Reyes<br />Pasay")
+	})
+
+	it("leaves a blank when the principal has no address on file", () => {
+		const html = buildNotarialRegisterHtml([registerAct(null)], {
+			profile,
+			assetOrigin: "https://example.test",
+		})
+
+		expect(html).toContain("Ana Cruz<br />—")
+		expect(html).not.toContain("Ana Cruz<br />Pasay")
+	})
+})

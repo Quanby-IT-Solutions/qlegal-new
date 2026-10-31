@@ -61,18 +61,20 @@ export function SubmitMonthlyBookEmailSheet({
 	React.useEffect(() => {
 		if (!open) return
 		const enpName = profile?.name?.trim() || "the electronic notary public"
+		const enpEmail = profile?.email?.trim()
+		const submittedBy = enpEmail ? `${enpName} (${enpEmail})` : enpName
 		const entryLabel = acts.length === 1 ? "1 entry" : `${acts.length} entries`
 		setSubject(`Electronic Notarial Book — ${bookLabel}`)
 		setBody(
 			[
 				"Good day,",
 				"",
-				`Attached is the Electronic Notarial Book for ${bookLabel} (${entryLabel}), submitted by ${enpName}.`,
+				`Attached is the Electronic Notarial Book for ${bookLabel} (${entryLabel}), submitted by ${submittedBy}.`,
 				"",
 				"Thank you.",
 			].join("\n")
 		)
-	}, [open, bookLabel, acts.length, profile?.name])
+	}, [open, bookLabel, acts.length, profile?.name, profile?.email])
 
 	function viewLedger() {
 		if (!profile) {
