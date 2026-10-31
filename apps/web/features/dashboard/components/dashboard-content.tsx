@@ -68,7 +68,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 	const appointments = appointmentList?.items ?? []
 
 	return (
-		<div className="space-y-4 sm:space-y-6">
+		<div className="space-y-8">
 			<EnpCommissionCertificateNoticeDialog profile={profile} />
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}

@@ -10,12 +10,9 @@ import { cn } from "@/core/lib/utils"
 
 export function EnotarizationPhNotice({
 	initiallyHidden = false,
-	compact = false,
 	className,
 }: {
 	initiallyHidden?: boolean
-	/** Smaller, lower-weight presentation so the banner doesn't outweigh page headings. */
-	compact?: boolean
 	className?: string
 }) {
 	const [hidden, setHidden] = React.useState(initiallyHidden)
@@ -47,24 +44,20 @@ export function EnotarizationPhNotice({
 		<div
 			role="status"
 			className={cn(
-				"flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/40",
-				compact ? "gap-2 px-3 py-2 text-xs sm:text-sm" : "px-4 py-3 text-sm",
+				"flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-800 dark:bg-sky-950/40",
 				className
 			)}
 		>
 			<HugeiconsIcon
 				icon={InformationCircleIcon}
 				strokeWidth={2}
-				className={cn(
-					"mt-0.5 shrink-0 text-sky-700 dark:text-sky-400",
-					compact ? "size-4" : "size-5"
-				)}
+				className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400"
 			/>
-			<div className={cn("min-w-0 flex-1", compact ? "space-y-0.5" : "space-y-1")}>
+			<div className="min-w-0 flex-1 space-y-1">
 				<p className="font-medium text-sky-900 dark:text-sky-100">
 					eNotarization is currently available only in the Philippines
 				</p>
-				<p className={cn("text-sky-800 dark:text-sky-200", compact && "text-xs leading-snug")}>
+				<p className="text-sky-800/80 dark:text-sky-300/80">
 					At this time, electronic notarization can only be performed within the Philippines.
 					Overseas Filipino Workers (OFWs) and individuals located outside the country are not yet
 					able to use this service. We&apos;re working to expand access in the near future — thank
@@ -75,7 +68,7 @@ export function EnotarizationPhNotice({
 				type="button"
 				variant="ghost"
 				size="sm"
-				className={cn("shrink-0", compact && "h-7 px-2 text-xs")}
+				className="shrink-0"
 				onClick={() => setNoticeHidden(true)}
 			>
 				Hide

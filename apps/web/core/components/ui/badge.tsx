@@ -16,11 +16,6 @@ const badgeVariants = cva(
 				outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
 				ghost: "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
 				link: "text-primary underline-offset-4 hover:underline",
-				/** Shared status tones (QUA-149 / QUA-174 / QUA-177). */
-				success: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
-				warning: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
-				info: "bg-blue-100 text-blue-900 dark:bg-blue-500/20 dark:text-blue-100",
-				neutral: "bg-slate-100 text-slate-800 dark:bg-slate-500/20 dark:text-slate-100",
 			},
 		},
 		defaultVariants: {

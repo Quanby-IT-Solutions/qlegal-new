@@ -33,9 +33,7 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
-import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
-import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
@@ -57,7 +55,6 @@ import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/cl
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
-import { usePhNoticeInitiallyHidden } from "@/features/navigation/lib/ph-notice-hidden"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
@@ -236,13 +233,11 @@ function upcomingAppointments(appointments: Appointment[]): Appointment[] {
 		.slice(0, 3)
 }
 
-type StatusVariant = "success" | "warning" | "info" | "neutral"
-
-const TX_PILL: Record<TxTone, { label: string; variant: StatusVariant }> = {
-	paid: { label: "Paid", variant: "success" },
-	completed: { label: "Completed", variant: "success" },
-	quote: { label: "Quote sent", variant: "info" },
-	pending: { label: "Pending", variant: "warning" },
+const TX_PILL: Record<TxTone, { label: string; className: string }> = {
+	paid: { label: "Paid", className: surfaceMark.navy },
+	completed: { label: "Completed", className: surfaceMark.navy },
+	quote: { label: "Quote sent", className: surfaceMark.teal },
+	pending: { label: "Pending", className: surfaceMark.crimson },
 }
 
 function IconMark({
@@ -285,18 +280,19 @@ function StatCard({
 		<Link
 			href={href}
 			className={cn(
-				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-4 rounded-xl border border-t-2 px-4 py-4 transition sm:px-5",
-				// One accent: navy, crimson only when something needs action.
-				surfaceEdge[tone === "crimson" ? "crimson" : "navy"]
+				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border border-t-2 px-4 py-3 transition",
+				surfaceEdge[tone]
 			)}
 		>
 			<IconMark icon={icon} tone={tone} />
 			<div className="min-w-0 flex-1">
-				<p className="text-muted-foreground text-xs font-medium">{label}</p>
-				<p className={cn("mt-1.5 text-2xl leading-none font-bold tabular-nums", surfaceText[tone])}>
+				<p className="text-muted-foreground text-xs">{label}</p>
+				<p
+					className={cn("mt-1 text-xl leading-none font-semibold tabular-nums", surfaceText[tone])}
+				>
 					{loading ? "…" : value}
 				</p>
-				<div className="text-muted-foreground mt-2 text-xs leading-relaxed">{detail}</div>
+				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
 			</div>
 			<HugeiconsIcon
 				icon={ArrowRight01Icon}
@@ -326,12 +322,7 @@ function SectionCard({
 	return (
 		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
 			<div className="mb-2 flex items-center justify-between gap-3">
-				<h2
-					className={cn(
-						"flex min-w-0 items-center gap-2 text-base font-semibold",
-						surfaceText.navy
-					)}
-				>
+				<h2 className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 					<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} aria-hidden />
 					<span className="break-words">{title}</span>
 				</h2>
@@ -352,13 +343,15 @@ function DateBlock({ iso }: { iso: string }) {
 	return (
 		<div
 			className={cn(
-				"flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-center",
+				"flex w-12 shrink-0 flex-col items-center rounded-md px-1 py-1.5 text-center",
 				surfaceMark.navy
 			)}
 		>
-			<span className="text-xs font-semibold tracking-wide uppercase">{format(date, "MMM")}</span>
-			<span className="text-lg leading-none font-bold">{format(date, "d")}</span>
-			<span className="text-xs">{format(date, "EEE")}</span>
+			<span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
+				{format(date, "MMM")}
+			</span>
+			<span className="text-sm leading-none font-semibold">{format(date, "d")}</span>
+			<span className="text-[10px] opacity-80">{format(date, "EEE")}</span>
 		</div>
 	)
 }
@@ -371,7 +364,6 @@ function QuickAction({
 	description,
 	tone = "navy",
 	wide = false,
-	primary = false,
 }: {
 	href?: Route
 	onClick?: () => void
@@ -380,49 +372,23 @@ function QuickAction({
 	description: string
 	tone?: SurfaceTone
 	wide?: boolean
-	/** The card's single primary action (filled). */
-	primary?: boolean
 }) {
 	const className = cn(
-		"flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
-		primary
-			? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-			: "border-border bg-card hover:bg-muted/40",
-		wide && "sm:col-span-2 xl:col-span-1"
+		"border-border bg-card hover:bg-muted/40 flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
+		wide && "sm:col-span-2"
 	)
 	const body = (
 		<>
-			{primary ? (
-				<span className="bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-md">
-					<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} aria-hidden />
-				</span>
-			) : (
-				<IconMark icon={icon} tone={tone} />
-			)}
+			<IconMark icon={icon} tone={tone} />
 			<span className="min-w-0 flex-1">
-				<span
-					className={cn(
-						"block text-sm font-semibold",
-						primary ? "text-inherit" : "text-foreground"
-					)}
-				>
-					{title}
-				</span>
-				<span
-					className={cn(
-						"mt-0.5 block text-xs leading-relaxed",
-						primary ? "text-primary-foreground" : "text-muted-foreground"
-					)}
-				>
+				<span className="text-foreground block text-sm font-medium">{title}</span>
+				<span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
 					{description}
 				</span>
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
-				className={cn(
-					"size-4 shrink-0",
-					primary ? "text-primary-foreground" : "text-muted-foreground"
-				)}
+				className="text-muted-foreground size-4 shrink-0"
 				strokeWidth={2}
 				aria-hidden
 			/>
@@ -472,13 +438,9 @@ export function ClientActivityBento({
 	const documents = documentBuckets(reviews, appointments)
 	const appointmentCounts = appointmentSummary(appointmentStatusCounts, appointments)
 	const shownAppointments = upcomingAppointments(appointments)
-	const firstJoinableIndex = shownAppointments.findIndex(appointment =>
-		canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
-	)
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
 	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
-	const phNoticeInitiallyHidden = usePhNoticeInitiallyHidden()
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
@@ -493,22 +455,15 @@ export function ClientActivityBento({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 items-center gap-3 sm:gap-4">
-				<Avatar className="size-10 sm:size-12">
+			<div className="flex min-w-0 items-center gap-4">
+				<Avatar className="size-12">
 					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
 					<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
 						{initialsFrom(displayName || profile.name || "")}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1
-						className={cn(
-							"text-2xl leading-tight font-bold tracking-tight break-words sm:text-3xl",
-							surfaceText.navy
-						)}
-					>
-						{welcome}
-					</h1>
+					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 						Manage your notarizations, documents, and appointments in one place.
 					</p>
@@ -518,13 +473,11 @@ export function ClientActivityBento({
 							<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
 						</p>
 					) : null}
-					<div className="mt-2 sm:mt-3">
+					<div className="mt-3">
 						<ClientDashboardGuidesMenu />
 					</div>
 				</div>
 			</div>
-
-			<EnotarizationPhNotice initiallyHidden={phNoticeInitiallyHidden} compact />
 
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
@@ -597,13 +550,9 @@ export function ClientActivityBento({
 						</p>
 					) : (
 						<ul>
-							{shownAppointments.map((appointment, index) => {
+							{shownAppointments.map(appointment => {
 								const detailsHref = `/appointments/${appointment.id}` as Route
 								const canJoin = canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
-								// One filled primary per card: the first joinable row's Join Session,
-								// otherwise the first row's View Details.
-								const isPrimaryJoin = canJoin && index === firstJoinableIndex
-								const isPrimaryDetails = index === 0 && firstJoinableIndex === -1
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -627,7 +576,12 @@ export function ClientActivityBento({
 											</Link>
 											<p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-xs">
 												<span className="break-words">{attyLabel(appointment.enpName)}</span>
-												<Badge variant="info">
+												<span
+													className={cn(
+														"inline-flex items-center gap-1 rounded-md px-1.5 py-0.5",
+														surfaceMark.teal
+													)}
+												>
 													<HugeiconsIcon
 														icon={Video01Icon}
 														className="size-3"
@@ -635,7 +589,7 @@ export function ClientActivityBento({
 														aria-hidden
 													/>
 													{place}
-												</Badge>
+												</span>
 											</p>
 										</div>
 										<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
@@ -648,10 +602,7 @@ export function ClientActivityBento({
 												<Link
 													href={appointmentLobbyPath(appointment.id, profile.role)}
 													className={cn(
-														buttonVariants({
-															variant: isPrimaryJoin ? "default" : "outline",
-															size: "sm",
-														}),
+														buttonVariants({ size: "sm" }),
 														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
@@ -661,10 +612,7 @@ export function ClientActivityBento({
 												<Link
 													href={detailsHref}
 													className={cn(
-														buttonVariants({
-															variant: isPrimaryDetails ? "default" : "outline",
-															size: "sm",
-														}),
+														buttonVariants({ variant: "outline", size: "sm" }),
 														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
@@ -717,7 +665,14 @@ export function ClientActivityBento({
 												</span>
 											</span>
 											<span className="flex items-center justify-between gap-3 sm:justify-end">
-												<Badge variant={pill.variant}>{pill.label}</Badge>
+												<span
+													className={cn(
+														"rounded-md px-2 py-0.5 text-xs font-medium",
+														pill.className
+													)}
+												>
+													{pill.label}
+												</span>
 												{transaction.amount !== null ? (
 													<span
 														className={cn("text-sm font-medium tabular-nums", surfaceText.navy)}
@@ -741,11 +696,9 @@ export function ClientActivityBento({
 				</SectionCard>
 			</div>
 
-			<div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,1.4fr)_minmax(0,1fr)]">
-				<section className="border-border bg-card order-1 flex flex-col self-start rounded-xl border p-4 sm:p-5">
-					<h2
-						className={cn("mb-2 flex items-center gap-2 text-base font-semibold", surfaceText.navy)}
-					>
+			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
+				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5">
+					<h2 className={cn("mb-3 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 						<HugeiconsIcon
 							icon={Shield01FreeIcons}
 							className="size-4"
@@ -767,7 +720,7 @@ export function ClientActivityBento({
 							<li key={step.label}>
 								<Link
 									href={kycHref}
-									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-2.5 pr-3 transition"
+									className="hover:bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-2 py-3 transition"
 								>
 									<span className="text-foreground flex min-w-0 items-center gap-3 text-sm">
 										<HugeiconsIcon
@@ -783,42 +736,39 @@ export function ClientActivityBento({
 										/>
 										{step.label}
 									</span>
-									<Badge
-										variant={
+									<span
+										className={cn(
+											"shrink-0 text-xs font-medium",
 											identityBlocked && step.label === "Identity verification"
-												? "destructive"
+												? surfaceText.crimson
 												: step.done
-													? "success"
-													: "warning"
-										}
+													? surfaceText.teal
+													: surfaceText.crimson
+										)}
 									>
 										{identityBlocked && step.label === "Identity verification"
 											? "Blocked"
 											: step.done
 												? "Verified"
 												: "Pending"}
-									</Badge>
+									</span>
 								</Link>
 							</li>
 						))}
 					</ul>
 				</section>
 
-				<section className="border-border bg-card order-3 flex flex-col rounded-xl border p-4 sm:p-5 lg:col-span-2 xl:order-2 xl:col-span-1">
-					<h2
-						className={cn("mb-3 flex items-center gap-2 text-base font-semibold", surfaceText.navy)}
-					>
+				<section className="border-border bg-card order-3 flex h-full flex-col rounded-xl border p-5 lg:col-span-2 xl:order-2 xl:col-span-1">
+					<h2 className={cn("mb-4 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 						<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
 						Quick Actions
 					</h2>
-					{/* One column at xl so tile labels wrap to 2 lines at most in the narrower middle column. */}
-					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
+					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
 						<QuickAction
 							href={findLawyerHref}
 							icon={Calendar03Icon}
 							tone="navy"
 							title="Book Consultation"
-							primary
 							description="Find a lawyer or ENP and book a session."
 						/>
 						<QuickAction
@@ -853,8 +803,8 @@ export function ClientActivityBento({
 					</div>
 				</section>
 
-				<section className="border-border bg-card order-2 flex flex-col self-start rounded-xl border p-4 sm:p-5 xl:order-3">
-					<h2 className={cn("flex items-center gap-2 text-base font-semibold", surfaceText.navy)}>
+				<section className="border-border bg-card order-2 flex h-full flex-col rounded-xl border p-5 xl:order-3">
+					<h2 className={cn("flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
 						<HugeiconsIcon
 							icon={HelpCircleFreeIcons}
 							className={cn("size-4", surfaceText.teal)}
@@ -869,7 +819,7 @@ export function ClientActivityBento({
 					<a
 						href={supportHref}
 						{...(isNotarioPh ? { target: "_blank", rel: "noreferrer" } : {})}
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4 w-full")}
+						className={cn(buttonVariants({ size: "sm" }), "mt-4 w-full")}
 					>
 						Contact Support
 						<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" strokeWidth={2} aria-hidden />
@@ -916,17 +866,14 @@ export function ClientActivityBento({
 				>
 					<IconMark icon={Award04FreeIcons} tone="navy" />
 					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-base font-semibold break-words", surfaceText.navy)}>
+						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
 							Are you a Lawyer?
 						</h2>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							Join the {brand.name} network and be part of a growing community of legal
 							professionals.
 						</p>
-						<Link
-							href={findLawyerHref}
-							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
-						>
+						<Link href={findLawyerHref} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
 							Learn More
 							<HugeiconsIcon
 								icon={ArrowRight01Icon}
@@ -946,18 +893,14 @@ export function ClientActivityBento({
 				>
 					<IconMark icon={File01Icon} tone="teal" />
 					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-base font-semibold break-words", surfaceText.navy)}>
+						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
 							Want to apply as an ENP?
 						</h2>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							Become an accredited Electronic Notary Public (ENP) on {brand.name}.
 						</p>
 						<div className="mt-3">
-							<ApplyAsEnpButton
-								profile={profile}
-								visibility="always"
-								className="border-border bg-background text-foreground hover:bg-muted border"
-							/>
+							<ApplyAsEnpButton profile={profile} visibility="always" />
 						</div>
 					</div>
 				</section>
