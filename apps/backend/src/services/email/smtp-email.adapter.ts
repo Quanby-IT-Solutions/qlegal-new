@@ -126,6 +126,8 @@ export class SmtpEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			/** Account that submitted the attachment. Replies go here; From stays the server mailbox. */
+			replyTo?: string
 		}
 	) {
 		await this.deliver(to, payload.subject, payload.text, {
