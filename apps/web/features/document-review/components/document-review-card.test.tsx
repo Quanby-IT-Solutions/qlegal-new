@@ -156,7 +156,7 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
 	})
 
-	it("shows Approve for open-pool uploads", () => {
+	it("does not offer Approve for open-pool uploads", () => {
 		render(
 			<DocumentReviewCard
 				request={request({ status: "open", enpId: null, enpName: null })}
@@ -165,7 +165,11 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
+			"href",
+			"/available-documents?review=review_123"
+		)
 	})
 
 	it("lays out an open-pool upload as the notary's approval card", () => {
@@ -205,22 +209,19 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
 		expect(screen.getByText("Document review")).toBeInTheDocument()
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
-		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
-		expect(screen.getByRole("dialog")).toHaveAttribute("data-kyc", "true")
-		expect(screen.getByRole("dialog")).toHaveTextContent("deed.pdf")
-		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
 			"href",
-			"/upload-document/review_123"
+			"/available-documents?review=review_123"
 		)
 		expect(screen.getByText("Client note:")).toBeInTheDocument()
 		expect(screen.getByText("TEST")).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("button", { name: "QChat" }))
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
-		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
-		expect(onApprove).toHaveBeenCalledWith("review_123")
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(onApprove).not.toHaveBeenCalled()
 	})
 
 	it("does not offer Review to the client", () => {
@@ -451,7 +452,7 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 	})
 
-	it("tells a denied notary when they can approve again", () => {
+	it("does not keep the cooldown Approve control on the open-pool card", () => {
 		const reclaimAvailableAt = new Date(Date.now() + 20 * 60 * 1000).toISOString()
 		render(
 			<DocumentReviewCard
@@ -467,9 +468,8 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		const approve = screen.getByRole("button", { name: "Approve" })
-		expect(approve).toBeDisabled()
-		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toBeInTheDocument()
 	})
 
 	it("offers the notary Decline rather than Reject on a pending request", () => {

@@ -1076,6 +1076,19 @@ export type {
 	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	availableDocumentQuoteWindowOpen,
+	countAvailableDocumentCategories,
+	isEnpAvailableDocumentsRole,
+	isUnclaimedOpenPoolRequest,
+	matchesAvailableDocumentCategory,
+	toAvailableDocumentRows,
+} from "./modules/v1/document-review-requests/available-documents.js"
+export type {
+	AvailableDocument,
+	AvailableDocumentCategoryFilter,
+	AvailableDocumentSourceRequest,
+} from "./modules/v1/document-review-requests/available-documents.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_DENIAL_COOLDOWN_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
 	Cancel01Icon,
@@ -616,9 +617,9 @@ export function DocumentReviewsContent({
 							title="Uploads waiting for your approval that came in today"
 							onClick={toggleTodaysApprovals}
 							className={cn(
-								"focus-visible:ring-ring/50 inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px]",
+								"focus-visible:ring-ring/50 inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
 								showingTodaysApprovals
-									? "shadow-xs border-amber-500 bg-amber-500 text-white dark:border-amber-500 dark:bg-amber-500"
+									? "border-amber-500 bg-amber-500 text-white shadow-xs dark:border-amber-500 dark:bg-amber-500"
 									: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
 							)}
 						>
@@ -626,7 +627,7 @@ export function DocumentReviewsContent({
 							New today
 							<span
 								className={cn(
-									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums leading-5",
+									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] leading-5 font-semibold tabular-nums",
 									showingTodaysApprovals ? "bg-white/25 text-white" : "bg-amber-500 text-white"
 								)}
 							>
@@ -647,9 +648,9 @@ export function DocumentReviewsContent({
 				</div>
 
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-					<div className="min-w-0 max-w-full">
+					<div className="max-w-full min-w-0">
 						{/* Override TabsList fixed h-8 so wrapped status chips don’t collide. */}
-						<TabsList className="border-border bg-card h-auto! group-data-horizontal/tabs:h-auto! hidden w-fit max-w-full flex-wrap justify-start gap-0.5 rounded-xl border p-1 sm:inline-flex">
+						<TabsList className="border-border bg-card hidden h-auto! w-fit max-w-full flex-wrap justify-start gap-0.5 rounded-xl border p-1 group-data-horizontal/tabs:h-auto! sm:inline-flex">
 							{visibleTabs.map(t => (
 								<TabsTrigger
 									key={t.key}
@@ -662,24 +663,24 @@ export function DocumentReviewsContent({
 												: undefined
 									}
 									className={cn(
-										"group/status data-active:border-transparent! data-active:shadow-none! h-auto min-h-8 flex-none gap-2 rounded-lg px-3 py-1",
+										"group/status h-auto min-h-8 flex-none gap-2 rounded-lg px-3 py-1 data-active:border-transparent! data-active:shadow-none!",
 										t.key === "for_approval"
-											? "data-active:bg-amber-500! data-active:text-white! text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
+											? "text-amber-800 hover:bg-amber-50 data-active:bg-amber-500! data-active:text-white! dark:text-amber-300 dark:hover:bg-amber-500/10"
 											: "data-active:bg-primary/10! data-active:text-primary!"
 									)}
 								>
 									{t.key === "for_approval" && counts.for_approval > 0 ? (
 										<span className="relative flex size-2" aria-hidden>
-											<span className="group-data-active/status:bg-white absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 motion-reduce:animate-none" />
-											<span className="group-data-active/status:bg-white relative inline-flex size-2 rounded-full bg-amber-500" />
+											<span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 group-data-active/status:bg-white motion-reduce:animate-none" />
+											<span className="relative inline-flex size-2 rounded-full bg-amber-500 group-data-active/status:bg-white" />
 										</span>
 									) : null}
 									{t.label}
 									<span
 										className={cn(
-											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] font-semibold tabular-nums leading-4",
+											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] leading-4 font-semibold tabular-nums",
 											t.key === "for_approval" && counts.for_approval > 0
-												? "group-data-active/status:bg-white/25 bg-amber-500 text-white"
+												? "bg-amber-500 text-white group-data-active/status:bg-white/25"
 												: "bg-muted text-muted-foreground group-data-active/status:bg-primary/15 group-data-active/status:text-primary"
 										)}
 									>
@@ -723,25 +724,35 @@ export function DocumentReviewsContent({
 						</div>
 					) : filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-							{deferredSearch.trim()
-								? `No uploads match “${deferredSearch.trim()}”.`
-								: isEnp && dateFilter !== "all"
-									? "No uploads match this date range."
-									: activeTab === "open"
-										? "No open uploads waiting for approval right now. Accepted quotes appear under Approved."
-										: `No ${
-												activeTab === "all"
-													? ""
-													: `${REVIEW_STATUS_TABS.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
-											}${
-												// Under a service tab, say which one is empty — "no review requests yet"
-												// on the Consultations tab reads as if the whole page were empty.
-												purpose === "consultation"
-													? "consultations"
-													: purpose === "notarization"
-														? "notarizations"
-														: "review requests"
-											} yet.`}
+							{deferredSearch.trim() ? (
+								`No uploads match “${deferredSearch.trim()}”.`
+							) : isEnp && dateFilter !== "all" ? (
+								"No uploads match this date range."
+							) : activeTab === "open" && isEnp ? (
+								<>
+									Open-pool uploads are in{" "}
+									<Link href="/available-documents" className="text-foreground underline">
+										Available Documents
+									</Link>
+									.
+								</>
+							) : activeTab === "open" ? (
+								"No open uploads waiting for approval right now. Accepted quotes appear under Approved."
+							) : (
+								`No ${
+									activeTab === "all"
+										? ""
+										: `${REVIEW_STATUS_TABS.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
+								}${
+									// Under a service tab, say which one is empty — "no review requests yet"
+									// on the Consultations tab reads as if the whole page were empty.
+									purpose === "consultation"
+										? "consultations"
+										: purpose === "notarization"
+											? "notarizations"
+											: "review requests"
+								} yet.`
+							)}
 						</div>
 					) : (
 						<>
@@ -834,7 +845,7 @@ function DocumentReviewSearchField({
 	onChange: (value: string) => void
 }) {
 	return (
-		<InputGroup className="bg-card h-10 w-full rounded-xl sm:w-auto sm:min-w-64 sm:max-w-md sm:flex-1">
+		<InputGroup className="bg-card h-10 w-full rounded-xl sm:w-auto sm:max-w-md sm:min-w-64 sm:flex-1">
 			<InputGroupAddon aria-hidden>
 				<HugeiconsIcon icon={Search01Icon} className="size-4" />
 			</InputGroupAddon>

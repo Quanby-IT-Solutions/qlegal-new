@@ -17,6 +17,7 @@ import {
 	DocumentSigningDetailsSchema,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	isConsultationDurationMinutes,
+	isEnpAvailableDocumentsRole,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
@@ -32,6 +33,7 @@ import {
 	sessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
 	syncParticipantsToClientMode,
+	toAvailableDocumentRows,
 	validateHybridParticipants,
 	validateSessionSignerRolesForSigningMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
@@ -45,6 +47,7 @@ import {
 	type ApproveDocumentReviewQuicksignBootstrap,
 	type ApproveDocumentReviewRequest,
 	type ApproveDocumentReviewRequestResponse,
+	type AvailableDocument,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -891,6 +894,21 @@ export class DocumentReviewRequestsService {
 			// is in neither set, so the upload can appear again.
 			return !viewerApprovals.blockedIds.has(request.id)
 		})
+	}
+
+	/**
+	 * ENP Available Documents. Same open-pool visibility as `list` — not a second query.
+	 * Clients, principals, and admins are forbidden. Rows are metadata only.
+	 */
+	async listAvailableDocuments(ctx: QlegalSessionContext | null): Promise<AvailableDocument[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!isEnpAvailableDocumentsRole(ctx.role)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Available documents are limited to Electronic Notaries",
+			})
+		}
+		const visible = await this.list(ctx)
+		return toAvailableDocumentRows(visible, ctx.userId, Date.now())
 	}
 
 	async listEdstDocuments(

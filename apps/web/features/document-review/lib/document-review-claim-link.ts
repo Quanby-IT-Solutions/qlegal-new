@@ -1,16 +1,16 @@
-/** Query flag: ENP opens upload detail → claim (if open) → send-quote dialog. */
+import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
+
+/** Query flag on legacy claim links. ENPs are redirected to Available Documents. */
 export const DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM = "claimAndQuote"
-/** The client's share-link secret. Opening the link starts claim-and-quote. */
+/** The client's share-link secret. Claim no longer requires it; kept for old links. */
 export const DOCUMENT_REVIEW_CLAIM_TOKEN_PARAM = "claimToken"
 
+/** Notary share links open Available Documents, the only claim entry. */
 export function buildDocumentReviewClaimAndQuotePath(
 	reviewRequestId: string,
-	claimToken?: string | null
+	_claimToken?: string | null
 ): string {
-	const id = reviewRequestId.trim()
-	const base = `/upload-document/${id}?${DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM}=1`
-	const token = claimToken?.trim()
-	return token ? `${base}&${DOCUMENT_REVIEW_CLAIM_TOKEN_PARAM}=${encodeURIComponent(token)}` : base
+	return availableDocumentsHref(reviewRequestId)
 }
 
 /** Absolute URL for QR / clipboard. Prefer browser origin so local/staging/prod stay correct. */

@@ -55,6 +55,10 @@ import {
 	buildIenSignHref,
 	viewerIsHybridIenBookingClient,
 } from "@/features/appointments/lib/meeting-access"
+import {
+	availableDocumentsHref,
+	enpShouldLeaveOpenPoolDetail,
+} from "@/features/available-documents/lib/available-documents-route"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientIenSignActions } from "@/features/document-review/components/client-ien-sign-actions"
 import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
@@ -329,75 +333,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	React.useEffect(() => {
 		if (!claimAndQuoteRequested || claimAndQuoteHandledRef.current) return
-		if (profileQ.isPending || requestQ.isPending) return
-
-		if (requestQ.isError || !request) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Could not open this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		if (!isEnp) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Sign in as a certified Electronic Notary to approve this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
-
-		if (request.status === "open") {
-			claimAndQuoteHandledRef.current = true
-			void claimMutation
-				.mutateAsync({ id: request.id, claimToken: claimTokenFromLink })
-				.then(updated => {
-					const waiting = clientMustDecideAssignedEnp(updated)
-					toast.success(
-						waiting
-							? "Upload approved — waiting for the client to accept you"
-							: "Upload approved — send your quote"
-					)
-					if (!waiting) setSendQuoteOpen(true)
-					void requestQ.refetch()
-				})
-				.catch(error => {
-					// Surfaces the server's reason (e.g. reserved for another notary's
-					// turn) instead of a generic failure that reads like a bug.
-					toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
-				})
-				.finally(() => {
-					clearClaimAndQuoteParam()
-				})
-			return
-		}
+		if (profileQ.isPending) return
 
 		claimAndQuoteHandledRef.current = true
-
-		if (request.status === "pending" && assignedToMe && !clientMustDecideAssignedEnp(request)) {
-			setSendQuoteOpen(true)
-		} else if (request.status === "pending" && assignedToMe) {
-			toast.message("Waiting for the client to accept you before you can send a quote.")
-		} else if (assignedToMe) {
-			toast.message("This upload is already past the quote step.")
-		} else {
-			toast.error("This upload is no longer available for approval.")
+		if (isEnp) {
+			router.replace(availableDocumentsHref(reviewRequestId) as Route)
+			return
 		}
+
+		toast.error("Sign in as a certified Electronic Notary to approve this upload.")
 		clearClaimAndQuoteParam()
-		// Intentionally omit router — run once per claimAndQuote open.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
-	}, [
-		claimAndQuoteRequested,
-		claimMutation,
-		isEnp,
-		profile?.id,
-		profileQ.isPending,
-		request,
-		requestQ,
-		requestQ.isError,
-		requestQ.isPending,
-		reviewRequestId,
-	])
+		// Old claim links redirect ENPs to Available Documents instead of claiming here.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link redirect
+	}, [claimAndQuoteRequested, isEnp, profileQ.isPending, reviewRequestId, router])
+
+	React.useEffect(() => {
+		if (!isEnp || !request || !enpShouldLeaveOpenPoolDetail(request)) return
+		router.replace(availableDocumentsHref(request.id) as Route)
+	}, [isEnp, request, router])
 
 	if (requestQ.isPending) {
 		return <DocumentReviewDetailSkeleton />
@@ -768,7 +721,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Review quote
 						</Button>
 					) : null}
-					{isEnp && request.status === "open" ? (
+					{isEnp && request.status === "open" && request.enpId ? (
 						<Button
 							type="button"
 							onClick={() => void approveUpload()}

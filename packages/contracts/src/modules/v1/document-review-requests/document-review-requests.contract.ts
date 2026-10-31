@@ -7,6 +7,7 @@ import {
 	ListAppointmentEdstDocumentsSchema,
 	UpdateAppointmentDocumentEdstSchema,
 } from "../appointments/edst.schema.js"
+import { AvailableDocumentSchema } from "./available-documents.js"
 import {
 	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
@@ -55,6 +56,16 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.output(z.array(DocumentReviewRequestSchema)),
+
+	listAvailableDocuments: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/enp/available-documents",
+			summary:
+				"ENP lists unclaimed open-pool documents by type. Other roles are forbidden. File contents stay on the existing review access rules.",
+			tags: ["Document Review Requests"],
+		})
+		.output(z.array(AvailableDocumentSchema)),
 
 	get: oc
 		.route({

@@ -10,6 +10,7 @@ import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
 	Coupon01FreeIcons,
+	File01Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -93,6 +94,7 @@ interface EnpSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
+	"/available-documents": File01Icon,
 	"/book-appointments": Upload04Icon,
 	"/signed": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
@@ -111,6 +113,7 @@ const enpNavGroups = [
 		label: "Work",
 		hrefs: [
 			"/appointments",
+			"/available-documents",
 			"/book-appointments",
 			"/signed",
 			"/recordings",
@@ -128,7 +131,14 @@ const lawyerNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
+		hrefs: [
+			"/appointments",
+			"/available-documents",
+			"/book-appointments",
+			"/signed",
+			"/recordings",
+			"/legal-templates",
+		],
 	},
 	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
 ] as const

@@ -73,6 +73,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.listAvailableDocuments)
+	async listAvailableDocuments(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listAvailableDocuments).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listAvailableDocuments(qlegal)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.get).handler(async ({ input, context }) => {

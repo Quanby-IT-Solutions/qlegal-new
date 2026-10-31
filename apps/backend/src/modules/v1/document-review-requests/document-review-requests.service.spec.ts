@@ -55,6 +55,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})
 
+	it("guards available documents to ENPs and reuses the open-pool list", () => {
+		const fn = source.slice(
+			source.indexOf("async listAvailableDocuments("),
+			source.indexOf("async listEdstDocuments(")
+		)
+		expect(fn).toContain("isEnpAvailableDocumentsRole")
+		expect(fn).toContain('throw new ORPCError("FORBIDDEN"')
+		expect(fn).toContain("await this.list(ctx)")
+		expect(fn).toContain("toAvailableDocumentRows")
+		expect(fn).not.toContain("fileObjectId")
+	})
+
 	it("gates marketplace claim on active firm context, not mere firm membership", () => {
 		const claimFn = source.slice(
 			source.indexOf("async claim("),

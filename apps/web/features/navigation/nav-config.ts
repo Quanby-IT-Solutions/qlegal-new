@@ -44,6 +44,7 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Available Documents", href: "/available-documents" as Route },
 	{ label: "Transactions", href: "/book-appointments" as Route },
 	{ label: "Notarized", href: "/signed" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },

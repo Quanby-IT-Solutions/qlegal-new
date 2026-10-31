@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { UserProfile } from "@repo/contracts"
+import { isUnclaimedOpenPoolRequest, type UserProfile } from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -38,8 +38,13 @@ export function useScopedDocumentReviewRequests({ asPrincipal = false, bothSides
 			// Keep every row: the viewer's own uploads sit beside their clients'.
 		} else if (viewerId && asPrincipal) all = all.filter(r => r.clientId === viewerId)
 		else if (viewerId && isEnp) all = all.filter(r => r.clientId !== viewerId)
+		if (isEnp && viewerId) {
+			all = all.filter(
+				request => !(isUnclaimedOpenPoolRequest(request) && request.clientId !== viewerId)
+			)
+		}
 		if (!consultationsOnly) return all
-		return all.filter(r => isConsultationOnlyPurpose(r.appointmentPurpose))
+		return all.filter(request => isConsultationOnlyPurpose(request.appointmentPurpose))
 	}, [listQuery.data, viewerId, asPrincipal, bothSides, isEnp, consultationsOnly])
 
 	return { profile, isEnp, consultationsOnly, isFirmEnp, listQuery, requests }

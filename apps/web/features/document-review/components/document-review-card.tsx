@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -34,6 +35,7 @@ import { ExternalPaymentReviewCard } from "@/features/appointments/components/ex
 import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import { formatQuoteDeadline } from "@/features/appointments/lib/quote-payment-deadline"
+import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
 import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -231,7 +233,7 @@ function ReviewRequestFilesList({
 	isQuoted: boolean
 	fileBusy: { id: string; action: "view" | "download" } | null
 	onView?: (fileObjectId: string, displayName: string | null) => void
-	onDownload: (fileObjectId: string, name: string | null) => void
+	onDownload?: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	/** Set when the client may still swap files (before a quote is sent). */
 	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
@@ -253,7 +255,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -350,21 +352,23 @@ function ReviewRequestFilesList({
 													disabled={anyBusy}
 												/>
 											) : null}
-											<Button
-												type="button"
-												size="icon"
-												variant="ghost"
-												onClick={() => onDownload(f.fileObjectId, f.displayName)}
-												disabled={anyBusy}
-												aria-label={`Download ${f.displayName ?? "document"}`}
-												title="Download"
-											>
-												<HugeiconsIcon
-													icon={Download04FreeIcons}
-													className="size-4"
-													strokeWidth={2}
-												/>
-											</Button>
+											{onDownload ? (
+												<Button
+													type="button"
+													size="icon"
+													variant="ghost"
+													onClick={() => onDownload(f.fileObjectId, f.displayName)}
+													disabled={anyBusy}
+													aria-label={`Download ${f.displayName ?? "document"}`}
+													title="Download"
+												>
+													<HugeiconsIcon
+														icon={Download04FreeIcons}
+														className="size-4"
+														strokeWidth={2}
+													/>
+												</Button>
+											) : null}
 											<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 										</div>
 									)}
@@ -404,8 +408,11 @@ export function DocumentReviewCard({
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
+	const isUnclaimedPoolUpload = r.status === "open" && !r.enpId
 	const canReviewDocuments =
-		isEnp && (r.status === "open" || r.status === "pending" || r.status === "quote_sent")
+		isEnp &&
+		!isUnclaimedPoolUpload &&
+		(r.status === "open" || r.status === "pending" || r.status === "quote_sent")
 
 	React.useEffect(() => {
 		if (isEnp) return
@@ -549,6 +556,16 @@ export function DocumentReviewCard({
 		</Link>
 	) : null
 
+	const openPoolLink = (
+		<Link
+			href={availableDocumentsHref(r.id) as Route}
+			className={cn(buttonVariants({ size: "default", variant: "outline" }))}
+		>
+			<ActionIcon icon={ViewIcon} />
+			Available Documents
+		</Link>
+	)
+
 	const actionButtons = (
 		<>
 			{!isEnp && awaitingClientDecision ? (
@@ -600,7 +617,8 @@ export function DocumentReviewCard({
 					<DmPeerUnreadBadge peerUserId={r.clientId} />
 				</Button>
 			)}
-			{isEnp && r.status === "open" && (
+			{isEnp && isUnclaimedPoolUpload ? openPoolLink : null}
+			{isEnp && r.status === "open" && r.enpId ? (
 				<>
 					{viewDetailsLink}
 					<Button
@@ -619,7 +637,7 @@ export function DocumentReviewCard({
 						{approvePending ? "Approving…" : "Approve"}
 					</Button>
 				</>
-			)}
+			) : null}
 			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
 				<>
 					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
@@ -680,7 +698,7 @@ export function DocumentReviewCard({
 			<Card
 				size="sm"
 				className={cn(
-					"border-border bg-card shadow-xs gap-0 border py-0 ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
+					"border-border bg-card gap-0 border py-0 shadow-xs ring-0 data-[size=sm]:gap-0 data-[size=sm]:py-0",
 					isGrid ? "flex h-full flex-col" : "w-full",
 					approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 				)}
@@ -689,14 +707,14 @@ export function DocumentReviewCard({
 					<div className="space-y-1">
 						<div className="flex min-w-0 items-start justify-between gap-2">
 							<h3
-								className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
+								className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 								title={r.title}
 							>
 								{displayTitle}
 							</h3>
 							{statusBadge}
 						</div>
-						<p className="text-muted-foreground break-words text-sm leading-snug">{partyLine}</p>
+						<p className="text-muted-foreground text-sm leading-snug break-words">{partyLine}</p>
 					</div>
 
 					<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -1041,7 +1059,11 @@ export function DocumentReviewCard({
 									? (fileObjectId, displayName) => viewFile(fileObjectId, displayName)
 									: undefined
 							}
-							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+							onDownload={
+								isUnclaimedPoolUpload
+									? undefined
+									: (fileObjectId, name) => void downloadFile(fileObjectId, name)
+							}
 							compact={isGrid && r.files.length > 3}
 							stacked={isGrid}
 						/>
