@@ -208,7 +208,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 			>
 				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
 				{unreadCount > 0 ? (
-					<span className="bg-primary text-primary-foreground ring-background absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.5625rem] font-semibold tabular-nums ring-2">
+					<span className="bg-primary text-primary-foreground ring-background absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.6875rem] leading-none font-semibold tabular-nums ring-2">
 						{unreadCount > 9 ? "9+" : unreadCount}
 					</span>
 				) : null}
