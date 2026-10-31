@@ -69,10 +69,10 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 
 describe("buildNotarialRegisterHtml document title", () => {
 	it("marks a pre-signed document under the title", () => {
-		const html = buildNotarialRegisterHtml(
-			[{ ...registerAct(null), signingMode: "pre_signed" }],
-			{ profile, assetOrigin: "https://example.test" }
-		)
+		const html = buildNotarialRegisterHtml([{ ...registerAct(null), signingMode: "pre_signed" }], {
+			profile,
+			assetOrigin: "https://example.test",
+		})
 
 		expect(html).toContain("Affidavit of Loss")
 		expect(html).toContain("Pre Signed")
@@ -212,7 +212,9 @@ describe("buildNotarialRegisterHtml document information", () => {
 			{ profile, assetOrigin: "https://example.test" }
 		)
 
-		expect(html).toContain("19 Jan 2020<br />Lease Contract<br /><br />Principal: Ms. Juan Dela Cruz<br />Witness: Ms. Josefa Garcia")
+		expect(html).toContain(
+			"19 Jan 2020<br />Lease Contract<br /><br />Principal: Ms. Juan Dela Cruz<br />Witness: Ms. Josefa Garcia"
+		)
 	})
 })
 

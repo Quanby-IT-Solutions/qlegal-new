@@ -470,8 +470,8 @@ export function OrderFormContent() {
 									Order received
 								</p>
 								<p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm leading-relaxed dark:text-white/55">
-									Thanks for submitting your {brand.shortName} order form. Our partnerships team will
-									review your details and follow up soon.
+									Thanks for submitting your {brand.shortName} order form. Our partnerships team
+									will review your details and follow up soon.
 								</p>
 								<Button
 									type="button"

@@ -111,9 +111,7 @@ function UploadDetailPanel({ row }: { row: NotarizationUploadRow }) {
 				<DetailItem label="ENB signing" value={signingStatusLabel(row.signingStatus)} />
 			) : null}
 			<DetailItem label="Payment" value={paymentChannelLabel(row.paymentChannel)} />
-			{row.appointmentId ? (
-				<DetailItem label="Appointment ID" value={row.appointmentId} />
-			) : null}
+			{row.appointmentId ? <DetailItem label="Appointment ID" value={row.appointmentId} /> : null}
 			<DetailItem
 				label="Quote sent"
 				value={row.quoteSentAt ? formatManilaDateTime(row.quoteSentAt) : "—"}
@@ -126,7 +124,11 @@ function UploadDetailPanel({ row }: { row: NotarizationUploadRow }) {
 				<>
 					<DetailItem
 						label="Cancelled by"
-						value={row.cancelledBy ? row.cancelledBy.charAt(0).toUpperCase() + row.cancelledBy.slice(1) : "—"}
+						value={
+							row.cancelledBy
+								? row.cancelledBy.charAt(0).toUpperCase() + row.cancelledBy.slice(1)
+								: "—"
+						}
 					/>
 					<DetailItem label="Reason" value={row.cancelReason || "—"} />
 				</>
@@ -282,7 +284,7 @@ export function AdminNotarizationUploadProgress({
 								data.rows.map(row => (
 									<React.Fragment key={row.id}>
 										<TableRow
-											className="cursor-pointer hover:bg-muted/50"
+											className="hover:bg-muted/50 cursor-pointer"
 											onClick={() => toggleExpanded(row.id)}
 											title="Click to see detailed status"
 										>
@@ -295,23 +297,17 @@ export function AdminNotarizationUploadProgress({
 													title={row.clientEmail}
 												>
 													{row.clientName}
-													{row.appointmentPurpose === "consultation"
-														? " · Consultation"
-														: ""}
+													{row.appointmentPurpose === "consultation" ? " · Consultation" : ""}
 												</p>
 											</TableCell>
 											<TableCell className="whitespace-nowrap">
-												{row.enpName ?? (
-													<span className="text-muted-foreground">Not assigned</span>
-												)}
+												{row.enpName ?? <span className="text-muted-foreground">Not assigned</span>}
 											</TableCell>
 											<TableCell>
 												<StageProgress row={row} />
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-												{row.scheduledAt
-													? formatManilaDateTime(row.scheduledAt)
-													: "—"}
+												{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
 												{formatManilaDateTime(row.lastActivityAt)}

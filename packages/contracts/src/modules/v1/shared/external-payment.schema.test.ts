@@ -66,7 +66,11 @@ describe("ExternalPaymentDetailsSchema", () => {
 
 describe("SendBookingQuoteSchema payment channel", () => {
 	it("defaults to AltPayNet", () => {
-		const result = SendBookingQuoteSchema.parse({ id: "apt-1", ...SECRETARY, lineItems: [LINE_ITEM] })
+		const result = SendBookingQuoteSchema.parse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [LINE_ITEM],
+		})
 		expect(result.paymentChannel).toBe("altpaynet")
 		expect(result.externalPayment).toBeUndefined()
 	})

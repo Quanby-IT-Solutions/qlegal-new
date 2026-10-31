@@ -1,3 +1,5 @@
+import { QuoteExpiryCron } from "./quote-expiry.cron"
+
 // The cron imports AppointmentsService only for DI typing, but that pulls the
 // whole service graph down to env.config, which fail-fast-validates real env
 // vars jest does not have. Stub the config module so the import chain loads.
@@ -13,8 +15,6 @@ jest.mock("@/config/env.config", () => ({
 	),
 	publicAppUrl: () => "http://localhost:3000",
 }))
-
-import { QuoteExpiryCron } from "./quote-expiry.cron"
 
 const expireUnpaidQuotes = jest.fn()
 const withLock = jest.fn(async (_name: string, _ttl: number, fn: () => Promise<unknown>) => fn())

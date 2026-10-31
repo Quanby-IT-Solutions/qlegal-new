@@ -66,5 +66,4 @@ export class WalletController {
 			return runOrpcHandler(() => this.service.listEnpEarningsLedger(ctx, input))
 		})
 	}
-
 }

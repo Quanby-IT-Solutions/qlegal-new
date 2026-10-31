@@ -158,7 +158,9 @@ describe("doconchain notarial templates", () => {
 			pageCount: 3,
 			parcelCount: 1,
 		})
-		expect(certificate.mainText).toContain("<u>**18th**</u> day of <u>**August**</u>, 20<u>**26**</u>")
+		expect(certificate.mainText).toContain(
+			"<u>**18th**</u> day of <u>**August**</u>, 20<u>**26**</u>"
+		)
 		expect(certificate.additionalTexts?.[0]).toContain(
 			"consisting of <u>**three**</u> (<u>**3**</u>) pages"
 		)
@@ -254,9 +256,7 @@ describe("doconchain notarial templates", () => {
 				pdf,
 			})
 			expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
-			expect(body.toString("utf8")).toContain(
-				`name="notarial_template"\r\n\r\n${template}\r\n`
-			)
+			expect(body.toString("utf8")).toContain(`name="notarial_template"\r\n\r\n${template}\r\n`)
 		}
 	})
 

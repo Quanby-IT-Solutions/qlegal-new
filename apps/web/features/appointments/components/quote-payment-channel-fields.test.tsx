@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
 
 import type { ClientBillingAvailableCompany } from "@repo/contracts"
 
@@ -64,9 +64,7 @@ describe("QuotePaymentChannelFields", () => {
 	it("lists companies under billing arrangement and omits one-transaction", async () => {
 		const user = userEvent.setup()
 		render(<Harness onResolve={vi.fn()} />)
-		await user.click(
-			screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i })
-		)
+		await user.click(screen.getByRole("radio", { name: /Billing arrangement \(paid outside/i }))
 		expect(screen.getByRole("combobox", { name: "Billing company" })).toHaveTextContent(
 			/Acme Holdings.*₱20,000 left/
 		)

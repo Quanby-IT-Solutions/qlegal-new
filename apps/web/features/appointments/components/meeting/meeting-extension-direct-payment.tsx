@@ -117,7 +117,8 @@ export function MeetingExtensionDirectPayment({
 				<form className="space-y-3" onSubmit={e => void handleSubmit(e)} noValidate>
 					{summary.proofStatus === "rejected" ? (
 						<p className="text-destructive text-xs" role="alert">
-							{summary.rejectionReason ?? "The notary could not confirm that payment. Upload a new proof."}
+							{summary.rejectionReason ??
+								"The notary could not confirm that payment. Upload a new proof."}
 						</p>
 					) : null}
 					<div className="space-y-1.5">
@@ -150,7 +151,12 @@ export function MeetingExtensionDirectPayment({
 							{error}
 						</p>
 					) : null}
-					<Button type="submit" size="sm" className="w-full" disabled={uploading || submit.isPending}>
+					<Button
+						type="submit"
+						size="sm"
+						className="w-full"
+						disabled={uploading || submit.isPending}
+					>
 						{uploading || submit.isPending ? "Sending…" : "Submit proof of payment"}
 					</Button>
 				</form>
@@ -162,11 +168,16 @@ export function MeetingExtensionDirectPayment({
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								Check that ₱50 arrived
-								{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""} before confirming.
-								Confirming starts the next 30 minutes and charges 1 Qredit.
+								{summary.referenceNo ? ` (reference ${summary.referenceNo})` : ""} before
+								confirming. Confirming starts the next 30 minutes and charges 1 Qredit.
 							</p>
 							<div className="flex flex-wrap gap-2">
-								<Button type="button" variant="outline" size="sm" onClick={() => setProofOpen(true)}>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => setProofOpen(true)}
+								>
 									View proof
 								</Button>
 								<Button
@@ -175,9 +186,12 @@ export function MeetingExtensionDirectPayment({
 									disabled={confirm.isPending || reject.isPending}
 									onClick={() =>
 										confirm.mutate(undefined as never, {
-											onSuccess: () => toast.success("Payment confirmed. The next 30 minutes have started."),
+											onSuccess: () =>
+												toast.success("Payment confirmed. The next 30 minutes have started."),
 											onError: err =>
-												toast.error(getOrpcMutationErrorMessage(err, "Could not confirm the payment")),
+												toast.error(
+													getOrpcMutationErrorMessage(err, "Could not confirm the payment")
+												),
 										})
 									}
 								>
@@ -226,7 +240,9 @@ export function MeetingExtensionDirectPayment({
 												setReason("")
 											},
 											onError: err =>
-												toast.error(getOrpcMutationErrorMessage(err, "Could not reject the payment")),
+												toast.error(
+													getOrpcMutationErrorMessage(err, "Could not reject the payment")
+												),
 										}
 									)
 								}}

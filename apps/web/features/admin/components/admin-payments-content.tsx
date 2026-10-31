@@ -170,7 +170,7 @@ export function AdminPaymentsContent() {
 
 	return (
 		<div className="min-w-0 space-y-6">
-			<section className="grid overflow-hidden rounded-xl border bg-card sm:grid-cols-3">
+			<section className="bg-card grid overflow-hidden rounded-xl border sm:grid-cols-3">
 				<div className="px-5 py-4">
 					<p className="text-muted-foreground text-sm">Collected</p>
 					<p className="mt-1 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums dark:text-emerald-400">

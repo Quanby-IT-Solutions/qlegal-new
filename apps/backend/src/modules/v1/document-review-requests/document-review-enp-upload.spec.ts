@@ -31,9 +31,7 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		return node
 	})
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-		Promise.resolve()
-			.then(result)
-			.then(resolve, reject)
+		Promise.resolve().then(result).then(resolve, reject)
 	return node
 }
 
@@ -498,7 +496,9 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 		const result = await service.cancel({ userId: "client-1" } as never, "rev-1")
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
-		expect(state.updates.find(update => update.table === documentReviewRequests)?.values).toMatchObject({
+		expect(
+			state.updates.find(update => update.table === documentReviewRequests)?.values
+		).toMatchObject({
 			status: "cancelled",
 		})
 		expect(result).toMatchObject({ status: "cancelled" })

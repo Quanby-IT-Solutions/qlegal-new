@@ -3,7 +3,6 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
 
 import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, type TokenPurchaseStatus } from "@repo/contracts"
-
 import {
 	appointments,
 	clientTokenLedger,
@@ -302,7 +301,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 
 			const tokens = attached.reduce((sum, row) => sum + row.postpaidTokens, 0)
 			if (tokens <= 0) {
-				if (inserted) await tx.delete(postpaidStatements).where(eq(postpaidStatements.id, inserted.id))
+				if (inserted)
+					await tx.delete(postpaidStatements).where(eq(postpaidStatements.id, inserted.id))
 				return false
 			}
 
@@ -359,7 +359,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					},
 					updatedAt: now,
 				})
-				.where(and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "pending_issue")))
+				.where(
+					and(
+						eq(postpaidStatements.id, statement.id),
+						eq(postpaidStatements.status, "pending_issue")
+					)
+				)
 				.returning()
 			if (row) await this.notifyIssued(row)
 			return Boolean(row)
@@ -433,7 +438,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					metadata: { ...(statement.metadata ?? {}), lastError: null },
 					updatedAt: new Date(),
 				})
-				.where(and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "pending_issue")))
+				.where(
+					and(
+						eq(postpaidStatements.id, statement.id),
+						eq(postpaidStatements.status, "pending_issue")
+					)
+				)
 				.returning()
 			if (row) await this.notifyIssued(row)
 			return Boolean(row)
@@ -617,7 +627,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return settled
 	}
 
-	private async markStatementPaid(statement: StatementRow, now: Date): Promise<StatementRow | null> {
+	private async markStatementPaid(
+		statement: StatementRow,
+		now: Date
+	): Promise<StatementRow | null> {
 		if (statement.status !== "issued" && statement.status !== "overdue") return null
 		const [row] = await db
 			.update(postpaidStatements)
@@ -667,9 +680,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			const [row] = await tx
 				.update(postpaidStatements)
 				.set({ status: "settled", settledAt: now, updatedAt: now })
-				.where(
-					and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "paid"))
-				)
+				.where(and(eq(postpaidStatements.id, statement.id), eq(postpaidStatements.status, "paid")))
 				.returning()
 			if (!row) return null
 
@@ -960,7 +971,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				updatedAt: now,
 			})
 			.returning()
-		if (!created) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not start the bank transfer" })
+		if (!created)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not start the bank transfer" })
 
 		await db
 			.update(postpaidStatements)
@@ -1012,7 +1024,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		}
 	}
 
-	async adminLiftSuspension(userId: string, workspaceSubOrgId: string): Promise<{ lifted: boolean }> {
+	async adminLiftSuspension(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<{ lifted: boolean }> {
 		const lifted = await db
 			.update(clientTokenWallets)
 			.set({ postpaidSuspendedAt: null, updatedAt: new Date() })
@@ -1134,7 +1149,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				usageUrl: `${publicAppUrl()}/tokens/usage`,
 			})
 		} catch (e) {
-			this.log.warn(`postpaid email postpaid_limit_warning failed user=${userId}: ${errorMessage(e)}`)
+			this.log.warn(
+				`postpaid email postpaid_limit_warning failed user=${userId}: ${errorMessage(e)}`
+			)
 		}
 	}
 
@@ -1228,7 +1245,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.orderBy(desc(postpaidStatements.periodStart))
 				.limit(input.limit)
 				.offset(input.offset),
-			db.select({ n: sql<number>`count(*)::int` }).from(postpaidStatements).where(where),
+			db
+				.select({ n: sql<number>`count(*)::int` })
+				.from(postpaidStatements)
+				.where(where),
 		])
 		return { items: rows.map(toStatementView), total: totalRow?.n ?? 0 }
 	}
@@ -1309,7 +1329,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return items
 	}
 
-	private async loadUsageSubtotals(where: ReturnType<typeof and>): Promise<PostpaidUsageSubtotal[]> {
+	private async loadUsageSubtotals(
+		where: ReturnType<typeof and>
+	): Promise<PostpaidUsageSubtotal[]> {
 		const rows = await db
 			.select({
 				entryType: clientTokenLedger.entryType,
@@ -1363,7 +1385,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		statementId: string
 	): Promise<{ filename: string; csv: string }> {
 		const { statement, workspaceSubOrgId } = await this.loadOwnStatement(ctx, statementId)
-		const items = await this.loadUsageRows(this.usageWhere(ctx.userId, workspaceSubOrgId, statement.id))
+		const items = await this.loadUsageRows(
+			this.usageWhere(ctx.userId, workspaceSubOrgId, statement.id)
+		)
 		const header = [
 			"Date",
 			"Charge",
@@ -1448,7 +1472,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				...extraVars,
 			})
 		} catch (e) {
-			this.log.warn(`postpaid email ${template} failed statement=${statement.id}: ${errorMessage(e)}`)
+			this.log.warn(
+				`postpaid email ${template} failed statement=${statement.id}: ${errorMessage(e)}`
+			)
 		}
 	}
 
@@ -1487,7 +1513,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const status = await loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId)
 		if (!status.moduleEnabled || !status.isEnp) {
-			throw new ORPCError("FORBIDDEN", { message: "Postpaid billing is not available on this account." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Postpaid billing is not available on this account.",
+			})
 		}
 		if (status.suspended) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1499,7 +1527,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.insert(postpaidReloadRequests)
 				.values({ userId: ctx.userId, workspaceSubOrgId, requestedTokens })
 				.returning()
-			if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request." })
+			if (!row)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request." })
 			this.log.log(
 				`Postpaid reload requested user=${ctx.userId} ws=${workspaceSubOrgId} tokens=${requestedTokens}`
 			)
@@ -1638,7 +1667,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			const status = await loadPostpaidWalletStatus(approved.userId, approved.workspaceSubOrgId)
 			await this.syncPostpaidLimitWarning(approved.userId, approved.workspaceSubOrgId, status)
 		} catch (e) {
-			this.log.warn(`postpaid limit warning sync failed user=${approved.userId}: ${errorMessage(e)}`)
+			this.log.warn(
+				`postpaid limit warning sync failed user=${approved.userId}: ${errorMessage(e)}`
+			)
 		}
 		await this.notifyReloadDecided(approved)
 		return toReloadRequestView(approved)
@@ -1689,13 +1720,17 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			await this.email.sendTransactional(user.email, "postpaid_reload_decided", {
 				name: user.name,
 				approved: String(approved),
-				tokens: String(approved ? (row.approvedTokens ?? row.requestedTokens) : row.requestedTokens),
+				tokens: String(
+					approved ? (row.approvedTokens ?? row.requestedTokens) : row.requestedTokens
+				),
 				limitTokens: String(row.limitAfterTokens ?? ""),
 				reason: row.rejectedReason ?? "",
 				usageUrl: `${publicAppUrl()}/tokens/usage`,
 			})
 		} catch (e) {
-			this.log.warn(`postpaid email postpaid_reload_decided failed request=${row.id}: ${errorMessage(e)}`)
+			this.log.warn(
+				`postpaid email postpaid_reload_decided failed request=${row.id}: ${errorMessage(e)}`
+			)
 		}
 	}
 

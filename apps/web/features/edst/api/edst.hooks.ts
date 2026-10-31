@@ -6,8 +6,8 @@ import type {
 	UpdateAppointmentDocumentEdst,
 } from "@repo/contracts"
 
-import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any

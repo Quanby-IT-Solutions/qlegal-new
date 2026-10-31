@@ -44,7 +44,9 @@ export function BillingStatementsContent() {
 					</ul>
 				</section>
 			) : null}
-			{statementsQ.isLoading ? <p className="text-muted-foreground text-sm">Loading statements…</p> : null}
+			{statementsQ.isLoading ? (
+				<p className="text-muted-foreground text-sm">Loading statements…</p>
+			) : null}
 			{statementsQ.isError ? (
 				<p className="text-destructive text-sm">Could not load billing statements.</p>
 			) : null}
@@ -56,14 +58,15 @@ export function BillingStatementsContent() {
 					<li key={statement.id}>
 						<Link
 							href={`/billing-statements/${statement.id}`}
-							className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-3 text-sm hover:bg-muted/40"
+							className="hover:bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-3 text-sm"
 						>
 							<span>
 								<span className="font-medium">{statement.periodLabel}</span>
 								<span className="text-muted-foreground block text-xs">{statement.enpName}</span>
 							</span>
 							<span className="tabular-nums">
-								{formatPhp(statement.arrangementPhp)} outside · {formatPhp(statement.platformDuePhp)} due
+								{formatPhp(statement.arrangementPhp)} outside ·{" "}
+								{formatPhp(statement.platformDuePhp)} due
 							</span>
 						</Link>
 					</li>

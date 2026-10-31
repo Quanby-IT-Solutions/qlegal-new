@@ -77,10 +77,7 @@ export function vpnInfoFromCheckResult(
 	return null
 }
 
-export function getVpnBlockReasonCopy({
-	result,
-	ipInfo,
-}: VpnBlockReasonInput): VpnBlockReasonCopy {
+export function getVpnBlockReasonCopy({ result, ipInfo }: VpnBlockReasonInput): VpnBlockReasonCopy {
 	if (ipInfo?.org === "WebRTC mismatch") {
 		return {
 			title: "Your browser and network IP do not match",

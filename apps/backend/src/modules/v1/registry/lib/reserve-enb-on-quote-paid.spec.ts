@@ -1,4 +1,7 @@
-import { AWAITING_NOTARIZATION_REASON, reserveEnbEntriesForPaidQuote } from "./reserve-enb-on-quote-paid"
+import {
+	AWAITING_NOTARIZATION_REASON,
+	reserveEnbEntriesForPaidQuote,
+} from "./reserve-enb-on-quote-paid"
 
 const selectLimit = jest.fn()
 const selectOrderBy = jest.fn()
@@ -65,7 +68,9 @@ jest.mock("./enb-entry-allocation.db", () => ({
 }))
 
 jest.mock("./enb-entry-allocation", () => {
-	const actual = jest.requireActual("./enb-entry-allocation") as typeof import("./enb-entry-allocation")
+	const actual = jest.requireActual(
+		"./enb-entry-allocation"
+	) as typeof import("./enb-entry-allocation")
 	return {
 		...actual,
 		allocateEnbEntries: jest.fn((cursor: unknown, count: number, date: Date) =>

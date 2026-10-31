@@ -6,7 +6,13 @@ export const postpaidChargeLabel = qreditChargeLabel
 /** Per-charge-type subtotals, largest first. */
 export function summarizePostpaidUsage(
 	rows: { entryType: string; count: number; postpaidTokens: number }[]
-): { entryType: string; chargeLabel: string; count: number; postpaidTokens: number; postpaidPhp: number }[] {
+): {
+	entryType: string
+	chargeLabel: string
+	count: number
+	postpaidTokens: number
+	postpaidPhp: number
+}[] {
 	return rows
 		.filter(row => row.postpaidTokens > 0)
 		.map(row => ({

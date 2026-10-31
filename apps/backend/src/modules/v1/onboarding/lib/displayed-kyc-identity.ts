@@ -13,9 +13,7 @@ type ClientRow = typeof clientProfiles.$inferSelect
 
 export type DisplayedKycKind = "enp" | "client"
 
-export type DisplayedKycTarget =
-	| { kind: "enp"; row: EnpRow }
-	| { kind: "client"; row: ClientRow }
+export type DisplayedKycTarget = { kind: "enp"; row: EnpRow } | { kind: "client"; row: ClientRow }
 
 /** Returned when a new attempt is blocked because HyperVerge is still deciding. */
 export const KYC_AWAITING_REVIEW_MESSAGE =
@@ -61,10 +59,15 @@ export function selectDisplayedKycIdentity(
 	return null
 }
 
-export function isKycAwaitingHypervergeDecision(txn: {
-	status: string
-	rawResponseJson: unknown
-} | null | undefined): boolean {
+export function isKycAwaitingHypervergeDecision(
+	txn:
+		| {
+				status: string
+				rawResponseJson: unknown
+		  }
+		| null
+		| undefined
+): boolean {
 	if (!txn || (txn.status !== "needs_review" && txn.status !== "success")) return false
 	return !isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)
 }
@@ -119,16 +122,10 @@ export async function persistKycIdentityPatch(
 	executor: IdentityExecutor = db
 ): Promise<void> {
 	if (kind === "enp") {
-		await executor
-			.update(enpProfiles)
-			.set(patch)
-			.where(eq(enpProfiles.userId, userId))
+		await executor.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, userId))
 		return
 	}
-	await executor
-		.update(clientProfiles)
-		.set(patch)
-		.where(eq(clientProfiles.userId, userId))
+	await executor.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
 }
 
 /**

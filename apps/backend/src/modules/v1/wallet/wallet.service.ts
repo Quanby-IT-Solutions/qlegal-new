@@ -258,8 +258,6 @@ export class WalletService {
 	 * Sum of wallet amounts already applied to this appointment (for payment status).
 	 */
 
-
-
 	async getClientCancelPreview(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string

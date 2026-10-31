@@ -30,8 +30,16 @@ function chain(result: () => unknown, onArg?: (v: Row) => void) {
 
 const tx = {
 	select: (fields?: Row) => chain(() => (fields && "id" in fields ? existingLedger : walletRows)),
-	update: () => chain(() => undefined, v => updates.push(v)),
-	insert: () => chain(() => undefined, v => inserts.push(v)),
+	update: () =>
+		chain(
+			() => undefined,
+			v => updates.push(v)
+		),
+	insert: () =>
+		chain(
+			() => undefined,
+			v => inserts.push(v)
+		),
 }
 
 jest.mock("@/common/database/database.client", () => ({
@@ -152,7 +160,9 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 		internals.billerooVoucherCountCached.mockResolvedValue(100)
 		walletRows.push({ ...WALLET })
 
-		await expect(svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })).resolves.toMatchObject({
+		await expect(
+			svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })
+		).resolves.toMatchObject({
 			availableTokens: 103,
 			pendingApprovalTokens: 10,
 			billerooAvailableVouchers: 100,
@@ -231,9 +241,11 @@ describe("Billeroo generate webhook credit", () => {
 			billerooAvailableVouchers: 110,
 		}))
 
-		await expect(
-			internals.creditBillerooPurchasePending(intent, "ws-1", 10)
-		).resolves.toEqual({ credited: true, availableTokens: 3, tokenDebt: 0 })
+		await expect(internals.creditBillerooPurchasePending(intent, "ws-1", 10)).resolves.toEqual({
+			credited: true,
+			availableTokens: 3,
+			tokenDebt: 0,
+		})
 		expect(creditPending).toHaveBeenCalledWith(
 			tx,
 			expect.objectContaining({ userId: "enp-1", workspaceSubOrgId: "ws-1", creditTokens: 10 })

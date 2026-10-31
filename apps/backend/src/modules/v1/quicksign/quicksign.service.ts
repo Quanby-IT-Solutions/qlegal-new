@@ -37,7 +37,6 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
-import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
@@ -47,7 +46,6 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	doconchainProjectPlotLinkNeedsRecreate,
 	generateDoconchainPlotLink,
@@ -58,6 +56,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { toDoconchainThrottleUserMessage } from "@/services/doconchain/lib/doconchain-throttle-user-message"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -80,6 +79,7 @@ import {
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presence.service"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
+import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { formatIenScheduleLabel } from "../appointments/lib/reschedule-ien-signer-slots"
@@ -1648,10 +1648,7 @@ export class QuicksignService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			const throttled = toDoconchainThrottleUserMessage(msg)
-			throwQuicksign(
-				"DC_PROJECT_CREATE_FAILED",
-				throttled ?? `Retry failed: ${msg.slice(0, 280)}`
-			)
+			throwQuicksign("DC_PROJECT_CREATE_FAILED", throttled ?? `Retry failed: ${msg.slice(0, 280)}`)
 		}
 	}
 
@@ -2142,8 +2139,7 @@ export class QuicksignService {
 		}
 
 		const enpForRole = await this.loadEnpRow(enpUserId)
-		const isEnpSigner =
-			enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
+		const isEnpSigner = enpForRole?.email?.trim().toLowerCase() === input.email.trim().toLowerCase()
 		const presignedParty = !isEnpSigner && row.signingMode === "pre_signed"
 		if (!presignedParty) {
 			try {

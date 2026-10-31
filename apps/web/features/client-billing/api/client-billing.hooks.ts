@@ -47,7 +47,10 @@ export function useBillingEligibleClientsQuery(search: string, enabled: boolean)
 	})
 }
 
-export function useClientBillingEligibilityQuery(clientUserId: string | undefined, enabled: boolean) {
+export function useClientBillingEligibilityQuery(
+	clientUserId: string | undefined,
+	enabled: boolean
+) {
 	return useQuery<ClientBillingEligibility>({
 		queryKey: ["client-billing", "eligibility", clientUserId],
 		queryFn: () => billingApi().getClientEligibility({ clientUserId }),
@@ -120,9 +123,8 @@ export function useEndBillingRetainerMutation() {
 export function useUpdateBillingRetainerCoverageMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (
-			input: UpdateClientBillingRetainerCoverageInput
-		): Promise<ClientBillingRetainer> => billingApi().updateRetainerCoverage(input),
+		mutationFn: (input: UpdateClientBillingRetainerCoverageInput): Promise<ClientBillingRetainer> =>
+			billingApi().updateRetainerCoverage(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: ["client-billing"] })
 		},

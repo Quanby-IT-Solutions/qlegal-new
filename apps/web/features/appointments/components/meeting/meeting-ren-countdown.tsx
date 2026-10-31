@@ -31,8 +31,7 @@ const TIME_WARNINGS: { atSeconds: number; message: string; tone: "warning" | "er
 	},
 	{
 		atSeconds: 0,
-		message:
-			"Time is up. The notary can add another 30 minutes, or the session will end shortly.",
+		message: "Time is up. The notary can add another 30 minutes, or the session will end shortly.",
 		tone: "error",
 	},
 ]

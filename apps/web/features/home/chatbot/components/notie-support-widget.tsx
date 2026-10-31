@@ -66,7 +66,11 @@ export function NotieSupportWidget() {
 
 			{!isOpen && showGreeting ? (
 				<div className="bg-background flex w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg">
-					<button type="button" onClick={toggleChat} className="flex-1 text-left text-sm leading-snug">
+					<button
+						type="button"
+						onClick={toggleChat}
+						className="flex-1 text-left text-sm leading-snug"
+					>
 						Hello! How can {brand.name} assist you today?
 					</button>
 					<button

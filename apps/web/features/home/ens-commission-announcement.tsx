@@ -233,7 +233,10 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 											</CarouselItem>
 										))}
 									</CarouselContent>
-									<CarouselPrevious className="left-1 sm:-left-12" aria-label="Previous event poster" />
+									<CarouselPrevious
+										className="left-1 sm:-left-12"
+										aria-label="Previous event poster"
+									/>
 									<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
 								</Carousel>
 								<p className="text-muted-foreground mt-3 text-center text-xs">

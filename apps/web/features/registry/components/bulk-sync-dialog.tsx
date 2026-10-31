@@ -150,7 +150,10 @@ export function BulkSyncDialog({
 													Synced
 												</Badge>
 											) : status === "failed" ? (
-												<Badge variant="destructive" className="h-5 px-1.5 text-[0.625rem] font-normal">
+												<Badge
+													variant="destructive"
+													className="h-5 px-1.5 text-[0.625rem] font-normal"
+												>
 													Failed
 												</Badge>
 											) : (

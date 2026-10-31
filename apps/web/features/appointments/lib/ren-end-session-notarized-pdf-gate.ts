@@ -42,9 +42,7 @@ export function documentIsPreSignedForNotarizedPdf(doc: RenNotarizedPdfGateDoc):
 }
 
 export function documentHasDoconchainProjectForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
-	return (
-		doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
-	)
+	return doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
 }
 
 /** Signing finished and a sealed PDF is expected for this instrument. */

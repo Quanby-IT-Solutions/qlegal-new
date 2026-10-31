@@ -52,9 +52,7 @@ export function AdminEnpNotarialBooksContent() {
 	const books = booksQ.data ?? []
 	const rows = React.useMemo(() => {
 		const acts = bookQ.data?.acts ?? []
-		return acts
-			.map(mapApiRegistryActToRow)
-			.sort((a, b) => a.registryNo.localeCompare(b.registryNo))
+		return acts.map(mapApiRegistryActToRow).sort((a, b) => a.registryNo.localeCompare(b.registryNo))
 	}, [bookQ.data?.acts])
 
 	const handleExport = React.useCallback(() => {
@@ -126,9 +124,7 @@ export function AdminEnpNotarialBooksContent() {
 			{booksQ.isError ? (
 				<p className="text-destructive text-sm">
 					Could not load the ENP list.
-					{booksQ.error instanceof Error && booksQ.error.message
-						? ` ${booksQ.error.message}`
-						: ""}
+					{booksQ.error instanceof Error && booksQ.error.message ? ` ${booksQ.error.message}` : ""}
 				</p>
 			) : null}
 			{booksQ.isSuccess && books.length === 0 ? (

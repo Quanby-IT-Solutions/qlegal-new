@@ -38,14 +38,19 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
-import { billingPeriodContaining, billingPeriodLabel, manilaDateStart, previousBillingPeriod } from "./lib/billing-period"
+import {
+	billingPeriodContaining,
+	billingPeriodLabel,
+	manilaDateStart,
+	previousBillingPeriod,
+} from "./lib/billing-period"
 import { retainerChargeToInsert } from "./lib/retainer-agreement"
 import { retainerPoolCoversAmount, retainerPoolRemainingPhp } from "./lib/retainer-pool"
 import { arrangementTotalPhp, PLATFORM_DUE_PHP } from "./lib/statement-math"
@@ -265,9 +270,7 @@ export class ClientBillingService {
 			notes: row.notes,
 			arrangementUnbilledPhp: unbilledPhp.get(row.id) ?? 0,
 			platformDuePhp: PLATFORM_DUE_PHP,
-			activeRetainer: active
-				? toRetainerView(active, usedMap?.get(active.id) ?? 0)
-				: null,
+			activeRetainer: active ? toRetainerView(active, usedMap?.get(active.id) ?? 0) : null,
 			createdAt: iso(row.createdAt),
 		}
 	}
@@ -305,9 +308,7 @@ export class ClientBillingService {
 		)
 		return {
 			items: await Promise.all(
-				rows.map(row =>
-					this.accountView(row, names, unbilled, activeRetainers, usageByRetainer)
-				)
+				rows.map(row => this.accountView(row, names, unbilled, activeRetainers, usageByRetainer))
 			),
 		}
 	}
@@ -517,7 +518,8 @@ export class ClientBillingService {
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, enpUserId))
 			.limit(1)
-		if (!enp) throw new ORPCError("FORBIDDEN", { message: "Only notaries can open billing accounts" })
+		if (!enp)
+			throw new ORPCError("FORBIDDEN", { message: "Only notaries can open billing accounts" })
 
 		const now = new Date()
 		const [existing] = await db
@@ -607,7 +609,9 @@ export class ClientBillingService {
 					accountId: row!.id,
 				})
 			}
-			this.events.emitToUser(row!.enpUserId, "client-billing:account-updated", { accountId: row!.id })
+			this.events.emitToUser(row!.enpUserId, "client-billing:account-updated", {
+				accountId: row!.id,
+			})
 			return this.accountView(row!)
 		} catch (error) {
 			if (isUniqueViolation(error)) {
@@ -651,7 +655,9 @@ export class ClientBillingService {
 			.where(
 				and(
 					inArray(users.id, [...ids]),
-					search ? or(ilike(users.name, `%${search}%`), ilike(users.email, `%${search}%`)) : undefined
+					search
+						? or(ilike(users.name, `%${search}%`), ilike(users.email, `%${search}%`))
+						: undefined
 				)
 			)
 			.orderBy(users.name)
@@ -731,8 +737,7 @@ export class ClientBillingService {
 			.limit(1)
 		if (!row) return { eligible: false, reason: "no_account", account: null }
 		const account = await this.accountView(row)
-		const reason: ClientBillingIneligibleReason | null =
-			row.status === "active" ? null : row.status
+		const reason: ClientBillingIneligibleReason | null = row.status === "active" ? null : row.status
 		return { eligible: reason === null, reason, account }
 	}
 
@@ -747,9 +752,7 @@ export class ClientBillingService {
 		const [row] = await db
 			.select()
 			.from(clientBillingAccounts)
-			.where(
-				and(eq(clientBillingAccounts.id, id), eq(clientBillingAccounts.enpUserId, enpUserId))
-			)
+			.where(and(eq(clientBillingAccounts.id, id), eq(clientBillingAccounts.enpUserId, enpUserId)))
 			.limit(1)
 		if (!row || !row.companyName?.trim()) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -812,10 +815,7 @@ export class ClientBillingService {
 		return retainer ?? null
 	}
 
-	async findActiveRetainer(
-		enpUserId: string,
-		clientUserId: string
-	): Promise<RetainerRow | null> {
+	async findActiveRetainer(enpUserId: string, clientUserId: string): Promise<RetainerRow | null> {
 		const [account] = await db
 			.select()
 			.from(clientBillingAccounts)
@@ -1068,9 +1068,7 @@ export class ClientBillingService {
 		)
 		return {
 			items: await Promise.all(
-				rows.map(row =>
-					this.accountView(row, names, unbilled, activeRetainers, usageByRetainer)
-				)
+				rows.map(row => this.accountView(row, names, unbilled, activeRetainers, usageByRetainer))
 			),
 		}
 	}

@@ -137,11 +137,7 @@ export function NotarioBillingInvoicesCard({ compact = false }: { compact?: bool
 													)}
 												>
 													Pay
-													<HugeiconsIcon
-														icon={ExternalLink}
-														strokeWidth={2}
-														className="size-3.5"
-													/>
+													<HugeiconsIcon icon={ExternalLink} strokeWidth={2} className="size-3.5" />
 												</a>
 											) : invoice.qrCodeUrl && invoice.status === "issued" ? (
 												<a

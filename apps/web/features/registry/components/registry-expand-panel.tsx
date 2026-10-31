@@ -366,18 +366,16 @@ export function RegistryExpandPanel({
 			)}
 
 			{isCancelled ? (
-				<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
 					<p className="font-medium">This booking was cancelled.</p>
 					{cancelRemarks ? (
 						<p className="mt-1">
 							<span className="font-medium">Reason:</span> {cancelRemarks}
 						</p>
 					) : null}
-					{act.incompleteCircumstances &&
-					act.incompleteCircumstances.trim() !== cancelRemarks ? (
+					{act.incompleteCircumstances && act.incompleteCircumstances.trim() !== cancelRemarks ? (
 						<p className="mt-1">
-							<span className="font-medium">Circumstances:</span>{" "}
-							{act.incompleteCircumstances}
+							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
 						</p>
 					) : null}
 				</div>

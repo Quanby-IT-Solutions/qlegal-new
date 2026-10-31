@@ -6,9 +6,7 @@ describe("AuthProfileService platform admin phone wiring", () => {
 
 	it("persists phone on users when there is no ENP or client profile", () => {
 		expect(source).toContain("if (!enpRow && !clientRow)")
-		expect(source).toMatch(
-			/if \(!enpRow && !clientRow\) \{[\s\S]*?phoneE164:\s*data\.phone/
-		)
+		expect(source).toMatch(/if \(!enpRow && !clientRow\) \{[\s\S]*?phoneE164:\s*data\.phone/)
 	})
 
 	it("returns users.phoneE164 for platform-role profile fallback", () => {

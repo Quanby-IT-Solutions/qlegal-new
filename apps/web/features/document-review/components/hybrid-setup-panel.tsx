@@ -60,7 +60,9 @@ function draftError(rows: HybridParticipant[], reservedEmails: string[]): string
 }
 
 function ModeBadge({ mode }: { mode: SignerAppearanceMode }) {
-	return <Badge variant={mode === "remote" ? "secondary" : "outline"}>{HYBRID_MODE_LABEL[mode]}</Badge>
+	return (
+		<Badge variant={mode === "remote" ? "secondary" : "outline"}>{HYBRID_MODE_LABEL[mode]}</Badge>
+	)
 }
 
 /**

@@ -312,7 +312,10 @@ function documentInfoDate(iso: string): string {
 }
 
 function electronicDocumentType(title: string): string {
-	const cleaned = title.trim().replace(/\.pdf$/i, "").trim()
+	const cleaned = title
+		.trim()
+		.replace(/\.pdf$/i, "")
+		.trim()
 	return cleaned || "—"
 }
 

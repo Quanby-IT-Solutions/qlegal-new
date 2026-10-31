@@ -342,7 +342,9 @@ function AdminAccountMenu({
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
-					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">{accountEmail}</p>
+					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
+						{accountEmail}
+					</p>
 				</div>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="right" align="end" className="w-64">

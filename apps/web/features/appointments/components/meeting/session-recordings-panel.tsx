@@ -62,7 +62,10 @@ function RecordingCard({
 						{recording.sizeBytes ? ` · ${formatBytes(recording.sizeBytes)}` : null}
 					</p>
 					{variant === "library" ? (
-						<p className="text-muted-foreground truncate text-[0.6875rem]" title={recording.fileName}>
+						<p
+							className="text-muted-foreground truncate text-[0.6875rem]"
+							title={recording.fileName}
+						>
 							{recording.fileName}
 						</p>
 					) : null}

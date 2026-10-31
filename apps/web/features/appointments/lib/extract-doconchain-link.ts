@@ -28,7 +28,7 @@ export function isDoconchainPlotWorkspaceLink(link: string): boolean {
 export function extractMeetingSignLink(data: unknown): string | null {
 	if (!data || typeof data !== "object") return null
 	const root = data as Record<string, unknown>
-	if ((root.kind !== null && root.kind !== undefined) && root.kind !== "sign") return null
+	if (root.kind !== null && root.kind !== undefined && root.kind !== "sign") return null
 	const link = extractDoconchainLink(data)
 	if (!link || isDoconchainPlotWorkspaceLink(link)) return null
 	return link

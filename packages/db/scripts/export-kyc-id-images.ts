@@ -27,7 +27,6 @@
  *   DATABASE_URL="<url>" pnpm -F @repo/db db:export-kyc-ids -- --expect-project <ref>
  *   DATABASE_URL="<url>" pnpm -F @repo/db db:export-kyc-ids -- --expect-project <ref> --download
  */
-import { config } from "dotenv"
 import { createWriteStream } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -35,12 +34,8 @@ import { dirname, extname, join, resolve } from "node:path"
 import type { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
-
-const scriptDir = dirname(fileURLToPath(import.meta.url))
-config({ path: resolve(scriptDir, "../../../apps/backend/.env") })
-config()
-
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3"
+import { config } from "dotenv"
 import { and, eq, gte, inArray, isNull, or, type SQL } from "drizzle-orm"
 
 import { createDBClient, getDBPool } from "../src/client.js"
@@ -51,6 +46,10 @@ import {
 	hypervergeTransactions,
 	users,
 } from "../src/schema.js"
+
+const scriptDir = dirname(fileURLToPath(import.meta.url))
+config({ path: resolve(scriptDir, "../../../apps/backend/.env") })
+config()
 
 const LOGICAL_BUCKET = "qlegal-kyc"
 const SAMPLE_SIZE = 10
@@ -241,7 +240,11 @@ async function main(): Promise<void> {
 	const exports = rows
 		.filter(r => (seen.has(r.fileId) ? false : (seen.add(r.fileId), true)))
 		.map(r => {
-			const side = !r.hvTransactionId ? "unlinked" : r.txnFrontFileId === r.fileId ? "front" : "back"
+			const side = !r.hvTransactionId
+				? "unlinked"
+				: r.txnFrontFileId === r.fileId
+					? "front"
+					: "back"
 			const date = (r.txnCreatedAt ?? r.storedAt).toISOString().slice(0, 10)
 			const txnPart = r.hvTransactionId ? `_${safeSegment(r.hvTransactionId)}` : `_${r.fileId}`
 			const relPath = join(

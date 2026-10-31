@@ -160,7 +160,11 @@ describe("SalesEventsContent", { timeout: 30_000 }, () => {
 
 		await setFieldValue(user, within(dialog).getByLabelText("Name"), "Expo Booth")
 		await setFieldValue(user, within(dialog).getByLabelText("Location"), "BGC")
-		await setFieldValue(user, within(dialog).getByLabelText("Description"), "Client acquisition event")
+		await setFieldValue(
+			user,
+			within(dialog).getByLabelText("Description"),
+			"Client acquisition event"
+		)
 
 		const dayButtons = Array.from(dialog.querySelectorAll("button")).filter(button =>
 			/^\d+$/.test(button.textContent?.trim() ?? "")

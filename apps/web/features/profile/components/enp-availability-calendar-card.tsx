@@ -5,7 +5,11 @@ import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { EnpWeeklyAvailability, GetMyEnpAvailabilityResult, UpdateMyEnpAvailability } from "@repo/contracts"
+import type {
+	EnpWeeklyAvailability,
+	GetMyEnpAvailabilityResult,
+	UpdateMyEnpAvailability,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -248,12 +252,7 @@ export function EnpAvailabilityCalendarCard({
 							>
 								Discard
 							</Button>
-							<Button
-								size="xs"
-								type="button"
-								disabled={isSaving}
-								onClick={() => void handleSave()}
-							>
+							<Button size="xs" type="button" disabled={isSaving} onClick={() => void handleSave()}>
 								{isSaving ? "Saving…" : "Save schedule"}
 							</Button>
 						</>

@@ -260,7 +260,8 @@ export function MeetingPaymentPanel({
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp = status?.amountDuePhp ?? totalFeePhp
-	const chargePhp = !paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
+	const chargePhp =
+		!paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
 	const extensionPending = status?.extensionPaymentPending === true

@@ -48,7 +48,12 @@ function paidExternalStatus(hasProof = true): MeetingPaymentStatus {
 }
 
 function exportInput(hasProof = true): SessionChargesExportInput {
-	const input = buildSessionChargesExportInput("appt-1", "Deed of sale", [], paidExternalStatus(hasProof))
+	const input = buildSessionChargesExportInput(
+		"appt-1",
+		"Deed of sale",
+		[],
+		paidExternalStatus(hasProof)
+	)
 	if (!input) throw new Error("expected a receipt input")
 	return input
 }
@@ -116,44 +121,38 @@ describe("external quote payment receipts", () => {
 			{ appointmentId: "appt-1", intentId: "extension-intent", referenceNo: "REF-50" },
 		])
 	})
-	it(
-		"appends an image proof as an extra PDF page",
-		async () => {
-			const input = exportInput()
-			const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
-			const withProof = await PDFDocument.load(
-				await buildSessionChargesReceiptPdf(input, { bytes: TINY_PNG, mimeType: "image/png" })
-			)
-			expect(withProof.getPageCount()).toBe(plain.getPageCount() + 1)
-		},
-		// pdf-lib embedding is cheap alone and slow when the pre-push suite saturates the machine.
-		30_000
-	)
+	it("appends an image proof as an extra PDF page", async () => {
+		const input = exportInput()
+		const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		const withProof = await PDFDocument.load(
+			await buildSessionChargesReceiptPdf(input, { bytes: TINY_PNG, mimeType: "image/png" })
+		)
+		expect(withProof.getPageCount()).toBe(plain.getPageCount() + 1)
+	}, 30_000) // pdf-lib embedding is cheap alone and slow when the pre-push suite saturates the machine.
 
-	it(
-		"copies every page of a PDF proof",
-		async () => {
-			const proofDoc = await PDFDocument.create()
-			proofDoc.addPage()
-			proofDoc.addPage()
-			const proofBytes = await proofDoc.save()
+	it("copies every page of a PDF proof", async () => {
+		const proofDoc = await PDFDocument.create()
+		proofDoc.addPage()
+		proofDoc.addPage()
+		const proofBytes = await proofDoc.save()
 
-			const input = exportInput()
-			const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
-			const withProof = await PDFDocument.load(
-				await buildSessionChargesReceiptPdf(input, {
-					bytes: proofBytes,
-					mimeType: "application/pdf",
-				})
-			)
-			expect(withProof.getPageCount()).toBe(plain.getPageCount() + 2)
-		},
-		30_000
-	)
+		const input = exportInput()
+		const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		const withProof = await PDFDocument.load(
+			await buildSessionChargesReceiptPdf(input, {
+				bytes: proofBytes,
+				mimeType: "application/pdf",
+			})
+		)
+		expect(withProof.getPageCount()).toBe(plain.getPageCount() + 2)
+	}, 30_000)
 
 	it("fetches the proof bytes from the backend stream with credentials", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
-			new Response(TINY_PNG, { status: 200, headers: { "content-type": "image/png; charset=binary" } })
+			new Response(TINY_PNG, {
+				status: 200,
+				headers: { "content-type": "image/png; charset=binary" },
+			})
 		)
 		vi.stubGlobal("fetch", fetchMock)
 

@@ -217,10 +217,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
 		Boolean(
 			requestPreview &&
-				requestPreview.status === "approved" &&
-				requestPreview.approvedPath === "meeting" &&
-				requestPreview.sessionMode === "remote" &&
-				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "meeting" &&
+			requestPreview.sessionMode === "remote" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
 	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
@@ -228,9 +228,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		requestPreview?.id,
 		Boolean(
 			requestPreview &&
-				requestPreview.status === "approved" &&
-				requestPreview.approvedPath === "quicksign" &&
-				(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "quicksign" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
 	const profileQ = useAuthProfileMeQuery()

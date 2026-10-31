@@ -148,9 +148,7 @@ export class TokensController {
 	async getExternalPurchaseProofUrl(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.tokens.getExternalPurchaseProofUrl).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() =>
-				this.externalPurchases.getProofUrl(ctx, input.paymentIntentId)
-			)
+			return runOrpcHandler(() => this.externalPurchases.getProofUrl(ctx, input.paymentIntentId))
 		})
 	}
 

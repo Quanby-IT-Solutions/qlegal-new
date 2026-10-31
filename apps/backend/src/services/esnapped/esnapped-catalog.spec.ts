@@ -1,10 +1,10 @@
+import { createEsnappedCustomer, updateEsnappedCustomer } from "./esnapped-customers"
 import { EsnappedApiError } from "./esnapped-errors"
 import {
 	cancelEsnappedInvoice,
 	getEsnappedInvoice,
 	markEsnappedInvoicePaid,
 } from "./esnapped-invoices"
-import { createEsnappedCustomer, updateEsnappedCustomer } from "./esnapped-customers"
 import {
 	createEsnappedProduct,
 	getEsnappedProduct,
@@ -42,7 +42,13 @@ describe("e-Snapped product, customer, and invoice commands", () => {
 		resetEsnappedTokenCacheForTests()
 		fetchMock.mockReset()
 		global.fetch = fetchMock as unknown as typeof fetch
-		fetchMock.mockResolvedValueOnce(jsonResponse(200, { access_token: "tok", expires_in: 900, scope: "invoice:read invoice:write" }))
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse(200, {
+				access_token: "tok",
+				expires_in: 900,
+				scope: "invoice:read invoice:write",
+			})
+		)
 	})
 
 	it("creates, lists, gets, replaces, and patches a product", async () => {
@@ -118,9 +124,22 @@ describe("e-Snapped product, customer, and invoice commands", () => {
 
 	it("gets, cancels, and marks an invoice paid", async () => {
 		fetchMock
-			.mockResolvedValueOnce(jsonResponse(200, { id: "inv-1", referenceNo: "INV-1", status: "GENERATED", totalAmountDue: 100, dueDate: "2026-12-31", currency: "PHP" }))
-			.mockResolvedValueOnce(jsonResponse(200, { id: "inv-1", referenceNo: "INV-1", status: "CANCELLED" }))
-			.mockResolvedValueOnce(jsonResponse(200, { id: "inv-1", referenceNo: "INV-1", status: "PAID" }))
+			.mockResolvedValueOnce(
+				jsonResponse(200, {
+					id: "inv-1",
+					referenceNo: "INV-1",
+					status: "GENERATED",
+					totalAmountDue: 100,
+					dueDate: "2026-12-31",
+					currency: "PHP",
+				})
+			)
+			.mockResolvedValueOnce(
+				jsonResponse(200, { id: "inv-1", referenceNo: "INV-1", status: "CANCELLED" })
+			)
+			.mockResolvedValueOnce(
+				jsonResponse(200, { id: "inv-1", referenceNo: "INV-1", status: "PAID" })
+			)
 
 		await expect(getEsnappedInvoice(CREDS, "inv-1")).resolves.toMatchObject({ status: "GENERATED" })
 		await expect(

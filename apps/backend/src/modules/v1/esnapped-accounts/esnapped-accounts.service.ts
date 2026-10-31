@@ -5,16 +5,13 @@ import { and, eq, isNull } from "drizzle-orm"
 import type { EsnappedAccountStatus } from "@repo/contracts"
 import { enpProfiles, esnappedAccounts } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
-import {
-	decryptEnvelopeString,
-	encryptEnvelopeString,
-} from "@/common/security/envelope-encryption"
-import { env } from "@/config/env.config"
 import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
 import { EsnappedCredentialsCheckError } from "@/services/esnapped/esnapped-invoices"
 import type { EsnappedCredentials } from "@/services/esnapped/esnapped.client"
 import { EsnappedService } from "@/services/esnapped/esnapped.service"
+import { db } from "@/common/database/database.client"
+import { decryptEnvelopeString, encryptEnvelopeString } from "@/common/security/envelope-encryption"
+import { env } from "@/config/env.config"
 
 type EsnappedAccountRow = typeof esnappedAccounts.$inferSelect
 
@@ -145,7 +142,9 @@ export class EsnappedAccountsService {
 		} else {
 			await db.insert(esnappedAccounts).values({ enpUserId, ...values, createdAt: now })
 		}
-		this.log.log(`e-Snapped account connected enp=${enpUserId} user=${maskEsnappedUsername(username)}`)
+		this.log.log(
+			`e-Snapped account connected enp=${enpUserId} user=${maskEsnappedUsername(username)}`
+		)
 		return this.status(enpUserId)
 	}
 
@@ -232,7 +231,9 @@ export class EsnappedAccountsService {
 			.where(eq(enpProfiles.userId, userId))
 			.limit(1)
 		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "Only notaries can connect an e-Snapped account." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only notaries can connect an e-Snapped account.",
+			})
 		}
 	}
 

@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react"
 import Image from "next/image"
 import { motion } from "motion/react"
 
-import { cn } from "@/core/lib/utils"
 import { brandAssets } from "@/core/brand/brand-assets"
+import { cn } from "@/core/lib/utils"
 
 export function Conversation({
 	children,

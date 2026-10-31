@@ -43,8 +43,12 @@ export const ReportNotarioBillingPaymentInputSchema = z.object({
 })
 
 export type NotarioBillingInvoice = z.infer<typeof NotarioBillingInvoiceSchema>
-export type ListMyNotarioBillingInvoicesInput = z.infer<typeof ListMyNotarioBillingInvoicesInputSchema>
+export type ListMyNotarioBillingInvoicesInput = z.infer<
+	typeof ListMyNotarioBillingInvoicesInputSchema
+>
 export type ListMyNotarioBillingInvoicesResult = z.infer<
 	typeof ListMyNotarioBillingInvoicesResultSchema
 >
-export type ReportNotarioBillingPaymentInput = z.infer<typeof ReportNotarioBillingPaymentInputSchema>
+export type ReportNotarioBillingPaymentInput = z.infer<
+	typeof ReportNotarioBillingPaymentInputSchema
+>

@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import type {
 	ConsultationLogRow,
-	ConsultationLogStage,
 	ConsultationLogsResult,
+	ConsultationLogStage,
 } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"

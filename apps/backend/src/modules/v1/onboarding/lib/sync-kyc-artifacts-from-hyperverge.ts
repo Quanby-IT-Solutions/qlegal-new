@@ -253,11 +253,7 @@ export async function syncKycArtifactsFromHyperverge(
 			...(fullySynced
 				? { kycArtifactsSyncedAt: now }
 				: {
-						rawResponseJson: artifactMissPatch(
-							txn.rawResponseJson,
-							now,
-							settled && !images.front
-						),
+						rawResponseJson: artifactMissPatch(txn.rawResponseJson, now, settled && !images.front),
 					}),
 			updatedAt: now,
 		})

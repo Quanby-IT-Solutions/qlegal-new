@@ -15,10 +15,10 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { env } from "@/config/env.config"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 
 import { EventsService } from "../events/events.service"
 import {

@@ -193,8 +193,7 @@ function GrantQreditsDialog({
 			onSuccess()
 		},
 		onError: (err: unknown) => {
-			const message =
-				err instanceof Error ? err.message : "Failed to grant Qredits"
+			const message = err instanceof Error ? err.message : "Failed to grant Qredits"
 			toast.error(message)
 		},
 	})
@@ -245,9 +244,7 @@ function GrantQreditsDialog({
 							<div className="bg-muted flex items-center justify-between gap-2 rounded-md px-3 py-2">
 								<div className="min-w-0">
 									<p className="truncate text-sm font-medium">{selectedEnp.name}</p>
-									<p className="text-muted-foreground truncate text-xs">
-										{selectedEnp.email}
-									</p>
+									<p className="text-muted-foreground truncate text-xs">{selectedEnp.email}</p>
 								</div>
 								<Button
 									type="button"
@@ -289,21 +286,15 @@ function GrantQreditsDialog({
 													}}
 												>
 													<p className="truncate text-sm font-medium">{enp.name}</p>
-													<p className="text-muted-foreground truncate text-xs">
-														{enp.email}
-													</p>
+													<p className="text-muted-foreground truncate text-xs">{enp.email}</p>
 												</button>
 											</li>
 										))}
 									</ul>
 								)}
-								{!enpListQ.isFetching &&
-									debouncedSearch.length >= 2 &&
-									enpResults.length === 0 && (
-										<p className="text-muted-foreground px-1 py-1 text-xs">
-											No ENPs found
-										</p>
-									)}
+								{!enpListQ.isFetching && debouncedSearch.length >= 2 && enpResults.length === 0 && (
+									<p className="text-muted-foreground px-1 py-1 text-xs">No ENPs found</p>
+								)}
 							</div>
 						)}
 					</div>
@@ -500,11 +491,7 @@ export function AdminTokenTransactionsContent() {
 								)}
 								Save as PDF
 							</Button>
-							<Button
-								type="button"
-								size="sm"
-								onClick={() => setGrantOpen(true)}
-							>
+							<Button type="button" size="sm" onClick={() => setGrantOpen(true)}>
 								Grant Qredits
 							</Button>
 						</div>

@@ -68,8 +68,8 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
 					<AlertTitle>Postpaid billing paused</AlertTitle>
 					<AlertDescription>
-						A statement is past due, so new spends need Qredits in your balance. Paying the
-						open statement restores postpaid billing.
+						A statement is past due, so new spends need Qredits in your balance. Paying the open
+						statement restores postpaid billing.
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "reached" ? (

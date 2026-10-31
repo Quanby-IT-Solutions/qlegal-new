@@ -202,7 +202,10 @@ describe("HypervergeKycReconcileService", () => {
 				},
 			]
 		)
-		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "kyc_in_progress" } })
+		getKycLogs.mockResolvedValue({
+			status: "success",
+			result: { applicationStatus: "kyc_in_progress" },
+		})
 
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledWith("abandoned-1", { fresh: true, recheckReview: true })

@@ -27,7 +27,7 @@ import {
 	CONSULTATION_LOGS_REFRESH_MS,
 	useConsultationLogsQuery,
 } from "@/features/admin/api/admin-consultation-logs.hooks"
-import { formatManilaDateTime, formatFeePhp } from "@/features/admin/lib/notarization-log-labels"
+import { formatFeePhp, formatManilaDateTime } from "@/features/admin/lib/notarization-log-labels"
 
 const PAGE_SIZE = 25
 
@@ -151,12 +151,15 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 function ConsultationDetailPanel({ row }: { row: ConsultationLogRow }) {
 	return (
 		<div className="bg-muted/50 grid gap-x-8 gap-y-1 rounded-md px-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
-			<DetailItem label="Request status" value={DRR_STATUS_LABELS[row.drrStatus] ?? row.drrStatus} />
+			<DetailItem
+				label="Request status"
+				value={DRR_STATUS_LABELS[row.drrStatus] ?? row.drrStatus}
+			/>
 			<DetailItem
 				label="Appointment"
 				value={
 					row.appointmentStatus
-						? APPOINTMENT_STATUS_LABELS[row.appointmentStatus] ?? row.appointmentStatus
+						? (APPOINTMENT_STATUS_LABELS[row.appointmentStatus] ?? row.appointmentStatus)
 						: "—"
 				}
 			/>
@@ -174,7 +177,7 @@ function ConsultationDetailPanel({ row }: { row: ConsultationLogRow }) {
 				label="Payment"
 				value={
 					row.paymentChannel
-						? PAYMENT_CHANNEL_LABELS[row.paymentChannel] ?? row.paymentChannel
+						? (PAYMENT_CHANNEL_LABELS[row.paymentChannel] ?? row.paymentChannel)
 						: "—"
 				}
 			/>
@@ -183,9 +186,7 @@ function ConsultationDetailPanel({ row }: { row: ConsultationLogRow }) {
 				label="Duration"
 				value={row.durationMinutes ? `${row.durationMinutes} min` : "—"}
 			/>
-			{row.appointmentId ? (
-				<DetailItem label="Appointment ID" value={row.appointmentId} />
-			) : null}
+			{row.appointmentId ? <DetailItem label="Appointment ID" value={row.appointmentId} /> : null}
 			<DetailItem
 				label="Quote sent"
 				value={row.quoteSentAt ? formatManilaDateTime(row.quoteSentAt) : "—"}
@@ -224,13 +225,13 @@ function SummaryCard({
 	value: number
 	comparison?: number
 }) {
-	const delta = (comparison !== null && comparison !== undefined) ? value - comparison : null
+	const delta = comparison !== null && comparison !== undefined ? value - comparison : null
 	return (
 		<Card>
 			<CardContent className="pt-4 pb-3">
 				<p className="text-muted-foreground text-xs font-medium">{label}</p>
 				<p className="text-2xl font-bold tabular-nums">{value.toLocaleString()}</p>
-				{(delta !== null && delta !== undefined) ? (
+				{delta !== null && delta !== undefined ? (
 					<p
 						className={cn(
 							"text-xs tabular-nums",
@@ -303,9 +304,7 @@ export function AdminConsultationLogsContent() {
 	})
 
 	const result = data.data
-	const allCount = result
-		? Object.values(result.stageCounts).reduce((sum, n) => sum + n, 0)
-		: 0
+	const allCount = result ? Object.values(result.stageCounts).reduce((sum, n) => sum + n, 0) : 0
 	const pageStart = result && result.total > 0 ? result.offset + 1 : 0
 	const pageEnd = result ? Math.min(result.offset + result.rows.length, result.total) : 0
 
@@ -354,7 +353,7 @@ export function AdminConsultationLogsContent() {
 							className="w-40"
 						/>
 					</div>
-					<div className="space-y-1 flex-1 min-w-48">
+					<div className="min-w-48 flex-1 space-y-1">
 						<label className="text-muted-foreground text-xs font-medium">Search</label>
 						<Input
 							type="search"
@@ -370,10 +369,7 @@ export function AdminConsultationLogsContent() {
 			{/* Summary cards */}
 			{result ? (
 				<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-					<SummaryCard
-						label="Total"
-						value={result.summary.total}
-					/>
+					<SummaryCard label="Total" value={result.summary.total} />
 					<SummaryCard
 						label="Completed"
 						value={result.summary.completed}
@@ -464,11 +460,7 @@ export function AdminConsultationLogsContent() {
 					{data.isError ? (
 						<p className="text-destructive text-sm">
 							Could not load consultation logs.{" "}
-							<button
-								type="button"
-								className="underline"
-								onClick={() => void data.refetch()}
-							>
+							<button type="button" className="underline" onClick={() => void data.refetch()}>
 								Try again
 							</button>
 						</p>
@@ -489,19 +481,13 @@ export function AdminConsultationLogsContent() {
 							<TableBody>
 								{data.isLoading ? (
 									<TableRow>
-										<TableCell
-											colSpan={6}
-											className="text-muted-foreground py-8 text-center"
-										>
+										<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
 											Loading consultations…
 										</TableCell>
 									</TableRow>
 								) : !result || result.rows.length === 0 ? (
 									<TableRow>
-										<TableCell
-											colSpan={6}
-											className="text-muted-foreground py-8 text-center"
-										>
+										<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
 											{stage
 												? `No consultations at "${STAGE_LABELS[stage]}" in this period.`
 												: "No consultation activity in this period."}
@@ -511,15 +497,12 @@ export function AdminConsultationLogsContent() {
 									result.rows.map(row => (
 										<React.Fragment key={row.id}>
 											<TableRow
-												className="cursor-pointer hover:bg-muted/50"
+												className="hover:bg-muted/50 cursor-pointer"
 												onClick={() => toggleExpanded(row.id)}
 												title="Click to see detailed status"
 											>
 												<TableCell className="max-w-72">
-													<p
-														className="truncate font-medium"
-														title={row.title}
-													>
+													<p className="truncate font-medium" title={row.title}>
 														{row.title}
 													</p>
 													<p
@@ -531,9 +514,7 @@ export function AdminConsultationLogsContent() {
 												</TableCell>
 												<TableCell className="whitespace-nowrap">
 													{row.enpName ?? (
-														<span className="text-muted-foreground">
-															Not assigned
-														</span>
+														<span className="text-muted-foreground">Not assigned</span>
 													)}
 												</TableCell>
 												<TableCell>
@@ -543,9 +524,7 @@ export function AdminConsultationLogsContent() {
 													{formatFeePhp(row.feePhp)}
 												</TableCell>
 												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-													{row.scheduledAt
-														? formatManilaDateTime(row.scheduledAt)
-														: "—"}
+													{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
 												</TableCell>
 												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
 													{formatManilaDateTime(row.lastActivityAt)}
@@ -577,9 +556,7 @@ export function AdminConsultationLogsContent() {
 									variant="outline"
 									size="sm"
 									disabled={offset === 0}
-									onClick={() =>
-										setOffset(current => Math.max(0, current - PAGE_SIZE))
-									}
+									onClick={() => setOffset(current => Math.max(0, current - PAGE_SIZE))}
 								>
 									Previous
 								</Button>

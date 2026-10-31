@@ -87,9 +87,9 @@ describe("QuotePaymentCountdown", () => {
 				},
 			})
 		).toBe(true)
-		expect(quotePaymentTimerPaused({ paid: true, status: "succeeded", externalPayment: null })).toBe(
-			true
-		)
+		expect(
+			quotePaymentTimerPaused({ paid: true, status: "succeeded", externalPayment: null })
+		).toBe(true)
 		expect(
 			quotePaymentTimerPaused({ paid: false, status: "processing", externalPayment: null })
 		).toBe(false)

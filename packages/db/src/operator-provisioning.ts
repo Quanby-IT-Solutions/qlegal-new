@@ -74,7 +74,9 @@ const LEGACY_LOCAL_OPERATOR_IDS: Record<string, string> = {
 	"sales@qlegal.local": "dev-user-sales",
 }
 
-function isOperatorProvisioningStore(db: DBClient | OperatorProvisioningStore): db is OperatorProvisioningStore {
+function isOperatorProvisioningStore(
+	db: DBClient | OperatorProvisioningStore
+): db is OperatorProvisioningStore {
 	return "findUserByEmail" in db
 }
 

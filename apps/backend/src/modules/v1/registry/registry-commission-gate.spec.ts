@@ -30,7 +30,10 @@ describe("RegistryService commission enforcement", () => {
 	})
 
 	it("blocks Supreme Court sync on a commission that is not active", () => {
-		const method = methodSource("private async bulkScSyncInner(", "private async syncActToSupremeCourtInner(")
+		const method = methodSource(
+			"private async bulkScSyncInner(",
+			"private async syncActToSupremeCourtInner("
+		)
 
 		expect(method).toContain("assertEnpCommissionAllowsNotarialActs")
 		// A stored commission number alone must not be treated as proof of a live commission.

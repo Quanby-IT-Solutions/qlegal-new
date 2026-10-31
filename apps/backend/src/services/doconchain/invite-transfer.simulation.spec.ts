@@ -8,9 +8,12 @@
  */
 import { Logger } from "@nestjs/common"
 
-import { DoconchainAdapterService, type DoconchainSubOrganization } from "./doconchain-adapter.service"
-import { DoconchainEmailInForeignOrganizationError } from "./lib/is-doconchain-existing-org-email-error"
+import {
+	DoconchainAdapterService,
+	type DoconchainSubOrganization,
+} from "./doconchain-adapter.service"
 import { DoconchainRateLimitedError } from "./lib/doconchain-rate-limited-error"
+import { DoconchainEmailInForeignOrganizationError } from "./lib/is-doconchain-existing-org-email-error"
 import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
@@ -145,7 +148,9 @@ function createFakeDoconchain(opts: {
 function report(title: string, calls: string[], outcome: string) {
 	// eslint-disable-next-line no-console
 	console.info(
-		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join("\n")
+		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join(
+			"\n"
+		)
 	)
 }
 
@@ -200,7 +205,11 @@ describe("SIMULATION: sub-org invite transfers a parent-org ENP", () => {
 		let error = ""
 		await invite(dc).catch(e => (error = (e as Error).message))
 		const moved = fake.subMembers.some(m => m.email === ENP)
-		report("E. parent ENP → sub-org (keyword)", fake.calls, error ? `ERROR: ${error}` : `OK — in sub-org: ${moved}`)
+		report(
+			"E. parent ENP → sub-org (keyword)",
+			fake.calls,
+			error ? `ERROR: ${error}` : `OK — in sub-org: ${moved}`
+		)
 		expect(error).toBe("")
 		expect(moved).toBe(true)
 		expect(fake.calls).toHaveLength(4)
@@ -211,7 +220,11 @@ describe("SIMULATION: sub-org invite transfers a parent-org ENP", () => {
 		let error = ""
 		await invite(dc).catch(e => (error = (e as Error).message))
 		const moved = fake.subMembers.some(m => m.email === ENP)
-		report("E2. keyword ignored → paging", fake.calls, error ? `ERROR: ${error}` : `OK — in sub-org: ${moved}`)
+		report(
+			"E2. keyword ignored → paging",
+			fake.calls,
+			error ? `ERROR: ${error}` : `OK — in sub-org: ${moved}`
+		)
 		expect(error).toBe("")
 		expect(moved).toBe(true)
 		expect(fake.calls.length).toBeLessThanOrEqual(10)
@@ -229,7 +242,11 @@ describe("SIMULATION: sub-org invite transfers a parent-org ENP", () => {
 		const { dc, fake } = setup({ enpInParent: false })
 		let caught: unknown
 		await invite(dc).catch(e => (caught = e))
-		report("G. not in parent", fake.calls, `${(caught as Error)?.name}: ${(caught as Error)?.message.slice(0, 90)}`)
+		report(
+			"G. not in parent",
+			fake.calls,
+			`${(caught as Error)?.name}: ${(caught as Error)?.message.slice(0, 90)}`
+		)
 		expect(caught).toBeInstanceOf(DoconchainEmailInForeignOrganizationError)
 	})
 })

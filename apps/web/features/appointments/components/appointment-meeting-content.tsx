@@ -96,12 +96,11 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
-import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
-import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
@@ -111,6 +110,7 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
@@ -407,7 +407,11 @@ export function AppointmentMeetingContent({
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
 			setExtendPromptOpen(false)
-			if (result.charged || result.message?.startsWith("Added") || result.message?.startsWith("₱")) {
+			if (
+				result.charged ||
+				result.message?.startsWith("Added") ||
+				result.message?.startsWith("₱")
+			) {
 				toast.success(result.message ?? "Added 30 minutes.")
 			} else if (result.message) {
 				toast.message(result.message)
@@ -1731,10 +1735,7 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showExtendSessionAction =
-		isEnp &&
-		isRenMeetingTimeBilling &&
-		extendOfferOpen &&
-		!paymentStatus?.extensionPaymentPending
+		isEnp && isRenMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
 	const showEndSessionAction = isEnp
 	const endSessionDisabled =
 		startSession.isPending ||
@@ -2026,8 +2027,8 @@ export function AppointmentMeetingContent({
 
 				{showNotarizedPdfEndSessionBanner ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until each
-						notarized document has finished fetching and View is available in Documents
+						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
+						each notarized document has finished fetching and View is available in Documents
 						{notarizedPdfEndSessionGate.awaitingCount > 1
 							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
 							: ""}
@@ -2130,8 +2131,8 @@ export function AppointmentMeetingContent({
 								{paymentStatus?.extensionPaymentPending ? (
 									<div className="pointer-events-auto absolute inset-x-3 top-16 z-[2] flex flex-col items-center gap-2 rounded-md bg-black/70 px-3 py-2 text-center text-xs text-white">
 										<p>
-											30 minutes were added. The ₱50 is paid outside this meeting and kept on
-											the session record.
+											30 minutes were added. The ₱50 is paid outside this meeting and kept on the
+											session record.
 										</p>
 										{isEnp ? (
 											<Button
@@ -2679,8 +2680,8 @@ export function AppointmentMeetingContent({
 							</div>
 							<div>
 								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is not returned. You may reschedule with this or
-								another notary at no cancellation fee.
+								online payment is not returned. You may reschedule with this or another notary at no
+								cancellation fee.
 							</div>
 						</div>
 						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
@@ -2713,8 +2714,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							Any held online payment is not returned. No client cancellation fee
-							applies.
+							Any held online payment is not returned. No client cancellation fee applies.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>

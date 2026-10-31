@@ -65,8 +65,7 @@ export function meetingStartRequiresOnlinePaymentCoverage(opts: {
 	if (opts.notarialFeePhp <= 0 && opts.outstandingPhp <= 0) return false
 	if (bookingSettlesOutsidePlatform(opts.bookingPaymentMethod)) return false
 	return (
-		opts.bookingPaymentMethod === "online" ||
-		bookingQuoteRequiresOnlinePayment(opts.sessionMode)
+		opts.bookingPaymentMethod === "online" || bookingQuoteRequiresOnlinePayment(opts.sessionMode)
 	)
 }
 

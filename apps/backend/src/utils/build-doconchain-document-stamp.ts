@@ -158,9 +158,7 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 	try {
 		const parsed = JSON.parse(stampJson) as Record<string, unknown>
 		const sealIn =
-			parsed.seal && typeof parsed.seal === "object"
-				? (parsed.seal as Record<string, unknown>)
-				: {}
+			parsed.seal && typeof parsed.seal === "object" ? (parsed.seal as Record<string, unknown>) : {}
 		const notaryIn =
 			parsed.notary_info && typeof parsed.notary_info === "object"
 				? (parsed.notary_info as Record<string, unknown>)
@@ -888,7 +886,9 @@ export function buildDoconchainDocumentStampJson(
 			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
 			quanby_url: commissionQrUrl,
 		},
-		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
+		...(electronicNotary
+			? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) }
+			: {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
 		...(options?.certificate?.mainText

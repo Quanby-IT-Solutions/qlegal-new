@@ -34,9 +34,7 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		return node
 	})
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-		Promise.resolve()
-			.then(result)
-			.then(resolve, reject)
+		Promise.resolve().then(result).then(resolve, reject)
 	return node
 }
 
@@ -199,11 +197,14 @@ beforeEach(() => {
 
 describe("saveHybridParticipants", () => {
 	const save = (service: DocumentReviewRequestsService, userId: string, extra: Row = {}) =>
-		service.saveHybridParticipants({ userId } as never, {
-			id: "rev-1",
-			participants: [participant],
-			...extra,
-		} as never)
+		service.saveHybridParticipants(
+			{ userId } as never,
+			{
+				id: "rev-1",
+				participants: [participant],
+				...extra,
+			} as never
+		)
 
 	it("rejects users who are not a party to the request", async () => {
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
@@ -394,7 +395,10 @@ describe("acceptQuote hybrid setup gate", () => {
 		const { service, internals } = makeService()
 
 		await expect(
-			service.acceptQuote({ userId: "client-1" } as never, { id: "rev-1", offerId: "offer-1" } as never)
+			service.acceptQuote(
+				{ userId: "client-1" } as never,
+				{ id: "rev-1", offerId: "offer-1" } as never
+			)
 		).rejects.toThrow(/confirm your signing setup/i)
 		expect(internals.applyMarketplaceOfferForAccept).not.toHaveBeenCalled()
 		expect(state.updates).toHaveLength(0)
@@ -407,10 +411,13 @@ describe("acceptQuote hybrid setup gate", () => {
 		internals.loadOrderedReviewFiles.mockRejectedValue(new Error("stop after gate"))
 
 		await expect(
-			service.acceptQuote({ userId: "client-1" } as never, {
-				id: "rev-1",
-				confirmHybridSetup: true,
-			} as never)
+			service.acceptQuote(
+				{ userId: "client-1" } as never,
+				{
+					id: "rev-1",
+					confirmHybridSetup: true,
+				} as never
+			)
 		).rejects.toThrow("stop after gate")
 		expect(reviewUpdates()).toEqual([{ hybridSetupConfirmedAt: expect.any(Date) }])
 		expect(internals.syncHybridQuotePayment).toHaveBeenCalledWith("rev-1")
@@ -482,7 +489,9 @@ describe("acceptQuote approving a hybrid review directly", () => {
 		prepareAccept(made)
 		made.internals.loadOrderedReviewFiles.mockResolvedValue([])
 
-		await expect(service_accept(made.service)).resolves.toMatchObject({ appointment: { id: "appt-new" } })
+		await expect(service_accept(made.service)).resolves.toMatchObject({
+			appointment: { id: "appt-new" },
+		})
 
 		const approve = reviewUpdates().find(v => v.status === "approved")
 		expect(approve).toMatchObject({
@@ -571,9 +580,9 @@ describe("ensureQuoteAppointment hybrid setup gate", () => {
 describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	type Prepare = (row: Row, useExternalPayment: boolean) => Promise<void>
 	const prepare = (service: DocumentReviewRequestsService) =>
-		(service as unknown as { prepareQuotePaymentAfterSend: Prepare }).prepareQuotePaymentAfterSend.bind(
-			service
-		)
+		(
+			service as unknown as { prepareQuotePaymentAfterSend: Prepare }
+		).prepareQuotePaymentAfterSend.bind(service)
 
 	it("holds back the payment link for an unconfirmed hybrid setup with participants", async () => {
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
@@ -750,7 +759,9 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 	})
 
 	it("still invites the participants when the QuickSign bootstrap throws, and rethrows that error", async () => {
-		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...paidRow, activeQuicksignProjectId: null },
+		])
 		const { service, internals, hybridSignerSetup } = makeService()
 		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
 		const quicksignError = new Error("quicksign down")
@@ -769,7 +780,9 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 	})
 
 	it("keeps the QuickSign error when inviting also fails", async () => {
-		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...paidRow, activeQuicksignProjectId: null },
+		])
 		const { service, internals, hybridSignerSetup } = makeService()
 		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
 		const quicksignError = new Error("quicksign down")

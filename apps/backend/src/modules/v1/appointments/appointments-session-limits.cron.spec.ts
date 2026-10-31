@@ -1,3 +1,5 @@
+import { AppointmentsSessionLimitsCron } from "./appointments-session-limits.cron"
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {},
 	dbPool: { on: jest.fn(), totalCount: 0, idleCount: 0, waitingCount: 0 },
@@ -9,8 +11,6 @@ jest.mock("@/config/env.config", () => ({
 	),
 	publicAppUrl: () => "http://localhost:3000",
 }))
-
-import { AppointmentsSessionLimitsCron } from "./appointments-session-limits.cron"
 
 const listRenSessionsReadyToEndAfterEnpLeft = jest.fn()
 const endRenSessionAfterNotaryLeft = jest.fn()

@@ -1,5 +1,5 @@
-import { config } from "dotenv"
 import { resolve } from "node:path"
+import { config } from "dotenv"
 
 /**
  * Compose and PM2 often inject `S3_*=` as empty strings. Dotenv will not

@@ -221,7 +221,11 @@ export function ExternalTokenPurchasePanel({
 						disabled={busy}
 						onClick={() => void handleCancel()}
 					>
-						{cancel.isPending ? "Cancelling…" : isStatement ? "Cancel bank transfer" : "Cancel purchase"}
+						{cancel.isPending
+							? "Cancelling…"
+							: isStatement
+								? "Cancel bank transfer"
+								: "Cancel purchase"}
 					</Button>
 				</div>
 			</form>

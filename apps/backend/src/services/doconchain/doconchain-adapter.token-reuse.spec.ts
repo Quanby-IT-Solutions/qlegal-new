@@ -231,12 +231,14 @@ describe("DoconchainAdapterService token reuse + auth/verify", () => {
 			status: 200,
 			text: async () => "{}",
 		} as Response)
-		resolveCredentialsMock.mockImplementation(async (_email: string, options?: { forceParent?: boolean }) => {
-			if (options?.forceParent) {
-				return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, options?: { forceParent?: boolean }) => {
+				if (options?.forceParent) {
+					return { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+				}
+				return { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret" }
 			}
-			return { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret" }
-		})
+		)
 
 		const service = new DoconchainAdapterService()
 		const mint = jest.spyOn(service as never, "requestGenerateToken" as never)

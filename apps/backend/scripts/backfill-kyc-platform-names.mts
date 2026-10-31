@@ -7,20 +7,20 @@
  * Dry run:
  *   DRY_RUN=1 node --import tsx scripts/backfill-kyc-platform-names.mts
  */
-import { config } from "dotenv"
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
-import {
-	extractLegalNameFromLogs,
-	type LegalNameFromOcr,
-} from "../src/services/hyperverge/hyperverge-kyc-ocr"
 import {
 	isHypervergeTransactionNotFound,
 	type HyperVergeLogsApiResponse,
 } from "../src/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	extractLegalNameFromLogs,
+	type LegalNameFromOcr,
+} from "../src/services/hyperverge/hyperverge-kyc-ocr"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
 config({ path: resolve(__dirname, "../.env") })
@@ -44,10 +44,9 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 	const appKey = process.env.HYPERVERGE_APP_KEY?.trim()
 	if (!appId || !appKey) throw new Error("HYPERVERGE_APP_ID / HYPERVERGE_APP_KEY not configured")
 
-	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co").replace(
-		/\/$/,
-		""
-	)
+	const configured = (
+		process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co"
+	).replace(/\/$/, "")
 	const idvBase = configured.includes("idv.hyperverge")
 		? configured === "https://staging.ind.idv.hyperverge.co"
 			? "https://ind.idv.hyperverge.co"
@@ -88,7 +87,9 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 	)
 	if (!isHypervergeTransactionNotFound(linkKyc.status, linkKyc.text)) {
 		if (!linkKyc.ok) {
-			throw new Error(`HyperVerge Logs API error: ${linkKyc.status} - ${linkKyc.text.slice(0, 300)}`)
+			throw new Error(
+				`HyperVerge Logs API error: ${linkKyc.status} - ${linkKyc.text.slice(0, 300)}`
+			)
 		}
 		return JSON.parse(linkKyc.text) as HyperVergeLogsApiResponse
 	}

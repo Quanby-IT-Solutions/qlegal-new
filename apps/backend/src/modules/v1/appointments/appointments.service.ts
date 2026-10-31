@@ -29,13 +29,13 @@ import {
 	ENP_NO_SHOW_CANCEL_REASON,
 	FEE_REMARKS_REQUIRED_MESSAGE,
 	formatQuotePaymentWindow,
-	quoteRequiresClientPayment,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	persistedEdstQuote,
+	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -147,6 +147,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
@@ -237,7 +238,6 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
@@ -6718,11 +6718,7 @@ export class AppointmentsService {
 				this.listSessionPaymentReceiptLines(appointmentId),
 			])
 			const paymentCtx = {
-				...this.meetingPaymentShapeContext(
-					row,
-					tokenCreditAppliedPhp,
-					tokenCreditAppliedTokens
-				),
+				...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 				...extension,
 			}
 			const { breakdown } = await this.resolveMeetingPaymentFees(
@@ -7781,10 +7777,7 @@ export class AppointmentsService {
 		// Prefer the in-flight intent brand so picker previews do not mark an active checkout stale.
 		const paymentBrandLabel = intentBrand ?? previewBrand
 		const paymentCtx = {
-			...this.meetingPaymentShapeContext(
-				row,
-				tokenCreditAppliedPhp,
-				tokenCreditAppliedTokens),
+			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 			...extension,
 		}
 		const { breakdown } = await this.resolveMeetingPaymentFees(
@@ -7807,7 +7800,8 @@ export class AppointmentsService {
 				...this.meetingPaymentShapeContext(
 					shapeRow,
 					tokenCreditAppliedPhp,
-					tokenCreditAppliedTokens),
+					tokenCreditAppliedTokens
+				),
 				...extension,
 			}
 			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
@@ -7833,7 +7827,8 @@ export class AppointmentsService {
 					...this.meetingPaymentShapeContext(
 						fresh ?? row,
 						tokenCreditAppliedPhp,
-						tokenCreditAppliedTokens),
+						tokenCreditAppliedTokens
+					),
 					...extension,
 					collectedOnlinePhp:
 						extension.collectedOnlinePhp + Math.max(0, Math.floor(Number(intent.amount) || 0)),
@@ -7912,11 +7907,7 @@ export class AppointmentsService {
 		const tokenCreditAppliedPhp = 0
 		const tokenCreditAppliedTokens = 0
 		const paymentCtx = {
-			...this.meetingPaymentShapeContext(
-				row,
-				tokenCreditAppliedPhp,
-				tokenCreditAppliedTokens
-			),
+			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 		}
 
 		const extension = await this.extensionSettlementOpts(appointmentId)
@@ -8021,9 +8012,7 @@ export class AppointmentsService {
 						: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
 				provider,
-				metadata: extension.extensionPaymentPending
-					? withRenMeetingExtensionMetadata(null)
-					: null,
+				metadata: extension.extensionPaymentPending ? withRenMeetingExtensionMetadata(null) : null,
 				createdAt: now,
 				updatedAt: now,
 			})

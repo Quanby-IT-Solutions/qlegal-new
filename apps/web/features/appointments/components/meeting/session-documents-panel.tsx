@@ -155,11 +155,7 @@ function resolveInitiationFeePhp(
 	bookedTypes: AppointmentBookedDocumentType[]
 ): number | null {
 	// Explicit ₱0 (retainer / waived with remarks) is a saved fee — same as per-document initiate.
-	if (
-		typeof att.feePhp === "number" &&
-		Number.isFinite(att.feePhp) &&
-		att.feePhp >= 0
-	) {
+	if (typeof att.feePhp === "number" && Number.isFinite(att.feePhp) && att.feePhp >= 0) {
 		return Math.floor(att.feePhp)
 	}
 	if (att.enpDocumentTypeId) {

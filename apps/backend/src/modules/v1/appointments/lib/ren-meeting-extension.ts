@@ -19,8 +19,7 @@ export function renMeetingExtensionOfferOpen(input: {
 }): boolean {
 	const remainingMs = input.meetingEndsAtMs - input.nowMs
 	return (
-		remainingMs <= REN_MEETING_EXTEND_OFFER_MS &&
-		remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
+		remainingMs <= REN_MEETING_EXTEND_OFFER_MS && remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
 	)
 }
 

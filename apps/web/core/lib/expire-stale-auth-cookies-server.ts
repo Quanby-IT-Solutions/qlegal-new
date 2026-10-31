@@ -25,8 +25,8 @@ function cookieDomainVariants(): string[] {
 
 	const host =
 		typeof process !== "undefined"
-			// eslint-disable-next-line no-restricted-properties
-			? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""
+			? // eslint-disable-next-line no-restricted-properties
+				process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""
 			: ""
 	if (host) {
 		try {

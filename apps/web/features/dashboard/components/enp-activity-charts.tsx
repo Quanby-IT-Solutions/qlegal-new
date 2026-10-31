@@ -21,6 +21,8 @@ import type {
 	EnpScSyncBreakdown,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+import { alpha, mix } from "@/core/brand/color"
 import {
 	ChartContainer,
 	ChartTooltip,
@@ -28,8 +30,6 @@ import {
 	type ChartConfig,
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
-import { brand } from "@/core/brand/brand"
-import { alpha, mix } from "@/core/brand/color"
 
 /**
  * Chart colours, from the brand this build serves (`SET-3`).

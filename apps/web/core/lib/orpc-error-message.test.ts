@@ -70,7 +70,12 @@ describe("getOrpcMutationErrorMessage", () => {
 				data: {
 					body: {
 						error: {
-							issues: [{ path: ["lineItems", 0, "feeRemarks"], message: "Enter remarks when the fee is ₱0." }],
+							issues: [
+								{
+									path: ["lineItems", 0, "feeRemarks"],
+									message: "Enter remarks when the fee is ₱0.",
+								},
+							],
 						},
 					},
 				},

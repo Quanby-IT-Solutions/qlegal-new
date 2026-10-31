@@ -3,7 +3,7 @@
  */
 import { createHmac, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { resolve, dirname } from "node:path"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -25,7 +25,7 @@ const CALLBACK = env.TLPE_CALLBACK_URL
 
 function signJwt(payload) {
 	const header = { typ: "JWT", alg: "HS256" }
-	const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
+	const enc = o => Buffer.from(JSON.stringify(o)).toString("base64url")
 	const data = `${enc(header)}.${enc(payload)}`
 	const sig = createHmac("sha256", SECRET).update(data).digest("base64url")
 	return `${data}.${sig}`
@@ -79,7 +79,7 @@ function buildCheckoutPayload(optionCode, ref) {
 }
 
 const optsRes = await fetch(`${API}/options`, {
-	headers: { Authorization: AUTH, "Content-Type": "application/json" },
+	headers: { "Authorization": AUTH, "Content-Type": "application/json" },
 })
 const opts = await optsRes.json()
 console.log("Brands:", opts.map(o => o.value).join(", "))
@@ -94,14 +94,12 @@ for (const brand of ["Maya", "GCash", "GrabPay", "QR Ph"]) {
 	const jwt = signJwt(buildCheckoutPayload(row.code, ref))
 	const res = await fetch(`${API}/checkout`, {
 		method: "POST",
-		headers: { Authorization: AUTH, "Content-Type": "application/json" },
+		headers: { "Authorization": AUTH, "Content-Type": "application/json" },
 		body: JSON.stringify({ payload: jwt }),
 	})
 	const body = await res.json()
 	const code = body.data?.status_code ?? res.status
 	const desc = body.data?.status_description ?? body.message ?? ""
 	const url = body.data?.payment_url ?? ""
-	console.log(
-		`${brand}: ${code} ${desc}${url ? ` → ${url.slice(0, 55)}...` : ""}`
-	)
+	console.log(`${brand}: ${code} ${desc}${url ? ` → ${url.slice(0, 55)}...` : ""}`)
 }

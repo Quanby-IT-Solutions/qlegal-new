@@ -21,10 +21,10 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
@@ -115,7 +115,14 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !hasPhone || !isValid || !title || createMutation.isPending || docsUploading)
+		if (
+			!kycVerified ||
+			!hasPhone ||
+			!isValid ||
+			!title ||
+			createMutation.isPending ||
+			docsUploading
+		)
 			return
 
 		let participantsToSend: HybridParticipant[] = []

@@ -91,7 +91,11 @@ function splitWorkflowFlag(flag: string): { moduleLabel: string; message: string
 
 function fallbackFromModule(moduleLabel: string): string | null {
 	const moduleName = moduleLabel.toLowerCase()
-	if (moduleName.includes("facematch") || moduleName.includes("selfie") || moduleName.includes("face match")) {
+	if (
+		moduleName.includes("facematch") ||
+		moduleName.includes("selfie") ||
+		moduleName.includes("face match")
+	) {
 		return "We could not match your selfie with your ID. Retake both photos in good lighting."
 	}
 	if (moduleName.includes("liveness")) {

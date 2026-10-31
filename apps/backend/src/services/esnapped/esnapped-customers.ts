@@ -1,5 +1,5 @@
-import { esnappedRequest, type EsnappedCredentials } from "./esnapped.client"
 import type { EsnappedPage } from "./esnapped-products"
+import { esnappedRequest, type EsnappedCredentials } from "./esnapped.client"
 
 export type EsnappedAddress = {
 	address1: string

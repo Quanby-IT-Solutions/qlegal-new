@@ -78,13 +78,9 @@ function mockUserRoleThenEnpClient(
 	;(db.select as jest.Mock).mockImplementation(() => ({
 		from: jest.fn().mockImplementation(() => {
 			call += 1
-			const limit = jest.fn().mockResolvedValue(
-				call === 1
-					? [{ platformRole }]
-					: call === 2
-						? enpRows
-						: clientRows
-			)
+			const limit = jest
+				.fn()
+				.mockResolvedValue(call === 1 ? [{ platformRole }] : call === 2 ? enpRows : clientRows)
 			return { where: jest.fn().mockReturnValue({ limit }) }
 		}),
 	}))

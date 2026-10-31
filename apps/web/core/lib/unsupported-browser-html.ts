@@ -201,8 +201,8 @@ function buildCopy(info: UnsupportedBrowser | null): NoticeCopy {
 		showBrowserList: true,
 		steps: [
 			// Still names iOS: an iPad with "Request Desktop Website" on sends a Macintosh
-		// UA that is indistinguishable from a Mac, so this branch can be an iPad.
-		"Update macOS or iOS to get a newer Safari, then try again.",
+			// UA that is indistinguishable from a Mac, so this branch can be an iPad.
+			"Update macOS or iOS to get a newer Safari, then try again.",
 			"Or open this site in Chrome, Edge, or Firefox.",
 			`Need help? Contact your ${brand.name} administrator.`,
 		],

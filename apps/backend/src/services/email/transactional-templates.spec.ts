@@ -338,17 +338,19 @@ describe("quote lifecycle transactional emails", () => {
 		reviewUrl: "http://localhost:3001/upload-document/abc",
 	}
 
-	it.each(["upload_needs_quote", "upload_needs_quote_enp", "quote_sent", "quote_sent_enp"] as const)(
-		"renders %s as a real email, not a variable dump",
-		template => {
-			const mail = renderTransactionalEmail(template, VARS)
+	it.each([
+		"upload_needs_quote",
+		"upload_needs_quote_enp",
+		"quote_sent",
+		"quote_sent_enp",
+	] as const)("renders %s as a real email, not a variable dump", template => {
+		const mail = renderTransactionalEmail(template, VARS)
 
-			expect(mail.text).not.toContain(`${template}\n`)
-			expect(mail.text).not.toContain("title:")
-			expect(mail.text).toContain("Deed of Absolute Sale")
-			expect(mail.subject.length).toBeGreaterThan(0)
-		}
-	)
+		expect(mail.text).not.toContain(`${template}\n`)
+		expect(mail.text).not.toContain("title:")
+		expect(mail.text).toContain("Deed of Absolute Sale")
+		expect(mail.subject.length).toBeGreaterThan(0)
+	})
 
 	it("tells the client when a notary does not accept their upload", () => {
 		const mail = renderTransactionalEmail("upload_not_accepted", {

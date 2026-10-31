@@ -1,5 +1,6 @@
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+
 import type { RegistryAct } from "@repo/contracts"
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
 
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
@@ -123,9 +124,13 @@ function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
 
 function signatures(act: RegistryAct, witness: boolean): string {
 	const role = witness ? "witness" : "principal"
-	const signed = (act.principalEnbSignatures ?? []).filter(s => (s.signerRole ?? "principal") === role)
+	const signed = (act.principalEnbSignatures ?? []).filter(
+		s => (s.signerRole ?? "principal") === role
+	)
 	if (signed.length > 0) {
-		return signed.map(s => `Signed electronically by ${s.signerName}, ${formatDateTime(s.signedAt)}`).join("; ")
+		return signed
+			.map(s => `Signed electronically by ${s.signerName}, ${formatDateTime(s.signedAt)}`)
+			.join("; ")
 	}
 	if (partyNamesFor(act, witness).length === 0) return "-"
 	return act.completionStatus === "completed"
@@ -135,7 +140,8 @@ function signatures(act: RegistryAct, witness: boolean): string {
 
 function documentDescription(act: RegistryAct): string {
 	const title = act.title.trim() || "-"
-	if (act.signingMode === "pre_signed") return `${title} (pre-signed before the notarization session)`
+	if (act.signingMode === "pre_signed")
+		return `${title} (pre-signed before the notarization session)`
 	if (act.signingMode === "live") return `${title} (signed during the notarization session)`
 	return title
 }
@@ -156,8 +162,9 @@ function notCompletedReason(act: RegistryAct): string {
 		note = `Void${act.voidReason?.trim() ? ` - ${act.voidReason.trim()}` : ""}`
 	} else if (act.completionStatus === "incomplete") {
 		note =
-			[act.incompleteReason?.trim(), act.incompleteCircumstances?.trim()].filter(Boolean).join(" - ") ||
-			"Incomplete"
+			[act.incompleteReason?.trim(), act.incompleteCircumstances?.trim()]
+				.filter(Boolean)
+				.join(" - ") || "Incomplete"
 	}
 	return joinEnpRemarks(note, act.feePhp, act.feeRemarks)
 }
@@ -253,7 +260,10 @@ async function embedSignatureImage(doc: PDFDocument, dataUrl: string | null | un
 }
 
 /** Renders the monthly Electronic Notarial Book (Rule on Electronic Notarization columns) as a PDF. */
-export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHeader): Promise<Buffer> {
+export async function buildEnbBookPdf(
+	acts: RegistryAct[],
+	header: EnbBookPdfHeader
+): Promise<Buffer> {
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -274,7 +284,13 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	let page!: PDFPage
 	let y = 0
 
-	const drawCellRow = (cells: string[][], rowHeight: number, f: PDFFont, size: number, shade: boolean) => {
+	const drawCellRow = (
+		cells: string[][],
+		rowHeight: number,
+		f: PDFFont,
+		size: number,
+		shade: boolean
+	) => {
 		let x = MARGIN
 		cells.forEach((lines, i) => {
 			const w = widths[i] ?? 0
@@ -318,12 +334,15 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 			size: 8,
 			font,
 		})
-		page.drawText(`ELECTRONIC NOTARIAL BOOK - Book ${header.bookNumber} (${monthName} ${header.year})`, {
-			x: MARGIN,
-			y: y - 21,
-			size: 11,
-			font: bold,
-		})
+		page.drawText(
+			`ELECTRONIC NOTARIAL BOOK - Book ${header.bookNumber} (${monthName} ${header.year})`,
+			{
+				x: MARGIN,
+				y: y - 21,
+				size: 11,
+				font: bold,
+			}
+		)
 		const validUntil = header.commissionValidUntil
 			? header.commissionValidUntil.toLocaleDateString("en-PH", {
 					timeZone: "Asia/Manila",
@@ -395,12 +414,23 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	})
 	const signature = await embedSignatureImage(doc, header.enpSignatureImageData)
 	if (signature) {
-		const scale = Math.min((sigBoxWidth - 8) / signature.width, (sigBoxHeight - 14) / signature.height, 1)
+		const scale = Math.min(
+			(sigBoxWidth - 8) / signature.width,
+			(sigBoxHeight - 14) / signature.height,
+			1
+		)
 		const w = signature.width * scale
 		const h = signature.height * scale
-		page.drawImage(signature, { x: sigX + (sigBoxWidth - w) / 2, y: y - 4 - h, width: w, height: h })
+		page.drawImage(signature, {
+			x: sigX + (sigBoxWidth - w) / 2,
+			y: y - 4 - h,
+			width: w,
+			height: h,
+		})
 	}
-	const sigCaption = toWinAnsi(signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature")
+	const sigCaption = toWinAnsi(
+		signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
+	)
 	page.drawText(sigCaption, {
 		x: sigX + (sigBoxWidth - font.widthOfTextAtSize(sigCaption, 6)) / 2,
 		y: y - sigBoxHeight + 4,

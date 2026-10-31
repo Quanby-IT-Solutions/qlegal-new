@@ -209,116 +209,119 @@ export function EventsGrid() {
 			{visibleNetworkNodes.map((node, index) => {
 				const isEventsNode = node.title === "Join us at these events"
 				return (
-				<li
-					key={node.title}
-					className={cn(
-						"relative min-w-0",
-						isEventsNode && "sm:col-span-3 lg:col-span-3"
-					)}
-				>
-					{index < (hasUpcomingEvents ? networkNodes.length - 2 : visibleNetworkNodes.length - 1) ? (
-						<span
-							className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
-							aria-hidden
-						>
-							<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
-							<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
-						</span>
-					) : null}
-
-					<MotionEffect
-						inView
-						fade
-						slide={{ direction: "up", offset: 22 }}
-						delay={index * 0.05}
-						transition={{ duration: 0.45, ease: "easeOut" }}
-						className="h-full"
+					<li
+						key={node.title}
+						className={cn("relative min-w-0", isEventsNode && "sm:col-span-3 lg:col-span-3")}
 					>
-						<div
-							className={cn(
-								"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
-								landingCardHoverClassName
-							)}
-						>
-							<span className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-[var(--brand-royal)]/8 text-[var(--brand-royal)] sm:size-20">
-								<HugeiconsIcon
-									icon={node.icon}
-									strokeWidth={1.75}
-									className="size-10 sm:size-12"
-									aria-hidden
-								/>
+						{index <
+						(hasUpcomingEvents ? networkNodes.length - 2 : visibleNetworkNodes.length - 1) ? (
+							<span
+								className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
+								aria-hidden
+							>
+								<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
+								<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
 							</span>
-							<h3 className="text-lg font-bold tracking-tight text-[var(--brand-navy)] dark:text-white">
-								{node.title}
-							</h3>
-							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{node.subtitle}</p>
-							{isEventsNode ? (
-								<ul className="mt-4 grid w-full grid-flow-row-dense gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
-									{notarioEvents.map(event => {
-										const isLandscape = event.width > event.height
-										return (
-											<li
-												key={event.id}
-												className={cn(
-													"flex flex-col gap-4 rounded-xl border border-[var(--brand-royal)]/15 bg-[var(--brand-royal)]/5 p-4",
-													isLandscape && "sm:col-span-2"
-												)}
-											>
-												<a
-													href="#notarioph-events"
-													className="relative block overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
-													aria-label={`View poster: ${event.title}`}
+						) : null}
+
+						<MotionEffect
+							inView
+							fade
+							slide={{ direction: "up", offset: 22 }}
+							delay={index * 0.05}
+							transition={{ duration: 0.45, ease: "easeOut" }}
+							className="h-full"
+						>
+							<div
+								className={cn(
+									"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
+									landingCardHoverClassName
+								)}
+							>
+								<span className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-[var(--brand-royal)]/8 text-[var(--brand-royal)] sm:size-20">
+									<HugeiconsIcon
+										icon={node.icon}
+										strokeWidth={1.75}
+										className="size-10 sm:size-12"
+										aria-hidden
+									/>
+								</span>
+								<h3 className="text-lg font-bold tracking-tight text-[var(--brand-navy)] dark:text-white">
+									{node.title}
+								</h3>
+								<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+									{node.subtitle}
+								</p>
+								{isEventsNode ? (
+									<ul className="mt-4 grid w-full grid-flow-row-dense gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
+										{notarioEvents.map(event => {
+											const isLandscape = event.width > event.height
+											return (
+												<li
+													key={event.id}
+													className={cn(
+														"flex flex-col gap-4 rounded-xl border border-[var(--brand-royal)]/15 bg-[var(--brand-royal)]/5 p-4",
+														isLandscape && "sm:col-span-2"
+													)}
 												>
-													<Image
-														src={event.src}
-														alt={event.alt}
-														width={event.width}
-														height={event.height}
-														sizes={
-															isLandscape
-																? "(max-width: 640px) 90vw, (max-width: 1024px) 80vw, 560px"
-																: "(max-width: 640px) 90vw, (max-width: 1024px) 40vw, 280px"
-														}
-														className="h-auto w-full"
-													/>
-													<EventPosterAttribution landscape={isLandscape} />
-												</a>
-												<div className={cn("min-w-0", isLandscape && "lg:mt-auto")}>
-													<p className="text-xs font-semibold text-[var(--brand-royal)]">
-														{event.category}
-													</p>
-													<h4 className="mt-1 text-lg font-bold text-[var(--brand-navy)] dark:text-white">
-														{event.title}
-													</h4>
-													<time dateTime={event.date} className="mt-2 block text-sm font-semibold">
-														{event.dateLabel}
-													</time>
-													{event.time ? (
-														<p className="text-muted-foreground mt-1 text-sm">{event.time}</p>
-													) : null}
-													{event.location ? (
-														<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-															{event.location}
+													<a
+														href="#notarioph-events"
+														className="relative block overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
+														aria-label={`View poster: ${event.title}`}
+													>
+														<Image
+															src={event.src}
+															alt={event.alt}
+															width={event.width}
+															height={event.height}
+															sizes={
+																isLandscape
+																	? "(max-width: 640px) 90vw, (max-width: 1024px) 80vw, 560px"
+																	: "(max-width: 640px) 90vw, (max-width: 1024px) 40vw, 280px"
+															}
+															className="h-auto w-full"
+														/>
+														<EventPosterAttribution landscape={isLandscape} />
+													</a>
+													<div className={cn("min-w-0", isLandscape && "lg:mt-auto")}>
+														<p className="text-xs font-semibold text-[var(--brand-royal)]">
+															{event.category}
 														</p>
-													) : null}
-												</div>
-											</li>
-										)
-									})}
-								</ul>
-							) : null}
-							{isEventsNode ? (
-								<a
-									href="#notarioph-events"
-									className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--brand-royal)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-								>
-									View event posters{" "}
-									<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" aria-hidden />
-								</a>
-							) : null}
-						</div>
-					</MotionEffect>
-				</li>
+														<h4 className="mt-1 text-lg font-bold text-[var(--brand-navy)] dark:text-white">
+															{event.title}
+														</h4>
+														<time
+															dateTime={event.date}
+															className="mt-2 block text-sm font-semibold"
+														>
+															{event.dateLabel}
+														</time>
+														{event.time ? (
+															<p className="text-muted-foreground mt-1 text-sm">{event.time}</p>
+														) : null}
+														{event.location ? (
+															<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+																{event.location}
+															</p>
+														) : null}
+													</div>
+												</li>
+											)
+										})}
+									</ul>
+								) : null}
+								{isEventsNode ? (
+									<a
+										href="#notarioph-events"
+										className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--brand-royal)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+									>
+										View event posters{" "}
+										<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" aria-hidden />
+									</a>
+								) : null}
+							</div>
+						</MotionEffect>
+					</li>
 				)
 			})}
 		</ol>

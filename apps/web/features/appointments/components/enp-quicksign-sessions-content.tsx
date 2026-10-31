@@ -126,10 +126,7 @@ export function EnpQuicksignSessionsContent() {
 											{step ? ` · ${quicksignWizardStepLabel(step)}` : " · Notarized"}
 										</p>
 									</div>
-									<Badge
-										variant={finished ? "default" : "secondary"}
-										className="shrink-0"
-									>
+									<Badge variant={finished ? "default" : "secondary"} className="shrink-0">
 										{projectStatusLabel(project)}
 									</Badge>
 								</div>

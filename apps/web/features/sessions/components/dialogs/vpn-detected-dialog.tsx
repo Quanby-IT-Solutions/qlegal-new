@@ -116,7 +116,7 @@ export function VpnDetectedDialog({
 
 					{ipInfo && (ipInfo.isp ?? ipInfo.org) && (
 						<div className="bg-muted/50 rounded-lg p-3">
-							<p className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase">
 								Detected Network
 							</p>
 							<p className="text-sm font-medium">{ipInfo.org ?? ipInfo.isp}</p>

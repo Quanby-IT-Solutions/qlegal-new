@@ -61,4 +61,3 @@ export function hybridSetupAwaitingConfirmation(row: {
 	if (row.sessionMode !== "hybrid" || (row.hybridParticipants?.length ?? 0) === 0) return false
 	return !row.hybridSetupConfirmedAt
 }
-

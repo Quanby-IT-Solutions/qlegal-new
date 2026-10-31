@@ -55,6 +55,4 @@ export type AdminListLawyerVerificationsInput = z.infer<
 export type AdminApproveLawyerVerificationInput = z.infer<
 	typeof AdminApproveLawyerVerificationSchema
 >
-export type AdminRejectLawyerVerificationInput = z.infer<
-	typeof AdminRejectLawyerVerificationSchema
->
+export type AdminRejectLawyerVerificationInput = z.infer<typeof AdminRejectLawyerVerificationSchema>

@@ -51,8 +51,13 @@ describe("client accept or deny assigned ENP", () => {
 	})
 
 	it("cancels a directory booking instead of returning it to the open pool", () => {
-		const helper = section("private async closeOrPoolUpload(", "private async cancelDirectEnpBooking(")
-		expect(helper.indexOf('row.initiatedBy === "enp"')).toBeLessThan(helper.indexOf("row.directEnpUserId"))
+		const helper = section(
+			"private async closeOrPoolUpload(",
+			"private async cancelDirectEnpBooking("
+		)
+		expect(helper.indexOf('row.initiatedBy === "enp"')).toBeLessThan(
+			helper.indexOf("row.directEnpUserId")
+		)
 		expect(helper.indexOf("closeEnpInitiatedReview")).toBeLessThan(
 			helper.indexOf("cancelDirectEnpBooking")
 		)
@@ -105,10 +110,7 @@ describe("client accept or deny assigned ENP", () => {
 	})
 
 	it("hides an in-cooldown denial from the open-pool detail view", () => {
-		const access = section(
-			"private async assertAccessOrOpenPool(",
-			"private async signKycIdImage("
-		)
+		const access = section("private async assertAccessOrOpenPool(", "private async signKycIdImage(")
 		expect(access).toContain("classifyEnpApproval")
 		expect(access).toContain('block.kind === "cooldown"')
 		expect(access).toContain("denialCooldownMessage")

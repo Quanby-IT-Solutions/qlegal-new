@@ -9,13 +9,19 @@ describe("reserve ENB on quote paid wiring", () => {
 	const reserve = "tryReserveEnbEntriesForPaidQuote"
 
 	it("reserves after online booking quote payment confirmation", () => {
-		const source = readFileSync(join(__dirname, "../../appointments/lib/confirm-booking-quote-payment.ts"), "utf8")
+		const source = readFileSync(
+			join(__dirname, "../../appointments/lib/confirm-booking-quote-payment.ts"),
+			"utf8"
+		)
 		expect(source).toContain(reserve)
 		expect(source).toContain(`await ${reserve}(appointmentId)`)
 	})
 
 	it("reserves after booking quote acceptance finalize", () => {
-		const source = readFileSync(join(__dirname, "../../appointments/appointments.service.ts"), "utf8")
+		const source = readFileSync(
+			join(__dirname, "../../appointments/appointments.service.ts"),
+			"utf8"
+		)
 		expect(source).toContain(reserve)
 		expect(source).toContain(`await ${reserve}(row.id)`)
 	})
@@ -31,11 +37,12 @@ describe("reserve ENB on quote paid wiring", () => {
 	})
 
 	it("publishes reserved slots when a confirmed or in-session booking cancels", () => {
-		const source = readFileSync(join(__dirname, "../../appointments/appointments.service.ts"), "utf8")
-		expect(source).toContain("recordCancelledInSessionAct")
-		expect(source).toMatch(
-			/row\.status === "in_session" \|\| row\.status === "confirmed"/
+		const source = readFileSync(
+			join(__dirname, "../../appointments/appointments.service.ts"),
+			"utf8"
 		)
+		expect(source).toContain("recordCancelledInSessionAct")
+		expect(source).toMatch(/row\.status === "in_session" \|\| row\.status === "confirmed"/)
 	})
 
 	it("eDST save only allocates when a quote-time lock is missing", () => {

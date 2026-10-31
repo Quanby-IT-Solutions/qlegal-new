@@ -6,9 +6,7 @@ describe("appointment-edst-documents", () => {
 
 	it("allows an assigned secretary to manage eDST after the quote is paid", () => {
 		expect(source).toMatch(/secretaryCanActForEnp/)
-		expect(source).toMatch(
-			/Only the session ENP or an assigned secretary can manage eDST details/
-		)
+		expect(source).toMatch(/Only the session ENP or an assigned secretary can manage eDST details/)
 		expect(source).toMatch(/Only the assigned ENP or secretary can manage eDST details/)
 		expect(source).toMatch(/loadManagedAppointment/)
 		expect(source).toMatch(/loadManagedReviewRequest/)

@@ -93,9 +93,7 @@ export function QuoteLineSessionDetails({
 						{signerNames?.some(name => name?.trim()) ? (
 							<ul className="space-y-0.5">
 								{slots.map((slot, index) => (
-									<li key={`${slot.role}-${index}`}>
-										{roleLabel(slot.role, signerNames[index])}
-									</li>
+									<li key={`${slot.role}-${index}`}>{roleLabel(slot.role, signerNames[index])}</li>
 								))}
 							</ul>
 						) : (

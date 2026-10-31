@@ -223,9 +223,7 @@ export function InternalPortalSidebarShell({
 					<div
 						className={cn(
 							"flex-1",
-							fullBleedContent
-								? "flex min-h-0 flex-col overflow-hidden p-0"
-								: "min-w-0 p-4 md:p-6"
+							fullBleedContent ? "flex min-h-0 flex-col overflow-hidden p-0" : "min-w-0 p-4 md:p-6"
 						)}
 					>
 						{children}

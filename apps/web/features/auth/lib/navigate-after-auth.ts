@@ -122,13 +122,14 @@ export async function navigateAfterAuth(
 
 	if (storedRedirect) {
 		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
-		const gated = me?.termsAcceptedAt !== undefined && me.identityStatus !== undefined
-			? needsPlatformEntryModal({
-					termsAcceptedAt: me.termsAcceptedAt ?? null,
-					identityStatus: me.identityStatus,
-					role: me.role,
-				})
-			: false
+		const gated =
+			me?.termsAcceptedAt !== undefined && me.identityStatus !== undefined
+				? needsPlatformEntryModal({
+						termsAcceptedAt: me.termsAcceptedAt ?? null,
+						identityStatus: me.identityStatus,
+						role: me.role,
+					})
+				: false
 		// Keep a profile-chat link until QChat opens it. KYC still has to finish first,
 		// and that gate replaces the URL, so consuming here would drop the callback.
 		if (!gated && !isProfileChatReturn(storedRedirect)) {

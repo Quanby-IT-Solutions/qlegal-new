@@ -28,10 +28,10 @@ import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
 import { EnpPresenceService } from "./enp-presence.service"
-import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 import { EventsService } from "./events.service"
+import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 
 const joinRoomSchema = z.object({
 	roomId: z.string().uuid(),

@@ -19,11 +19,7 @@ describe("root layout compile surface", () => {
 		expect(layout).not.toContain("@/core/context/theme-provider")
 		expect(layout).not.toContain("@/core/components/ui/sonner")
 
-		const providerOrder = [
-			"AuthProvider",
-			"QueryProvider",
-			"ThemeProvider",
-		]
+		const providerOrder = ["AuthProvider", "QueryProvider", "ThemeProvider"]
 		const providerIndexes = providerOrder.map(provider =>
 			rootClientProviders.indexOf(`<${provider}`)
 		)

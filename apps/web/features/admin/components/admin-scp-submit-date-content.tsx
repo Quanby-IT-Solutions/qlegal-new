@@ -18,9 +18,7 @@ function calendarDayKey(date: Date): string {
 }
 
 function parseCalendarDay(value: string): Date {
-	const [year = 1970, month = 1, day = 1] = value
-		.split("-")
-		.map(part => Number.parseInt(part, 10))
+	const [year = 1970, month = 1, day = 1] = value.split("-").map(part => Number.parseInt(part, 10))
 	return new Date(year, month - 1, day)
 }
 

@@ -5,9 +5,9 @@
  *   DRY_RUN=1 node --import tsx scripts/backfill-kyc-artifacts.mts
  *   node --import tsx scripts/backfill-kyc-artifacts.mts
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
@@ -53,18 +53,15 @@ async function main() {
 
 		if (dryRun || rows.length === 0) {
 			for (const row of rows) {
-				console.log(
-					`would_sync txn=${row.id} user=${row.user_id} hv=${row.hv_transaction_id}`
-				)
+				console.log(`would_sync txn=${row.id} user=${row.user_id} hv=${row.hv_transaction_id}`)
 			}
 			return
 		}
 
 		const { NestFactory } = await import("@nestjs/core")
 		const { AppModule } = await import("../src/app.module")
-		const { HypervergeKycReconcileService } = await import(
-			"../src/modules/v1/onboarding/hyperverge-kyc-reconcile.service"
-		)
+		const { HypervergeKycReconcileService } =
+			await import("../src/modules/v1/onboarding/hyperverge-kyc-reconcile.service")
 
 		const app = await NestFactory.createApplicationContext(AppModule, {
 			logger: ["error", "warn", "log"],

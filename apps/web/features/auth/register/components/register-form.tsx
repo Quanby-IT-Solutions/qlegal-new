@@ -32,7 +32,9 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 	const { mutateAsync: register, isPending, isError, error } = useRegisterMutation()
 	const searchParams = useSearchParams()
 	const redirectTo = readPostLoginRedirectFromQuery(searchParams)
-	const loginHref = (redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login") as Route
+	const loginHref = (
+		redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login"
+	) as Route
 	const [hasConsented, setHasConsented] = React.useState(false)
 
 	const form = useForm({

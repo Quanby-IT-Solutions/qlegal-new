@@ -41,9 +41,9 @@ describe("requestPurposes", () => {
 
 describe("joinEnpRemarks", () => {
 	it("prints the remark chosen on a zero-fee quote", () => {
-		expect(
-			joinEnpRemarks("-", 0, "Re-notarization after the notary's own error")
-		).toBe("Re-notarization after the notary's own error")
+		expect(joinEnpRemarks("-", 0, "Re-notarization after the notary's own error")).toBe(
+			"Re-notarization after the notary's own error"
+		)
 	})
 
 	it("puts the zero-fee remark before a not-completed note", () => {

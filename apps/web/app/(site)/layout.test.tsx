@@ -83,7 +83,10 @@ describe("SiteLayout platform entry gate", () => {
 
 	it.each([
 		["terms not accepted", { termsAcceptedAt: null, identityStatus: "verified" }],
-		["identity unverified", { termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "unverified" }],
+		[
+			"identity unverified",
+			{ termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "unverified" },
+		],
 		["neither complete", { termsAcceptedAt: null, identityStatus: "unverified" }],
 	])("redirects to /platform-entry when %s", async (_label, overrides) => {
 		bootstrapServer.loadSessionBootstrap.mockResolvedValue(bootstrap(overrides))

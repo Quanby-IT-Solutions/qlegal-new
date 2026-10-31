@@ -51,7 +51,9 @@ function enbPaymentBadge(row: EnbAccessRequest) {
 	const status = row.ctcPaymentStatus
 	if (status === "succeeded") {
 		return (
-			<Badge className="bg-emerald-600/90 text-[0.5625rem] hover:bg-emerald-600/90">Paid online</Badge>
+			<Badge className="bg-emerald-600/90 text-[0.5625rem] hover:bg-emerald-600/90">
+				Paid online
+			</Badge>
 		)
 	}
 	if (status === "processing" || status === "pending") {
@@ -240,10 +242,13 @@ export function EnbAccessRequestsPanel({
 												variant="outline"
 												disabled={
 													row.certifiedTrueCopy &&
-													((row.quotedFeePhp === null || row.quotedFeePhp === undefined) || row.ctcPaymentStatus !== "succeeded")
+													(row.quotedFeePhp === null ||
+														row.quotedFeePhp === undefined ||
+														row.ctcPaymentStatus !== "succeeded")
 												}
 												title={
-													row.certifiedTrueCopy && (row.quotedFeePhp === null || row.quotedFeePhp === undefined)
+													row.certifiedTrueCopy &&
+													(row.quotedFeePhp === null || row.quotedFeePhp === undefined)
 														? "Send a fee quote first"
 														: row.certifiedTrueCopy && row.ctcPaymentStatus !== "succeeded"
 															? "Client must pay the e-invoice before you can grant"

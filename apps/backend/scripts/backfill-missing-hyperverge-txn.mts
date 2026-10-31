@@ -6,10 +6,10 @@
  *   DRY_RUN=1 node --import tsx scripts/backfill-missing-hyperverge-txn.mts
  *   node --import tsx scripts/backfill-missing-hyperverge-txn.mts
  */
-import { config } from "dotenv"
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 import { Pool } from "pg"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
@@ -38,7 +38,8 @@ function maskEmail(email: string): string {
 
 function stringValue(value: unknown): string | null {
 	if (typeof value === "string" && value.trim()) return value.trim()
-	if (isRecord(value) && typeof value.value === "string" && value.value.trim()) return value.value.trim()
+	if (isRecord(value) && typeof value.value === "string" && value.value.trim())
+		return value.value.trim()
 	return null
 }
 
@@ -66,7 +67,11 @@ function normalizeExpiryToYmd(raw: string): string | null {
 	return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
-function walkFind(node: unknown, pick: (key: string, value: unknown) => string | null, limit = 4000): string | null {
+function walkFind(
+	node: unknown,
+	pick: (key: string, value: unknown) => string | null,
+	limit = 4000
+): string | null {
 	const stack: unknown[] = [node]
 	let visited = 0
 	while (stack.length > 0 && visited < limit) {
@@ -136,7 +141,12 @@ function extractName(logs: unknown): {
 function extractApplicationStatus(logs: unknown): string | null {
 	if (!isRecord(logs)) return null
 	const result = isRecord(logs.result) ? logs.result : {}
-	for (const candidate of [logs.applicationStatus, result.applicationStatus, result.status, logs.status]) {
+	for (const candidate of [
+		logs.applicationStatus,
+		result.applicationStatus,
+		result.status,
+		logs.status,
+	]) {
 		if (typeof candidate !== "string") continue
 		const trimmed = candidate.trim()
 		if (!trimmed) continue
@@ -151,10 +161,9 @@ async function fetchKycLogs(transactionId: string): Promise<unknown> {
 	const appKey = process.env.HYPERVERGE_APP_KEY?.trim()
 	if (!appId || !appKey) throw new Error("HYPERVERGE_APP_ID / HYPERVERGE_APP_KEY not configured")
 
-	const configured = (process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co").replace(
-		/\/$/,
-		""
-	)
+	const configured = (
+		process.env.HYPERVERGE_API_URL?.trim() || "https://sgp.idv.hyperverge.co"
+	).replace(/\/$/, "")
 	const idvBase = configured.includes("idv.hyperverge")
 		? configured === "https://staging.ind.idv.hyperverge.co"
 			? "https://ind.idv.hyperverge.co"
@@ -270,7 +279,12 @@ async function main() {
 				(COALESCE(ep.identity_status, cp.identity_status) = 'verified') DESC,
 				(COALESCE(ep.government_id_valid_until, cp.government_id_valid_until) IS NULL) DESC
 			`,
-			[name.firstName, name.lastName, name.displayName, name.firstName.split(/\s+/)[0] ?? name.firstName]
+			[
+				name.firstName,
+				name.lastName,
+				name.displayName,
+				name.firstName.split(/\s+/)[0] ?? name.firstName,
+			]
 		)
 
 		const summarized = matches.rows.map(row => ({
@@ -396,7 +410,9 @@ async function main() {
 		)
 		console.log({ exactFirstNameCount: firstHits.rows[0]?.n })
 
-		const preferred = matches.rows.filter(row => row.identity_status === "verified" && row.gov_id == null)
+		const preferred = matches.rows.filter(
+			row => row.identity_status === "verified" && row.gov_id == null
+		)
 		const uniqueFirst = matches.rows.length === 1 ? matches.rows[0] : null
 		const chosen = preferred.length === 1 ? preferred[0] : uniqueFirst
 		if (!chosen) {

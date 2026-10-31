@@ -10,8 +10,6 @@ import type { EmailMonthlyNotarialBookResult, UserProfile } from "@repo/contract
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Spinner } from "@/core/components/ui/spinner"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	Sheet,
 	SheetContent,
@@ -20,7 +18,9 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/core/components/ui/sheet"
+import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useEmailMonthlyNotarialBookMutation } from "../api/registry.hooks"
 import type { RegistryAct } from "../lib/fixtures"
@@ -111,9 +111,12 @@ export function SubmitMonthlyBookEmailSheet({
 			notify(result.message, { duration: 12000 })
 			onOpenChange(false)
 		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Could not email the monthly notarial book."), {
-				duration: 10000,
-			})
+			toast.error(
+				getOrpcMutationErrorMessage(error, "Could not email the monthly notarial book."),
+				{
+					duration: 10000,
+				}
+			)
 		} finally {
 			setSubmitting(false)
 		}
@@ -123,24 +126,20 @@ export function SubmitMonthlyBookEmailSheet({
 		<Sheet open={open} onOpenChange={onOpenChange}>
 			<SheetContent
 				side="right"
-				className="w-full gap-0 overflow-y-auto sm:max-w-lg data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+				className="w-full gap-0 overflow-y-auto data-[side=right]:w-full sm:max-w-lg data-[side=right]:sm:max-w-lg"
 			>
 				<SheetHeader className="border-b pr-12">
 					<SheetTitle>Submit notarial book</SheetTitle>
 					<SheetDescription>
-						{bookLabel}. View the ledger, then submit. This emails the monthly book to ENF accreditation and uploads it to the Supreme Court.
+						{bookLabel}. View the ledger, then submit. This emails the monthly book to ENF
+						accreditation and uploads it to the Supreme Court.
 					</SheetDescription>
 				</SheetHeader>
 
 				<div className="flex flex-col gap-4 p-4">
 					<div className="space-y-1.5">
 						<Label htmlFor="enb-send-to">Send to</Label>
-						<Input
-							id="enb-send-to"
-							value={ENF_ACCREDITATION_EMAIL}
-							readOnly
-							className="bg-muted"
-						/>
+						<Input id="enb-send-to" value={ENF_ACCREDITATION_EMAIL} readOnly className="bg-muted" />
 					</div>
 
 					<div className="space-y-1.5">
@@ -173,7 +172,13 @@ export function SubmitMonthlyBookEmailSheet({
 									{acts.length === 1 ? "1 entry" : `${acts.length} entries`} in this monthly book
 								</p>
 							</div>
-							<Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={viewLedger}>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="gap-1.5"
+								onClick={viewLedger}
+							>
 								<HugeiconsIcon icon={ViewIcon} className="size-3.5" />
 								View
 							</Button>
@@ -182,7 +187,12 @@ export function SubmitMonthlyBookEmailSheet({
 				</div>
 
 				<SheetFooter className="border-t sm:flex-row sm:justify-end">
-					<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={submitting}
+					>
 						Cancel
 					</Button>
 					<Button type="button" onClick={() => void sendBookEmail()} disabled={submitting}>

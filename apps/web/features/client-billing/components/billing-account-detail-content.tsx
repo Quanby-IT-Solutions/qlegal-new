@@ -5,12 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -155,9 +150,7 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	if (!detail) return <p className="text-destructive text-sm">Billing company not found.</p>
 
 	const title =
-		detail.account.companyName?.trim() ||
-		detail.account.clientName?.trim() ||
-		"Billing company"
+		detail.account.companyName?.trim() || detail.account.clientName?.trim() || "Billing company"
 	const pagedHistory = history.slice(
 		(safeAgreementsPage - 1) * TABLE_PAGE_SIZE,
 		safeAgreementsPage * TABLE_PAGE_SIZE
@@ -250,9 +243,7 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 								endRetainer.mutate(accountId, {
 									onSuccess: () => toast.success("Retainer ended."),
 									onError: error =>
-										toast.error(
-											getOrpcMutationErrorMessage(error, "Could not end the retainer.")
-										),
+										toast.error(getOrpcMutationErrorMessage(error, "Could not end the retainer.")),
 								})
 							}
 						>
@@ -316,7 +307,6 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>{retainerActionLabel}</DialogTitle>
-
 					</DialogHeader>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="space-y-1 sm:col-span-2">
@@ -425,7 +415,10 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				) : (
 					<ul className="space-y-2">
 						{detail.unbilledCharges.map(charge => (
-							<li key={charge.id} className="flex justify-between rounded-md border px-3 py-2 text-sm">
+							<li
+								key={charge.id}
+								className="flex justify-between rounded-md border px-3 py-2 text-sm"
+							>
 								<span>{charge.description}</span>
 								<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
 							</li>
@@ -444,12 +437,12 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 							<li key={statement.id}>
 								<Link
 									href={`/billing-statements/${statement.id}`}
-									className="flex justify-between rounded-md border px-3 py-2 text-sm hover:bg-muted/40"
+									className="hover:bg-muted/40 flex justify-between rounded-md border px-3 py-2 text-sm"
 								>
 									<span>{statement.periodLabel}</span>
 									<span className="tabular-nums">
-										{formatPhp(statement.arrangementPhp)} outside · {formatPhp(statement.platformDuePhp)}{" "}
-										due
+										{formatPhp(statement.arrangementPhp)} outside ·{" "}
+										{formatPhp(statement.platformDuePhp)} due
 									</span>
 								</Link>
 							</li>

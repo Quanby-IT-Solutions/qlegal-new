@@ -30,10 +30,6 @@ import { FilesService } from "@/modules/v1/files/files.service"
 
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
-	persistDisplayedKycIdentity,
-	resolveDisplayedKycTarget,
-} from "./lib/displayed-kyc-identity"
-import {
 	applyDedupeOutcomeFromKyc,
 	dedupeMatchedUidFromTxnRaw,
 	dedupeRejectedByBlocklist,
@@ -46,6 +42,10 @@ import {
 	isLivenessWebhookDeferredStatus,
 } from "./lib/apply-liveness-from-hyperverge-output"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
+import {
+	persistDisplayedKycIdentity,
+	resolveDisplayedKycTarget,
+} from "./lib/displayed-kyc-identity"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import { markHypervergeTxnNotFound } from "./lib/hyperverge-txn-not-found"
 import {

@@ -86,8 +86,7 @@ function toEdstDocument(
 		displayName: row.displayName,
 		documentType: row.documentType,
 		edstCount,
-		quotedAmountPhp:
-			row.edstAmountCentavos === null ? 0 : Math.floor(row.edstAmountCentavos / 100),
+		quotedAmountPhp: row.edstAmountCentavos === null ? 0 : Math.floor(row.edstAmountCentavos / 100),
 		amountPhp: row.edstAmountCentavos === null ? null : row.edstAmountCentavos / 100,
 		atcCode: normalizeEdstAtcCode(row.edstAtcCode),
 		transactionNo: row.edstTransactionNo,
@@ -439,7 +438,7 @@ async function loadReadableReviewRequest(actorUserId: string, reviewRequestId: s
 	const enpUserId = row.enpUserId
 	const canEdit = Boolean(
 		enpUserId &&
-			(enpUserId === actorUserId || (await secretaryCanActForEnp(actorUserId, enpUserId)))
+		(enpUserId === actorUserId || (await secretaryCanActForEnp(actorUserId, enpUserId)))
 	)
 	if (!canEdit && row.clientUserId !== actorUserId) {
 		throw new ORPCError("FORBIDDEN", {
@@ -463,13 +462,13 @@ export async function listReviewRequestEdstDocuments(
 	const rows = await db
 		.select(reviewFileEdstColumns)
 		.from(documentReviewRequestFiles)
-			.where(
-				and(
-					eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
-					gt(documentReviewRequestFiles.edstCount, 0),
-					isNull(documentReviewRequestFiles.removedAt)
-				)
+		.where(
+			and(
+				eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId),
+				gt(documentReviewRequestFiles.edstCount, 0),
+				isNull(documentReviewRequestFiles.removedAt)
 			)
+		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 	const cursor = await loadAllocationCursor(review.enpUserId, referenceDate)
 

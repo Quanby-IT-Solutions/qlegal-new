@@ -241,7 +241,9 @@ export type ListClientBillingEligibleClientsInput = z.infer<
 export type ListClientBillingEligibleClientsResult = z.infer<
 	typeof ListClientBillingEligibleClientsResultSchema
 >
-export type GetClientBillingEligibilityInput = z.infer<typeof GetClientBillingEligibilityInputSchema>
+export type GetClientBillingEligibilityInput = z.infer<
+	typeof GetClientBillingEligibilityInputSchema
+>
 export type ListMyClientBillingStatementsInput = z.infer<
 	typeof ListMyClientBillingStatementsInputSchema
 >

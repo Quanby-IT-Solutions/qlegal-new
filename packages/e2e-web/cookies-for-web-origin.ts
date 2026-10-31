@@ -11,9 +11,7 @@ export function cookiesForWebOrigin(cookies: Cookie[], webOrigin: string): Cooki
 
 	return cookies.map(cookie => {
 		const sameSite =
-			cookie.sameSite === "None" && !secureOrigin
-				? ("Lax" as const)
-				: (cookie.sameSite ?? "Lax")
+			cookie.sameSite === "None" && !secureOrigin ? ("Lax" as const) : (cookie.sameSite ?? "Lax")
 
 		return {
 			name: cookie.name,

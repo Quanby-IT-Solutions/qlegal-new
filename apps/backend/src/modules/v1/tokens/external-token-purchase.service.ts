@@ -14,8 +14,8 @@ import { fileObjects, paymentIntents, postpaidStatements, users } from "@repo/db
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 
 import {
 	applyTokenPurchaseProofRejection,

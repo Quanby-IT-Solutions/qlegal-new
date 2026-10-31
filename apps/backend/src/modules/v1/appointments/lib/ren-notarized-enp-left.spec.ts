@@ -20,9 +20,7 @@ function span(overrides: Partial<RenEnpPresenceSpan> = {}): RenEnpPresenceSpan {
 	}
 }
 
-function eligible(
-	overrides: Partial<Parameters<typeof isRenNotarizedEnpLeftEligible>[0]> = {}
-) {
+function eligible(overrides: Partial<Parameters<typeof isRenNotarizedEnpLeftEligible>[0]> = {}) {
 	return isRenNotarizedEnpLeftEligible(
 		{
 			sessionMode: "remote",

@@ -150,13 +150,13 @@ export function QuicksignNotarizedPdfActions({
 						: "Syncing signature status…"
 					: isPreSigned
 						? "Pre-signed document is ready — use View or Download."
-							: !sealedPdfStored
-								? "Waiting for the sealed PDF."
-								: viewPreparing
-									? "Preparing notarial seal on the PDF…"
-									: notarizedPdfPrefetchError
-										? "Sealed notarized PDF could not be loaded — try View again."
-										: "Sealed notarized PDF is ready — use View or Download."}
+						: !sealedPdfStored
+							? "Waiting for the sealed PDF."
+							: viewPreparing
+								? "Preparing notarial seal on the PDF…"
+								: notarizedPdfPrefetchError
+									? "Sealed notarized PDF could not be loaded — try View again."
+									: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (

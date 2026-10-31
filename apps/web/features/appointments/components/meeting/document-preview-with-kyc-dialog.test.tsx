@@ -152,8 +152,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 	})
 
 	it("loads a meeting KYC image through the API as a blob", async () => {
-		const contentUrl =
-			"https://api.test/v1/sessions/meetings/m1/client-kyc-id/content?side=front"
+		const contentUrl = "https://api.test/v1/sessions/meetings/m1/client-kyc-id/content?side=front"
 
 		render(
 			<DocumentPreviewWithKycDialog

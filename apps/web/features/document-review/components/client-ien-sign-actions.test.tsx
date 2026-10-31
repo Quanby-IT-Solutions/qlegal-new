@@ -60,9 +60,7 @@ describe("buildClientIenSignItems", () => {
 		})
 
 		expect(items.map(item => item.turn)).toEqual(["done", "ready", "later"])
-		expect(items[1]?.href).toBe(
-			"/appointments/apt-1/ien-sign?documentFileId=file-b&role=principal"
-		)
+		expect(items[1]?.href).toBe("/appointments/apt-1/ien-sign?documentFileId=file-b&role=principal")
 		expect(items[0]?.href).toBeNull()
 		expect(items[2]?.href).toBeNull()
 		expect(items[2]?.label).toBe("Affidavit")

@@ -27,6 +27,7 @@ import {
 import type { Response } from "express"
 
 import {
+	ENF_ACCREDITATION_EMAIL,
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
@@ -39,6 +40,8 @@ import {
 	type CreateRegistryAct,
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
+	type EmailMonthlyNotarialBook,
+	type EmailMonthlyNotarialBookResult,
 	type EnbAccessRequest,
 	type EnbEntryLookupResult,
 	type EnpLedgerSignature,
@@ -52,9 +55,6 @@ import {
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
 	type SendCtcQuote,
-	type EmailMonthlyNotarialBook,
-	type EmailMonthlyNotarialBookResult,
-	ENF_ACCREDITATION_EMAIL,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
@@ -79,8 +79,8 @@ import {
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
-	scpEnbSubmitSchedule,
 	registryProtestProceedings,
+	scpEnbSubmitSchedule,
 	users,
 	type ClientTokenLedgerEntryType,
 	type RegistryActParty,
@@ -135,11 +135,7 @@ import {
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
-import {
-	loadAllocationCursor,
-	lookupLockedEdstEntryNumber,
-} from "./lib/enb-entry-allocation.db"
-import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
+import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -148,6 +144,7 @@ import {
 	registryStorageExpiredHttpBody,
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
+import { AWAITING_NOTARIZATION_REASON } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
@@ -375,7 +372,9 @@ function formatManilaCalendarDate(day: string): string {
 
 function isMissingScpSubmitScheduleTable(error: unknown): boolean {
 	const message = error instanceof Error ? error.message : String(error)
-	return message.includes("scp_enb_submit_schedule") && /does not exist|undefined table/i.test(message)
+	return (
+		message.includes("scp_enb_submit_schedule") && /does not exist|undefined table/i.test(message)
+	)
 }
 
 function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
@@ -390,10 +389,7 @@ function isPendingPrincipalBookEntry(row: { parties: unknown }): boolean {
 }
 
 function escapeEmailText(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
 
 function monthlyBookErrorDetail(error: unknown): string {

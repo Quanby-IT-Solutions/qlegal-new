@@ -7,17 +7,16 @@
  *
  * Loads env from apps/backend/.env when present.
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
-
-config({ path: resolve(process.cwd(), "apps/backend/.env") })
-config({ path: resolve(process.cwd(), ".env") })
-config()
-
+import { config } from "dotenv"
 import { eq } from "drizzle-orm"
 
 import { createDBClient } from "../src/client.js"
 import { clientProfiles, enpProfiles, subOrgs, users } from "../src/schema.js"
+
+config({ path: resolve(process.cwd(), "apps/backend/.env") })
+config({ path: resolve(process.cwd(), ".env") })
+config()
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -69,10 +68,7 @@ async function main(): Promise<void> {
 	const fromClient = client
 		? { firstName: client.firstName, lastName: client.lastName, phone: client.phoneE164 }
 		: { ...splitDisplayName(user.name), phone: null as string | null }
-	const phone =
-		existingEnp?.phoneE164?.trim() ||
-		fromClient.phone?.trim() ||
-		"+6391700000000"
+	const phone = existingEnp?.phoneE164?.trim() || fromClient.phone?.trim() || "+6391700000000"
 
 	const now = new Date()
 	const commissionValidUntil = new Date(now)
@@ -102,14 +98,12 @@ async function main(): Promise<void> {
 		notaryAddress: existingEnp?.notaryAddress?.trim() || "Dev Notarial Office",
 		cityProvince: existingEnp?.cityProvince?.trim() || "Makati City, Metro Manila",
 		directoryBaseFeePhp: existingEnp?.directoryBaseFeePhp ?? 500,
-		directorySpecializations:
-			existingEnp?.directorySpecializations?.length
-				? existingEnp.directorySpecializations
-				: (["acknowledgment", "jurat", "oath_affirmation"] as string[]),
-		directoryOfferedModes:
-			existingEnp?.directoryOfferedModes?.length
-				? existingEnp.directoryOfferedModes
-				: (["remote", "in_person", "hybrid"] as string[]),
+		directorySpecializations: existingEnp?.directorySpecializations?.length
+			? existingEnp.directorySpecializations
+			: (["acknowledgment", "jurat", "oath_affirmation"] as string[]),
+		directoryOfferedModes: existingEnp?.directoryOfferedModes?.length
+			? existingEnp.directoryOfferedModes
+			: (["remote", "in_person", "hybrid"] as string[]),
 		updatedAt: now,
 	}
 
@@ -155,7 +149,9 @@ async function main(): Promise<void> {
 
 	console.log("")
 	console.log("Done. Sign out and sign back in (or hard-refresh) so the session picks up role=enp.")
-	console.log(`LMS certification path: ${lmsPath ? "yes (course mark sufficient)" : "no (certificate set)"}`)
+	console.log(
+		`LMS certification path: ${lmsPath ? "yes (course mark sufficient)" : "no (certificate set)"}`
+	)
 	console.log("Client profile is kept — you can still act as a client when needed.")
 }
 

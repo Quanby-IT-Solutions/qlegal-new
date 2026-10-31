@@ -5,7 +5,10 @@ const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "ima
 
 export const LAWYER_DOCUMENT_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp"
 
-export type LawyerDocumentPurpose = "lawyer_ibp_card" | "lawyer_mcle_certificate" | "lawyer_ptr_receipt"
+export type LawyerDocumentPurpose =
+	| "lawyer_ibp_card"
+	| "lawyer_mcle_certificate"
+	| "lawyer_ptr_receipt"
 
 export function validateLawyerDocumentFile(file: File): string | null {
 	if (!ALLOWED_MIME.has(file.type.toLowerCase())) {

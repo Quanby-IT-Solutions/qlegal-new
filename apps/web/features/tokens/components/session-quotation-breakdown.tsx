@@ -112,7 +112,7 @@ export function SessionQuotationBreakdown({
 		vatApplicable: showVat,
 	})
 	const shortfall =
-		(availableTokens !== null && availableTokens !== undefined) && qreditsConsumed > availableTokens
+		availableTokens !== null && availableTokens !== undefined && qreditsConsumed > availableTokens
 			? qreditsConsumed - availableTokens
 			: 0
 	const isClient = audience === "client"
@@ -161,10 +161,10 @@ export function SessionQuotationBreakdown({
 								: "1 Qredit per signer (including the notary). Final total uses the signer count on the quote."}
 						</p>
 					) : null}
-					{(availableTokens !== null && availableTokens !== undefined) ? (
+					{availableTokens !== null && availableTokens !== undefined ? (
 						<p className="text-muted-foreground text-xs">
 							Your balance: {formatQreditsLabel(availableTokens)}
-							{(tokenDebt !== null && tokenDebt !== undefined) && tokenDebt > 0
+							{tokenDebt !== null && tokenDebt !== undefined && tokenDebt > 0
 								? ` · ${formatQreditsLabel(tokenDebt)} debt`
 								: null}
 						</p>

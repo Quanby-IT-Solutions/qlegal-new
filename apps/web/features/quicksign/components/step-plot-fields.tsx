@@ -188,8 +188,7 @@ export function StepPlotFields({
 	const plotLoading = plotting.isPlottingPending
 
 	const plotDone = Boolean(plotCompletedAt)
-	const autoPrepareSingleDoc =
-		ienFromReview && !multiDocReview && reviewQueue?.totalDocuments === 1
+	const autoPrepareSingleDoc = ienFromReview && !multiDocReview && reviewQueue?.totalDocuments === 1
 	const sessionPhase: IenSessionHeadlinePhase = showReviewDocumentsPanel
 		? headlinePhase
 		: "plotting"
@@ -286,12 +285,7 @@ export function StepPlotFields({
 		void handleInitiateSigning().then(ok => {
 			if (!ok) setAutoInitiateFailed(true)
 		})
-	}, [
-		autoPrepareSingleDoc,
-		handleInitiateSigning,
-		needsInitiate,
-		projectLoaded,
-	])
+	}, [autoPrepareSingleDoc, handleInitiateSigning, needsInitiate, projectLoaded])
 
 	async function handleDone() {
 		if (reviewAppointmentIds.length === 0) {
@@ -410,7 +404,8 @@ export function StepPlotFields({
 							) : autoInitiateFailed ? (
 								<>
 									<p className="text-destructive text-xs leading-relaxed">
-										Could not prepare the signing project. Try again to continue to signature plotting.
+										Could not prepare the signing project. Try again to continue to signature
+										plotting.
 									</p>
 									<Button
 										type="button"
@@ -428,7 +423,10 @@ export function StepPlotFields({
 									</Button>
 								</>
 							) : (
-								<div className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
+								<div
+									className="text-muted-foreground flex items-center gap-2 text-xs"
+									role="status"
+								>
 									<Spinner className="size-4" />
 									Preparing the signing project…
 								</div>

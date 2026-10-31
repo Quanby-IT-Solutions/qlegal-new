@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
 import { format, parseISO } from "date-fns"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 

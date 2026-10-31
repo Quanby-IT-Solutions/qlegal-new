@@ -41,8 +41,6 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
-import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -68,6 +66,8 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
@@ -193,7 +193,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				)}
 				aria-hidden
 			/>
-			<span className="whitespace-nowrap text-xs font-medium">{label}</span>
+			<span className="text-xs font-medium whitespace-nowrap">{label}</span>
 		</div>
 	)
 }
@@ -324,9 +324,9 @@ export function AppointmentLobbyContent({
 		appointmentId,
 		Boolean(
 			!isGuestInvite &&
-				aptHint &&
-				aptHint.status === "confirmed" &&
-				(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
+			aptHint &&
+			aptHint.status === "confirmed" &&
+			(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
 		)
 	)
 	const currentUserIdHint = session?.user?.id
@@ -1079,7 +1079,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base font-semibold leading-snug">{title}</p>
+						<p className="text-base leading-snug font-semibold">{title}</p>
 						{meetingApt?.sessionMode === "hybrid" ? (
 							<Badge variant="secondary" className="mt-2">
 								{isGuestInvite
@@ -1101,13 +1101,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>

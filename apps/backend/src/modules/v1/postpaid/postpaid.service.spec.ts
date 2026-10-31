@@ -628,7 +628,11 @@ describe("PostpaidService reload requests", () => {
 			status: "rejected",
 			rejectedReason: "Pay your statement first",
 		})
-		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "postpaid:reload-decided", expect.anything())
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:reload-decided",
+			expect.anything()
+		)
 		expect(email.sendTransactional).toHaveBeenCalledWith(
 			"enp@test.ph",
 			"postpaid_reload_decided",

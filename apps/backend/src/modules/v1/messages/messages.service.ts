@@ -1,13 +1,27 @@
 import { ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gt,
+	ilike,
+	inArray,
+	isNull,
+	lt,
+	ne,
+	notInArray,
+	or,
+	sql,
+} from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
 	clientProfiles,
 	dmConversations,
-	dmMessageUserDeletions,
 	dmMessages,
+	dmMessageUserDeletions,
 	enpProfiles,
 	tickets,
 	users,
@@ -82,7 +96,10 @@ function isCompleteEmail(value: string): boolean {
 
 /** Name or email suggestions. Two characters avoids listing the whole directory. */
 function memberSearchPattern(query: string): string | null {
-	const term = query.trim().toLowerCase().replace(/[%_\\]/g, "")
+	const term = query
+		.trim()
+		.toLowerCase()
+		.replace(/[%_\\]/g, "")
 	if (term.length < 2) return null
 	return `%${term}%`
 }

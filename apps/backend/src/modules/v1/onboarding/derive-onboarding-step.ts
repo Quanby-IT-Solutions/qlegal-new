@@ -19,9 +19,7 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
  * the same so they are not forced through the new prompt.
  */
 function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
-	return (
-		enp.commissionCertificateStatus === "approved" || enp.certificateStatus === "certified"
-	)
+	return enp.commissionCertificateStatus === "approved" || enp.certificateStatus === "certified"
 }
 
 /** ENP certification path finished — approved upload or legacy certified status grants ENP. */

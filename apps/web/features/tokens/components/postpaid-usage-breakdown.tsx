@@ -56,7 +56,11 @@ function formatDateTime(iso: string): string {
 }
 
 /** Every postpaid charge for the open month or a past statement, with subtotals and CSV export. */
-export function PostpaidUsageBreakdown({ initialStatementId }: { initialStatementId: string | null }) {
+export function PostpaidUsageBreakdown({
+	initialStatementId,
+}: {
+	initialStatementId: string | null
+}) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const [statementId, setStatementId] = React.useState<string | null>(initialStatementId)

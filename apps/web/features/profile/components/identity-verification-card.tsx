@@ -162,8 +162,7 @@ export function IdentityVerificationCard({
 	const router = useRouter()
 	const searchParams = useSearchParams()
 	const rawReturnTo = searchParams.get("returnTo")?.trim() ?? ""
-	const returnTo =
-		rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") ? rawReturnTo : null
+	const returnTo = rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") ? rawReturnTo : null
 	const verifiedOnMountRef = React.useRef<boolean | null>(null)
 	React.useEffect(() => {
 		if (verifiedOnMountRef.current === null) {

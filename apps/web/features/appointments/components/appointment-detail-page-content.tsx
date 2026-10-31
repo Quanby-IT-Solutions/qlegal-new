@@ -108,8 +108,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointmentId,
 		Boolean(
 			appointmentPreview &&
-				(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
-				appointmentPreview.sessionMode === "remote"
+			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
+			appointmentPreview.sessionMode === "remote"
 		)
 	)
 	const profile = profileQ.data as UserProfile | undefined

@@ -392,10 +392,11 @@ export class FilesController {
 		const body = req.body as Record<string, unknown>
 		const rawPurpose = body["purpose"]
 		const allowed = ["lawyer_ibp_card", "lawyer_mcle_certificate", "lawyer_ptr_receipt"] as const
-		if (typeof rawPurpose !== "string" || !allowed.includes(rawPurpose as (typeof allowed)[number])) {
-			throw new BadRequestException(
-				`Field "purpose" must be one of: ${allowed.join(", ")}`
-			)
+		if (
+			typeof rawPurpose !== "string" ||
+			!allowed.includes(rawPurpose as (typeof allowed)[number])
+		) {
+			throw new BadRequestException(`Field "purpose" must be one of: ${allowed.join(", ")}`)
 		}
 		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
@@ -411,9 +412,7 @@ export class FilesController {
 
 	@Post("lawyer-verification-submit")
 	@UseInterceptors(SessionContextInterceptor)
-	async submitLawyerVerification(
-		@Req() req: Request
-	): Promise<{ status: "pending" }> {
+	async submitLawyerVerification(@Req() req: Request): Promise<{ status: "pending" }> {
 		const q = req.qlegalSessionContext
 		if (!q?.userId) {
 			throw new BadRequestException("Missing session")

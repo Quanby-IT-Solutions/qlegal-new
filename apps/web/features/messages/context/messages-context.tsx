@@ -6,8 +6,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { scan } from "@/core/lib/content-filter/client-filter"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import {

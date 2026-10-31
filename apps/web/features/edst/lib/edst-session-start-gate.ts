@@ -1,7 +1,6 @@
 import type { AppointmentEdstDocument } from "@repo/contracts"
 
-export const EDST_SESSION_START_BLOCKED_TITLE =
-	"Save eDST details before starting this session."
+export const EDST_SESSION_START_BLOCKED_TITLE = "Save eDST details before starting this session."
 
 type EdstReceiptFields = Pick<AppointmentEdstDocument, "transactionNo" | "paidAt" | "atcCode">
 

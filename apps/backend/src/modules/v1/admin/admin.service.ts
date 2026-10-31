@@ -48,6 +48,8 @@ import {
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
+	type AdminGrantQreditsToEnpInput,
+	type AdminGrantQreditsToEnpResult,
 	type AdminIntegrationApiKey,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
@@ -58,8 +60,6 @@ import {
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTicketsResult,
-	type AdminGrantQreditsToEnpInput,
-	type AdminGrantQreditsToEnpResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -96,7 +96,6 @@ import {
 	clientProfiles,
 	clientTokenLedger,
 	clientTokenWallets,
-	type ClientTokenLedgerEntryType,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
@@ -120,6 +119,7 @@ import {
 	subOrgs,
 	tickets,
 	users,
+	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
@@ -171,11 +171,11 @@ import {
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
+import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
 } from "../payments/payment-refund.service"
-import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
 import { PaymentsService } from "../payments/payments.service"
 import {
 	newSubOrgAdminInviteToken,
@@ -6067,11 +6067,17 @@ export class AdminService {
 			return { availableTokens: applied.availableTokens, ledgerEntryId: ledger!.id }
 		})
 
-		await this.insertAudit(adminActorId, "admin_qredit_grant", "client_token_ledger", result.ledgerEntryId, {
-			enpUserId: input.enpUserId,
-			tokens,
-			reason: input.reason,
-		})
+		await this.insertAudit(
+			adminActorId,
+			"admin_qredit_grant",
+			"client_token_ledger",
+			result.ledgerEntryId,
+			{
+				enpUserId: input.enpUserId,
+				tokens,
+				reason: input.reason,
+			}
+		)
 
 		return {
 			ok: true,

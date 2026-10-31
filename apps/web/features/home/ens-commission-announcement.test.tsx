@@ -65,7 +65,9 @@ describe("EnsCommissionAnnouncement", () => {
 			expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument()
 		}
 		expect(screen.getByText("No upcoming events are scheduled right now.")).toBeInTheDocument()
-		expect(screen.queryByRole("img", { name: /announces online notarization/ })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("img", { name: /announces online notarization/ })
+		).not.toBeInTheDocument()
 		expect(document.querySelector("#network")).not.toBeInTheDocument()
 	})
 	afterEach(() => window.history.replaceState(null, "", "/"))

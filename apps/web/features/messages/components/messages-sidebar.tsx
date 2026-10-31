@@ -162,7 +162,7 @@ export function MessagesSidebar() {
 					<div className="relative min-w-0 flex-1">
 						<HugeiconsIcon
 							icon={Search01Icon}
-							className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2"
+							className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
 						/>
 						<Input
 							placeholder="Search conversations..."

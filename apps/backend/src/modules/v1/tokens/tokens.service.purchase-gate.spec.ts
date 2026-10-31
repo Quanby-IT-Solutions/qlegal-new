@@ -51,7 +51,10 @@ describe("BillerooService ensureCompany skip-synced wiring", () => {
 })
 
 describe("SubOrgTokensService Billeroo restock wiring", () => {
-	const source = readFileSync(join(__dirname, "../sub-org-tokens/sub-org-tokens.service.ts"), "utf8")
+	const source = readFileSync(
+		join(__dirname, "../sub-org-tokens/sub-org-tokens.service.ts"),
+		"utf8"
+	)
 
 	it("uses Billeroo before TLPE Easy Payment Link for restock", () => {
 		expect(source).toContain("ensureCompanyForFirmRestock")

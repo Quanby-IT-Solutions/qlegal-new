@@ -132,8 +132,8 @@ export function KycNameReviewDialog() {
 				<DialogHeader>
 					<DialogTitle>Confirm your name</DialogTitle>
 					<DialogDescription>
-						Your identity check read this name from your government ID. It is saved on your
-						account and used on documents you notarize, so it has to match your ID.
+						Your identity check read this name from your government ID. It is saved on your account
+						and used on documents you notarize, so it has to match your ID.
 					</DialogDescription>
 				</DialogHeader>
 				{waiting ? (

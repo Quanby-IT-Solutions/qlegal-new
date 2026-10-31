@@ -900,7 +900,8 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how {brand.shortName} looks on this device. Your preferences are saved locally.
+								Choose how {brand.shortName} looks on this device. Your preferences are saved
+								locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">

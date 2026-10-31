@@ -6,21 +6,21 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
-	ExpectedSessionSignerCountSchema,
 	expectedSessionSignerCountForDocumentSigning,
-	sessionSignerDisplayNames,
+	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
 	nonEnpSessionSignerSlots,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
+	orderQueuedSignersBySchedule,
 	PhilippinePhoneSchema,
+	queuedSigningOrderIndexes,
 	RequiredSessionSignerSlotsSchema,
 	resolveSplitBookingClientChildId,
+	sessionSignerDisplayNames,
 	shouldSplitRenIntoChildMeetings,
-	orderQueuedSignersBySchedule,
-	queuedSigningOrderIndexes,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
@@ -49,11 +49,7 @@ describe("session signer slots", () => {
 	it("maps ENP and party names onto quote signer slots", () => {
 		expect(
 			sessionSignerDisplayNames({
-				slots: [
-					{ role: "enp" },
-					{ role: "principal" },
-					{ role: "witness" },
-				],
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
 				signingMode: "live",
 				enpName: "Atty. Rivera",
 				clientName: "Booking Client",
@@ -412,9 +408,10 @@ describe("resolveSplitBookingClientChildId", () => {
 	it("returns null for witness-only bookings", () => {
 		const witness = { role: "witness" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
 		expect(
-			resolveSplitBookingClientChildId([enp, witness], [
-				{ id: "child_w", sessionSignerSlots: [enp, witness] },
-			])
+			resolveSplitBookingClientChildId(
+				[enp, witness],
+				[{ id: "child_w", sessionSignerSlots: [enp, witness] }]
+			)
 		).toBeNull()
 	})
 })

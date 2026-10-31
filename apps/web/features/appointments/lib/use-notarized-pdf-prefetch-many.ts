@@ -32,15 +32,13 @@ export function useNotarizedPdfPrefetchMany(
 	items: NotarizedPdfPrefetchManyItem[],
 	wakeKey?: unknown
 ): Record<string, NotarizedPdfPrefetchManyStatus> {
-	const [statusById, setStatusById] = React.useState<Record<string, NotarizedPdfPrefetchManyStatus>>(
-		{}
-	)
+	const [statusById, setStatusById] = React.useState<
+		Record<string, NotarizedPdfPrefetchManyStatus>
+	>({})
 	const wakeRef = React.useRef<(() => void) | null>(null)
 	const [retryNonce, setRetryNonce] = React.useState(0)
 
-	const itemsKey = items
-		.map(item => `${item.id}:${item.enabled ? "1" : "0"}:${item.url}`)
-		.join("|")
+	const itemsKey = items.map(item => `${item.id}:${item.enabled ? "1" : "0"}:${item.url}`).join("|")
 
 	React.useEffect(() => {
 		if (wakeRef.current) {
@@ -112,9 +110,7 @@ export function useNotarizedPdfPrefetchMany(
 					if (cancelled || (e instanceof DOMException && e.name === "AbortError")) return
 					if (!isNotarizedPdfNotReadyError(e)) {
 						const message =
-							e instanceof Error && e.message
-								? e.message
-								: "Could not load the notarized PDF."
+							e instanceof Error && e.message ? e.message : "Could not load the notarized PDF."
 						setOne(item.id, { isReady: false, isLoading: false, error: message })
 						return
 					}
@@ -134,9 +130,7 @@ export function useNotarizedPdfPrefetchMany(
 					}
 					if (Date.now() - startedAt >= PREFETCH_MAX_WAIT_MS) {
 						const message =
-							e instanceof Error && e.message
-								? e.message
-								: "Could not load the notarized PDF."
+							e instanceof Error && e.message ? e.message : "Could not load the notarized PDF."
 						setOne(item.id, { isReady: false, isLoading: false, error: message })
 						return
 					}

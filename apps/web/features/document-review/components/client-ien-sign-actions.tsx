@@ -75,10 +75,7 @@ export function buildClientIenSignItems(input: {
 				key: input.activeIenSigning.documentFileId,
 				label: "Document",
 				turn: "ready",
-				href: signHref(
-					input.activeIenSigning.appointmentId,
-					input.activeIenSigning.documentFileId
-				),
+				href: signHref(input.activeIenSigning.appointmentId, input.activeIenSigning.documentFileId),
 			},
 		]
 	}
@@ -87,7 +84,7 @@ export function buildClientIenSignItems(input: {
 		const position = index + 1
 		const matchesActive = Boolean(
 			input.activeIenSigning &&
-				documentMatchesActiveSigning(document, input.activeIenSigning.documentFileId)
+			documentMatchesActiveSigning(document, input.activeIenSigning.documentFileId)
 		)
 		const turn: ClientIenSignTurn = matchesActive
 			? "ready"
@@ -157,7 +154,7 @@ export function ClientIenSignActions({
 	}
 
 	return (
-		<section aria-label="Sign IEN" className="rounded-xl border bg-card p-4 shadow-xs">
+		<section aria-label="Sign IEN" className="bg-card rounded-xl border p-4 shadow-xs">
 			<div className="mb-3 space-y-1">
 				<h2 className="text-sm font-semibold">Sign IEN</h2>
 				<p className="text-muted-foreground text-sm leading-relaxed">
@@ -180,7 +177,9 @@ export function ClientIenSignActions({
 							</span>
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{item.label}</p>
-								<p className="text-muted-foreground text-xs leading-relaxed">{turnHint(item.turn)}</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{turnHint(item.turn)}
+								</p>
 							</div>
 						</div>
 						<div className="mt-auto">

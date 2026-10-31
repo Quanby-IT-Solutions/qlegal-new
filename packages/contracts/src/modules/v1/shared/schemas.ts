@@ -165,10 +165,11 @@ export function resolveSplitBookingClientChildId(
 	const firstPrincipal = nonEnpSessionSignerSlots(parentSlots).find(s => s.role === "principal")
 	if (!firstPrincipal) return null
 	const principalChildren = children
-		.map(child => ({ id: child.id, slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0] }))
-		.filter(
-			(c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal"
-		)
+		.map(child => ({
+			id: child.id,
+			slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0],
+		}))
+		.filter((c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal")
 		.toSorted(
 			(a, b) =>
 				Date.parse(a.slot.scheduledAt) - Date.parse(b.slot.scheduledAt) || a.id.localeCompare(b.id)
@@ -216,7 +217,8 @@ export function queuedSigningOrderIndexes(slots: SessionSignerSlot[]): number[] 
 		else nonEnp.push(index)
 	})
 	nonEnp.sort((a, b) => {
-		const diff = signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
+		const diff =
+			signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
 		return diff !== 0 ? diff : a - b
 	})
 	return [...nonEnp, ...enp]

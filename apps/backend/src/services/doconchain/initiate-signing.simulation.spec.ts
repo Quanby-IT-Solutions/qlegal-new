@@ -204,7 +204,9 @@ function initiateSigning(provision: DoconchainProjectProvisionService) {
 function report(title: string, calls: string[], outcome: string) {
 	// eslint-disable-next-line no-console
 	console.info(
-		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join("\n")
+		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join(
+			"\n"
+		)
 	)
 }
 
@@ -215,10 +217,11 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		jest.spyOn(console, "log").mockImplementation(() => undefined)
-		resolveCredentialsMock.mockImplementation(async (_email: string, o?: { forceParent?: boolean }) =>
-			o?.forceParent
-				? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
-				: { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, o?: { forceParent?: boolean }) =>
+				o?.forceParent
+					? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+					: { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
 		)
 		ensureMembershipMock.mockImplementation(async () => undefined)
 		resolveTemplateMock.mockReturnValue(0)
@@ -260,14 +263,23 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		resolveCredentialsMock.mockImplementation(async (_e: string, o?: { forceParent?: boolean }) =>
 			o?.forceParent
 				? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
-				: { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret", subOrganizationUuid: "s" }
+				: {
+						source: "sub-org",
+						clientKey: "sub-key",
+						clientSecret: "sub-secret",
+						subOrganizationUuid: "s",
+					}
 		)
 		const fake = createFakeDoconchain({ members: [], subOrgKeyValid: false })
 		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
 
 		let error = ""
 		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
-		report("C. firm ENP, stale sub-org key", fake.calls, error ? `ERROR: ${error.slice(0, 160)}` : "OK")
+		report(
+			"C. firm ENP, stale sub-org key",
+			fake.calls,
+			error ? `ERROR: ${error.slice(0, 160)}` : "OK"
+		)
 		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS|do not share users|DocOnChain refused a token/)
 	})
 

@@ -569,9 +569,7 @@ export function DocumentReviewCard({
 	const edstBlocksOpenIen = useSessionStartBlockedByEdst(
 		"documentReviewRequest",
 		r.id,
-		isEnp &&
-			isApprovedIenQuicksign &&
-			(r.appointmentPurpose ?? "notarization") !== "consultation"
+		isEnp && isApprovedIenQuicksign && (r.appointmentPurpose ?? "notarization") !== "consultation"
 	)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
@@ -638,8 +636,10 @@ export function DocumentReviewCard({
 				: null
 			const fromServer =
 				typeof r.deckOfferPausedRemainingMs === "number" ? r.deckOfferPausedRemainingMs : null
-			const remaining = (fromClock !== null && fromClock !== undefined) && fromClock > 0 ? fromClock : fromServer
-			if ((remaining !== null && remaining !== undefined) && remaining > 0) setFrozenRemainingMs(remaining)
+			const remaining =
+				fromClock !== null && fromClock !== undefined && fromClock > 0 ? fromClock : fromServer
+			if (remaining !== null && remaining !== undefined && remaining > 0)
+				setFrozenRemainingMs(remaining)
 			setOptimisticExpiresAt(null)
 		}
 		setReviewTarget({ fileObjectId, displayName })
@@ -693,16 +693,19 @@ export function DocumentReviewCard({
 			? null
 			: serverPausedMs
 	const countdownExpiresAt =
-		(clockPausedMs !== null && clockPausedMs !== undefined) ? null : (optimisticExpiresAt ?? (isEnp ? r.deckOfferExpiresAt : null))
+		clockPausedMs !== null && clockPausedMs !== undefined
+			? null
+			: (optimisticExpiresAt ?? (isEnp ? r.deckOfferExpiresAt : null))
 	const deck = useDeckCountdown(
 		countdownExpiresAt,
-		(clockPausedMs !== null && clockPausedMs !== undefined) ? undefined : onDeckOfferExpired,
+		clockPausedMs !== null && clockPausedMs !== undefined ? undefined : onDeckOfferExpired,
 		clockPausedMs
 	)
 	const deckCountdown = deck.label
 	React.useEffect(() => {
 		if (!optimisticExpiresAt) return
-		if ((serverPausedMs === null || serverPausedMs === undefined) && r.deckOfferExpiresAt) setOptimisticExpiresAt(null)
+		if ((serverPausedMs === null || serverPausedMs === undefined) && r.deckOfferExpiresAt)
+			setOptimisticExpiresAt(null)
 	}, [optimisticExpiresAt, r.deckOfferExpiresAt, serverPausedMs])
 	// Client-side expiry gate: the server flag is only as fresh as the last
 	// fetch, so without this the badge and Pass button outlived the window.
@@ -723,7 +726,7 @@ export function DocumentReviewCard({
 					className="text-primary inline-flex items-center gap-1 self-center text-xs font-medium"
 					title="This upload is reserved for you — no other notary can approve it until your window ends"
 				>
-					{(clockPausedMs !== null && clockPausedMs !== undefined)
+					{clockPausedMs !== null && clockPausedMs !== undefined
 						? `Your turn — paused at ${deckCountdown ?? formatDeckRemaining(clockPausedMs)}`
 						: `Your turn${deckCountdown ? ` — ${deckCountdown} left` : ""}`}
 				</span>
@@ -1276,7 +1279,7 @@ export function DocumentReviewCard({
 					setReviewDialogOpen(open)
 					if (open) return
 					setReviewTarget(null)
-					if ((frozenRemainingMs !== null && frozenRemainingMs !== undefined)) {
+					if (frozenRemainingMs !== null && frozenRemainingMs !== undefined) {
 						setOptimisticExpiresAt(new Date(Date.now() + frozenRemainingMs).toISOString())
 					}
 					setFrozenRemainingMs(null)
