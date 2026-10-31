@@ -21,6 +21,7 @@ import {
 	type RegistryAct,
 	type SCSyncStatus,
 } from "../lib/fixtures"
+import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { bookNoFromAct } from "../lib/notarial-book-filters"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryActDetailDialog } from "./registry-act-detail-dialog"
@@ -142,7 +143,7 @@ export function RegistryTable({
 								<TableHead className="w-[6.5rem]">Date</TableHead>
 								<TableHead className="w-[11rem]">Document</TableHead>
 								<TableHead className="w-[7.5rem]">Notarial act</TableHead>
-								<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+								<TableHead className="w-[13rem] text-right">Fee</TableHead>
 								<TableHead className="w-[10rem]">Remarks</TableHead>
 								<TableHead className="w-[6.5rem]">SC Sync</TableHead>
 								<TableHead className="w-[9rem]">NRID</TableHead>
@@ -300,9 +301,9 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowFee : undefined}
-											className="text-right text-xs tabular-nums"
+											className="text-right text-xs whitespace-nowrap tabular-nums"
 										>
-											₱{act.fee.toLocaleString()}
+											{formatRegistryScreenFee(act)}
 										</TableCell>
 										<TableCell className="truncate text-xs" title={enpRemarks}>
 											{enpRemarks}

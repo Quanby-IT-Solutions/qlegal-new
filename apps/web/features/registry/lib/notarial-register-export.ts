@@ -8,6 +8,7 @@ import {
 import { brand } from "@/core/brand/brand"
 
 import { displayEntryNumber, type RegistryAct } from "./fixtures"
+import { formatRegistryBookFee } from "./format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
 export { formatScEntryNo } from "./sc-entry-number"
@@ -238,7 +239,7 @@ function notarialBookRemarks(act: RegistryAct): string {
 }
 
 function resolveFeeColumn(act: RegistryAct): string {
-	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
+	return formatRegistryBookFee(act)
 }
 
 function partySigningPlace(act: RegistryAct): string {

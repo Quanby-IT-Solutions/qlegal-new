@@ -408,6 +408,7 @@ export type {
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
+export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,

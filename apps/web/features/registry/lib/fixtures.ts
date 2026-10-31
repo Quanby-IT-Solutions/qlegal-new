@@ -5,6 +5,7 @@ import {
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
 
+import { formatRegistryCsvFee } from "./format-registry-fees-charged"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
 
@@ -82,6 +83,13 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
+	/**
+	 * Stored quote fee. Null when the row has no quote.
+	 * Omitted on older fixtures, which then use `fee`.
+	 */
+	quotedFeePhp?: number | null
+	/** DST pesos on that quote. Null or omitted when none was stored. */
+	edstAmountPhp?: number | null
 	/** ENP note. Null when the quote left remarks blank. */
 	feeRemarks: string | null
 	scSync: SCSyncStatus
@@ -269,7 +277,7 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			principals,
 			witnesses,
 			identity,
-			String(a.fee),
+			formatRegistryCsvFee(a),
 			a.notarizationLocation ?? a.location ?? "",
 			mode,
 			incomplete,

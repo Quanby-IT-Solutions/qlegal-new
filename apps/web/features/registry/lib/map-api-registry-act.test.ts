@@ -36,7 +36,20 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 	it("maps a blank note to null so the book can show Completed without storing it", () => {
 		const row = mapApiRegistryActToRow(apiAct("  ", 0))
 		expect(row.fee).toBe(0)
+		expect(row.quotedFeePhp).toBe(0)
 		expect(row.feeRemarks).toBeNull()
+	})
+
+	it("keeps a missing quote fee distinct from a waived zero and copies eDST", () => {
+		const waived = mapApiRegistryActToRow({ ...apiAct(null, 0), edstAmountPhp: 30 })
+		expect(waived.fee).toBe(0)
+		expect(waived.quotedFeePhp).toBe(0)
+		expect(waived.edstAmountPhp).toBe(30)
+
+		const legacy = mapApiRegistryActToRow({ ...apiAct(null), feePhp: null })
+		expect(legacy.fee).toBe(0)
+		expect(legacy.quotedFeePhp).toBeNull()
+		expect(legacy.edstAmountPhp).toBeNull()
 	})
 
 	it("keeps each principal and witness address from their own profile", () => {

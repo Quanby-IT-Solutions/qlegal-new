@@ -3,6 +3,7 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf
 import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
+	formatFeesCharged,
 	isNotarialNotaryRole,
 	isNotarialWitnessRole,
 	type RegistryAct,
@@ -370,7 +371,11 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		signatures(act, false),
 		partiesWithEvidence(act, true),
 		signatures(act, true),
-		`PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		formatFeesCharged({
+			feePhp: act.feePhp,
+			edstAmountPhp: act.edstAmountPhp,
+			positiveFeeLabel: `PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		}),
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { formatFeesCharged, type UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -40,8 +40,12 @@ function bookStatus(act: RegistryAct): string {
 	return "notarized"
 }
 
-function formatFee(fee: number): string {
-	return fee.toLocaleString("en-PH", { style: "currency", currency: "PHP" })
+function formatFee(act: RegistryAct): string {
+	return formatFeesCharged({
+		feePhp: act.quotedFeePhp === undefined ? act.fee : act.quotedFeePhp,
+		edstAmountPhp: act.edstAmountPhp,
+		positiveFeeLabel: act.fee.toLocaleString("en-PH", { style: "currency", currency: "PHP" }),
+	})
 }
 
 export function AdminEnpNotarialBooksContent() {
@@ -169,7 +173,7 @@ export function AdminEnpNotarialBooksContent() {
 											<TableCell>
 												{act.principals.map(principal => principal.name).join(", ") || "—"}
 											</TableCell>
-											<TableCell>{formatFee(act.fee)}</TableCell>
+											<TableCell>{formatFee(act)}</TableCell>
 											<TableCell>{bookStatus(act)}</TableCell>
 										</TableRow>
 									))
