@@ -111,8 +111,6 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRejectDocumentReviewRequestMutation: () => ({
 		mutateAsync: rejectMutate,
 		isPending: false,

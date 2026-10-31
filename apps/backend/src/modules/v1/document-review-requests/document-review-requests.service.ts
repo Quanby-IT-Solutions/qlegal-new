@@ -2087,9 +2087,7 @@ export class DocumentReviewRequestsService {
 		if (promoted.length > 0) {
 			void this.notifyPromotedEnpApprovals(promoted).catch(err => {
 				this.log.warn(
-					`legacy ENP approval finalize failed: ${
-						err instanceof Error ? err.message : String(err)
-					}`
+					`legacy ENP approval finalize failed: ${err instanceof Error ? err.message : String(err)}`
 				)
 			})
 		}
