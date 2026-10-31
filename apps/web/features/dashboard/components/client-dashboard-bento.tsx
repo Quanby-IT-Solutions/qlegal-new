@@ -470,6 +470,9 @@ export function ClientActivityBento({
 	const documents = documentBuckets(reviews, appointments)
 	const appointmentCounts = appointmentSummary(appointmentStatusCounts, appointments)
 	const shownAppointments = upcomingAppointments(appointments)
+	const firstJoinableIndex = shownAppointments.findIndex(appointment =>
+		canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
+	)
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
 	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
@@ -592,6 +595,10 @@ export function ClientActivityBento({
 							{shownAppointments.map((appointment, index) => {
 								const detailsHref = `/appointments/${appointment.id}` as Route
 								const canJoin = canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
+								// One filled primary per card: the first joinable row's Join Session,
+								// otherwise the first row's View Details.
+								const isPrimaryJoin = canJoin && index === firstJoinableIndex
+								const isPrimaryDetails = index === 0 && firstJoinableIndex === -1
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -636,7 +643,10 @@ export function ClientActivityBento({
 												<Link
 													href={appointmentLobbyPath(appointment.id, profile.role)}
 													className={cn(
-														buttonVariants({ size: "sm" }),
+														buttonVariants({
+															variant: isPrimaryJoin ? "default" : "outline",
+															size: "sm",
+														}),
 														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
@@ -647,7 +657,7 @@ export function ClientActivityBento({
 													href={detailsHref}
 													className={cn(
 														buttonVariants({
-															variant: index === 0 ? "default" : "outline",
+															variant: isPrimaryDetails ? "default" : "outline",
 															size: "sm",
 														}),
 														"w-full sm:w-auto sm:min-w-28"
