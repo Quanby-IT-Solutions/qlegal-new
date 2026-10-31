@@ -413,6 +413,7 @@ describe("AvailableDocumentsContent", () => {
 			expect(router.push).toHaveBeenCalledWith("/appointments?review=review-deed")
 		})
 		expect(claim.mutateAsync).toHaveBeenCalledWith("review-deed")
+		expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Upload approved — send your quote next")
 		expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
 	})
 

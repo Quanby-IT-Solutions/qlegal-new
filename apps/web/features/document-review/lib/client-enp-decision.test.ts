@@ -11,13 +11,14 @@ describe("clientMustDecideAssignedEnp", () => {
 		appointmentPurpose: "notarization" as const,
 	}
 
-	it("is true only while a client-initiated upload is pending and unaccepted", () => {
-		expect(clientMustDecideAssignedEnp(pending)).toBe(true)
+	it("never asks the client to accept or deny, including a legacy pending assignment", () => {
+		expect(clientMustDecideAssignedEnp(pending)).toBe(false)
 		expect(
 			clientMustDecideAssignedEnp({ ...pending, clientAcceptedEnpAt: "2026-10-24T00:00:00.000Z" })
 		).toBe(false)
 		expect(clientMustDecideAssignedEnp({ ...pending, initiatedBy: "enp" })).toBe(false)
 		expect(clientMustDecideAssignedEnp({ ...pending, status: "quote_sent" })).toBe(false)
+		expect(clientMustDecideAssignedEnp({ ...pending, status: "approved" })).toBe(false)
 		expect(clientMustDecideAssignedEnp({ ...pending, enpId: null })).toBe(false)
 	})
 

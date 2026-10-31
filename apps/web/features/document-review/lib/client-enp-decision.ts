@@ -5,14 +5,12 @@ type EnpDecisionRequest = Pick<
 	"status" | "initiatedBy" | "clientAcceptedEnpAt" | "enpId" | "appointmentPurpose"
 >
 
-/** Client-initiated upload an ENP has approved, still waiting for the client to accept them. */
-export function clientMustDecideAssignedEnp(request: EnpDecisionRequest): boolean {
-	return (
-		request.status === "pending" &&
-		(request.initiatedBy ?? "client") !== "enp" &&
-		!request.clientAcceptedEnpAt &&
-		Boolean(request.enpId)
-	)
+/**
+ * ENP approval is final. The client is never asked to accept or deny the notary,
+ * including a legacy row that is still pending with no `clientAcceptedEnpAt`.
+ */
+export function clientMustDecideAssignedEnp(_request: EnpDecisionRequest): boolean {
+	return false
 }
 
 export function assignedEnpRoleLabel(

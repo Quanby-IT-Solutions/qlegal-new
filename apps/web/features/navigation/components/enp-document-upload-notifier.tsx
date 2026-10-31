@@ -148,32 +148,10 @@ export function EnpDocumentUploadNotifier() {
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
 			alertUpload("pending", payload.reviewRequestId)
 		})
-		const offDecision = subscribeQlegalEvent("document-review:updated", payload => {
-			if (payload.clientEnpDecision !== "accepted" && payload.clientEnpDecision !== "denied") return
-			if (!markAlerted(`${payload.reviewRequestId}:${payload.clientEnpDecision}`)) return
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
-			const accepted = payload.clientEnpDecision === "accepted"
-			const goToReview = () => {
-				router.push(
-					(accepted
-						? `/upload-document/${payload.reviewRequestId}`
-						: availableDocumentsHref(payload.reviewRequestId)) as "/appointments"
-				)
-			}
-			toast.message(accepted ? "Client accepted you" : "Client denied you", {
-				id: `enp-decision-${payload.reviewRequestId}`,
-				description: accepted
-					? "You can send the quote now."
-					: "The upload is back in the pool. You can approve it again in 30 minutes.",
-				duration: 12_000,
-				action: { label: "Open", onClick: goToReview },
-			})
-		})
 
 		return () => {
 			offOpen()
 			offPending()
-			offDecision()
 		}
 	}, [queryClient, router])
 
