@@ -80,6 +80,7 @@ import {
 	matchesDocumentReviewDateFilter,
 	type DocumentReviewDateFilter,
 } from "../lib/document-review-date-filter"
+import { pageForReviewId } from "../lib/document-review-focus"
 import {
 	readDocumentReviewLayout,
 	writeDocumentReviewLayout,
@@ -193,6 +194,7 @@ export function DocumentReviewsContent({
 	statusTab,
 	onStatusTabChange,
 	layout: hostLayout,
+	focusReviewId = null,
 }: {
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
@@ -222,6 +224,8 @@ export function DocumentReviewsContent({
 	 * and the layout toggle, so the list leaves them out of its own toolbar.
 	 */
 	layout?: DocumentReviewLayout
+	/** Appointments deep link: select this review in the list. */
+	focusReviewId?: string | null
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
@@ -505,12 +509,78 @@ export function DocumentReviewsContent({
 		[filtered, currentPage, pageSize]
 	)
 
-	// A new filter is a new list: start it from the top.
+	const normalizedFocusId = focusReviewId?.trim() || null
+	const focusAppliedRef = React.useRef<string | null>(null)
+
+	// A new filter is a new list: start it from the top. A review deep link applies its
+	// own page first, so this reset does not wipe that jump before the row is found.
 	React.useEffect(() => {
+		if (normalizedFocusId && focusAppliedRef.current !== normalizedFocusId) return
 		setPage(1)
-	}, [activeTab, purposeTab, sessionModeTab, dateFilter, deferredSearch, renderLayout])
+	}, [
+		activeTab,
+		purposeTab,
+		sessionModeTab,
+		dateFilter,
+		deferredSearch,
+		renderLayout,
+		normalizedFocusId,
+	])
+
+	React.useEffect(() => {
+		if (!normalizedFocusId || listQuery.isLoading) return
+		if (focusAppliedRef.current === normalizedFocusId) return
+		const request = requests.find(item => item.id === normalizedFocusId)
+		if (!request) return
+
+		const filtersHideIt =
+			dateFilter !== "all" ||
+			search.trim() !== "" ||
+			sessionModeTab !== "all" ||
+			!matchesTab(request, activeTab)
+		if (filtersHideIt) {
+			if (dateFilter !== "all") setDateFilter("all")
+			if (search.trim() !== "") setSearch("")
+			if (sessionModeTab !== "all") setSessionModeTab("all")
+			if (!matchesTab(request, activeTab)) setActiveTab("all")
+			return
+		}
+
+		const targetPage = pageForReviewId(
+			filtered.map(item => item.id),
+			normalizedFocusId,
+			pageSize
+		)
+		if (targetPage === null) return
+		focusAppliedRef.current = normalizedFocusId
+		setPage(targetPage)
+		if (isEnp && !clientMustDecideAssignedEnp(request)) setQuoteTarget(request)
+	}, [
+		activeTab,
+		dateFilter,
+		filtered,
+		isEnp,
+		listQuery.isLoading,
+		matchesTab,
+		normalizedFocusId,
+		pageSize,
+		requests,
+		search,
+		sessionModeTab,
+		setActiveTab,
+	])
 
 	const listTopRef = React.useRef<HTMLDivElement>(null)
+	const scrolledFocusRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!normalizedFocusId || scrolledFocusRef.current === normalizedFocusId) return
+		if (!pageItems.some(item => item.id === normalizedFocusId)) return
+		const element = document.getElementById(`document-review-${normalizedFocusId}`)
+		if (!element) return
+		scrolledFocusRef.current = normalizedFocusId
+		element.scrollIntoView?.({ block: "center" })
+	}, [normalizedFocusId, pageItems])
+
 	function goToPage(next: number) {
 		setPage(next)
 		listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -763,27 +833,41 @@ export function DocumentReviewsContent({
 										: "flex flex-col gap-3"
 								}
 							>
-								{pageItems.map(r => (
-									<DocumentReviewCard
-										key={r.id}
-										request={r}
-										isEnp={isEnp && !isOwnUpload(r)}
-										layout={renderLayout}
-										onCancel={id => void cancelRequest(id)}
-										cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
-										onApprove={id => void approveRequest(id)}
-										approvePending={claimMutation.isPending && claimMutation.variables === r.id}
-										onAcceptEnp={id => void acceptAssignedEnp(id)}
-										acceptEnpPending={
-											acceptEnpMutation.isPending && acceptEnpMutation.variables?.id === r.id
-										}
-										onDenyEnp={setDenyEnpTarget}
-										onReviewQuote={setReviewQuoteTarget}
-										onSendQuote={setQuoteTarget}
-										onReject={setRejectTarget}
-										onMessageClient={setMessageTarget}
-									/>
-								))}
+								{pageItems.map(r => {
+									const focused = normalizedFocusId === r.id
+									return (
+										<div
+											key={r.id}
+											id={focused ? `document-review-${r.id}` : undefined}
+											data-focused={focused ? "true" : undefined}
+											className={cn(
+												"scroll-mt-24",
+												focused && "ring-primary rounded-xl ring-2 ring-offset-2"
+											)}
+										>
+											<DocumentReviewCard
+												request={r}
+												isEnp={isEnp && !isOwnUpload(r)}
+												layout={renderLayout}
+												onCancel={id => void cancelRequest(id)}
+												cancelPending={
+													cancelMutation.isPending && cancelMutation.variables === r.id
+												}
+												onApprove={id => void approveRequest(id)}
+												approvePending={claimMutation.isPending && claimMutation.variables === r.id}
+												onAcceptEnp={id => void acceptAssignedEnp(id)}
+												acceptEnpPending={
+													acceptEnpMutation.isPending && acceptEnpMutation.variables?.id === r.id
+												}
+												onDenyEnp={setDenyEnpTarget}
+												onReviewQuote={setReviewQuoteTarget}
+												onSendQuote={setQuoteTarget}
+												onReject={setRejectTarget}
+												onMessageClient={setMessageTarget}
+											/>
+										</div>
+									)
+								})}
 							</div>
 							<DocumentReviewPagination
 								page={currentPage}

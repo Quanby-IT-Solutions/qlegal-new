@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useSearchParams } from "next/navigation"
+import type { Route } from "next"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import {
@@ -11,20 +12,27 @@ import {
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	type AvailableDocument,
 	type AvailableDocumentCategoryFilter,
-	type DocumentReviewRequest,
 } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { appointmentReviewHref } from "@/features/appointments/lib/appointment-review-link"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useClaimDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
-import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
 import { clientMustDecideAssignedEnp } from "@/features/document-review/lib/client-enp-decision"
+import { pageWindow } from "@/features/document-review/lib/document-review-pagination"
 import {
 	isConsultationOnlyPurpose,
 	isLawyerAccount,
@@ -36,6 +44,15 @@ import {
 	useAvailableDocumentsQuery,
 	useInvalidateAvailableDocuments,
 } from "../api/available-documents.hooks"
+import {
+	AVAILABLE_DOCUMENT_PAGE_SIZES,
+	availableDocumentPageCount,
+	clampAvailableDocumentPage,
+	DEFAULT_AVAILABLE_DOCUMENT_PAGE_SIZE,
+	isAvailableDocumentPageSize,
+	sliceAvailableDocumentPage,
+	type AvailableDocumentPageSize,
+} from "../lib/available-documents-pagination"
 import {
 	availableDocumentCategoryShortLabel,
 	availableDocumentTypeLabel,
@@ -96,7 +113,10 @@ function AvailableDocumentClaimButton({
 	)
 }
 
+const actionCellClass = "sticky right-0 z-10 bg-background whitespace-nowrap"
+
 export function AvailableDocumentsContent() {
+	const router = useRouter()
 	const searchParams = useSearchParams()
 	const highlightedReviewId = searchParams.get("review")?.trim() || null
 	const profileQ = useAuthProfileMeQuery()
@@ -105,8 +125,11 @@ export function AvailableDocumentsContent() {
 	const invalidate = useInvalidateAvailableDocuments()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [filter, setFilter] = React.useState<AvailableDocumentCategoryFilter>("all")
+	const [page, setPage] = React.useState(1)
+	const [pageSize, setPageSize] = React.useState<AvailableDocumentPageSize>(
+		DEFAULT_AVAILABLE_DOCUMENT_PAGE_SIZE
+	)
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
-	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => invalidate())
@@ -139,13 +162,46 @@ export function AvailableDocumentsContent() {
 		() => openRows.filter(row => matchesAvailableDocumentCategory(row, filter)),
 		[filter, openRows]
 	)
+	const safePage = clampAvailableDocumentPage(page, visibleRows.length, pageSize)
+	const pageRows = React.useMemo(
+		() => sliceAvailableDocumentPage(visibleRows, safePage, pageSize),
+		[pageSize, safePage, visibleRows]
+	)
+	const totalPages = availableDocumentPageCount(visibleRows.length, pageSize)
 
 	React.useEffect(() => {
+		if (page !== safePage) setPage(safePage)
+	}, [page, safePage])
+
+	const highlightAppliedRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
 		if (!highlightedReviewId) return
-		document.getElementById(`available-document-${highlightedReviewId}`)?.scrollIntoView({
-			block: "center",
-		})
-	}, [highlightedReviewId, visibleRows])
+		if (highlightAppliedRef.current === highlightedReviewId) return
+		const index = visibleRows.findIndex(row => row.reviewRequestId === highlightedReviewId)
+		if (index < 0) return
+		highlightAppliedRef.current = highlightedReviewId
+		const target = Math.floor(index / pageSize) + 1
+		if (target !== page) setPage(target)
+	}, [highlightedReviewId, page, pageSize, visibleRows])
+
+	const scrolledHighlightRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!highlightedReviewId || scrolledHighlightRef.current === highlightedReviewId) return
+		const element = document.getElementById(`available-document-${highlightedReviewId}`)
+		if (!element) return
+		scrolledHighlightRef.current = highlightedReviewId
+		element.scrollIntoView?.({ block: "center" })
+	}, [highlightedReviewId, pageRows])
+
+	function selectCategory(next: AvailableDocumentCategoryFilter) {
+		setFilter(next)
+		setPage(1)
+	}
+
+	function selectPageSize(next: AvailableDocumentPageSize) {
+		setPageSize(next)
+		setPage(1)
+	}
 
 	async function claimRequest(reviewRequestId: string) {
 		try {
@@ -156,8 +212,8 @@ export function AvailableDocumentsContent() {
 					? "Upload approved — waiting for the client to accept you"
 					: "Upload approved — send your quote next"
 			)
-			if (!waiting) setQuoteTarget(updated)
 			invalidate()
+			router.push(appointmentReviewHref(reviewRequestId) as Route)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
@@ -183,7 +239,7 @@ export function AvailableDocumentsContent() {
 					label="All"
 					count={counts.all}
 					pressed={filter === "all"}
-					onClick={() => setFilter("all")}
+					onClick={() => selectCategory("all")}
 				/>
 				{PH_NOTARIAL_DOCUMENT_TYPES.map(category => (
 					<CategoryFilterButton
@@ -191,14 +247,14 @@ export function AvailableDocumentsContent() {
 						label={availableDocumentCategoryShortLabel(category)}
 						count={counts[category]}
 						pressed={filter === category}
-						onClick={() => setFilter(category)}
+						onClick={() => selectCategory(category)}
 					/>
 				))}
 			</div>
 
 			{visibleRows.length === 0 ? (
 				<EmptyState
-					title="No available documents"
+					title="No documents in this category"
 					message={
 						filter === "all"
 							? "Client uploads in the open pool show up here. Claimed requests and closed quote windows leave this list."
@@ -206,62 +262,172 @@ export function AvailableDocumentsContent() {
 					}
 				/>
 			) : (
-				<ul className="flex flex-col gap-3">
-					{visibleRows.map(row => {
-						const pending =
-							claimMutation.isPending && claimMutation.variables === row.reviewRequestId
-						const highlighted = highlightedReviewId === row.reviewRequestId
-						return (
-							<li key={`${row.reviewRequestId}:${row.documentKey}`}>
-								<Card
-									id={highlighted ? `available-document-${row.reviewRequestId}` : undefined}
-									className={cn(highlighted && "ring-primary ring-2")}
-								>
-									<CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-										<div className="min-w-0 space-y-1">
-											<p className="text-muted-foreground text-sm">
-												{availableDocumentTypeLabel(row)}
-											</p>
-											<h2 className="truncate text-base font-semibold">{row.documentName}</h2>
-											<p className="text-muted-foreground text-sm">
-												Uploaded {formatUploadedAt(row.uploadedAt)}
-												{row.clientName ? ` · ${row.clientName}` : ""}
-											</p>
-											{row.offersOpenUntil ? (
-												<MarketplaceOfferCountdown
-													offersOpenUntil={row.offersOpenUntil}
-													variant="badge"
-													isEnp
-												/>
-											) : (
-												<p className="text-sm">Open for quotes</p>
-											)}
-										</div>
-										<AvailableDocumentClaimButton
-											row={row}
-											pending={pending}
-											nowMs={nowMs}
-											onClaim={id => void claimRequest(id)}
-										/>
-									</CardContent>
-								</Card>
-							</li>
-						)
-					})}
-				</ul>
+				<div className="border-border overflow-hidden rounded-lg border">
+					<Table className="min-w-[40rem] xl:w-full xl:min-w-0 xl:table-fixed">
+						<TableHeader>
+							<TableRow>
+								<TableHead>Document type</TableHead>
+								<TableHead>Document name</TableHead>
+								<TableHead>Uploaded</TableHead>
+								<TableHead>Uploaded by</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className={cn(actionCellClass, "w-28")}>Action</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{pageRows.map(row => {
+								const pending =
+									claimMutation.isPending && claimMutation.variables === row.reviewRequestId
+								const highlighted = highlightedReviewId === row.reviewRequestId
+								return (
+									<TableRow
+										key={`${row.reviewRequestId}:${row.documentKey}`}
+										id={highlighted ? `available-document-${row.reviewRequestId}` : undefined}
+										data-state={highlighted ? "selected" : undefined}
+										className={cn(highlighted && "ring-primary ring-2 ring-inset")}
+									>
+										<TableCell className="whitespace-normal">
+											{availableDocumentTypeLabel(row)}
+										</TableCell>
+										<TableCell className="max-w-xs font-medium whitespace-normal">
+											{row.documentName}
+										</TableCell>
+										<TableCell className="whitespace-normal">
+											{formatUploadedAt(row.uploadedAt)}
+										</TableCell>
+										<TableCell className="whitespace-normal">{row.clientName}</TableCell>
+										<TableCell className="whitespace-normal">
+											<div className="flex flex-wrap items-center gap-2">
+												<span>Open for quotes</span>
+												{row.offersOpenUntil ? (
+													<MarketplaceOfferCountdown
+														offersOpenUntil={row.offersOpenUntil}
+														variant="badge"
+														isEnp
+													/>
+												) : null}
+											</div>
+										</TableCell>
+										<TableCell className={cn(actionCellClass, "w-28")}>
+											<AvailableDocumentClaimButton
+												row={row}
+												pending={pending}
+												nowMs={nowMs}
+												onClaim={id => void claimRequest(id)}
+											/>
+										</TableCell>
+									</TableRow>
+								)
+							})}
+						</TableBody>
+					</Table>
+				</div>
 			)}
 
-			<SendReviewQuoteDialog
-				request={quoteTarget}
-				open={quoteTarget !== null}
-				onOpenChange={open => {
-					if (!open) setQuoteTarget(null)
-				}}
-				onSent={() => {
-					setQuoteTarget(null)
-					invalidate()
-				}}
-			/>
+			{visibleRows.length > 0 ? (
+				<AvailableDocumentsPagination
+					page={safePage}
+					pageSize={pageSize}
+					total={visibleRows.length}
+					totalPages={totalPages}
+					onPageChange={next => setPage(next)}
+					onPageSizeChange={selectPageSize}
+				/>
+			) : null}
+		</div>
+	)
+}
+
+function AvailableDocumentsPagination({
+	page,
+	pageSize,
+	total,
+	totalPages,
+	onPageChange,
+	onPageSizeChange,
+}: {
+	page: number
+	pageSize: AvailableDocumentPageSize
+	total: number
+	totalPages: number
+	onPageChange: (page: number) => void
+	onPageSizeChange: (pageSize: AvailableDocumentPageSize) => void
+}) {
+	const from = total === 0 ? 0 : (page - 1) * pageSize + 1
+	const to = Math.min(page * pageSize, total)
+
+	return (
+		<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<p className="text-muted-foreground text-sm tabular-nums">
+					Showing {from}–{to} of {total}
+				</p>
+				<label
+					className="text-muted-foreground flex items-center gap-2 text-sm"
+					htmlFor="available-documents-page-size"
+				>
+					Rows per page
+					<select
+						id="available-documents-page-size"
+						aria-label="Rows per page"
+						className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+						value={pageSize}
+						onChange={event => {
+							const next = Number(event.target.value)
+							if (isAvailableDocumentPageSize(next)) onPageSizeChange(next)
+						}}
+					>
+						{AVAILABLE_DOCUMENT_PAGE_SIZES.map(size => (
+							<option key={size} value={size}>
+								{size}
+							</option>
+						))}
+					</select>
+				</label>
+			</div>
+			<nav aria-label="Available documents pages" className="flex flex-wrap items-center gap-1">
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={page <= 1}
+					onClick={() => onPageChange(page - 1)}
+				>
+					Previous
+				</Button>
+				{pageWindow(page, totalPages).map(item =>
+					typeof item === "number" ? (
+						<Button
+							key={item}
+							type="button"
+							variant={item === page ? "outline" : "ghost"}
+							size="icon-sm"
+							aria-current={item === page ? "page" : undefined}
+							aria-label={`Page ${item}`}
+							onClick={() => onPageChange(item)}
+							className="tabular-nums"
+						>
+							{item}
+						</Button>
+					) : (
+						<span key={item} className="text-muted-foreground w-6 text-center" aria-hidden>
+							…
+						</span>
+					)
+				)}
+				<span className="text-muted-foreground px-2 text-sm tabular-nums">
+					Page {page} of {totalPages}
+				</span>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={page >= totalPages}
+					onClick={() => onPageChange(page + 1)}
+				>
+					Next
+				</Button>
+			</nav>
 		</div>
 	)
 }

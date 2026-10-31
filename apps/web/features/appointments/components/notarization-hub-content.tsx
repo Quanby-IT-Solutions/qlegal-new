@@ -40,6 +40,7 @@ import {
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
+import { appointmentReviewIdFrom } from "../lib/appointment-review-link"
 import { AppointmentsContent } from "./appointments-content"
 import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
 
@@ -144,6 +145,8 @@ export function NotarizationHubContent() {
 	})
 
 	const enpActiveTab = enpTabFromParam(searchParams.get("tab"))
+	const focusReviewId = appointmentReviewIdFrom(searchParams)
+	const reviewTabPinned = React.useRef<string | null>(null)
 
 	const resumableQuicksignCount =
 		(inPersonSessionsQ.data as QuicksignProject[] | undefined)?.length ?? 0
@@ -162,28 +165,38 @@ export function NotarizationHubContent() {
 		writeDocumentReviewLayout(next)
 	}
 
+	const setEnpActiveTab = React.useCallback(
+		(tab: EnpAppointmentsTab) => {
+			const params = new URLSearchParams(searchParams.toString())
+			if (tab === "reviews") {
+				params.delete("tab")
+			} else {
+				params.set("tab", tab)
+			}
+			const qs = params.toString()
+			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+		},
+		[pathname, router, searchParams]
+	)
+
 	function showReviews(status: ReviewStatusTab) {
 		setReviewStatusTab(status)
 		setEnpActiveTab("reviews")
 	}
 
-	function setEnpActiveTab(tab: EnpAppointmentsTab) {
-		const params = new URLSearchParams(searchParams.toString())
-		if (tab === "reviews") {
-			params.delete("tab")
-		} else {
-			params.set("tab", tab)
-		}
-		const qs = params.toString()
-		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-	}
+	React.useEffect(() => {
+		if (!isEnp || !focusReviewId) return
+		if (reviewTabPinned.current === focusReviewId) return
+		reviewTabPinned.current = focusReviewId
+		if (enpActiveTab !== "reviews") setEnpActiveTab("reviews")
+	}, [enpActiveTab, focusReviewId, isEnp, setEnpActiveTab])
 
 	React.useEffect(() => {
 		if (!isEnp) return
 		return registerEnpIenDemoHandlers({
 			switchToReviewsTab: () => setEnpActiveTab("reviews"),
 		})
-	}, [isEnp, pathname, router, searchParams])
+	}, [isEnp, setEnpActiveTab])
 
 	React.useEffect(() => {
 		if (!isEnp) return
@@ -195,7 +208,7 @@ export function NotarizationHubContent() {
 				router.push("/appointments")
 			},
 		})
-	}, [isEnp, pathname, router, searchParams])
+	}, [isEnp, router, setEnpActiveTab])
 
 	if (!hasMounted || profileQ.isLoading) {
 		return <AppointmentsHubLoading />
@@ -298,6 +311,7 @@ export function NotarizationHubContent() {
 						statusTab={reviewStatusTab}
 						onStatusTabChange={setReviewStatusTab}
 						layout={reviewLayout}
+						focusReviewId={focusReviewId}
 					/>
 				</TabsContent>
 
