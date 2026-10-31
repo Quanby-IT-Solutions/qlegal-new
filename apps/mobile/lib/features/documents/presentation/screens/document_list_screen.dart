@@ -275,6 +275,13 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
         .upcomingSessions(now)
         .take(visible)
         .toList();
+    // `upcomingSessions` puts running sessions first, so these two keep its order.
+    final List<DocumentSummary> happeningNow = upcoming
+        .where((DocumentSummary d) => d.status == PlainStatus.sessionLive)
+        .toList();
+    final List<DocumentSummary> booked = upcoming
+        .where((DocumentSummary d) => d.status != PlainStatus.sessionLive)
+        .toList();
     final List<DocumentSummary> inProgress = shown
         .inProgressWithoutSession(now)
         .take(visible - upcoming.length)
@@ -491,10 +498,18 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         // with a deadline attached to a person's calendar, and ordering
                         // the whole list by `updatedAt` buried it under whatever was
                         // touched most recently.
-                        if (upcoming.isNotEmpty)
+                        if (happeningNow.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionHappeningNow,
+                            documents: happeningNow,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                            inPerson: _inPerson,
+                          ),
+                        if (booked.isNotEmpty)
                           _Section(
                             title: l10n.docListSectionUpcoming,
-                            documents: upcoming,
+                            documents: booked,
                             onOpen: widget.onOpen,
                             onGetHelp: widget.onGetHelp,
                             inPerson: _inPerson,

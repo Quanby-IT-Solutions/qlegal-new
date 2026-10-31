@@ -27,6 +27,7 @@ void main() {
     final List<String> drawn = <String>[
       for (final DocumentSummary d in list.upcomingSessions(now)) d.id,
       for (final DocumentSummary d in list.inProgressWithoutSession(now)) d.id,
+      for (final DocumentSummary d in list.completed) d.id,
     ];
     expect(drawn.first, 'today');
     expect(drawn.length, 7);

@@ -120,6 +120,21 @@ void main() {
       expect(list.completed, hasLength(1));
     });
 
+    test('a session whose time has passed counts as finished here only', () {
+      final DocumentList list = DocumentList(
+        documents: <DocumentSummary>[doc('past', PlainStatus.sessionEnded)],
+      );
+
+      expect(list.inProgress, isEmpty);
+      expect(list.inProgressWithoutSession(now), isEmpty);
+      expect(list.completed, hasLength(1));
+      expect(
+        PlainStatus.sessionEnded.isFinished,
+        isFalse,
+        reason: 'the request is still open on the server, and Home reads this',
+      );
+    });
+
     test('the two lists never draw the same row twice', () {
       final DocumentList list = DocumentList(
         documents: <DocumentSummary>[
@@ -196,6 +211,69 @@ void main() {
             'the booking was three days stale and the quote half an hour old, which is '
             'exactly the ordering that buried it',
       );
+    });
+
+    testWidgets('a running session is Happening now, not Upcoming', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(<DocumentSummary>[
+          doc(
+            'later',
+            PlainStatus.waitingForNotary,
+            title: 'Lease review',
+            scheduledAt: now.add(const Duration(days: 2)),
+          ),
+          doc(
+            'live',
+            PlainStatus.sessionLive,
+            title: 'Deed of Sale',
+            scheduledAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ]),
+      );
+      await tester.pump();
+
+      final double happening = tester.getTopLeft(find.text('Happening now')).dy;
+      final double live = tester.getTopLeft(find.text('Deed of Sale')).dy;
+      final double upcoming = tester.getTopLeft(find.text('Upcoming')).dy;
+      final double later = tester.getTopLeft(find.text('Lease review')).dy;
+      expect(happening, lessThan(live));
+      expect(live, lessThan(upcoming));
+      expect(upcoming, lessThan(later));
+    });
+
+    testWidgets('only running sessions: no Upcoming heading over them', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(<DocumentSummary>[
+          doc(
+            'live',
+            PlainStatus.sessionLive,
+            scheduledAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ]),
+      );
+      await tester.pump();
+
+      expect(find.text('Happening now'), findsOneWidget);
+      expect(find.text('Upcoming'), findsNothing);
+    });
+
+    testWidgets('a session whose time has passed is Finished, not In Progress', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(<DocumentSummary>[
+          doc('past', PlainStatus.sessionEnded, title: 'Old session'),
+        ]),
+      );
+      await tester.pump();
+
+      expect(find.text('Finished'), findsOneWidget);
+      expect(find.text('In Progress'), findsNothing);
+      expect(find.text('Old session'), findsOneWidget);
     });
 
     testWidgets('a booked notarization says when, as a consultation does', (

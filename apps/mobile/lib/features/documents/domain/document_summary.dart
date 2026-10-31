@@ -481,9 +481,15 @@ class DocumentList {
   /// yet — and a banner driven by the radio would be absent exactly then.
   final bool isStale;
 
+  /// Which section a row belongs in. [PlainStatus.sessionEnded] is not finished on the
+  /// server, but nothing is in progress for the person reading a row that says "Session
+  /// time has passed", so this list files it with the other sessions that are over.
+  static bool _inFinishedSection(DocumentSummary d) =>
+      d.status.isFinished || d.status == PlainStatus.sessionEnded;
+
   /// The two sections Annex A-2 draws, in that order.
   List<DocumentSummary> get inProgress =>
-      documents.where((DocumentSummary d) => !d.status.isFinished).toList();
+      documents.where((DocumentSummary d) => !_inFinishedSection(d)).toList();
 
   /// The rows with a session to be at — one running now, or one booked for later —
   /// soonest first (`WN-285`).
@@ -535,7 +541,7 @@ class DocumentList {
   }
 
   List<DocumentSummary> get completed =>
-      documents.where((DocumentSummary d) => d.status.isFinished).toList();
+      documents.where(_inFinishedSection).toList();
 
   bool get isEmpty => documents.isEmpty;
 

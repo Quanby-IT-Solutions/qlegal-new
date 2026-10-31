@@ -2490,6 +2490,9 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docListSectionHappeningNow => 'Happening now';
+
+  @override
   String get docListSectionUpcoming => 'Upcoming';
 
   @override
@@ -12641,6 +12644,9 @@ class AppL10nEnXa extends AppL10nEn {
   String docSessionFactsNoName(Object when) {
     return '$when';
   }
+
+  @override
+  String get docListSectionHappeningNow => '«Ĥáppéñîñğ ñôŵ ng ang»';
 
   @override
   String get docListSectionUpcoming => '«Ûpçômîñğ ng ang»';

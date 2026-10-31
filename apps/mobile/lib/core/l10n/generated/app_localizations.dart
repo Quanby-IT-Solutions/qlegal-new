@@ -4254,7 +4254,13 @@ abstract class AppL10n {
   /// **'{when}'**
   String docSessionFactsNoName(Object when);
 
-  /// DOC-2 / `WN-285` — the section above In Progress, holding every row with a session to attend: a consultation booked for Thursday, a notarial session starting in an hour, a meeting running right now. Sorted by when it starts rather than when it last changed, because an appointment is a thing you have to be at.
+  /// DOC-2 — section heading above Upcoming, holding every session running now, whose row action is Join.
+  ///
+  /// In en, this message translates to:
+  /// **'Happening now'**
+  String get docListSectionHappeningNow;
+
+  /// DOC-2 / `WN-285` — the section above In Progress, holding every row with a session to attend: a consultation booked for Thursday, a notarial session starting in an hour. A meeting running right now sits under Happening now. Sorted by when it starts rather than when it last changed, because an appointment is a thing you have to be at.
   ///
   /// In en, this message translates to:
   /// **'Upcoming'**

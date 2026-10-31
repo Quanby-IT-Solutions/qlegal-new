@@ -694,6 +694,7 @@
   "docStatusOffersReadyCountConsultation": "«{count, plural, =1{1 ļáŵÿéř ĥáš qûôţéð} other{{count} ļáŵÿéřš ĥávé qûôţéð}} ng ang mga sa ay at»",
   "docSessionFacts": "«{who} · {when} ng»",
   "docSessionFactsNoName": "{when}",
+  "docListSectionHappeningNow": "«Ĥáppéñîñğ ñôŵ ng ang»",
   "docListSectionUpcoming": "«Ûpçômîñğ ng ang»",
   "docConsultationFacts": "«{lawyer} · {when} · {length} ng»",
   "docConsultationFactsNoLawyer": "«{when} · {length} ng»",
