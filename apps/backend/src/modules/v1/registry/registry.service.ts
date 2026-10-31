@@ -151,6 +151,7 @@ import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notar
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
+	resolvePreSignedFacts,
 	resolvePurposesOfNotarization,
 } from "./lib/resolve-purpose-of-notarization.js"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
@@ -606,6 +607,7 @@ function rowToAct(
 		feeRemarks: row.feeRemarks?.trim() || null,
 		notarizationLocation: null,
 		partySigningLocations: [],
+		preSignedFacts: [],
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
@@ -2063,6 +2065,7 @@ export class RegistryService {
 				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
 			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
 			partySigningLocations: withLocations[i]?.partySigningLocations ?? base.partySigningLocations,
+			preSignedFacts: withLocations[i]?.preSignedFacts ?? base.preSignedFacts,
 			partyIdentityEvidence:
 				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
@@ -2466,7 +2469,7 @@ export class RegistryService {
 			...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id))),
 		]
 		if (appointmentIds.length === 0) {
-			return acts.map(act => ({ ...act, partySigningLocations: [] }))
+			return acts.map(act => ({ ...act, partySigningLocations: [], preSignedFacts: [] }))
 		}
 
 		const appointmentRows = await db
@@ -2540,7 +2543,7 @@ export class RegistryService {
 							)
 						)
 
-		const locations = resolvePartySigningLocations({
+		const locationInput = {
 			acts: acts.map(act => ({
 				id: act.id,
 				appointmentId: act.appointmentId,
@@ -2557,14 +2560,21 @@ export class RegistryService {
 				signedLocations: (file.clientSigningDetails?.parties ?? [])
 					.map(party => party.signedLocation?.trim() ?? "")
 					.filter(Boolean),
+				signedFacts: (file.clientSigningDetails?.parties ?? []).map(party => ({
+					signedAt: party.signedAt?.trim() || null,
+					signedLocation: party.signedLocation?.trim() || null,
+				})),
 			})),
 			appointmentDocuments: appointmentDocumentRows,
 			fileHashes,
-		})
+		}
+		const locations = resolvePartySigningLocations(locationInput)
+		const preSignedFacts = resolvePreSignedFacts(locationInput)
 
 		return acts.map(act => ({
 			...act,
 			partySigningLocations: locations.get(act.id) ?? [],
+			preSignedFacts: preSignedFacts.get(act.id) ?? [],
 		}))
 	}
 

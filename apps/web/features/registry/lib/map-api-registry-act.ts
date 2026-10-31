@@ -125,6 +125,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		signingMode: api.signingMode ?? null,
 		notarizationLocation: api.notarizationLocation ?? null,
 		partySigningLocations: api.partySigningLocations ?? [],
+		preSignedFacts: api.preSignedFacts ?? [],
 		principals,
 		witnessAddressByName,
 		principalEnbSignatures: api.principalEnbSignatures ?? [],

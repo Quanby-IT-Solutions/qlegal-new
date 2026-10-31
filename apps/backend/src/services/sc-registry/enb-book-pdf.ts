@@ -256,10 +256,33 @@ function signatures(act: RegistryAct, witness: boolean): string {
 		: "[pending signature]"
 }
 
+function formatPreSignedDate(value: string): string {
+	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+	if (!dateOnly) return value.trim()
+	const year = Number(dateOnly[1])
+	const month = Number(dateOnly[2])
+	const day = Number(dateOnly[3])
+	return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	})
+}
+
+function preSignedFactLine(fact: { signedAt: string | null; signedLocation: string | null }): string {
+	const date = fact.signedAt?.trim() ? formatPreSignedDate(fact.signedAt) : ""
+	const place = fact.signedLocation?.trim() ?? ""
+	return [date, place].filter(Boolean).join(", ")
+}
+
 function documentDescription(act: RegistryAct): string {
 	const title = act.title.trim() || "-"
-	if (act.signingMode === "pre_signed")
-		return `${title} (pre-signed before the notarization session)`
+	if (act.signingMode === "pre_signed") {
+		const facts = (act.preSignedFacts ?? []).map(preSignedFactLine).filter(Boolean)
+		const detail = facts.length > 0 ? `; ${facts.join("; ")}` : ""
+		return `${title} (pre-signed before the notarization session${detail})`
+	}
 	if (act.signingMode === "live") return `${title} (signed during the notarization session)`
 	return title
 }

@@ -69,13 +69,27 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 
 describe("buildNotarialRegisterHtml document title", () => {
 	it("marks a pre-signed document under the title", () => {
-		const html = buildNotarialRegisterHtml([{ ...registerAct(null), signingMode: "pre_signed" }], {
-			profile,
-			assetOrigin: "https://example.test",
-		})
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					signingMode: "pre_signed",
+					preSignedFacts: [
+						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+						{ signedAt: "2026-10-21", signedLocation: "Makati" },
+					],
+				},
+			],
+			{
+				profile,
+				assetOrigin: "https://example.test",
+			}
+		)
 
 		expect(html).toContain("Affidavit of Loss")
 		expect(html).toContain("Pre Signed")
+		expect(html).toContain("21 October 2026, Quezon City")
+		expect(html).toContain("21 October 2026, Makati")
 		expect(html).toContain("<li>notarized</li>")
 		expect(html).not.toContain("completed")
 		expect(html).not.toContain("Signed/For Signature")

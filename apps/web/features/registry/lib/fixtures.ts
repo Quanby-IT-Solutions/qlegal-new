@@ -108,6 +108,8 @@ export interface RegistryAct {
 	notarizationLocation: string | null
 	/** Client places of signing. Used when no session location was verified. */
 	partySigningLocations?: string[]
+	/** Date and place entered at upload when the document was already signed. */
+	preSignedFacts?: { signedAt: string | null; signedLocation: string | null }[]
 	principals: RegistryPrincipal[]
 	/** Witness home addresses keyed by lowercase name. Absent when that witness has none on file. */
 	witnessAddressByName?: Record<string, string>

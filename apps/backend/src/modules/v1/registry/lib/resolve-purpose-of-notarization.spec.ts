@@ -1,5 +1,6 @@
 import {
 	resolvePartySigningLocations,
+	resolvePreSignedFacts,
 	resolvePurposesOfNotarization,
 } from "./resolve-purpose-of-notarization"
 
@@ -264,5 +265,36 @@ describe("resolvePartySigningLocations", () => {
 		})
 
 		expect(locations.get("act-1")).toEqual(["Quezon City", "Makati"])
+	})
+})
+
+describe("resolvePreSignedFacts", () => {
+	it("keeps the upload date and place when the meeting file is a copy", () => {
+		const facts = resolvePreSignedFacts({
+			acts: [{ id: "act-1", appointmentId: "appt-1", documentFileObjectId: "meeting-file" }],
+			appointments: [{ id: "appt-1", parentAppointmentId: null }],
+			reviews: [review],
+			reviewFiles: [
+				{
+					reviewRequestId: "review-1",
+					fileObjectId: "review-file",
+					displayName: "Affidavit.pdf",
+					purposeOfNotarization: "Bank requirement",
+					sha256: "same-hash",
+					signedFacts: [
+						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+						{ signedAt: "2026-10-22", signedLocation: "Makati" },
+					],
+				},
+			],
+			appointmentDocuments: [],
+			fileHashes: [{ id: "meeting-file", sha256: "same-hash" }],
+		})
+
+		expect(facts.get("act-1")).toEqual([
+			{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+			{ signedAt: "2026-10-22", signedLocation: "Makati" },
+		])
 	})
 })

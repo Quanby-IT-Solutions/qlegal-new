@@ -109,6 +109,18 @@ export const RegistryActSchema = z.object({
 	 * Session verification still wins over these.
 	 */
 	partySigningLocations: z.array(z.string()).default([]),
+	/**
+	 * Date and place the parties signed a pre-signed document, as entered at upload.
+	 * Empty for a document signed during the session.
+	 */
+	preSignedFacts: z
+		.array(
+			z.object({
+				signedAt: z.string().nullable(),
+				signedLocation: z.string().nullable(),
+			})
+		)
+		.default([]),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
 	/** IEN checkbox acknowledgments captured before DocOnChain signing. */

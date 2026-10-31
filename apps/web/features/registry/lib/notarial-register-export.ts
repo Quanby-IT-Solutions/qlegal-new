@@ -188,9 +188,41 @@ function documentSigningStatusLabel(act: RegistryAct): string {
 	return act.signingMode === "pre_signed" ? "Pre Signed" : "Signed/For Signature"
 }
 
+/** Calendar date from the upload form, without shifting a date-only value across time zones. */
+function formatPreSignedDate(value: string): string {
+	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+	if (!dateOnly) return value.trim()
+	const year = Number(dateOnly[1])
+	const month = Number(dateOnly[2])
+	const day = Number(dateOnly[3])
+	return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
+		day: "2-digit",
+		month: "long",
+		year: "numeric",
+		timeZone: "UTC",
+	})
+}
+
+/** "21 October 2026, Quezon City" — the facts the client entered for a pre-signed document. */
+function preSignedFactLine(fact: {
+	signedAt: string | null
+	signedLocation: string | null
+}): string {
+	const date = fact.signedAt?.trim() ? formatPreSignedDate(fact.signedAt) : ""
+	const place = fact.signedLocation?.trim() ?? ""
+	return [date, place].filter(Boolean).join(", ")
+}
+
 function documentDescriptionCell(act: RegistryAct): string {
 	const title = act.documentTitle.trim() || "—"
-	return `${text(title)}<div class="muted">${text(documentSigningStatusLabel(act))}</div>`
+	const notes = [documentSigningStatusLabel(act)]
+	if (act.signingMode === "pre_signed") {
+		for (const fact of act.preSignedFacts ?? []) {
+			const line = preSignedFactLine(fact)
+			if (line) notes.push(line)
+		}
+	}
+	return `${text(title)}<div class="muted">${notes.map(note => text(note)).join("<br />")}</div>`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
