@@ -7,13 +7,14 @@ import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 import "@/features/home/landing-brand.css"
 
-import { brand } from "@/core/brand/brand"
+import { brand, isNotarioPh } from "@/core/brand/brand"
 // import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { NotieSupportWidget } from "@/features/home/chatbot/components/notie-support-widget"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
+import { LiveFacilityAnalytics } from "@/features/home/components/live-facility-analytics"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
@@ -82,6 +83,7 @@ export default async function Page() {
 						user={user ? { name: user.name, email: user.email, image: user.image } : null}
 						homeHref={homeHref}
 					/>
+					{isNotarioPh ? <LiveFacilityAnalytics /> : null}
 					<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
 					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 				</main>
