@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { createEmptyParty } from "../lib/document-signing-details"
@@ -81,6 +82,7 @@ describe("DocumentSigningDetailsStep", () => {
 
 		expect(screen.getByLabelText("Location where this was signed")).toBeInTheDocument()
 		expect(screen.getByLabelText("Date document was signed")).toBeInTheDocument()
+		expect(screen.queryByLabelText("Signing status")).not.toBeInTheDocument()
 		expect(screen.queryByLabelText("Place of signing (city / province)")).not.toBeInTheDocument()
 	})
 
@@ -118,6 +120,7 @@ describe("DocumentSigningDetailsStep", () => {
 		expect(screen.getByLabelText("Witness email")).toBeInTheDocument()
 		expect(screen.getAllByLabelText(/email/i)).toHaveLength(1)
 		expect(screen.getByRole("alert")).toHaveTextContent("Party 2: enter the witness email.")
+		expect(screen.queryByLabelText("Signing status")).not.toBeInTheDocument()
 	})
 
 	it("stores a full name and labels the email for the selected role", () => {
@@ -184,5 +187,82 @@ describe("DocumentSigningDetailsStep", () => {
 		)
 		expect(screen.getByLabelText("Client email")).toBeInTheDocument()
 		expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
+	})
+
+	it("asks each party for a signing status only when the document is pre-signed with multiple parties", async () => {
+		const user = userEvent.setup()
+		const onChange = vi.fn()
+		const value = {
+			mode: "pre_signed" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{ ...createEmptyParty(0), name: "Clarence Vega" },
+				{
+					...createEmptyParty(1),
+					name: "Ana Reyes",
+					email: "ana@example.com",
+				},
+			],
+		}
+
+		const { rerender } = render(
+			<DocumentSigningDetailsStep sessionMode="remote" value={value} onChange={onChange} />
+		)
+
+		expect(screen.getAllByLabelText("Signing status")).toHaveLength(2)
+		expect(screen.getAllByRole("combobox", { name: "Signing status" })).toHaveLength(2)
+		expect(screen.queryByLabelText("Date document was signed")).not.toBeInTheDocument()
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"choose whether this party already signed or will sign during the session"
+		)
+
+		await user.click(screen.getAllByRole("combobox", { name: "Signing status" })[0]!)
+		await user.click(await screen.findByRole("option", { name: "Pre-signed" }))
+		expect(onChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				parties: expect.arrayContaining([
+					expect.objectContaining({ name: "Clarence Vega", signingStatus: "pre_signed" }),
+				]),
+			})
+		)
+
+		await user.click(screen.getAllByRole("combobox", { name: "Signing status" })[1]!)
+		await user.click(await screen.findByRole("option", { name: "To sign (signs during session)" }))
+		expect(onChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				parties: expect.arrayContaining([
+					expect.objectContaining({
+						name: "Ana Reyes",
+						signingStatus: "to_sign",
+						signedAt: null,
+						signedLocation: null,
+					}),
+				]),
+			})
+		)
+
+		rerender(
+			<DocumentSigningDetailsStep
+				sessionMode="remote"
+				value={{
+					...value,
+					parties: [
+						{
+							...value.parties[0]!,
+							signingStatus: "pre_signed",
+							signedAt: "2026-10-01",
+							signedLocation: "Manila",
+						},
+						{ ...value.parties[1]!, signingStatus: "to_sign" },
+					],
+				}}
+				onChange={onChange}
+			/>
+		)
+
+		expect(screen.getAllByLabelText("Date document was signed")).toHaveLength(1)
+		expect(screen.getAllByLabelText("Location where this was signed")).toHaveLength(1)
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 	})
 })

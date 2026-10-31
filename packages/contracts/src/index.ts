@@ -1060,9 +1060,11 @@ export type {
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
 	ENP_SIGNING_PARTY_ROLE_MESSAGE,
+	PartySigningStatusSchema,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
 	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,
@@ -1072,9 +1074,11 @@ export {
 	signingPartyDisplayName,
 	signingPartyEmailLabel,
 	signingPartyLegalNameError,
+	partySigningStatusApplies,
 	signingPartyRoleLabel,
 	SigningPartyRoleSchema,
 	storedSigningPartyRole,
+	withPersistedPartySigningStatus,
 	resolveCreateFileSigning,
 	SaveHybridParticipantsSchema,
 	witnessEmailsFromSigningDetails,
@@ -1082,6 +1086,7 @@ export {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
 	AdditionalPartyInvite,
+	PartySigningStatus,
 	SigningPartyRole,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

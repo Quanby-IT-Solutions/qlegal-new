@@ -5,6 +5,7 @@ import {
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
 	DocumentReviewRequestSchema,
+	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
 	RemoveDocumentReviewFileSchema,
@@ -306,6 +307,149 @@ describe("DocumentSigningDetailsSchema", () => {
 			}).success
 		).toBe(true)
 	})
+
+	it("keeps a pre-signed multi-party row that has no signing status", () => {
+		expect(
+			DocumentSigningDetailsSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Maria Santos",
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+					{
+						partyIndex: 1,
+						name: "Ana Reyes",
+						email: "ana@example.com",
+						signedAt: "2026-10-02",
+						signedLocation: "Quezon City",
+					},
+				],
+			}).success
+		).toBe(true)
+	})
+})
+
+describe("DocumentSigningDetailsInputSchema", () => {
+	const parties = [
+		{
+			partyIndex: 0,
+			name: "Maria Santos",
+			signingStatus: "pre_signed" as const,
+			signedAt: "2026-10-01",
+			signedLocation: "Manila",
+		},
+		{
+			partyIndex: 1,
+			name: "Ana Reyes",
+			email: "ana@example.com",
+			signingStatus: "to_sign" as const,
+			signedAt: null,
+			signedLocation: null,
+		},
+	]
+
+	it("requires a signing status for every party when the document is pre-signed with multiple parties", () => {
+		expect(
+			DocumentSigningDetailsInputSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties,
+			}).success
+		).toBe(true)
+
+		const missing = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [{ ...parties[0], signingStatus: null }, parties[1]],
+		})
+		expect(missing.success).toBe(false)
+		if (!missing.success) {
+			expect(missing.error.issues).toContainEqual(
+				expect.objectContaining({
+					path: ["parties", 0, "signingStatus"],
+					message: "Choose whether this party already signed or will sign during the session.",
+				})
+			)
+		}
+
+		const invalid = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [{ ...parties[0], signingStatus: "signed" }, parties[1]],
+		})
+		expect(invalid.success).toBe(false)
+	})
+
+	it("requires date and place only for a pre-signed party, and not for a party who signs during the session", () => {
+		const missingFacts = DocumentSigningDetailsInputSchema.safeParse({
+			mode: "pre_signed",
+			partyStructure: "multiple",
+			principalCapacity: "individual",
+			parties: [{ ...parties[0], signedAt: null, signedLocation: null }, parties[1]],
+		})
+		expect(missingFacts.success).toBe(false)
+		if (!missingFacts.success) {
+			expect(missingFacts.error.issues.map(issue => issue.path)).toEqual(
+				expect.arrayContaining([
+					["parties", 0, "signedLocation"],
+					["parties", 0, "signedAt"],
+				])
+			)
+		}
+
+		expect(
+			DocumentSigningDetailsInputSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [parties[0], { ...parties[1], signedAt: "2026-10-03", signedLocation: "Makati" }],
+			}).success
+		).toBe(true)
+	})
+
+	it("does not require a signing status for one principal or a live session", () => {
+		expect(
+			DocumentSigningDetailsInputSchema.safeParse({
+				mode: "pre_signed",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{
+						partyIndex: 0,
+						name: "Maria Santos",
+						signingStatus: null,
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+				],
+			}).success
+		).toBe(true)
+		expect(
+			DocumentSigningDetailsInputSchema.safeParse({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: [
+					{ partyIndex: 0, name: "Maria Santos", signedAt: null, signedLocation: null },
+					{
+						partyIndex: 1,
+						name: "Ana Reyes",
+						email: "ana@example.com",
+						signedAt: null,
+						signedLocation: null,
+					},
+				],
+			}).success
+		).toBe(true)
+	})
 })
 
 describe("resolveCreateFileSigning", () => {
@@ -323,6 +467,7 @@ describe("resolveCreateFileSigning", () => {
 			{
 				partyIndex: 0,
 				name: "Maria Santos",
+				signingStatus: "pre_signed" as const,
 				signedAt: "2026-10-01",
 				signedLocation: "Manila",
 			},
@@ -332,8 +477,9 @@ describe("resolveCreateFileSigning", () => {
 				firstName: "Juan",
 				lastName: "Cruz",
 				email: "juan@example.com",
-				signedAt: "2026-10-02",
-				signedLocation: "Quezon City",
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+				signedLocation: null,
 			},
 			{
 				partyIndex: 2,
@@ -341,6 +487,7 @@ describe("resolveCreateFileSigning", () => {
 				firstName: "Ana",
 				lastName: "Reyes",
 				email: "ana@example.com",
+				signingStatus: "pre_signed" as const,
 				signedAt: "2026-10-02",
 				signedLocation: "Quezon City",
 			},
@@ -481,6 +628,76 @@ describe("resolveCreateFileSigning", () => {
 			role: "client",
 		})
 		expect(resolved.files[0]?.expectedSessionSignerCount).toBe(3)
+	})
+
+	it("nulls signing status outside pre-signed multi-party uploads and clears facts for to sign", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [
+				{
+					signingDetails: {
+						mode: "live",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signingStatus: "pre_signed",
+								signedAt: null,
+								signedLocation: null,
+							},
+							{
+								partyIndex: 1,
+								name: "Ana Reyes",
+								email: "ana@example.com",
+								signingStatus: "to_sign",
+								signedAt: "2026-10-01",
+								signedLocation: "Manila",
+							},
+						],
+					},
+				},
+				{
+					signingDetails: {
+						mode: "pre_signed",
+						partyStructure: "multiple",
+						principalCapacity: "individual",
+						parties: [
+							{
+								partyIndex: 0,
+								name: "Maria Santos",
+								signingStatus: "pre_signed",
+								signedAt: "2026-10-01",
+								signedLocation: "Manila",
+							},
+							{
+								partyIndex: 1,
+								name: "Ana Reyes",
+								email: "ana@example.com",
+								signingStatus: "to_sign",
+								signedAt: "2026-10-02",
+								signedLocation: "Makati",
+							},
+						],
+					},
+				},
+			],
+		})
+
+		expect(
+			resolved.files[0]?.clientSigningDetails?.parties.map(party => party.signingStatus)
+		).toEqual([null, null])
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.signedAt).toBe("2026-10-01")
+		expect(resolved.files[1]?.clientSigningDetails?.parties[1]).toMatchObject({
+			signingStatus: "to_sign",
+			signedAt: null,
+			signedLocation: null,
+		})
+		expect(resolved.files[1]?.clientSigningDetails?.parties[0]).toMatchObject({
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-01",
+			signedLocation: "Manila",
+		})
 	})
 })
 

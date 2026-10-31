@@ -5452,6 +5452,11 @@ export const documentReviewRequestFiles = createTable(
 				lastName?: string | null
 				suffix?: string | null
 				email?: string | null
+				/**
+				 * Pre-signed + multiple parties: `pre_signed` or `to_sign`.
+				 * Null on older rows and on every other flow.
+				 */
+				signingStatus?: "pre_signed" | "to_sign" | null
 				signedAt: string | null
 				signedLocation: string | null
 			}[]

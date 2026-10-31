@@ -173,6 +173,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { assertPartySigningStatuses } from "./lib/party-signing-status"
 import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -1268,6 +1269,9 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
 		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,
@@ -1562,6 +1566,9 @@ export class DocumentReviewRequestsService {
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
 		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,

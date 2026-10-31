@@ -261,6 +261,89 @@ describe("document signing details", () => {
 		).toBe(true)
 	})
 
+	it("requires a signing status only for a pre-signed document with multiple parties", () => {
+		const details = {
+			mode: "pre_signed" as const,
+			partyStructure: "multiple" as const,
+			principalCapacity: "individual" as const,
+			parties: [
+				{ ...createEmptyParty(0), name: "Maria Santos" },
+				{
+					...createEmptyParty(1),
+					name: "Ana Reyes",
+					email: "ana@example.com",
+				},
+			],
+		}
+
+		expect(validateSigningDetails(details).errors).toEqual([
+			"Party 1: choose whether this party already signed or will sign during the session.",
+			"Party 2: choose whether this party already signed or will sign during the session.",
+		])
+
+		expect(
+			validateSigningDetails({
+				...details,
+				parties: [
+					{
+						...details.parties[0]!,
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+					{ ...details.parties[1]!, signingStatus: "to_sign", signedAt: "2026-10-02" },
+				],
+			}).valid
+		).toBe(true)
+
+		const saved = normalizeSigningDetails({
+			...details,
+			parties: [
+				{
+					...details.parties[0]!,
+					signingStatus: "pre_signed",
+					signedAt: "2026-10-01",
+					signedLocation: "Manila",
+				},
+				{
+					...details.parties[1]!,
+					signingStatus: "to_sign",
+					signedAt: "2026-10-02",
+					signedLocation: "Makati",
+				},
+			],
+		})
+		expect(saved.parties[1]).toMatchObject({
+			signingStatus: "to_sign",
+			signedAt: null,
+			signedLocation: null,
+		})
+
+		expect(
+			validateSigningDetails({
+				mode: "live",
+				partyStructure: "multiple",
+				principalCapacity: "individual",
+				parties: details.parties,
+			}).errors.some(error => error.includes("signing"))
+		).toBe(false)
+		expect(
+			validateSigningDetails({
+				mode: "pre_signed",
+				partyStructure: "individual",
+				principalCapacity: "individual",
+				parties: [
+					{
+						...createEmptyParty(0),
+						name: "Maria Santos",
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+				],
+			}).valid
+		).toBe(true)
+	})
+
 	it("still requires the signing date only when the document is pre-signed", () => {
 		const details = {
 			mode: "pre_signed" as const,

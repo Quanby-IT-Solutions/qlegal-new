@@ -77,6 +77,24 @@ describe("QuoteSigningPartyList", () => {
 		expect(screen.getByText("Atty. Reyes — Witness — Manila")).toBeInTheDocument()
 	})
 
+	it("shows each party's signing status to the ENP and leaves older rows blank", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+					{ ...witness, signingStatus: "to_sign", signedAt: null, signedLocation: null },
+					{ ...witness, name: "Older Row", signedAt: null },
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={3}
+			/>
+		)
+
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText("To sign (signs during session)")).toBeInTheDocument()
+		expect(screen.getAllByText(/Pre-signed|To sign/)).toHaveLength(2)
+	})
+
 	it("warns when the quote signer count leaves the client party list, without a form control", () => {
 		render(
 			<QuoteSigningPartyList

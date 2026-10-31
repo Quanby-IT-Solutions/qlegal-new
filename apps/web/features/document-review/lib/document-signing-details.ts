@@ -1,10 +1,12 @@
 import {
+	partySigningStatusApplies,
 	signingPartyDisplayName,
 	signingPartyLegalNameError,
 	storedSigningPartyRole,
 	witnessPartyEmailErrors,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
+	type PartySigningStatus,
 	type SigningMode,
 	type SigningPartyRole,
 } from "@repo/contracts"
@@ -17,6 +19,7 @@ export function createEmptyParty(index: number): DocumentSigningPartyDetail {
 		name: "",
 		role: index === 0 ? undefined : "witness",
 		email: null,
+		signingStatus: null,
 		signedAt: null,
 		signedLocation: null,
 	}
@@ -32,18 +35,25 @@ export function createDefaultSigningDetails(principalName = ""): DocumentSigning
 }
 
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
+	const applies = partySigningStatusApplies(value)
 	const parties = value.parties.map((party, index) => {
 		const name = index === 0 ? party.name.trim() : signingPartyDisplayName(party)
 		const role: SigningPartyRole | undefined =
 			index === 0 ? undefined : storedSigningPartyRole(party.role)
+		const signingStatus: PartySigningStatus | null =
+			applies && (party.signingStatus === "pre_signed" || party.signingStatus === "to_sign")
+				? party.signingStatus
+				: null
+		const signsDuringSession = applies && signingStatus === "to_sign"
 		return {
 			...party,
 			partyIndex: index,
 			name,
 			role,
 			email: index === 0 ? null : party.email?.trim().toLowerCase() || null,
-			signedAt: party.signedAt?.trim() || null,
-			signedLocation: party.signedLocation?.trim() || null,
+			signingStatus,
+			signedAt: signsDuringSession ? null : party.signedAt?.trim() || null,
+			signedLocation: signsDuringSession ? null : party.signedLocation?.trim() || null,
 		}
 	})
 	const normalizedParties = value.partyStructure === "individual" ? parties.slice(0, 1) : parties
@@ -64,6 +74,7 @@ export function switchSigningMode(
 		mode,
 		parties: normalized.parties.map(party => ({
 			...party,
+			signingStatus: null,
 			signedAt: null,
 			signedLocation: null,
 		})),
@@ -77,6 +88,7 @@ export function validateSigningDetails(
 	const normalized = normalizeSigningDetails(value)
 	const errors: string[] = []
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
+	const applies = partySigningStatusApplies(normalized)
 	normalized.parties.forEach((party, index) => {
 		if (index > 0) {
 			const legalName = signingPartyLegalNameError(party)
@@ -84,11 +96,19 @@ export function validateSigningDetails(
 		} else if (!party.name) {
 			errors.push(`Party ${index + 1}: enter the party name.`)
 		}
-		// Place of signing is only asked for on an already-signed upload.
-		if (normalized.mode === "pre_signed" && !party.signedLocation) {
+		if (applies && party.signingStatus !== "pre_signed" && party.signingStatus !== "to_sign") {
+			errors.push(
+				`Party ${index + 1}: choose whether this party already signed or will sign during the session.`
+			)
+		}
+		// Date and place are required for a pre-signed upload, and only for parties
+		// marked pre-signed when several parties share the document.
+		const needsSignedFacts =
+			normalized.mode === "pre_signed" && (!applies || party.signingStatus === "pre_signed")
+		if (needsSignedFacts && !party.signedLocation) {
 			errors.push(`Party ${index + 1}: Place of signing is required.`)
 		}
-		if (normalized.mode === "pre_signed" && !party.signedAt) {
+		if (needsSignedFacts && !party.signedAt) {
 			errors.push(`Party ${index + 1}: enter the signing date.`)
 		}
 	})
