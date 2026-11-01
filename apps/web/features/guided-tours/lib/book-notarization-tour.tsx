@@ -49,7 +49,7 @@ export const bookNotarizationTour: Tour = {
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
-				"Drag and drop PDF files here or use Choose files. Your notary will classify each document when they review your upload.",
+				"Step 1 is just your files: drag and drop PDFs here or use Choose files, then continue. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
 		},
@@ -58,7 +58,7 @@ export const bookNotarizationTour: Tour = {
 			icon: tourIcon.video,
 			title: "Choose notarization mode",
 			content:
-				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
+				"Step 2 holds your document details. For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
 			selector: `#${tourAnchors.notarizationMode}`,
 			side: "bottom",
 		},
