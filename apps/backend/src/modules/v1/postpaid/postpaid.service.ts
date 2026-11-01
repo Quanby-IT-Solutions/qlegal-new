@@ -854,7 +854,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				enpName: r.enpName,
 				enpEmail: r.enpEmail,
 				creditLimitTokens: r.walletLimit ?? defaultLimit,
-				isDefaultLimit: r.walletLimit == null,
+				isDefaultLimit: r.walletLimit === null || r.walletLimit === undefined,
 			})),
 			total: totalRow?.n ?? 0,
 		}
@@ -1153,8 +1153,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		usageTokens: number,
 		amountPhpOverride?: number
 	): TokenPurchaseStatus {
-		const amountPhp =
-			amountPhpOverride ?? Math.max(0, Math.floor(Number(intent.amount) || 0))
+		const amountPhp = amountPhpOverride ?? Math.max(0, Math.floor(Number(intent.amount) || 0))
 		return {
 			paymentIntentId: intent.id,
 			status: intent.status,

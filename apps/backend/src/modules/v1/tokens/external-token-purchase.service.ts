@@ -242,10 +242,7 @@ export class ExternalTokenPurchaseService {
 				})
 				.from(paymentIntents)
 				.leftJoin(users, eq(users.id, paymentIntents.userId))
-				.leftJoin(
-					postpaidStatements,
-					eq(postpaidStatements.paymentIntentId, paymentIntents.id)
-				)
+				.leftJoin(postpaidStatements, eq(postpaidStatements.paymentIntentId, paymentIntents.id))
 				.where(where)
 				.orderBy(desc(paymentIntents.updatedAt))
 				.limit(pageSize)
@@ -257,7 +254,7 @@ export class ExternalTokenPurchaseService {
 				toAdminExternalTokenPurchase(
 					r.intent,
 					r,
-					r.statementAmountPhp != null
+					r.statementAmountPhp !== null && r.statementAmountPhp !== undefined
 						? {
 								amountPhp: r.statementAmountPhp,
 								amountPaidPhp: r.statementAmountPaidPhp ?? 0,

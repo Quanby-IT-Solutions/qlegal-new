@@ -82,10 +82,7 @@ describe("AdminQreditBankTransfersContent", () => {
 		const dialog = await screen.findByRole("alertdialog")
 		await userEvent.click(within(dialog).getByRole("button", { name: "Confirm & add Qredits" }))
 
-		expect(confirmMutate).toHaveBeenCalledWith(
-			{ paymentIntentId: "pi-1" },
-			expect.any(Object)
-		)
+		expect(confirmMutate).toHaveBeenCalledWith({ paymentIntentId: "pi-1" }, expect.any(Object))
 	})
 
 	it("records the amount received for a postpaid statement transfer", async () => {

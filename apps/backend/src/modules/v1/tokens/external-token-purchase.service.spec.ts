@@ -102,6 +102,7 @@ function makeReviewService() {
 			availableTokens: 10,
 			tokenDebt: 0,
 		})),
+		settlePostpaidExternalPayment: jest.fn(),
 		emitPurchaseUpdate: jest.fn(async () => undefined),
 		purchaseStatusForRow: jest.fn(async (_ctx: unknown, row: Row) => ({ id: row.id })),
 	}

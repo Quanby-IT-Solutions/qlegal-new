@@ -169,11 +169,7 @@ export class TokensController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return runOrpcHandler(() =>
-				this.externalPurchases.adminConfirm(
-					input.paymentIntentId,
-					actorId,
-					input.amountReceivedPhp
-				)
+				this.externalPurchases.adminConfirm(input.paymentIntentId, actorId, input.amountReceivedPhp)
 			)
 		})
 	}

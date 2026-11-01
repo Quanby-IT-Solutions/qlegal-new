@@ -93,9 +93,7 @@ describe("externalTokenPurchaseSummary", () => {
 	})
 
 	it("summarizes postpaid statement bank transfers", () => {
-		expect(
-			externalTokenPurchaseSummary(makeIntent({ purpose: "postpaid_statement" }))
-		).toEqual({
+		expect(externalTokenPurchaseSummary(makeIntent({ purpose: "postpaid_statement" }))).toEqual({
 			proofStatus: "awaiting_proof",
 			referenceNo: null,
 			proofSubmittedAt: null,

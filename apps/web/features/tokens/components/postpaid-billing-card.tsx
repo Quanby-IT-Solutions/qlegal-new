@@ -135,7 +135,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 
 			<div className="grid gap-3 sm:grid-cols-2">
 				<div className="bg-muted/40 rounded-md p-3">
-					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 						Unbilled · {summary.currentPeriodLabel}
 					</p>
 					<p className="font-poppins mt-1 text-xl font-bold tabular-nums">
@@ -152,7 +152,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				</div>
 				{open ? (
 					<div className="bg-muted/40 rounded-md p-3">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Open statement · {open.periodLabel}
 						</p>
 						<p className="font-poppins mt-1 text-xl font-bold tabular-nums">
@@ -174,8 +174,8 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 						</p>
 						{open.amountPaidPhp > 0 && open.amountRemainingPhp > 0 ? (
 							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-								{formatPhpAmount(open.amountPaidPhp)} of {formatPhpAmount(open.amountPhp)} paid
-								— {formatPhpAmount(open.amountRemainingPhp)} still due.
+								{formatPhpAmount(open.amountPaidPhp)} of {formatPhpAmount(open.amountPhp)} paid —{" "}
+								{formatPhpAmount(open.amountRemainingPhp)} still due.
 							</p>
 						) : null}
 					</div>

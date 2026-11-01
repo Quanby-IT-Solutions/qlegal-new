@@ -185,7 +185,10 @@ export function AdminQreditBankTransfersContent() {
 
 	function openConfirm(row: AdminExternalTokenPurchase) {
 		setConfirmTarget(row)
-		const remaining = Math.max(0, (row.statementAmountPhp ?? row.amountPhp) - (row.amountPaidPhp ?? 0))
+		const remaining = Math.max(
+			0,
+			(row.statementAmountPhp ?? row.amountPhp) - (row.amountPaidPhp ?? 0)
+		)
 		setConfirmAmount(String(row.kind === "postpaid_statement" ? remaining : row.amountPhp))
 	}
 
@@ -198,16 +201,16 @@ export function AdminQreditBankTransfersContent() {
 				return
 			}
 			if (confirmAmountValue > confirmRemainingPhp) {
-				toast.error(`Amount cannot exceed the remaining balance of ${formatPhp(confirmRemainingPhp)}`)
+				toast.error(
+					`Amount cannot exceed the remaining balance of ${formatPhp(confirmRemainingPhp)}`
+				)
 				return
 			}
 		}
 		confirmM.mutate(
 			{
 				paymentIntentId: target.paymentIntentId,
-				...(target.kind === "postpaid_statement"
-					? { amountReceivedPhp: confirmAmountValue }
-					: {}),
+				...(target.kind === "postpaid_statement" ? { amountReceivedPhp: confirmAmountValue } : {}),
 			},
 			{
 				onSuccess: () => {
@@ -310,13 +313,16 @@ export function AdminQreditBankTransfersContent() {
 									<TableCell className="text-right tabular-nums">
 										<div>{formatPhp(row.amountPhp)}</div>
 										{row.kind === "postpaid_statement" &&
-										row.statementAmountPhp != null &&
+										row.statementAmountPhp !== null &&
+										row.statementAmountPhp !== undefined &&
 										(row.amountPaidPhp ?? 0) > 0 ? (
 											<div className="text-muted-foreground text-xs">
-												of {formatPhp(row.statementAmountPhp)} ·{" "}
-												{formatPhp(row.amountPaidPhp ?? 0)} paid
+												of {formatPhp(row.statementAmountPhp)} · {formatPhp(row.amountPaidPhp ?? 0)}{" "}
+												paid
 											</div>
-										) : row.kind === "postpaid_statement" && row.statementAmountPhp != null ? (
+										) : row.kind === "postpaid_statement" &&
+										  row.statementAmountPhp !== null &&
+										  row.statementAmountPhp !== undefined ? (
 											<div className="text-muted-foreground text-xs">
 												statement {formatPhp(row.statementAmountPhp)}
 											</div>
@@ -414,9 +420,7 @@ export function AdminQreditBankTransfersContent() {
 							{confirmTarget
 								? confirmIsStatement
 									? `Enter the amount that reached Quanby's account${
-											confirmTarget.referenceNo
-												? ` (reference ${confirmTarget.referenceNo})`
-												: ""
+											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
 										}. Statement total ${formatPhp(
 											confirmTarget.statementAmountPhp ?? confirmTarget.amountPhp
 										)}${
