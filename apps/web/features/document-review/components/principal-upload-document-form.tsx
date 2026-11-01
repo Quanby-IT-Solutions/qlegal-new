@@ -894,7 +894,7 @@ export function PrincipalUploadDocumentForm({
 			</div>
 			<div
 				id={tourAnchors.submitUpload}
-				className="border-border/70 bg-popover flex shrink-0 justify-end gap-2 border-t px-5 py-4 sm:px-6"
+				className="border-border/70 bg-popover flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-4 sm:px-6"
 			>
 				{onCancel ? (
 					<Button type="button" variant="outline" onClick={onCancel}>
@@ -911,7 +911,7 @@ export function PrincipalUploadDocumentForm({
 						}}
 						disabled={createMutation.isPending}
 					>
-						Back
+						Back to upload
 					</Button>
 				) : null}
 				<Button
@@ -940,7 +940,7 @@ export function PrincipalUploadDocumentForm({
 						: docsUploading
 							? "Uploading…"
 							: wizardStep === "request" && !isConsultation
-								? "Continue to document details"
+								? "Next: Document details"
 								: "Submit request"}
 				</Button>
 			</div>

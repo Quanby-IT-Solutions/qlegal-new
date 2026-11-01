@@ -188,11 +188,12 @@ export function validateUploadDocumentDraft(
 	options: { uploaderEmail?: string | null } = {}
 ): UploadDocumentDraftErrors {
 	const errors: UploadDocumentDraftErrors = {}
-	if (!draft.partyType) errors.partyType = "Choose single party or multiple parties."
+	if (!draft.partyType)
+		errors.partyType = "Choose who signs this document: only you, or you and others."
 	if (!draft.mode) {
-		errors.mode = "Choose a notarization mode."
+		errors.mode = "Choose how you'll meet the notary: online (REN), in person (IEN) or hybrid."
 	} else if (draft.partyType === "individual" && draft.mode === "hybrid") {
-		errors.mode = "Choose REN or IEN for a single party."
+		errors.mode = "Hybrid needs more than one signer. Choose online (REN) or in person (IEN)."
 	}
 	if (!draft.partyType) return errors
 	const signers = draft.partyType === "individual" ? draft.signers.slice(0, 1) : draft.signers
@@ -201,8 +202,8 @@ export function validateUploadDocumentDraft(
 	signers.forEach((signer, index) => {
 		const at = (field: string) => `signers.${index}.${field}`
 		if (!signer.isUploader) {
-			if (!signer.firstName.trim()) errors[at("firstName")] = "Enter the first name."
-			if (!signer.lastName.trim()) errors[at("lastName")] = "Enter the last name."
+			if (!signer.firstName.trim()) errors[at("firstName")] = "Enter their first name."
+			if (!signer.lastName.trim()) errors[at("lastName")] = "Enter their last name."
 			if (signer.firstName.trim() && signer.lastName.trim()) {
 				const nameError = signingPartyLegalNameError({
 					firstName: signer.firstName,
@@ -210,27 +211,30 @@ export function validateUploadDocumentDraft(
 				})
 				if (nameError) errors[at("firstName")] = nameError
 			}
-			if (!signer.role) errors[at("role")] = "Choose Client or Witness."
+			if (!signer.role) errors[at("role")] = "Choose whether this person is a client or a witness."
 			const raw = signer.email.trim().toLowerCase()
 			const email = normalizeWitnessEmail(raw)
-			if (!raw) errors[at("email")] = "Enter the email."
-			else if (!email) errors[at("email")] = "Enter a valid email."
+			if (!raw) errors[at("email")] = "Enter their email address."
+			else if (!email) errors[at("email")] = "Enter a valid email address, like name@example.com."
 			else if (reserved && email === reserved)
-				errors[at("email")] = "Use an email that is not yours."
+				errors[at("email")] = "This is your email. Enter this signer's own email, not yours."
 			else if (seenEmails.has(email))
-				errors[at("email")] = "That email is already used for another signer."
+				errors[at("email")] = "Another signer already uses this email. Each signer needs their own."
 			if (email) seenEmails.add(email)
 		}
-		if (!signer.signingType) errors[at("signingType")] = "Choose Pre-signed or For signature."
+		if (!signer.signingType)
+			errors[at("signingType")] =
+				"Say whether this document is already signed or will be signed at the session."
 		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
-			errors[at("capacity")] = "Choose Individual or Representative."
+			errors[at("capacity")] = "Choose who this signer is signing for: themselves or someone else."
 		}
 		if (signer.signingType === "pre_signed") {
-			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date signed."
-			if (!signer.signedLocation.trim()) errors[at("signedLocation")] = "Enter the location signed."
+			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date it was signed."
+			if (!signer.signedLocation.trim())
+				errors[at("signedLocation")] = "Enter the place it was signed (city or municipality)."
 		}
 		if (draft.partyType === "multiple" && draft.mode === "hybrid" && !signer.method) {
-			errors[at("method")] = "Choose REN or IEN for this signer."
+			errors[at("method")] = "Choose how this signer will join: online (REN) or in person (IEN)."
 		}
 	})
 	return errors
