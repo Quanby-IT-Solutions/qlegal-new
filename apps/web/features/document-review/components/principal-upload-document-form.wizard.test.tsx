@@ -1,9 +1,10 @@
 /// <reference types="@testing-library/jest-dom" />
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
 	BOOK_NOTARIZATION_TOUR,
 	tourAnchors,
@@ -94,6 +95,15 @@ function dropzoneBeforeMode(): boolean {
 	const dropzone = screen.getByText(/Drag and drop PDF files here/i)
 	const mode = screen.getByText(/^(Select )?Mode of (Notarization|Consultation)$/)
 	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+type SentDocument = {
+	signingDetails: {
+		notarizationMode?: string | null
+		mode: string
+		partyStructure: string
+		parties: Array<{ signingStatus?: string; appearanceMode?: string | null }>
+	}
 }
 
 function chooseParties(name: "Single party" | "Multiple parties") {
@@ -379,6 +389,156 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		await userEvent.setup().click(screen.getByRole("button", { name: "Back" }))
 		expect(screen.getByRole("radio", { name: "Single party" })).toBeChecked()
 	})
+
+	it("gives each of three documents its own party setting, mode and signing state", async () => {
+		profile.name = "Ana Cruz"
+		Element.prototype.scrollIntoView = vi.fn()
+		let uploadCount = 0
+		vi.mocked(uploadOpenDocumentFile).mockImplementation(
+			async () => ({ fileObjectId: `file-${++uploadCount}` }) as never
+		)
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		chooseParties("Multiple parties")
+		fireEvent.click(screen.getByRole("button", { name: /Remote \(REN\)/ }))
+		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
+		const input = container.querySelector('input[type="file"]') as HTMLInputElement
+		const files = ["one.pdf", "two.pdf", "three.pdf"].map(
+			name => new File(["%PDF"], name, { type: "application/pdf" })
+		)
+		fireEvent.change(input, { target: { files } })
+		await waitFor(() => expect(continueButton).toBeEnabled())
+		await waitFor(() => expect(uploadCount).toBe(3))
+		fireEvent.click(continueButton)
+		await screen.findByRole("heading", { name: "Signing details" }, { timeout: 10000 })
+
+		const card = (name: string) =>
+			within(screen.getAllByText(name)[0]!.closest("[data-slot=card]") as HTMLElement)
+		const [one, two, three] = [card("one.pdf"), card("two.pdf"), card("three.pdf")]
+		for (const doc of [one, two, three]) {
+			expect(doc.getByRole("radio", { name: "REN (remote)" })).toBeChecked()
+			expect(doc.getByRole("radio", { name: "Multiple parties" })).toBeChecked()
+		}
+
+		// Doc 1: IEN + pre-signed. Doc 2: REN + for signature. Doc 3: hybrid.
+		await user.click(one.getByRole("radio", { name: "IEN (in person)" }))
+		await user.click(one.getByRole("radio", { name: "Already pre-signed" }))
+		await user.click(three.getByRole("radio", { name: "Hybrid (mode per signer)" }))
+		expect(one.queryByText("Signer mode")).not.toBeInTheDocument()
+		expect(two.getByRole("radio", { name: "REN (remote)" })).toBeChecked()
+		expect(
+			two.getByRole("radio", { name: "For signing during the notarization session" })
+		).toBeChecked()
+		expect(three.getAllByText("Signer mode")).toHaveLength(2)
+
+		const parties = [
+			{ doc: one, name: "Maria Santos", email: "maria@example.com" },
+			{ doc: two, name: "Jose Reyes", email: "jose@example.com" },
+			{ doc: three, name: "Liza Lim", email: "liza@example.com" },
+		]
+		for (const { doc, name, email } of parties) {
+			fireEvent.change(doc.getByLabelText("Full name"), { target: { value: name } })
+			fireEvent.change(doc.getByRole("textbox", { name: /email/i }), { target: { value: email } })
+		}
+		const statuses = one.getAllByRole("combobox", { name: /signing status/i })
+		await user.click(statuses[0]!)
+		await user.click(await screen.findByRole("option", { name: "Pre-signed" }))
+		await user.click(statuses[1]!)
+		await user.click(await screen.findByRole("option", { name: /To sign/ }))
+		fireEvent.change(one.getByLabelText("Date document was signed"), {
+			target: { value: "2026-10-01" },
+		})
+		fireEvent.change(one.getByLabelText("Location where this was signed"), {
+			target: { value: "Manila" },
+		})
+		await user.click(three.getByRole("radio", { name: "Party 1 IEN" }))
+
+		const purposes = screen.getAllByLabelText("Purpose of notarization")
+		for (const purpose of purposes) {
+			fireEvent.change(purpose, { target: { value: "Bank requirement" } })
+		}
+		for (let index = 0; index < 3; index += 1) {
+			await user.click(screen.getAllByRole("combobox", { name: "Document type" })[index]!)
+			await user.click(await screen.findByRole("option", { name: "Other (free text)" }))
+		}
+		for (const field of screen.getAllByLabelText("Document type name")) {
+			fireEvent.change(field, { target: { value: "Deed of Sale" } })
+		}
+		fireEvent.change(screen.getByLabelText("Appointment time"), {
+			target: { value: "2026-11-20T10:00" },
+		})
+
+		// Doc 3's second signer has no mode yet, so the upload can't be sent.
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		expect(
+			await screen.findByText("three.pdf: Party 2: Choose IEN or REN for this signer.")
+		).toBeInTheDocument()
+		expect(createRequest).not.toHaveBeenCalled()
+
+		await user.click(three.getByRole("radio", { name: "Party 2 REN" }))
+		// Editing doc 3 leaves the others as they were.
+		expect(one.getByRole("radio", { name: "IEN (in person)" })).toBeChecked()
+		expect(two.getByRole("radio", { name: "REN (remote)" })).toBeChecked()
+
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+		const sent = (createRequest.mock.calls[0] as unknown as [{ documents: SentDocument[] }])[0]
+			.documents
+		expect(sent.map(doc => doc.signingDetails.notarizationMode)).toEqual([
+			"in_person",
+			"remote",
+			"hybrid",
+		])
+		expect(sent.map(doc => doc.signingDetails.mode)).toEqual(["pre_signed", "live", "live"])
+		expect(sent.map(doc => doc.signingDetails.partyStructure)).toEqual([
+			"multiple",
+			"multiple",
+			"multiple",
+		])
+		expect(
+			sent[0].signingDetails.parties.map(
+				(party: { signingStatus?: string; appearanceMode?: string | null }) => party.signingStatus
+			)
+		).toEqual(["pre_signed", "to_sign"])
+		expect(
+			sent[2].signingDetails.parties.map(
+				(party: { signingStatus?: string; appearanceMode?: string | null }) => party.appearanceMode
+			)
+		).toEqual(["in_person", "remote"])
+		expect(
+			sent[1].signingDetails.parties.map(
+				(party: { signingStatus?: string; appearanceMode?: string | null }) => party.appearanceMode
+			)
+		).toEqual([null, null])
+	}, 60000)
+
+	it("lets one of several documents switch to a single party", async () => {
+		profile.name = "Ana Cruz"
+		let uploadCount = 0
+		vi.mocked(uploadOpenDocumentFile).mockImplementation(
+			async () => ({ fileObjectId: `file-${++uploadCount}` }) as never
+		)
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		chooseParties("Multiple parties")
+		fireEvent.click(screen.getByRole("button", { name: /In-person \(IEN\)/ }))
+		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
+		const input = container.querySelector('input[type="file"]') as HTMLInputElement
+		fireEvent.change(input, {
+			target: {
+				files: ["a.pdf", "b.pdf"].map(n => new File(["%PDF"], n, { type: "application/pdf" })),
+			},
+		})
+		await waitFor(() => expect(continueButton).toBeEnabled())
+		await waitFor(() => expect(uploadCount).toBe(2))
+		fireEvent.click(continueButton)
+		await screen.findByRole("heading", { name: "Signing details" }, { timeout: 10000 })
+		const cards = Array.from(document.querySelectorAll("[data-slot=card]")) as HTMLElement[]
+		const [a, b] = cards.map(el => within(el))
+		fireEvent.click(a!.getByRole("radio", { name: "One principal" }))
+		expect(a!.queryByRole("button", { name: /Add party/ })).not.toBeInTheDocument()
+		expect(b!.getByRole("button", { name: /Add party/ })).toBeInTheDocument()
+		expect(b!.getByRole("radio", { name: "IEN (in person)" })).toBeChecked()
+	}, 60000)
 
 	it("keeps consultations on a single request step", () => {
 		directory.data = []

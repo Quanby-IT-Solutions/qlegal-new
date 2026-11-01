@@ -87,6 +87,30 @@ describe("EnpReviewDocumentDialog", () => {
 		)
 	})
 
+	it("shows a hybrid document's mode and each signer's mode in Review", () => {
+		render(
+			<EnpReviewDocumentDialog
+				open
+				onOpenChange={vi.fn()}
+				reviewRequestId="rev_1"
+				clientName="Maya Cruz"
+				target={{
+					fileObjectId: "file_3",
+					displayName: "Deed.pdf",
+					notarizationMode: "hybrid",
+					signingParties: [
+						{ name: "Maya Cruz", appearanceMode: "in_person" },
+						{ name: "Jose Reyes", role: "witness", appearanceMode: "remote" },
+					],
+				}}
+				showClientKyc
+			/>
+		)
+		expect(screen.getByText("Notarization mode: Hybrid")).toBeInTheDocument()
+		expect(screen.getByText("IEN")).toBeInTheDocument()
+		expect(screen.getByText("REN")).toBeInTheDocument()
+	})
+
 	it("shows an empty KYC state when no images are on file", async () => {
 		useDocumentReviewClientKycIdQuery.mockReturnValue({
 			data: {
@@ -173,10 +197,19 @@ describe("enpReviewSigningFields", () => {
 				{ clientSigningDetails: { parties }, clientSigningMode: "pre_signed" },
 				"live"
 			)
-		).toEqual({ signingParties: parties, signingMode: "pre_signed" })
+		).toEqual({ signingParties: parties, signingMode: "pre_signed", notarizationMode: null })
 		expect(enpReviewSigningFields(null, "pre_signed")).toEqual({
 			signingParties: [],
 			signingMode: "pre_signed",
+			notarizationMode: null,
 		})
+	})
+
+	it("carries the file's own notarization mode", () => {
+		const parties = [{ name: "Maya Cruz", appearanceMode: "remote" }]
+		expect(
+			enpReviewSigningFields({ clientSigningDetails: { parties, notarizationMode: "hybrid" } })
+				.notarizationMode
+		).toBe("hybrid")
 	})
 })

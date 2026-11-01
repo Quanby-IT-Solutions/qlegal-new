@@ -96,3 +96,37 @@ describe("assertPartySigningStatuses", () => {
 		expect(migrationSql).not.toMatch(/\bDROP\b/)
 	})
 })
+
+describe("assertPartySigningStatuses on a hybrid document", () => {
+	it("requires IEN or REN for every signer", () => {
+		expect(() =>
+			assertPartySigningStatuses({
+				mode: "live",
+				partyStructure: "multiple",
+				notarizationMode: "hybrid",
+				parties: [{ appearanceMode: "in_person" }, { appearanceMode: "remote" }],
+			})
+		).not.toThrow()
+		expect(
+			badRequestMessage(() =>
+				assertPartySigningStatuses({
+					mode: "live",
+					partyStructure: "multiple",
+					notarizationMode: "hybrid",
+					parties: [{ appearanceMode: "in_person" }, { appearanceMode: null }],
+				})
+			)
+		).toBe("Party 2: choose IEN or REN for this signer on a hybrid document.")
+	})
+
+	it("ignores signer modes on an IEN or REN document", () => {
+		expect(() =>
+			assertPartySigningStatuses({
+				mode: "live",
+				partyStructure: "multiple",
+				notarizationMode: "remote",
+				parties: [{}, {}],
+			})
+		).not.toThrow()
+	})
+})

@@ -5458,9 +5458,13 @@ export const documentReviewRequestFiles = createTable(
 				 * Null on older rows and on every other flow.
 				 */
 				signingStatus?: "pre_signed" | "to_sign" | null
+				/** Hybrid documents only: this signer's mode. */
+				appearanceMode?: "in_person" | "remote" | null
 				signedAt: string | null
 				signedLocation: string | null
 			}[]
+			/** This document's own mode. Missing on older rows and single-document uploads. */
+			notarizationMode?: "in_person" | "remote" | "hybrid" | null
 		} | null>(),
 		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
 		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),

@@ -8,6 +8,7 @@ import {
 	isNotarialWitnessRole,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
 	resolvePartyGovernmentIdType,
 	type RegistryAct,
 } from "@repo/contracts"
@@ -266,11 +267,13 @@ function signatures(act: RegistryAct, witness: boolean): string {
 }
 
 /**
- * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status,
- * never the file name.
+ * DOCUMENT TITLE OR DESCRIPTION column: one status, never the file name (BUG-022). Pre-signed
+ * entries add the signing date and place captured at upload (BUG-024).
  */
-export function documentDescription(act: Pick<RegistryAct, "signingMode">): string {
-	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+export function documentDescription(
+	act: Pick<RegistryAct, "signingMode"> & Partial<Pick<RegistryAct, "preSignedFacts">>
+): string {
+	return notarialBookDocumentStatusLines(act).join("; ")
 }
 
 function partiesLocation(act: RegistryAct): string {
