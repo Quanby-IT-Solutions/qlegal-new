@@ -461,6 +461,7 @@ function refineDocumentSigningDetails(
 		// have no status, so a read still expects the facts they already stored.
 		const needsSignedFacts =
 			value.mode === "pre_signed" &&
+			status !== "to_sign" &&
 			(!applies || status === "pre_signed" || (!options.requireSigningStatus && status === null))
 		if (needsSignedFacts && !party.signedLocation) {
 			ctx.addIssue({
@@ -600,22 +601,24 @@ export type CreatedFileSigning = {
 }
 
 /**
- * Other flows store a null status. A party who signs during the session
- * stores a null date and place even if the client sent them.
+ * A valid status is kept in every flow; an unknown one is stored as null.
+ * A party who signs during the session stores a null date and place even if
+ * the client sent them.
  */
 export function withPersistedPartySigningStatus(
 	details: DocumentSigningDetails
 ): DocumentSigningDetails {
-	const applies = partySigningStatusApplies(details)
 	let changed = false
 	const parties = details.parties.map(party => {
 		const status =
 			party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
 				? party.signingStatus
 				: null
-		const signingStatus = applies ? status : null
-		const signedAt = applies && status === "to_sign" ? null : party.signedAt
-		const signedLocation = applies && status === "to_sign" ? null : party.signedLocation
+		// FEAT-033 saves a status for every signer, so a valid one is kept in every flow.
+		// It is still required only where partySigningStatusApplies says so.
+		const signingStatus = status
+		const signedAt = status === "to_sign" ? null : party.signedAt
+		const signedLocation = status === "to_sign" ? null : party.signedLocation
 		const currentStatus = party.signingStatus ?? null
 		if (
 			signingStatus === currentStatus &&

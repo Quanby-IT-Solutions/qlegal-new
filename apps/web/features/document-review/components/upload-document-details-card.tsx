@@ -20,6 +20,7 @@ import {
 	changePartyType,
 	createEmptySigner,
 	MAX_UPLOAD_SIGNERS,
+	signerUsesRen,
 	uploaderDisplayName,
 	type UploadDocumentDraft,
 	type UploadDocumentDraftErrors,
@@ -162,7 +163,9 @@ function SignerFields({
 	disabled,
 	onChange,
 	onRemove,
+	renForced,
 }: {
+	renForced: boolean
 	idPrefix: string
 	index: number
 	signer: UploadSignerDraft
@@ -263,7 +266,9 @@ function SignerFields({
 					/>
 				</>
 			)}
-			{signer.role === "client" ? (
+			{signer.role === "client" && renForced ? (
+				<p className="text-muted-foreground text-xs">Capacity: Individual (required for REN)</p>
+			) : signer.role === "client" ? (
 				<ChoiceGroup
 					label="Capacity"
 					value={signer.capacity}
@@ -425,6 +430,7 @@ export function UploadDocumentDetailsCard({
 								uploader={uploader}
 								multiple={multiple}
 								mode={draft.mode}
+								renForced={signerUsesRen(draft, signer)}
 								errors={shown}
 								disabled={disabled}
 								onChange={patch => updateSigner(signerIndex, patch)}

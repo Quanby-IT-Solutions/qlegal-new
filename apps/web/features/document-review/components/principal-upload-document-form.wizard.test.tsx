@@ -251,6 +251,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(details.parties).toHaveLength(1)
 		expect(details.parties[0]).toMatchObject({
 			principalCapacity: "individual",
+			signingStatus: "pre_signed",
 			signedLocation: "Quezon City",
 		})
 	}, 60000)
@@ -268,6 +269,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		pick(you, "Signing type", "For signature")
 		expect(you.queryByLabelText("Date signed")).not.toBeInTheDocument()
 		pick(you, "Signing method", "Remote (REN)")
+		expect(you.queryByRole("radiogroup", { name: "Capacity" })).not.toBeInTheDocument()
+		expect(you.getByText("Capacity: Individual (required for REN)")).toBeInTheDocument()
 
 		const two = within(doc.getByRole("group", { name: "Signer 2" }))
 		fireEvent.change(two.getByLabelText("First name"), { target: { value: "Maria Clara" } })
@@ -297,6 +300,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(details.partyStructure).toBe("multiple")
 		expect(details.mode).toBe("live")
 		expect(details.parties.map(p => p.appearanceMode)).toEqual(["remote", "in_person"])
+		expect(details.parties.map(p => p.signingStatus)).toEqual(["to_sign", "to_sign"])
+		expect(details.parties[0]!.principalCapacity).toBe("individual")
 		expect(details.parties[1]).toMatchObject({
 			firstName: "Maria Clara",
 			lastName: "Dela Cruz",
@@ -324,11 +329,13 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			})
 		).toHaveAttribute("aria-checked", "true")
 
-		for (const scope of [one, two]) {
-			const you = within(scope.getByRole("group", { name: "Your details" }))
-			pick(you, "Capacity", "Individual")
-			pick(you, "Signing type", "For signature")
-		}
+		const youOne = within(one.getByRole("group", { name: "Your details" }))
+		expect(youOne.queryByRole("radiogroup", { name: "Capacity" })).not.toBeInTheDocument()
+		expect(youOne.getByText("Capacity: Individual (required for REN)")).toBeInTheDocument()
+		pick(youOne, "Signing type", "For signature")
+		const youTwo = within(two.getByRole("group", { name: "Your details" }))
+		pick(youTwo, "Capacity", "Representative")
+		pick(youTwo, "Signing type", "For signature")
 		await fillDocumentInfo(user, 0)
 		await fillDocumentInfo(user, 1)
 		setAppointment()
@@ -340,6 +347,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(payload.documents.map(d => d.signingDetails.notarizationMode)).toEqual([
 			"remote",
 			"in_person",
+		])
+		expect(payload.documents.map(d => d.signingDetails.parties[0]!.principalCapacity)).toEqual([
+			"individual",
+			"representative",
+		])
+		expect(payload.documents.map(d => d.signingDetails.parties[0]!.signingStatus)).toEqual([
+			"to_sign",
+			"to_sign",
 		])
 	}, 60000)
 
@@ -358,7 +373,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		for (const scope of [one, two]) {
 			const you = within(scope.getByRole("group", { name: "Your details" }))
 			expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
-			pick(you, "Capacity", "Individual")
+			if (scope === two) pick(you, "Capacity", "Individual")
 			pick(you, "Signing type", "For signature")
 		}
 

@@ -166,6 +166,21 @@ export function uploaderDisplayName(uploader: UploaderIdentity): string {
 }
 
 /** Field-level errors keyed `mode`, `partyType`, `signers.<i>.<field>`. */
+/** REN signers must sign in their individual capacity. */
+export function signerUsesRen(draft: UploadDocumentDraft, signer: UploadSignerDraft): boolean {
+	if (draft.mode === "remote") return true
+	return draft.partyType === "multiple" && draft.mode === "hybrid" && signer.method === "remote"
+}
+
+/** Capacity saved for a client signer: REN always forces Individual. */
+export function effectiveSignerCapacity(
+	draft: UploadDocumentDraft,
+	signer: UploadSignerDraft
+): UploadSignerDraft["capacity"] {
+	if (signer.role !== "client") return null
+	return signerUsesRen(draft, signer) ? "individual" : signer.capacity
+}
+
 export type UploadDocumentDraftErrors = Record<string, string>
 
 export function validateUploadDocumentDraft(
@@ -207,7 +222,7 @@ export function validateUploadDocumentDraft(
 			if (email) seenEmails.add(email)
 		}
 		if (!signer.signingType) errors[at("signingType")] = "Choose Pre-signed or For signature."
-		if (signer.role === "client" && !signer.capacity) {
+		if (signer.role === "client" && !signerUsesRen(draft, signer) && !signer.capacity) {
 			errors[at("capacity")] = "Choose Individual or Representative."
 		}
 		if (signer.signingType === "pre_signed") {
@@ -252,7 +267,6 @@ export function uploadDraftToSigningDetails(
 	const partyStructure = draft.partyType ?? "individual"
 	const signers = partyStructure === "individual" ? draft.signers.slice(0, 1) : draft.signers
 	const anyPreSigned = signers.some(signer => signer.signingType === "pre_signed")
-	const perParty = partyStructure === "multiple" && anyPreSigned
 	const uploaderName = uploaderDisplayName(uploader)
 	const parties: DocumentSigningPartyDetail[] = signers.map((signer, index) => {
 		const firstName = clean(signer.firstName)
@@ -271,10 +285,11 @@ export function uploadDraftToSigningDetails(
 				? { firstName, middleName: middleName || null, lastName, suffix: suffix || null }
 				: {}),
 			email: signer.isUploader ? null : signer.email.trim().toLowerCase() || null,
-			signingStatus: perParty ? signer.signingType : null,
+			// Saved for every signer on every document (FEAT-033).
+			signingStatus: signer.signingType,
 			appearanceMode:
 				partyStructure === "multiple" && draft.mode === "hybrid" ? signer.method : null,
-			principalCapacity: signer.role === "client" ? signer.capacity : null,
+			principalCapacity: effectiveSignerCapacity(draft, signer),
 			signedAt: preSigned ? signer.signedAt.trim() || null : null,
 			signedLocation: preSigned ? clean(signer.signedLocation) || null : null,
 		}
@@ -282,7 +297,8 @@ export function uploadDraftToSigningDetails(
 	return normalizeSigningDetails({
 		mode: anyPreSigned ? "pre_signed" : "live",
 		partyStructure,
-		principalCapacity: signers[0]?.capacity ?? "individual",
+		principalCapacity:
+			(signers[0] ? effectiveSignerCapacity(draft, signers[0]) : null) ?? "individual",
 		parties,
 		...(draft.mode ? { notarizationMode: draft.mode } : {}),
 	})

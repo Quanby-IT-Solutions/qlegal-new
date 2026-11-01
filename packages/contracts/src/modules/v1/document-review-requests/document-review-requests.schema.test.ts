@@ -632,7 +632,7 @@ describe("resolveCreateFileSigning", () => {
 		expect(resolved.files[0]?.expectedSessionSignerCount).toBe(3)
 	})
 
-	it("nulls signing status outside pre-signed multi-party uploads and clears facts for to sign", () => {
+	it("keeps each signer's status in every flow and clears facts for to sign (FEAT-033)", () => {
 		const resolved = resolveCreateFileSigning({
 			documents: [
 				{
@@ -688,8 +688,11 @@ describe("resolveCreateFileSigning", () => {
 
 		expect(
 			resolved.files[0]?.clientSigningDetails?.parties.map(party => party.signingStatus)
-		).toEqual([null, null])
-		expect(resolved.files[0]?.clientSigningDetails?.parties[1]?.signedAt).toBe("2026-10-01")
+		).toEqual(["pre_signed", "to_sign"])
+		expect(resolved.files[0]?.clientSigningDetails?.parties[1]).toMatchObject({
+			signedAt: null,
+			signedLocation: null,
+		})
 		expect(resolved.files[1]?.clientSigningDetails?.parties[1]).toMatchObject({
 			signingStatus: "to_sign",
 			signedAt: null,

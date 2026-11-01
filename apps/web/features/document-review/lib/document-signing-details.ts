@@ -59,16 +59,16 @@ export function effectiveDocumentNotarizationMode(
 }
 
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
-	const applies = partySigningStatusApplies(value)
 	const parties = value.parties.map((party, index) => {
 		const name = index === 0 ? party.name.trim() : signingPartyDisplayName(party)
 		const role: SigningPartyRole | undefined =
 			index === 0 ? undefined : storedSigningPartyRole(party.role)
+		// FEAT-033: a valid per-signer status is kept on every document, single or multiple.
 		const signingStatus: PartySigningStatus | null =
-			applies && (party.signingStatus === "pre_signed" || party.signingStatus === "to_sign")
+			party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
 				? party.signingStatus
 				: null
-		const signsDuringSession = applies && signingStatus === "to_sign"
+		const signsDuringSession = signingStatus === "to_sign"
 		const appearanceMode =
 			value.notarizationMode === "hybrid" &&
 			(party.appearanceMode === "in_person" || party.appearanceMode === "remote")
