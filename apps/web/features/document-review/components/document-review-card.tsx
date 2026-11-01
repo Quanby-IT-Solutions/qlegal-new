@@ -64,11 +64,13 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { enpReviewSigningFields, signingPartyHasStatus } from "../lib/signing-party-status"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -267,6 +269,8 @@ function ReviewRequestFilesList({
 							const isDownloadBusy =
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
+							const fileParties = removedReason ? [] : (f.clientSigningDetails?.parties ?? [])
+							const showPartyStatuses = signingPartyHasStatus(fileParties)
 							const showQuote =
 								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
@@ -298,7 +302,7 @@ function ReviewRequestFilesList({
 										) : null}
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
 											<span>{formatBytes(f.sizeBytes)}</span>
-											{isPreSigned ? (
+											{isPreSigned && !showPartyStatuses ? (
 												<>
 													<span aria-hidden>·</span>
 													<Badge
@@ -325,6 +329,17 @@ function ReviewRequestFilesList({
 												</>
 											) : null}
 										</div>
+										{showPartyStatuses ? (
+											<div className="mt-1.5">
+												<SigningPartyStatusList
+													heading={null}
+													parties={fileParties}
+													signingMode={
+														f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"
+													}
+												/>
+											</div>
+										) : null}
 									</div>
 									{removedReason ? null : (
 										<div className="flex shrink-0 items-center gap-1">
@@ -501,7 +516,8 @@ export function DocumentReviewCard({
 				: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
-		setReviewTarget({ fileObjectId, displayName })
+		const file = r.files.find(f => f.fileObjectId === fileObjectId)
+		setReviewTarget({ fileObjectId, displayName, ...enpReviewSigningFields(file, r.signingMode) })
 		setReviewDialogOpen(true)
 	}
 

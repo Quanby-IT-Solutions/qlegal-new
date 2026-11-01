@@ -4,6 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { enpReviewSigningFields } from "../lib/signing-party-status"
 import { EnpReviewDocumentDialog } from "./enp-review-document-dialog"
 
 const { useDocumentReviewClientKycIdQuery } = vi.hoisted(() => ({
@@ -111,6 +112,71 @@ describe("EnpReviewDocumentDialog", () => {
 
 		await waitFor(() => {
 			expect(screen.getByText(/No KYC ID image is on file/i)).toBeVisible()
+		})
+	})
+
+	it("lists each party's Pre-signed or To sign status, party 0 as the principal", async () => {
+		render(
+			<EnpReviewDocumentDialog
+				open
+				onOpenChange={vi.fn()}
+				reviewRequestId="rev_1"
+				clientName="Maya Cruz"
+				target={{
+					fileObjectId: "file_1",
+					displayName: "Affidavit.pdf",
+					signingMode: "pre_signed",
+					signingParties: [
+						{
+							name: "Maya Cruz",
+							signedAt: "2026-10-30",
+							signedLocation: "Makati City",
+							signingStatus: "pre_signed",
+						},
+						{ name: "Jose Reyes", signingStatus: "to_sign" },
+					],
+				}}
+				showClientKyc
+			/>
+		)
+
+		expect(screen.getByText("Signing parties")).toBeVisible()
+		const items = screen.getAllByRole("listitem")
+		expect(items).toHaveLength(2)
+		expect(items[0]).toHaveTextContent(/Maya Cruz — Principal — Makati City — Oct 30, 2026/)
+		expect(items[0]).toHaveTextContent("Pre-signed")
+		expect(items[1]).toHaveTextContent(/Jose Reyes/)
+		expect(items[1]).toHaveTextContent("To sign")
+	})
+
+	it("hides the signing list when no party has a status", () => {
+		render(
+			<EnpReviewDocumentDialog
+				open
+				onOpenChange={vi.fn()}
+				reviewRequestId="rev_1"
+				clientName="Maya Cruz"
+				target={{ fileObjectId: "file_1", displayName: "Deed.pdf", signingParties: [] }}
+				showClientKyc
+			/>
+		)
+
+		expect(screen.queryByText("Signing parties")).not.toBeInTheDocument()
+	})
+})
+
+describe("enpReviewSigningFields", () => {
+	it("prefers the file's client signing mode, then the request's", () => {
+		const parties = [{ name: "Maya Cruz", signingStatus: "pre_signed" }]
+		expect(
+			enpReviewSigningFields(
+				{ clientSigningDetails: { parties }, clientSigningMode: "pre_signed" },
+				"live"
+			)
+		).toEqual({ signingParties: parties, signingMode: "pre_signed" })
+		expect(enpReviewSigningFields(null, "pre_signed")).toEqual({
+			signingParties: [],
+			signingMode: "pre_signed",
 		})
 	})
 })

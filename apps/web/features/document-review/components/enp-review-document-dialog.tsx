@@ -1,12 +1,19 @@
 "use client"
 
+import type { SessionSigningMode } from "@repo/contracts"
+
 import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 
 import { useDocumentReviewClientKycIdQuery } from "../api/document-review.hooks"
+import { signingPartyHasStatus, type SigningPartyStatusInput } from "../lib/signing-party-status"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 
 export type EnpReviewDocumentTarget = {
 	fileObjectId: string
 	displayName: string | null
+	/** clientSigningDetails.parties for this file; party 0 is the principal. */
+	signingParties?: readonly SigningPartyStatusInput[] | null
+	signingMode?: SessionSigningMode | null
 }
 
 type EnpReviewDocumentDialogProps = {
@@ -34,6 +41,11 @@ export function EnpReviewDocumentDialog({
 		enabled: open && showClientKyc && Boolean(reviewRequestId),
 	})
 
+	const signingParties = target?.signingParties ?? []
+	const signingPanel = signingPartyHasStatus(signingParties) ? (
+		<SigningPartyStatusList parties={signingParties} signingMode={target?.signingMode ?? "live"} />
+	) : null
+
 	const kyc = kycQ.data
 	const kycClientName = kyc?.clientName?.trim() || clientName
 
@@ -44,6 +56,7 @@ export function EnpReviewDocumentDialog({
 			fileObjectId={fileObjectId}
 			displayName={displayName}
 			description={`Review the uploaded document${showClientKyc ? " alongside the client’s government ID" : ""}.`}
+			sidePanelExtra={signingPanel}
 			kyc={
 				showClientKyc
 					? {

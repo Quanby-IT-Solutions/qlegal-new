@@ -242,7 +242,7 @@ export function AvailableDocumentsContent() {
 					}
 				}
 			).documentReviewRequest.get({ id: row.reviewRequestId })) as DocumentReviewRequest
-			const target = availableDocumentReviewTarget(request.files, row)
+			const target = availableDocumentReviewTarget(request.files, row, request.signingMode)
 			if (!target) {
 				toast.error("Could not open this document")
 				return

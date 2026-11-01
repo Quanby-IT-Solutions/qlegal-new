@@ -65,3 +65,21 @@ export function signingPartyStatusLine(
 	if (showDate) parts.push(formatSigningPartyDate(signedAt))
 	return parts.join(" — ")
 }
+
+/** Review file fields the ENP Review dialog needs for the per-party signing status list. */
+export type EnpReviewSigningFile = {
+	clientSigningDetails?: { parties: readonly SigningPartyStatusInput[] } | null
+	clientSigningMode?: SessionSigningMode | null
+	signingMode?: SessionSigningMode | null
+}
+
+/** Per-party signing fields for the ENP Review dialog target, from a review file. */
+export function enpReviewSigningFields(
+	file: EnpReviewSigningFile | null | undefined,
+	requestSigningMode?: SessionSigningMode | null
+): { signingParties: readonly SigningPartyStatusInput[]; signingMode: SessionSigningMode } {
+	return {
+		signingParties: file?.clientSigningDetails?.parties ?? [],
+		signingMode: file?.clientSigningMode ?? file?.signingMode ?? requestSigningMode ?? "live",
+	}
+}

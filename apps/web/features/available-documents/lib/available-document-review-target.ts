@@ -1,7 +1,13 @@
+import type { SessionSigningMode } from "@repo/contracts"
+
 import type { EnpReviewDocumentTarget } from "@/features/document-review/components/enp-review-document-dialog"
+import {
+	enpReviewSigningFields,
+	type EnpReviewSigningFile,
+} from "@/features/document-review/lib/signing-party-status"
 
 /** A file on the review request, the same shape Review already opens. */
-export interface AvailableDocumentReviewFile {
+export interface AvailableDocumentReviewFile extends EnpReviewSigningFile {
 	documentKey?: string | null
 	fileObjectId?: string | null
 	displayName?: string | null
@@ -14,7 +20,8 @@ export interface AvailableDocumentReviewFile {
  */
 export function availableDocumentReviewTarget(
 	files: readonly AvailableDocumentReviewFile[] | null | undefined,
-	row: { documentKey: string; documentName: string }
+	row: { documentKey: string; documentName: string },
+	requestSigningMode?: SessionSigningMode | null
 ): EnpReviewDocumentTarget | null {
 	const active = (files ?? []).filter(file => !file.removedAt && file.fileObjectId?.trim())
 	const byKey = active.find(file => file.documentKey?.trim() === row.documentKey)
@@ -25,5 +32,6 @@ export function availableDocumentReviewTarget(
 	return {
 		fileObjectId,
 		displayName: match?.displayName?.trim() || row.documentName,
+		...enpReviewSigningFields(match, requestSigningMode),
 	}
 }
