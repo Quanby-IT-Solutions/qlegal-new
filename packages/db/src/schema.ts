@@ -3237,6 +3237,11 @@ export const postpaidStatements = createTable(
 		/** Exclusive end of the billed month. */
 		periodEnd: t.timestamp("period_end").notNull(),
 		usageTokens: t.integer("usage_tokens").notNull(),
+		/** Net pesos before VAT (usageTokens × TOKEN_PHP_PER_TOKEN). */
+		subtotalPhp: t.integer("subtotal_php").notNull().default(0),
+		/** 12% VAT on subtotalPhp. */
+		vatPhp: t.integer("vat_php").notNull().default(0),
+		/** VAT-inclusive total the ENP owes (subtotalPhp + vatPhp). */
 		amountPhp: t.integer("amount_php").notNull(),
 		/** Pesos confirmed from bank-transfer proofs so far (may be partial). */
 		amountPaidPhp: t.integer("amount_paid_php").notNull().default(0),

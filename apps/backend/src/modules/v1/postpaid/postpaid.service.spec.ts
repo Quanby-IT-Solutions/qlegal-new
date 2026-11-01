@@ -84,6 +84,8 @@ function statement(overrides: Row = {}) {
 		periodStart: new Date("2026-08-31T16:00:00Z"),
 		periodEnd: new Date("2026-09-30T16:00:00Z"),
 		usageTokens: 4,
+		subtotalPhp: 200,
+		vatPhp: 0,
 		amountPhp: 200,
 		amountPaidPhp: 0,
 		status: "paid",
@@ -330,7 +332,9 @@ describe("PostpaidService settlement", () => {
 		const { svc } = makeService()
 		const open = statement({
 			status: "issued",
-			amountPhp: 200,
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
 			amountPaidPhp: 80,
 			paymentIntentId: null,
 			paidAt: null,
@@ -338,7 +342,7 @@ describe("PostpaidService settlement", () => {
 		const intent = {
 			id: "pi-2",
 			userId: "enp-1",
-			amount: 120,
+			amount: 144,
 			currency: "PHP",
 			status: "pending",
 			provider: "external",
@@ -354,11 +358,11 @@ describe("PostpaidService settlement", () => {
 			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
 		).resolves.toMatchObject({
 			paymentIntentId: "pi-2",
-			amountPhp: 120,
+			amountPhp: 144,
 			status: "pending",
 		})
 		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
-			amount: 120,
+			amount: 144,
 			purpose: "postpaid_statement",
 			provider: "external",
 		})
@@ -417,7 +421,14 @@ describe("PostpaidService monthly statements", () => {
 
 		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
 		expect(updates).toContainEqual(expect.objectContaining({ postpaidUnbilledTokens: 2 }))
-		expect(updates).toContainEqual(expect.objectContaining({ usageTokens: 7, amountPhp: 350 }))
+		expect(updates).toContainEqual(
+			expect.objectContaining({
+				usageTokens: 7,
+				subtotalPhp: 350,
+				vatPhp: 42,
+				amountPhp: 392,
+			})
+		)
 		const inserted = calls.find(c => c.op === "insert")?.args[0]
 		expect(inserted).toMatchObject({
 			periodStart: new Date("2026-08-31T16:00:00Z"),
@@ -460,6 +471,9 @@ describe("PostpaidService monthly statements", () => {
 		).resolves.toBe(true)
 		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
 			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
 			dueAt: new Date("2026-10-16T00:05:00Z"),
 		})
 	})
@@ -476,6 +490,9 @@ describe("PostpaidService monthly statements", () => {
 		expect(calls.filter(c => c.op === "insert")).toHaveLength(0)
 		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
 			status: "issued",
+			subtotalPhp: 200,
+			vatPhp: 24,
+			amountPhp: 224,
 			metadata: { collection: "bank_transfer" },
 		})
 	})

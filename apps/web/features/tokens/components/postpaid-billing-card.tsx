@@ -142,8 +142,13 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 						{formatQreditsLabel(summary.unbilledTokens)}
 					</p>
 					<p className="text-muted-foreground text-xs tabular-nums">
-						{formatPhpAmount(summary.unbilledPhp)}
+						{formatPhpAmount(summary.unbilledTotalPhp)}
 					</p>
+					{summary.unbilledVatPhp > 0 ? (
+						<p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+							{formatPhpAmount(summary.unbilledPhp)} + {formatPhpAmount(summary.unbilledVatPhp)} VAT
+						</p>
+					) : null}
 				</div>
 				{open ? (
 					<div className="bg-muted/40 rounded-md p-3">
@@ -157,6 +162,12 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 									: open.amountPhp
 							)}
 						</p>
+						{open.vatPhp > 0 &&
+						!(open.amountPaidPhp > 0 && open.amountRemainingPhp < open.amountPhp) ? (
+							<p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+								{formatPhpAmount(open.subtotalPhp)} + {formatPhpAmount(open.vatPhp)} VAT
+							</p>
+						) : null}
 						<p className="text-muted-foreground text-xs">
 							{postpaidStatusBadge(open.status).label}
 							{open.dueAt ? ` · due ${formatPostpaidDate(open.dueAt)}` : ""}

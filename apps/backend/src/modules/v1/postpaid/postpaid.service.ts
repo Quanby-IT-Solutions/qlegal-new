@@ -36,6 +36,7 @@ import {
 	type PostpaidSettler,
 } from "@/modules/v1/tokens/tokens.service"
 
+import { computePostpaidStatementAmounts } from "./lib/postpaid-amount"
 import {
 	postpaidDueAt,
 	postpaidPeriodContaining,
@@ -59,6 +60,8 @@ export type PostpaidStatementView = {
 	periodEnd: string
 	periodLabel: string
 	usageTokens: number
+	subtotalPhp: number
+	vatPhp: number
 	amountPhp: number
 	amountPaidPhp: number
 	amountRemainingPhp: number
@@ -120,6 +123,8 @@ function iso(d: Date | null | undefined): string | null {
 
 function toStatementView(row: StatementRow): PostpaidStatementView {
 	const amountPaidPhp = statementAmountPaidPhp(row)
+	const subtotalPhp = Math.max(0, Math.floor(Number(row.subtotalPhp) || 0))
+	const vatPhp = Math.max(0, Math.floor(Number(row.vatPhp) || 0))
 	return {
 		id: row.id,
 		userId: row.userId,
@@ -128,6 +133,8 @@ function toStatementView(row: StatementRow): PostpaidStatementView {
 		periodEnd: row.periodEnd.toISOString(),
 		periodLabel: postpaidPeriodLabel(row.periodStart),
 		usageTokens: row.usageTokens,
+		subtotalPhp,
+		vatPhp,
 		amountPhp: row.amountPhp,
 		amountPaidPhp,
 		amountRemainingPhp: Math.max(0, row.amountPhp - amountPaidPhp),
@@ -282,6 +289,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					periodStart,
 					periodEnd,
 					usageTokens: 0,
+					subtotalPhp: 0,
+					vatPhp: 0,
 					amountPhp: 0,
 					status: "pending_issue",
 					createdAt: now,
@@ -332,11 +341,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			await atomicMoveUnbilledToStatement(tx, { userId, workspaceSubOrgId, tokens, now })
 
 			const usageTokens = statement.usageTokens + tokens
+			const amounts = computePostpaidStatementAmounts(usageTokens)
 			await tx
 				.update(postpaidStatements)
 				.set({
 					usageTokens,
-					amountPhp: usageTokens * TOKEN_PHP_PER_TOKEN,
+					...amounts,
 					updatedAt: now,
 				})
 				.where(eq(postpaidStatements.id, statement.id))
@@ -363,7 +373,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	 */
 	async issueStatement(statement: StatementRow, now = new Date()): Promise<boolean> {
 		if (statement.status !== "pending_issue" || statement.usageTokens <= 0) return false
-		const amountPhp = statement.usageTokens * TOKEN_PHP_PER_TOKEN
+		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
+		const { amountPhp } = amounts
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
 		const label = postpaidPeriodLabel(statement.periodStart)
 
@@ -373,7 +384,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.update(postpaidStatements)
 				.set({
 					status: "issued",
-					amountPhp,
+					...amounts,
 					issuedAt: now,
 					dueAt,
 					metadata: {
@@ -413,6 +424,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						postpaidStatementId: statement.id,
 						workspaceSubOrgId: statement.workspaceSubOrgId,
 						tokensToCredit: statement.usageTokens,
+						subtotalPhp: amounts.subtotalPhp,
+						vatPhp: amounts.vatPhp,
 					},
 					createdAt: now,
 					updatedAt: now,
@@ -437,6 +450,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						postpaidStatementId: statement.id,
 						workspaceSubOrgId: statement.workspaceSubOrgId,
 						tokensToCredit: statement.usageTokens,
+						subtotalPhp: amounts.subtotalPhp,
+						vatPhp: amounts.vatPhp,
 						billerooInvoiceReference: purchase.invoiceReference,
 						billerooCompanyCode: purchase.companyCode,
 						voucherCount: purchase.voucherCount,
@@ -453,7 +468,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.update(postpaidStatements)
 				.set({
 					status: "issued",
-					amountPhp,
+					...amounts,
 					paymentIntentId: intent.id,
 					billerooInvoiceReference: purchase.invoiceReference,
 					issuedAt: now,
@@ -1339,13 +1354,16 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.limit(1),
 			this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId),
 		])
+		const unbilledAmounts = computePostpaidStatementAmounts(status.unbilledTokens)
 		return {
 			enabled: status.moduleEnabled && status.isEnp,
 			active: status.active,
 			suspended: status.suspended,
 			suspendedAt: iso(status.suspendedAt),
 			unbilledTokens: status.unbilledTokens,
-			unbilledPhp: status.unbilledTokens * TOKEN_PHP_PER_TOKEN,
+			unbilledPhp: unbilledAmounts.subtotalPhp,
+			unbilledVatPhp: unbilledAmounts.vatPhp,
+			unbilledTotalPhp: unbilledAmounts.amountPhp,
 			currentPeriodStart: periodStart.toISOString(),
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
@@ -1542,6 +1560,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					.map(csvCell)
 					.join(",")
 			),
+			["", "Subtotal", "", "", "", "", "", statement.subtotalPhp].map(csvCell).join(","),
+			["", "VAT (12%)", "", "", "", "", "", statement.vatPhp].map(csvCell).join(","),
 			["", "Total", "", "", "", "", statement.usageTokens, statement.amountPhp]
 				.map(csvCell)
 				.join(","),
@@ -1593,6 +1613,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				name: user.name,
 				period: view.periodLabel,
 				tokens: String(statement.usageTokens),
+				subtotalPhp: view.subtotalPhp.toLocaleString("en-PH"),
+				vatPhp: view.vatPhp.toLocaleString("en-PH"),
 				amountPhp: statement.amountPhp.toLocaleString("en-PH"),
 				dueDate: formatDueDate(statement.dueAt),
 				invoiceReference: statement.billerooInvoiceReference ?? "",
