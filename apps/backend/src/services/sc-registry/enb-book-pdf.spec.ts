@@ -267,8 +267,19 @@ function horizontalRuleWidths(content: string): number[] {
 }
 
 describe("Electronic Notarial Book document title column", () => {
-	it("prints only Pre-signed for a pre-signed entry", () => {
-		expect(documentDescription({ signingMode: "pre_signed" })).toBe("Pre-signed")
+	it("prints Pre-signed with its date and place", () => {
+		expect(
+			documentDescription({
+				signingMode: "pre_signed",
+				preSignedFacts: [
+					{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+					{ signedAt: "2026-10-22", signedLocation: "Makati" },
+				],
+			})
+		).toBe("Pre-signed; Signed 21 October 2026, Quezon City; Signed 22 October 2026, Makati")
+		expect(documentDescription({ signingMode: "pre_signed", preSignedFacts: [] })).toBe(
+			"Pre-signed; Signed date not recorded, place not recorded"
+		)
 	})
 
 	it("prints only For Signature for an entry signed in the session or with no stored mode", () => {

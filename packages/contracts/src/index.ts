@@ -417,6 +417,13 @@ export {
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	resolvePartyGovernmentIdType,
 } from "./modules/v1/registry/party-identity-evidence.js"
+export {
+	NOTARIAL_BOOK_FOR_SIGNATURE,
+	NOTARIAL_BOOK_PRE_SIGNED,
+	NOTARIAL_BOOK_SIGNING_DATE_MISSING,
+	NOTARIAL_BOOK_SIGNING_PLACE_MISSING,
+	notarialBookDocumentStatusLines,
+} from "./modules/v1/registry/document-signing-status.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,
