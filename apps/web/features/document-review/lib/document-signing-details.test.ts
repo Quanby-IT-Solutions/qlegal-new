@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	createDefaultSigningDetails,
 	createEmptyParty,
 	normalizeSigningDetails,
 	switchSigningMode,
@@ -359,5 +360,20 @@ describe("document signing details", () => {
 				parties: [{ ...details.parties[0]!, signedAt: "2026-10-01" }],
 			}).valid
 		).toBe(true)
+	})
+
+	it("starts from the party structure chosen in the upload's first step", () => {
+		const single = createDefaultSigningDetails("Ana Cruz", "individual")
+		expect(single.partyStructure).toBe("individual")
+		expect(single.parties).toHaveLength(1)
+		expect(single.parties[0]!.name).toBe("Ana Cruz")
+
+		const multiple = createDefaultSigningDetails("Ana Cruz", "multiple")
+		expect(multiple.partyStructure).toBe("multiple")
+		expect(multiple.parties.map(party => party.partyIndex)).toEqual([0, 1])
+		expect(multiple.parties[0]!.name).toBe("Ana Cruz")
+		expect(multiple.parties[1]!.name).toBe("")
+
+		expect(createDefaultSigningDetails().partyStructure).toBe("individual")
 	})
 })

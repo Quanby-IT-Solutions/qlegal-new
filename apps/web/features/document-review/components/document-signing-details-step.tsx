@@ -68,6 +68,8 @@ interface DocumentSigningDetailsStepProps {
 	clientEmail?: string | null
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	disabled?: boolean
+	/** Party structure chosen in the upload's first step; hides the in-card picker. */
+	lockedPartyStructure?: DocumentSigningDetails["partyStructure"]
 }
 
 export function DocumentSigningDetailsStep({
@@ -79,10 +81,12 @@ export function DocumentSigningDetailsStep({
 	clientEmail = null,
 	sessionMode,
 	disabled = false,
+	lockedPartyStructure,
 }: DocumentSigningDetailsStepProps) {
 	const representativeAvailable = sessionMode !== "remote"
 	const normalized = normalizeSigningDetails({
 		...value,
+		partyStructure: lockedPartyStructure ?? value.partyStructure,
 		principalCapacity: representativeAvailable ? value.principalCapacity : "individual",
 		parties: value.parties.map((party, index) =>
 			index === 0 && principalName.trim() ? { ...party, name: principalName.trim() } : party
@@ -148,26 +152,35 @@ export function DocumentSigningDetailsStep({
 					</RadioGroup>
 				</div>
 
-				<div className="space-y-2">
-					<Label>Who is signing?</Label>
-					<RadioGroup
-						value={normalized.partyStructure}
-						onValueChange={value =>
-							changeStructure(value as DocumentSigningDetails["partyStructure"])
-						}
-						disabled={disabled}
-						className="grid gap-3 sm:grid-cols-2"
-					>
-						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="individual" />
-							One principal
-						</Label>
-						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="multiple" />
-							Multiple parties
-						</Label>
-					</RadioGroup>
-				</div>
+				{lockedPartyStructure ? (
+					<div className="space-y-1">
+						<Label>Who is signing?</Label>
+						<p className="text-muted-foreground text-sm">
+							{lockedPartyStructure === "multiple" ? "Multiple parties" : "Single party"}
+						</p>
+					</div>
+				) : (
+					<div className="space-y-2">
+						<Label>Who is signing?</Label>
+						<RadioGroup
+							value={normalized.partyStructure}
+							onValueChange={value =>
+								changeStructure(value as DocumentSigningDetails["partyStructure"])
+							}
+							disabled={disabled}
+							className="grid gap-3 sm:grid-cols-2"
+						>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="individual" />
+								One principal
+							</Label>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="multiple" />
+								Multiple parties
+							</Label>
+						</RadioGroup>
+					</div>
+				)}
 
 				{representativeAvailable ? (
 					<div className="space-y-2">

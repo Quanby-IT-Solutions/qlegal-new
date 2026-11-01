@@ -85,7 +85,16 @@ function dropzoneBeforeMode(): boolean {
 	return Boolean(dropzone.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
-async function reachDocumentDetails(container: HTMLElement) {
+function chooseParties(name: "Single party" | "Multiple parties") {
+	fireEvent.click(screen.getByRole("radio", { name }))
+	fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+}
+
+async function reachDocumentDetails(
+	container: HTMLElement,
+	parties: "Single party" | "Multiple parties" = "Single party"
+) {
+	chooseParties(parties)
 	const continueButton = screen.getByRole("button", { name: "Continue to document details" })
 	fireEvent.click(screen.getByRole("button", { name: /Remote \(REN\)/ }))
 	const input = container.querySelector('input[type="file"]')
@@ -107,7 +116,8 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		directory.data = []
 		const { container } = render(<PrincipalUploadDocumentForm />)
 
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		chooseParties("Single party")
+		expect(screen.getByText("2 of 3")).toBeInTheDocument()
 		expect(screen.getByText("Upload & notarization mode")).toBeInTheDocument()
 		expect(screen.getByText("Document details")).toBeInTheDocument()
 		expect(dropzoneBeforeMode()).toBe(true)
@@ -141,7 +151,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(await screen.findByRole("heading", { name: "Signing details" })).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Notarization details" })).toBeInTheDocument()
 		expect(screen.getByText("Preferred notarization appointment")).toBeInTheDocument()
-		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+		expect(screen.getByText("3 of 3")).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("button", { name: "Submit request" }))
 
@@ -174,14 +184,14 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		})
 
 		await user.click(screen.getByRole("button", { name: "Back" }))
-		expect(screen.getByText("1 of 2")).toBeInTheDocument()
+		expect(screen.getByText("2 of 3")).toBeInTheDocument()
 
 		const continueButton = screen.getByRole("button", { name: "Continue to document details" })
 		expect(continueButton).toHaveAttribute("type", "button")
 		await user.dblClick(continueButton)
 
 		expect(screen.getByRole("heading", { name: "Signing details" })).toBeInTheDocument()
-		expect(screen.getByText("2 of 2")).toBeInTheDocument()
+		expect(screen.getByText("3 of 3")).toBeInTheDocument()
 		expect(createRequest).not.toHaveBeenCalled()
 
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
@@ -201,6 +211,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 	it("shows mode cards without a purpose card when the tab already chose notarization", () => {
 		render(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+		chooseParties("Single party")
 
 		expect(document.body.textContent).not.toMatch(/available notary/)
 		expect(screen.queryByRole("button", { name: "Notarization" })).not.toBeInTheDocument()
@@ -263,6 +274,73 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 
 		expect(screen.getByText("From the invite.")).toBeInTheDocument()
 		expect(screen.queryByText("From the directory.")).not.toBeInTheDocument()
+	})
+
+	it("asks single or multiple parties first and hides every other input until chosen", () => {
+		const { container } = render(<PrincipalUploadDocumentForm />)
+
+		expect(screen.getByText("1 of 3")).toBeInTheDocument()
+		expect(screen.getByText("Parties")).toBeInTheDocument()
+		expect(screen.getByText("How many parties sign this document?")).toBeInTheDocument()
+		expect(container.querySelector('input[type="file"]')).toBeNull()
+		expect(screen.queryByText(/Drag and drop PDF files here/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /Remote \(REN\)/ })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+
+		fireEvent.click(screen.getByRole("radio", { name: "Multiple parties" }))
+		expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+
+		expect(container.querySelector('input[type="file"]')).toBeTruthy()
+		expect(screen.getByRole("button", { name: /Remote \(REN\)/ })).toBeInTheDocument()
+	})
+
+	it("single party keeps one signer and submits an individual structure", async () => {
+		profile.name = "Ana Cruz"
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, "Single party")
+
+		expect(screen.getByText("Single party")).toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "Multiple parties" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /Add party/ })).not.toBeInTheDocument()
+	})
+
+	it("multiple parties lets the uploader add parties and keeps per-party statuses", async () => {
+		profile.name = "Ana Cruz"
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, "Multiple parties")
+
+		expect(screen.getByText("Multiple parties")).toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "One principal" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /Add party/ })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Remove additional party 2" })).toBeInTheDocument()
+
+		fireEvent.click(screen.getByText("Already pre-signed"))
+		expect(screen.getAllByRole("combobox", { name: /signing status/i }).length).toBe(2)
+	})
+
+	it("drops stale party data when the uploader goes back and changes the choice", async () => {
+		profile.name = "Ana Cruz"
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, "Multiple parties")
+		expect(screen.getByRole("button", { name: "Remove additional party 2" })).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Back" }))
+		await user.click(screen.getByRole("button", { name: "Back" }))
+		expect(screen.getByText("1 of 3")).toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Multiple parties" })).toBeChecked()
+
+		fireEvent.click(screen.getByRole("radio", { name: "Single party" }))
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+		fireEvent.click(screen.getByRole("button", { name: "Continue to document details" }))
+
+		expect(await screen.findByRole("heading", { name: "Signing details" })).toBeInTheDocument()
+		expect(screen.getByText("Single party")).toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Remove additional party 2" })
+		).not.toBeInTheDocument()
 	})
 
 	it("keeps consultations on a single request step", () => {
