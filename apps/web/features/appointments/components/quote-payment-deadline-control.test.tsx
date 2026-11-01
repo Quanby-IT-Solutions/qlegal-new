@@ -20,6 +20,7 @@ describe("QuotePaymentDeadlineControl", () => {
 		render(<QuotePaymentDeadlineControl appointmentId="apt_1" />)
 
 		await user.click(screen.getByRole("button", { name: "Send payment notice" }))
+		expect(screen.getByRole("button", { name: "Send notice · 1 day" })).toBeEnabled()
 		await user.click(screen.getByRole("button", { name: "1 hour" }))
 		await user.click(screen.getByRole("button", { name: "Send notice · 1 hour" }))
 

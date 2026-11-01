@@ -35,6 +35,7 @@ import {
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	persistedEdstQuote,
+	quotePaymentExpiresAt,
 	quoteRequiresClientPayment,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
@@ -4253,7 +4254,7 @@ export class AppointmentsService {
 
 		const primaryAct = input.lineItems[0]!.notarizationType
 		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
-		const quoteExpiresAt = new Date(now.getTime() + 30 * 60_000)
+		const quoteExpiresAt = quotePaymentExpiresAt(now)
 		const [updated] = await db
 			.update(appointments)
 			.set({

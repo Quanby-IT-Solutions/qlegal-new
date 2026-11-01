@@ -56,16 +56,19 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
-/** Short preset an ENP can start. Quotes do not expire until the ENP sets a deadline. */
-export const QUOTE_PAYMENT_WINDOW_MINUTES = 30
+/** How long a newly sent quote stays payable. An ENP can replace it with another deadline. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 24 * 60
+
+export const QUOTE_PAYMENT_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
+
+export function quotePaymentExpiresAt(from: Date): Date {
+	return new Date(from.getTime() + QUOTE_PAYMENT_WINDOW_MS)
+}
 
 export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
 export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
-export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [
-	QUOTE_PAYMENT_WINDOW_MINUTES,
-	60,
-	24 * 60,
-] as const
+/** Shorter and longer choices around the 24-hour window. Custom lengths stay 15 minutes to 7 days. */
+export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [60, QUOTE_PAYMENT_WINDOW_MINUTES] as const
 
 export function formatQuotePaymentWindow(durationMinutes: number): string {
 	if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return "the time you choose"
@@ -78,6 +81,15 @@ export function formatQuotePaymentWindow(durationMinutes: number): string {
 		return hours === 1 ? "1 hour" : `${hours} hours`
 	}
 	return durationMinutes === 1 ? "1 minute" : `${durationMinutes} minutes`
+}
+
+/** hh:mm:ss. Hours stay in the hours field, so 24 hours reads 24:00:00 rather than 1440:00. */
+export function formatQuotePaymentCountdown(totalSeconds: number): string {
+	const seconds = Math.max(0, Math.floor(totalSeconds))
+	const hours = Math.floor(seconds / 3600)
+	const minutes = Math.floor((seconds % 3600) / 60)
+	const remainder = seconds % 60
+	return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
 }
 
 /** True when the client still has to pay on this quote. Waived and retainer quotes do not. */

@@ -16,6 +16,7 @@ import {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
 	DocumentSigningDetailsSchema,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
 	isEnpAvailableDocumentsRole,
 	isLegacyPendingClientAcceptance,
@@ -26,6 +27,8 @@ import {
 	persistedEdstQuote,
 	pickSessionSignerRolesForEstimate,
 	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
+	quotePaymentExpiresAt,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -3127,7 +3130,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
-				quoteExpiresAt: new Date(now.getTime() + 30 * 60_000),
+				quoteExpiresAt: quotePaymentExpiresAt(now),
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
@@ -6468,7 +6471,7 @@ export class DocumentReviewRequestsService {
 			try {
 				await this.releaseUploadToOpenPool(row, {
 					previousEnpUserId: row.enpUserId,
-					clientNotice: "The quote expired because it was not paid within 30 minutes.",
+					clientNotice: `The quote expired because it was not paid within ${formatQuotePaymentWindow(QUOTE_PAYMENT_WINDOW_MINUTES)}.`,
 				})
 				expired++
 			} catch (error) {
@@ -6989,7 +6992,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
-				quoteExpiresAt: row.quoteExpiresAt ?? new Date(now.getTime() + 30 * 60_000),
+				quoteExpiresAt: row.quoteExpiresAt ?? quotePaymentExpiresAt(now),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,

@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { formatQuotePaymentWindow, QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES } from "@repo/contracts"
+import {
+	formatQuotePaymentWindow,
+	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
+	QUOTE_PAYMENT_WINDOW_MINUTES,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -41,9 +45,7 @@ export function QuotePaymentDeadlineControl({
 }: QuotePaymentDeadlineControlProps) {
 	const setDeadline = useSetQuotePaymentDeadlineMutation()
 	const [open, setOpen] = React.useState(false)
-	const [preset, setPreset] = React.useState<number | null>(
-		QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES[0]
-	)
+	const [preset, setPreset] = React.useState<number | null>(QUOTE_PAYMENT_WINDOW_MINUTES)
 	const [customAmount, setCustomAmount] = React.useState("45")
 	const [unit, setUnit] = React.useState<QuoteDeadlineUnit>("minutes")
 	const [useCustom, setUseCustom] = React.useState(false)

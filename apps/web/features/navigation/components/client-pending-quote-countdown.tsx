@@ -5,7 +5,12 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, BookingQuotePaymentStatus, DocumentReviewRequest } from "@repo/contracts"
+import {
+	formatQuotePaymentCountdown,
+	type Appointment,
+	type BookingQuotePaymentStatus,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 import {
@@ -18,7 +23,6 @@ import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
 } from "@/features/appointments/lib/external-payment-rejection-toast"
-import { formatQuoteDeadlineRemaining } from "@/features/appointments/lib/quote-payment-deadline"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
 
@@ -179,7 +183,7 @@ export function ClientPendingQuoteCountdown() {
 						<h2 className="mt-0.5 truncate text-xs font-semibold">{appointment.item.title}</h2>
 					</div>
 					<span className="text-destructive shrink-0 text-base font-bold tabular-nums">
-						{formatQuoteDeadlineRemaining(secondsLeft)}
+						{formatQuotePaymentCountdown(secondsLeft)}
 					</span>
 				</div>
 
