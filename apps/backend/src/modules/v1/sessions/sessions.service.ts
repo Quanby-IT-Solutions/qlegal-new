@@ -900,10 +900,18 @@ export class SessionsService {
 	/**
 	 * Refuse the LiveKit token unless the lobby location pipeline produced a
 	 * recent allowed audit row for this user/appointment, so a client cannot
-	 * skip the in-browser check by calling the mint directly. Honors
+	 * skip the in-browser check by calling the mint directly. Consultation
+	 * sessions skip the location gate entirely. Honors
 	 * `SESSION_DEV_RELAX_LOCATION=true` in development.
 	 */
 	private async assertRecentAllowedLocation(userId: string, appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if ((apt?.appointmentPurpose ?? "notarization") === "consultation") return
+
 		const ok = await hasRecentAllowedLocationAudit(userId, appointmentId)
 		if (ok) return
 		throw new ORPCError("FORBIDDEN", {
