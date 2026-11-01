@@ -39,6 +39,7 @@ import {
 	matchesTransactionService,
 	mergeAppointmentLists,
 	TRANSACTION_SERVICES,
+	transactionViewDetailsDestination,
 	uploadIdsByAppointment,
 	type TransactionService,
 } from "@/features/notary-directory/lib/transaction-calendar"
@@ -116,13 +117,10 @@ export function BookNotarizationContent() {
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 	const uploadIdByAppointment = uploadIdsByAppointment(uploads)
 
-	// A transaction that began as an upload opens on that upload's page — details, timeline
-	// and documents — with its back link pointing here. A booking made straight from the
-	// directory has no upload behind it, so it opens in the side panel instead.
 	function viewDetails(appointment: Appointment) {
-		const uploadId = uploadIdByAppointment.get(appointment.id)
-		if (uploadId) {
-			router.push(`/upload-document/${uploadId}?from=transactions` as Route)
+		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
+		if (destination.kind === "upload") {
+			router.push(`/upload-document/${destination.uploadId}?from=transactions` as Route)
 			return
 		}
 		setDetailsTarget(appointment)

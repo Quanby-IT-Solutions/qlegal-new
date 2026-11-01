@@ -171,6 +171,12 @@ vi.mock("@/features/appointments/components/meeting/meeting-payment-qr", () => (
 	),
 }))
 
+vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: ({ appointmentId }: { appointmentId: string }) => (
+		<div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
+	),
+}))
+
 vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
 	AppointmentEnpChangeRequestPanel: () => (
 		<div>
@@ -955,6 +961,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(
 			screen.getByRole("button", { name: "Download billing arrangement as PDF" })
 		).toBeVisible()
+	})
+
+	it("shows the payment receipt after the approved meeting ends", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			title: "Affidavit",
+			status: "ended",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByTestId("payment-receipt-apt_123")).toBeVisible()
 	})
 
 	it("labels a sent quote without fees instead of calling it unquoted", () => {

@@ -36,6 +36,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
@@ -1159,6 +1160,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						enpName={request.enpName}
 						issuedAt={request.quoteSentAt}
 						canDownload={approvedMeeting?.status === "ended"}
+					/>
+				) : null}
+				{approvedMeeting?.status === "ended" ? (
+					<AppointmentPaymentReceiptDisclosure
+						appointmentId={approvedMeeting.id}
+						appointmentTitle={approvedMeeting.title}
+						status={approvedMeeting.status}
+						variant="compact"
+						presentation="dialog"
+						className="w-full"
+						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
 				{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (

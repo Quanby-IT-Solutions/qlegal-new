@@ -7,6 +7,7 @@ import {
 	monthGridDays,
 	transactionCounterpart,
 	transactionStatus,
+	transactionViewDetailsDestination,
 	uploadIdsByAppointment,
 } from "./transaction-calendar"
 import { transactionsLocationFromParams, transactionsSearch } from "./transactions-view"
@@ -147,5 +148,27 @@ describe("uploadIdsByAppointment", () => {
 		expect(map.get("apt-1b")).toBe("upload-1")
 		expect(map.get("apt-2")).toBe("upload-2")
 		expect(map.get("direct-booking")).toBeUndefined()
+	})
+})
+
+describe("transactionViewDetailsDestination", () => {
+	const uploads = new Map([["apt-1", "upload-1"]])
+
+	it("opens the ledger sheet for ended appointments even when an upload exists", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads)
+		).toEqual({ kind: "sheet" })
+	})
+
+	it("opens the upload page for in-progress upload-linked bookings", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads)
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("opens the ledger sheet when there is no linked upload", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads)
+		).toEqual({ kind: "sheet" })
 	})
 })
