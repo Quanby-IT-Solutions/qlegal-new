@@ -70,7 +70,7 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 describe("buildNotarialRegisterHtml document title", () => {
 	const fileTitle = "Calling Cards.pdf"
 
-	it("prints Pre-signed with its date and place, never the file name", () => {
+	it("prints the document title and Pre-signed with its date and place", () => {
 		const html = buildNotarialRegisterHtml(
 			[
 				{
@@ -84,15 +84,14 @@ describe("buildNotarialRegisterHtml document title", () => {
 		)
 
 		expect(html).toContain(
-			'<td class="manual">Pre-signed<div class="muted">Signed 21 October 2026, Quezon City</div></td>'
+			`<td class="manual">${fileTitle}<br />Pre-signed<div class="muted">Signed 21 October 2026, Quezon City</div></td>`
 		)
-		expect(html).not.toContain(fileTitle)
 		expect(html).not.toContain("Signed/For Signature")
 		expect(html).not.toContain("For Signature")
 		expect(html).toContain("<li>notarized</li>")
 	})
 
-	it("prints only For Signature for an entry signed in the session", () => {
+	it("prints the document title and For Signature for an entry signed in the session", () => {
 		const html = buildNotarialRegisterHtml(
 			[{ ...registerAct(null), documentTitle: fileTitle, signingMode: "live" }],
 			{
@@ -101,20 +100,18 @@ describe("buildNotarialRegisterHtml document title", () => {
 			}
 		)
 
-		expect(html).toContain('<td class="manual">For Signature</td>')
-		expect(html).not.toContain(fileTitle)
+		expect(html).toContain(`<td class="manual">${fileTitle}<br />For Signature</td>`)
 		expect(html).not.toContain("Signed/For Signature")
 		expect(html).not.toContain("Pre-signed")
 	})
 
-	it("prints For Signature when the signing mode was not stored", () => {
+	it("prints the document title and For Signature when the signing mode was not stored", () => {
 		const html = buildNotarialRegisterHtml([{ ...registerAct(null), documentTitle: fileTitle }], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
 
-		expect(html).toContain('<td class="manual">For Signature</td>')
-		expect(html).not.toContain(fileTitle)
+		expect(html).toContain(`<td class="manual">${fileTitle}<br />For Signature</td>`)
 	})
 
 	it("labels each signing mode with exactly one status", () => {
@@ -469,7 +466,7 @@ describe("buildNotarialRegisterHtml pre-signed date and place", () => {
 			opts
 		)
 		expect(html).toContain(
-			'<td class="manual">Pre-signed<div class="muted">Signed 21 October 2026, Quezon City<br />Signed 22 October 2026, Makati</div></td>'
+			'<td class="manual">Affidavit of Loss<br />Pre-signed<div class="muted">Signed 21 October 2026, Quezon City<br />Signed 22 October 2026, Makati</div></td>'
 		)
 		expect(html).not.toContain("For Signature")
 	})
@@ -480,7 +477,7 @@ describe("buildNotarialRegisterHtml pre-signed date and place", () => {
 			opts
 		)
 		expect(html).toContain(
-			'<td class="manual">Pre-signed<div class="muted">Signed date not recorded, place not recorded</div></td>'
+			'<td class="manual">Affidavit of Loss<br />Pre-signed<div class="muted">Signed date not recorded, place not recorded</div></td>'
 		)
 	})
 
@@ -495,7 +492,7 @@ describe("buildNotarialRegisterHtml pre-signed date and place", () => {
 			],
 			opts
 		)
-		expect(html).toContain('<td class="manual">For Signature</td>')
+		expect(html).toContain('<td class="manual">Affidavit of Loss<br />For Signature</td>')
 		expect(html).not.toContain("Quezon City")
 		expect(html).not.toContain("Pre-signed")
 	})

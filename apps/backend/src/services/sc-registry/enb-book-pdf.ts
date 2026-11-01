@@ -74,8 +74,8 @@ function toWinAnsi(value: string): string {
 		.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-	const words = toWinAnsi(text).split(/\s+/).filter(Boolean)
+function wrapParagraph(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const words = text.split(/\s+/).filter(Boolean)
 	if (words.length === 0) return [""]
 	const lines: string[] = []
 	let line = ""
@@ -97,6 +97,12 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 	}
 	if (line) lines.push(line)
 	return lines
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const paragraphs = toWinAnsi(text).split("\n")
+	const lines = paragraphs.flatMap(paragraph => wrapParagraph(paragraph, font, size, maxWidth))
+	return lines.length > 0 ? lines : [""]
 }
 
 export type EnbCertificationSegment = {
@@ -267,13 +273,15 @@ function signatures(act: RegistryAct, witness: boolean): string {
 }
 
 /**
- * DOCUMENT TITLE OR DESCRIPTION column: one status, never the file name (BUG-022). Pre-signed
- * entries add the signing date and place captured at upload (BUG-024).
+ * DOCUMENT TITLE OR DESCRIPTION column: document title, then Pre-signed or For Signature.
+ * Pre-signed entries add the signing date and place captured at upload (BUG-024).
  */
 export function documentDescription(
-	act: Pick<RegistryAct, "signingMode"> & Partial<Pick<RegistryAct, "preSignedFacts">>
+	act: Pick<RegistryAct, "title" | "signingMode"> & Partial<Pick<RegistryAct, "preSignedFacts">>
 ): string {
-	return notarialBookDocumentStatusLines(act).join("; ")
+	const title = act.title.trim()
+	const status = notarialBookDocumentStatusLines(act).join("; ")
+	return title ? `${title}\n${status}` : status
 }
 
 function partiesLocation(act: RegistryAct): string {

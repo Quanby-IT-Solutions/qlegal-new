@@ -104,8 +104,7 @@ export class LocationVerificationService {
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 		const requireCountry = env.SESSION_REQUIRE_COUNTRY.toUpperCase()
 		const isConsultation = access.appointmentPurpose === "consultation"
-		const vpnDetectionEnabled =
-			!isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true"
+		const vpnDetectionEnabled = !isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true"
 
 		let ipData: ProxyCheckIpData | null = null
 		let ipApiData: IpApiCheckResult | null = null
