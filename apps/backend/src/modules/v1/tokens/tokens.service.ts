@@ -2560,10 +2560,11 @@ export class TokensService {
 	}
 
 	/**
-	 * Read the current REN timer. When `confirmExtension` is set, the ENP adds another
-	 * 30 minutes immediately and 1 Qredit is charged. A positive quote records ₱50 on
-	 * the ledger for audit; that amount is paid outside the meeting and does not open
-	 * a checkout. A ₱0 quote records no client fee.
+	 * Read the current remote/hybrid meeting timer. When `confirmExtension` is set, the
+	 * ENP adds another 30 minutes immediately and 1 Qredit is charged. A positive quote
+	 * records ₱50 on the ledger for audit; that amount is paid outside the meeting and
+	 * does not open a checkout. A ₱0 quote records no client fee. Applies to REN and
+	 * consultation video meetings (not in-person).
 	 */
 	async syncMeetingTimeBlocks(
 		appointmentId: string,
@@ -2585,7 +2586,6 @@ export class TokensService {
 				enpUserId: appointments.enpUserId,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
 				roomId: sessionRooms.id,
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
@@ -2624,12 +2624,9 @@ export class TokensService {
 		if (row.status !== "in_session" || row.endedAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "This meeting is no longer in session" })
 		}
-		if (
-			row.sessionMode === "in_person" ||
-			(row.appointmentPurpose ?? "notarization") === "consultation"
-		) {
+		if (row.sessionMode === "in_person") {
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: "Extra meeting time applies to REN notarization sessions only",
+				message: "Extra meeting time applies to remote and hybrid sessions only",
 			})
 		}
 		if (!row.meetingEndsAt) {
@@ -2678,10 +2675,7 @@ export class TokensService {
 			const endsMs = input.meetingEndsAt.getTime()
 			if (!renMeetingExtensionOfferOpen({ nowMs, meetingEndsAtMs: endsMs })) {
 				throw new ORPCError("BAD_REQUEST", {
-					message:
-						nowMs < endsMs
-							? "You can add 30 minutes in the last 5 minutes of this block"
-							: "This block has already ended and can no longer be extended",
+					message: "This block has already ended and can no longer be extended",
 				})
 			}
 
