@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -37,6 +38,7 @@ import {
 } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import type {
@@ -386,9 +388,18 @@ export function PrincipalUploadDocumentForm({
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
+	/**
+	 * A consultation is booked directly with a chosen professional — it never goes to the
+	 * shared pool the way an unassigned notarization upload does (only certified notaries
+	 * browse that pool, so a lawyer would never see it). Without a locked or picked
+	 * professional, the consultation fields give way to the directory prompt below, and
+	 * `baseValid` refuses the submit.
+	 */
+	const consultationNeedsLawyer = isConsultation && !requiresNotaryPick && !targetEnpId
 	// Notarization checks each document's mode on submit, with inline errors.
 	const baseValid =
 		(!isConsultation || sessionMode !== null) &&
+		(!isConsultation || Boolean(targetEnpId)) &&
 		canSubmitDocumentUpload({
 			appointmentPurpose,
 			documents: uploadedDocs,
@@ -449,6 +460,12 @@ export function PrincipalUploadDocumentForm({
 		const appointment = validateNotarizationAppointment(notarizationRequest.scheduledNotarizationAt)
 		if (!appointment.valid) errors.push(...appointment.errors)
 		return errors
+	}
+
+	/** Close without the cancel-confirm detour; picking a professional reopens this dialog locked. */
+	function browseProfessionals() {
+		onSubmitted?.()
+		router.push(bookAppointmentHref("find-lawyer") as Route)
 	}
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -755,59 +772,66 @@ export function PrincipalUploadDocumentForm({
 									</section>
 								) : null}
 
-								{isConsultation ? (
-									<ConsultationDurationPicker
-										value={consultationDurationMinutes}
-										onChange={setConsultationDurationMinutes}
-									/>
-								) : null}
-
-								{isConsultation && (!requiresNotaryPick || notary) ? (
-									<ConsultationSchedulePicker
-										value={scheduledSlotIso}
-										onChange={setScheduledSlotIso}
-										durationMinutes={consultationDurationMinutes}
-										enpId={targetEnpId}
-									/>
-								) : null}
-
-								{isConsultation ? (
-									<ConsultationDisclaimer
-										accepted={disclaimerAccepted}
-										onAcceptedChange={setDisclaimerAccepted}
-									/>
-								) : null}
-
-								{isConsultation ? (
+								{consultationNeedsLawyer ? (
 									<section className="space-y-3">
 										<SectionHeading
-											icon={NoteIcon}
-											title="Description"
-											description="Anything the lawyer should know when they contact you."
+											icon={UserMultiple02Icon}
+											title="Choose your professional"
+											description="A consultation is booked directly with a lawyer or ENP. Pick one from the directory to see their schedule and continue."
 										/>
-										<div id={tourAnchors.notesOptional} className="space-y-1.5">
-											<Label htmlFor="upload-note">Description (optional)</Label>
-											<Textarea
-												id="upload-note"
-												placeholder="What would you like to discuss with the lawyer…"
-												value={note}
-												onChange={e => setNote(e.target.value)}
-												rows={3}
-												className="min-h-20 resize-y"
-											/>
-										</div>
+										<Button type="button" variant="outline" onClick={browseProfessionals}>
+											<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
+											Browse Professionals
+										</Button>
 									</section>
-								) : null}
+								) : (
+									<>
+										<ConsultationDurationPicker
+											value={consultationDurationMinutes}
+											onChange={setConsultationDurationMinutes}
+										/>
 
-								{isConsultation ? (
-									<LegalExpertiseFieldsPicker
-										value={legalSpecializations}
-										onChange={setLegalSpecializations}
-									/>
-								) : null}
-								{isConsultation ? (
-									<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
-								) : null}
+										{/* A firm client picks one of the firm's notaries above before the slots load. */}
+										{!requiresNotaryPick || notary ? (
+											<ConsultationSchedulePicker
+												value={scheduledSlotIso}
+												onChange={setScheduledSlotIso}
+												durationMinutes={consultationDurationMinutes}
+												enpId={targetEnpId}
+											/>
+										) : null}
+
+										<ConsultationDisclaimer
+											accepted={disclaimerAccepted}
+											onAcceptedChange={setDisclaimerAccepted}
+										/>
+
+										<section className="space-y-3">
+											<SectionHeading
+												icon={NoteIcon}
+												title="Description"
+												description="Anything the lawyer should know when they contact you."
+											/>
+											<div id={tourAnchors.notesOptional} className="space-y-1.5">
+												<Label htmlFor="upload-note">Description (optional)</Label>
+												<Textarea
+													id="upload-note"
+													placeholder="What would you like to discuss with the lawyer…"
+													value={note}
+													onChange={e => setNote(e.target.value)}
+													rows={3}
+													className="min-h-20 resize-y"
+												/>
+											</div>
+										</section>
+
+										<LegalExpertiseFieldsPicker
+											value={legalSpecializations}
+											onChange={setLegalSpecializations}
+										/>
+										<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
+									</>
+								)}
 							</>
 						) : null}
 					</>

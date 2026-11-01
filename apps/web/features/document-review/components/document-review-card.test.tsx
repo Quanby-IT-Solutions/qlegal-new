@@ -122,6 +122,34 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
+	it("hides the duration-based estimate until the ENP actually sends a quote", () => {
+		// A pending consultation already carries ₱50/30 min on quoteTotalPhp from upload time.
+		const { rerender } = render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "pending",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.queryByText(/₱50/)).not.toBeInTheDocument()
+
+		rerender(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "quote_sent",
+					quoteSentAt: "2026-09-04T01:00:00.000Z",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.getByText(/₱50 quoted/)).toBeVisible()
+	})
+
 	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
 		render(
 			<DocumentReviewCard

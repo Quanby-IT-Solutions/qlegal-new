@@ -967,7 +967,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByText("No notarial fee")).toBeVisible()
-		expect(screen.queryByText("Not quoted yet")).not.toBeInTheDocument()
+	})
+
+	it("hides the quote row while a consultation is still awaiting the lawyer's quote", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "consultation",
+			status: "pending",
+			quoteSentAt: null,
+			quoteTotalPhp: 50,
+			quoteDurationMinutes: 30,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Quote")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {

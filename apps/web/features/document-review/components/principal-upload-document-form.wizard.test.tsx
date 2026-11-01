@@ -583,4 +583,29 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(dropzoneBeforeMode()).toBe(true)
 		expect(screen.queryByRole("heading", { name: "Signing details" })).not.toBeInTheDocument()
 	})
+
+	it("asks for a professional before any consultation fields — consultations are direct-only", () => {
+		directory.data = []
+		render(<PrincipalUploadDocumentForm lockedPurpose="consultation" />)
+
+		expect(screen.getByText(/booked directly with a lawyer or ENP/i)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /browse professionals/i })).toBeInTheDocument()
+		// The booking fields wait for the pick; an unassigned request would land in the shared
+		// pool no lawyer can browse, so the submit stays refused until a professional is chosen.
+		expect(screen.queryByLabelText("Description (optional)")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled()
+	})
+
+	it("shows the consultation fields once a professional is locked", () => {
+		directory.data = []
+		render(
+			<PrincipalUploadDocumentForm
+				lockConsultationRen
+				lockedEnp={{ id: "enp_1", displayName: "Atty. Maria Santos", source: "directory" }}
+			/>
+		)
+
+		expect(screen.queryByText(/booked directly with a lawyer or ENP/i)).not.toBeInTheDocument()
+		expect(screen.getByLabelText("Description (optional)")).toBeInTheDocument()
+	})
 })

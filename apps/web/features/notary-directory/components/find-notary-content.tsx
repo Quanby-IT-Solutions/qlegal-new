@@ -236,7 +236,7 @@ export function FindNotaryContent() {
 			durationMinutes: String(durationMinutes),
 		})
 		toast.success(`Continuing with ${notary.displayName}`, {
-			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote consultation (REN).`,
+			description: `${formatFullDateLabel(slot.date)} · ${slot.time} — remote video consultation.`,
 		})
 		router.push(`/book-appointments?${params.toString()}`)
 	}

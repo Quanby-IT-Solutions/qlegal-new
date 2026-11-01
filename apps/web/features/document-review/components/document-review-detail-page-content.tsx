@@ -190,6 +190,10 @@ function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
+	// upload time, before the ENP has quoted anything. Money shows only once a quote was
+	// actually sent — the same rule the client transactions list applies to its Amount column.
+	if (!request.quoteSentAt) return null
 	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
 		return request.quoteTotalPhp
 	}
@@ -1048,21 +1052,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 				>
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-							Quote
-						</p>
-						<p className="text-sm font-medium">
-							{totalPhp
-								? formatPhp(totalPhp)
-								: typeof request.quoteExternalPaidFeePhp === "number" &&
-									  request.quoteExternalPaidFeePhp > 0
-									? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
-									: request.quoteSentAt
-										? "No notarial fee"
-										: "Not quoted yet"}
-						</p>
-					</div>
+					{request.quoteSentAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"}
+							</p>
+						</div>
+					) : null}
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Documents

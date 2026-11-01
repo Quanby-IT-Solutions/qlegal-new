@@ -344,7 +344,17 @@ export function ClientTransactionsContent({
 				</div>
 				<div className="flex shrink-0 items-center gap-2">
 					<PrincipalBookNotarizationGuidesMenu />
-					<BookNotarizationPageActions label="Upload Document" className={uploadButtonClass} />
+					{/*
+					 * No upload on the Consultations tab: a consultation is booked directly with a
+					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
+					 * upload is. The component stays mounted either way — it owns the dialog the
+					 * lawyer directory hands off to (`upload=1` with a locked professional).
+					 */}
+					<BookNotarizationPageActions
+						label="Upload Document"
+						className={uploadButtonClass}
+						showButton={location.tab !== "consultation"}
+					/>
 				</div>
 			</div>
 

@@ -33,9 +33,9 @@ describe("reviewSessionModesForPurpose", () => {
 		expect(reviewSessionModesForPurpose("consultation")).toEqual(REVIEW_CONSULTATION_SESSION_MODES)
 		expect(reviewSessionModesForPurpose("consultation")).toHaveLength(1)
 		expect(reviewSessionModesForPurpose("consultation")[0]?.value).toBe("remote")
-		expect(reviewSessionModesForPurpose("consultation")[0]?.label).toBe("Remote (REN)")
+		expect(reviewSessionModesForPurpose("consultation")[0]?.label).toBe("Remote video")
 		expect(reviewSessionModesForPurpose("consultation")[0]?.description).toBe(
-			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available."
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person is not available."
 		)
 	})
 })
