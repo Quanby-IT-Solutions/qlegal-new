@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	renRecordingAvailable,
 	shouldNudgeRenRecordingPreference,
-} from "./ren-recording-preference-checkbox"
+} from "@/features/appointments/lib/ren-recording-availability"
 
 describe("whether a meeting may be recorded", () => {
 	/**
