@@ -372,13 +372,79 @@ describe("buildNotarialRegisterHtml party address", () => {
 		expect(html).not.toContain("Jose Reyes<br />Pasay")
 	})
 
-	it("leaves a blank when the principal has no address on file", () => {
+	it("says so, without using the office address, when the principal has no address on file", () => {
 		const html = buildNotarialRegisterHtml([registerAct(null)], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
 
-		expect(html).toContain("Ana Cruz<br />—")
+		expect(html).toContain("Ana Cruz<br />Address not on file")
 		expect(html).not.toContain("Ana Cruz<br />Pasay")
+	})
+})
+
+describe("buildNotarialRegisterHtml principal column", () => {
+	const opts = { profile, assetOrigin: "https://example.test" }
+
+	it("prints a verified principal's name, address and ID type", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [{ name: "Ana Cruz", role: "principal", address: "1 Rizal St, Pasay" }],
+					partyIdentityEvidence: [
+						{ name: "Ana Cruz", role: "principal", governmentIdType: "LTO Driver's License" },
+					],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain("Ana Cruz<br />1 Rizal St, Pasay")
+		expect(html).toContain("LTO Driver's License")
+		expect(html).not.toContain("Evidence of identity on file")
+	})
+
+	it("lists each of several principals with their own address and ID type", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [
+						{ name: "Ana Cruz", role: "principal", address: "1 Rizal St, Pasay" },
+						{ name: "Ben Reyes", role: "principal", address: "2 Mabini St, Makati" },
+					],
+					partyIdentityEvidence: [
+						{ name: "Ben Reyes", role: "principal", governmentIdType: "Philippine Passport" },
+						{ name: "Ana Cruz", role: "principal", governmentIdType: "UMID" },
+					],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain(
+			'<div class="party">Ana Cruz<br />1 Rizal St, Pasay<div class="evidence">UMID</div></div>'
+		)
+		expect(html).toContain(
+			'<div class="party">Ben Reyes<br />2 Mabini St, Makati<div class="evidence">Philippine Passport</div></div>'
+		)
+	})
+
+	it("says clearly when the address or ID type is missing", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [{ name: "Ana Cruz", role: "principal", address: null }],
+					partyIdentityEvidence: [],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain("Ana Cruz<br />Address not on file")
+		expect(html).toContain("ID type not recorded")
+		expect(html).not.toContain("Evidence of identity on file")
 	})
 })
