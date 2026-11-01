@@ -356,7 +356,10 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * The booking client (party 0) does not set this.
 	 */
 	role: SigningPartyRoleSchema.optional(),
-	/** Legacy split name. New writes use `name`. Kept so older rows still parse. */
+	/**
+	 * Split name. The principal upload (FEAT-033) writes these again next to the
+	 * composed `name`; older rows may have only `name`.
+	 */
 	firstName: z.string().trim().max(100).optional(),
 	middleName: z.string().trim().max(100).nullable().optional(),
 	lastName: z.string().trim().max(100).optional(),
@@ -371,6 +374,12 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	signingStatus: PartySigningStatusSchema.nullable().optional(),
 	/** Hybrid documents only: this signer's mode. Null on every other flow and older rows. */
 	appearanceMode: PartyAppearanceModeSchema.nullable().optional(),
+	/**
+	 * This signer's capacity (FEAT-033): set for the uploader and for each Client.
+	 * Witnesses and older rows leave it out; readers fall back to the document's
+	 * `principalCapacity`.
+	 */
+	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })

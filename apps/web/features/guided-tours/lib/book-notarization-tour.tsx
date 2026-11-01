@@ -37,30 +37,21 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.users,
-			title: "Single or multiple parties",
-			content:
-				"Start by choosing whether only you sign the document or several parties sign it. For this demo, we'll continue with a single party.",
-			selector: `#${tourAnchors.uploadPartyStructure}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
-				"Step 1 is just your files: drag and drop PDFs here or use Choose files, then continue. Your notary will classify each document when they review your upload.",
+				"Step 1 is just your files: drag and drop PDFs here or use Choose files, then continue to document details. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.video,
-			title: "Choose notarization mode",
+			icon: tourIcon.users,
+			title: "Document details",
 			content:
-				"Step 2 holds your document details. For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
-			selector: `#${tourAnchors.notarizationMode}`,
-			side: "bottom",
+				"Step 2 asks about each document: its type and purpose, single or multiple parties, the notarization mode (REN, IEN or Hybrid) and each signer. You are added as a signer automatically. One appointment time covers the whole request.",
+			selector: `#${tourAnchors.documentDetails}`,
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
