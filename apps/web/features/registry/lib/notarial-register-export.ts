@@ -189,46 +189,16 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/** How the document was signed, printed under the title in the notarial book. */
-function documentSigningStatusLabel(act: RegistryAct): string {
-	return act.signingMode === "pre_signed" ? "Pre Signed" : "Signed/For Signature"
-}
-
-/** Calendar date from the upload form, without shifting a date-only value across time zones. */
-function formatPreSignedDate(value: string): string {
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
-	if (!dateOnly) return value.trim()
-	const year = Number(dateOnly[1])
-	const month = Number(dateOnly[2])
-	const day = Number(dateOnly[3])
-	return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
-		day: "2-digit",
-		month: "long",
-		year: "numeric",
-		timeZone: "UTC",
-	})
-}
-
-/** "21 October 2026, Quezon City" — the facts the client entered for a pre-signed document. */
-function preSignedFactLine(fact: {
-	signedAt: string | null
-	signedLocation: string | null
-}): string {
-	const date = fact.signedAt?.trim() ? formatPreSignedDate(fact.signedAt) : ""
-	const place = fact.signedLocation?.trim() ?? ""
-	return [date, place].filter(Boolean).join(", ")
+/**
+ * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status.
+ * The file name and the combined "Signed/For Signature" text are not printed.
+ */
+export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
+	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
 }
 
 function documentDescriptionCell(act: RegistryAct): string {
-	const title = act.documentTitle.trim() || "—"
-	const notes = [documentSigningStatusLabel(act)]
-	if (act.signingMode === "pre_signed") {
-		for (const fact of act.preSignedFacts ?? []) {
-			const line = preSignedFactLine(fact)
-			if (line) notes.push(line)
-		}
-	}
-	return `${text(title)}<div class="muted">${notes.map(note => text(note)).join("<br />")}</div>`
+	return text(documentSigningStatusLabel(act))
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

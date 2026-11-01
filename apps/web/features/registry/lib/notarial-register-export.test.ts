@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { UserProfile } from "@repo/contracts"
 
 import type { RegistryAct } from "./fixtures"
-import { buildNotarialRegisterHtml } from "./notarial-register-export"
+import { buildNotarialRegisterHtml, documentSigningStatusLabel } from "./notarial-register-export"
 
 const profile = {
 	name: "Clarence Ballerass Vega",
@@ -68,43 +68,57 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 }
 
 describe("buildNotarialRegisterHtml document title", () => {
-	it("marks a pre-signed document under the title", () => {
+	const fileTitle = "Calling Cards.pdf"
+
+	it("prints only Pre-signed for a pre-signed entry", () => {
 		const html = buildNotarialRegisterHtml(
 			[
 				{
 					...registerAct(null),
+					documentTitle: fileTitle,
 					signingMode: "pre_signed",
-					preSignedFacts: [
-						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
-						{ signedAt: "2026-10-21", signedLocation: "Makati" },
-					],
+					preSignedFacts: [{ signedAt: "2026-10-21", signedLocation: "Quezon City" }],
 				},
 			],
+			{ profile, assetOrigin: "https://example.test" }
+		)
+
+		expect(html).toContain('<td class="manual">Pre-signed</td>')
+		expect(html).not.toContain(fileTitle)
+		expect(html).not.toContain("Signed/For Signature")
+		expect(html).not.toContain("For Signature")
+		expect(html).toContain("<li>notarized</li>")
+	})
+
+	it("prints only For Signature for an entry signed in the session", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), documentTitle: fileTitle, signingMode: "live" }],
 			{
 				profile,
 				assetOrigin: "https://example.test",
 			}
 		)
 
-		expect(html).toContain("Affidavit of Loss")
-		expect(html).toContain("Pre Signed")
-		expect(html).toContain("21 October 2026, Quezon City")
-		expect(html).toContain("21 October 2026, Makati")
-		expect(html).toContain("<li>notarized</li>")
-		expect(html).not.toContain("completed")
+		expect(html).toContain('<td class="manual">For Signature</td>')
+		expect(html).not.toContain(fileTitle)
 		expect(html).not.toContain("Signed/For Signature")
+		expect(html).not.toContain("Pre-signed")
 	})
 
-	it("marks a document signed during the session, including when the mode was not stored", () => {
-		const html = buildNotarialRegisterHtml([registerAct(null)], {
+	it("prints For Signature when the signing mode was not stored", () => {
+		const html = buildNotarialRegisterHtml([{ ...registerAct(null), documentTitle: fileTitle }], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
 
-		expect(html).toContain("Affidavit of Loss")
-		expect(html).toContain("Signed/For Signature")
-		expect(html).toContain("<li>notarized</li>")
-		expect(html).not.toContain("completed")
+		expect(html).toContain('<td class="manual">For Signature</td>')
+		expect(html).not.toContain(fileTitle)
+	})
+
+	it("labels each signing mode with exactly one status", () => {
+		expect(documentSigningStatusLabel({ signingMode: "pre_signed" })).toBe("Pre-signed")
+		expect(documentSigningStatusLabel({ signingMode: "live" })).toBe("For Signature")
+		expect(documentSigningStatusLabel({ signingMode: null })).toBe("For Signature")
 	})
 })
 
