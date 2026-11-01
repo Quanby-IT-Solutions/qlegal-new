@@ -140,6 +140,11 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
 import {
+	meetingSyncCompletionPatch,
+	partitionVoidRegistryActs,
+	shouldScSyncAfterMeetingSync,
+} from "./lib/registry-act-void-guard.js"
+import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
 	extendStorageExpiresAt,
@@ -1417,19 +1422,11 @@ export class RegistryService {
 								doconchainDocumentCode,
 								isPreSignedProject ? "pre_signed" : "live"
 							),
-							...(publishToNotarialBook
-								? {
-										completionStatus: "completed" as const,
-										incompleteReason: null,
-										incompleteCircumstances: null,
-									}
-								: existingAct.completionStatus === "void"
-									? {}
-									: {
-											completionStatus: "incomplete" as const,
-											incompleteReason:
-												existingAct.incompleteReason?.trim() || midSessionIncompleteReason,
-										}),
+							...meetingSyncCompletionPatch(
+								existingAct,
+								publishToNotarialBook,
+								midSessionIncompleteReason
+							),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingAct.id))
@@ -1440,7 +1437,7 @@ export class RegistryService {
 						link.fileObjectId,
 						args.appointmentId
 					)
-					if (publishToNotarialBook) {
+					if (shouldScSyncAfterMeetingSync(existingAct, publishToNotarialBook)) {
 						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingAct.id)
 					}
 					skipped++
@@ -1493,19 +1490,11 @@ export class RegistryService {
 							feePhp: candidate.feePhp,
 							feeRemarks: candidate.feeRemarks,
 							description: candidate.description,
-							...(publishToNotarialBook
-								? {
-										completionStatus: "completed" as const,
-										incompleteReason: null,
-										incompleteCircumstances: null,
-									}
-								: existingBeforeInsert.completionStatus === "void"
-									? {}
-									: {
-											completionStatus: "incomplete" as const,
-											incompleteReason:
-												existingBeforeInsert.incompleteReason?.trim() || midSessionIncompleteReason,
-										}),
+							...meetingSyncCompletionPatch(
+								existingBeforeInsert,
+								publishToNotarialBook,
+								midSessionIncompleteReason
+							),
 							updatedAt: refreshNow,
 						})
 						.where(eq(registryActs.id, existingBeforeInsert.id))
@@ -1516,7 +1505,7 @@ export class RegistryService {
 						candidate.link.fileObjectId,
 						args.appointmentId
 					)
-					if (publishToNotarialBook) {
+					if (shouldScSyncAfterMeetingSync(existingBeforeInsert, publishToNotarialBook)) {
 						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingBeforeInsert.id)
 					}
 					skipped++
@@ -5089,14 +5078,20 @@ export class RegistryService {
 	private dedupeRegistryActRows(
 		rows: (typeof registryActs.$inferSelect)[]
 	): (typeof registryActs.$inferSelect)[] {
+		// QUA-220: void rows are never hidden in favour of a sibling.
+		const { voidRows, dedupable } = partitionVoidRegistryActs(rows)
 		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
-		for (const row of rows) {
+		for (const row of dedupable) {
 			const key = this.registryActDedupeKey(row)
 			const list = groups.get(key) ?? []
 			list.push(row)
 			groups.set(key, list)
 		}
-		return [...groups.values()].map(group => this.pickCanonicalRegistryActRow(group))
+		const keep = new Set<typeof registryActs.$inferSelect>([
+			...voidRows,
+			...[...groups.values()].map(group => this.pickCanonicalRegistryActRow(group)),
+		])
+		return rows.filter(row => keep.has(row))
 	}
 
 	private mergeDuplicateRegistryActFields(
@@ -5214,8 +5209,10 @@ export class RegistryService {
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(asc(registryActs.createdAt))
 
+		// QUA-220: void rows are never deleted, merged or overwritten by consolidation.
+		const { dedupable } = partitionVoidRegistryActs(rows)
 		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
-		for (const row of rows) {
+		for (const row of dedupable) {
 			const key = this.registryActDedupeKey(row)
 			if (key.startsWith("id:")) continue
 			const list = groups.get(key) ?? []
