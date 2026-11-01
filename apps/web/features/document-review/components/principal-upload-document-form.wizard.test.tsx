@@ -588,7 +588,11 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			target: { files: [new File(["%PDF"], "c.pdf", { type: "application/pdf" })] },
 		})
 		await waitFor(() => expect(uploadCount).toBe(3))
-		const nextContinue = screen.getByRole("button", { name: "Continue to document details" })
+		const nextContinue = await screen.findByRole(
+			"button",
+			{ name: "Continue to document details" },
+			{ timeout: 10000 }
+		)
 		await waitFor(() => expect(nextContinue).toBeEnabled())
 		fireEvent.click(nextContinue)
 		await screen.findByRole("heading", { name: "Signing details" }, { timeout: 10000 })
