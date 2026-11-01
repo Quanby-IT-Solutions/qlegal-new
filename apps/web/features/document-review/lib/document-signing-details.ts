@@ -25,12 +25,23 @@ export function createEmptyParty(index: number): DocumentSigningPartyDetail {
 	}
 }
 
-export function createDefaultSigningDetails(principalName = ""): DocumentSigningDetails {
+export type UploadPartyStructure = DocumentSigningDetails["partyStructure"]
+
+/**
+ * Fresh signing details for one uploaded document. The party structure comes from
+ * the upload's first step (single or multiple parties); multiple starts with the
+ * principal plus one empty party so the uploader can add the rest.
+ */
+export function createDefaultSigningDetails(
+	principalName = "",
+	partyStructure: UploadPartyStructure = "individual"
+): DocumentSigningDetails {
+	const principal = { ...createEmptyParty(0), name: principalName.trim() }
 	return {
 		mode: "live",
-		partyStructure: "individual",
+		partyStructure,
 		principalCapacity: "individual",
-		parties: [{ ...createEmptyParty(0), name: principalName.trim() }],
+		parties: partyStructure === "multiple" ? [principal, createEmptyParty(1)] : [principal],
 	}
 }
 

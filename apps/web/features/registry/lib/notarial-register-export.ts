@@ -1,6 +1,9 @@
 import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -100,18 +103,6 @@ function lines(items: string[]): string {
 
 const EMPTY = text("—")
 
-function identityEvidenceFor(
-	act: RegistryAct,
-	name: string,
-	role: "principal" | "witness"
-): string | null {
-	const key = name.trim().toLowerCase()
-	const row = (act.partyIdentityEvidence ?? []).find(
-		r => r.role === role && r.name.trim().toLowerCase() === key
-	)
-	return row?.governmentIdType?.trim() || null
-}
-
 /** Name, that party's own address, and competent evidence of identity. */
 function partyBlocks(
 	act: RegistryAct,
@@ -122,13 +113,20 @@ function partyBlocks(
 	const parties = names
 		.map((raw, index) => ({
 			name: raw.trim(),
-			address: addresses[index]?.trim() || "—",
+			address:
+				addresses[index]?.trim() || (role === "principal" ? NOTARIAL_BOOK_ADDRESS_MISSING : "—"),
 		}))
 		.filter(party => party.name)
 	if (parties.length === 0) return EMPTY
 	return parties
 		.map(party => {
-			const evidence = identityEvidenceFor(act, party.name, role) ?? "Evidence of identity on file"
+			const evidence =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
@@ -189,46 +187,16 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/** How the document was signed, printed under the title in the notarial book. */
-function documentSigningStatusLabel(act: RegistryAct): string {
-	return act.signingMode === "pre_signed" ? "Pre Signed" : "Signed/For Signature"
-}
-
-/** Calendar date from the upload form, without shifting a date-only value across time zones. */
-function formatPreSignedDate(value: string): string {
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
-	if (!dateOnly) return value.trim()
-	const year = Number(dateOnly[1])
-	const month = Number(dateOnly[2])
-	const day = Number(dateOnly[3])
-	return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
-		day: "2-digit",
-		month: "long",
-		year: "numeric",
-		timeZone: "UTC",
-	})
-}
-
-/** "21 October 2026, Quezon City" — the facts the client entered for a pre-signed document. */
-function preSignedFactLine(fact: {
-	signedAt: string | null
-	signedLocation: string | null
-}): string {
-	const date = fact.signedAt?.trim() ? formatPreSignedDate(fact.signedAt) : ""
-	const place = fact.signedLocation?.trim() ?? ""
-	return [date, place].filter(Boolean).join(", ")
+/**
+ * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status.
+ * The file name and the combined "Signed/For Signature" text are not printed.
+ */
+export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
+	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
 }
 
 function documentDescriptionCell(act: RegistryAct): string {
-	const title = act.documentTitle.trim() || "—"
-	const notes = [documentSigningStatusLabel(act)]
-	if (act.signingMode === "pre_signed") {
-		for (const fact of act.preSignedFacts ?? []) {
-			const line = preSignedFactLine(fact)
-			if (line) notes.push(line)
-		}
-	}
-	return `${text(title)}<div class="muted">${notes.map(note => text(note)).join("<br />")}</div>`
+	return text(documentSigningStatusLabel(act))
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
