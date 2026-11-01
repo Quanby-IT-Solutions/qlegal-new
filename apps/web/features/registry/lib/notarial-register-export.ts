@@ -121,8 +121,12 @@ function partyBlocks(
 	return parties
 		.map(party => {
 			const evidence =
-				resolvePartyGovernmentIdType(act.partyIdentityEvidence, party.name, role, parties.length) ??
-				NOTARIAL_BOOK_ID_TYPE_MISSING
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")

@@ -236,8 +236,12 @@ export function partiesWithEvidence(act: RegistryAct, witness: boolean): string 
 		.map(party => {
 			const name = party.name.trim()
 			const idType =
-				resolvePartyGovernmentIdType(act.partyIdentityEvidence, name, role, parties.length) ??
-				NOTARIAL_BOOK_ID_TYPE_MISSING
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					name,
+					role,
+					parties.map(p => p.name.trim())
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
 			const address = formatPartyAddress(party) ?? (witness ? null : NOTARIAL_BOOK_ADDRESS_MISSING)
 			const who = address ? `${name}, ${address}` : name
 			return `${who} (${idType})`
