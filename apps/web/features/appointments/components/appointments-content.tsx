@@ -84,6 +84,7 @@ import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpSharedCalendar } from "./enp-shared-calendar"
+import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -620,11 +621,35 @@ export function AppointmentsContent({
 			/>
 
 			<RenRescheduleDialog
-				open={rescheduleTarget !== null}
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+				}
 				onOpenChange={open => {
 					if (!open) setRescheduleTarget(null)
 				}}
-				appointment={rescheduleTarget}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+						? rescheduleTarget
+						: null
+				}
+			/>
+
+			<ConsultationRescheduleDialog
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+				}
+				onOpenChange={open => {
+					if (!open) setRescheduleTarget(null)
+				}}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+						? rescheduleTarget
+						: null
+				}
 			/>
 
 			{profile ? (

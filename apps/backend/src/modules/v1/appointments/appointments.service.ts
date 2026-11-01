@@ -79,6 +79,7 @@ import {
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
 	type RejectExternalQuotePayment,
+	type RescheduleConsultation,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
@@ -2043,6 +2044,116 @@ export class AppointmentsService {
 				})
 			}
 		}
+
+		return this.getOne(ctx, appointmentId)
+	}
+
+	async rescheduleConsultation(
+		ctx: QlegalSessionContext | null,
+		input: RescheduleConsultation
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.isEnpActor(ctx))) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can reschedule consultations" })
+		}
+
+		const appointmentId = input.id
+		const scheduledAt = new Date(input.scheduledAt)
+		if (Number.isNaN(scheduledAt.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid consultation schedule time" })
+		}
+		if (scheduledAt.getTime() <= Date.now()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose a consultation time in the future",
+			})
+		}
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned lawyer can reschedule this consultation",
+			})
+		}
+		if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Use signer schedule reschedule for notarization meetings",
+			})
+		}
+		if (!sessionUsesVideoMeeting(row.sessionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only remote consultations can be rescheduled here",
+			})
+		}
+		if (row.status !== "confirmed" && row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only confirmed or in-session consultations can be rescheduled",
+			})
+		}
+
+		const now = new Date()
+		const wasLive = row.status === "in_session"
+		const nextStatus = "confirmed" as const
+		const canStart = computeCanStart({
+			status: nextStatus,
+			scheduledAt,
+			durationMinutes: row.durationMinutes,
+			now,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			appointmentPurpose: "consultation",
+		})
+
+		await db.transaction(async tx => {
+			await tx
+				.update(appointments)
+				.set({
+					scheduledAt,
+					status: nextStatus,
+					canStart,
+					canRejoin: false,
+					rescheduledAt: now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, appointmentId))
+
+			const reviewRows = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+
+			for (const review of reviewRows) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						quoteScheduledAt: scheduledAt,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, review.id))
+			}
+		})
+
+		if (wasLive) {
+			try {
+				await this.sessions.endRoomForAppointment(appointmentId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`endRoom after consultation reschedule appointment=…${appointmentId.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		const payload = { appointmentId, status: nextStatus }
+		this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+		if (row.clientUserId && row.clientUserId !== row.enpUserId) {
+			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		return this.getOne(ctx, appointmentId)
 	}

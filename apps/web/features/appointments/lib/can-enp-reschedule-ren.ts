@@ -1,10 +1,9 @@
 import { sessionUsesVideoMeeting, type Appointment } from "@repo/contracts"
 
-/** ENP list/detail: show Reschedule for live or confirmed REN notarization meetings. */
+/** ENP list/detail: show Reschedule for live or confirmed remote meetings (REN or consultation). */
 export function canEnpRescheduleRenAppointment(
 	appointment: Pick<Appointment, "sessionMode" | "status" | "appointmentPurpose">
 ): boolean {
-	if ((appointment.appointmentPurpose ?? "notarization") === "consultation") return false
 	if (!sessionUsesVideoMeeting(appointment.sessionMode)) return false
 	return appointment.status === "confirmed" || appointment.status === "in_session"
 }

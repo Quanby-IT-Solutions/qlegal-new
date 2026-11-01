@@ -21,6 +21,7 @@ import type {
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	RejectExternalQuotePayment,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
@@ -570,6 +571,23 @@ export function useRescheduleRenSignerSlotsMutation() {
 				queryClient.invalidateQueries({
 					predicate: q => JSON.stringify(q.queryKey).includes("token"),
 				}),
+			])
+		},
+	})
+}
+
+export function useRescheduleConsultationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleConsultation) =>
+			(orpcClient as any).appointment.rescheduleConsultation(input) as Promise<Appointment>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
 			])
 		},
 	})
