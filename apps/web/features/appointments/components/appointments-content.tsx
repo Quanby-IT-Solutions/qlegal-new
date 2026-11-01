@@ -82,9 +82,9 @@ import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
+import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpSharedCalendar } from "./enp-shared-calendar"
-import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -475,7 +475,7 @@ export function AppointmentsContent({
 								<div
 									key={a.id}
 									className={cn(
-										"bg-card overflow-hidden rounded-xl border shadow-xs",
+										"bg-card shadow-xs overflow-hidden rounded-xl border",
 										clientRenderLayout === "grid" && "h-full"
 									)}
 								>
@@ -682,7 +682,7 @@ function ClientAppointmentsSkeleton({ layout }: { layout: ClientAppointmentsLayo
 					<div
 						key={index}
 						className={cn(
-							"bg-card overflow-hidden rounded-xl border shadow-xs",
+							"bg-card shadow-xs overflow-hidden rounded-xl border",
 							layout === "grid" && "h-full"
 						)}
 					>

@@ -91,8 +91,8 @@ function formatAppointmentDate(iso: string): string {
 function DetailItem({ label, value }: { label: string; value: React.ReactNode }) {
 	return (
 		<div className="min-w-0 space-y-1">
-			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
-			<div className="text-sm leading-snug font-medium break-words">{value}</div>
+			<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">{label}</p>
+			<div className="break-words text-sm font-medium leading-snug">{value}</div>
 		</div>
 	)
 }
@@ -214,9 +214,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!startWindowOpen &&
 		!showPerChildMeetingStarts
 	const showRescheduleAction =
-		!HIDE_SCHEDULE_TIMES &&
-		isEnpForAppointment &&
-		canEnpRescheduleRenAppointment(appointment)
+		!HIDE_SCHEDULE_TIMES && isEnpForAppointment && canEnpRescheduleRenAppointment(appointment)
 	const showJoinAction =
 		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
 	const showWaitingForSchedule =
@@ -379,7 +377,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0 space-y-2">
 						<h1
-							className="text-foreground max-w-3xl text-xl leading-snug font-semibold text-pretty sm:text-2xl"
+							className="text-foreground max-w-3xl text-pretty text-xl font-semibold leading-snug sm:text-2xl"
 							title={appointment.title}
 						>
 							{displayTitle}
@@ -443,7 +441,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<AppointmentStatusSummary appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
-						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
+						<div className="grid min-w-0 max-w-2xl gap-x-8 gap-y-4 sm:grid-cols-2">
 							<DetailItem label="Notary" value={appointment.enpName} />
 							<DetailItem
 								label="Client"
@@ -493,7 +491,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
 						) : hasSplitRenChildren && !HIDE_SCHEDULE_TIMES ? (
 							<div className="min-w-0 space-y-2">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 									Signer schedules
 								</p>
 								<p className="text-muted-foreground text-sm">
