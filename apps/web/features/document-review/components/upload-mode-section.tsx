@@ -93,6 +93,7 @@ export function UploadModeSection({
 	hybridParticipants,
 	onHybridParticipantsChange,
 	hybridParticipantsDisabled = false,
+	purposeOnly = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -115,6 +116,11 @@ export function UploadModeSection({
 	hybridParticipants?: HybridParticipant[]
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
 	hybridParticipantsDisabled?: boolean
+	/**
+	 * FEAT-033 notarization Step 2: each document picks its own mode, so only the
+	 * Notarization / Consultation choice is shown here (nothing when it is fixed).
+	 */
+	purposeOnly?: boolean
 }) {
 	const effectivePurpose = lockedPurpose ?? appointmentPurpose
 	const sessionModeOptions = reviewSessionModesForPurpose(effectivePurpose)
@@ -126,6 +132,25 @@ export function UploadModeSection({
 		effectivePurpose === "consultation"
 			? "Select Mode of Consultation"
 			: "Select Mode of Notarization"
+
+	if (purposeOnly) {
+		if (lockedToConsultationRen || lockedToNotarizationRen || lockedPurpose) return null
+		return (
+			<section className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Service</p>
+				<div className="grid gap-2 sm:grid-cols-2">
+					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+						<ChoiceCard
+							key={option.value}
+							selected={appointmentPurpose === option.value}
+							title={option.label}
+							onClick={() => onAppointmentPurposeChange(option.value)}
+						/>
+					))}
+				</div>
+			</section>
+		)
+	}
 
 	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (

@@ -8,29 +8,31 @@ import {
 } from "./tour-ids"
 
 describe("bookNotarizationTour", () => {
-	it("visits the party step, then the dropzone before notarization mode, and keeps the anchor ids", () => {
+	it("visits the dropzone, then document details, then submit, and keeps the anchor ids", () => {
 		const dialogSteps = bookNotarizationTour.steps.slice(2)
 		expect(dialogSteps.map(step => step.selector)).toEqual([
-			`#${tourAnchors.uploadPartyStructure}`,
 			`#${tourAnchors.documentUpload}`,
-			`#${tourAnchors.notarizationMode}`,
+			`#${tourAnchors.documentDetails}`,
 			`#${tourAnchors.submitUpload}`,
 		])
-		expect(bookNotarizationTour.steps).toHaveLength(6)
+		expect(bookNotarizationTour.steps).toHaveLength(5)
 	})
 
-	it("opens the upload dialog on the party step", () => {
+	it("opens the upload dialog on the dropzone step", () => {
 		expect(bookNotarizationTour.steps[UPLOAD_FORM_TOUR_STEP_INDEX]?.selector).toBe(
-			`#${tourAnchors.uploadPartyStructure}`
-		)
-	})
-
-	it("reaches notarization mode on the details step, after the dropzone", () => {
-		expect(bookNotarizationTour.steps[UPLOAD_DETAILS_TOUR_STEP_INDEX - 1]?.selector).toBe(
 			`#${tourAnchors.documentUpload}`
 		)
+	})
+
+	it("reaches document details on Step 2, right after the dropzone", () => {
+		expect(UPLOAD_DETAILS_TOUR_STEP_INDEX).toBe(UPLOAD_FORM_TOUR_STEP_INDEX + 1)
 		expect(bookNotarizationTour.steps[UPLOAD_DETAILS_TOUR_STEP_INDEX]?.selector).toBe(
-			`#${tourAnchors.notarizationMode}`
+			`#${tourAnchors.documentDetails}`
 		)
+	})
+
+	it("points every step at a known anchor", () => {
+		const known = new Set(Object.values(tourAnchors).map(id => `#${id}`))
+		for (const step of bookNotarizationTour.steps) expect(known.has(step.selector ?? "")).toBe(true)
 	})
 })
