@@ -70,6 +70,7 @@ import {
 } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -1042,6 +1043,16 @@ function RowActions({
 			(row.status === "pending" || row.status === "quote_sent") &&
 			row.uploadId ? (
 				<CancelUploadButton uploadId={row.uploadId} title={row.title} />
+			) : null}
+			{completed && row.appointment ? (
+				<AppointmentPaymentReceiptDisclosure
+					appointmentId={row.appointment.id}
+					appointmentTitle={row.appointment.title}
+					status={row.appointment.status}
+					variant="compact"
+					presentation="dialog"
+					billingArrangementFeePhp={row.appointment.quoteExternalPaidFeePhp}
+				/>
 			) : null}
 			{completed && row.kind !== "consultation" && row.appointment ? (
 				<DownloadNotarizedButton appointmentId={row.appointment.id} title={row.title} />
