@@ -93,7 +93,6 @@ import {
 	useMeetingSignerParticipantsQuery,
 	useMeetingSigningUpdatedSync,
 	usePrincipalMeetingDocumentUploadMutation,
-	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import type { useMeetingPlotting } from "../../api/use-meeting-plotting"
@@ -479,7 +478,6 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
-	documentFeesEditable,
 	sessionMode,
 	clientUserId,
 	clientAppearanceMode,
@@ -511,7 +509,6 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
-	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
 	clientAppearanceMode?: "in_person" | "remote" | null
@@ -534,7 +531,6 @@ function DocumentInstrumentCard({
 		isConsultationViewOnly ? undefined : meetingId,
 		isConsultationViewOnly ? undefined : attachment.fileObjectId
 	)
-	const updateFee = useUpdateMeetingDocumentFeeMutation(meetingId)
 	const deleteDocument = useDeleteMeetingDocumentMutation(meetingId)
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
@@ -590,9 +586,7 @@ function DocumentInstrumentCard({
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
-	const [feeDraft, setFeeDraft] = React.useState(() => feeDraftFromFeePhp(attachment.feePhp))
 	const [feeRemarksDraft, setFeeRemarksDraft] = React.useState(attachment.feeRemarks ?? "")
-	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const [originalPreviewOpen, setOriginalPreviewOpen] = React.useState(false)
 	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
@@ -677,27 +671,8 @@ function DocumentInstrumentCard({
 	const assignedSignerCount = assignments?.signers.length ?? 0
 	const canDeleteDocument =
 		isEnp && assignmentsQ.isSuccess && assignedSignerCount === 0 && !signingComplete
-	const isUpdatingFeeThis =
-		updateFee.isPending && updateFee.variables?.fileObjectId === attachment.fileObjectId
 	const isDeletingThis =
 		deleteDocument.isPending && deleteDocument.variables?.fileObjectId === attachment.fileObjectId
-
-	const savedFeePhp =
-		typeof attachment.feePhp === "number" &&
-		Number.isFinite(attachment.feePhp) &&
-		attachment.feePhp >= 0
-			? Math.floor(attachment.feePhp)
-			: null
-	const draftFeePhp = parseFeePhpInput(feeDraft)
-	const remarksDirty = feeRemarksDraft.trim() !== (attachment.feeRemarks ?? "").trim()
-	const feeIsDirty =
-		(draftFeePhp !== null && draftFeePhp !== savedFeePhp) || (draftFeePhp === 0 && remarksDirty)
-
-	React.useEffect(() => {
-		setFeeDraft(feeDraftFromFeePhp(attachment.feePhp))
-		setFeeRemarksDraft(attachment.feeRemarks ?? "")
-		setFeeDraftError(null)
-	}, [attachment.feePhp, attachment.feeRemarks])
 
 	function openCreateProjectFlow() {
 		if (attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0) {
@@ -705,6 +680,7 @@ function DocumentInstrumentCard({
 			return
 		}
 		setFeeInput("")
+		setFeeRemarksDraft(attachment.feeRemarks ?? "")
 		setFeeInputError(null)
 		setFeeDialogOpen(true)
 	}
@@ -743,29 +719,6 @@ function DocumentInstrumentCard({
 			return
 		}
 		await submitCreateProject(feePhp, feePhp === 0 ? feeRemarksDraft.trim() : undefined)
-	}
-
-	async function saveDocumentFee() {
-		const feePhp = parseFeePhpInput(feeDraft)
-		if (feePhp === null) {
-			setFeeDraftError("Enter a fee of zero or greater (PHP).")
-			return
-		}
-		if (feePhp === 0 && feeRemarksDraft.trim().length === 0) {
-			setFeeDraftError(FEE_REMARKS_REQUIRED_MESSAGE)
-			return
-		}
-		setFeeDraftError(null)
-		try {
-			await updateFee.mutateAsync({
-				fileObjectId: attachment.fileObjectId,
-				feePhp,
-				...(feePhp === 0 ? { feeRemarks: feeRemarksDraft.trim() } : {}),
-			})
-			toast.success("Notarization fee updated.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not update the fee."))
-		}
 	}
 
 	async function handleDeleteDocument() {
@@ -813,8 +766,6 @@ function DocumentInstrumentCard({
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
-	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
-	const showFeeReadOnly = !showFeeEditor && !isConsultationViewOnly && savedFeePhp !== null
 
 	return (
 		<>
@@ -886,68 +837,6 @@ function DocumentInstrumentCard({
 								Download
 							</a>
 						</div>
-					) : null}
-					{!isConsultationViewOnly && showFeeEditor ? (
-						<div className="space-y-2 rounded-md border border-dashed p-2.5">
-							<Label htmlFor={`fee-edit-${attachment.fileObjectId}`} className="text-xs">
-								Notarization fee (PHP)
-							</Label>
-							<div className="flex flex-wrap items-center gap-2">
-								<Input
-									id={`fee-edit-${attachment.fileObjectId}`}
-									type="number"
-									min={0}
-									step={1}
-									inputMode="numeric"
-									className="h-8 max-w-[7.5rem] text-xs"
-									value={feeDraft}
-									onChange={e => {
-										setFeeDraft(e.target.value)
-										setFeeDraftError(null)
-									}}
-									disabled={isUpdatingFeeThis}
-								/>
-								<Button
-									type="button"
-									size="sm"
-									variant="secondary"
-									className="h-8 text-xs"
-									disabled={!feeIsDirty || isUpdatingFeeThis}
-									onClick={() => void saveDocumentFee()}
-								>
-									{isUpdatingFeeThis ? "Saving…" : "Save"}
-								</Button>
-							</div>
-							{draftFeePhp === 0 ? (
-								<FeeRemarksField
-									id={`fee-remarks-${attachment.fileObjectId}`}
-									value={feeRemarksDraft}
-									onChange={value => {
-										setFeeRemarksDraft(value)
-										setFeeDraftError(null)
-									}}
-									required
-									disabled={isUpdatingFeeThis}
-								/>
-							) : null}
-							{feeDraftError ? (
-								<p className="text-destructive text-xs" role="alert">
-									{feeDraftError}
-								</p>
-							) : savedFeePhp !== null ? (
-								<p className="text-muted-foreground text-[0.6875rem]">
-									Saved: {formatFeePhp(savedFeePhp)}
-									{savedFeePhp === 0 && attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
-								</p>
-							) : null}
-						</div>
-					) : showFeeReadOnly ? (
-						<p className="text-muted-foreground text-xs">
-							Fee: {savedFeePhp !== null ? formatFeePhp(savedFeePhp) : "—"}
-							{savedFeePhp === 0
-								? ` · Waived${attachment.feeRemarks ? `. ${attachment.feeRemarks}` : ""}`
-								: ""}
-						</p>
 					) : null}
 					{!isConsultationViewOnly && needsDcProjectInitiation ? (
 						isEnp ? (
@@ -1489,7 +1378,6 @@ export function SessionDocumentsPanel({
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus, {
 		isConsultation: isConsultationViewOnly,
 	})
-	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
@@ -1711,7 +1599,6 @@ export function SessionDocumentsPanel({
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
-				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
 				clientAppearanceMode={appointment?.clientAppearanceMode}
