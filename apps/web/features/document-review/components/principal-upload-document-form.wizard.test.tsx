@@ -343,6 +343,80 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		])
 	}, 60000)
 
+	it("gives each document its own signer list with the uploader on every one", async () => {
+		const user = userEvent.setup()
+		const { container } = render(<PrincipalUploadDocumentForm />)
+		await reachDocumentDetails(container, ["one.pdf", "two.pdf"])
+		const one = card("one.pdf")
+		const two = card("two.pdf")
+		pick(one, "Party type", "Multiple parties")
+		pick(two, "Party type", "Multiple parties")
+		pick(one, "Notarization mode", "Remote (REN)")
+		pick(two, "Notarization mode", "In-person (IEN)")
+
+		// The uploader is pre-filled on both documents.
+		for (const scope of [one, two]) {
+			const you = within(scope.getByRole("group", { name: "Your details" }))
+			expect(you.getByLabelText("Name")).toHaveValue("Ana Cruz")
+			pick(you, "Capacity", "Individual")
+			pick(you, "Signing type", "For signature")
+		}
+
+		function fillSigner(
+			scope: ReturnType<typeof within>,
+			label: string,
+			first: string,
+			last: string,
+			email: string
+		) {
+			const signer = within(scope.getByRole("group", { name: label }))
+			fireEvent.change(signer.getByLabelText("First name"), { target: { value: first } })
+			fireEvent.change(signer.getByLabelText("Last name"), { target: { value: last } })
+			fireEvent.change(signer.getByLabelText("Email"), { target: { value: email } })
+			pick(signer, "Role", "Witness")
+			pick(signer, "Signing type", "For signature")
+		}
+
+		fillSigner(one, "Signer 2", "Ben", "Reyes", "ben@example.com")
+		// Adding signers on doc two leaves doc one alone.
+		await user.click(two.getByRole("button", { name: "Add signer" }))
+		await user.click(two.getByRole("button", { name: "Add signer" }))
+		expect(two.getAllByRole("group")).toHaveLength(4)
+		expect(one.getAllByRole("group")).toHaveLength(2)
+		fillSigner(two, "Signer 2", "Carla", "Santos", "carla@example.com")
+		fillSigner(two, "Signer 3", "Dan", "Lim", "dan@example.com")
+		fillSigner(two, "Signer 4", "Eva", "Tan", "eva@example.com")
+
+		// Removing a signer on doc two leaves doc one alone.
+		await user.click(two.getByRole("button", { name: "Remove signer 4" }))
+		expect(two.getAllByRole("group")).toHaveLength(3)
+		expect(one.getAllByRole("group")).toHaveLength(2)
+		expect(
+			within(one.getByRole("group", { name: "Signer 2" })).getByLabelText("First name")
+		).toHaveValue("Ben")
+
+		await fillDocumentInfo(user, 0)
+		await fillDocumentInfo(user, 1)
+		setAppointment()
+		await user.click(screen.getByRole("button", { name: "Submit request" }))
+		await waitFor(() => expect(createRequest).toHaveBeenCalledTimes(1))
+
+		const [docOne, docTwo] = sentPayload().documents
+		const names = (doc: SentDocument | undefined) =>
+			doc!.signingDetails.parties.map(party => party.name)
+		expect(names(docOne)).toEqual(["Ana Cruz", "Ben Reyes"])
+		expect(names(docTwo)).toEqual(["Ana Cruz", "Carla Santos", "Dan Lim"])
+		expect(docOne!.signingDetails.parties.map(party => party.email)).toEqual([
+			null,
+			"ben@example.com",
+		])
+		expect(docTwo!.signingDetails.parties.map(party => party.email)).toEqual([
+			null,
+			"carla@example.com",
+			"dan@example.com",
+		])
+	}, 60000)
+
 	it("returns to Step 1 on Back and keeps the remaining document's details", async () => {
 		const user = userEvent.setup()
 		const { container } = render(<PrincipalUploadDocumentForm />)
