@@ -1,3 +1,4 @@
+import type * as ReactQuery from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -76,6 +77,11 @@ vi.mock("../../api/meeting.hooks", () => ({
 		isPending: false,
 		variables: undefined,
 	}),
+	useUpdateMeetingDocumentFeeMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+		variables: undefined,
+	}),
 	useDeleteMeetingDocumentMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
@@ -106,7 +112,7 @@ vi.mock("../../api/meeting.hooks", () => ({
 }))
 
 vi.mock("@tanstack/react-query", async importOriginal => {
-	const actual = await importOriginal<typeof import("@tanstack/react-query")>()
+	const actual = await importOriginal<typeof ReactQuery>()
 	return {
 		...actual,
 		useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -151,7 +157,30 @@ const documentSigning = {
 
 const documentPlotting = {} as never
 
+const unpaidStatus: MeetingPaymentStatus = {
+	...paymentStatus,
+	paid: false,
+	status: "pending",
+} as MeetingPaymentStatus
+
 describe("SessionDocumentsPanel document cards", () => {
+	it("shows the ENP fee editor with a Save button before payment", () => {
+		render(
+			<SessionDocumentsPanel
+				appointmentId="apt-1"
+				isEnp
+				isClient={false}
+				paymentStatus={unpaidStatus}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
+			/>
+		)
+
+		expect(screen.getByLabelText("Notarization fee (PHP)")).toHaveValue(230)
+		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+		expect(screen.getByText(/Saved:/)).toBeInTheDocument()
+	})
+
 	it("does not show per-document fee text or the ENP fee editor after payment", () => {
 		render(
 			<SessionDocumentsPanel
