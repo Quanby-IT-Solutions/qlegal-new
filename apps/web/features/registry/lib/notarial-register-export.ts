@@ -1,6 +1,10 @@
 import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
+	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -100,18 +104,6 @@ function lines(items: string[]): string {
 
 const EMPTY = text("—")
 
-function identityEvidenceFor(
-	act: RegistryAct,
-	name: string,
-	role: "principal" | "witness"
-): string | null {
-	const key = name.trim().toLowerCase()
-	const row = (act.partyIdentityEvidence ?? []).find(
-		r => r.role === role && r.name.trim().toLowerCase() === key
-	)
-	return row?.governmentIdType?.trim() || null
-}
-
 /** Name, that party's own address, and competent evidence of identity. */
 function partyBlocks(
 	act: RegistryAct,
@@ -122,13 +114,20 @@ function partyBlocks(
 	const parties = names
 		.map((raw, index) => ({
 			name: raw.trim(),
-			address: addresses[index]?.trim() || "—",
+			address:
+				addresses[index]?.trim() || (role === "principal" ? NOTARIAL_BOOK_ADDRESS_MISSING : "—"),
 		}))
 		.filter(party => party.name)
 	if (parties.length === 0) return EMPTY
 	return parties
 		.map(party => {
-			const evidence = identityEvidenceFor(act, party.name, role) ?? "Evidence of identity on file"
+			const evidence =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")
@@ -191,14 +190,19 @@ function dateTimeCell(iso: string): string {
 
 /** Signing line under the document title. Live and unknown modes both read "For Signature". */
 export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
-	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+	return notarialBookDocumentStatusLines({ signingMode: act.signingMode })[0]!
 }
 
+/** Title, then status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
 function documentDescriptionCell(act: RegistryAct): string {
 	const title = act.documentTitle.trim()
-	const status = text(documentSigningStatusLabel(act))
-	if (!title) return status
-	return `${text(title)}<br />${status}`
+	const [status, ...details] = notarialBookDocumentStatusLines(act)
+	const statusHtml =
+		details.length === 0
+			? text(status!)
+			: `${text(status!)}<div class="muted">${lines(details)}</div>`
+	if (!title) return statusHtml
+	return `${text(title)}<br />${statusHtml}`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

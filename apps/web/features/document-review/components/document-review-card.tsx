@@ -64,7 +64,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
-import { enpReviewSigningFields, signingPartyHasStatus } from "../lib/signing-party-status"
+import { enpReviewSigningFields, signingPanelApplies } from "../lib/signing-party-status"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
@@ -270,7 +270,10 @@ function ReviewRequestFilesList({
 								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 							const anyBusy = fileBusy !== null
 							const fileParties = removedReason ? [] : (f.clientSigningDetails?.parties ?? [])
-							const showPartyStatuses = signingPartyHasStatus(fileParties)
+							const fileNotarizationMode = removedReason
+								? null
+								: (f.clientSigningDetails?.notarizationMode ?? null)
+							const showPartyStatuses = signingPanelApplies(fileParties, fileNotarizationMode)
 							const showQuote =
 								!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
@@ -334,6 +337,7 @@ function ReviewRequestFilesList({
 												<SigningPartyStatusList
 													heading={null}
 													parties={fileParties}
+													notarizationMode={fileNotarizationMode}
 													signingMode={
 														f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"
 													}

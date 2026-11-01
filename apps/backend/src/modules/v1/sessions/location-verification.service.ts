@@ -94,7 +94,7 @@ export class LocationVerificationService {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
 
-		await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
+		const access = await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
 
 		const { latitude, longitude, accuracyMeters, appointmentId } = input
 		const userId = ctx.userId
@@ -103,7 +103,9 @@ export class LocationVerificationService {
 		const requestId = randomUUID()
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 		const requireCountry = env.SESSION_REQUIRE_COUNTRY.toUpperCase()
-		const vpnDetectionEnabled = env.SESSION_VPN_DETECTION_ENABLED === "true"
+		const isConsultation = access.appointmentPurpose === "consultation"
+		const vpnDetectionEnabled =
+			!isConsultation && env.SESSION_VPN_DETECTION_ENABLED === "true"
 
 		let ipData: ProxyCheckIpData | null = null
 		let ipApiData: IpApiCheckResult | null = null
@@ -579,17 +581,21 @@ export class LocationVerificationService {
 		}
 	}
 
-	/** Caller must be a party (or guest signer) for the appointment they claim to be verifying. */
+	/**
+	 * Caller must be a party (or guest signer) for the appointment they claim to be verifying.
+	 * Returns purpose so verifyLocation can skip VPN lanes for consultation.
+	 */
 	private async assertAppointmentAccess(
 		userId: string,
 		appointmentId: string,
 		ctx?: QlegalSessionContext
-	): Promise<void> {
+	): Promise<{ appointmentPurpose: string | null }> {
 		const [apt] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
 				kind: appointments.kind,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -599,8 +605,12 @@ export class LocationVerificationService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
+		const accessMeta = {
+			appointmentPurpose: apt.appointmentPurpose ?? null,
+		}
+
 		const isParty = userId === apt.enpUserId || userId === apt.clientUserId
-		if (isParty) return
+		if (isParty) return accessMeta
 
 		if (apt.kind === "commission_hearing") {
 			const [hearingParty] = await db
@@ -620,20 +630,20 @@ export class LocationVerificationService {
 				hearingParty &&
 				(hearingParty.enaUserId === userId || hearingParty.applicantUserId === userId)
 			) {
-				return
+				return accessMeta
 			}
 
 			const access = await this.resolveHearingAdminAccess(userId, ctx)
 
 			if (access.role === "admin" || access.role === "super_admin") {
-				if (hearingParty) return
+				if (hearingParty) return accessMeta
 			}
 			if (
 				access.role === "sub_org_admin" &&
 				hearingParty &&
 				access.subOrgIds.includes(hearingParty.subOrgId)
 			) {
-				return
+				return accessMeta
 			}
 
 			const [oppositor] = await db
@@ -654,7 +664,7 @@ export class LocationVerificationService {
 					)
 				)
 				.limit(1)
-			if (oppositor) return
+			if (oppositor) return accessMeta
 
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 		}
@@ -662,6 +672,7 @@ export class LocationVerificationService {
 		// Guests still need a recent location audit row; we permit verification without
 		// matching them to the appointment row directly (the lobby gate already
 		// validates their guest invite token).
+		return accessMeta
 	}
 
 	/** When oRPC omits hydrated `qlegal`, re-read platform_role for ENA-capable admins. */

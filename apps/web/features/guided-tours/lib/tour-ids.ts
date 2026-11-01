@@ -159,6 +159,8 @@ export const ENP_APPLY_SYNC_STEP = 4
 export const ENP_APPLY_LAST_STEP = 4
 
 export const UPLOAD_FORM_TOUR_STEP_INDEX = 2
+/** First Book Notarization tour step on the upload form's Step 2 (document details). */
+export const UPLOAD_DETAILS_TOUR_STEP_INDEX = UPLOAD_FORM_TOUR_STEP_INDEX + 2
 /** ENP tour step index for the Send quote button on the review card (before the dialog). */
 export const ENP_SEND_QUOTE_BTN_STEP = 4
 export const ENP_SEND_QUOTE_DIALOG_STEP = 5

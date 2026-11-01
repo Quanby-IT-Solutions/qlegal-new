@@ -412,6 +412,18 @@ export type {
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
+export {
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	resolvePartyGovernmentIdType,
+} from "./modules/v1/registry/party-identity-evidence.js"
+export {
+	NOTARIAL_BOOK_FOR_SIGNATURE,
+	NOTARIAL_BOOK_PRE_SIGNED,
+	NOTARIAL_BOOK_SIGNING_DATE_MISSING,
+	NOTARIAL_BOOK_SIGNING_PLACE_MISSING,
+	notarialBookDocumentStatusLines,
+} from "./modules/v1/registry/document-signing-status.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,
@@ -1073,6 +1085,13 @@ export {
 	DocumentSigningPartyDetailSchema,
 	ENP_SIGNING_PARTY_ROLE_MESSAGE,
 	PartySigningStatusSchema,
+	DocumentNotarizationModeSchema,
+	PartyAppearanceModeSchema,
+	documentNotarizationModeLabel,
+	withPersistedAppearanceModes,
+	HYBRID_PARTY_MODE_REQUIRED,
+	type DocumentNotarizationMode,
+	type PartyAppearanceMode,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
 	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,

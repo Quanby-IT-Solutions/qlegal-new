@@ -6,6 +6,10 @@ import {
 	formatFeesCharged,
 	isNotarialNotaryRole,
 	isNotarialWitnessRole,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
+	resolvePartyGovernmentIdType,
 	type RegistryAct,
 } from "@repo/contracts"
 
@@ -231,19 +235,23 @@ function formatPartyAddress(party: RegistryAct["parties"][number]): string | nul
 	return line || null
 }
 
-function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
+export function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
 	const parties = partyRowsFor(act, witness)
 	if (parties.length === 0) return "-"
 	const role = witness ? "witness" : "principal"
 	return parties
 		.map(party => {
 			const name = party.name.trim()
-			const evidence = (act.partyIdentityEvidence ?? []).find(
-				r => r.role === role && r.name.trim().toLowerCase() === name.toLowerCase()
-			)
-			const address = formatPartyAddress(party)
+			const idType =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					name,
+					role,
+					parties.map(p => p.name.trim())
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+			const address = formatPartyAddress(party) ?? (witness ? null : NOTARIAL_BOOK_ADDRESS_MISSING)
 			const who = address ? `${name}, ${address}` : name
-			return `${who} (${evidence?.governmentIdType?.trim() || "evidence of identity on file"})`
+			return `${who} (${idType})`
 		})
 		.join("; ")
 }
@@ -264,10 +272,15 @@ function signatures(act: RegistryAct, witness: boolean): string {
 		: "[pending signature]"
 }
 
-/** Document title, then Pre-signed or For Signature on the next line. */
-export function documentDescription(act: Pick<RegistryAct, "title" | "signingMode">): string {
+/**
+ * DOCUMENT TITLE OR DESCRIPTION column: document title, then Pre-signed or For Signature.
+ * Pre-signed entries add the signing date and place captured at upload (BUG-024).
+ */
+export function documentDescription(
+	act: Pick<RegistryAct, "title" | "signingMode"> & Partial<Pick<RegistryAct, "preSignedFacts">>
+): string {
 	const title = act.title.trim()
-	const status = act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+	const status = notarialBookDocumentStatusLines(act).join("; ")
 	return title ? `${title}\n${status}` : status
 }
 

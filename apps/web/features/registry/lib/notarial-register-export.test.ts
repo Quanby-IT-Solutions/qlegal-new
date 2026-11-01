@@ -70,7 +70,7 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 describe("buildNotarialRegisterHtml document title", () => {
 	const fileTitle = "Calling Cards.pdf"
 
-	it("prints the document title and Pre-signed for a pre-signed entry", () => {
+	it("prints the document title and Pre-signed with its date and place", () => {
 		const html = buildNotarialRegisterHtml(
 			[
 				{
@@ -83,7 +83,9 @@ describe("buildNotarialRegisterHtml document title", () => {
 			{ profile, assetOrigin: "https://example.test" }
 		)
 
-		expect(html).toContain(`<td class="manual">${fileTitle}<br />Pre-signed</td>`)
+		expect(html).toContain(
+			`<td class="manual">${fileTitle}<br />Pre-signed<div class="muted">Signed 21 October 2026, Quezon City</div></td>`
+		)
 		expect(html).not.toContain("Signed/For Signature")
 		expect(html).not.toContain("For Signature")
 		expect(html).toContain("<li>notarized</li>")
@@ -369,13 +371,129 @@ describe("buildNotarialRegisterHtml party address", () => {
 		expect(html).not.toContain("Jose Reyes<br />Pasay")
 	})
 
-	it("leaves a blank when the principal has no address on file", () => {
+	it("says so, without using the office address, when the principal has no address on file", () => {
 		const html = buildNotarialRegisterHtml([registerAct(null)], {
 			profile,
 			assetOrigin: "https://example.test",
 		})
 
-		expect(html).toContain("Ana Cruz<br />—")
+		expect(html).toContain("Ana Cruz<br />Address not on file")
 		expect(html).not.toContain("Ana Cruz<br />Pasay")
+	})
+})
+
+describe("buildNotarialRegisterHtml principal column", () => {
+	const opts = { profile, assetOrigin: "https://example.test" }
+
+	it("prints a verified principal's name, address and ID type", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [{ name: "Ana Cruz", role: "principal", address: "1 Rizal St, Pasay" }],
+					partyIdentityEvidence: [
+						{ name: "Ana Cruz", role: "principal", governmentIdType: "LTO Driver's License" },
+					],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain("Ana Cruz<br />1 Rizal St, Pasay")
+		expect(html).toContain("LTO Driver's License")
+		expect(html).not.toContain("Evidence of identity on file")
+	})
+
+	it("lists each of several principals with their own address and ID type", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [
+						{ name: "Ana Cruz", role: "principal", address: "1 Rizal St, Pasay" },
+						{ name: "Ben Reyes", role: "principal", address: "2 Mabini St, Makati" },
+					],
+					partyIdentityEvidence: [
+						{ name: "Ben Reyes", role: "principal", governmentIdType: "Philippine Passport" },
+						{ name: "Ana Cruz", role: "principal", governmentIdType: "UMID" },
+					],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain(
+			'<div class="party">Ana Cruz<br />1 Rizal St, Pasay<div class="evidence">UMID</div></div>'
+		)
+		expect(html).toContain(
+			'<div class="party">Ben Reyes<br />2 Mabini St, Makati<div class="evidence">Philippine Passport</div></div>'
+		)
+	})
+
+	it("says clearly when the address or ID type is missing", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					principals: [{ name: "Ana Cruz", role: "principal", address: null }],
+					partyIdentityEvidence: [],
+				},
+			],
+			opts
+		)
+
+		expect(html).toContain("Ana Cruz<br />Address not on file")
+		expect(html).toContain("ID type not recorded")
+		expect(html).not.toContain("Evidence of identity on file")
+	})
+})
+
+describe("buildNotarialRegisterHtml pre-signed date and place", () => {
+	const opts = { profile, assetOrigin: "https://example.test" }
+
+	it("lists each party's signing date and place under Pre-signed", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					signingMode: "pre_signed",
+					preSignedFacts: [
+						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+						{ signedAt: "2026-10-22", signedLocation: "Makati" },
+					],
+				},
+			],
+			opts
+		)
+		expect(html).toContain(
+			'<td class="manual">Affidavit of Loss<br />Pre-signed<div class="muted">Signed 21 October 2026, Quezon City<br />Signed 22 October 2026, Makati</div></td>'
+		)
+		expect(html).not.toContain("For Signature")
+	})
+
+	it("says what is missing on a pre-signed entry", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), signingMode: "pre_signed", preSignedFacts: [] }],
+			opts
+		)
+		expect(html).toContain(
+			'<td class="manual">Affidavit of Loss<br />Pre-signed<div class="muted">Signed date not recorded, place not recorded</div></td>'
+		)
+	})
+
+	it("never adds a date or place to For Signature", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					signingMode: "live",
+					preSignedFacts: [{ signedAt: "2026-10-21", signedLocation: "Quezon City" }],
+				},
+			],
+			opts
+		)
+		expect(html).toContain('<td class="manual">Affidavit of Loss<br />For Signature</td>')
+		expect(html).not.toContain("Quezon City")
+		expect(html).not.toContain("Pre-signed")
 	})
 })

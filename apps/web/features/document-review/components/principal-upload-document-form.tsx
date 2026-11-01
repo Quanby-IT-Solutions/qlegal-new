@@ -48,6 +48,8 @@ import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-sc
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	createDefaultSigningDetails,
+	effectiveDocumentNotarizationMode,
+	normalizeSigningDetails,
 	validateSigningDetails,
 	type UploadPartyStructure,
 } from "../lib/document-signing-details"
@@ -320,7 +322,9 @@ export function PrincipalUploadDocumentForm({
 					changed = true
 				}
 				const principalCapacity =
-					sessionMode === "remote" ? "individual" : existing.principalCapacity
+					effectiveDocumentNotarizationMode(existing, sessionMode) === "remote"
+						? "individual"
+						: existing.principalCapacity
 				if (principalCapacity !== existing.principalCapacity) changed = true
 				next[doc.fileObjectId] =
 					parties === existing.parties && principalCapacity === existing.principalCapacity
@@ -336,6 +340,17 @@ export function PrincipalUploadDocumentForm({
 			signingByFile[fileObjectId] ??
 			createDefaultSigningDetails(profile?.name ?? "", partyStructure ?? "individual")
 		)
+	}
+
+	/** Several documents: each one carries its own party setting and notarization mode. */
+	const perDocumentSettings = uploadedDocs.length > 1 && appointmentPurpose !== "consultation"
+
+	/** Signing details as they are validated and sent, with the document's own mode filled in. */
+	function submittedSigningDetailsFor(fileObjectId: string): DocumentSigningDetails {
+		const details = signingDetailsFor(fileObjectId)
+		if (!perDocumentSettings) return details
+		const notarizationMode = effectiveDocumentNotarizationMode(details, sessionMode)
+		return normalizeSigningDetails(notarizationMode ? { ...details, notarizationMode } : details)
 	}
 
 	function choosePartyStructure(next: UploadPartyStructure) {
@@ -364,6 +379,20 @@ export function PrincipalUploadDocumentForm({
 		}
 		setWizardStep("details")
 	}, [partyStructure, tourPastUploadStep, wizardStep])
+
+	// Removing a file on Step 1 drops its Step 2 details; the other documents keep theirs.
+	React.useEffect(() => {
+		const ids = new Set(uploadedDocs.map(doc => doc.fileObjectId))
+		const prune = <T,>(current: Record<string, T>) => {
+			const stale = Object.keys(current).filter(id => !ids.has(id))
+			if (stale.length === 0) return current
+			const next = { ...current }
+			for (const id of stale) delete next[id]
+			return next
+		}
+		setSigningByFile(prune)
+		setNotarizationByFile(prune)
+	}, [uploadedDocs])
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
@@ -411,7 +440,7 @@ export function PrincipalUploadDocumentForm({
 		const errors: string[] = []
 		for (const doc of uploadedDocs) {
 			const label = doc.displayName?.trim() || "Document"
-			const signing = validateSigningDetails(signingDetailsFor(doc.fileObjectId), {
+			const signing = validateSigningDetails(submittedSigningDetailsFor(doc.fileObjectId), {
 				clientEmail: profile?.email,
 				requireWitnessEmail: sessionMode !== "hybrid",
 			})
@@ -447,7 +476,7 @@ export function PrincipalUploadDocumentForm({
 			return
 		if (!isConsultation && wizardStep !== "details") return
 		if (!isConsultation) {
-			if (!partyStructure || !sessionMode) {
+			if ((!perDocumentSettings && !partyStructure) || !sessionMode) {
 				setDetailsAttempted(true)
 				return
 			}
@@ -510,7 +539,7 @@ export function PrincipalUploadDocumentForm({
 								}
 							: {}),
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
-						signingDetails: signingDetailsFor(doc.fileObjectId),
+						signingDetails: submittedSigningDetailsFor(doc.fileObjectId),
 					}
 				}),
 				proposedSlots: scheduledSlotIso
@@ -624,6 +653,7 @@ export function PrincipalUploadDocumentForm({
 				</nav>
 				{wizardStep === "request" ? (
 					<>
+						{/* Step 1 holds only the files (plus the firm notary they go to). */}
 						<section id={tourAnchors.documentUpload} className="space-y-3">
 							<SectionHeading
 								icon={File01Icon}
@@ -684,14 +714,118 @@ export function PrincipalUploadDocumentForm({
 									onSelect={setNotary}
 									pollPresence
 								/>
-								{requiresOfflineSchedule && notary && !isConsultation ? (
-									<FirmEnpScheduleSlots
-										enpId={notary.id}
-										selectedSlotIso={scheduledSlotIso}
-										onSelectSlot={setScheduledSlotIso}
+							</section>
+						) : null}
+						{isConsultation ? (
+							<>
+								<UploadModeSection
+									appointmentPurpose={appointmentPurpose}
+									sessionMode={sessionMode}
+									lockedToConsultationRen={lockConsultationRen}
+									lockedPurpose={lockedPurpose}
+									lockedToNotarizationRen={lockNotarizationRen}
+									onAppointmentPurposeChange={purpose => {
+										if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
+										if (
+											appointmentPurpose === "consultation" &&
+											purpose !== "consultation" &&
+											!requiresOfflineSchedule &&
+											!initialScheduledAtIso?.trim()
+										) {
+											setScheduledSlotIso(null)
+										}
+										setAppointmentPurpose(purpose)
+										setSessionMode(purpose === "consultation" ? "remote" : null)
+										setWizardStep("request")
+									}}
+									onSessionModeChange={mode => {
+										if (lockConsultationRen || lockNotarizationRen) return
+										if (appointmentPurpose === "consultation" && mode !== "remote") return
+										setSessionMode(mode)
+									}}
+									clientAppearanceMode={clientAppearanceMode}
+									onClientAppearanceModeChange={changeClientAppearanceMode}
+									hybridParticipants={hybridParticipants}
+									onHybridParticipantsChange={setHybridParticipants}
+									hybridParticipantsDisabled={createMutation.isPending}
+								/>
+
+								{lockNotarizationRen && scheduledSlotIso ? (
+									<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
+										<p className="text-sm font-semibold">Requested notarization schedule</p>
+										<p className="text-muted-foreground text-sm">
+											{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
+										</p>
+										<p className="text-muted-foreground text-xs">
+											Your ENP will confirm this time after reviewing your document.
+										</p>
+									</section>
+								) : null}
+
+								{isConsultation ? (
+									<ConsultationDurationPicker
+										value={consultationDurationMinutes}
+										onChange={setConsultationDurationMinutes}
 									/>
 								) : null}
-							</section>
+
+								{isConsultation && (!requiresNotaryPick || notary) ? (
+									<ConsultationSchedulePicker
+										value={scheduledSlotIso}
+										onChange={setScheduledSlotIso}
+										durationMinutes={consultationDurationMinutes}
+										enpId={targetEnpId}
+									/>
+								) : null}
+
+								{isConsultation ? (
+									<ConsultationDisclaimer
+										accepted={disclaimerAccepted}
+										onAcceptedChange={setDisclaimerAccepted}
+									/>
+								) : null}
+
+								{isConsultation ? (
+									<section className="space-y-3">
+										<SectionHeading
+											icon={NoteIcon}
+											title="Description"
+											description="Anything the lawyer should know when they contact you."
+										/>
+										<div id={tourAnchors.notesOptional} className="space-y-1.5">
+											<Label htmlFor="upload-note">Description (optional)</Label>
+											<Textarea
+												id="upload-note"
+												placeholder="What would you like to discuss with the lawyer…"
+												value={note}
+												onChange={e => setNote(e.target.value)}
+												rows={3}
+												className="min-h-20 resize-y"
+											/>
+										</div>
+									</section>
+								) : null}
+
+								{isConsultation ? (
+									<LegalExpertiseFieldsPicker
+										value={legalSpecializations}
+										onChange={setLegalSpecializations}
+									/>
+								) : null}
+								{isConsultation ? (
+									<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
+								) : null}
+							</>
+						) : null}
+					</>
+				) : (
+					<div className="space-y-8">
+						{requiresOfflineSchedule && notary && !isConsultation ? (
+							<FirmEnpScheduleSlots
+								enpId={notary.id}
+								selectedSlotIso={scheduledSlotIso}
+								onSelectSlot={setScheduledSlotIso}
+							/>
 						) : null}
 
 						{isConsultation ? (
@@ -739,63 +873,6 @@ export function PrincipalUploadDocumentForm({
 								</p>
 							</section>
 						) : null}
-
-						{isConsultation ? (
-							<ConsultationDurationPicker
-								value={consultationDurationMinutes}
-								onChange={setConsultationDurationMinutes}
-							/>
-						) : null}
-
-						{isConsultation && (!requiresNotaryPick || notary) ? (
-							<ConsultationSchedulePicker
-								value={scheduledSlotIso}
-								onChange={setScheduledSlotIso}
-								durationMinutes={consultationDurationMinutes}
-								enpId={targetEnpId}
-							/>
-						) : null}
-
-						{isConsultation ? (
-							<ConsultationDisclaimer
-								accepted={disclaimerAccepted}
-								onAcceptedChange={setDisclaimerAccepted}
-							/>
-						) : null}
-
-						{isConsultation ? (
-							<section className="space-y-3">
-								<SectionHeading
-									icon={NoteIcon}
-									title="Description"
-									description="Anything the lawyer should know when they contact you."
-								/>
-								<div id={tourAnchors.notesOptional} className="space-y-1.5">
-									<Label htmlFor="upload-note">Description (optional)</Label>
-									<Textarea
-										id="upload-note"
-										placeholder="What would you like to discuss with the lawyer…"
-										value={note}
-										onChange={e => setNote(e.target.value)}
-										rows={3}
-										className="min-h-20 resize-y"
-									/>
-								</div>
-							</section>
-						) : null}
-
-						{isConsultation ? (
-							<LegalExpertiseFieldsPicker
-								value={legalSpecializations}
-								onChange={setLegalSpecializations}
-							/>
-						) : null}
-						{isConsultation ? (
-							<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
-						) : null}
-					</>
-				) : (
-					<div className="space-y-8">
 						{detailsAttempted ? (
 							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
 								{[
@@ -809,11 +886,13 @@ export function PrincipalUploadDocumentForm({
 								))}
 							</ul>
 						) : null}
-						<DocumentPartyStructureStep
-							value={partyStructure}
-							onChange={choosePartyStructure}
-							disabled={createMutation.isPending}
-						/>
+						{!perDocumentSettings ? (
+							<DocumentPartyStructureStep
+								value={partyStructure}
+								onChange={choosePartyStructure}
+								disabled={createMutation.isPending}
+							/>
+						) : null}
 						<UploadModeSection
 							appointmentPurpose={appointmentPurpose}
 							sessionMode={sessionMode}
@@ -844,7 +923,7 @@ export function PrincipalUploadDocumentForm({
 							onHybridParticipantsChange={setHybridParticipants}
 							hybridParticipantsDisabled={createMutation.isPending}
 						/>
-						{partyStructure ? (
+						{partyStructure || perDocumentSettings ? (
 							<section className="space-y-3">
 								<h3 className="text-sm font-semibold">Signing details</h3>
 								<div className="space-y-4">
@@ -861,7 +940,10 @@ export function PrincipalUploadDocumentForm({
 											clientEmail={profile?.email}
 											sessionMode={sessionMode ?? undefined}
 											disabled={createMutation.isPending}
-											lockedPartyStructure={partyStructure}
+											lockedPartyStructure={
+												perDocumentSettings ? undefined : (partyStructure ?? undefined)
+											}
+											showNotarizationMode={perDocumentSettings}
 										/>
 									))}
 								</div>
@@ -930,10 +1012,9 @@ export function PrincipalUploadDocumentForm({
 						!kycVerified ||
 						!hasPhone ||
 						(wizardStep === "request" &&
-							(isConsultation
-								? !isValid
-								: !canAdvanceFromUploadStep())) ||
-						(wizardStep === "details" && (!isValid || !partyStructure)) ||
+							(isConsultation ? !isValid : !canAdvanceFromUploadStep())) ||
+						(wizardStep === "details" &&
+							(!isValid || (!perDocumentSettings && !partyStructure))) ||
 						createMutation.isPending ||
 						docsUploading
 					}

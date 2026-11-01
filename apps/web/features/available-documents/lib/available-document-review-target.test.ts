@@ -52,6 +52,7 @@ describe("availableDocumentReviewTarget", () => {
 		).toEqual({
 			fileObjectId: "file-deed",
 			displayName: "deed.pdf",
+			notarizationMode: null,
 			signingParties: parties,
 			signingMode: "pre_signed",
 		})

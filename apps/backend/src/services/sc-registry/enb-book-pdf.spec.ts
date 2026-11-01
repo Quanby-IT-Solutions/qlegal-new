@@ -3,7 +3,12 @@ import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
 
-import { buildEnbBookPdf, documentDescription, layoutEnbCertification } from "./enb-book-pdf"
+import {
+	buildEnbBookPdf,
+	documentDescription,
+	layoutEnbCertification,
+	partiesWithEvidence,
+} from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
 import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
@@ -262,10 +267,26 @@ function horizontalRuleWidths(content: string): number[] {
 }
 
 describe("Electronic Notarial Book document title column", () => {
-	it("prints the document title and Pre-signed for a pre-signed entry", () => {
-		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: "pre_signed" })).toBe(
-			"Calling Cards.pdf\nPre-signed"
+	it("prints the document title and Pre-signed with its date and place", () => {
+		expect(
+			documentDescription({
+				title: "Calling Cards.pdf",
+				signingMode: "pre_signed",
+				preSignedFacts: [
+					{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+					{ signedAt: "2026-10-22", signedLocation: "Makati" },
+				],
+			})
+		).toBe(
+			"Calling Cards.pdf\nPre-signed; Signed 21 October 2026, Quezon City; Signed 22 October 2026, Makati"
 		)
+		expect(
+			documentDescription({
+				title: "Calling Cards.pdf",
+				signingMode: "pre_signed",
+				preSignedFacts: [],
+			})
+		).toBe("Calling Cards.pdf\nPre-signed; Signed date not recorded, place not recorded")
 	})
 
 	it("prints the document title and For Signature for an entry signed in the session or with no stored mode", () => {
@@ -275,5 +296,51 @@ describe("Electronic Notarial Book document title column", () => {
 		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: null })).toBe(
 			"Calling Cards.pdf\nFor Signature"
 		)
+	})
+})
+
+describe("Electronic Notarial Book principal column", () => {
+	const address = (homeStreet: string) => ({
+		homeStreet,
+		barangay: "Brgy 1",
+		cityProvince: "Pasay",
+	})
+
+	it("prints a principal's name, address and verified ID type", () => {
+		const row = act({
+			parties: [{ name: "Ana Cruz", role: "principal", address: address("1 Rizal St") }],
+			partyIdentityEvidence: [
+				{ name: "Ana Cruz", role: "principal", governmentIdType: "LTO Driver's License" },
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Ana Cruz, 1 Rizal St, Brgy 1, Pasay (LTO Driver's License)"
+		)
+	})
+
+	it("lists each of several principals with their own address and ID type", () => {
+		const row = act({
+			parties: [
+				{ name: "Ana Cruz", role: "principal", address: address("1 Rizal St") },
+				{ name: "Ben Reyes", role: "principal", address: address("2 Mabini St") },
+			],
+			partyIdentityEvidence: [
+				{ name: "Ben Reyes", role: "principal", governmentIdType: "Philippine Passport" },
+				{ name: "Ana Cruz", role: "principal", governmentIdType: "UMID" },
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Ana Cruz, 1 Rizal St, Brgy 1, Pasay (UMID); Ben Reyes, 2 Mabini St, Brgy 1, Pasay (Philippine Passport)"
+		)
+	})
+
+	it("says clearly when the address or ID type is missing", () => {
+		const row = act({
+			parties: [{ name: "Ana Cruz", role: "principal", address: null }],
+			partyIdentityEvidence: [],
+		} as Partial<RegistryAct>)
+		const text = partiesWithEvidence(row, false)
+		expect(text).toBe("Ana Cruz, Address not on file (ID type not recorded)")
+		expect(text).not.toMatch(/evidence of identity on file/i)
 	})
 })

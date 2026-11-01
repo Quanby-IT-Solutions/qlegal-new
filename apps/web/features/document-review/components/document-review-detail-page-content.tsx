@@ -181,6 +181,7 @@ function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }
 					key={file.fileObjectId}
 					heading={files.length > 1 ? (file.displayName ?? "Document") : "Signing parties"}
 					parties={file.clientSigningDetails?.parties ?? []}
+					notarizationMode={file.clientSigningDetails?.notarizationMode}
 					signingMode={file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"}
 				/>
 			))}

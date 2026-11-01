@@ -1,9 +1,11 @@
 import {
+	HYBRID_PARTY_MODE_REQUIRED,
 	partySigningStatusApplies,
 	signingPartyDisplayName,
 	signingPartyLegalNameError,
 	storedSigningPartyRole,
 	witnessPartyEmailErrors,
+	type DocumentNotarizationMode,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
 	type PartySigningStatus,
@@ -20,6 +22,7 @@ export function createEmptyParty(index: number): DocumentSigningPartyDetail {
 		role: index === 0 ? undefined : "witness",
 		email: null,
 		signingStatus: null,
+		appearanceMode: null,
 		signedAt: null,
 		signedLocation: null,
 	}
@@ -34,7 +37,8 @@ export type UploadPartyStructure = DocumentSigningDetails["partyStructure"]
  */
 export function createDefaultSigningDetails(
 	principalName = "",
-	partyStructure: UploadPartyStructure = "individual"
+	partyStructure: UploadPartyStructure = "individual",
+	notarizationMode?: DocumentNotarizationMode | null
 ): DocumentSigningDetails {
 	const principal = { ...createEmptyParty(0), name: principalName.trim() }
 	return {
@@ -42,7 +46,16 @@ export function createDefaultSigningDetails(
 		partyStructure,
 		principalCapacity: "individual",
 		parties: partyStructure === "multiple" ? [principal, createEmptyParty(1)] : [principal],
+		...(notarizationMode ? { notarizationMode } : {}),
 	}
+}
+
+/** Mode a document is notarized in: its own choice, else the upload's session mode. */
+export function effectiveDocumentNotarizationMode(
+	value: Pick<DocumentSigningDetails, "notarizationMode">,
+	sessionMode?: DocumentNotarizationMode | null
+): DocumentNotarizationMode | null {
+	return value.notarizationMode ?? sessionMode ?? null
 }
 
 export function normalizeSigningDetails(value: DocumentSigningDetails): DocumentSigningDetails {
@@ -56,6 +69,11 @@ export function normalizeSigningDetails(value: DocumentSigningDetails): Document
 				? party.signingStatus
 				: null
 		const signsDuringSession = applies && signingStatus === "to_sign"
+		const appearanceMode =
+			value.notarizationMode === "hybrid" &&
+			(party.appearanceMode === "in_person" || party.appearanceMode === "remote")
+				? party.appearanceMode
+				: null
 		return {
 			...party,
 			partyIndex: index,
@@ -63,6 +81,7 @@ export function normalizeSigningDetails(value: DocumentSigningDetails): Document
 			role,
 			email: index === 0 ? null : party.email?.trim().toLowerCase() || null,
 			signingStatus,
+			appearanceMode,
 			signedAt: signsDuringSession ? null : party.signedAt?.trim() || null,
 			signedLocation: signsDuringSession ? null : party.signedLocation?.trim() || null,
 		}
@@ -111,6 +130,13 @@ export function validateSigningDetails(
 			errors.push(
 				`Party ${index + 1}: choose whether this party already signed or will sign during the session.`
 			)
+		}
+		if (
+			normalized.notarizationMode === "hybrid" &&
+			party.appearanceMode !== "in_person" &&
+			party.appearanceMode !== "remote"
+		) {
+			errors.push(`Party ${index + 1}: ${HYBRID_PARTY_MODE_REQUIRED}`)
 		}
 		// Date and place are required for a pre-signed upload, and only for parties
 		// marked pre-signed when several parties share the document.

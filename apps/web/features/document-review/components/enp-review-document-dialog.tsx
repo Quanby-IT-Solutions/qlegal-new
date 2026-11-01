@@ -5,7 +5,7 @@ import type { SessionSigningMode } from "@repo/contracts"
 import { DocumentPreviewWithKycDialog } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
 
 import { useDocumentReviewClientKycIdQuery } from "../api/document-review.hooks"
-import { signingPartyHasStatus, type SigningPartyStatusInput } from "../lib/signing-party-status"
+import { signingPanelApplies, type SigningPartyStatusInput } from "../lib/signing-party-status"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 
 export type EnpReviewDocumentTarget = {
@@ -14,6 +14,8 @@ export type EnpReviewDocumentTarget = {
 	/** clientSigningDetails.parties for this file; party 0 is the principal. */
 	signingParties?: readonly SigningPartyStatusInput[] | null
 	signingMode?: SessionSigningMode | null
+	/** This file's own notarization mode, when the upload set one. */
+	notarizationMode?: string | null
 }
 
 type EnpReviewDocumentDialogProps = {
@@ -42,8 +44,12 @@ export function EnpReviewDocumentDialog({
 	})
 
 	const signingParties = target?.signingParties ?? []
-	const signingPanel = signingPartyHasStatus(signingParties) ? (
-		<SigningPartyStatusList parties={signingParties} signingMode={target?.signingMode ?? "live"} />
+	const signingPanel = signingPanelApplies(signingParties, target?.notarizationMode) ? (
+		<SigningPartyStatusList
+			parties={signingParties}
+			signingMode={target?.signingMode ?? "live"}
+			notarizationMode={target?.notarizationMode}
+		/>
 	) : null
 
 	const kyc = kycQ.data

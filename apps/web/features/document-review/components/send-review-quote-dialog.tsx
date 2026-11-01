@@ -1505,6 +1505,9 @@ export function SendReviewQuoteDialog({
 																	parties={lineFile?.clientSigningDetails?.parties ?? []}
 																	signingMode={line.signingMode}
 																	expectedSessionSignerCount={line.sessionSignerSlots.length}
+																	notarizationMode={
+																		lineFile?.clientSigningDetails?.notarizationMode ?? null
+																	}
 																/>
 															</>
 														) : null}

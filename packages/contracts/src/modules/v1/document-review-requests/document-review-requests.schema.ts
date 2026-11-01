@@ -329,6 +329,24 @@ export function partySigningStatusLabel(status: string | null | undefined): stri
 	return null
 }
 
+/** How one document is notarized: IEN, REN, or hybrid with a mode per signer. */
+export const DocumentNotarizationModeSchema = z.enum(["in_person", "remote", "hybrid"])
+export type DocumentNotarizationMode = z.infer<typeof DocumentNotarizationModeSchema>
+
+/** How one signer appears on a hybrid document. */
+export const PartyAppearanceModeSchema = z.enum(["in_person", "remote"])
+export type PartyAppearanceMode = z.infer<typeof PartyAppearanceModeSchema>
+
+/** IEN, REN, or Hybrid. Null when the value is missing or unknown. */
+export function documentNotarizationModeLabel(mode: string | null | undefined): string | null {
+	if (mode === "in_person") return "IEN"
+	if (mode === "remote") return "REN"
+	if (mode === "hybrid") return "Hybrid"
+	return null
+}
+
+export const HYBRID_PARTY_MODE_REQUIRED = "Choose IEN or REN for this signer."
+
 export const DocumentSigningPartyDetailSchema = z.object({
 	partyIndex: z.number().int().min(0),
 	/** Full legal name. Legacy rows may still store this as a composed display name. */
@@ -351,6 +369,8 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	 * Null on older rows and on every other flow.
 	 */
 	signingStatus: PartySigningStatusSchema.nullable().optional(),
+	/** Hybrid documents only: this signer's mode. Null on every other flow and older rows. */
+	appearanceMode: PartyAppearanceModeSchema.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
 })
@@ -360,6 +380,11 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
 	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	/**
+	 * This document's own notarization mode. Missing on older rows and single-document
+	 * uploads, which follow the request's session mode.
+	 */
+	notarizationMode: DocumentNotarizationModeSchema.nullable().optional(),
 })
 
 type SigningDetailsDraft = z.infer<typeof DocumentSigningDetailsObjectSchema>
@@ -395,6 +420,18 @@ function refineDocumentSigningDetails(
 				code: "custom",
 				path: ["parties", index, "name"],
 				message: "Party name is required",
+			})
+		}
+		if (
+			options.requireSigningStatus &&
+			value.notarizationMode === "hybrid" &&
+			party.appearanceMode !== "in_person" &&
+			party.appearanceMode !== "remote"
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties", index, "appearanceMode"],
+				message: HYBRID_PARTY_MODE_REQUIRED,
 			})
 		}
 		const status = party.signingStatus ?? null
@@ -584,6 +621,22 @@ export function withPersistedPartySigningStatus(
 	return changed ? { ...details, parties } : details
 }
 
+/** Per-signer modes are kept only on a hybrid document. */
+export function withPersistedAppearanceModes(
+	details: DocumentSigningDetails
+): DocumentSigningDetails {
+	const hybrid = details.notarizationMode === "hybrid"
+	let changed = false
+	const parties = details.parties.map(party => {
+		const current = party.appearanceMode ?? null
+		const next = hybrid && (current === "in_person" || current === "remote") ? current : null
+		if (next === current) return party
+		changed = true
+		return { ...party, appearanceMode: next }
+	})
+	return changed ? { ...details, parties } : details
+}
+
 function withComposedAdditionalPartyNames(details: DocumentSigningDetails): DocumentSigningDetails {
 	let changed = false
 	const parties = details.parties.map((party, index) => {
@@ -614,8 +667,10 @@ export function resolveCreateFileSigning(input: {
 	files: CreatedFileSigning[]
 } {
 	const fallbackDetails = input.documentSigningDetails
-		? withPersistedPartySigningStatus(
-				withComposedAdditionalPartyNames(input.documentSigningDetails)
+		? withPersistedAppearanceModes(
+				withPersistedPartySigningStatus(
+					withComposedAdditionalPartyNames(input.documentSigningDetails)
+				)
 			)
 		: input.documentSigningDetails
 	const fallbackMode = input.signingMode === "pre_signed" ? "pre_signed" : "live"
@@ -640,7 +695,9 @@ export function resolveCreateFileSigning(input: {
 	const files: CreatedFileSigning[] = input.documents.map(doc => {
 		const rawDetails = doc.signingDetails ?? fallbackDetails
 		const details = rawDetails
-			? withPersistedPartySigningStatus(withComposedAdditionalPartyNames(rawDetails))
+			? withPersistedAppearanceModes(
+					withPersistedPartySigningStatus(withComposedAdditionalPartyNames(rawDetails))
+				)
 			: rawDetails
 		if (!details) {
 			return {
