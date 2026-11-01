@@ -81,6 +81,11 @@ interface LobbyLocationBlockerProps {
 	compact?: boolean
 	/** When false, copy omits the liveness prerequisite (e.g. ENA hearing lobby). Default true. */
 	requiresPriorLiveness?: boolean
+	/**
+	 * Skip VPN/proxy/WebRTC blocking (e.g. consultation lobbies).
+	 * GPS + PH country verification still run. Default false.
+	 */
+	skipVpnCheck?: boolean
 	title?: string
 	compactDescription?: string
 	description?: string
@@ -113,9 +118,9 @@ function vpnInfoFromVerifyResult(result: VerifyLocationResult): VpnInfo | null {
 	return null
 }
 
-function resetPipelineState() {
+function resetPipelineState(skipVpn: boolean) {
 	return {
-		locationStatus: "checking_vpn" as LocationStatus,
+		locationStatus: (skipVpn ? "checking_location" : "checking_vpn") as LocationStatus,
 		verificationResult: null as VerifyLocationResult | null,
 		vpnInfo: null as VpnInfo | null,
 		expectedIp: null as string | null,
@@ -144,6 +149,7 @@ export function LobbyLocationBlocker({
 	className,
 	compact = false,
 	requiresPriorLiveness = true,
+	skipVpnCheck = false,
 	title = "Confirm your location",
 	compactDescription,
 	description,
@@ -183,7 +189,8 @@ export function LobbyLocationBlocker({
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
-	const vpnDetectionEnabled = env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED === "true"
+	const vpnDetectionEnabled =
+		!skipVpnCheck && env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED === "true"
 	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
 	const geolocationOptions = React.useMemo(
@@ -196,7 +203,7 @@ export function LobbyLocationBlocker({
 		[geoCycle, geolocationTimeoutMs, maxGpsAccuracyMeters]
 	)
 
-	const quickVpnPassed = isQuickVpnCheckPassed(vpnCheckResult)
+	const quickVpnPassed = !vpnDetectionEnabled || isQuickVpnCheckPassed(vpnCheckResult)
 
 	const {
 		position,
@@ -245,7 +252,7 @@ export function LobbyLocationBlocker({
 		if (livenessWasVerifiedRef.current) return
 		livenessWasVerifiedRef.current = true
 
-		const reset = resetPipelineState()
+		const reset = resetPipelineState(!vpnDetectionEnabled)
 		setLocationStatus(reset.locationStatus)
 		setVerificationResult(reset.verificationResult)
 		setVpnInfo(reset.vpnInfo)
@@ -257,19 +264,19 @@ export function LobbyLocationBlocker({
 		setLocationRecoveryFailed(false)
 		handledGeoErrorRef.current = null
 		quickVpnCheckedForAppointmentId.current = null
-	}, [livenessVerified])
+	}, [livenessVerified, vpnDetectionEnabled])
 
-	// Step 1: quick VPN pre-check (no geolocation prompt yet).
+	// Step 1: quick VPN pre-check (no geolocation prompt yet). Skipped for consultation.
 	React.useEffect(() => {
-		if (!pipelineActive) return
+		if (!pipelineActive || !vpnDetectionEnabled) return
 		if (quickVpnCheckedForAppointmentId.current === appointmentId) return
 		quickVpnCheckedForAppointmentId.current = appointmentId
 		void performVpnCheck()
-	}, [appointmentId, performVpnCheck, pipelineActive])
+	}, [appointmentId, performVpnCheck, pipelineActive, vpnDetectionEnabled])
 
 	// VPN result handler — block on positive detection, otherwise enable geolocation.
 	React.useEffect(() => {
-		if (!pipelineActive || !vpnCheckResult) return
+		if (!pipelineActive || !vpnDetectionEnabled || !vpnCheckResult) return
 
 		if (isDebug) {
 			// eslint-disable-next-line no-console
@@ -284,7 +291,7 @@ export function LobbyLocationBlocker({
 		}
 
 		setLocationStatus(prev => (prev === "checking_vpn" ? "checking_location" : prev))
-	}, [vpnCheckResult, isDebug, pipelineActive])
+	}, [vpnCheckResult, isDebug, pipelineActive, vpnDetectionEnabled])
 
 	// Step 2 error handler — silent progressive retry for unavailable/timeout before dialog.
 	React.useEffect(() => {
@@ -386,12 +393,12 @@ export function LobbyLocationBlocker({
 				onSuccess: result => {
 					setExpectedIp(result.clientIp ?? null)
 
-					if (shouldTreatAsVpnBlock(result)) {
+					if (vpnDetectionEnabled && shouldTreatAsVpnBlock(result)) {
 						setLocationStatus("vpn_detected")
 						const info = vpnInfoFromCheckResult(result) ?? vpnInfoFromVerifyResult(result)
 						if (info) setVpnInfo(info)
 					} else if (result.allowed) {
-						if (result.clientIp) {
+						if (vpnDetectionEnabled && result.clientIp) {
 							setIsClientValidationPending(true)
 							setLocationStatus("checking_location")
 						} else {
@@ -431,6 +438,7 @@ export function LobbyLocationBlocker({
 		pipelineActive,
 		locationStatus,
 		browserPublicIp,
+		vpnDetectionEnabled,
 	])
 
 	// Step 4: WebRTC vs server IP — warn on mismatch unless backend also found VPN evidence.
@@ -489,6 +497,11 @@ export function LobbyLocationBlocker({
 
 	const retryVpnCheck = React.useCallback(async () => {
 		if (isRetryingVpn) return
+		if (!vpnDetectionEnabled) {
+			setLocationStatus("checking_location")
+			setHasAttemptedVerification(false)
+			return
+		}
 		setIsRetryingVpn(true)
 		setHasAttemptedVerification(false)
 		setVerificationResult(null)
@@ -510,7 +523,7 @@ export function LobbyLocationBlocker({
 			setLocationStatus("checking_location")
 			setHasAttemptedVerification(false)
 		}
-	}, [isRetryingVpn, performVpnCheck, resetVpnCheck])
+	}, [isRetryingVpn, performVpnCheck, resetVpnCheck, vpnDetectionEnabled])
 
 	const retryVerification = React.useCallback(() => {
 		if (isRetryingLocation) return
@@ -518,7 +531,7 @@ export function LobbyLocationBlocker({
 		setHasAttemptedVerification(false)
 		setLocationRecoveryFailed(false)
 		setOverridePosition(null)
-		setLocationStatus("checking_vpn")
+		setLocationStatus(vpnDetectionEnabled ? "checking_vpn" : "checking_location")
 		setVerificationResult(null)
 		setVpnInfo(null)
 		setExpectedIp(null)
@@ -526,9 +539,9 @@ export function LobbyLocationBlocker({
 		handledGeoErrorRef.current = null
 		setGeoCycle(cycle => cycle + 1)
 		setIsRetryingLocation(false)
-	}, [isRetryingLocation])
+	}, [isRetryingLocation, vpnDetectionEnabled])
 
-	const showVpnDialog = pipelineActive && locationStatus === "vpn_detected"
+	const showVpnDialog = vpnDetectionEnabled && pipelineActive && locationStatus === "vpn_detected"
 	const showLocationErrorDialog =
 		pipelineActive &&
 		!showVpnDialog &&
@@ -609,13 +622,21 @@ export function LobbyLocationBlocker({
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
 							{compact
 								? (compactDescription ??
-									(requiresPriorLiveness
-										? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
-										: "We check for VPN/proxy, then verify GPS in the Philippines."))
+									(skipVpnCheck
+										? requiresPriorLiveness
+											? "After liveness, we verify GPS in the Philippines."
+											: "We verify GPS in the Philippines."
+										: requiresPriorLiveness
+											? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
+											: "We check for VPN/proxy, then verify GPS in the Philippines."))
 								: (description ??
-									(requiresPriorLiveness
-										? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
-										: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
+									(skipVpnCheck
+										? requiresPriorLiveness
+											? "After identity liveness is complete, we request GPS and verify you are in the Philippines."
+											: "We request GPS and verify you are in the Philippines."
+										: requiresPriorLiveness
+											? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
+											: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."))}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>

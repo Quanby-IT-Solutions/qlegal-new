@@ -1126,6 +1126,7 @@ export function AppointmentLobbyContent({
 						role={profile?.role ?? "client"}
 						livenessVerified={livenessOk}
 						requiresPriorLiveness={!isConsultation}
+						skipVpnCheck={isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
 				) : null}
