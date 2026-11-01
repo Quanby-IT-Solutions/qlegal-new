@@ -155,6 +155,7 @@ export type {
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Message01FreeIcons, Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { Message01FreeIcons, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -33,9 +33,11 @@ export function BookNotarizationPageActions({
 	 * The service the tab is showing.
 	 *
 	 * The action is the tab's own verb — "Upload a Document" under Notarizations, "Book a
-	 * Consultation" under Consultations — and the dialog opens with that service already
-	 * settled. Asking again inside the dialog is what made the page read as two different
-	 * questions about the same thing.
+	 * Consultation" under Consultations. Upload opens the dialog with the service already
+	 * settled; Book a Consultation opens the professional directory instead, because a
+	 * consultation is always booked directly with a chosen lawyer — never sent to the shared
+	 * pool the way an unassigned upload is. The dialog here only opens for a consultation via
+	 * the directory handoff (`upload=1` with a locked lawyer).
 	 */
 	purpose?: "notarization" | "consultation"
 	label?: string
@@ -145,7 +147,14 @@ export function BookNotarizationPageActions({
 				className={cn("inline-flex", block && "w-full")}
 			>
 				{showButton ? (
-					<Button onClick={() => setOpen(true)} className={cn(block && "w-full", className)}>
+					<Button
+						onClick={() =>
+							isConsultation
+								? router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
+								: setOpen(true)
+						}
+						className={cn(block && "w-full", className)}
+					>
 						<HugeiconsIcon
 							icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
 							className="size-4"
@@ -173,22 +182,6 @@ export function BookNotarizationPageActions({
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
-			{/*
-			 * Consultations only, and a browse rather than a second "Book": the button beside it
-			 * already opens the booking dialog, while this one opens the directory of
-			 * professionals — lawyers *and* ENPs — to pick one first. On the notarization tab it
-			 * sent people looking for a notary into the consultation list.
-			 */}
-			{isConsultation ? (
-				<Button
-					type="button"
-					variant="outline"
-					onClick={() => router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })}
-				>
-					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-					Browse Professionals
-				</Button>
-			) : null}
 		</span>
 	)
 }

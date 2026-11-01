@@ -36,6 +36,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
@@ -190,6 +191,10 @@ function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
+	// upload time, before the ENP has quoted anything. Money shows only once a quote was
+	// actually sent — the same rule the client transactions list applies to its Amount column.
+	if (!request.quoteSentAt) return null
 	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
 		return request.quoteTotalPhp
 	}
@@ -986,9 +991,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													</p>
 												) : null}
 											</div>
-											{row.feePhp !== null ? (
-												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
-											) : null}
 										</button>
 									</li>
 								)
@@ -1048,21 +1050,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
 					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
 				>
-					<div className="space-y-1">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-							Quote
-						</p>
-						<p className="text-sm font-medium">
-							{totalPhp
-								? formatPhp(totalPhp)
-								: typeof request.quoteExternalPaidFeePhp === "number" &&
-									  request.quoteExternalPaidFeePhp > 0
-									? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
-									: request.quoteSentAt
-										? "No notarial fee"
-										: "Not quoted yet"}
-						</p>
-					</div>
+					{request.quoteSentAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"}
+							</p>
+						</div>
+					) : null}
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 							Documents
@@ -1155,6 +1157,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						enpName={request.enpName}
 						issuedAt={request.quoteSentAt}
 						canDownload={approvedMeeting?.status === "ended"}
+					/>
+				) : null}
+				{approvedMeeting?.status === "ended" ? (
+					<AppointmentPaymentReceiptDisclosure
+						appointmentId={approvedMeeting.id}
+						appointmentTitle={approvedMeeting.title}
+						status={approvedMeeting.status}
+						variant="compact"
+						presentation="dialog"
+						className="w-full"
+						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
 					/>
 				) : null}
 				{isEnp && request.status === "quote_sent" && request.quoteAppointmentId ? (

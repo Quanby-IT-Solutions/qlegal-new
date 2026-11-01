@@ -160,13 +160,16 @@ export function UploadModeSection({
 					Mode of {lockedToNotarizationRen ? "Notarization" : "Consultation"}
 				</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					{/* REN names remote notarization; a consultation is just a remote video session. */}
 					<p className="text-sm font-semibold tracking-tight">
-						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
+						{lockedToNotarizationRen
+							? "Notarization · Remote (REN)"
+							: "Consultation · Remote video"}
 					</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{lockedToNotarizationRen
 							? "Upload your document for remote notarization with your selected ENP."
-							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
+							: "Consultations are remote video sessions. In-person meetings are not available for consultations."}
 					</p>
 				</div>
 				<SharedSessionAdmissionNotice />
