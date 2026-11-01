@@ -30,6 +30,7 @@ import {
 	AdminExternalTokenPurchaseSchema,
 	AdminListExternalTokenPurchasesInputSchema,
 	AdminListExternalTokenPurchasesResultSchema,
+	ConfirmExternalTokenPurchaseInputSchema,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
 	ExternalTokenPurchaseProofUrlSchema,
@@ -174,10 +175,11 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/confirm",
-			summary: "Super admin: confirm a bank transfer and credit the ENP's Qredits",
+			summary:
+				"Super admin: confirm a bank transfer (Qredit credit, or record pesos toward a postpaid statement)",
 			tags: ["Tokens"],
 		})
-		.input(TokenPurchaseIntentIdSchema)
+		.input(ConfirmExternalTokenPurchaseInputSchema)
 		.output(AdminExternalTokenPurchaseSchema),
 
 	adminRejectExternalPurchase: oc

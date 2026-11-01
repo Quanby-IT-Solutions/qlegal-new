@@ -47,6 +47,7 @@ import {
 	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 
 import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
@@ -701,7 +702,7 @@ export class FilesService {
 		return open.some(row => isRenMeetingExtensionPayment(row.metadata))
 	}
 
-	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase awaiting proof. */
+	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase or postpaid statement awaiting proof. */
 	async uploadQreditPurchaseProof(args: {
 		userId: string
 		paymentIntentId: string
@@ -720,11 +721,7 @@ export class FilesService {
 		if (!intent || intent.userId !== args.userId) {
 			throw new BadRequestException("Purchase not found")
 		}
-		if (
-			intent.purpose !== "token_purchase" ||
-			intent.provider !== "external" ||
-			intent.status !== "pending"
-		) {
+		if (!isQuanbyBankTransfer(intent) || intent.status !== "pending") {
 			throw new BadRequestException("This purchase does not accept proof of payment")
 		}
 

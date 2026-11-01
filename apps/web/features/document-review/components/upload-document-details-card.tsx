@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import type { DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -32,11 +34,17 @@ import { NotarizationDocumentInfoFields } from "./notarization-request-details-s
 interface ChoiceOption<T extends string> {
 	value: T
 	label: string
+	/** One plain line saying what the choice means and when to pick it. */
+	helper?: string
 }
 
-/** A small radio group of buttons; one group per question so labels can repeat per signer. */
+/**
+ * A radio group of option cards; one group per question so labels can repeat per signer.
+ * Nothing is preselected: `value` starts as null until the user picks (FEAT-034).
+ */
 function ChoiceGroup<T extends string>({
 	label,
+	helper,
 	value,
 	options,
 	onChange,
@@ -44,47 +52,102 @@ function ChoiceGroup<T extends string>({
 	error,
 }: {
 	label: string
+	helper?: string
 	value: T | null
 	options: ReadonlyArray<ChoiceOption<T>>
 	onChange: (value: T) => void
 	disabled?: boolean
 	error?: string
 }) {
+	const baseId = React.useId()
+	const helperId = helper ? `${baseId}-helper` : undefined
+	const errorId = error ? `${baseId}-error` : undefined
 	return (
 		<div className="space-y-1.5">
-			<p className="text-sm font-medium">{label}</p>
-			<div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+			<p id={`${baseId}-label`} className="text-sm font-medium">
+				{label}
+			</p>
+			{helper ? (
+				<p id={helperId} className="text-muted-foreground text-xs">
+					{helper}
+				</p>
+			) : null}
+			<div
+				role="radiogroup"
+				aria-labelledby={`${baseId}-label`}
+				aria-describedby={[helperId, errorId].filter(Boolean).join(" ") || undefined}
+				aria-invalid={error ? true : undefined}
+				className="grid gap-2 sm:grid-cols-2"
+			>
 				{options.map(option => {
 					const selected = value === option.value
+					const optionId = `${baseId}-${option.value}`
 					return (
 						<button
 							key={option.value}
 							type="button"
 							role="radio"
 							aria-checked={selected}
+							aria-labelledby={`${optionId}-label`}
+							aria-describedby={option.helper ? `${optionId}-helper` : undefined}
 							disabled={disabled}
 							onClick={() => onChange(option.value)}
 							className={cn(
-								"rounded-lg border px-3 py-1.5 text-sm transition-colors disabled:opacity-60",
+								"flex min-h-11 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+								"focus-visible:ring-ring focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+								"disabled:cursor-not-allowed disabled:opacity-60",
 								selected
-									? "border-primary bg-primary/5 ring-primary/25 font-medium ring-1"
-									: "border-border bg-background hover:bg-muted/50"
+									? "border-primary bg-primary/5 ring-primary ring-1"
+									: error
+										? "border-destructive bg-background hover:bg-muted/50"
+										: "border-border bg-background hover:bg-muted/50"
 							)}
 						>
-							{option.label}
+							<span id={`${optionId}-label`} className="flex items-center gap-2 font-medium">
+								<span
+									aria-hidden="true"
+									className={cn(
+										"flex size-4 shrink-0 items-center justify-center rounded-full border",
+										selected ? "border-primary" : "border-foreground/50"
+									)}
+								>
+									{selected ? <span className="bg-primary size-2 rounded-full" /> : null}
+								</span>
+								{option.label}
+							</span>
+							{option.helper ? (
+								<span
+									id={`${optionId}-helper`}
+									className="text-muted-foreground pl-6 text-xs leading-snug"
+								>
+									{option.helper}
+								</span>
+							) : null}
 						</button>
 					)
 				})}
 			</div>
-			<FieldError message={error} />
+			<FieldError id={errorId} message={error} />
 		</div>
 	)
 }
 
-function FieldError({ message }: { message?: string }) {
+/** Read-only answer for a choice a rule has already made, with the reason inline. */
+function LockedChoice({ label, value, reason }: { label: string; value: string; reason: string }) {
+	return (
+		<div className="bg-muted/40 space-y-0.5 rounded-lg border border-dashed px-3 py-2">
+			<p className="text-sm">
+				<span className="font-medium">{label}</span> {value}
+			</p>
+			<p className="text-muted-foreground text-xs">{reason}</p>
+		</div>
+	)
+}
+
+function FieldError({ message, id }: { message?: string; id?: string }) {
 	if (!message) return null
 	return (
-		<p className="text-destructive text-xs" role="alert">
+		<p id={id} className="text-destructive text-xs font-medium" role="alert">
 			{message}
 		</p>
 	)
@@ -99,7 +162,9 @@ function TextField({
 	error,
 	type = "text",
 	readOnly = false,
+	helper,
 }: {
+	helper?: string
 	id: string
 	label: string
 	value: string
@@ -112,6 +177,11 @@ function TextField({
 	return (
 		<div className="space-y-1.5">
 			<Label htmlFor={id}>{label}</Label>
+			{helper ? (
+				<p id={`${id}-helper`} className="text-muted-foreground text-xs">
+					{helper}
+				</p>
+			) : null}
 			<Input
 				id={id}
 				type={type}
@@ -120,32 +190,107 @@ function TextField({
 				onChange={event => onChange?.(event.target.value)}
 				disabled={disabled}
 				aria-invalid={error ? true : undefined}
+				aria-describedby={
+					[helper ? `${id}-helper` : null, error ? `${id}-error` : null]
+						.filter(Boolean)
+						.join(" ") || undefined
+				}
 			/>
-			<FieldError message={error} />
+			<FieldError id={`${id}-error`} message={error} />
 		</div>
 	)
 }
 
 const PARTY_TYPE_OPTIONS = [
-	{ value: "individual", label: "Single party" },
-	{ value: "multiple", label: "Multiple parties" },
+	{
+		value: "individual",
+		label: "Only me (single party)",
+		helper: "You are the only person signing this document.",
+	},
+	{
+		value: "multiple",
+		label: "Me and others (multiple parties)",
+		helper: "Other people sign too, such as co-parties or witnesses.",
+	},
 ] as const
-const SINGLE_MODE_OPTIONS = [
-	{ value: "remote", label: "Remote (REN)" },
-	{ value: "in_person", label: "In-person (IEN)" },
+const REN_OPTION = {
+	value: "remote",
+	label: "Online (REN)",
+	helper: "Join by video call from anywhere.",
+} as const
+const IEN_OPTION = {
+	value: "in_person",
+	label: "In person (IEN)",
+	helper: "Sign in front of the notary at their office.",
+} as const
+const SINGLE_MODE_OPTIONS = [REN_OPTION, IEN_OPTION] as const
+const MULTI_MODE_OPTIONS = [
+	...SINGLE_MODE_OPTIONS,
+	{ value: "hybrid", label: "Hybrid", helper: "Some signers join online, others in person." },
 ] as const
-const MULTI_MODE_OPTIONS = [...SINGLE_MODE_OPTIONS, { value: "hybrid", label: "Hybrid" }] as const
-const SIGNING_TYPE_OPTIONS = [
-	{ value: "pre_signed", label: "Pre-signed" },
-	{ value: "to_sign", label: "For signature" },
+const SIGNER_METHOD_OPTIONS = [
+	{ ...REN_OPTION, helper: "This signer joins by video call from anywhere." },
+	{ ...IEN_OPTION, helper: "This signer signs in front of the notary at their office." },
 ] as const
-const CAPACITY_OPTIONS = [
-	{ value: "individual", label: "Individual" },
-	{ value: "representative", label: "Representative" },
-] as const
+function signingTypeOptions(isUploader: boolean) {
+	return isUploader
+		? ([
+				{
+					value: "pre_signed",
+					label: "Yes, already signed (pre-signed)",
+					helper: "I already signed it. I'll confirm my signature in front of the notary.",
+				},
+				{
+					value: "to_sign",
+					label: "No, not yet (for signature)",
+					helper: "I'll sign it during the notarization session.",
+				},
+			] as const)
+		: ([
+				{
+					value: "pre_signed",
+					label: "Yes, already signed (pre-signed)",
+					helper: "They already signed it and will confirm it in front of the notary.",
+				},
+				{
+					value: "to_sign",
+					label: "No, not yet (for signature)",
+					helper: "They'll sign it during the notarization session.",
+				},
+			] as const)
+}
+function capacityOptions(isUploader: boolean) {
+	return isUploader
+		? ([
+				{
+					value: "individual",
+					label: "Myself (individual)",
+					helper: "I'm signing in my own name.",
+				},
+				{
+					value: "representative",
+					label: "Someone else (representative)",
+					helper:
+						"I'm signing for another person, a company or an organization (for example as an attorney-in-fact or company officer). You may need to show proof of authority, such as an SPA or a board resolution.",
+				},
+			] as const)
+		: ([
+				{
+					value: "individual",
+					label: "Themselves (individual)",
+					helper: "They sign in their own name.",
+				},
+				{
+					value: "representative",
+					label: "Someone else (representative)",
+					helper:
+						"They sign for another person, a company or an organization (for example as an attorney-in-fact or company officer). They may need to show proof of authority, such as an SPA or a board resolution.",
+				},
+			] as const)
+}
 const ROLE_OPTIONS = [
-	{ value: "client", label: "Client" },
-	{ value: "witness", label: "Witness" },
+	{ value: "client", label: "Client", helper: "Signs the document as a party to it." },
+	{ value: "witness", label: "Witness", helper: "Watches the signing and confirms it happened." },
 ] as const
 
 function modeLabel(mode: DocumentNotarizationMode): string {
@@ -182,13 +327,13 @@ function SignerFields({
 	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${index + 1}`
 	return (
 		<fieldset
-			className="border-border/80 space-y-3 rounded-xl border p-3"
+			className="border-border/80 min-w-0 space-y-4 rounded-xl border p-3 sm:p-4"
 			aria-label={signer.isUploader ? "Your details" : heading}
 		>
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<legend className="text-sm font-semibold">{heading}</legend>
 				{onRemove ? (
-					<Button type="button" variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
+					<Button type="button" variant="outline" size="sm" onClick={onRemove} disabled={disabled}>
 						Remove {heading.toLowerCase()}
 					</Button>
 				) : null}
@@ -210,8 +355,15 @@ function SignerFields({
 						disabled={disabled}
 					/>
 					<p className="text-muted-foreground text-xs sm:col-span-2">
-						From your account. You are the client on this document.
+						Filled in from your account. To change them, update your profile.
 					</p>
+					<div className="sm:col-span-2">
+						<LockedChoice
+							label="Role:"
+							value="Client (locked)"
+							reason="You booked this request, so you always sign as a party to the document."
+						/>
+					</div>
 				</div>
 			) : (
 				<>
@@ -248,7 +400,8 @@ function SignerFields({
 						/>
 					</div>
 					<ChoiceGroup
-						label="Role"
+						label="What is this person's role?"
+						helper="Pick Client if they are a party to the document, or Witness if they only watch the signing."
 						value={signer.role}
 						options={ROLE_OPTIONS}
 						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
@@ -258,6 +411,7 @@ function SignerFields({
 					<TextField
 						id={id("email")}
 						label="Email"
+						helper="We'll send their signing invitation here. Use their own email, not yours."
 						type="email"
 						value={signer.email}
 						onChange={email => onChange({ email })}
@@ -267,21 +421,31 @@ function SignerFields({
 				</>
 			)}
 			{signer.role === "client" && renForced ? (
-				<p className="text-muted-foreground text-xs">Capacity: Individual (required for REN)</p>
+				<LockedChoice
+					label="Signing for:"
+					value={
+						signer.isUploader ? "Myself (individual, locked)" : "Themselves (individual, locked)"
+					}
+					reason="Online (REN) notarization only allows signing in your own name, so signing for someone else isn't available here."
+				/>
 			) : signer.role === "client" ? (
 				<ChoiceGroup
-					label="Capacity"
+					label={signer.isUploader ? "Who are you signing for?" : "Who is this person signing for?"}
 					value={signer.capacity}
-					options={CAPACITY_OPTIONS}
+					options={capacityOptions(signer.isUploader)}
 					onChange={capacity => onChange({ capacity })}
 					disabled={disabled}
 					error={at("capacity")}
 				/>
 			) : null}
 			<ChoiceGroup
-				label="Signing type"
+				label={
+					signer.isUploader
+						? "Have you already signed this document?"
+						: "Has this person already signed the document?"
+				}
 				value={signer.signingType}
-				options={SIGNING_TYPE_OPTIONS}
+				options={signingTypeOptions(signer.isUploader)}
 				onChange={signingType =>
 					onChange(
 						signingType === "to_sign"
@@ -297,6 +461,7 @@ function SignerFields({
 					<TextField
 						id={id("signed-at")}
 						label="Date signed"
+						helper="The date on the signature."
 						type="date"
 						value={signer.signedAt}
 						onChange={signedAt => onChange({ signedAt })}
@@ -305,7 +470,8 @@ function SignerFields({
 					/>
 					<TextField
 						id={id("signed-location")}
-						label="Location signed"
+						label="Place signed"
+						helper="City or municipality where it was signed."
 						value={signer.signedLocation}
 						onChange={signedLocation => onChange({ signedLocation })}
 						disabled={disabled}
@@ -315,15 +481,17 @@ function SignerFields({
 			) : null}
 			{multiple && mode === "hybrid" ? (
 				<ChoiceGroup
-					label="Signing method"
+					label="How will this signer join?"
 					value={signer.method}
-					options={SINGLE_MODE_OPTIONS}
+					options={SIGNER_METHOD_OPTIONS}
 					onChange={method => onChange({ method })}
 					disabled={disabled}
 					error={at("method")}
 				/>
 			) : multiple && mode ? (
-				<p className="text-muted-foreground text-xs">Signing method: {modeLabel(mode)}</p>
+				<p className="text-muted-foreground text-xs">
+					Joins: {modeLabel(mode)}, set by the notarization mode above.
+				</p>
 			) : null}
 		</fieldset>
 	)
@@ -376,7 +544,9 @@ export function UploadDocumentDetailsCard({
 				<CardTitle className="truncate" title={documentName}>
 					{documentName}
 				</CardTitle>
-				<CardDescription>Details for this document only.</CardDescription>
+				<CardDescription>
+					These answers apply to this document only. Each document has its own signers.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-5">
 				<NotarizationDocumentInfoFields
@@ -388,7 +558,7 @@ export function UploadDocumentDetailsCard({
 					showErrors={showErrors}
 				/>
 				<ChoiceGroup
-					label="Party type"
+					label="Who signs this document?"
 					value={draft.partyType}
 					options={PARTY_TYPE_OPTIONS}
 					onChange={partyType => onDraftChange(changePartyType(draft, partyType))}
@@ -397,12 +567,19 @@ export function UploadDocumentDetailsCard({
 				/>
 				{draft.partyType ? (
 					lockedMode ? (
-						<p className="text-muted-foreground text-sm">
-							Notarization mode: {modeLabel(lockedMode)}
-						</p>
+						<LockedChoice
+							label="How you'll meet the notary:"
+							value={`${modeLabel(lockedMode)} (locked)`}
+							reason="This booking is for online notarization, so every document uses the same mode."
+						/>
 					) : (
 						<ChoiceGroup
-							label="Notarization mode"
+							label="How will you meet the notary?"
+							helper={
+								multiple
+									? "Choose Hybrid if some signers join online and others in person."
+									: undefined
+							}
 							value={draft.mode}
 							options={multiple ? MULTI_MODE_OPTIONS : SINGLE_MODE_OPTIONS}
 							onChange={mode =>
@@ -456,7 +633,7 @@ export function UploadDocumentDetailsCard({
 							onDraftChange({ ...draft, signers: [...draft.signers, createEmptySigner()] })
 						}
 					>
-						Add signer
+						Add another signer
 					</Button>
 				) : null}
 			</CardContent>

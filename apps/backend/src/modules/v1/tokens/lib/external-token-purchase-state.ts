@@ -20,6 +20,13 @@ export type ExternalTokenPurchaseMetadata = {
 	rejectedByUserId?: string | null
 	confirmedByUserId?: string | null
 	confirmedAt?: string | null
+	/** Postpaid statement total when this transfer is toward a monthly bill. */
+	statementAmountPhp?: number
+	/** Already confirmed toward the statement before this transfer. */
+	amountPaidPhp?: number
+	/** Pesos the superadmin recorded from this proof. */
+	amountReceivedPhp?: number
+	postpaidStatementId?: string
 }
 
 /** Bank transfer to Quanby for a Qredit purchase or a monthly postpaid statement. */

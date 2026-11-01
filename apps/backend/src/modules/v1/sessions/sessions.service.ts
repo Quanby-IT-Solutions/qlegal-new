@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import {
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	nonEnpSessionSignerSlots,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
@@ -1444,6 +1445,7 @@ export class SessionsService {
 				extensionRequestedAt: sessionRooms.extensionRequestedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
 				signerAdmissionMode: appointments.signerAdmissionMode,
 				enpUserId: appointments.enpUserId,
 			})
@@ -1488,12 +1490,18 @@ export class SessionsService {
 		})
 
 		let meetingEndsAt = roomMeta.meetingEndsAt
-		const isRen =
-			roomMeta.sessionMode !== "in_person" &&
-			(roomMeta.appointmentPurpose ?? "notarization") !== "consultation"
-		if (isRen && !meetingEndsAt) {
-			// REN notarization runs in 30-minute blocks. The first block is included.
-			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_BLOCK_MS)
+		const isConsultation = (roomMeta.appointmentPurpose ?? "notarization") === "consultation"
+		const isTimedRemoteMeeting = roomMeta.sessionMode !== "in_person"
+		if (isTimedRemoteMeeting && !meetingEndsAt) {
+			const firstBlockMs = isConsultation
+				? Math.max(
+						1,
+						roomMeta.durationMinutes && roomMeta.durationMinutes > 0
+							? roomMeta.durationMinutes
+							: DEFAULT_CONSULTATION_DURATION_MINUTES
+					) * 60_000
+				: REN_MEETING_BLOCK_MS
+			const computed = new Date(roomMeta.startedAt.getTime() + firstBlockMs)
 			await db
 				.update(sessionRooms)
 				.set({ meetingEndsAt: computed, updatedAt: new Date() })
@@ -1501,7 +1509,7 @@ export class SessionsService {
 			meetingEndsAt = computed
 		}
 
-		if (isRen) {
+		if (isTimedRemoteMeeting) {
 			try {
 				const synced = await this.tokens.syncMeetingTimeBlocks(roomMeta.appointmentId)
 				if (synced.meetingEndsAt) {
@@ -1548,7 +1556,11 @@ export class SessionsService {
 			sessionRoomId: lobby.sessionRoomId,
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
-			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
+			meetingEndsAt: isTimedRemoteMeeting
+				? meetingEndsAt
+					? meetingEndsAt.toISOString()
+					: null
+				: null,
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
 			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 			enpNoShowGraceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,

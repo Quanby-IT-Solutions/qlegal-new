@@ -17,7 +17,16 @@ export const PostpaidStatementSchema = z.object({
 	periodEnd: z.string(),
 	periodLabel: z.string(),
 	usageTokens: z.number().int(),
+	/** Net pesos before VAT. */
+	subtotalPhp: z.number().int().nonnegative(),
+	/** 12% VAT on subtotalPhp. */
+	vatPhp: z.number().int().nonnegative(),
+	/** VAT-inclusive total owed. */
 	amountPhp: z.number().int(),
+	/** Pesos already confirmed from bank-transfer proofs. */
+	amountPaidPhp: z.number().int().nonnegative(),
+	/** amountPhp − amountPaidPhp; what the ENP still owes. */
+	amountRemainingPhp: z.number().int().nonnegative(),
 	status: PostpaidStatementStatusEnum,
 	billerooInvoiceReference: z.string().nullable(),
 	paymentIntentId: z.string().nullable().optional(),
@@ -67,7 +76,12 @@ export const PostpaidSummarySchema = z.object({
 	suspended: z.boolean(),
 	suspendedAt: z.string().nullable(),
 	unbilledTokens: z.number().int(),
+	/** Net unbilled pesos (before VAT). */
 	unbilledPhp: z.number().int(),
+	/** Estimated 12% VAT on unbilled usage. */
+	unbilledVatPhp: z.number().int().nonnegative(),
+	/** unbilledPhp + unbilledVatPhp. */
+	unbilledTotalPhp: z.number().int().nonnegative(),
 	currentPeriodStart: z.string(),
 	currentPeriodEnd: z.string(),
 	currentPeriodLabel: z.string(),

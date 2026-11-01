@@ -61,13 +61,14 @@ describe("REN meeting extension fee", () => {
 describe("REN extend offer", () => {
 	const endsAt = 1_000_000
 
-	it("stays closed until five minutes are left", () => {
+	it("is open from early in the block through the end", () => {
 		expect(
-			renMeetingExtensionOfferOpen({ nowMs: endsAt - 5 * 60_000 - 1, meetingEndsAtMs: endsAt })
-		).toBe(false)
+			renMeetingExtensionOfferOpen({ nowMs: endsAt - 25 * 60_000, meetingEndsAtMs: endsAt })
+		).toBe(true)
 		expect(
 			renMeetingExtensionOfferOpen({ nowMs: endsAt - 5 * 60_000, meetingEndsAtMs: endsAt })
 		).toBe(true)
+		expect(renMeetingExtensionOfferOpen({ nowMs: endsAt, meetingEndsAtMs: endsAt })).toBe(true)
 	})
 
 	it("stays open for the short decision window after zero", () => {

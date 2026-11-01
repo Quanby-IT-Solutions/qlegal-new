@@ -607,12 +607,14 @@ function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQuer
 export function useAdminConfirmExternalTokenPurchaseMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (paymentIntentId: string) =>
-			tokensApi().adminConfirmExternalPurchase({
-				paymentIntentId,
-			}) as Promise<AdminExternalTokenPurchase>,
+		mutationFn: async (input: { paymentIntentId: string; amountReceivedPhp?: number }) =>
+			tokensApi().adminConfirmExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
 		onSuccess: async () => {
 			await invalidateAdminExternalPurchases(queryClient)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] }),
+				queryClient.invalidateQueries({ queryKey: ["tokens", "balance"] }),
+			])
 		},
 	})
 }

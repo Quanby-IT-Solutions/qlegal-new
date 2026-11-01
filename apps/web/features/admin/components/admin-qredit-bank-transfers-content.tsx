@@ -30,6 +30,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -157,6 +158,7 @@ export function AdminQreditBankTransfersContent() {
 
 	const [proofTarget, setProofTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
 	const [confirmTarget, setConfirmTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
+	const [confirmAmount, setConfirmAmount] = React.useState("")
 	const [rejectTarget, setRejectTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
 
@@ -169,18 +171,62 @@ export function AdminQreditBankTransfersContent() {
 	const pageSize = listQ.data?.pageSize ?? 20
 	const pageCount = Math.max(1, Math.ceil(total / pageSize))
 
+	const confirmRemainingPhp = confirmTarget
+		? Math.max(
+				0,
+				(confirmTarget.statementAmountPhp ?? confirmTarget.amountPhp) -
+					(confirmTarget.amountPaidPhp ?? 0)
+			)
+		: 0
+	const confirmAmountValue = Math.floor(Number(confirmAmount) || 0)
+	const confirmIsStatement = confirmTarget?.kind === "postpaid_statement"
+	const confirmIsPartial =
+		confirmIsStatement && confirmAmountValue > 0 && confirmAmountValue < confirmRemainingPhp
+
+	function openConfirm(row: AdminExternalTokenPurchase) {
+		setConfirmTarget(row)
+		const remaining = Math.max(
+			0,
+			(row.statementAmountPhp ?? row.amountPhp) - (row.amountPaidPhp ?? 0)
+		)
+		setConfirmAmount(String(row.kind === "postpaid_statement" ? remaining : row.amountPhp))
+	}
+
 	function handleConfirm() {
 		if (!confirmTarget) return
 		const target = confirmTarget
-		confirmM.mutate(target.paymentIntentId, {
-			onSuccess: () => {
-				toast.success(
-					`Confirmed · ${formatQreditsLabel(target.tokensToCredit)} added for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+		if (target.kind === "postpaid_statement") {
+			if (confirmAmountValue < 1) {
+				toast.error("Enter the amount received from the bank transfer")
+				return
+			}
+			if (confirmAmountValue > confirmRemainingPhp) {
+				toast.error(
+					`Amount cannot exceed the remaining balance of ${formatPhp(confirmRemainingPhp)}`
 				)
-				setConfirmTarget(null)
+				return
+			}
+		}
+		confirmM.mutate(
+			{
+				paymentIntentId: target.paymentIntentId,
+				...(target.kind === "postpaid_statement" ? { amountReceivedPhp: confirmAmountValue } : {}),
 			},
-			onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
-		})
+			{
+				onSuccess: () => {
+					toast.success(
+						target.kind === "postpaid_statement"
+							? confirmIsPartial
+								? `Recorded ${formatPhp(confirmAmountValue)} · ${formatPhp(confirmRemainingPhp - confirmAmountValue)} still due`
+								: `Confirmed · statement marked paid for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+							: `Confirmed · ${formatQreditsLabel(target.tokensToCredit)} added for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+					)
+					setConfirmTarget(null)
+					setConfirmAmount("")
+				},
+				onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
+			}
+		)
 	}
 
 	function handleReject(e: React.FormEvent) {
@@ -265,10 +311,27 @@ export function AdminQreditBankTransfersContent() {
 										<div className="text-muted-foreground text-xs">{row.enpEmail ?? ""}</div>
 									</TableCell>
 									<TableCell className="text-right tabular-nums">
-										{formatPhp(row.amountPhp)}
+										<div>{formatPhp(row.amountPhp)}</div>
+										{row.kind === "postpaid_statement" &&
+										row.statementAmountPhp !== null &&
+										row.statementAmountPhp !== undefined &&
+										(row.amountPaidPhp ?? 0) > 0 ? (
+											<div className="text-muted-foreground text-xs">
+												of {formatPhp(row.statementAmountPhp)} · {formatPhp(row.amountPaidPhp ?? 0)}{" "}
+												paid
+											</div>
+										) : row.kind === "postpaid_statement" &&
+										  row.statementAmountPhp !== null &&
+										  row.statementAmountPhp !== undefined ? (
+											<div className="text-muted-foreground text-xs">
+												statement {formatPhp(row.statementAmountPhp)}
+											</div>
+										) : null}
 									</TableCell>
 									<TableCell className="text-right tabular-nums">
-										{row.tokensToCredit.toLocaleString("en-PH")}
+										{row.kind === "postpaid_statement"
+											? "—"
+											: row.tokensToCredit.toLocaleString("en-PH")}
 									</TableCell>
 									<TableCell className="tabular-nums">{row.referenceNo ?? "—"}</TableCell>
 									<TableCell className="text-xs">{formatDateTime(row.proofSubmittedAt)}</TableCell>
@@ -291,7 +354,7 @@ export function AdminQreditBankTransfersContent() {
 											) : null}
 											{row.proofStatus === "submitted" ? (
 												<>
-													<Button size="sm" onClick={() => setConfirmTarget(row)}>
+													<Button size="sm" onClick={() => openConfirm(row)}>
 														Confirm
 													</Button>
 													<Button
@@ -344,7 +407,10 @@ export function AdminQreditBankTransfersContent() {
 			<AlertDialog
 				open={Boolean(confirmTarget)}
 				onOpenChange={open => {
-					if (!open) setConfirmTarget(null)
+					if (!open) {
+						setConfirmTarget(null)
+						setConfirmAmount("")
+					}
 				}}
 			>
 				<AlertDialogContent>
@@ -352,12 +418,16 @@ export function AdminQreditBankTransfersContent() {
 						<AlertDialogTitle>Confirm this bank transfer?</AlertDialogTitle>
 						<AlertDialogDescription>
 							{confirmTarget
-								? confirmTarget.kind === "postpaid_statement"
-									? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
+								? confirmIsStatement
+									? `Enter the amount that reached Quanby's account${
 											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
-										} reached Quanby's account. This marks ${
-											confirmTarget.enpName ?? confirmTarget.enpEmail ?? "the ENP"
-										}'s postpaid statement paid.`
+										}. Statement total ${formatPhp(
+											confirmTarget.statementAmountPhp ?? confirmTarget.amountPhp
+										)}${
+											(confirmTarget.amountPaidPhp ?? 0) > 0
+												? ` · ${formatPhp(confirmTarget.amountPaidPhp ?? 0)} already recorded`
+												: ""
+										} · ${formatPhp(confirmRemainingPhp)} still due.`
 									: `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
 											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
 										} reached Quanby's account. ${formatQreditsLabel(confirmTarget.tokensToCredit)} will be added to ${
@@ -366,6 +436,22 @@ export function AdminQreditBankTransfersContent() {
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					{confirmIsStatement ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="qredit-transfer-confirm-amount">Amount received (₱)</Label>
+							<Input
+								id="qredit-transfer-confirm-amount"
+								type="number"
+								min={1}
+								max={confirmRemainingPhp}
+								step={1}
+								inputMode="numeric"
+								value={confirmAmount}
+								onChange={e => setConfirmAmount(e.target.value)}
+								disabled={confirmM.isPending}
+							/>
+						</div>
+					) : null}
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={confirmM.isPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
@@ -377,8 +463,10 @@ export function AdminQreditBankTransfersContent() {
 						>
 							{confirmM.isPending
 								? "Confirming…"
-								: confirmTarget?.kind === "postpaid_statement"
-									? "Confirm & mark paid"
+								: confirmIsStatement
+									? confirmIsPartial
+										? "Record partial payment"
+										: "Confirm & mark paid"
 									: "Confirm & add Qredits"}
 						</AlertDialogAction>
 					</AlertDialogFooter>

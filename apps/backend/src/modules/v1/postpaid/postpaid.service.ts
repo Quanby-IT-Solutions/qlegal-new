@@ -36,6 +36,7 @@ import {
 	type PostpaidSettler,
 } from "@/modules/v1/tokens/tokens.service"
 
+import { computePostpaidStatementAmounts } from "./lib/postpaid-amount"
 import {
 	postpaidDueAt,
 	postpaidPeriodContaining,
@@ -59,7 +60,11 @@ export type PostpaidStatementView = {
 	periodEnd: string
 	periodLabel: string
 	usageTokens: number
+	subtotalPhp: number
+	vatPhp: number
 	amountPhp: number
+	amountPaidPhp: number
+	amountRemainingPhp: number
 	status: PostpaidStatementStatus
 	billerooInvoiceReference: string | null
 	paymentIntentId?: string | null
@@ -69,6 +74,24 @@ export type PostpaidStatementView = {
 	paidAt: string | null
 	settledAt: string | null
 	createdAt: string
+}
+
+type PostpaidBankPaymentLog = {
+	paymentIntentId: string
+	amountPhp: number
+	referenceNo: string | null
+	confirmedAt: string
+	confirmedByUserId: string
+}
+
+function statementAmountPaidPhp(row: Pick<StatementRow, "amountPaidPhp">): number {
+	return Math.max(0, Math.floor(Number(row.amountPaidPhp) || 0))
+}
+
+function statementAmountRemainingPhp(
+	row: Pick<StatementRow, "amountPhp" | "amountPaidPhp">
+): number {
+	return Math.max(0, Math.floor(Number(row.amountPhp) || 0) - statementAmountPaidPhp(row))
 }
 
 export type PostpaidUsageItem = {
@@ -99,6 +122,9 @@ function iso(d: Date | null | undefined): string | null {
 }
 
 function toStatementView(row: StatementRow): PostpaidStatementView {
+	const amountPaidPhp = statementAmountPaidPhp(row)
+	const subtotalPhp = Math.max(0, Math.floor(Number(row.subtotalPhp) || 0))
+	const vatPhp = Math.max(0, Math.floor(Number(row.vatPhp) || 0))
 	return {
 		id: row.id,
 		userId: row.userId,
@@ -107,7 +133,11 @@ function toStatementView(row: StatementRow): PostpaidStatementView {
 		periodEnd: row.periodEnd.toISOString(),
 		periodLabel: postpaidPeriodLabel(row.periodStart),
 		usageTokens: row.usageTokens,
+		subtotalPhp,
+		vatPhp,
 		amountPhp: row.amountPhp,
+		amountPaidPhp,
+		amountRemainingPhp: Math.max(0, row.amountPhp - amountPaidPhp),
 		status: row.status,
 		billerooInvoiceReference: row.billerooInvoiceReference,
 		issuedAt: iso(row.issuedAt),
@@ -259,6 +289,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					periodStart,
 					periodEnd,
 					usageTokens: 0,
+					subtotalPhp: 0,
+					vatPhp: 0,
 					amountPhp: 0,
 					status: "pending_issue",
 					createdAt: now,
@@ -309,11 +341,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			await atomicMoveUnbilledToStatement(tx, { userId, workspaceSubOrgId, tokens, now })
 
 			const usageTokens = statement.usageTokens + tokens
+			const amounts = computePostpaidStatementAmounts(usageTokens)
 			await tx
 				.update(postpaidStatements)
 				.set({
 					usageTokens,
-					amountPhp: usageTokens * TOKEN_PHP_PER_TOKEN,
+					...amounts,
 					updatedAt: now,
 				})
 				.where(eq(postpaidStatements.id, statement.id))
@@ -340,7 +373,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	 */
 	async issueStatement(statement: StatementRow, now = new Date()): Promise<boolean> {
 		if (statement.status !== "pending_issue" || statement.usageTokens <= 0) return false
-		const amountPhp = statement.usageTokens * TOKEN_PHP_PER_TOKEN
+		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
+		const { amountPhp } = amounts
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
 		const label = postpaidPeriodLabel(statement.periodStart)
 
@@ -350,7 +384,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.update(postpaidStatements)
 				.set({
 					status: "issued",
-					amountPhp,
+					...amounts,
 					issuedAt: now,
 					dueAt,
 					metadata: {
@@ -390,6 +424,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						postpaidStatementId: statement.id,
 						workspaceSubOrgId: statement.workspaceSubOrgId,
 						tokensToCredit: statement.usageTokens,
+						subtotalPhp: amounts.subtotalPhp,
+						vatPhp: amounts.vatPhp,
 					},
 					createdAt: now,
 					updatedAt: now,
@@ -414,6 +450,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 						postpaidStatementId: statement.id,
 						workspaceSubOrgId: statement.workspaceSubOrgId,
 						tokensToCredit: statement.usageTokens,
+						subtotalPhp: amounts.subtotalPhp,
+						vatPhp: amounts.vatPhp,
 						billerooInvoiceReference: purchase.invoiceReference,
 						billerooCompanyCode: purchase.companyCode,
 						voucherCount: purchase.voucherCount,
@@ -430,7 +468,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.update(postpaidStatements)
 				.set({
 					status: "issued",
-					amountPhp,
+					...amounts,
 					paymentIntentId: intent.id,
 					billerooInvoiceReference: purchase.invoiceReference,
 					issuedAt: now,
@@ -816,7 +854,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				enpName: r.enpName,
 				enpEmail: r.enpEmail,
 				creditLimitTokens: r.walletLimit ?? defaultLimit,
-				isDefaultLimit: r.walletLimit == null,
+				isDefaultLimit: r.walletLimit === null || r.walletLimit === undefined,
 			})),
 			total: totalRow?.n ?? 0,
 		}
@@ -871,6 +909,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			.update(postpaidStatements)
 			.set({
 				status: "paid",
+				amountPaidPhp: statement.amountPhp,
 				paidAt: statement.paidAt ?? now,
 				issuedAt: statement.issuedAt ?? now,
 				updatedAt: now,
@@ -928,6 +967,10 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		if (statement.status !== "issued" && statement.status !== "overdue") {
 			throw new ORPCError("BAD_REQUEST", { message: "This statement is not waiting for payment" })
 		}
+		const remainingPhp = statementAmountRemainingPhp(statement)
+		if (remainingPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "This statement is already fully paid" })
+		}
 
 		if (statement.paymentIntentId) {
 			const [intent] = await db
@@ -940,7 +983,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				intent.provider === "external" &&
 				(intent.status === "pending" || intent.status === "processing")
 			) {
-				return this.bankTransferStatus(intent, statement.usageTokens)
+				return this.bankTransferStatus(intent, statement.usageTokens, remainingPhp)
 			}
 			if (intent && (intent.status === "pending" || intent.status === "processing")) {
 				await db
@@ -955,7 +998,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			.insert(paymentIntents)
 			.values({
 				userId: statement.userId,
-				amount: statement.amountPhp,
+				amount: remainingPhp,
 				currency: "PHP",
 				status: "pending",
 				description: `Postpaid Qredit statement · ${postpaidPeriodLabel(statement.periodStart)}`,
@@ -966,6 +1009,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					workspaceSubOrgId: statement.workspaceSubOrgId,
 					tokensToCredit: statement.usageTokens,
 					paymentBrandLabel: "Bank transfer to Quanby",
+					statementAmountPhp: statement.amountPhp,
+					amountPaidPhp: statementAmountPaidPhp(statement),
 				},
 				createdAt: now,
 				updatedAt: now,
@@ -988,30 +1033,127 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			})
 			.where(eq(postpaidStatements.id, statement.id))
 
-		return this.bankTransferStatus(created, statement.usageTokens)
+		return this.bankTransferStatus(created, statement.usageTokens, remainingPhp)
 	}
 
-	/** Superadmin confirmed the bank-transfer proof. Marks the statement paid without Billeroo vouchers. */
-	async settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
-		const [statement] = await db
+	/**
+	 * Superadmin recorded pesos from a bank-transfer proof. Partial payments leave the statement
+	 * open; only a full payoff marks it paid and settled (without Billeroo vouchers).
+	 */
+	async settleExternalBankPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void> {
+		const received = Math.floor(Number(amountReceivedPhp) || 0)
+		if (received < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter the amount received from the bank transfer",
+			})
+		}
+
+		const [intent] = await db
 			.select()
-			.from(postpaidStatements)
-			.where(eq(postpaidStatements.paymentIntentId, paymentIntentId))
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, paymentIntentId))
 			.limit(1)
-		if (!statement) return
-		const paid = await this.markStatementPaid(statement, new Date())
+		const referenceNo =
+			intent && typeof intent.metadata === "object" && intent.metadata
+				? ((intent.metadata as { referenceNo?: unknown }).referenceNo ?? null)
+				: null
+		const now = new Date()
+
+		const applied = await db.transaction(async tx => {
+			const [statement] = await tx
+				.select()
+				.from(postpaidStatements)
+				.where(eq(postpaidStatements.paymentIntentId, paymentIntentId))
+				.for("update")
+				.limit(1)
+			if (!statement) {
+				throw new ORPCError("NOT_FOUND", {
+					message: "Postpaid statement not found for this transfer",
+				})
+			}
+			if (statement.status !== "issued" && statement.status !== "overdue") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This statement is not waiting for payment",
+				})
+			}
+
+			const remainingBefore = statementAmountRemainingPhp(statement)
+			if (received > remainingBefore) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Amount cannot exceed the remaining balance of ₱${remainingBefore.toLocaleString("en-PH")}`,
+				})
+			}
+
+			const paidSoFar = statementAmountPaidPhp(statement) + received
+			const fullyPaid = paidSoFar >= statement.amountPhp
+			const priorMeta =
+				statement.metadata && typeof statement.metadata === "object" ? statement.metadata : {}
+			const priorPayments = Array.isArray((priorMeta as { bankPayments?: unknown }).bankPayments)
+				? ((priorMeta as { bankPayments: PostpaidBankPaymentLog[] }).bankPayments ?? [])
+				: []
+			const paymentLog: PostpaidBankPaymentLog = {
+				paymentIntentId,
+				amountPhp: received,
+				referenceNo: typeof referenceNo === "string" ? referenceNo : null,
+				confirmedAt: now.toISOString(),
+				confirmedByUserId: actorUserId,
+			}
+
+			const [updated] = await tx
+				.update(postpaidStatements)
+				.set({
+					amountPaidPhp: paidSoFar,
+					paymentIntentId: fullyPaid ? paymentIntentId : null,
+					metadata: {
+						...priorMeta,
+						bankPayments: [...priorPayments, paymentLog],
+					},
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(postpaidStatements.id, statement.id),
+						inArray(postpaidStatements.status, ["issued", "overdue"])
+					)
+				)
+				.returning()
+			if (!updated) {
+				throw new ORPCError("CONFLICT", { message: "Could not update this statement payment" })
+			}
+			return { updated, fullyPaid }
+		})
+
+		if (!applied.fullyPaid) {
+			try {
+				this.events.emitToUser(applied.updated.userId, "postpaid:statement-updated", {
+					statement: toStatementView(applied.updated),
+				})
+			} catch (e) {
+				this.log.warn(`postpaid socket notify failed: ${errorMessage(e)}`)
+			}
+			await this.emitBalanceSafe(applied.updated.userId, applied.updated.workspaceSubOrgId)
+			return
+		}
+
+		const paid = await this.markStatementPaid(applied.updated, now)
 		if (!paid) return
 		await this.finalizeSettlement(paid, {
 			settlement: "external",
 			confirmedByUserId: actorUserId,
+			amountReceivedPhp: received,
 		})
 	}
 
 	private bankTransferStatus(
 		intent: typeof paymentIntents.$inferSelect,
-		usageTokens: number
+		usageTokens: number,
+		amountPhpOverride?: number
 	): TokenPurchaseStatus {
-		const amountPhp = Math.max(0, Math.floor(Number(intent.amount) || 0))
+		const amountPhp = amountPhpOverride ?? Math.max(0, Math.floor(Number(intent.amount) || 0))
 		return {
 			paymentIntentId: intent.id,
 			status: intent.status,
@@ -1211,13 +1353,16 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.limit(1),
 			this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId),
 		])
+		const unbilledAmounts = computePostpaidStatementAmounts(status.unbilledTokens)
 		return {
 			enabled: status.moduleEnabled && status.isEnp,
 			active: status.active,
 			suspended: status.suspended,
 			suspendedAt: iso(status.suspendedAt),
 			unbilledTokens: status.unbilledTokens,
-			unbilledPhp: status.unbilledTokens * TOKEN_PHP_PER_TOKEN,
+			unbilledPhp: unbilledAmounts.subtotalPhp,
+			unbilledVatPhp: unbilledAmounts.vatPhp,
+			unbilledTotalPhp: unbilledAmounts.amountPhp,
 			currentPeriodStart: periodStart.toISOString(),
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
@@ -1414,6 +1559,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					.map(csvCell)
 					.join(",")
 			),
+			["", "Subtotal", "", "", "", "", "", statement.subtotalPhp].map(csvCell).join(","),
+			["", "VAT (12%)", "", "", "", "", "", statement.vatPhp].map(csvCell).join(","),
 			["", "Total", "", "", "", "", statement.usageTokens, statement.amountPhp]
 				.map(csvCell)
 				.join(","),
@@ -1465,6 +1612,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				name: user.name,
 				period: view.periodLabel,
 				tokens: String(statement.usageTokens),
+				subtotalPhp: view.subtotalPhp.toLocaleString("en-PH"),
+				vatPhp: view.vatPhp.toLocaleString("en-PH"),
 				amountPhp: statement.amountPhp.toLocaleString("en-PH"),
 				dueDate: formatDueDate(statement.dueAt),
 				invoiceReference: statement.billerooInvoiceReference ?? "",
