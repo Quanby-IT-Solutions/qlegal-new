@@ -91,6 +91,18 @@ describe("externalTokenPurchaseSummary", () => {
 	it("is null for non-external purchases", () => {
 		expect(externalTokenPurchaseSummary(makeIntent({ provider: "billeroo" }))).toBeNull()
 	})
+
+	it("summarizes postpaid statement bank transfers", () => {
+		expect(
+			externalTokenPurchaseSummary(makeIntent({ purpose: "postpaid_statement" }))
+		).toEqual({
+			proofStatus: "awaiting_proof",
+			referenceNo: null,
+			proofSubmittedAt: null,
+			rejectionReason: null,
+			hasProof: false,
+		})
+	})
 })
 
 describe("applyTokenPurchaseProofSubmission", () => {
@@ -107,6 +119,19 @@ describe("applyTokenPurchaseProofSubmission", () => {
 			referenceNo: "REF-9",
 			proofSubmittedAt: NOW.toISOString(),
 			rejectionReason: null,
+		})
+	})
+
+	it("accepts proof for a pending postpaid statement", () => {
+		const next = applyTokenPurchaseProofSubmission(
+			makeIntent({ purpose: "postpaid_statement" }),
+			PROOF,
+			NOW
+		)
+		expect(next.status).toBe("processing")
+		expect(next.metadata).toMatchObject({
+			proofFileObjectId: "file-1",
+			referenceNo: "REF-9",
 		})
 	})
 

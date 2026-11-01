@@ -85,6 +85,7 @@ function statement(overrides: Row = {}) {
 		periodEnd: new Date("2026-09-30T16:00:00Z"),
 		usageTokens: 4,
 		amountPhp: 200,
+		amountPaidPhp: 0,
 		status: "paid",
 		paymentIntentId: "pi-1",
 		billerooInvoiceReference: "INV-1",
@@ -208,6 +209,159 @@ describe("PostpaidService settlement", () => {
 		await expect(svc.liftSuspensionIfClear("enp-1", "ws-1")).resolves.toBe(false)
 		expect(calls.some(c => c.op === "update")).toBe(false)
 		expect(tokens.emitWalletBalance).not.toHaveBeenCalled()
+	})
+
+	it("records a partial bank payment without settling the statement", async () => {
+		const { svc, events, tokens } = makeService()
+		const open = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 0,
+			paidAt: null,
+			settledAt: null,
+		})
+		const afterPartial = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 50,
+			paymentIntentId: null,
+			paidAt: null,
+			settledAt: null,
+			metadata: {
+				bankPayments: [
+					{
+						paymentIntentId: "pi-1",
+						amountPhp: 50,
+						referenceNo: "REF-1",
+						confirmedAt: "2026-11-01T00:00:00.000Z",
+						confirmedByUserId: "admin-1",
+					},
+				],
+			},
+		})
+		results.push([{ metadata: { referenceNo: "REF-1" } }], [open], [afterPartial])
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 50)).resolves.toBeUndefined()
+
+		expect(calls.find(c => c.op === "update")?.args[0]).toMatchObject({
+			amountPaidPhp: 50,
+			paymentIntentId: null,
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:statement-updated",
+			expect.objectContaining({
+				statement: expect.objectContaining({
+					amountPaidPhp: 50,
+					amountRemainingPhp: 150,
+				}),
+			})
+		)
+		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+		expect(tokens.redeemPostpaidStatementVouchers).not.toHaveBeenCalled()
+	})
+
+	it("settles the statement when the recorded bank amount covers the remaining balance", async () => {
+		const { svc, tokens, events, email } = makeService()
+		const open = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 150,
+			paidAt: null,
+			settledAt: null,
+		})
+		const afterFull = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 200,
+			paidAt: null,
+			settledAt: null,
+		})
+		const paid = statement({ status: "paid", amountPhp: 200, amountPaidPhp: 200 })
+		const settled = statement({ status: "settled", amountPhp: 200, amountPaidPhp: 200 })
+		results.push(
+			[{ metadata: { referenceNo: "REF-9" } }], // intent
+			[open], // lock statement
+			[afterFull], // amountPaidPhp update
+			[paid], // markStatementPaid
+			[], // liftSuspension overdue check
+			[], // liftSuspension wallet update
+			[settled], // finalizeSettlement status update
+			[{ availableTokens: 1 }], // wallet for ledger
+			[], // ledger insert
+			[], // liftSuspension overdue check
+			[], // liftSuspension wallet update
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify
+		)
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 50)).resolves.toBeUndefined()
+
+		expect(calls.filter(c => c.op === "update")[0]?.args[0]).toMatchObject({
+			amountPaidPhp: 200,
+			paymentIntentId: "pi-1",
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:statement-settled",
+			expect.anything()
+		)
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_statement_settled",
+			expect.anything()
+		)
+		expect(tokens.emitWalletBalance).toHaveBeenCalled()
+	})
+
+	it("rejects a bank amount above what the statement still owes", async () => {
+		const { svc } = makeService()
+		results.push(
+			[{ metadata: {} }],
+			[statement({ status: "issued", amountPhp: 200, amountPaidPhp: 150, paidAt: null })]
+		)
+
+		await expect(svc.settleExternalBankPayment("pi-1", "admin-1", 100)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+		})
+		expect(calls.some(c => c.op === "update")).toBe(false)
+	})
+
+	it("starts the next bank transfer for the remaining statement balance", async () => {
+		const { svc } = makeService()
+		const open = statement({
+			status: "issued",
+			amountPhp: 200,
+			amountPaidPhp: 80,
+			paymentIntentId: null,
+			paidAt: null,
+		})
+		const intent = {
+			id: "pi-2",
+			userId: "enp-1",
+			amount: 120,
+			currency: "PHP",
+			status: "pending",
+			provider: "external",
+			purpose: "postpaid_statement",
+			metadata: {},
+			paidAt: null,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		}
+		results.push([open], [intent], [open])
+
+		await expect(
+			svc.startBankTransfer({ userId: "enp-1", activeSubOrgId: "ws-1" } as never, "st-1")
+		).resolves.toMatchObject({
+			paymentIntentId: "pi-2",
+			amountPhp: 120,
+			status: "pending",
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toMatchObject({
+			amount: 120,
+			purpose: "postpaid_statement",
+			provider: "external",
+		})
 	})
 
 	it("ignores generate webhooks for invoices that aren't postpaid statements", async () => {

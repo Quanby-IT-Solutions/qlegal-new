@@ -360,7 +360,11 @@ const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 /** Settles paid postpaid statements; implemented by PostpaidService (avoids a module cycle). */
 export interface PostpaidSettler {
 	settlePaidStatementsForWallet(userId: string, workspaceSubOrgId: string): Promise<void>
-	settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void>
+	settleExternalBankPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void>
 	/** Send the one-time 80% limit warning, or re-arm it once usage drops back below 80%. */
 	syncPostpaidLimitWarning(
 		userId: string,
@@ -400,9 +404,17 @@ export class TokensService {
 		this.postpaidSettler = settler
 	}
 
-	/** Superadmin confirmed a bank transfer that pays a monthly postpaid statement. */
-	async settlePostpaidExternalPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
-		await this.postpaidSettler?.settleExternalBankPayment(paymentIntentId, actorUserId)
+	/** Superadmin confirmed pesos from a bank transfer toward a monthly postpaid statement. */
+	async settlePostpaidExternalPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void> {
+		await this.postpaidSettler?.settleExternalBankPayment(
+			paymentIntentId,
+			actorUserId,
+			amountReceivedPhp
+		)
 	}
 
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {

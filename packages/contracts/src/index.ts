@@ -1418,6 +1418,7 @@ export type {
 	ExternalTokenPurchaseProofUrl,
 	ExternalTokenPurchaseSummary,
 	OpenExternalTokenPurchase,
+	ConfirmExternalTokenPurchaseInput,
 	RejectExternalTokenPurchaseInput,
 	SessionQreditCharged,
 	SessionTokenChargePreview,

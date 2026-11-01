@@ -18,6 +18,10 @@ export const PostpaidStatementSchema = z.object({
 	periodLabel: z.string(),
 	usageTokens: z.number().int(),
 	amountPhp: z.number().int(),
+	/** Pesos already confirmed from bank-transfer proofs. */
+	amountPaidPhp: z.number().int().nonnegative(),
+	/** amountPhp − amountPaidPhp; what the ENP still owes. */
+	amountRemainingPhp: z.number().int().nonnegative(),
 	status: PostpaidStatementStatusEnum,
 	billerooInvoiceReference: z.string().nullable(),
 	paymentIntentId: z.string().nullable().optional(),

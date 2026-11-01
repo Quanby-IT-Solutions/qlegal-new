@@ -136,6 +136,44 @@ describe("ExternalTokenPurchaseService.adminConfirm", () => {
 		expect(result).toMatchObject({ proofStatus: "confirmed", tokensToCredit: 10, enpName: "Juan" })
 	})
 
+	it("requires the amount received for postpaid statement transfers", async () => {
+		const { svc, tokens } = makeReviewService()
+		tokens.settlePostpaidExternalPayment = jest.fn(async () => undefined)
+		selectResults.push([
+			intent({ purpose: "postpaid_statement" }, { tokensToCredit: 2, statementAmountPhp: 100 }),
+		])
+
+		await expect(svc.adminConfirm("pi-1", "admin-1")).rejects.toThrow(
+			"Enter the amount received from the bank transfer"
+		)
+		expect(tokens.settlePostpaidExternalPayment).not.toHaveBeenCalled()
+		expect(tokens.creditFromSucceededPurchase).not.toHaveBeenCalled()
+	})
+
+	it("records pesos toward a postpaid statement instead of crediting Qredits", async () => {
+		const { svc, tokens } = makeReviewService()
+		tokens.settlePostpaidExternalPayment = jest.fn(async () => undefined)
+		selectResults.push(
+			[intent({ purpose: "postpaid_statement", amount: 40 }, { tokensToCredit: 2 })],
+			[{ name: "Juan", email: "juan@example.com" }]
+		)
+		returningRow = intent(
+			{ purpose: "postpaid_statement", status: "succeeded", amount: 25, paidAt: NOW },
+			{ tokensToCredit: 2, amountReceivedPhp: 25 }
+		)
+
+		const result = await svc.adminConfirm("pi-1", "admin-1", 25)
+
+		expect(tokens.settlePostpaidExternalPayment).toHaveBeenCalledWith("pi-1", "admin-1", 25)
+		expect(tokens.creditFromSucceededPurchase).not.toHaveBeenCalled()
+		expect(updates[0]).toMatchObject({
+			status: "succeeded",
+			amount: 25,
+			metadata: expect.objectContaining({ amountReceivedPhp: 25 }),
+		})
+		expect(result).toMatchObject({ kind: "postpaid_statement", amountPhp: 25 })
+	})
+
 	it("refuses transfers that aren't under review", async () => {
 		const { svc, tokens } = makeReviewService()
 		selectResults.push([intent({ status: "pending" }, { proofFileObjectId: null })])

@@ -249,6 +249,11 @@ export const RejectExternalTokenPurchaseInputSchema = TokenPurchaseIntentIdSchem
 	reason: z.string().trim().min(1).max(500),
 })
 
+/** Superadmin confirm; `amountReceivedPhp` required for postpaid statement transfers. */
+export const ConfirmExternalTokenPurchaseInputSchema = TokenPurchaseIntentIdSchema.extend({
+	amountReceivedPhp: z.number().int().positive().optional(),
+})
+
 export const ExternalTokenPurchaseProofUrlSchema = z.object({
 	url: z.string(),
 	mimeType: z.string().nullable(),
@@ -275,7 +280,12 @@ export const AdminExternalTokenPurchaseSchema = z.object({
 	enpUserId: z.string(),
 	enpName: z.string().nullable(),
 	enpEmail: z.string().nullable(),
+	/** Amount on this payment intent (remaining due for a statement transfer). */
 	amountPhp: z.number().int().nonnegative(),
+	/** Full statement total when kind is postpaid_statement. */
+	statementAmountPhp: z.number().int().nonnegative().optional(),
+	/** Already confirmed toward the statement before this transfer. */
+	amountPaidPhp: z.number().int().nonnegative().optional(),
 	tokensToCredit: z.number().int().nonnegative(),
 	status: PaymentIntentStatusEnum,
 	proofStatus: ExternalTokenPurchaseProofStatusEnum,
@@ -382,6 +392,9 @@ export type SubmitExternalTokenPurchaseProofInput = z.infer<
 >
 export type RejectExternalTokenPurchaseInput = z.infer<
 	typeof RejectExternalTokenPurchaseInputSchema
+>
+export type ConfirmExternalTokenPurchaseInput = z.infer<
+	typeof ConfirmExternalTokenPurchaseInputSchema
 >
 export type ExternalTokenPurchaseProofUrl = z.infer<typeof ExternalTokenPurchaseProofUrlSchema>
 export type AdminExternalTokenPurchaseFilter = z.infer<typeof AdminExternalTokenPurchaseFilterEnum>

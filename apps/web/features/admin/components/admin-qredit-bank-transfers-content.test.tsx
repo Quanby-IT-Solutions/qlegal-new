@@ -82,7 +82,37 @@ describe("AdminQreditBankTransfersContent", () => {
 		const dialog = await screen.findByRole("alertdialog")
 		await userEvent.click(within(dialog).getByRole("button", { name: "Confirm & add Qredits" }))
 
-		expect(confirmMutate).toHaveBeenCalledWith("pi-1", expect.any(Object))
+		expect(confirmMutate).toHaveBeenCalledWith(
+			{ paymentIntentId: "pi-1" },
+			expect.any(Object)
+		)
+	})
+
+	it("records the amount received for a postpaid statement transfer", async () => {
+		items = [
+			{
+				...submittedTransfer(),
+				kind: "postpaid_statement",
+				amountPhp: 40,
+				statementAmountPhp: 100,
+				amountPaidPhp: 60,
+				tokensToCredit: 2,
+			},
+		]
+		render(<AdminQreditBankTransfersContent />)
+
+		await userEvent.click(screen.getByRole("button", { name: "Confirm" }))
+		const dialog = await screen.findByRole("alertdialog")
+		const amount = within(dialog).getByLabelText("Amount received (₱)")
+		expect(amount).toHaveValue(40)
+		await userEvent.clear(amount)
+		await userEvent.type(amount, "25")
+		await userEvent.click(within(dialog).getByRole("button", { name: "Record partial payment" }))
+
+		expect(confirmMutate).toHaveBeenCalledWith(
+			{ paymentIntentId: "pi-1", amountReceivedPhp: 25 },
+			expect.any(Object)
+		)
 	})
 
 	it("requires a reason to reject a proof", async () => {

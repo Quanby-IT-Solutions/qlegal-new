@@ -151,12 +151,22 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 							Open statement · {open.periodLabel}
 						</p>
 						<p className="font-poppins mt-1 text-xl font-bold tabular-nums">
-							{formatPhpAmount(open.amountPhp)}
+							{formatPhpAmount(
+								open.amountRemainingPhp > 0 && open.amountRemainingPhp < open.amountPhp
+									? open.amountRemainingPhp
+									: open.amountPhp
+							)}
 						</p>
 						<p className="text-muted-foreground text-xs">
 							{postpaidStatusBadge(open.status).label}
 							{open.dueAt ? ` · due ${formatPostpaidDate(open.dueAt)}` : ""}
 						</p>
+						{open.amountPaidPhp > 0 && open.amountRemainingPhp > 0 ? (
+							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+								{formatPhpAmount(open.amountPaidPhp)} of {formatPhpAmount(open.amountPhp)} paid
+								— {formatPhpAmount(open.amountRemainingPhp)} still due.
+							</p>
+						) : null}
 					</div>
 				) : null}
 			</div>
@@ -232,11 +242,13 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 function statementTransferStatus(statement: PostpaidStatement): TokenPurchaseStatus | null {
 	if (!statement.paymentIntentId || !statement.externalPayment) return null
 	const proof = statement.externalPayment.proofStatus
+	const duePhp =
+		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
 	return {
 		paymentIntentId: statement.paymentIntentId,
 		status: proof === "confirmed" ? "succeeded" : proof === "submitted" ? "processing" : "pending",
 		paid: proof === "confirmed",
-		amountPhp: statement.amountPhp,
+		amountPhp: duePhp,
 		tokensToCredit: statement.usageTokens,
 		checkoutUrl: null,
 		selectedPaymentBrand: "Bank transfer to Quanby",
@@ -251,26 +263,45 @@ function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement 
 	const payable = statement.status === "issued" || statement.status === "overdue"
 	if (!payable) return null
 
+	const remainingPhp =
+		statement.amountRemainingPhp > 0 ? statement.amountRemainingPhp : statement.amountPhp
+	const partialPaid = statement.amountPaidPhp > 0 && remainingPhp > 0
+
 	const transfer = statementTransferStatus(statement)
 	if (transfer) {
 		return (
-			<ExternalTokenPurchasePanel
-				variant="statement"
-				status={transfer}
-				onCancelled={() => undefined}
-				onBuyMore={() => undefined}
-				onDone={() => undefined}
-			/>
+			<div className="space-y-2">
+				{partialPaid ? (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{formatPhpAmount(statement.amountPaidPhp)} of {formatPhpAmount(statement.amountPhp)}{" "}
+						paid — transfer the remaining {formatPhpAmount(remainingPhp)} to Quanby.
+					</p>
+				) : null}
+				<ExternalTokenPurchasePanel
+					variant="statement"
+					status={transfer}
+					onCancelled={() => undefined}
+					onBuyMore={() => undefined}
+					onDone={() => undefined}
+				/>
+			</div>
 		)
 	}
 
 	return (
 		<div className="space-y-2">
-			<p className="text-muted-foreground text-xs leading-relaxed">
-				{altpaynetEnabled && statement.billerooInvoiceReference
-					? `Pay the Billeroo invoice emailed to you (reference ${statement.billerooInvoiceReference}), or pay by bank transfer.`
-					: "Pay this statement by bank transfer to Quanby."}
-			</p>
+			{partialPaid ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					{formatPhpAmount(statement.amountPaidPhp)} of {formatPhpAmount(statement.amountPhp)} paid
+					— {formatPhpAmount(remainingPhp)} still due. Pay the remainder by bank transfer to Quanby.
+				</p>
+			) : (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					{altpaynetEnabled && statement.billerooInvoiceReference
+						? `Pay the Billeroo invoice emailed to you (reference ${statement.billerooInvoiceReference}), or pay by bank transfer.`
+						: "Pay this statement by bank transfer to Quanby."}
+				</p>
+			)}
 			<Button
 				type="button"
 				size="sm"
@@ -283,7 +314,11 @@ function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement 
 					})
 				}}
 			>
-				{start.isPending ? "Starting…" : "Pay by bank transfer"}
+				{start.isPending
+					? "Starting…"
+					: partialPaid
+						? `Pay remaining ${formatPhpAmount(remainingPhp)}`
+						: "Pay by bank transfer"}
 			</Button>
 		</div>
 	)

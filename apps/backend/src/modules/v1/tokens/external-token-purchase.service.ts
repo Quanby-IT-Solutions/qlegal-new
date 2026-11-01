@@ -72,19 +72,35 @@ function adminStatusWhere(status: AdminListExternalTokenPurchasesInput["status"]
 
 export function toAdminExternalTokenPurchase(
 	row: PaymentIntentRow,
-	enp: { name: string | null; email: string | null }
+	enp: { name: string | null; email: string | null },
+	statement?: { amountPhp: number; amountPaidPhp: number } | null
 ): AdminExternalTokenPurchase {
 	const summary = externalTokenPurchaseSummary(row)
 	const meta = externalTokenPurchaseMetadata(row)
 	const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
+	const isStatement = row.purpose === "postpaid_statement"
+	const statementAmountPhp = statement
+		? Math.max(0, Math.floor(Number(statement.amountPhp) || 0))
+		: isStatement && typeof meta.statementAmountPhp === "number"
+			? Math.max(0, Math.floor(meta.statementAmountPhp))
+			: undefined
+	const amountPaidPhp = statement
+		? Math.max(0, Math.floor(Number(statement.amountPaidPhp) || 0))
+		: isStatement && typeof meta.amountPaidPhp === "number"
+			? Math.max(0, Math.floor(meta.amountPaidPhp))
+			: undefined
 	return {
 		paymentIntentId: row.id,
 		enpUserId: row.userId,
 		enpName: enp.name,
 		enpEmail: enp.email,
 		amountPhp,
-		kind: row.purpose === "postpaid_statement" ? "postpaid_statement" : "qredit_purchase",
-		tokensToCredit: tokensToCreditFromPurchaseAmount(amountPhp),
+		...(statementAmountPhp !== undefined ? { statementAmountPhp } : {}),
+		...(amountPaidPhp !== undefined ? { amountPaidPhp } : {}),
+		kind: isStatement ? "postpaid_statement" : "qredit_purchase",
+		tokensToCredit: isStatement
+			? Math.max(0, Math.floor(Number(meta.tokensToCredit) || 0))
+			: tokensToCreditFromPurchaseAmount(amountPhp),
 		status: row.status,
 		proofStatus: summary?.proofStatus ?? "awaiting_proof",
 		referenceNo: summary?.referenceNo ?? null,
@@ -217,9 +233,19 @@ export class ExternalTokenPurchaseService {
 		const where = and(quanbyBankTransferWhere, adminStatusWhere(input.status ?? "submitted"))
 		const [rows, [totalRow]] = await Promise.all([
 			db
-				.select({ intent: paymentIntents, name: users.name, email: users.email })
+				.select({
+					intent: paymentIntents,
+					name: users.name,
+					email: users.email,
+					statementAmountPhp: postpaidStatements.amountPhp,
+					statementAmountPaidPhp: postpaidStatements.amountPaidPhp,
+				})
 				.from(paymentIntents)
 				.leftJoin(users, eq(users.id, paymentIntents.userId))
+				.leftJoin(
+					postpaidStatements,
+					eq(postpaidStatements.paymentIntentId, paymentIntents.id)
+				)
 				.where(where)
 				.orderBy(desc(paymentIntents.updatedAt))
 				.limit(pageSize)
@@ -227,7 +253,18 @@ export class ExternalTokenPurchaseService {
 			db.select({ total: count() }).from(paymentIntents).where(where),
 		])
 		return {
-			items: rows.map(r => toAdminExternalTokenPurchase(r.intent, r)),
+			items: rows.map(r =>
+				toAdminExternalTokenPurchase(
+					r.intent,
+					r,
+					r.statementAmountPhp != null
+						? {
+								amountPhp: r.statementAmountPhp,
+								amountPaidPhp: r.statementAmountPaidPhp ?? 0,
+							}
+						: null
+				)
+			),
 			total: Number(totalRow?.total ?? 0),
 			page,
 			pageSize,
@@ -236,31 +273,57 @@ export class ExternalTokenPurchaseService {
 
 	async adminConfirm(
 		paymentIntentId: string,
-		actorUserId: string
+		actorUserId: string,
+		amountReceivedPhp?: number
 	): Promise<AdminExternalTokenPurchase> {
-		const confirmed = await db.transaction(async tx => {
-			const current = assertCanConfirmTokenPurchase(await this.lockIntent(tx, paymentIntentId))
+		const current = await db.transaction(async tx =>
+			assertCanConfirmTokenPurchase(await this.lockIntent(tx, paymentIntentId))
+		)
+
+		if (current.purpose === "postpaid_statement") {
+			const received = Math.floor(Number(amountReceivedPhp) || 0)
+			if (received < 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Enter the amount received from the bank transfer",
+				})
+			}
+			await this.tokens.settlePostpaidExternalPayment(current.id, actorUserId, received)
 			const now = new Date()
-			const [row] = await tx
+			const [confirmed] = await db
 				.update(paymentIntents)
 				.set({
 					...buildPaymentCaptureUpdate({ provider: current.provider, now }),
+					amount: received,
 					metadata: {
 						...externalTokenPurchaseMetadata(current),
 						confirmedByUserId: actorUserId,
 						confirmedAt: now.toISOString(),
+						amountReceivedPhp: received,
 					},
 				})
 				.where(eq(paymentIntents.id, paymentIntentId))
 				.returning()
-			return row ?? current
-		})
-		if (confirmed.purpose === "postpaid_statement") {
-			await this.tokens.settlePostpaidExternalPayment(confirmed.id, actorUserId)
-		} else {
-			await this.tokens.creditFromSucceededPurchase(confirmed)
+			const row = confirmed ?? current
+			await this.tokens.emitPurchaseUpdate(row)
+			return this.toAdminRow(row)
 		}
-		return this.toAdminRow(confirmed)
+
+		const now = new Date()
+		const [confirmed] = await db
+			.update(paymentIntents)
+			.set({
+				...buildPaymentCaptureUpdate({ provider: current.provider, now }),
+				metadata: {
+					...externalTokenPurchaseMetadata(current),
+					confirmedByUserId: actorUserId,
+					confirmedAt: now.toISOString(),
+				},
+			})
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.returning()
+		const row = confirmed ?? current
+		await this.tokens.creditFromSucceededPurchase(row)
+		return this.toAdminRow(row)
 	}
 
 	async adminReject(

@@ -42,6 +42,7 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		fileObjects: table,
 		fileScanJobs: table,
+		paymentIntents: table,
 		quicksignProjects: table,
 		subOrgs: table,
 		users: table,
@@ -241,6 +242,83 @@ describe("FilesService", () => {
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
+	})
+
+	describe("uploadQreditPurchaseProof", () => {
+		const proofFile = {
+			path: "/tmp/unused.pdf",
+			mimetype: "application/pdf",
+			size: 3,
+			originalname: "receipt.pdf",
+		} as Express.Multer.File
+
+		function mockIntentSelect(
+			intent:
+				| {
+						userId: string
+						purpose: string
+						provider: string
+						status: string
+				  }
+				| undefined
+		) {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue(intent ? [intent] : []),
+					}),
+				}),
+			})
+		}
+
+		it("rejects intents that are not Quanby bank transfers", async () => {
+			mockIntentSelect({
+				userId: "enp-user-id",
+				purpose: "meeting_session",
+				provider: "external",
+				status: "pending",
+			})
+
+			await expect(
+				service.uploadQreditPurchaseProof({
+					userId: "enp-user-id",
+					paymentIntentId: "pi-1",
+					file: proofFile,
+				})
+			).rejects.toThrow("This purchase does not accept proof of payment")
+		})
+
+		it("accepts a pending postpaid statement bank transfer", async () => {
+			mockIntentSelect({
+				userId: "enp-user-id",
+				purpose: "postpaid_statement",
+				provider: "external",
+				status: "pending",
+			})
+			jest
+				.spyOn(
+					service as unknown as { resolveUploaderSubOrgId: (userId: string) => Promise<string> },
+					"resolveUploaderSubOrgId"
+				)
+				.mockResolvedValue("enp-sub-org")
+			jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "proof-file-id" })
+
+			await expect(
+				service.uploadQreditPurchaseProof({
+					userId: "enp-user-id",
+					paymentIntentId: "pi-statement",
+					file: proofFile,
+				})
+			).resolves.toEqual({ fileObjectId: "proof-file-id" })
+
+			expect(service.uploadMultipart).toHaveBeenCalledWith(
+				expect.objectContaining({
+					subOrgId: "enp-sub-org",
+					userId: "enp-user-id",
+					rawPurpose: "qredit_purchase_proof",
+				})
+			)
+		})
 	})
 
 	describe("copyReviewAttachmentToQsOriginal", () => {
