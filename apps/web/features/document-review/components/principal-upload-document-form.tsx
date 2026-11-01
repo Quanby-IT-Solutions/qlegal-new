@@ -33,7 +33,6 @@ import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
 	tourAnchors,
-	UPLOAD_DETAILS_TOUR_STEP_INDEX,
 	UPLOAD_FORM_TOUR_STEP_INDEX,
 } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
@@ -247,12 +246,9 @@ export function PrincipalUploadDocumentForm({
 	const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
 		DOCUMENT_UPLOAD_LIMIT_BASE_MB
 	)
-	/** Notarization uploads start by choosing single or multiple parties (FEAT-029). */
-	const skipPartyStep = lockConsultationRen || lockedPurpose === "consultation"
+	/** Notarization: upload → document details. Consultation stays on one request step. */
 	const [partyStructure, setPartyStructure] = React.useState<UploadPartyStructure | null>(null)
-	const [wizardStep, setWizardStep] = React.useState<"parties" | "request" | "details">(
-		skipPartyStep ? "request" : "parties"
-	)
+	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
 	const [signingByFile, setSigningByFile] = React.useState<Record<string, DocumentSigningDetails>>(
 		{}
@@ -369,27 +365,20 @@ export function PrincipalUploadDocumentForm({
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
 	}
 
-	// Book Notarization tour: once it moves past the party step, default to a single
-	// party and show the request step so the dropzone and mode anchors exist.
-	// The dropzone step shows Step 1 (upload only); later steps show Step 2, where the
-	// notarization mode now lives.
-	const tourPastPartyStep =
+	// Book Notarization tour: after the upload step, open document details so the
+	// party-structure and mode anchors exist.
+	const tourPastUploadStep =
 		currentTour === BOOK_NOTARIZATION_TOUR &&
 		isNextStepVisible &&
 		currentStep > UPLOAD_FORM_TOUR_STEP_INDEX
-	const tourWizardStep: "request" | "details" | null = !tourPastPartyStep
-		? null
-		: currentStep >= UPLOAD_DETAILS_TOUR_STEP_INDEX
-			? "details"
-			: "request"
 	React.useEffect(() => {
-		if (!tourWizardStep) return
+		if (!tourPastUploadStep || wizardStep !== "request") return
 		if (!partyStructure) {
 			setPartyStructure("individual")
 			setSigningByFile({})
 		}
-		setWizardStep(tourWizardStep)
-	}, [partyStructure, tourWizardStep])
+		setWizardStep("details")
+	}, [partyStructure, tourPastUploadStep, wizardStep])
 
 	// Removing a file on Step 1 drops its Step 2 details; the other documents keep theirs.
 	React.useEffect(() => {
@@ -407,8 +396,15 @@ export function PrincipalUploadDocumentForm({
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
+	function canAdvanceFromUploadStep(): boolean {
+		if (!hasPhone || uploadedDocs.length < 1 || docsUploading) return false
+		if (requiresNotaryPick && !notary) return false
+		if (requiresOfflineSchedule && !isFutureSlot(scheduledSlotIso)) return false
+		return true
+	}
+
 	function advanceFromRequestStep() {
-		if (!uploadStepReady) return
+		if (!canAdvanceFromUploadStep()) return
 		setDetailsAttempted(false)
 		setWizardStep("details")
 	}
@@ -432,19 +428,10 @@ export function PrincipalUploadDocumentForm({
 		requiresOfflineSchedule,
 		scheduledSlotIso,
 	})
-	// Step 1 (notarization) only needs files, and the firm notary they are sent to.
-	const uploadStepReady =
-		hasPhone &&
-		uploadedDocs.length > 0 &&
-		!docsUploading &&
-		(!requiresNotaryPick || Boolean(notary)) &&
-		(!lockedEnp || Boolean(lockedEnp.id))
-	const partySteps = skipPartyStep ? [] : [{ key: "parties" as const, label: "Parties" }]
 	const wizardSteps = isConsultation
-		? [...partySteps, { key: "request" as const, label: "Request details" }]
+		? [{ key: "request" as const, label: "Request details" }]
 		: [
-				...partySteps,
-				{ key: "request" as const, label: "Upload documents" },
+				{ key: "request" as const, label: "Upload document" },
 				{ key: "details" as const, label: "Document details" },
 			]
 	const activeWizardIndex = wizardSteps.findIndex(step => step.key === wizardStep)
@@ -487,9 +474,13 @@ export function PrincipalUploadDocumentForm({
 			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
-		if (wizardStep === "parties") return
 		if (!isConsultation && wizardStep !== "details") return
 		if (!isConsultation) {
+			if ((!perDocumentSettings && !partyStructure) || !sessionMode) {
+				setDetailsAttempted(true)
+				return
+			}
+			if (hybridParticipantsForSubmit() === null) return
 			const detailErrors = collectDocumentDetailErrors()
 			if (detailErrors.length > 0) {
 				setDetailsAttempted(true)
@@ -660,13 +651,7 @@ export function PrincipalUploadDocumentForm({
 						))}
 					</ol>
 				</nav>
-				{wizardStep === "parties" ? (
-					<DocumentPartyStructureStep
-						value={partyStructure}
-						onChange={choosePartyStructure}
-						disabled={createMutation.isPending}
-					/>
-				) : wizardStep === "request" ? (
+				{wizardStep === "request" ? (
 					<>
 						{/* Step 1 holds only the files (plus the firm notary they go to). */}
 						<section id={tourAnchors.documentUpload} className="space-y-3">
@@ -842,6 +827,72 @@ export function PrincipalUploadDocumentForm({
 								onSelectSlot={setScheduledSlotIso}
 							/>
 						) : null}
+
+						{isConsultation ? (
+							<UploadModeSection
+								appointmentPurpose={appointmentPurpose}
+								sessionMode={sessionMode}
+								lockedToConsultationRen={lockConsultationRen}
+								lockedPurpose={lockedPurpose}
+								lockedToNotarizationRen={lockNotarizationRen}
+								onAppointmentPurposeChange={purpose => {
+									if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
+									if (
+										appointmentPurpose === "consultation" &&
+										purpose !== "consultation" &&
+										!requiresOfflineSchedule &&
+										!initialScheduledAtIso?.trim()
+									) {
+										setScheduledSlotIso(null)
+									}
+									setAppointmentPurpose(purpose)
+									setSessionMode(purpose === "consultation" ? "remote" : null)
+									setWizardStep("request")
+								}}
+								onSessionModeChange={mode => {
+									if (lockConsultationRen || lockNotarizationRen) return
+									if (appointmentPurpose === "consultation" && mode !== "remote") return
+									setSessionMode(mode)
+								}}
+								clientAppearanceMode={clientAppearanceMode}
+								onClientAppearanceModeChange={changeClientAppearanceMode}
+								hybridParticipants={hybridParticipants}
+								onHybridParticipantsChange={setHybridParticipants}
+								hybridParticipantsDisabled={createMutation.isPending}
+							/>
+						) : null}
+
+						{lockNotarizationRen && scheduledSlotIso ? (
+							<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
+								<p className="text-sm font-semibold">Requested notarization schedule</p>
+								<p className="text-muted-foreground text-sm">
+									{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
+								</p>
+								<p className="text-muted-foreground text-xs">
+									Your ENP will confirm this time after reviewing your document.
+								</p>
+							</section>
+						) : null}
+						{detailsAttempted ? (
+							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+								{[
+									...(!partyStructure
+										? ["Choose whether this is a single party or multiple parties."]
+										: []),
+									...(!sessionMode ? ["Choose a mode of notarization."] : []),
+									...collectDocumentDetailErrors(),
+								].map(error => (
+									<li key={error}>{error}</li>
+								))}
+							</ul>
+						) : null}
+						{!perDocumentSettings ? (
+							<DocumentPartyStructureStep
+								value={partyStructure}
+								onChange={choosePartyStructure}
+								disabled={createMutation.isPending}
+							/>
+						) : null}
 						<UploadModeSection
 							appointmentPurpose={appointmentPurpose}
 							sessionMode={sessionMode}
@@ -860,7 +911,6 @@ export function PrincipalUploadDocumentForm({
 								}
 								setAppointmentPurpose(purpose)
 								setSessionMode(purpose === "consultation" ? "remote" : null)
-								setWizardStep("request")
 							}}
 							onSessionModeChange={mode => {
 								if (lockConsultationRen || lockNotarizationRen) return
@@ -873,49 +923,32 @@ export function PrincipalUploadDocumentForm({
 							onHybridParticipantsChange={setHybridParticipants}
 							hybridParticipantsDisabled={createMutation.isPending}
 						/>
-
-						{lockNotarizationRen && scheduledSlotIso ? (
-							<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
-								<p className="text-sm font-semibold">Requested notarization schedule</p>
-								<p className="text-muted-foreground text-sm">
-									{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
-								</p>
-								<p className="text-muted-foreground text-xs">
-									Your ENP will confirm this time after reviewing your document.
-								</p>
+						{partyStructure || perDocumentSettings ? (
+							<section className="space-y-3">
+								<h3 className="text-sm font-semibold">Signing details</h3>
+								<div className="space-y-4">
+									{uploadedDocs.map((doc, index) => (
+										<DocumentSigningDetailsStep
+											key={doc.fileObjectId}
+											documentName={doc.displayName}
+											idPrefix={`upload-doc-${index}-`}
+											value={signingDetailsFor(doc.fileObjectId)}
+											onChange={next =>
+												setSigningByFile(current => ({ ...current, [doc.fileObjectId]: next }))
+											}
+											principalName={profile?.name}
+											clientEmail={profile?.email}
+											sessionMode={sessionMode ?? undefined}
+											disabled={createMutation.isPending}
+											lockedPartyStructure={
+												perDocumentSettings ? undefined : (partyStructure ?? undefined)
+											}
+											showNotarizationMode={perDocumentSettings}
+										/>
+									))}
+								</div>
 							</section>
 						) : null}
-						{detailsAttempted ? (
-							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-								{collectDocumentDetailErrors().map(error => (
-									<li key={error}>{error}</li>
-								))}
-							</ul>
-						) : null}
-						<section className="space-y-3">
-							<h3 className="text-sm font-semibold">Signing details</h3>
-							<div className="space-y-4">
-								{uploadedDocs.map((doc, index) => (
-									<DocumentSigningDetailsStep
-										key={doc.fileObjectId}
-										documentName={doc.displayName}
-										idPrefix={`upload-doc-${index}-`}
-										value={signingDetailsFor(doc.fileObjectId)}
-										onChange={next =>
-											setSigningByFile(current => ({ ...current, [doc.fileObjectId]: next }))
-										}
-										principalName={profile?.name}
-										clientEmail={profile?.email}
-										sessionMode={sessionMode ?? undefined}
-										disabled={createMutation.isPending}
-										lockedPartyStructure={
-											perDocumentSettings ? undefined : (partyStructure ?? undefined)
-										}
-										showNotarizationMode={perDocumentSettings}
-									/>
-								))}
-							</div>
-						</section>
 						<section className="space-y-3">
 							<h3 className="text-sm font-semibold">Notarization details</h3>
 							<NotarizationRequestDetailsStep
@@ -946,13 +979,13 @@ export function PrincipalUploadDocumentForm({
 						Cancel
 					</Button>
 				) : null}
-				{wizardStep === "details" || (wizardStep === "request" && !skipPartyStep) ? (
+				{wizardStep === "details" ? (
 					<Button
 						type="button"
 						variant="outline"
 						onClick={() => {
 							setDetailsAttempted(false)
-							setWizardStep(wizardStep === "details" ? "request" : "parties")
+							setWizardStep("request")
 						}}
 						disabled={createMutation.isPending}
 					>
@@ -966,11 +999,6 @@ export function PrincipalUploadDocumentForm({
 							: "button"
 					}
 					onClick={event => {
-						if (wizardStep === "parties") {
-							event.preventDefault()
-							if (partyStructure) setWizardStep("request")
-							return
-						}
 						if (wizardStep === "request" && !isConsultation) {
 							event.preventDefault()
 							advanceFromRequestStep()
@@ -983,9 +1011,10 @@ export function PrincipalUploadDocumentForm({
 					disabled={
 						!kycVerified ||
 						!hasPhone ||
-						(wizardStep === "parties" && !partyStructure) ||
-						(wizardStep === "request" && (isConsultation ? !isValid : !uploadStepReady)) ||
-						(wizardStep === "details" && !isValid) ||
+						(wizardStep === "request" &&
+							(isConsultation ? !isValid : !canAdvanceFromUploadStep())) ||
+						(wizardStep === "details" &&
+							(!isValid || (!perDocumentSettings && !partyStructure))) ||
 						createMutation.isPending ||
 						docsUploading
 					}
@@ -995,11 +1024,9 @@ export function PrincipalUploadDocumentForm({
 						? "Submitting…"
 						: docsUploading
 							? "Uploading…"
-							: wizardStep === "parties"
-								? "Continue"
-								: wizardStep === "request" && !isConsultation
-									? "Continue to document details"
-									: "Submit request"}
+							: wizardStep === "request" && !isConsultation
+								? "Continue to document details"
+								: "Submit request"}
 				</Button>
 			</div>
 		</form>

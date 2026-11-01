@@ -188,16 +188,21 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/** Status line of the DOCUMENT TITLE OR DESCRIPTION column: "Pre-signed" or "For Signature". */
+/** Signing line under the document title. Live and unknown modes both read "For Signature". */
 export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
 	return notarialBookDocumentStatusLines({ signingMode: act.signingMode })[0]!
 }
 
-/** One status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
+/** Title, then status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
 function documentDescriptionCell(act: RegistryAct): string {
+	const title = act.documentTitle.trim()
 	const [status, ...details] = notarialBookDocumentStatusLines(act)
-	if (details.length === 0) return text(status!)
-	return `${text(status!)}<div class="muted">${lines(details)}</div>`
+	const statusHtml =
+		details.length === 0
+			? text(status!)
+			: `${text(status!)}<div class="muted">${lines(details)}</div>`
+	if (!title) return statusHtml
+	return `${text(title)}<br />${statusHtml}`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

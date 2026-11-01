@@ -12,7 +12,7 @@ interface DocumentPartyStructureStepProps {
 	disabled?: boolean
 }
 
-/** First upload step: single party or multiple parties, before any file or other input. */
+/** Document-details control: single party or multiple parties for the uploaded files. */
 export function DocumentPartyStructureStep({
 	value,
 	onChange,
@@ -25,7 +25,7 @@ export function DocumentPartyStructureStep({
 					How many parties sign this document?
 				</h3>
 				<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
-					Choose this first. You can attach files and pick the notarization mode next.
+					Choose whether only you sign, or several parties and witnesses sign.
 				</p>
 			</div>
 			<RadioGroup

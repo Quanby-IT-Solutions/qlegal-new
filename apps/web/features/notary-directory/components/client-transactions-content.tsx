@@ -137,7 +137,7 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "in_session", label: "In session" },
 	{ value: "completed", label: "Completed" },
 	{ value: "cancelled", label: "Cancelled" },
-	{ value: "pending", label: "Pending" },
+	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
 ]
 
@@ -183,7 +183,7 @@ const KIND_TONE: Record<ClientTransactionKind, SurfaceTone> = {
  *
  * Deliberately not drawn from `surfaceMark` like the Type pill is. Three tones were being
  * stretched over six statuses, so "Scheduled" and "Completed" were literally the same pill and
- * so were "Pending" and "Cancelled". And neither brand palette contains a green: "Completed"
+ * so were "For Review" and "Cancelled". And neither brand palette contains a green: "Completed"
  * must not read brand-blue on one door and brand-purple on the other. This is the good /
  * waiting / bad vocabulary `transaction-status-badge.tsx` already uses in this folder.
  */
@@ -192,7 +192,7 @@ const STATUS_PILL: Record<
 	{ label: string; className: string; icon: typeof Clock01Icon }
 > = {
 	pending: {
-		label: "Pending",
+		label: "For Review",
 		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
 		icon: Clock01Icon,
 	},

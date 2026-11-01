@@ -75,7 +75,14 @@ describe("LocationVerificationService.verifyLocation", () => {
 		;(db.select as jest.Mock).mockReturnValue({
 			from: () => ({
 				where: () => ({
-					limit: async () => [{ enpUserId: USER_ID, clientUserId: "client-1", kind: "ren" }],
+					limit: async () => [
+						{
+							enpUserId: USER_ID,
+							clientUserId: "client-1",
+							kind: "ren",
+							appointmentPurpose: "notarization",
+						},
+					],
 				}),
 			}),
 		})
@@ -160,6 +167,37 @@ describe("LocationVerificationService.verifyLocation", () => {
 
 		expect(result.allowed).toBe(false)
 		expect(result.reason).toBe("vpn_detected")
+	})
+
+	it("skips VPN lanes for consultation and allows PH GPS", async () => {
+		;(db.select as jest.Mock).mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [
+						{
+							enpUserId: USER_ID,
+							clientUserId: "client-1",
+							kind: "ren",
+							appointmentPurpose: "consultation",
+						},
+					],
+				}),
+			}),
+		})
+		;(checkIpApi as jest.Mock).mockResolvedValue(ipApi({ isProxy: true }))
+		;(checkVpnStatus as jest.Mock).mockResolvedValue(
+			proxycheck({ checked: true, isVpn: true, ipData: { proxy: "yes", type: "VPN" } })
+		)
+
+		const result = await service.verifyLocation(ctx, request(), {
+			...MANILA,
+			appointmentId: APPOINTMENT_ID,
+		})
+
+		expect(result.allowed).toBe(true)
+		expect(result.reason).toBe("in_philippines")
+		expect(checkIpApi).not.toHaveBeenCalled()
+		expect(checkVpnStatus).not.toHaveBeenCalled()
 	})
 
 	it("still blocks when ip-api flags the address as a proxy", async () => {

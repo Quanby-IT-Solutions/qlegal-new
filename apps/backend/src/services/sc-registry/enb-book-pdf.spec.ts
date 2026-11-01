@@ -267,24 +267,35 @@ function horizontalRuleWidths(content: string): number[] {
 }
 
 describe("Electronic Notarial Book document title column", () => {
-	it("prints Pre-signed with its date and place", () => {
+	it("prints the document title and Pre-signed with its date and place", () => {
 		expect(
 			documentDescription({
+				title: "Calling Cards.pdf",
 				signingMode: "pre_signed",
 				preSignedFacts: [
 					{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
 					{ signedAt: "2026-10-22", signedLocation: "Makati" },
 				],
 			})
-		).toBe("Pre-signed; Signed 21 October 2026, Quezon City; Signed 22 October 2026, Makati")
-		expect(documentDescription({ signingMode: "pre_signed", preSignedFacts: [] })).toBe(
-			"Pre-signed; Signed date not recorded, place not recorded"
+		).toBe(
+			"Calling Cards.pdf\nPre-signed; Signed 21 October 2026, Quezon City; Signed 22 October 2026, Makati"
 		)
+		expect(
+			documentDescription({
+				title: "Calling Cards.pdf",
+				signingMode: "pre_signed",
+				preSignedFacts: [],
+			})
+		).toBe("Calling Cards.pdf\nPre-signed; Signed date not recorded, place not recorded")
 	})
 
-	it("prints only For Signature for an entry signed in the session or with no stored mode", () => {
-		expect(documentDescription({ signingMode: "live" })).toBe("For Signature")
-		expect(documentDescription({ signingMode: null })).toBe("For Signature")
+	it("prints the document title and For Signature for an entry signed in the session or with no stored mode", () => {
+		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: "live" })).toBe(
+			"Calling Cards.pdf\nFor Signature"
+		)
+		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: null })).toBe(
+			"Calling Cards.pdf\nFor Signature"
+		)
 	})
 })
 
