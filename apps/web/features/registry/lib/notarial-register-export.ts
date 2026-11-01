@@ -1,6 +1,9 @@
 import {
 	ENB_FACILITY_NAME,
 	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type UserProfile,
 } from "@repo/contracts"
@@ -100,18 +103,6 @@ function lines(items: string[]): string {
 
 const EMPTY = text("—")
 
-function identityEvidenceFor(
-	act: RegistryAct,
-	name: string,
-	role: "principal" | "witness"
-): string | null {
-	const key = name.trim().toLowerCase()
-	const row = (act.partyIdentityEvidence ?? []).find(
-		r => r.role === role && r.name.trim().toLowerCase() === key
-	)
-	return row?.governmentIdType?.trim() || null
-}
-
 /** Name, that party's own address, and competent evidence of identity. */
 function partyBlocks(
 	act: RegistryAct,
@@ -122,13 +113,20 @@ function partyBlocks(
 	const parties = names
 		.map((raw, index) => ({
 			name: raw.trim(),
-			address: addresses[index]?.trim() || "—",
+			address:
+				addresses[index]?.trim() || (role === "principal" ? NOTARIAL_BOOK_ADDRESS_MISSING : "—"),
 		}))
 		.filter(party => party.name)
 	if (parties.length === 0) return EMPTY
 	return parties
 		.map(party => {
-			const evidence = identityEvidenceFor(act, party.name, role) ?? "Evidence of identity on file"
+			const evidence =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
 			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
 		})
 		.join("")

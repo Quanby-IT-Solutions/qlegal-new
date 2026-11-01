@@ -412,6 +412,11 @@ export type {
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
+export {
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	resolvePartyGovernmentIdType,
+} from "./modules/v1/registry/party-identity-evidence.js"
 export type {
 	AdminEnpNotarialBook,
 	AdminEnpNotarialBookSummary,

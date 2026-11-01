@@ -3,7 +3,12 @@ import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
 
-import { buildEnbBookPdf, documentDescription, layoutEnbCertification } from "./enb-book-pdf"
+import {
+	buildEnbBookPdf,
+	documentDescription,
+	layoutEnbCertification,
+	partiesWithEvidence,
+} from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
 import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
@@ -269,5 +274,51 @@ describe("Electronic Notarial Book document title column", () => {
 	it("prints only For Signature for an entry signed in the session or with no stored mode", () => {
 		expect(documentDescription({ signingMode: "live" })).toBe("For Signature")
 		expect(documentDescription({ signingMode: null })).toBe("For Signature")
+	})
+})
+
+describe("Electronic Notarial Book principal column", () => {
+	const address = (homeStreet: string) => ({
+		homeStreet,
+		barangay: "Brgy 1",
+		cityProvince: "Pasay",
+	})
+
+	it("prints a principal's name, address and verified ID type", () => {
+		const row = act({
+			parties: [{ name: "Ana Cruz", role: "principal", address: address("1 Rizal St") }],
+			partyIdentityEvidence: [
+				{ name: "Ana Cruz", role: "principal", governmentIdType: "LTO Driver's License" },
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Ana Cruz, 1 Rizal St, Brgy 1, Pasay (LTO Driver's License)"
+		)
+	})
+
+	it("lists each of several principals with their own address and ID type", () => {
+		const row = act({
+			parties: [
+				{ name: "Ana Cruz", role: "principal", address: address("1 Rizal St") },
+				{ name: "Ben Reyes", role: "principal", address: address("2 Mabini St") },
+			],
+			partyIdentityEvidence: [
+				{ name: "Ben Reyes", role: "principal", governmentIdType: "Philippine Passport" },
+				{ name: "Ana Cruz", role: "principal", governmentIdType: "UMID" },
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, false)).toBe(
+			"Ana Cruz, 1 Rizal St, Brgy 1, Pasay (UMID); Ben Reyes, 2 Mabini St, Brgy 1, Pasay (Philippine Passport)"
+		)
+	})
+
+	it("says clearly when the address or ID type is missing", () => {
+		const row = act({
+			parties: [{ name: "Ana Cruz", role: "principal", address: null }],
+			partyIdentityEvidence: [],
+		} as Partial<RegistryAct>)
+		const text = partiesWithEvidence(row, false)
+		expect(text).toBe("Ana Cruz, Address not on file (ID type not recorded)")
+		expect(text).not.toMatch(/evidence of identity on file/i)
 	})
 })
