@@ -528,6 +528,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 				files: ["a.pdf", "b.pdf"].map(n => new File(["%PDF"], n, { type: "application/pdf" })),
 			},
 		})
+		await waitFor(() => expect(continueButton).toBeEnabled())
 		await waitFor(() => expect(uploadCount).toBe(2))
 		fireEvent.click(continueButton)
 		await screen.findByRole("heading", { name: "Signing details" }, { timeout: 10000 })
