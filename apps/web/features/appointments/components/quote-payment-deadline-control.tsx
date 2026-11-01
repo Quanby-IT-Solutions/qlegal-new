@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	formatQuotePaymentCountdown,
 	formatQuotePaymentWindow,
 	QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
@@ -18,7 +19,6 @@ import { useSetQuotePaymentDeadlineMutation } from "@/features/appointments/api/
 
 import {
 	formatQuoteDeadline,
-	formatQuoteDeadlineRemaining,
 	quoteDeadlineMinutes,
 	type QuoteDeadlineUnit,
 } from "../lib/quote-payment-deadline"
@@ -89,7 +89,7 @@ export function QuotePaymentDeadlineControl({
 	const deadlineNote = hasDeadline ? (
 		<p className="text-muted-foreground text-xs">
 			Pay by {formatQuoteDeadline(quoteExpiresAt as string)}
-			{secondsLeft > 0 ? ` · ${formatQuoteDeadlineRemaining(secondsLeft)} left` : " · time is up"}
+			{secondsLeft > 0 ? ` · ${formatQuotePaymentCountdown(secondsLeft)} left` : " · time is up"}
 		</p>
 	) : inline ? null : (
 		<p className="text-muted-foreground text-xs">No payment deadline yet. The quote stays open.</p>

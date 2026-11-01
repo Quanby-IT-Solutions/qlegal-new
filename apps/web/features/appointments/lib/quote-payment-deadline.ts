@@ -27,14 +27,3 @@ export function formatQuoteDeadline(value: string): string {
 		minute: "2-digit",
 	}).format(date)
 }
-
-export function formatQuoteDeadlineRemaining(seconds: number): string {
-	const safe = Math.max(0, Math.floor(seconds))
-	const days = Math.floor(safe / 86_400)
-	const hours = Math.floor((safe % 86_400) / 3_600)
-	const minutes = Math.floor((safe % 3_600) / 60)
-	const remainder = safe % 60
-	if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`
-	if (hours > 0) return `${hours}h ${minutes.toString().padStart(2, "0")}m`
-	return `${minutes}:${remainder.toString().padStart(2, "0")}`
-}

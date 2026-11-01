@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 
@@ -52,6 +52,30 @@ describe("QuotePaymentDeadlineControl", () => {
 		expect(screen.getByText("Use 15 minutes up to 7 days.")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Send notice" })).toBeDisabled()
 		expect(mutate).not.toHaveBeenCalled()
+	})
+
+	describe("time left label", () => {
+		beforeEach(() => {
+			vi.useFakeTimers()
+			vi.setSystemTime(new Date("2026-10-29T00:00:00.000Z"))
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it("shows the open deadline as hh:mm:ss", () => {
+			render(
+				<QuotePaymentDeadlineControl
+					appointmentId="apt_1"
+					quoteExpiresAt="2026-10-30T00:00:00.000Z"
+				/>
+			)
+
+			expect(screen.getByText(/24:00:00 left/)).toBeVisible()
+			expect(screen.queryByText(/1d/)).not.toBeInTheDocument()
+			expect(screen.queryByText(/1h /)).not.toBeInTheDocument()
+		})
 	})
 
 	it("keeps change deadline after a notice is already out", async () => {
