@@ -3,7 +3,13 @@
 import type { DocumentNotarizationMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
@@ -193,7 +199,13 @@ function SignerFields({
 						readOnly
 						disabled={disabled}
 					/>
-					<TextField id={id("email")} label="Email" value={signer.email} readOnly disabled={disabled} />
+					<TextField
+						id={id("email")}
+						label="Email"
+						value={signer.email}
+						readOnly
+						disabled={disabled}
+					/>
 					<p className="text-muted-foreground text-xs sm:col-span-2">
 						From your account. You are the client on this document.
 					</p>
@@ -236,9 +248,7 @@ function SignerFields({
 						label="Role"
 						value={signer.role}
 						options={ROLE_OPTIONS}
-						onChange={role =>
-							onChange(role === "witness" ? { role, capacity: null } : { role })
-						}
+						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
 						disabled={disabled}
 						error={at("role")}
 					/>
@@ -351,7 +361,9 @@ export function UploadDocumentDetailsCard({
 	const updateSigner = (signerIndex: number, patch: Partial<UploadSignerDraft>) =>
 		onDraftChange({
 			...draft,
-			signers: draft.signers.map((signer, i) => (i === signerIndex ? { ...signer, ...patch } : signer)),
+			signers: draft.signers.map((signer, i) =>
+				i === signerIndex ? { ...signer, ...patch } : signer
+			),
 		})
 	return (
 		<Card id={id} aria-label={documentName}>

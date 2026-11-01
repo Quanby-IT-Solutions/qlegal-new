@@ -940,8 +940,8 @@ export function PrincipalUploadDocumentForm({
 						: docsUploading
 							? "Uploading…"
 							: wizardStep === "request" && !isConsultation
-									? "Continue to document details"
-									: "Submit request"}
+								? "Continue to document details"
+								: "Submit request"}
 				</Button>
 			</div>
 		</form>

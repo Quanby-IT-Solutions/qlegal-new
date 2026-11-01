@@ -212,8 +212,7 @@ export function validateUploadDocumentDraft(
 		}
 		if (signer.signingType === "pre_signed") {
 			if (!signer.signedAt.trim()) errors[at("signedAt")] = "Enter the date signed."
-			if (!signer.signedLocation.trim())
-				errors[at("signedLocation")] = "Enter the location signed."
+			if (!signer.signedLocation.trim()) errors[at("signedLocation")] = "Enter the location signed."
 		}
 		if (draft.partyType === "multiple" && draft.mode === "hybrid" && !signer.method) {
 			errors[at("method")] = "Choose REN or IEN for this signer."
@@ -308,7 +307,5 @@ export function uploaderAppearanceFromDrafts(drafts: UploadDocumentDraft[]): Par
 		if (draft.mode === "remote" || draft.mode === "in_person") return draft.mode
 		return draft.signers[0]?.method ?? "in_person"
 	})
-	return methods.length > 0 && methods.every(method => method === "remote")
-		? "remote"
-		: "in_person"
+	return methods.length > 0 && methods.every(method => method === "remote") ? "remote" : "in_person"
 }

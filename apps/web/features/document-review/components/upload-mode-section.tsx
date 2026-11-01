@@ -137,9 +137,7 @@ export function UploadModeSection({
 		if (lockedToConsultationRen || lockedToNotarizationRen || lockedPurpose) return null
 		return (
 			<section className="space-y-3">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-					Service
-				</p>
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Service</p>
 				<div className="grid gap-2 sm:grid-cols-2">
 					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
 						<ChoiceCard
