@@ -155,9 +155,9 @@ describe("transactionViewDetailsDestination", () => {
 	const uploads = new Map([["apt-1", "upload-1"]])
 
 	it("opens the ledger sheet for ended appointments even when an upload exists", () => {
-		expect(
-			transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads)
-		).toEqual({ kind: "sheet" })
+		expect(transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads)).toEqual({
+			kind: "sheet",
+		})
 	})
 
 	it("opens the upload page for in-progress upload-linked bookings", () => {

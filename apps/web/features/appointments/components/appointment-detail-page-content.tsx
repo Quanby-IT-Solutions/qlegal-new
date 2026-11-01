@@ -214,9 +214,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!startWindowOpen &&
 		!showPerChildMeetingStarts
 	const showRescheduleAction =
-		!HIDE_SCHEDULE_TIMES &&
-		isEnpForAppointment &&
-		canEnpRescheduleRenAppointment(appointment)
+		!HIDE_SCHEDULE_TIMES && isEnpForAppointment && canEnpRescheduleRenAppointment(appointment)
 	const showJoinAction =
 		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
 	const showWaitingForSchedule =

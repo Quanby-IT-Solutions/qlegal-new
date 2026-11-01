@@ -64,8 +64,8 @@ export function ConsultationRescheduleDialog({
 					<div className="w-full max-w-full min-w-0 space-y-3">
 						{isLive ? (
 							<div className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm break-words text-amber-950 dark:text-amber-100">
-								This consultation is in session. Saving a new schedule ends the live room and returns
-								the appointment to confirmed so Start consultation opens for the new time.
+								This consultation is in session. Saving a new schedule ends the live room and
+								returns the appointment to confirmed so Start consultation opens for the new time.
 							</div>
 						) : null}
 						<p className="text-muted-foreground text-xs">

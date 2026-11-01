@@ -2,9 +2,9 @@ import { resolveAppointmentListQuoteTotalPhp } from "./resolve-appointment-list-
 
 describe("resolveAppointmentListQuoteTotalPhp", () => {
 	it("uses document fees when present", () => {
-		expect(
-			resolveAppointmentListQuoteTotalPhp({ docsFeePhp: 600, reviewQuoteFeePhp: 50 })
-		).toBe(600)
+		expect(resolveAppointmentListQuoteTotalPhp({ docsFeePhp: 600, reviewQuoteFeePhp: 50 })).toBe(
+			600
+		)
 	})
 
 	it("falls back to the review quote fee when document fees are zero", () => {
@@ -16,11 +16,9 @@ describe("resolveAppointmentListQuoteTotalPhp", () => {
 	})
 
 	it("floors and clamps negative values", () => {
-		expect(
-			resolveAppointmentListQuoteTotalPhp({ docsFeePhp: 99.9, reviewQuoteFeePhp: 50 })
-		).toBe(99)
-		expect(
-			resolveAppointmentListQuoteTotalPhp({ docsFeePhp: -10, reviewQuoteFeePhp: 50 })
-		).toBe(50)
+		expect(resolveAppointmentListQuoteTotalPhp({ docsFeePhp: 99.9, reviewQuoteFeePhp: 50 })).toBe(
+			99
+		)
+		expect(resolveAppointmentListQuoteTotalPhp({ docsFeePhp: -10, reviewQuoteFeePhp: 50 })).toBe(50)
 	})
 })
