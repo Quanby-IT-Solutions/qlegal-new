@@ -3,7 +3,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import { ENB_FACILITY_NAME, type RegistryAct } from "@repo/contracts"
 
-import { buildEnbBookPdf, layoutEnbCertification } from "./enb-book-pdf"
+import { buildEnbBookPdf, documentDescription, layoutEnbCertification } from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
 import { mapRegistryActTypeToSc, resolveModeOfNotarization } from "./supreme-court-client"
@@ -260,3 +260,14 @@ function horizontalRuleWidths(content: string): number[] {
 	}
 	return widths
 }
+
+describe("Electronic Notarial Book document title column", () => {
+	it("prints only Pre-signed for a pre-signed entry", () => {
+		expect(documentDescription({ signingMode: "pre_signed" })).toBe("Pre-signed")
+	})
+
+	it("prints only For Signature for an entry signed in the session or with no stored mode", () => {
+		expect(documentDescription({ signingMode: "live" })).toBe("For Signature")
+		expect(documentDescription({ signingMode: null })).toBe("For Signature")
+	})
+})
