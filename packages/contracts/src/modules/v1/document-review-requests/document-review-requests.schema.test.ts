@@ -4,6 +4,7 @@ import {
 	additionalPartyInvitesFromSigningDetails,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
+	documentNotarizationModeLabel,
 	DocumentReviewRequestSchema,
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
@@ -954,5 +955,107 @@ describe("RemoveDocumentReviewFileSchema", () => {
 				reason: "  Wrong copy  ",
 			}).success
 		).toBe(true)
+	})
+})
+
+describe("per-document notarization mode (FEAT-030)", () => {
+	const principal = { partyIndex: 0, name: "Ana Cruz", signedAt: null, signedLocation: null }
+	const witness = (index: number) => ({
+		partyIndex: index,
+		name: ["", "Maria Santos", "Jose Reyes"][index] ?? "Maria Santos",
+		role: "witness" as const,
+		email: `w${index}@example.com`,
+		signedAt: null,
+		signedLocation: null,
+	})
+	const doc1 = {
+		mode: "pre_signed" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		notarizationMode: "in_person" as const,
+		parties: [
+			{
+				...principal,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+			{ ...witness(1), signingStatus: "to_sign" as const },
+		],
+	}
+	const doc2 = {
+		mode: "live" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		notarizationMode: "remote" as const,
+		parties: [principal, witness(1)],
+	}
+	const doc3 = {
+		mode: "live" as const,
+		partyStructure: "multiple" as const,
+		principalCapacity: "individual" as const,
+		notarizationMode: "hybrid" as const,
+		parties: [
+			{ ...principal, appearanceMode: "in_person" as const },
+			{ ...witness(1), appearanceMode: "remote" as const },
+		],
+	}
+
+	it("keeps each document's own mode, party setting and signing state", () => {
+		for (const doc of [doc1, doc2, doc3]) {
+			expect(DocumentSigningDetailsInputSchema.safeParse(doc).success).toBe(true)
+		}
+		const resolved = resolveCreateFileSigning({
+			documents: [{ signingDetails: doc1 }, { signingDetails: doc2 }, { signingDetails: doc3 }],
+		})
+		const [one, two, three] = resolved.files.map(file => file.clientSigningDetails!) as [
+			NonNullable<(typeof resolved.files)[number]["clientSigningDetails"]>,
+			NonNullable<(typeof resolved.files)[number]["clientSigningDetails"]>,
+			NonNullable<(typeof resolved.files)[number]["clientSigningDetails"]>,
+		]
+		expect(one.notarizationMode).toBe("in_person")
+		expect(one.mode).toBe("pre_signed")
+		expect(one.parties.map(party => party.signingStatus)).toEqual(["pre_signed", "to_sign"])
+		expect(two.notarizationMode).toBe("remote")
+		expect(two.mode).toBe("live")
+		expect(three.notarizationMode).toBe("hybrid")
+		expect(three.parties.map(party => party.appearanceMode)).toEqual(["in_person", "remote"])
+		expect(resolved.files.map(file => file.signingMode)).toEqual(["pre_signed", "live", "live"])
+	})
+
+	it("rejects a hybrid document until every signer has a mode", () => {
+		const missing = {
+			...doc3,
+			parties: [doc3.parties[0], { ...doc3.parties[1], appearanceMode: null }],
+		}
+		const parsed = DocumentSigningDetailsInputSchema.safeParse(missing)
+		expect(parsed.success).toBe(false)
+		expect(parsed.error?.issues[0]?.path).toEqual(["parties", 1, "appearanceMode"])
+	})
+
+	it("drops signer modes from a document that is not hybrid", () => {
+		const resolved = resolveCreateFileSigning({
+			documents: [
+				{
+					signingDetails: {
+						...doc2,
+						parties: [{ ...principal, appearanceMode: "remote" as const }, witness(1)],
+					},
+				},
+			],
+		})
+		expect(resolved.files[0]!.clientSigningDetails!.parties[0]!.appearanceMode).toBeNull()
+	})
+
+	it("still reads older rows without a mode", () => {
+		const { notarizationMode: _mode, ...legacy } = doc2
+		expect(DocumentSigningDetailsSchema.safeParse(legacy).success).toBe(true)
+	})
+
+	it("labels modes", () => {
+		expect(documentNotarizationModeLabel("in_person")).toBe("IEN")
+		expect(documentNotarizationModeLabel("remote")).toBe("REN")
+		expect(documentNotarizationModeLabel("hybrid")).toBe("Hybrid")
+		expect(documentNotarizationModeLabel(null)).toBeNull()
 	})
 })

@@ -6,6 +6,7 @@ import {
 	signingPartyDisplayName,
 	signingPartyEmailLabel,
 	type AttestationPrincipalCapacity,
+	type DocumentNotarizationMode,
 	type DocumentSigningDetails,
 	type DocumentSigningPartyDetail,
 	type PartySigningStatus,
@@ -34,6 +35,7 @@ import {
 
 import {
 	createEmptyParty,
+	effectiveDocumentNotarizationMode,
 	normalizeSigningDetails,
 	switchSigningMode,
 	validateSigningDetails,
@@ -47,6 +49,17 @@ const ADDED_PARTY_ROLES = [
 const PARTY_SIGNING_STATUS_OPTIONS = [
 	{ value: "pre_signed", label: "Pre-signed" },
 	{ value: "to_sign", label: "To sign (signs during session)" },
+] as const
+
+const NOTARIZATION_MODE_OPTIONS = [
+	{ value: "in_person", label: "IEN (in person)" },
+	{ value: "remote", label: "REN (remote)" },
+	{ value: "hybrid", label: "Hybrid (mode per signer)" },
+] as const
+
+const SIGNER_MODE_OPTIONS = [
+	{ value: "in_person", label: "IEN" },
+	{ value: "remote", label: "REN" },
 ] as const
 
 function partySigningStatusLabel(status: string | null): string {
@@ -70,6 +83,11 @@ interface DocumentSigningDetailsStepProps {
 	disabled?: boolean
 	/** Party structure chosen in the upload's first step; hides the in-card picker. */
 	lockedPartyStructure?: DocumentSigningDetails["partyStructure"]
+	/**
+	 * Multi-document uploads: show this document's own notarization mode (IEN, REN,
+	 * or hybrid with a mode per signer). It starts from the upload's session mode.
+	 */
+	showNotarizationMode?: boolean
 }
 
 export function DocumentSigningDetailsStep({
@@ -82,10 +100,15 @@ export function DocumentSigningDetailsStep({
 	sessionMode,
 	disabled = false,
 	lockedPartyStructure,
+	showNotarizationMode = false,
 }: DocumentSigningDetailsStepProps) {
-	const representativeAvailable = sessionMode !== "remote"
+	const documentMode = showNotarizationMode
+		? effectiveDocumentNotarizationMode(value, sessionMode)
+		: (sessionMode ?? null)
+	const representativeAvailable = documentMode !== "remote"
 	const normalized = normalizeSigningDetails({
 		...value,
+		...(showNotarizationMode && documentMode ? { notarizationMode: documentMode } : {}),
 		partyStructure: lockedPartyStructure ?? value.partyStructure,
 		principalCapacity: representativeAvailable ? value.principalCapacity : "individual",
 		parties: value.parties.map((party, index) =>
@@ -133,6 +156,34 @@ export function DocumentSigningDetailsStep({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-6">
+				{showNotarizationMode ? (
+					<div className="space-y-2">
+						<Label id={`${idPrefix}upload-notarization-mode`}>Notarization mode</Label>
+						<RadioGroup
+							value={normalized.notarizationMode ?? null}
+							onValueChange={mode =>
+								update({
+									...normalized,
+									notarizationMode: mode as DocumentNotarizationMode,
+								})
+							}
+							disabled={disabled}
+							aria-labelledby={`${idPrefix}upload-notarization-mode`}
+							className="grid gap-3 sm:grid-cols-3"
+						>
+							{NOTARIZATION_MODE_OPTIONS.map(option => (
+								<Label
+									key={option.value}
+									className="flex cursor-pointer items-center gap-2 rounded-md border p-3"
+								>
+									<RadioGroupItem value={option.value} aria-label={option.label} />
+									{option.label}
+								</Label>
+							))}
+						</RadioGroup>
+					</div>
+				) : null}
+
 				<div className="space-y-2">
 					<Label>Document status</Label>
 					<RadioGroup
@@ -142,11 +193,14 @@ export function DocumentSigningDetailsStep({
 						className="grid gap-3 sm:grid-cols-2"
 					>
 						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="live" />
+							<RadioGroupItem
+								value="live"
+								aria-label="For signing during the notarization session"
+							/>
 							For signing during the notarization session
 						</Label>
 						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="pre_signed" />
+							<RadioGroupItem value="pre_signed" aria-label="Already pre-signed" />
 							Already pre-signed
 						</Label>
 					</RadioGroup>
@@ -171,11 +225,11 @@ export function DocumentSigningDetailsStep({
 							className="grid gap-3 sm:grid-cols-2"
 						>
 							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-								<RadioGroupItem value="individual" />
+								<RadioGroupItem value="individual" aria-label="One principal" />
 								One principal
 							</Label>
 							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-								<RadioGroupItem value="multiple" />
+								<RadioGroupItem value="multiple" aria-label="Multiple parties" />
 								Multiple parties
 							</Label>
 						</RadioGroup>
@@ -304,6 +358,36 @@ export function DocumentSigningDetailsStep({
 										onChange={event => updateParty(index, { email: event.target.value })}
 										disabled={disabled}
 									/>
+								</div>
+							) : null}
+							{normalized.notarizationMode === "hybrid" ? (
+								<div className="space-y-1.5">
+									<Label id={`${idPrefix}upload-party-mode-${index}`}>Signer mode</Label>
+									<RadioGroup
+										value={party.appearanceMode ?? null}
+										onValueChange={mode =>
+											updateParty(index, {
+												appearanceMode: mode as "in_person" | "remote",
+											})
+										}
+										disabled={disabled}
+										aria-labelledby={`${idPrefix}upload-party-mode-${index}`}
+										aria-required
+										className="grid gap-2 sm:grid-cols-2"
+									>
+										{SIGNER_MODE_OPTIONS.map(option => (
+											<Label
+												key={option.value}
+												className="flex cursor-pointer items-center gap-2 rounded-md border p-3"
+											>
+												<RadioGroupItem
+													value={option.value}
+													aria-label={`Party ${index + 1} ${option.label}`}
+												/>
+												{option.label}
+											</Label>
+										))}
+									</RadioGroup>
 								</div>
 							) : null}
 							{perPartySigningStatus ? (

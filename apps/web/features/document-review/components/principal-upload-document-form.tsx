@@ -48,6 +48,8 @@ import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-sc
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	createDefaultSigningDetails,
+	effectiveDocumentNotarizationMode,
+	normalizeSigningDetails,
 	validateSigningDetails,
 	type UploadPartyStructure,
 } from "../lib/document-signing-details"
@@ -323,7 +325,9 @@ export function PrincipalUploadDocumentForm({
 					changed = true
 				}
 				const principalCapacity =
-					sessionMode === "remote" ? "individual" : existing.principalCapacity
+					effectiveDocumentNotarizationMode(existing, sessionMode) === "remote"
+						? "individual"
+						: existing.principalCapacity
 				if (principalCapacity !== existing.principalCapacity) changed = true
 				next[doc.fileObjectId] =
 					parties === existing.parties && principalCapacity === existing.principalCapacity
@@ -339,6 +343,17 @@ export function PrincipalUploadDocumentForm({
 			signingByFile[fileObjectId] ??
 			createDefaultSigningDetails(profile?.name ?? "", partyStructure ?? "individual")
 		)
+	}
+
+	/** Several documents: each one carries its own party setting and notarization mode. */
+	const perDocumentSettings = uploadedDocs.length > 1 && appointmentPurpose !== "consultation"
+
+	/** Signing details as they are validated and sent, with the document's own mode filled in. */
+	function submittedSigningDetailsFor(fileObjectId: string): DocumentSigningDetails {
+		const details = signingDetailsFor(fileObjectId)
+		if (!perDocumentSettings) return details
+		const notarizationMode = effectiveDocumentNotarizationMode(details, sessionMode)
+		return normalizeSigningDetails(notarizationMode ? { ...details, notarizationMode } : details)
 	}
 
 	function choosePartyStructure(next: UploadPartyStructure) {
@@ -410,7 +425,7 @@ export function PrincipalUploadDocumentForm({
 		const errors: string[] = []
 		for (const doc of uploadedDocs) {
 			const label = doc.displayName?.trim() || "Document"
-			const signing = validateSigningDetails(signingDetailsFor(doc.fileObjectId), {
+			const signing = validateSigningDetails(submittedSigningDetailsFor(doc.fileObjectId), {
 				clientEmail: profile?.email,
 				requireWitnessEmail: sessionMode !== "hybrid",
 			})
@@ -505,7 +520,7 @@ export function PrincipalUploadDocumentForm({
 								}
 							: {}),
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
-						signingDetails: signingDetailsFor(doc.fileObjectId),
+						signingDetails: submittedSigningDetailsFor(doc.fileObjectId),
 					}
 				}),
 				proposedSlots: scheduledSlotIso
@@ -817,7 +832,10 @@ export function PrincipalUploadDocumentForm({
 										clientEmail={profile?.email}
 										sessionMode={sessionMode ?? undefined}
 										disabled={createMutation.isPending}
-										lockedPartyStructure={partyStructure ?? undefined}
+										lockedPartyStructure={
+											perDocumentSettings ? undefined : (partyStructure ?? undefined)
+										}
+										showNotarizationMode={perDocumentSettings}
 									/>
 								))}
 							</div>

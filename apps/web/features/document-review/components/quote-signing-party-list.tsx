@@ -43,10 +43,13 @@ export function QuoteSigningPartyList({
 	parties,
 	signingMode,
 	expectedSessionSignerCount,
+	notarizationMode = null,
 }: {
 	parties: readonly SigningPartyStatusInput[]
 	signingMode: SessionSigningMode
 	expectedSessionSignerCount: number
+	/** The document's own mode from the upload, when set. */
+	notarizationMode?: string | null
 }) {
 	if (parties.length === 0) return null
 	const mismatch = quoteSigningPartyCountMismatch(parties, signingMode, expectedSessionSignerCount)
@@ -57,6 +60,7 @@ export function QuoteSigningPartyList({
 				parties={parties}
 				signingMode={signingMode}
 				heading="Client signing parties"
+				notarizationMode={notarizationMode}
 			/>
 			{mismatch ? (
 				<p

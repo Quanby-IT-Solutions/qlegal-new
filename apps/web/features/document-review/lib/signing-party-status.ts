@@ -1,4 +1,5 @@
 import {
+	documentNotarizationModeLabel,
 	partySigningStatusLabel,
 	signingPartyDisplayName,
 	signingPartyRoleLabel,
@@ -16,6 +17,8 @@ export type SigningPartyStatusInput = {
 	signedAt?: string | null
 	signedLocation?: string | null
 	signingStatus?: string | null
+	/** Hybrid documents: this signer's mode (`in_person` or `remote`). */
+	appearanceMode?: string | null
 }
 
 /** Calendar date for a client-supplied signedAt, stable across time zones. */
@@ -45,6 +48,14 @@ export function signingPartyHasStatus(parties: readonly SigningPartyStatusInput[
 	return parties.some(party => partySigningStatusLabel(party.signingStatus) !== null)
 }
 
+/** True when a file's panel has something to show: party statuses or its own mode. */
+export function signingPanelApplies(
+	parties: readonly SigningPartyStatusInput[],
+	notarizationMode?: string | null
+): boolean {
+	return signingPartyHasStatus(parties) || documentNotarizationModeLabel(notarizationMode) !== null
+}
+
 /**
  * Name, role, and — for someone who already signed — place and date.
  * A party who will sign during the session keeps the place only when one was stored.
@@ -68,7 +79,10 @@ export function signingPartyStatusLine(
 
 /** Review file fields the ENP Review dialog needs for the per-party signing status list. */
 export type EnpReviewSigningFile = {
-	clientSigningDetails?: { parties: readonly SigningPartyStatusInput[] } | null
+	clientSigningDetails?: {
+		parties: readonly SigningPartyStatusInput[]
+		notarizationMode?: string | null
+	} | null
 	clientSigningMode?: SessionSigningMode | null
 	signingMode?: SessionSigningMode | null
 }
@@ -77,9 +91,14 @@ export type EnpReviewSigningFile = {
 export function enpReviewSigningFields(
 	file: EnpReviewSigningFile | null | undefined,
 	requestSigningMode?: SessionSigningMode | null
-): { signingParties: readonly SigningPartyStatusInput[]; signingMode: SessionSigningMode } {
+): {
+	signingParties: readonly SigningPartyStatusInput[]
+	signingMode: SessionSigningMode
+	notarizationMode: string | null
+} {
 	return {
 		signingParties: file?.clientSigningDetails?.parties ?? [],
+		notarizationMode: file?.clientSigningDetails?.notarizationMode ?? null,
 		signingMode: file?.clientSigningMode ?? file?.signingMode ?? requestSigningMode ?? "live",
 	}
 }

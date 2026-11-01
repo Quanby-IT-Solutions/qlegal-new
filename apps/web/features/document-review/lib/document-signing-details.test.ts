@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	createDefaultSigningDetails,
 	createEmptyParty,
+	effectiveDocumentNotarizationMode,
 	normalizeSigningDetails,
 	switchSigningMode,
 	validateSigningDetails,
@@ -375,5 +376,43 @@ describe("document signing details", () => {
 		expect(multiple.parties[1]!.name).toBe("")
 
 		expect(createDefaultSigningDetails().partyStructure).toBe("individual")
+	})
+})
+
+describe("per-document notarization mode", () => {
+	function hybridDoc(secondMode: "in_person" | "remote" | null) {
+		const base = createDefaultSigningDetails("Ana Cruz", "multiple", "hybrid")
+		return {
+			...base,
+			parties: [
+				{ ...base.parties[0]!, appearanceMode: "in_person" as const },
+				{
+					...base.parties[1]!,
+					name: "Maria Santos",
+					email: "maria@example.com",
+					appearanceMode: secondMode,
+				},
+			],
+		}
+	}
+
+	it("blocks a hybrid document until every signer has IEN or REN", () => {
+		const missing = validateSigningDetails(hybridDoc(null))
+		expect(missing.valid).toBe(false)
+		expect(missing.errors).toContain("Party 2: Choose IEN or REN for this signer.")
+		expect(validateSigningDetails(hybridDoc("remote")).valid).toBe(true)
+	})
+
+	it("clears signer modes when the document is not hybrid", () => {
+		const remote = normalizeSigningDetails({ ...hybridDoc("remote"), notarizationMode: "remote" })
+		expect(remote.parties.map(party => party.appearanceMode)).toEqual([null, null])
+	})
+
+	it("falls back to the upload's session mode", () => {
+		expect(effectiveDocumentNotarizationMode({}, "remote")).toBe("remote")
+		expect(effectiveDocumentNotarizationMode({ notarizationMode: "hybrid" }, "remote")).toBe(
+			"hybrid"
+		)
+		expect(createDefaultSigningDetails("Ana").notarizationMode).toBeUndefined()
 	})
 })
