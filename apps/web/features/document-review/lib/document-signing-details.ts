@@ -29,7 +29,7 @@ export type UploadPartyStructure = DocumentSigningDetails["partyStructure"]
 
 /**
  * Fresh signing details for one uploaded document. The party structure comes from
- * the upload's first step (single or multiple parties); multiple starts with the
+ * the document-details step (single or multiple parties); multiple starts with the
  * principal plus one empty party so the uploader can add the rest.
  */
 export function createDefaultSigningDetails(

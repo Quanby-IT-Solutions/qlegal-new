@@ -70,8 +70,8 @@ function toWinAnsi(value: string): string {
 		.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-	const words = toWinAnsi(text).split(/\s+/).filter(Boolean)
+function wrapParagraph(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const words = text.split(/\s+/).filter(Boolean)
 	if (words.length === 0) return [""]
 	const lines: string[] = []
 	let line = ""
@@ -93,6 +93,12 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 	}
 	if (line) lines.push(line)
 	return lines
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const paragraphs = toWinAnsi(text).split("\n")
+	const lines = paragraphs.flatMap(paragraph => wrapParagraph(paragraph, font, size, maxWidth))
+	return lines.length > 0 ? lines : [""]
 }
 
 export type EnbCertificationSegment = {
@@ -258,12 +264,11 @@ function signatures(act: RegistryAct, witness: boolean): string {
 		: "[pending signature]"
 }
 
-/**
- * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status,
- * never the file name.
- */
-export function documentDescription(act: Pick<RegistryAct, "signingMode">): string {
-	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+/** Document title, then Pre-signed or For Signature on the next line. */
+export function documentDescription(act: Pick<RegistryAct, "title" | "signingMode">): string {
+	const title = act.title.trim()
+	const status = act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+	return title ? `${title}\n${status}` : status
 }
 
 function partiesLocation(act: RegistryAct): string {

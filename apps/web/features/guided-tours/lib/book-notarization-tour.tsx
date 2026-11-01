@@ -37,21 +37,21 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.users,
-			title: "Single or multiple parties",
-			content:
-				"Start by choosing whether only you sign the document or several parties sign it. For this demo, we'll continue with a single party.",
-			selector: `#${tourAnchors.uploadPartyStructure}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
 				"Drag and drop PDF files here or use Choose files. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
+		},
+		{
+			...dialogStepOptions,
+			icon: tourIcon.users,
+			title: "Single or multiple parties",
+			content:
+				"On the next step, choose whether only you sign the document or several parties sign it. For this demo, we'll continue with a single party.",
+			selector: `#${tourAnchors.uploadPartyStructure}`,
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,

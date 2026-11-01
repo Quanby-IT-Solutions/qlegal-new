@@ -189,16 +189,16 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/**
- * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status.
- * The file name and the combined "Signed/For Signature" text are not printed.
- */
+/** Signing line under the document title. Live and unknown modes both read "For Signature". */
 export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
 	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
 }
 
 function documentDescriptionCell(act: RegistryAct): string {
-	return text(documentSigningStatusLabel(act))
+	const title = act.documentTitle.trim()
+	const status = text(documentSigningStatusLabel(act))
+	if (!title) return status
+	return `${text(title)}<br />${status}`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

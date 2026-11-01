@@ -262,12 +262,18 @@ function horizontalRuleWidths(content: string): number[] {
 }
 
 describe("Electronic Notarial Book document title column", () => {
-	it("prints only Pre-signed for a pre-signed entry", () => {
-		expect(documentDescription({ signingMode: "pre_signed" })).toBe("Pre-signed")
+	it("prints the document title and Pre-signed for a pre-signed entry", () => {
+		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: "pre_signed" })).toBe(
+			"Calling Cards.pdf\nPre-signed"
+		)
 	})
 
-	it("prints only For Signature for an entry signed in the session or with no stored mode", () => {
-		expect(documentDescription({ signingMode: "live" })).toBe("For Signature")
-		expect(documentDescription({ signingMode: null })).toBe("For Signature")
+	it("prints the document title and For Signature for an entry signed in the session or with no stored mode", () => {
+		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: "live" })).toBe(
+			"Calling Cards.pdf\nFor Signature"
+		)
+		expect(documentDescription({ title: "Calling Cards.pdf", signingMode: null })).toBe(
+			"Calling Cards.pdf\nFor Signature"
+		)
 	})
 })
