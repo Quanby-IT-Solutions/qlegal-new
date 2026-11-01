@@ -3,6 +3,7 @@ import {
 	enpRemarksForNotarialBook,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
 	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type UserProfile,
@@ -187,16 +188,16 @@ function dateTimeCell(iso: string): string {
 	return `${text(date)}<br /><br />${text(time)}`
 }
 
-/**
- * DOCUMENT TITLE OR DESCRIPTION column (BUG-022): only the act's signing status.
- * The file name and the combined "Signed/For Signature" text are not printed.
- */
+/** Status line of the DOCUMENT TITLE OR DESCRIPTION column: "Pre-signed" or "For Signature". */
 export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
-	return act.signingMode === "pre_signed" ? "Pre-signed" : "For Signature"
+	return notarialBookDocumentStatusLines({ signingMode: act.signingMode })[0]!
 }
 
+/** One status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
 function documentDescriptionCell(act: RegistryAct): string {
-	return text(documentSigningStatusLabel(act))
+	const [status, ...details] = notarialBookDocumentStatusLines(act)
+	if (details.length === 0) return text(status!)
+	return `${text(status!)}<div class="muted">${lines(details)}</div>`
 }
 
 /** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */

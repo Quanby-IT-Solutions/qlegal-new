@@ -70,7 +70,7 @@ function registerAct(purposeOfNotarization: string | null): RegistryAct {
 describe("buildNotarialRegisterHtml document title", () => {
 	const fileTitle = "Calling Cards.pdf"
 
-	it("prints only Pre-signed for a pre-signed entry", () => {
+	it("prints Pre-signed with its date and place, never the file name", () => {
 		const html = buildNotarialRegisterHtml(
 			[
 				{
@@ -83,7 +83,9 @@ describe("buildNotarialRegisterHtml document title", () => {
 			{ profile, assetOrigin: "https://example.test" }
 		)
 
-		expect(html).toContain('<td class="manual">Pre-signed</td>')
+		expect(html).toContain(
+			'<td class="manual">Pre-signed<div class="muted">Signed 21 October 2026, Quezon City</div></td>'
+		)
 		expect(html).not.toContain(fileTitle)
 		expect(html).not.toContain("Signed/For Signature")
 		expect(html).not.toContain("For Signature")
@@ -446,5 +448,55 @@ describe("buildNotarialRegisterHtml principal column", () => {
 		expect(html).toContain("Ana Cruz<br />Address not on file")
 		expect(html).toContain("ID type not recorded")
 		expect(html).not.toContain("Evidence of identity on file")
+	})
+})
+
+describe("buildNotarialRegisterHtml pre-signed date and place", () => {
+	const opts = { profile, assetOrigin: "https://example.test" }
+
+	it("lists each party's signing date and place under Pre-signed", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					signingMode: "pre_signed",
+					preSignedFacts: [
+						{ signedAt: "2026-10-21", signedLocation: "Quezon City" },
+						{ signedAt: "2026-10-22", signedLocation: "Makati" },
+					],
+				},
+			],
+			opts
+		)
+		expect(html).toContain(
+			'<td class="manual">Pre-signed<div class="muted">Signed 21 October 2026, Quezon City<br />Signed 22 October 2026, Makati</div></td>'
+		)
+		expect(html).not.toContain("For Signature")
+	})
+
+	it("says what is missing on a pre-signed entry", () => {
+		const html = buildNotarialRegisterHtml(
+			[{ ...registerAct(null), signingMode: "pre_signed", preSignedFacts: [] }],
+			opts
+		)
+		expect(html).toContain(
+			'<td class="manual">Pre-signed<div class="muted">Signed date not recorded, place not recorded</div></td>'
+		)
+	})
+
+	it("never adds a date or place to For Signature", () => {
+		const html = buildNotarialRegisterHtml(
+			[
+				{
+					...registerAct(null),
+					signingMode: "live",
+					preSignedFacts: [{ signedAt: "2026-10-21", signedLocation: "Quezon City" }],
+				},
+			],
+			opts
+		)
+		expect(html).toContain('<td class="manual">For Signature</td>')
+		expect(html).not.toContain("Quezon City")
+		expect(html).not.toContain("Pre-signed")
 	})
 })
