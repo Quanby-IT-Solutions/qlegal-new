@@ -54,16 +54,16 @@ export function ConsultationRescheduleDialog({
 			<DialogContent className="flex w-full max-w-[calc(100%-2rem)] flex-col overflow-x-hidden sm:max-w-lg">
 				<DialogHeader className="min-w-0 pr-8">
 					<DialogTitle>Reschedule consultation</DialogTitle>
-					<DialogDescription className="break-words [overflow-wrap:anywhere]">
+					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Pick a new meeting time
 						{appointment?.title ? ` for ${appointment.title}` : ""}.
 					</DialogDescription>
 				</DialogHeader>
 
 				{appointment ? (
-					<div className="w-full min-w-0 max-w-full space-y-3">
+					<div className="w-full max-w-full min-w-0 space-y-3">
 						{isLive ? (
-							<div className="min-w-0 break-words rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100">
+							<div className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm break-words text-amber-950 dark:text-amber-100">
 								This consultation is in session. Saving a new schedule ends the live room and
 								returns the appointment to confirmed so Start consultation opens for the new time.
 							</div>

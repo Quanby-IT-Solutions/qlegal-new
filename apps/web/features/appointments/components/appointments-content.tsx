@@ -475,7 +475,7 @@ export function AppointmentsContent({
 								<div
 									key={a.id}
 									className={cn(
-										"bg-card shadow-xs overflow-hidden rounded-xl border",
+										"bg-card overflow-hidden rounded-xl border shadow-xs",
 										clientRenderLayout === "grid" && "h-full"
 									)}
 								>
@@ -682,7 +682,7 @@ function ClientAppointmentsSkeleton({ layout }: { layout: ClientAppointmentsLayo
 					<div
 						key={index}
 						className={cn(
-							"bg-card shadow-xs overflow-hidden rounded-xl border",
+							"bg-card overflow-hidden rounded-xl border shadow-xs",
 							layout === "grid" && "h-full"
 						)}
 					>
