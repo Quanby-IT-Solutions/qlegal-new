@@ -5531,7 +5531,8 @@ export class AppointmentsService {
 
 	/**
 	 * Live meetings whose booked time is up: the room's `meeting_ends_at` has passed.
-	 * Consultations and in-person sessions have no end time and are never listed.
+	 * Remote consultations are included: their booked end time is saved on the room.
+	 * In-person sessions have no end time and are never listed.
 	 */
 	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
 		// Leave a short window after the clock hits zero so the ENP can add another 30 minutes.

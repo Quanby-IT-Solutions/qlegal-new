@@ -127,7 +127,9 @@ export function MeetingRenCountdown({
 	React.useEffect(() => {
 		if (!endsAtMs) return
 		const remaining = Math.ceil((endsAtMs - nowMs) / 1000)
-		const due = timeWarningsFor(variant).filter(w => remaining <= w.atSeconds).at(-1)
+		const due = timeWarningsFor(variant)
+			.filter(w => remaining <= w.atSeconds)
+			.at(-1)
 		if (!due) return
 		const last = warnedRef.current
 		if (last && last.endsAtMs === endsAtMs && last.atSeconds <= due.atSeconds) return
