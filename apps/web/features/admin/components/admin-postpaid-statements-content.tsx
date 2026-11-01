@@ -273,7 +273,12 @@ export function AdminPostpaidStatementsContent() {
 											{formatQreditsLabel(statement.usageTokens)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{formatPhpAmount(statement.amountPhp)}
+											<div>{formatPhpAmount(statement.amountPhp)}</div>
+											{statement.vatPhp > 0 ? (
+												<div className="text-muted-foreground text-xs">
+													incl. {formatPhpAmount(statement.vatPhp)} VAT
+												</div>
+											) : null}
 										</TableCell>
 										<TableCell>
 											<Badge variant={badge.variant}>{badge.label}</Badge>
