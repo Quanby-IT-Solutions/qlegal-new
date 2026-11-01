@@ -991,9 +991,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 													</p>
 												) : null}
 											</div>
-											{row.feePhp !== null ? (
-												<p className="shrink-0 font-medium">{formatPhp(row.feePhp)}</p>
-											) : null}
 										</button>
 									</li>
 								)
