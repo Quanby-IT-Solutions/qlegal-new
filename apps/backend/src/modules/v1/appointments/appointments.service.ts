@@ -310,6 +310,7 @@ import {
 	sessionSlotRolesMatch,
 } from "./lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
+import { resolveAppointmentListQuoteTotalPhp } from "./lib/resolve-appointment-list-quote-total"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
@@ -9448,6 +9449,7 @@ export class AppointmentsService {
 					approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
 					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 					quoteExternalPaidFeePhp: documentReviewRequests.quoteExternalPaidFeePhp,
+					quoteFeePhp: documentReviewRequests.quoteFeePhp,
 					clientPhoneE164: documentReviewRequests.clientPhoneE164,
 				})
 				.from(documentReviewRequests)
@@ -9473,6 +9475,7 @@ export class AppointmentsService {
 				.where(inArray(enpProfiles.userId, clientIds)),
 		])
 		const reviewFeeByAppointmentId = new Map<string, number>()
+		const reviewQuoteFeeByAppointmentId = new Map<string, number>()
 		const reviewPhoneByAppointmentId = new Map<string, string>()
 		for (const review of reviewExternalFees) {
 			const fee = review.quoteExternalPaidFeePhp
@@ -9480,6 +9483,16 @@ export class AppointmentsService {
 				if (review.approvedAppointmentId)
 					reviewFeeByAppointmentId.set(review.approvedAppointmentId, fee)
 				if (review.quoteAppointmentId) reviewFeeByAppointmentId.set(review.quoteAppointmentId, fee)
+			}
+			const quoteFee =
+				typeof review.quoteFeePhp === "number" && review.quoteFeePhp > 0
+					? Math.floor(review.quoteFeePhp)
+					: 0
+			if (quoteFee > 0) {
+				if (review.approvedAppointmentId)
+					reviewQuoteFeeByAppointmentId.set(review.approvedAppointmentId, quoteFee)
+				if (review.quoteAppointmentId)
+					reviewQuoteFeeByAppointmentId.set(review.quoteAppointmentId, quoteFee)
 			}
 			const phone = review.clientPhoneE164?.trim()
 			if (!phone) continue
@@ -9607,7 +9620,13 @@ export class AppointmentsService {
 						: (reviewFeeByAppointmentId.get(row.id) ?? null),
 				quoteBillingCompanyId: row.quoteBillingCompanyId ?? null,
 				quotePaymentChannel: row.quotePaymentChannel ?? null,
-				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				quoteTotalPhp:
+					row.quoteSentAt !== null
+						? resolveAppointmentListQuoteTotalPhp({
+								docsFeePhp: feeTotalMap.get(row.id) ?? 0,
+								reviewQuoteFeePhp: reviewQuoteFeeByAppointmentId.get(row.id) ?? 0,
+							})
+						: null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
