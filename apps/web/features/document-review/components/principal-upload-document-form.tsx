@@ -30,7 +30,11 @@ import { ConsultationDisclaimer } from "@/features/consultation/components/consu
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
-import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	BOOK_NOTARIZATION_TOUR,
+	tourAnchors,
+	UPLOAD_FORM_TOUR_STEP_INDEX,
+} from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -147,7 +151,7 @@ export function PrincipalUploadDocumentForm({
 	const router = useRouter()
 	const kycPathname = usePathname()
 	const kycSearchParams = useSearchParams()
-	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
+	const { currentTour, currentStep, isNextStepVisible, closeNextStep } = useNextStep()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -348,6 +352,21 @@ export function PrincipalUploadDocumentForm({
 	function notarizationDetailsFor(fileObjectId: string): NotarizationDocumentDetails {
 		return notarizationByFile[fileObjectId] ?? createInitialNotarizationDocumentDetails()
 	}
+
+	// Book Notarization tour: once it moves past the party step, default to a single
+	// party and show the request step so the dropzone and mode anchors exist.
+	const tourPastPartyStep =
+		currentTour === BOOK_NOTARIZATION_TOUR &&
+		isNextStepVisible &&
+		currentStep > UPLOAD_FORM_TOUR_STEP_INDEX
+	React.useEffect(() => {
+		if (!tourPastPartyStep || wizardStep !== "parties") return
+		if (!partyStructure) {
+			setPartyStructure("individual")
+			setSigningByFile({})
+		}
+		setWizardStep("request")
+	}, [partyStructure, tourPastPartyStep, wizardStep])
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 

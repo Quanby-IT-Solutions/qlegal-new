@@ -2,6 +2,7 @@
 
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import type { UploadPartyStructure } from "../lib/document-signing-details"
 
@@ -18,7 +19,7 @@ export function DocumentPartyStructureStep({
 	disabled = false,
 }: DocumentPartyStructureStepProps) {
 	return (
-		<section className="space-y-3">
+		<section id={tourAnchors.uploadPartyStructure} className="space-y-3">
 			<div>
 				<h3 id="upload-party-structure-heading" className="text-sm font-semibold tracking-tight">
 					How many parties sign this document?

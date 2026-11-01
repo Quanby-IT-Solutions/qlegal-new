@@ -4,6 +4,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+	BOOK_NOTARIZATION_TOUR,
+	tourAnchors,
+	UPLOAD_FORM_TOUR_STEP_INDEX,
+} from "@/features/guided-tours/lib/tour-ids"
+
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 const directory = vi.hoisted(() => ({
@@ -28,10 +34,15 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => new URLSearchParams(),
 }))
 
+const tour = vi.hoisted(() => ({
+	currentTour: null as string | null,
+	currentStep: 0,
+	isNextStepVisible: false,
+}))
+
 vi.mock("nextstepjs", () => ({
 	useNextStep: () => ({
-		currentTour: null,
-		isNextStepVisible: false,
+		...tour,
 		closeNextStep: vi.fn(),
 	}),
 }))
@@ -110,6 +121,9 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		profile.name = ""
 		directory.data = []
 		createRequest.mockClear()
+		tour.currentTour = null
+		tour.currentStep = 0
+		tour.isNextStepVisible = false
 	})
 
 	it("opens notarization on the dropzone, disables Continue with no files, and shows both detail errors", async () => {
@@ -341,6 +355,29 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(
 			screen.queryByRole("button", { name: "Remove additional party 2" })
 		).not.toBeInTheDocument()
+	})
+
+	it("stays on the party step at the tour's party step, then moves to the request step", async () => {
+		tour.currentTour = BOOK_NOTARIZATION_TOUR
+		tour.isNextStepVisible = true
+		tour.currentStep = UPLOAD_FORM_TOUR_STEP_INDEX
+		const { container, rerender } = render(<PrincipalUploadDocumentForm />)
+
+		expect(screen.getByText("1 of 3")).toBeInTheDocument()
+		expect(document.getElementById(tourAnchors.uploadPartyStructure)).toBeInTheDocument()
+		expect(document.getElementById(tourAnchors.documentUpload)).toBeNull()
+
+		tour.currentStep = UPLOAD_FORM_TOUR_STEP_INDEX + 1
+		rerender(<PrincipalUploadDocumentForm />)
+
+		await waitFor(() => expect(screen.getByText("2 of 3")).toBeInTheDocument())
+		expect(document.getElementById(tourAnchors.documentUpload)).toBeInTheDocument()
+		expect(container.querySelector('input[type="file"]')).toBeTruthy()
+
+		tour.isNextStepVisible = false
+		rerender(<PrincipalUploadDocumentForm />)
+		await userEvent.setup().click(screen.getByRole("button", { name: "Back" }))
+		expect(screen.getByRole("radio", { name: "Single party" })).toBeChecked()
 	})
 
 	it("keeps consultations on a single request step", () => {

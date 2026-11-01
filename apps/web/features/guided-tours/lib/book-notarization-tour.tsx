@@ -37,6 +37,15 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
+			icon: tourIcon.users,
+			title: "Single or multiple parties",
+			content:
+				"Start by choosing whether only you sign the document or several parties sign it. For this demo, we'll continue with a single party.",
+			selector: `#${tourAnchors.uploadPartyStructure}`,
+			side: "bottom",
+		},
+		{
+			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:

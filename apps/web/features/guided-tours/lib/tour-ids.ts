@@ -32,6 +32,7 @@ export const tourAnchors = {
 	notesOptional: "tour-notes-optional",
 	preSignedCheckbox: "tour-pre-signed-checkbox",
 	documentUpload: "tour-document-upload",
+	uploadPartyStructure: "tour-upload-party-structure",
 	submitUpload: "tour-submit-upload",
 	enpAppointmentsNav: "tour-enp-appointments-nav",
 	enpSidebarDashboard: "tour-enp-sidebar-dashboard",
