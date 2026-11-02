@@ -258,4 +258,13 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(finalize).toContain("approveForQuicksign")
 		expect(finalize).toContain("approvedAppointmentId: appointmentId")
 	})
+
+	it("copies BIR eDST receipt fields when promoting review files onto appointment documents", () => {
+		expect(source).toContain("edstTransactionNo: documentReviewRequestFiles.edstTransactionNo")
+		expect(source).toContain("edstPaidAt: documentReviewRequestFiles.edstPaidAt")
+		expect(source).toContain("edstEntryNumber: documentReviewRequestFiles.edstEntryNumber")
+		expect(source).toContain("edstTransactionNo: f.edstTransactionNo?.trim() || null")
+		expect(source).toContain("edstPaidAt: f.edstPaidAt ?? null")
+		expect(source).toContain("edstEntryNumber: f.edstEntryNumber?.trim() || null")
+	})
 })

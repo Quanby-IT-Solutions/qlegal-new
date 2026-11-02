@@ -1,4 +1,4 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Req, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -9,9 +9,13 @@ import {
 	type QlegalSessionContext,
 } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
+import { Roles } from "@/shared/decorators/roles.decorator"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { AppointmentsService } from "./appointments.service"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -59,7 +63,8 @@ function resolveQlegalContext(
 export class AppointmentsController {
 	constructor(
 		private readonly service: AppointmentsService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
 
 	@AllowAnonymous()
@@ -787,5 +792,102 @@ export class AppointmentsController {
 			const qlegal = resolveQlegalContext(context, session)
 			return this.ienAttestation.resolveSignUrl(qlegal, input.id, input.documentFileId, input.role)
 		})
+	}
+
+	@Implement(v1.appointment.createRecordingAccessExtension)
+	async createRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.createRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.create(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.submitRecordingAccessExtensionProof)
+	async submitRecordingAccessExtensionProof(@Session() session: UserSession) {
+		return implement(v1.appointment.submitRecordingAccessExtensionProof).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.submitProof(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.cancelRecordingAccessExtension)
+	async cancelRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.cancelRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.cancel(qlegal, input.paymentIntentId)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.listMyRecordingAccessExtensions)
+	async listMyRecordingAccessExtensions(@Session() session: UserSession) {
+		return implement(v1.appointment.listMyRecordingAccessExtensions).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.listMine(qlegal)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.getRecordingAccessExtensionProofUrl)
+	async getRecordingAccessExtensionProofUrl(@Session() session: UserSession) {
+		return implement(v1.appointment.getRecordingAccessExtensionProofUrl).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.getProofUrl(qlegal, input.paymentIntentId)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminListRecordingAccessExtensions)
+	async adminListRecordingAccessExtensions() {
+		return implement(v1.appointment.adminListRecordingAccessExtensions).handler(
+			async ({ input }) => {
+				return this.recordingAccessExtensions.adminList(input)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminConfirmRecordingAccessExtension)
+	async adminConfirmRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.adminConfirmRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminConfirm(
+					input.paymentIntentId,
+					qlegal.userId
+				)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminRejectRecordingAccessExtension)
+	async adminRejectRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.adminRejectRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminReject(
+					input.paymentIntentId,
+					input.reason,
+					qlegal.userId
+				)
+			}
+		)
 	}
 }

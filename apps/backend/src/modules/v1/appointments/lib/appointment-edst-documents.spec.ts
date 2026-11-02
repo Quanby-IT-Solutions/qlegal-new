@@ -30,4 +30,16 @@ describe("appointment-edst-documents", () => {
 		expect(source).toMatch(/syncEdstColumns\(enpUserId,/)
 		expect(source).toMatch(/loadAllocationCursor\(enpUserId,/)
 	})
+
+	it("syncs the receipt onto the QuickSign/meeting copy file as well as the upload", () => {
+		expect(source).toMatch(/linkedEdstFileObjectIds/)
+		expect(source).toMatch(/quicksignProjects\.documentFileObjectId/)
+		expect(source).toMatch(/documentReviewRequestFiles\.quicksignProjectId/)
+	})
+
+	it("clears unplotted draft DocOnChain UUIDs after a receipt save so the stamp can rebuild", () => {
+		expect(source).toMatch(/doconchainProjectUuid: null/)
+		expect(source).toMatch(/values\.edstTransactionNo \|\| values\.edstPaidAt/)
+		expect(source).toMatch(/isNull\(quicksignProjects\.plotCompletedAt\)/)
+	})
 })

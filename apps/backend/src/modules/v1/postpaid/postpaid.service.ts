@@ -29,7 +29,11 @@ import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
-import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import {
+	assertPostpaidStatementPaymentEnabled,
+	isPostpaidStatementPaymentEnabled,
+	loadPostpaidDefaultCreditLimitTokens,
+} from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { externalTokenPurchaseSummary } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
@@ -384,8 +388,13 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const dueAt = postpaidDueAt(now, env.POSTPAID_GRACE_DAYS)
 		const label = postpaidPeriodLabel(statement.periodStart)
 
-		const paymentsOn = await isPaymentsModuleEnabled()
-		if (!paymentsOn || !this.billeroo.isConfigured()) {
+		const [paymentsOn, statementPayOn] = await Promise.all([
+			isPaymentsModuleEnabled(),
+			isPostpaidStatementPaymentEnabled(),
+		])
+		const canCreateBillerooInvoice =
+			paymentsOn && statementPayOn && this.billeroo.isConfigured()
+		if (!canCreateBillerooInvoice) {
 			const [row] = await db
 				.update(postpaidStatements)
 				.set({
@@ -395,7 +404,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					dueAt,
 					metadata: {
 						...(statement.metadata ?? {}),
-						collection: paymentsOn ? "manual" : "bank_transfer",
+						// No Billeroo invite: bank transfer when ENP self-serve pay is on but Altpaynet/Billeroo
+						// is not; otherwise manual (admin settles / payment still locked for ENPs).
+						collection: !statementPayOn || paymentsOn ? "manual" : "bank_transfer",
 					},
 					updatedAt: now,
 				})
@@ -989,6 +1000,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				intent.provider === "external" &&
 				(intent.status === "pending" || intent.status === "processing")
 			) {
+				// In-flight transfers stay reachable even when the platform payment toggle is off.
 				return this.bankTransferStatus(intent, statement.usageTokens, remainingPhp)
 			}
 			if (intent && (intent.status === "pending" || intent.status === "processing")) {
@@ -998,6 +1010,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					.where(eq(paymentIntents.id, intent.id))
 			}
 		}
+
+		await assertPostpaidStatementPaymentEnabled()
 
 		const now = new Date()
 		const [created] = await db
@@ -1343,26 +1357,29 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const now = new Date()
 		const { periodStart, periodEnd } = postpaidPeriodContaining(now)
-		const [status, [openStatement], pendingReloadRequest] = await Promise.all([
-			loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId),
-			db
-				.select()
-				.from(postpaidStatements)
-				.where(
-					and(
-						eq(postpaidStatements.userId, ctx.userId),
-						eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId),
-						inArray(postpaidStatements.status, OPEN_STATUSES)
+		const [status, [openStatement], pendingReloadRequest, statementPaymentsEnabled] =
+			await Promise.all([
+				loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId),
+				db
+					.select()
+					.from(postpaidStatements)
+					.where(
+						and(
+							eq(postpaidStatements.userId, ctx.userId),
+							eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId),
+							inArray(postpaidStatements.status, OPEN_STATUSES)
+						)
 					)
-				)
-				.orderBy(desc(postpaidStatements.periodStart))
-				.limit(1),
-			this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId),
-		])
+					.orderBy(desc(postpaidStatements.periodStart))
+					.limit(1),
+				this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId),
+				isPostpaidStatementPaymentEnabled(),
+			])
 		const unbilledAmounts = computePostpaidStatementAmounts(status.unbilledTokens)
 		return {
 			enabled: status.moduleEnabled && status.isEnp,
 			active: status.active,
+			statementPaymentsEnabled,
 			suspended: status.suspended,
 			suspendedAt: iso(status.suspendedAt),
 			unbilledTokens: status.unbilledTokens,

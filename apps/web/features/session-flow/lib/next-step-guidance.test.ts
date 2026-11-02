@@ -95,6 +95,7 @@ describe("client next-step guidance map", () => {
 		appointmentPurpose: "notarization",
 		rejectionReason: null,
 		declineReason: null,
+		activeIenSigning: null,
 	} as const
 
 	it("has a client entry for every review lifecycle status", () => {
@@ -122,6 +123,30 @@ describe("client next-step guidance map", () => {
 		expect(clientAppointmentNextStep("quote_sent", { declineReason: null }).action).toBe(
 			"Review quote"
 		)
+	})
+
+	it("points at QChat once the IEN signing link was sent, until signing completes (SE-6)", () => {
+		const linkSent = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		})
+		expect(linkSent.action).toBe("Open QChat")
+		expect(linkSent.instruction).toMatch(/session link is in QChat/)
+		expect(linkSent.waitingOnOthers).toBe(false)
+
+		const beforeLink = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+		})
+		expect(beforeLink.action).toBeNull()
+		expect(beforeLink.instruction).not.toMatch(/link is in QChat/)
 	})
 
 	it("says the session link arrives in QChat once a meeting is approved", () => {

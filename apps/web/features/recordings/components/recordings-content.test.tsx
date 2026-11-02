@@ -17,6 +17,28 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 		variables: undefined,
 		mutateAsync: vi.fn(),
 	}),
+	useMyRecordingAccessExtensionsQuery: () => ({
+		data: { items: [] },
+		isLoading: false,
+		isError: false,
+	}),
+	useCreateRecordingAccessExtensionMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+		reset: vi.fn(),
+	}),
+	useSubmitRecordingAccessExtensionProofMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+	useCancelRecordingAccessExtensionMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/recordings/components/extend-recording-access-dialog", () => ({
+	ExtendRecordingAccessDialog: () => null,
 }))
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({

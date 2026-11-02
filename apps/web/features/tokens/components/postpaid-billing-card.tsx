@@ -182,7 +182,12 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 				) : null}
 			</div>
 
-			{open ? <PostpaidStatementPayment statement={open} /> : null}
+			{open ? (
+				<PostpaidStatementPayment
+					statement={open}
+					statementPaymentsEnabled={summary.statementPaymentsEnabled === true}
+				/>
+			) : null}
 
 			<div className="space-y-1.5">
 				<div className="flex items-baseline justify-between gap-2 text-xs">
@@ -272,7 +277,13 @@ function statementTransferStatus(statement: PostpaidStatement): TokenPurchaseSta
 	}
 }
 
-function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement }) {
+function PostpaidStatementPayment({
+	statement,
+	statementPaymentsEnabled,
+}: {
+	statement: PostpaidStatement
+	statementPaymentsEnabled: boolean
+}) {
 	const profileQ = useAuthProfileMeQuery()
 	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
 	const start = useStartPostpaidBankTransferMutation()
@@ -301,6 +312,14 @@ function PostpaidStatementPayment({ statement }: { statement: PostpaidStatement 
 					onDone={() => undefined}
 				/>
 			</div>
+		)
+	}
+
+	if (!statementPaymentsEnabled) {
+		return (
+			<p className="text-muted-foreground text-xs leading-relaxed">
+				Payment is not available yet. You can still view your usage.
+			</p>
 		)
 	}
 

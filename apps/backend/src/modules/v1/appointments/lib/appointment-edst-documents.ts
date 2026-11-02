@@ -13,6 +13,7 @@ import {
 	appointments,
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	quicksignProjects,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -106,6 +107,67 @@ function receiptValues(input: UpdateAppointmentDocumentEdst): EdstWrite {
 }
 
 /**
+ * IEN QuickSign / meeting bootstrap copies the PDF to a new fileObjectId while the receipt is
+ * saved on the original upload. Keep both IDs in the sync set so appointment rows and the
+ * certificate stamp resolver see the same BIR details.
+ */
+async function linkedEdstFileObjectIds(
+	enpUserId: string,
+	fileObjectId: string,
+	executor: EntryExecutor
+): Promise<string[]> {
+	const ids = new Set<string>([fileObjectId])
+
+	const fromReview = await executor
+		.select({ qsFileId: quicksignProjects.documentFileObjectId })
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.innerJoin(
+			quicksignProjects,
+			eq(quicksignProjects.id, documentReviewRequestFiles.quicksignProjectId)
+		)
+		.where(
+			and(
+				eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
+				eq(documentReviewRequests.enpUserId, enpUserId),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
+	for (const row of fromReview) {
+		const qsFileId = row.qsFileId?.trim()
+		if (qsFileId) ids.add(qsFileId)
+	}
+
+	const fromSigningCopy = await executor
+		.select({ reviewFileId: documentReviewRequestFiles.fileObjectId })
+		.from(quicksignProjects)
+		.innerJoin(
+			documentReviewRequestFiles,
+			eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+		)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(
+				eq(quicksignProjects.documentFileObjectId, fileObjectId),
+				eq(documentReviewRequests.enpUserId, enpUserId),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
+	for (const row of fromSigningCopy) {
+		const reviewFileId = row.reviewFileId?.trim()
+		if (reviewFileId) ids.add(reviewFileId)
+	}
+
+	return [...ids]
+}
+
+/**
  * The same uploaded file can sit on a review request and on the appointment created from it;
  * write the receipt to every row for this file so both pages and the certificate agree.
  * Queries run one at a time so this is safe inside a transaction client.
@@ -118,51 +180,74 @@ async function syncEdstColumns(
 ) {
 	if (Object.keys(values).length === 0) return
 
-	const appointmentRows = await executor
-		.select({ id: appointments.id })
-		.from(appointmentDocuments)
-		.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
-		.where(
-			and(
-				eq(appointmentDocuments.fileObjectId, fileObjectId),
-				eq(appointments.enpUserId, enpUserId)
-			)
-		)
-	const reviewRows = await executor
-		.select({ id: documentReviewRequests.id })
-		.from(documentReviewRequestFiles)
-		.innerJoin(
-			documentReviewRequests,
-			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
-		)
-		.where(
-			and(
-				eq(documentReviewRequestFiles.fileObjectId, fileObjectId),
-				eq(documentReviewRequests.enpUserId, enpUserId)
-			)
-		)
+	const fileIds = await linkedEdstFileObjectIds(enpUserId, fileObjectId, executor)
 
-	const appointmentIds = appointmentRows.map(row => row.id)
-	const reviewIds = reviewRows.map(row => row.id)
-	if (appointmentIds.length) {
-		await executor
-			.update(appointmentDocuments)
-			.set(values)
+	for (const linkedFileId of fileIds) {
+		const appointmentRows = await executor
+			.select({ id: appointments.id })
+			.from(appointmentDocuments)
+			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
 			.where(
 				and(
-					inArray(appointmentDocuments.appointmentId, appointmentIds),
-					eq(appointmentDocuments.fileObjectId, fileObjectId)
+					eq(appointmentDocuments.fileObjectId, linkedFileId),
+					eq(appointments.enpUserId, enpUserId)
 				)
 			)
-	}
-	if (reviewIds.length) {
-		await executor
-			.update(documentReviewRequestFiles)
-			.set(values)
+		const reviewRows = await executor
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
 			.where(
 				and(
-					inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
-					eq(documentReviewRequestFiles.fileObjectId, fileObjectId)
+					eq(documentReviewRequestFiles.fileObjectId, linkedFileId),
+					eq(documentReviewRequests.enpUserId, enpUserId)
+				)
+			)
+
+		const appointmentIds = appointmentRows.map(row => row.id)
+		const reviewIds = reviewRows.map(row => row.id)
+		if (appointmentIds.length) {
+			await executor
+				.update(appointmentDocuments)
+				.set(values)
+				.where(
+					and(
+						inArray(appointmentDocuments.appointmentId, appointmentIds),
+						eq(appointmentDocuments.fileObjectId, linkedFileId)
+					)
+				)
+		}
+		if (reviewIds.length) {
+			await executor
+				.update(documentReviewRequestFiles)
+				.set(values)
+				.where(
+					and(
+						inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+						eq(documentReviewRequestFiles.fileObjectId, linkedFileId)
+					)
+				)
+		}
+	}
+
+	// Receipt saves only — not entry-number locks. Unplotted drafts may hold a stamp baked
+	// before this receipt existed; drop the UUID so the next create/plot fills eDST.
+	if (values.edstTransactionNo || values.edstPaidAt) {
+		await executor
+			.update(quicksignProjects)
+			.set({
+				doconchainProjectUuid: null,
+				updatedAt: new Date(),
+			})
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, enpUserId),
+					inArray(quicksignProjects.documentFileObjectId, fileIds),
+					isNull(quicksignProjects.plotCompletedAt),
+					eq(quicksignProjects.status, "draft")
 				)
 			)
 	}

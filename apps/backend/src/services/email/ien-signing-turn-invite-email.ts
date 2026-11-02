@@ -58,6 +58,9 @@ export function buildIenSigningTurnInviteEmail(args: {
 		`${signCta}:`,
 		args.signDocumentUrl,
 		"",
+		// SE-6: the same link is delivered to the signer's QChat messages.
+		"Your session link is also in QChat — open QChat on Quanby Legal to find it.",
+		"",
 		"Quanby Legal — Electronic Notarization",
 	].join("\n")
 
@@ -98,6 +101,7 @@ export function buildIenSigningTurnInviteEmail(args: {
             <a href="${escapeHtml(args.signDocumentUrl)}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
               ${escapeHtml(signCta)}
             </a>
+            <p style="margin:12px 0 0;color:#8892a4;font-size:13px;">Your session link is also in QChat — open QChat on Quanby Legal to find it.</p>
           </td></tr>
         </table>
       </td>

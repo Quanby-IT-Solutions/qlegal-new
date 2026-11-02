@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
 import { EDST_HEADER, normalizeEdstAtcCode, normalizeEdstCount } from "@repo/contracts"
 import {
@@ -44,6 +44,8 @@ import type {
 	DoconchainElectronicNotaryFields,
 	DoconchainStampSigner,
 } from "@/utils/build-doconchain-document-stamp"
+
+import { pickBestEdstReceipt } from "./edst-receipt-pick"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 
@@ -196,7 +198,44 @@ async function loadDocumentContext(args: {
 			.limit(1)
 			.then(rows => rows[0]),
 	])
-	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
+
+	/**
+	 * IEN QuickSign copies the PDF to a new file for signing while the BIR receipt stays on the
+	 * original review upload. Follow the project link so the certificate stamp still finds it.
+	 */
+	const reviewViaQuicksign = quicksign
+		? await db
+				.select({
+					documentType: documentReviewRequestFiles.documentType,
+					notarizationType: documentReviewRequestFiles.notarizationType,
+					edstCount: documentReviewRequestFiles.edstCount,
+					transactionNo: documentReviewRequestFiles.edstTransactionNo,
+					paidAt: documentReviewRequestFiles.edstPaidAt,
+					amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+					atcCode: documentReviewRequestFiles.edstAtcCode,
+				})
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.quicksignProjectId, quicksign.id),
+						isNull(documentReviewRequestFiles.removedAt)
+					)
+				)
+				.orderBy(asc(documentReviewRequestFiles.sortOrder))
+				.limit(1)
+				.then(rows => rows[0])
+		: undefined
+
+	const reviewViaQsReceipt = reviewViaQuicksign
+		? {
+				transactionNo: reviewViaQuicksign.transactionNo,
+				paidAt: reviewViaQuicksign.paidAt,
+				amountCentavos: reviewViaQuicksign.amountCentavos,
+				atcCode: reviewViaQuicksign.atcCode,
+			}
+		: null
+
+	const edstReceipt = pickBestEdstReceipt(apptEdstReceipt, reviewEdstReceipt, reviewViaQsReceipt)
 
 	const quicksignDocType = quicksign
 		? await db
@@ -216,14 +255,20 @@ async function loadDocumentContext(args: {
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(reviewViaQuicksign?.documentType) ||
 			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
 		// The session file is the act the ENP confirmed. A review row can still say jurat
 		// after they change the quote, and an affidavit filename must not replace it.
 		notarizationType:
-			trimmed(apptDoc?.notarizationType) || trimmed(reviewDoc?.notarizationType) || null,
-		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
+			trimmed(apptDoc?.notarizationType) ||
+			trimmed(reviewDoc?.notarizationType) ||
+			trimmed(reviewViaQuicksign?.notarizationType) ||
+			null,
+		edstCount: normalizeEdstCount(
+			apptDoc?.edstCount ?? reviewDoc?.edstCount ?? reviewViaQuicksign?.edstCount ?? 0
+		),
 		edstReceipt: edstReceipt ?? null,
 	}
 }

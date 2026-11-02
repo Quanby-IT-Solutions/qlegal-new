@@ -22,9 +22,11 @@ import {
 	usePaymentsModuleStatusQuery,
 	usePostpaidBillingModuleStatusQuery,
 	usePostpaidDefaultCreditLimitQuery,
+	usePostpaidStatementPaymentModuleStatusQuery,
 	useSetPaymentsModuleMutation,
 	useSetPostpaidBillingModuleMutation,
 	useSetPostpaidDefaultCreditLimitMutation,
+	useSetPostpaidStatementPaymentModuleMutation,
 	useSetTokenPurchaseModuleMutation,
 	useTokenPurchaseModuleStatusQuery,
 } from "@/features/platform-modules/api/platform-modules.hooks"
@@ -37,6 +39,8 @@ export function AdminCommerceModulesSettings() {
 	const setPayments = useSetPaymentsModuleMutation()
 	const postpaidQ = usePostpaidBillingModuleStatusQuery()
 	const setPostpaid = useSetPostpaidBillingModuleMutation()
+	const statementPayQ = usePostpaidStatementPaymentModuleStatusQuery()
+	const setStatementPay = useSetPostpaidStatementPaymentModuleMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 
 	if (profileQ.isPending) return null
@@ -45,6 +49,7 @@ export function AdminCommerceModulesSettings() {
 	const tokenEnabled = tokenQ.data?.enabled ?? false
 	const altpaynetEnabled = paymentsQ.data?.enabled ?? false
 	const postpaidEnabled = postpaidQ.data?.enabled ?? false
+	const statementPayEnabled = statementPayQ.data?.enabled ?? false
 
 	const applyToken = (nextEnabled: boolean) => {
 		void setToken
@@ -76,6 +81,23 @@ export function AdminCommerceModulesSettings() {
 			})
 			.catch((err: unknown) => {
 				toast.error(err instanceof Error ? err.message : "Could not update postpaid billing")
+			})
+	}
+
+	const applyStatementPay = (nextEnabled: boolean) => {
+		void setStatementPay
+			.mutateAsync({ enabled: nextEnabled })
+			.then(() => {
+				toast.success(
+					nextEnabled
+						? "Postpaid statement payment enabled"
+						: "Postpaid statement payment disabled"
+				)
+			})
+			.catch((err: unknown) => {
+				toast.error(
+					err instanceof Error ? err.message : "Could not update postpaid statement payment"
+				)
 			})
 	}
 
@@ -152,6 +174,28 @@ export function AdminCommerceModulesSettings() {
 						disabled={postpaidQ.isPending || setPostpaid.isPending}
 						onCheckedChange={applyPostpaid}
 						aria-label="Toggle postpaid Qredit billing"
+					/>
+				</div>
+
+				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+					<div className="space-y-0.5">
+						<div className="flex items-center gap-2">
+							<p className="text-sm font-semibold">Postpaid statement payment</p>
+							<Badge variant={statementPayEnabled ? "default" : "secondary"}>
+								{statementPayEnabled ? "ON" : "OFF"}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							{statementPayEnabled
+								? "ENPs can pay open monthly statements (bank transfer / Billeroo invoice)."
+								: "ENPs can see usage and statements but cannot start payment."}
+						</p>
+					</div>
+					<Switch
+						checked={statementPayEnabled}
+						disabled={statementPayQ.isPending || setStatementPay.isPending}
+						onCheckedChange={applyStatementPay}
+						aria-label="Toggle postpaid statement payment"
 					/>
 				</div>
 

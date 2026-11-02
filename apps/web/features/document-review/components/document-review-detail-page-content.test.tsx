@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
@@ -136,6 +137,7 @@ vi.mock("@/services/ws/ws-client", () => ({
 		socketHandlers.set(event, handler)
 		return () => socketHandlers.delete(event)
 	}),
+	subscribeQlegalSocketConnected: () => () => {},
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
@@ -1147,6 +1149,76 @@ describe("DocumentReviewDetailPageContent", () => {
 		} as never)
 
 		expect(refetchMock).toHaveBeenCalledTimes(1)
+	})
+
+	it("applies a stamped websocket update once and drops stale versions (SE-5)", () => {
+		resetRealtimeEventGuard()
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const update = {
+			reviewRequestId: "review_123",
+			status: "quote_sent",
+			eventId: "evt-1",
+			emittedAtMs: 2_000,
+		}
+		socketHandlers.get("document-review:updated")?.(update as never)
+		socketHandlers.get("document-review:updated")?.(update as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "pending",
+			eventId: "evt-0",
+			emittedAtMs: 1_000,
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "approved",
+			eventId: "evt-2",
+			emittedAtMs: 3_000,
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(2)
+	})
+
+	it("tells the client their session link is in QChat once IEN links are sent (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				documentFileId: "file_123",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open QChat" })).toBeVisible()
+	})
+
+	it("drops the QChat link message once signing completes (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: null,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
 	})
 
 	it("badges the client's QChat button with unread messages from the assigned ENP", () => {
