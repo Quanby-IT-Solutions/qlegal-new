@@ -231,7 +231,16 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
       widget.onProviderReturn!(url);
       return true;
     }
-    if (ending == null) return false;
+    if (ending == null) {
+      // **The vendor's own "finished" page closes the room's sheet too** (2026-11-02,
+      // stg-qlegal: DocOnChain's /congratulations stayed open, and its Close led to the
+      // vendor's sign-up page). Closing says nothing about what landed: [onClose] is the
+      // same dismissal as the X, after which the room asks the server.
+      if (!isVendorSigningEnd(url)) return false;
+      _reported = true;
+      widget.onClose();
+      return true;
+    }
     _reported = true;
     QDiagnostics.debugPrint(
       '[signing] the signing page ended: '

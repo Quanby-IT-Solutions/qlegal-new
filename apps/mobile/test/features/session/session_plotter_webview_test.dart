@@ -262,6 +262,43 @@ void main() {
     expect(signatures, isEmpty);
   });
 
+  testWidgets("the room's signing sheet closes on DocOnChain's finished page", (
+    tester,
+  ) async {
+    // stg-qlegal, 2026-11-02: the client finished signing in the room, DocOnChain
+    // showed its "Thank you!" page at /congratulations, and the sheet stayed open.
+    // Its Close then opened DocOnChain's sign-up page inside the app.
+    var closes = 0;
+    final signatures = <SigningOutcome>[];
+    await pumpComponentRaw(
+      tester,
+      SessionSigningSheet(
+        signUrl: 'https://app.doconchain.com/k8zvsl5zWBpUCrP?token=t&page=1',
+        refusal: null,
+        onClose: () => closes++,
+        onOutcome: signatures.add,
+      ),
+    );
+    await tester.pumpAndSettle();
+    platform.navigation.urlChange!(
+      const UrlChange(url: 'https://app.doconchain.com/k8zvsl5zWBpUCrP?page=1'),
+    );
+    expect(closes, 0, reason: 'the signing page itself is not the end');
+
+    platform.navigation.urlChange!(
+      const UrlChange(url: 'https://app.doconchain.com/congratulations'),
+    );
+    platform.navigation.urlChange!(
+      const UrlChange(url: 'https://app.doconchain.com/congratulations'),
+    );
+    expect(closes, 1);
+    expect(
+      signatures,
+      isEmpty,
+      reason: 'the page says nothing about what landed; the server is asked',
+    );
+  });
+
   testWidgets(
     'closing during configuration never loads the ticket afterwards',
     (tester) async {
