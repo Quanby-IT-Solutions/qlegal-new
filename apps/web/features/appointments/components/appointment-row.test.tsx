@@ -9,6 +9,7 @@ import { AppointmentRow } from "./appointment-row"
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
 }))
 
 vi.mock("./appointment-payment-receipt-disclosure", () => ({

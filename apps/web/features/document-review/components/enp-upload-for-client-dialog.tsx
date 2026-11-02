@@ -71,6 +71,7 @@ function buildDraftRequest(args: {
 		hybridParticipants: [],
 		hybridSetupConfirmedAt: null,
 		hybridSetupLockedAt: null,
+		detailsReviewedAt: null,
 		clientRecordingRequested: false,
 		enpRecordingRequested: false,
 		status: "pending",
