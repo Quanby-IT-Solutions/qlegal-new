@@ -104,57 +104,56 @@ export function postpaidInvoiceFilenameStem(periodMonth: string): string {
 	return `qlegal-postpaid-invoice-${periodMonth}`
 }
 
+function lineDetails(item: PostpaidInvoiceLine): string {
+	const parts = [item.appointmentTitle, item.clientName].filter(
+		(part): part is string => Boolean(part && part.trim())
+	)
+	return parts.join(" · ")
+}
+
+/** Receipt-like CSV: label/value meta, short usage table, summary totals. */
 export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string {
 	const title = `${invoice.brand.shortName} postpaid Qredit invoice`
-	const headerRows = [
+	const metaRows: Array<Array<string | number | null>> = [
 		[title],
+		[],
 		["Seller", invoice.brand.operator],
-		["Product", invoice.brand.shortName],
 		["Support", invoice.brand.supportEmail],
 		["Bill to", invoice.billToName],
-		...(invoice.billToEmail ? [["Email", invoice.billToEmail]] : []),
-		...(invoice.billToFirm ? [["Firm", invoice.billToFirm]] : []),
+		...(invoice.billToEmail ? [["Email", invoice.billToEmail] as Array<string | number | null>] : []),
+		...(invoice.billToFirm ? [["Firm", invoice.billToFirm] as Array<string | number | null>] : []),
 		["Invoice #", invoice.invoiceNumber],
 		["Period", invoice.periodLabel],
 		["Status", STATUS_LABEL[invoice.status]],
 		["Issued", formatInvoiceDate(invoice.issuedAt)],
 		["Due", formatInvoiceDate(invoice.dueAt)],
-		...(invoice.paidAt ? [["Paid", formatInvoiceDate(invoice.paidAt)]] : []),
+		...(invoice.paidAt
+			? [["Paid", formatInvoiceDate(invoice.paidAt)] as Array<string | number | null>]
+			: []),
 		["Amount paid (PHP)", invoice.amountPaidPhp],
 		["Amount remaining (PHP)", invoice.amountRemainingPhp],
 		[],
-		[
-			"Date",
-			"Charge",
-			"Appointment",
-			"Client",
-			"Total Qredits",
-			"Covered by balance",
-			"Postpaid Qredits",
-			"Postpaid PHP",
-		],
+		["Date", "Charge", "Details", "Postpaid Qredits", "PHP"],
 	]
 
-	const lines = [
-		...headerRows.map(row => row.map(csvCell).join(",")),
-		...invoice.lines.map(item =>
-			[
-				item.createdAt,
-				item.chargeLabel,
-				item.appointmentTitle,
-				item.clientName,
-				item.totalTokens,
-				item.coveredByBalanceTokens,
-				item.postpaidTokens,
-				item.postpaidPhp,
-			]
-				.map(csvCell)
-				.join(",")
-		),
-		["", "Subtotal", "", "", "", "", "", invoice.subtotalPhp].map(csvCell).join(","),
-		["", "VAT (12%)", "", "", "", "", "", invoice.vatPhp].map(csvCell).join(","),
-		["", "Total", "", "", "", "", invoice.usageTokens, invoice.amountPhp].map(csvCell).join(","),
+	const usageRows = invoice.lines.map(item => [
+		formatLineDate(item.createdAt),
+		item.chargeLabel,
+		lineDetails(item),
+		item.postpaidTokens,
+		item.postpaidPhp,
+	])
+
+	const summaryRows: Array<Array<string | number | null>> = [
+		[],
+		["Subtotal", invoice.subtotalPhp],
+		["VAT (12%)", invoice.vatPhp],
+		[`TOTAL (${invoice.usageTokens} Qredits)`, invoice.amountPhp],
 	]
+
+	const lines = [...metaRows, ...usageRows, ...summaryRows].map(row =>
+		row.map(csvCell).join(",")
+	)
 
 	return `${lines.join("\n")}\n`
 }

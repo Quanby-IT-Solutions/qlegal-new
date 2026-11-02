@@ -34,8 +34,9 @@ import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import {
-	downloadPostpaidInvoiceCsvFile,
-	downloadPostpaidInvoicePdfFile,
+	buildPostpaidInvoiceCsvPreview,
+	buildPostpaidInvoicePdfPreview,
+	type PostpaidInvoicePreview,
 } from "../lib/export-postpaid-invoice"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -422,20 +423,24 @@ export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
 	})
 }
 
-export async function downloadPostpaidStatementCsv(statementId: string): Promise<void> {
+export async function fetchPostpaidStatementCsv(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
 	const result = (await tokensApi().exportPostpaidStatement({ statementId })) as {
 		filename: string
 		csv: string
 	}
-	downloadPostpaidInvoiceCsvFile(result.filename, result.csv)
+	return buildPostpaidInvoiceCsvPreview(result.filename, result.csv)
 }
 
-export async function downloadPostpaidStatementPdf(statementId: string): Promise<void> {
+export async function fetchPostpaidStatementPdf(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
 	const result = (await tokensApi().exportPostpaidStatementPdf({ statementId })) as {
 		filename: string
 		pdfBase64: string
 	}
-	downloadPostpaidInvoicePdfFile(result.filename, result.pdfBase64)
+	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
 }
 
 const POSTPAID_EVENTS = [

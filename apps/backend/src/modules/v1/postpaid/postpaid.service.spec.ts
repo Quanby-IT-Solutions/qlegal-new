@@ -914,8 +914,8 @@ describe("PostpaidService invoice export", () => {
 			vatPhp: 12,
 			amountPhp: 112,
 		})
-		expect(result.csv).toContain(",VAT (12%),,,,,,12")
-		expect(result.csv).toContain(",Total,,,,,2,112")
+		expect(result.csv).toContain("VAT (12%),12")
+		expect(result.csv).toContain("TOTAL (2 Qredits),112")
 	})
 
 	it("does not rewrite settled legacy statements during export", async () => {
@@ -949,7 +949,7 @@ describe("PostpaidService invoice export", () => {
 
 		const result = await svc.exportStatementCsv(ctx, "st-1")
 		expect(calls.some(c => c.op === "update")).toBe(false)
-		expect(result.csv).toContain(",VAT (12%),,,,,,0")
-		expect(result.csv).toContain(",Total,,,,,2,100")
+		expect(result.csv).toContain("VAT (12%),0")
+		expect(result.csv).toContain("TOTAL (2 Qredits),100")
 	})
 })

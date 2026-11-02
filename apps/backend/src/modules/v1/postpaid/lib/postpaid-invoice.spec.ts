@@ -52,19 +52,24 @@ function sampleInvoice(overrides: Partial<PostpaidInvoicePayload> = {}): Postpai
 }
 
 describe("postpaid invoice export", () => {
-	it("builds a CSV with invoice header, line items, and VAT totals", () => {
+	it("builds a receipt-like CSV with meta, short usage rows, and VAT totals", () => {
 		const { filename, csv } = buildPostpaidInvoiceCsvExport(sampleInvoice())
 		expect(filename).toBe("qlegal-postpaid-invoice-2026-09.csv")
 		expect(csv).toContain("Quanby Legal postpaid Qredit invoice")
 		expect(csv).toContain("Seller,Quanby Legal")
+		expect(csv).toContain("Support,")
+		expect(csv).not.toContain("Product,")
 		expect(csv).toContain("Bill to,Atty. Cruz")
 		expect(csv).toContain("Firm,Cruz Notary")
 		expect(csv).toContain("Invoice #,INV-100")
 		expect(csv).toContain("Period,September 2026")
+		expect(csv).toContain("Date,Charge,Details,Postpaid Qredits,PHP")
 		expect(csv).toContain("Notarization session")
-		expect(csv).toContain(",Subtotal,,,,,,200")
-		expect(csv).toContain(",VAT (12%),,,,,,24")
-		expect(csv).toContain(",Total,,,,,4,224")
+		expect(csv).toContain("Deed of Sale · Juan Dela Cruz")
+		expect(csv).not.toContain("Covered by balance")
+		expect(csv).toContain("Subtotal,200")
+		expect(csv).toContain("VAT (12%),24")
+		expect(csv).toContain("TOTAL (4 Qredits),224")
 	})
 
 	it("builds a non-empty receipt-style PDF invoice", async () => {
