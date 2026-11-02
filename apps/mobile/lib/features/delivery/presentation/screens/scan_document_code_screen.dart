@@ -212,89 +212,109 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
         child: Padding(
           padding: AppLayout.pagePadding,
           child: QReadableWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    widget.onEnpClientInvite == null
-                        ? l10n.verifyScanTitle
-                        : l10n.scanTitle,
-                    style: theme.textTheme.headlineMedium,
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints page) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  // The general entry reads any QLegal QR, so it says so; opened from the
-                  // document check it is still about a document.
-                  widget.onEnpClientInvite == null
-                      ? l10n.verifyScanInstruction
-                      : l10n.scanInstruction,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.xs),
+                  // Capped and scrolling, so large text cannot take the camera's height: at
+                  // 200% on a small phone the viewfinder below had none left.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: page.maxHeight * 0.3,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              widget.onEnpClientInvite == null
+                                  ? l10n.verifyScanTitle
+                                  : l10n.scanTitle,
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            // The general entry reads any QLegal QR, so it says so; opened
+                            // from the document check it is still about a document.
+                            widget.onEnpClientInvite == null
+                                ? l10n.verifyScanInstruction
+                                : l10n.scanInstruction,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
 
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: AppRadius.mdAll,
-                    child: Semantics(
-                      // A live camera feed, announced as an image with a purpose rather
-                      // than left as an unlabelled surface. The usable path for a
-                      // screen-reader user is the control below it.
-                      image: true,
-                      label: l10n.verifyScanInstruction,
-                      child:
-                          widget.previewBuilder?.call(context) ??
-                          MobileScanner(
-                            controller: _controller!,
-                            onDetect: _onDetect,
-                            // The plugin's own failure surface would be an untranslated
-                            // sentence over a black rectangle (FR-GEN-05).
-                            errorBuilder:
-                                (
-                                  BuildContext context,
-                                  MobileScannerException error,
-                                ) => Center(
-                                  child: Padding(
-                                    padding: AppLayout.pagePadding,
-                                    child: Text(
-                                      l10n.verifyScanNoCamera,
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyLarge,
+                  Expanded(
+                    key: const Key('scan-viewfinder'),
+                    child: ClipRRect(
+                      borderRadius: AppRadius.mdAll,
+                      child: Semantics(
+                        // A live camera feed, announced as an image with a purpose rather
+                        // than left as an unlabelled surface. The usable path for a
+                        // screen-reader user is the control below it.
+                        image: true,
+                        label: l10n.verifyScanInstruction,
+                        child:
+                            widget.previewBuilder?.call(context) ??
+                            MobileScanner(
+                              controller: _controller!,
+                              onDetect: _onDetect,
+                              // The plugin's own failure surface would be an untranslated
+                              // sentence over a black rectangle (FR-GEN-05).
+                              errorBuilder:
+                                  (
+                                    BuildContext context,
+                                    MobileScannerException error,
+                                  ) => Center(
+                                    child: Padding(
+                                      padding: AppLayout.pagePadding,
+                                      child: Text(
+                                        l10n.verifyScanNoCamera,
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.bodyLarge,
+                                      ),
                                     ),
                                   ),
-                                ),
-                          ),
-                    ),
-                  ),
-                ),
-
-                if (_problem case final String problem?) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      problem,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.error,
+                            ),
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ),
-                ],
 
-                const SizedBox(height: AppSpacing.md),
-                QButton.secondary(
-                  label: l10n.verifyScanTypeInstead,
-                  icon: Icons.keyboard_outlined,
-                  onPressed: widget.onTypeInstead,
-                  analyticsAction: 'verify_scan_type_instead',
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
+                  if (_problem case final String problem?) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        problem,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: AppSpacing.md),
+                  QButton.secondary(
+                    label: l10n.verifyScanTypeInstead,
+                    icon: Icons.keyboard_outlined,
+                    onPressed: widget.onTypeInstead,
+                    analyticsAction: 'verify_scan_type_instead',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ),
             ),
           ),
         ),
