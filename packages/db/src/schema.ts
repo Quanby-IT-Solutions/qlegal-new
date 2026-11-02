@@ -2727,6 +2727,15 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
 	 */
 	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs may pay open monthly postpaid statements (bank transfer / Billeroo invoice).
+	 * When false they still see usage and statements but cannot start payment. Default off until
+	 * superadmin enables collection.
+	 */
+	postpaidStatementPaymentEnabled: t
+		.boolean("postpaid_statement_payment_enabled")
+		.notNull()
+		.default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
 	postpaidDefaultCreditLimitTokens: t
 		.integer("postpaid_default_credit_limit_tokens")

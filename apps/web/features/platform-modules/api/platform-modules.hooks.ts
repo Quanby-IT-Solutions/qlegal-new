@@ -34,6 +34,8 @@ type PlatformModulesClient = {
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPostpaidBilling: () => Promise<PlatformModuleStatus>
 		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getPostpaidStatementPayment: () => Promise<PlatformModuleStatus>
+		setPostpaidStatementPayment: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 	}
 	tokens: {
 		adminSetPostpaidDefaultCreditLimit: (
@@ -168,6 +170,28 @@ export function useSetPostpaidBillingModuleMutation() {
 		onSuccess: async () => {
 			await Promise.all([
 				invalidateModule(queryClient, () => api.platformModules.getPostpaidBilling.key()),
+				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
+			])
+		},
+	})
+}
+
+export function usePostpaidStatementPaymentModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getPostpaidStatementPayment.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetPostpaidStatementPaymentModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setPostpaidStatementPayment(input),
+		onSuccess: async () => {
+			await Promise.all([
+				invalidateModule(queryClient, () =>
+					api.platformModules.getPostpaidStatementPayment.key()
+				),
 				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
 			])
 		},

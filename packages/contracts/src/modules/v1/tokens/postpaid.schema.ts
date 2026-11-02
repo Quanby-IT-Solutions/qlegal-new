@@ -73,6 +73,11 @@ export const PostpaidSummarySchema = z.object({
 	enabled: z.boolean(),
 	/** Enabled and not suspended: spends can go past the balance. */
 	active: z.boolean(),
+	/**
+	 * Platform-wide: ENPs may start paying open monthly statements (bank transfer / Billeroo).
+	 * Independent of `enabled` / `active` — usage stays visible when this is false.
+	 */
+	statementPaymentsEnabled: z.boolean(),
 	suspended: z.boolean(),
 	suspendedAt: z.string().nullable(),
 	unbilledTokens: z.number().int(),
