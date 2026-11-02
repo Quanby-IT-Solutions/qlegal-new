@@ -666,6 +666,12 @@ export type {
 	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminGetQreditUsageSummaryInput,
+	AdminListQreditUsageInput,
+	AdminListQreditUsageResult,
+	AdminQreditUsageOverall,
+	AdminQreditUsagePeriodPreset,
+	AdminQreditUsageSummaryResult,
 	AdminGrantQreditsToEnpInput,
 	AdminGrantQreditsToEnpResult,
 	AdminListUsersInput,
@@ -711,6 +717,7 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export {
+	AdminQreditUsagePeriodPresetEnum,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	SecretaryKindEnum,
 } from "./modules/v1/admin/admin.schema.js"

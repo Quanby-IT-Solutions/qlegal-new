@@ -8,6 +8,7 @@ import {
 	documentDescription,
 	layoutEnbCertification,
 	partiesWithEvidence,
+	requestedDocumentInfo,
 } from "./enb-book-pdf"
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
@@ -342,5 +343,86 @@ describe("Electronic Notarial Book principal column", () => {
 		const text = partiesWithEvidence(row, false)
 		expect(text).toBe("Ana Cruz, Address not on file (ID type not recorded)")
 		expect(text).not.toMatch(/evidence of identity on file/i)
+	})
+
+	it("keeps a witness address placeholder so the cell matches the HTML register", () => {
+		const row = act({
+			parties: [{ name: "Ben Reyes", role: "witness", address: null }],
+			partyIdentityEvidence: [
+				{ name: "Ben Reyes", role: "witness", governmentIdType: "UMID" },
+			],
+		} as Partial<RegistryAct>)
+		expect(partiesWithEvidence(row, true)).toBe("Ben Reyes, — (UMID)")
+	})
+})
+
+describe("Electronic Notarial Book document information", () => {
+	it("always prints the act's document details even when there is no inspect/copy request", () => {
+		const row = act({
+			title: "Deed of Absolute Sale.pdf",
+			executedAt: "2020-01-19T04:00:00.000Z",
+			parties: [
+				{ name: "Ana Cruz", role: "principal", address: null },
+				{ name: "Ben Reyes", role: "witness", address: null },
+			],
+			enbAccessRequests: [],
+		} as Partial<RegistryAct>)
+		const text = requestedDocumentInfo(row)
+		expect(text).toContain("Deed of Absolute Sale")
+		expect(text).toContain("Principal: Ana Cruz")
+		expect(text).toContain("Witness: Ben Reyes")
+		expect(text).not.toBe("-")
+	})
+})
+
+describe("Electronic Notarial Book cancelled status", () => {
+	const header = {
+		enpName: "Atty. Ana Cruz",
+		rollNumber: "12345",
+		notaryPublicNumber: "NPN-1",
+		commissionValidUntil: null,
+		notaryFacilityNumber: "ENF-1",
+		bookNumber: 10,
+		year: 2026,
+		month: 10,
+	}
+
+	beforeEach(() => {
+		jest.mocked(mapRegistryActTypeToSc).mockReturnValue("acknowledgments")
+		jest.mocked(resolveModeOfNotarization).mockReturnValue("REN")
+	})
+
+	it("prints Cancelled with the appointment cancel reason, not the mid-session placeholder", async () => {
+		const pdf = await buildEnbBookPdf(
+			[
+				act({
+					parties: [],
+					title: "Affidavit of Loss",
+					actType: "acknowledgment",
+					executedAt: "2026-10-30T02:00:00.000Z",
+					entryNumber: "80-080-10-2026",
+					actNumber: "ACT-2026-080",
+					completionStatus: "incomplete",
+					incompleteReason: "Awaiting end of notarization session",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client unresponsive (no-show after session start)",
+					feePhp: 500,
+					feeRemarks: null,
+					signingMode: null,
+					notarizationLocation: "Pasay",
+					sessionMode: "remote",
+					principalEnbSignatures: [],
+					partyIdentityEvidence: [],
+					scExternalRef: null,
+					enbAccessRequests: [],
+				}),
+			],
+			header
+		)
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("Cancelled")
+		expect(text).toContain("Client unresponsive")
+		expect(text).not.toContain("Awaiting end of notarization session")
+		expect(text).not.toContain("Completed")
 	})
 })

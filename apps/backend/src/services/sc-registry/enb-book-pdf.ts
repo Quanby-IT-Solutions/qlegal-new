@@ -249,9 +249,11 @@ export function partiesWithEvidence(act: RegistryAct, witness: boolean): string 
 					role,
 					parties.map(p => p.name.trim())
 				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
-			const address = formatPartyAddress(party) ?? (witness ? null : NOTARIAL_BOOK_ADDRESS_MISSING)
-			const who = address ? `${name}, ${address}` : name
-			return `${who} (${idType})`
+			// Same placeholders as the HTML register: principals say "Address not on file",
+			// witnesses keep an em dash so the cell is never blank in one export and filled in another.
+			const address =
+				formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
+			return `${name}, ${address} (${idType})`
 		})
 		.join("; ")
 }
@@ -284,8 +286,21 @@ export function documentDescription(
 	return title ? `${title}\n${status}` : status
 }
 
+function partySigningPlace(act: RegistryAct): string {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const raw of act.partySigningLocations ?? []) {
+		const place = raw.trim()
+		if (!place || seen.has(place)) continue
+		seen.add(place)
+		places.push(place)
+	}
+	return places.join("; ")
+}
+
+/** Same location rules as the HTML register so the cell is never blank in one export only. */
 function partiesLocation(act: RegistryAct): string {
-	const location = act.notarizationLocation?.trim() ?? ""
+	const location = act.notarizationLocation?.trim() || partySigningPlace(act) || ""
 	if (/embassy|consular|honorary consul|extraterritorial/i.test(location)) {
 		return `Party is abroad (${location})`
 	}
@@ -294,22 +309,46 @@ function partiesLocation(act: RegistryAct): string {
 		: "All parties are within the Philippines"
 }
 
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
+function recordedBookReason(...parts: Array<string | null | undefined>): string {
+	for (const part of parts) {
+		const value = part?.trim() ?? ""
+		if (!value || value === MID_SESSION_INCOMPLETE_REASON) continue
+		return value
+	}
+	return ""
+}
+
+/** Status paired with ENP remarks — matches the HTML register. */
+function notarialBookStatusLabel(act: RegistryAct): string {
+	if (act.completionStatus === "void") return "void"
+	if (act.completionStatus === "completed") return "notarized"
+	if (act.appointmentStatus === "cancelled") return "cancelled"
+	if (act.completionStatus === "incomplete") return "not completed"
+	return "notarized"
+}
+
 function notCompletedReason(act: RegistryAct): string {
+	const status = notarialBookStatusLabel(act)
 	let note = "-"
-	if (act.completionStatus === "void") {
-		note = `Void${act.voidReason?.trim() ? ` - ${act.voidReason.trim()}` : ""}`
-	} else if (act.completionStatus === "incomplete") {
+	if (status === "void") {
+		note = recordedBookReason(act.voidReason, act.voidRequestReason) || "Void"
+		if (note !== "Void") note = `Void - ${note}`
+	} else if (status === "cancelled") {
 		note =
-			[act.incompleteReason?.trim(), act.incompleteCircumstances?.trim()]
+			recordedBookReason(
+				act.appointmentCancelReason,
+				act.incompleteReason,
+				act.incompleteCircumstances
+			) || "-"
+	} else if (status === "not completed") {
+		note =
+			[recordedBookReason(act.incompleteReason), recordedBookReason(act.incompleteCircumstances)]
 				.filter(Boolean)
 				.join(" - ") || "Incomplete"
 	}
-	const status =
-		act.completionStatus === "void"
-			? "void"
-			: act.completionStatus === "incomplete"
-				? "not completed"
-				: "notarized"
 	const joined = joinEnpRemarks(note, act.feePhp, act.feeRemarks)
 	const explicit = act.feeRemarks?.trim() ?? ""
 	const blankJoined = joined === "-" || joined.length === 0
@@ -339,26 +378,68 @@ function notarialActOrRequest(act: RegistryAct): string {
 	return `${label}; Notarial Request: ${kinds.join(", ")}`
 }
 
-function requestedDocumentInfo(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return "-"
-	return requests
-		.map(req => {
-			const form = req.enbComplianceForm ?? req.ctcComplianceForm
-			if (!form) return req.registryActTitle?.trim() || "-"
-			const witnesses = form.witnessNames?.trim() ? `; Witness: ${form.witnessNames.trim()}` : ""
-			return `${form.notarialActDate} ${form.documentType}; Principal: ${form.principalNames}${witnesses}`
-		})
-		.join(" | ")
+/** Date-only label for the document-information column (matches the HTML register). */
+function documentInfoDate(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso
+	return new Intl.DateTimeFormat("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	})
+		.format(d)
+		.replace(/,/g, "")
+}
+
+function electronicDocumentType(title: string): string {
+	const cleaned = title
+		.trim()
+		.replace(/\.pdf$/i, "")
+		.trim()
+	return cleaned || "-"
+}
+
+function actDocumentInfo(act: RegistryAct): string {
+	const parts = [documentInfoDate(act.executedAt), electronicDocumentType(act.title)]
+	const principals = partyNamesFor(act, false)
+	const witnesses = partyNamesFor(act, true)
+	if (principals.length > 0) parts.push(`Principal: ${principals.join(", ")}`)
+	if (witnesses.length > 0) parts.push(`Witness: ${witnesses.join(", ")}`)
+	return parts.join("; ")
+}
+
+/**
+ * Same content as the HTML register: the notarized document first, then any inspect/copy request.
+ * Never leave this column blank when the HTML export has the act's document details.
+ */
+export function requestedDocumentInfo(act: RegistryAct): string {
+	const blocks = [actDocumentInfo(act)]
+	for (const req of act.enbAccessRequests ?? []) {
+		const form = req.enbComplianceForm ?? req.ctcComplianceForm
+		if (!form) {
+			const title = req.registryActTitle?.trim()
+			if (title) blocks.push(electronicDocumentType(title))
+			continue
+		}
+		const witnesses = form.witnessNames?.trim() ? `; Witness: ${form.witnessNames.trim()}` : ""
+		blocks.push(
+			`${form.notarialActDate.trim() || "-"} ${form.documentType.trim() || "-"}; Principal: ${form.principalNames.trim() || "-"}${witnesses}`
+		)
+	}
+	return blocks.join(" | ")
 }
 
 function actAndRequestStatus(act: RegistryAct): string {
+	const label = notarialBookStatusLabel(act)
 	const status =
-		act.completionStatus === "void"
+		label === "void"
 			? "Void"
-			: act.completionStatus === "incomplete"
-				? "Not completed"
-				: "Notarized"
+			: label === "cancelled"
+				? "Cancelled"
+				: label === "not completed"
+					? "Not completed"
+					: "Notarized"
 	const requests = (act.enbAccessRequests ?? []).map(req =>
 		req.outcome === "granted"
 			? "Request granted"

@@ -2,6 +2,7 @@ import {
 	classifyQreditService,
 	formatEnpName,
 	mapQreditUsageItem,
+	overallQreditUsage,
 	summarizeQreditUsage,
 	type QreditUsageItemRow,
 } from "./qredit-usage"
@@ -229,5 +230,24 @@ describe("summarizeQreditUsage", () => {
 			[]
 		)
 		expect(result.map(r => r.enp.id)).toEqual(["big", "small"])
+	})
+
+	it("folds per-ENP summaries into an overall total", () => {
+		const items = summarizeQreditUsage(
+			[enp("a"), enp("b")],
+			[charge("a", "session_fee", -3, "remote"), charge("b", "kyc", -2, null)],
+			[]
+		)
+		expect(overallQreditUsage(items)).toMatchObject({
+			enpCount: 2,
+			qredits: 5,
+			amountPhp: 250,
+			prepaidQredits: 5,
+			postpaidQredits: 0,
+		})
+		expect(overallQreditUsage(items).byService.map(s => [s.service, s.qredits])).toEqual([
+			["REN", 3],
+			["KYC", 2],
+		])
 	})
 })

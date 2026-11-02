@@ -284,7 +284,7 @@ export class ExternalApiService {
 	}
 
 	async listQreditUsage(
-		input: ListIntegrationQreditUsageInput
+		input: ListIntegrationQreditUsageInput & { q?: string }
 	): Promise<ListIntegrationQreditUsageResult> {
 		const page = input.page ?? 0
 		const limit = input.limit ?? 100
@@ -314,9 +314,14 @@ export class ExternalApiService {
 	}
 
 	async getQreditUsageSummary(
-		input: GetIntegrationQreditUsageSummaryInput
+		input: GetIntegrationQreditUsageSummaryInput & {
+			q?: string
+			service?: IntegrationQreditService
+		}
 	): Promise<IntegrationQreditUsageSummaryResult> {
-		const where = and(...this.buildQreditUsageFilters(input))
+		const filters = this.buildQreditUsageFilters(input)
+		if (input.service) filters.push(qreditServiceFilter(input.service))
+		const where = and(...filters)
 		const serviceGroupBy = [
 			clientTokenLedger.userId,
 			appointments.kind,
@@ -375,7 +380,9 @@ export class ExternalApiService {
 		}
 	}
 
-	private buildQreditUsageFilters(input: GetIntegrationQreditUsageSummaryInput): SQL[] {
+	private buildQreditUsageFilters(
+		input: GetIntegrationQreditUsageSummaryInput & { q?: string }
+	): SQL[] {
 		const filters: SQL[] = [
 			inArray(clientTokenLedger.entryType, [...QREDIT_USAGE_ENTRY_TYPES]),
 			ne(clientTokenLedger.amountTokens, 0),
@@ -398,6 +405,19 @@ export class ExternalApiService {
 				or(
 					eq(usageWorkspace.id, input.subOrgId),
 					ilike(usageWorkspace.path, `%/${escapeLike(input.subOrgId)}/%`)
+				)!
+			)
+		}
+		if (input.q?.trim()) {
+			const q = `%${escapeLike(input.q.trim())}%`
+			filters.push(
+				or(
+					ilike(users.email, q),
+					ilike(enpProfiles.firstName, q),
+					ilike(enpProfiles.middleName, q),
+					ilike(enpProfiles.lastName, q),
+					ilike(enpProfiles.rollNo, q),
+					eq(enpProfiles.userId, input.q.trim())
 				)!
 			)
 		}
