@@ -74,7 +74,10 @@ import {
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
-import { enpReviewNextStep } from "@/features/session-flow/lib/next-step-guidance"
+import {
+	clientReviewNextStep,
+	enpReviewNextStep,
+} from "@/features/session-flow/lib/next-step-guidance"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -707,12 +710,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					</div>
 				</div>
 
-				{isEnp && !isMeetingStopped(approvedMeeting) ? (
-					<NextStepBanner
-						step={enpReviewNextStep(request, {
-							detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
-						})}
-					/>
+				{!isMeetingStopped(approvedMeeting) ? (
+					isEnp ? (
+						<NextStepBanner
+							step={enpReviewNextStep(request, {
+								detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+							})}
+						/>
+					) : profile?.id === request.clientId ? (
+						<NextStepBanner step={clientReviewNextStep(request)} />
+					) : null
 				) : null}
 
 				<div className="flex flex-wrap items-center gap-2">

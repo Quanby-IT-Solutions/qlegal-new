@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/contracts"
 
-import { enpAppointmentNextStep, enpReviewNextStep } from "./next-step-guidance"
+import {
+	clientAppointmentNextStep,
+	clientReviewNextStep,
+	enpAppointmentNextStep,
+	enpReviewNextStep,
+} from "./next-step-guidance"
 
 const openGates = { detailsReviewBlocked: false }
 
@@ -80,5 +85,70 @@ describe("ENP next-step guidance map", () => {
 			"Save eDST details"
 		)
 		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
+	})
+})
+
+describe("client next-step guidance map", () => {
+	const baseReview = {
+		approvedPath: null,
+		notarizationComplete: false,
+		appointmentPurpose: "notarization",
+		rejectionReason: null,
+		declineReason: null,
+	} as const
+
+	it("has a client entry for every review lifecycle status", () => {
+		for (const status of DocumentReviewRequestStatusEnum.options) {
+			const step = clientReviewNextStep({ ...baseReview, status })
+			expect(step.instruction.length, `status "${status}" has no client guidance`).toBeGreaterThan(
+				0
+			)
+		}
+	})
+
+	it("has a client entry for every appointment lifecycle status", () => {
+		for (const status of AppointmentStatusEnum.options) {
+			const step = clientAppointmentNextStep(status, { declineReason: null })
+			expect(step.instruction.length, `status "${status}" has no client guidance`).toBeGreaterThan(
+				0
+			)
+		}
+	})
+
+	it("tells the client to review the quote when one is out", () => {
+		expect(clientReviewNextStep({ ...baseReview, status: "quote_sent" }).action).toBe(
+			"Review quote"
+		)
+		expect(clientAppointmentNextStep("quote_sent", { declineReason: null }).action).toBe(
+			"Review quote"
+		)
+	})
+
+	it("says the session link arrives in QChat once a meeting is approved", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "meeting",
+		})
+		expect(step.instruction).toMatch(/QChat/)
+		expect(step.waitingOnOthers).toBe(true)
+	})
+
+	it("shows the outcome and the recorded reason on a terminal status", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "declined",
+			declineReason: "Fee too high",
+		})
+		expect(step.instruction).toMatch(/cancelled/i)
+		expect(step.instruction).toMatch(/Fee too high/)
+
+		const booking = clientAppointmentNextStep("cancelled", { declineReason: "Client no-show" })
+		expect(booking.instruction).toMatch(/Client no-show/)
+	})
+
+	it("marks waiting states as waiting on others", () => {
+		expect(clientReviewNextStep({ ...baseReview, status: "pending" }).waitingOnOthers).toBe(true)
+		expect(clientAppointmentNextStep("pending", { declineReason: null }).waitingOnOthers).toBe(true)
 	})
 })

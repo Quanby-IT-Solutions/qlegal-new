@@ -43,7 +43,10 @@ import {
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
-import { enpAppointmentNextStep } from "@/features/session-flow/lib/next-step-guidance"
+import {
+	clientAppointmentNextStep,
+	enpAppointmentNextStep,
+} from "@/features/session-flow/lib/next-step-guidance"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
@@ -436,6 +439,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								detailsReviewBlocked: detailsBlockStartHybrid || edstBlocksStartRen,
 							})}
 						/>
+					) : isClientForAppointment ? (
+						<NextStepBanner step={clientAppointmentNextStep(appointment.status, appointment)} />
 					) : null}
 
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
