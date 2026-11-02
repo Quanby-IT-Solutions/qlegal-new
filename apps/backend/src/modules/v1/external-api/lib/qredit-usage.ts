@@ -179,6 +179,82 @@ export function summarizeQreditUsage(
 		.toSorted((a, b) => b.totals.amountPhp - a.totals.amountPhp)
 }
 
+/** Platform-wide totals across every ENP in a summary response. */
+export function overallQreditUsage(items: IntegrationEnpQreditUsageSummary[]): {
+	enpCount: number
+	qredits: number
+	amountPhp: number
+	prepaidQredits: number
+	prepaidAmountPhp: number
+	postpaidQredits: number
+	postpaidAmountPhp: number
+	byService: IntegrationEnpQreditUsageSummary["byService"]
+} {
+	const byService = new Map<IntegrationQreditService, ServiceTotal>()
+
+	let qredits = 0
+	let prepaidQredits = 0
+	let postpaidQredits = 0
+
+	for (const item of items) {
+		qredits += item.totals.qredits
+		prepaidQredits += item.totals.prepaidQredits
+		postpaidQredits += item.totals.postpaidQredits
+
+		for (const service of item.byService) {
+			let total = byService.get(service.service)
+			if (!total) {
+				total = {
+					service: service.service,
+					sessions: 0,
+					qredits: 0,
+					amountPhp: 0,
+					postpaidQredits: 0,
+					charges: [],
+				}
+				byService.set(service.service, total)
+			}
+			total.sessions += service.sessions
+			total.qredits += service.qredits
+			total.amountPhp += service.amountPhp
+			total.postpaidQredits += service.postpaidQredits
+
+			for (const charge of service.charges) {
+				let existing = total.charges.find(c => c.chargeType === charge.chargeType)
+				if (!existing) {
+					existing = {
+						chargeType: charge.chargeType,
+						chargeLabel: charge.chargeLabel,
+						count: 0,
+						qredits: 0,
+						amountPhp: 0,
+					}
+					total.charges.push(existing)
+				}
+				existing.count += charge.count
+				existing.qredits += charge.qredits
+				existing.amountPhp += charge.amountPhp
+			}
+		}
+	}
+
+	return {
+		enpCount: items.length,
+		qredits,
+		amountPhp: qreditsToPhp(qredits),
+		prepaidQredits,
+		prepaidAmountPhp: qreditsToPhp(prepaidQredits),
+		postpaidQredits,
+		postpaidAmountPhp: qreditsToPhp(postpaidQredits),
+		byService: [...byService.values()]
+			.map(total => ({
+				...total,
+				charges: total.charges.toSorted((a, b) => b.qredits - a.qredits),
+			}))
+			.toSorted((a, b) => SERVICE_ORDER.indexOf(a.service) - SERVICE_ORDER.indexOf(b.service)),
+	}
+}
+
 export type QreditUsageItemRow = {
 	id: string
 	createdAt: Date

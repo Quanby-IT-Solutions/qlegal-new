@@ -1,6 +1,9 @@
 import {
 	enpRemarksForNotarialBook,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	parseDocumentNoFromActNumber,
+	resolvePartyGovernmentIdType,
 	type EnbAccessRequest,
 	type RegistryAct as RegistryActApi,
 } from "@repo/contracts"
@@ -191,8 +194,11 @@ export function formatLedgerEnpRemarks(
 	})
 }
 
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
 /**
- * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, or void + reason.
+ * SC col. 10 / CSV “Not Completed — Reasons”: incomplete circumstances, void, or cancelled.
  * A notarized act with no explicit ENP remark shows Completed.
  */
 export function formatNotCompletedReasons(
@@ -203,6 +209,8 @@ export function formatNotCompletedReasons(
 		| "incompleteCircumstances"
 		| "voidReason"
 		| "voidRequestReason"
+		| "appointmentStatus"
+		| "appointmentCancelReason"
 		| "scSync"
 		| "scFailureReason"
 		| "pdfUploadPending"
@@ -213,8 +221,21 @@ export function formatNotCompletedReasons(
 		const reason = act.voidReason?.trim() || act.voidRequestReason?.trim()
 		return reason ? `Void. Reason: ${reason}` : "Void"
 	}
+	if (act.appointmentStatus === "cancelled") {
+		const reason =
+			act.appointmentCancelReason?.trim() ||
+			(act.incompleteReason?.trim() === MID_SESSION_INCOMPLETE_REASON
+				? ""
+				: act.incompleteReason?.trim()) ||
+			act.incompleteCircumstances?.trim() ||
+			""
+		return reason ? `Cancelled. Reason: ${reason}` : "Cancelled"
+	}
 	if (act.completionStatus === "incomplete") {
-		const reason = act.incompleteReason?.trim()
+		const reason =
+			act.incompleteReason?.trim() === MID_SESSION_INCOMPLETE_REASON
+				? ""
+				: act.incompleteReason?.trim()
 		const circumstances = act.incompleteCircumstances?.trim()
 		if (reason && circumstances) return `${reason}. Circumstances: ${circumstances}`
 		if (reason) return reason
@@ -249,18 +270,46 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 	].join(",")
 	const rows = acts.map(a => {
 		const principals = a.principals
-			.map(p => [p.name, p.address?.trim()].filter(Boolean).join(", "))
+			.map(p => {
+				const name = p.name.trim()
+				if (!name) return null
+				const address = p.address?.trim() || NOTARIAL_BOOK_ADDRESS_MISSING
+				return `${name}, ${address}`
+			})
+			.filter(Boolean)
 			.join("; ")
 		const witnesses = a.witnesses
-			.map(name =>
-				[name, a.witnessAddressByName?.[name.trim().toLowerCase()]?.trim()]
-					.filter(Boolean)
-					.join(", ")
-			)
+			.map(name => {
+				const trimmed = name.trim()
+				if (!trimmed) return null
+				const address = a.witnessAddressByName?.[trimmed.toLowerCase()]?.trim() || "—"
+				return `${trimmed}, ${address}`
+			})
+			.filter(Boolean)
 			.join("; ")
-		const identity = a.principals
-			.map(p => `${p.name}: ${p.role || "on file"}`)
-			.concat(a.witnesses.map(w => `${w}: on file`))
+		const principalNames = a.principals.map(p => p.name.trim()).filter(Boolean)
+		const witnessNames = a.witnesses.map(w => w.trim()).filter(Boolean)
+		const identity = [
+			...a.principals.map(p => {
+				const name = p.name.trim()
+				if (!name) return null
+				const idType =
+					resolvePartyGovernmentIdType(
+						a.partyIdentityEvidence,
+						name,
+						"principal",
+						principalNames
+					) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+				return `${name}: ${idType}`
+			}),
+			...witnessNames.map(name => {
+				const idType =
+					resolvePartyGovernmentIdType(a.partyIdentityEvidence, name, "witness", witnessNames) ??
+					NOTARIAL_BOOK_ID_TYPE_MISSING
+				return `${name}: ${idType}`
+			}),
+		]
+			.filter(Boolean)
 			.join("; ")
 		const mode =
 			a.sessionMode === "in_person" ? "IEN" : a.sessionMode === "hybrid" ? "Hybrid" : "REN"
@@ -271,6 +320,16 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 					`${r.requestType}${r.certifiedTrueCopy ? " (CTC)" : ""}: ${r.requesterName} — ${r.outcome}`
 			)
 			.join(" | ")
+		const listed = a.location?.trim() ?? ""
+		const place =
+			a.notarizationLocation?.trim() ||
+			(listed && listed !== "—" && listed !== "-" && !listed.startsWith("Book ") ? listed : "") ||
+			""
+		const philippinesStatement = /embassy|consular|honorary consul|extraterritorial/i.test(place)
+			? `Party is abroad (${place})`
+			: place
+				? `All parties are within the Philippines; ${place}`
+				: "All parties are within the Philippines"
 		return [
 			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),
@@ -280,7 +339,7 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			witnesses,
 			identity,
 			formatRegistryCsvFee(a),
-			a.notarizationLocation ?? a.location ?? "",
+			philippinesStatement,
 			mode,
 			incomplete,
 			access,

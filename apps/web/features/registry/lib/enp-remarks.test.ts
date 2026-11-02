@@ -111,4 +111,43 @@ describe("notarial book CSV ENP remarks", () => {
 			)
 		).toBe("Signing stopped before the jurat")
 	})
+
+	it("exports the verified ID type or a clear missing label, never a blank evidence cell", () => {
+		expect(
+			generateCsvContent([
+				ledgerAct({
+					partyIdentityEvidence: [
+						{ name: "Ana Cruz", role: "principal", governmentIdType: "UMID" },
+					],
+				}),
+			])
+		).toContain('"Ana Cruz: UMID"')
+		expect(generateCsvContent([ledgerAct()])).toContain('"Ana Cruz: ID type not recorded"')
+		expect(generateCsvContent([ledgerAct()])).not.toMatch(/Ana Cruz: (principal|on file|"")/)
+	})
+
+	it("fills principal address and Philippines location instead of leaving those cells blank", () => {
+		const csv = generateCsvContent([
+			ledgerAct({
+				principals: [{ name: "Ana Cruz", role: "principal", address: null }],
+				notarizationLocation: null,
+				location: "—",
+			}),
+		])
+		expect(csv).toContain('"Ana Cruz, Address not on file"')
+		expect(csv).toContain('"All parties are within the Philippines"')
+	})
+
+	it("exports Cancelled with the appointment cancel reason", () => {
+		expect(
+			formatNotCompletedReasons(
+				ledgerAct({
+					completionStatus: "incomplete",
+					incompleteReason: "Awaiting end of notarization session",
+					appointmentStatus: "cancelled",
+					appointmentCancelReason: "Client unresponsive (no-show after session start)",
+				})
+			)
+		).toBe("Cancelled. Reason: Client unresponsive (no-show after session start)")
+	})
 })

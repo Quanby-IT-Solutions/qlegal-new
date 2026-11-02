@@ -38,7 +38,10 @@ import {
 	type PostpaidSettler,
 } from "@/modules/v1/tokens/tokens.service"
 
-import { computePostpaidStatementAmounts } from "./lib/postpaid-amount"
+import {
+	computePostpaidStatementAmounts,
+	isLegacyNetOnlyPostpaidStatement,
+} from "./lib/postpaid-amount"
 import {
 	buildPostpaidInvoiceCsvExport,
 	buildPostpaidInvoicePdf,
@@ -1370,7 +1373,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			currentPeriodEnd: periodEnd.toISOString(),
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
 			graceDays: env.POSTPAID_GRACE_DAYS,
-			openStatement: openStatement ? await this.statementWithExternalPayment(openStatement) : null,
+			openStatement: openStatement
+				? await this.statementWithExternalPayment(await this.ensureStatementVat(openStatement))
+				: null,
 			creditLimitTokens: status.creditLimitTokens,
 			outstandingTokens: status.outstandingTokens,
 			remainingTokens: status.remainingTokens,
@@ -1398,7 +1403,36 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.from(postpaidStatements)
 				.where(where),
 		])
-		return { items: rows.map(toStatementView), total: totalRow?.n ?? 0 }
+		const repaired = await Promise.all(rows.map(row => this.ensureStatementVat(row)))
+		return { items: repaired.map(toStatementView), total: totalRow?.n ?? 0 }
+	}
+
+	/**
+	 * Open net-only statements (pre-VAT backfill) get 12% VAT persisted so invoices and
+	 * amount due match current billing. Paid/settled rows are left alone.
+	 */
+	private async ensureStatementVat(statement: StatementRow): Promise<StatementRow> {
+		if (!isLegacyNetOnlyPostpaidStatement(statement)) return statement
+		const amounts = computePostpaidStatementAmounts(statement.usageTokens)
+		const now = new Date()
+		const [updated] = await db
+			.update(postpaidStatements)
+			.set({
+				subtotalPhp: amounts.subtotalPhp,
+				vatPhp: amounts.vatPhp,
+				amountPhp: amounts.amountPhp,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(postpaidStatements.id, statement.id),
+					eq(postpaidStatements.vatPhp, 0),
+					eq(postpaidStatements.amountPhp, statement.amountPhp),
+					inArray(postpaidStatements.status, ["pending_issue", "issued", "overdue"])
+				)
+			)
+			.returning()
+		return updated ?? { ...statement, ...amounts, updatedAt: now }
 	}
 
 	private async loadOwnStatement(ctx: QlegalSessionContext, statementId: string) {
@@ -1415,7 +1449,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			)
 			.limit(1)
 		if (!statement) throw new ORPCError("NOT_FOUND", { message: "Statement not found." })
-		return { statement, workspaceSubOrgId }
+		return { statement: await this.ensureStatementVat(statement), workspaceSubOrgId }
 	}
 
 	/** Rows billed (or about to be billed) as postpaid usage for one statement or the open period. */

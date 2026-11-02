@@ -4,6 +4,8 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -29,13 +31,14 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
-	downloadPostpaidStatementCsv,
-	downloadPostpaidStatementPdf,
+	fetchPostpaidStatementCsv,
+	fetchPostpaidStatementPdf,
 	usePostpaidRealtimeSync,
 	usePostpaidStatementsQuery,
 	usePostpaidSummaryQuery,
 	usePostpaidUsageQuery,
 } from "../api/tokens.hooks"
+import type { PostpaidInvoicePreview } from "../lib/export-postpaid-invoice"
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -43,6 +46,7 @@ import {
 	postpaidUsageHref,
 } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
+import { PostpaidInvoicePreviewDialog } from "./postpaid-invoice-preview-dialog"
 
 const CURRENT_PERIOD = "current"
 
@@ -65,7 +69,8 @@ export function PostpaidUsageBreakdown({
 	const router = useRouter()
 	const pathname = usePathname()
 	const [statementId, setStatementId] = React.useState<string | null>(initialStatementId)
-	const [downloading, setDownloading] = React.useState<"csv" | "pdf" | null>(null)
+	const [loadingFormat, setLoadingFormat] = React.useState<"csv" | "pdf" | null>(null)
+	const [preview, setPreview] = React.useState<PostpaidInvoicePreview | null>(null)
 
 	const summaryQ = usePostpaidSummaryQuery()
 	const statementsQ = usePostpaidStatementsQuery(true, 24)
@@ -90,16 +95,19 @@ export function PostpaidUsageBreakdown({
 		router.replace((next ? postpaidUsageHref(next) : pathname) as Route, { scroll: false })
 	}
 
-	async function handleDownload(format: "csv" | "pdf") {
+	async function handleView(format: "csv" | "pdf") {
 		if (!statementId) return
-		setDownloading(format)
+		setLoadingFormat(format)
 		try {
-			if (format === "csv") await downloadPostpaidStatementCsv(statementId)
-			else await downloadPostpaidStatementPdf(statementId)
+			const next =
+				format === "csv"
+					? await fetchPostpaidStatementCsv(statementId)
+					: await fetchPostpaidStatementPdf(statementId)
+			setPreview(next)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not download the invoice."))
+			toast.error(getOrpcMutationErrorMessage(err, "Could not open the invoice."))
 		} finally {
-			setDownloading(null)
+			setLoadingFormat(null)
 		}
 	}
 
@@ -135,21 +143,39 @@ export function PostpaidUsageBreakdown({
 								type="button"
 								variant="outline"
 								size="sm"
-								disabled={downloading !== null}
-								aria-label="Download invoice as CSV"
-								onClick={() => void handleDownload("csv")}
+								disabled={loadingFormat !== null}
+								aria-label="View invoice as CSV"
+								onClick={() => void handleView("csv")}
 							>
-								{downloading === "csv" ? "Preparing…" : "Download CSV"}
+								{loadingFormat === "csv" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								CSV
 							</Button>
 							<Button
 								type="button"
 								variant="outline"
 								size="sm"
-								disabled={downloading !== null}
-								aria-label="Download invoice as PDF"
-								onClick={() => void handleDownload("pdf")}
+								disabled={loadingFormat !== null}
+								aria-label="View invoice as PDF"
+								onClick={() => void handleView("pdf")}
 							>
-								{downloading === "pdf" ? "Preparing…" : "Download PDF"}
+								{loadingFormat === "pdf" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								PDF
 							</Button>
 						</>
 					) : null}
@@ -316,6 +342,14 @@ export function PostpaidUsageBreakdown({
 					) : null}
 				</CardContent>
 			</Card>
+
+			<PostpaidInvoicePreviewDialog
+				preview={preview}
+				periodLabel={selectedStatement?.periodLabel ?? statement?.periodLabel ?? null}
+				onOpenChange={open => {
+					if (!open) setPreview(null)
+				}}
+			/>
 		</div>
 	)
 }

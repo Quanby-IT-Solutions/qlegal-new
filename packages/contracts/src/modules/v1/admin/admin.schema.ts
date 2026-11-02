@@ -1457,3 +1457,195 @@ export const AdminGrantQreditsToEnpResultSchema = z.object({
 
 export type AdminGrantQreditsToEnpInput = z.infer<typeof AdminGrantQreditsToEnpInputSchema>
 export type AdminGrantQreditsToEnpResult = z.infer<typeof AdminGrantQreditsToEnpResultSchema>
+
+/** Accounting / admin ENP Qredit usage tracking. */
+export const AdminQreditUsagePeriodPresetEnum = z.enum([
+	"today",
+	"yesterday",
+	"month",
+	"all",
+	"custom",
+])
+
+const AdminQreditUsageQueryBooleanSchema = z
+	.union([z.boolean(), z.enum(["true", "false"])])
+	.optional()
+	.transform(value => value === true || value === "true")
+
+const AdminQreditUsageBaseFiltersSchema = z.object({
+	period: AdminQreditUsagePeriodPresetEnum.optional().default("month"),
+	/** Inclusive start when `period` is `custom` (ISO datetime with offset). */
+	from: z.string().datetime({ offset: true }).optional(),
+	/** Exclusive end when `period` is `custom` (ISO datetime with offset). */
+	to: z.string().datetime({ offset: true }).optional(),
+	enpId: z.string().min(1).optional(),
+	subOrgId: z.string().min(1).optional(),
+	service: z
+		.enum(["IEN", "REN", "HYBRID", "CONSULTATION", "COMMISSION_HEARING", "KYC", "OTHER"])
+		.optional(),
+	includeUnfinished: AdminQreditUsageQueryBooleanSchema,
+	/** Case-insensitive match on ENP name, email, roll number, or user id. */
+	q: z.string().trim().max(200).optional(),
+})
+
+const adminQreditUsagePeriodRefine = (
+	input: { period: z.infer<typeof AdminQreditUsagePeriodPresetEnum>; from?: string; to?: string },
+	ctx: z.RefinementCtx
+) => {
+	if (input.period !== "custom") return
+	if (!input.from || !input.to) {
+		ctx.addIssue({
+			code: "custom",
+			message: "`from` and `to` are required when period is custom",
+			path: input.from ? ["to"] : ["from"],
+		})
+		return
+	}
+	if (new Date(input.from) >= new Date(input.to)) {
+		ctx.addIssue({ code: "custom", message: "`from` must be before `to`", path: ["to"] })
+	}
+}
+
+export const AdminGetQreditUsageSummaryInputSchema = AdminQreditUsageBaseFiltersSchema.superRefine(
+	adminQreditUsagePeriodRefine
+)
+
+export const AdminListQreditUsageInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(500).optional().default(100),
+}).superRefine(adminQreditUsagePeriodRefine)
+
+export const AdminQreditUsageOverallSchema = z.object({
+	enpCount: z.number().int().nonnegative(),
+	qredits: z.number().int(),
+	amountPhp: z.number().int(),
+	prepaidQredits: z.number().int(),
+	prepaidAmountPhp: z.number().int(),
+	postpaidQredits: z.number().int().nonnegative(),
+	postpaidAmountPhp: z.number().int().nonnegative(),
+	byService: z.array(
+		z.object({
+			service: z.enum([
+				"IEN",
+				"REN",
+				"HYBRID",
+				"CONSULTATION",
+				"COMMISSION_HEARING",
+				"KYC",
+				"OTHER",
+			]),
+			sessions: z.number().int().nonnegative(),
+			qredits: z.number().int(),
+			amountPhp: z.number().int(),
+			postpaidQredits: z.number().int().nonnegative(),
+			charges: z.array(
+				z.object({
+					chargeType: z.string(),
+					chargeLabel: z.string(),
+					count: z.number().int().nonnegative(),
+					qredits: z.number().int(),
+					amountPhp: z.number().int(),
+				})
+			),
+		})
+	),
+})
+
+export const AdminQreditUsageSummaryResultSchema = z.object({
+	period: z.object({
+		preset: AdminQreditUsagePeriodPresetEnum,
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	phpPerQredit: z.number().int().positive(),
+	overall: AdminQreditUsageOverallSchema,
+	items: z.array(
+		z.object({
+			enp: z.object({
+				id: z.string().min(1),
+				name: z.string(),
+				email: z.string().email(),
+				rollNo: z.string().nullable(),
+			}),
+			totals: z.object({
+				qredits: z.number().int(),
+				amountPhp: z.number().int(),
+				prepaidQredits: z.number().int(),
+				prepaidAmountPhp: z.number().int(),
+				postpaidQredits: z.number().int().nonnegative(),
+				postpaidAmountPhp: z.number().int().nonnegative(),
+			}),
+			byService: AdminQreditUsageOverallSchema.shape.byService,
+		})
+	),
+})
+
+export const AdminListQreditUsageResultSchema = z.object({
+	period: z.object({
+		preset: AdminQreditUsagePeriodPresetEnum,
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	phpPerQredit: z.number().int().positive(),
+	items: z.array(
+		z.object({
+			id: z.string().min(1),
+			chargedAt: z.string().datetime({ offset: true }),
+			billableAt: z.string().datetime({ offset: true }),
+			enp: z.object({
+				id: z.string().min(1),
+				name: z.string(),
+				email: z.string().email(),
+				rollNo: z.string().nullable(),
+			}),
+			workspace: z
+				.object({
+					id: z.string().min(1),
+					name: z.string(),
+					kind: z.enum(["personal", "firm"]),
+				})
+				.nullable(),
+			service: z.enum([
+				"IEN",
+				"REN",
+				"HYBRID",
+				"CONSULTATION",
+				"COMMISSION_HEARING",
+				"KYC",
+				"OTHER",
+			]),
+			chargeType: z.string(),
+			chargeLabel: z.string(),
+			qredits: z.number().int(),
+			amountPhp: z.number().int(),
+			postpaidQredits: z.number().int().nonnegative(),
+			appointment: z
+				.object({
+					id: z.string().min(1),
+					title: z.string().nullable(),
+					status: z.string(),
+					scheduledAt: z.string().datetime({ offset: true }),
+					durationMinutes: z.number().int().nullable(),
+					completedAt: z.string().datetime({ offset: true }).nullable(),
+					sessionMode: z.enum(["remote", "in_person", "hybrid"]),
+					purpose: z.enum(["notarization", "consultation"]),
+					notarizationType: z.string(),
+					signerCount: z.number().int().nullable(),
+					client: z
+						.object({ id: z.string().min(1), name: z.string(), email: z.string() })
+						.nullable(),
+				})
+				.nullable(),
+		})
+	),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(500),
+})
+
+export type AdminQreditUsagePeriodPreset = z.infer<typeof AdminQreditUsagePeriodPresetEnum>
+export type AdminGetQreditUsageSummaryInput = z.infer<typeof AdminGetQreditUsageSummaryInputSchema>
+export type AdminListQreditUsageInput = z.infer<typeof AdminListQreditUsageInputSchema>
+export type AdminQreditUsageOverall = z.infer<typeof AdminQreditUsageOverallSchema>
+export type AdminQreditUsageSummaryResult = z.infer<typeof AdminQreditUsageSummaryResultSchema>
+export type AdminListQreditUsageResult = z.infer<typeof AdminListQreditUsageResultSchema>
