@@ -4830,11 +4830,23 @@ export class AppointmentsService {
 		}
 	}
 
+	/** Debit session Qredits at quote pay/accept; never fails the payment path. */
+	private enqueueQuotePaidQreditCharge(appointmentId: string): void {
+		void this.tokens.chargeEnpQreditsForPaidQuote(appointmentId).catch(error => {
+			this.log.warn(
+				`Quote-paid Qredit charge failed for appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
+	}
+
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
 		bookingPaymentMethod: "cash" | "online" | "billed" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
+			this.enqueueQuotePaidQreditCharge(row.id)
 			return (await this.shapeMany([row]))[0]!
 		}
 
@@ -4890,6 +4902,7 @@ export class AppointmentsService {
 			}
 		)
 		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(row.id)
+		this.enqueueQuotePaidQreditCharge(row.id)
 
 		return shaped
 	}
@@ -6567,6 +6580,7 @@ export class AppointmentsService {
 			}
 		)
 		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
+		this.enqueueQuotePaidQreditCharge(appointmentId)
 	}
 
 	private async markMeetingPaymentIntentSucceeded(

@@ -678,8 +678,8 @@ function QreditsConsumedBreakdown({ charged }: { charged: SessionQreditCharged }
 		<div className="space-y-3 text-sm">
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{chargedAt
-					? `Charged when the session ended (${chargedAt}).`
-					: "Charged when the session ended."}
+					? `Charged when the quote was paid (${chargedAt}).`
+					: "Charged when the quote was paid."}
 			</p>
 			<ul className="space-y-1.5">
 				{charged.lines.map((line, index) => (
