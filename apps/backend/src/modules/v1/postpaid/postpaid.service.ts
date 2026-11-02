@@ -1586,13 +1586,14 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			const waive = pickWaiveForLedger(waiveByLedger.get(r.id) ?? [])
 			const waivedTokens = waive?.status === "approved" ? waive.requestedTokens : 0
 			const coveredByBalanceTokens = Math.max(0, total - r.postpaidTokens - waivedTokens)
+			const matchesStatement =
+				statement != null && statement.id === r.postpaidStatementId
 			const eligibility = evaluatePostpaidWaiveEligibility({
 				ownsLedger: true,
 				postpaidTokens: r.postpaidTokens,
 				postpaidStatementId: r.postpaidStatementId,
-				statementStatus: statement?.id === r.postpaidStatementId ? statement.status : null,
-				statementAmountPaidPhp:
-					statement?.id === r.postpaidStatementId ? statementAmountPaidPhp(statement) : 0,
+				statementStatus: matchesStatement ? statement.status : null,
+				statementAmountPaidPhp: matchesStatement ? statementAmountPaidPhp(statement) : 0,
 				waiveStatus: waive?.status ?? null,
 			})
 			// Unbilled rows: statementStatus stays null and eligibility already allows them.
@@ -1600,7 +1601,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			// listing that statement, match above. For current period, postpaidStatementId is null.
 			const canRequestWaive =
 				allowWaive &&
-				(r.postpaidStatementId == null || statement?.id === r.postpaidStatementId) &&
+				(r.postpaidStatementId == null || matchesStatement) &&
 				eligibility.canRequestWaive
 			return {
 				id: r.id,
