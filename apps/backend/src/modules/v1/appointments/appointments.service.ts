@@ -9886,6 +9886,7 @@ export class AppointmentsService {
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				rescheduledAt: row.rescheduledAt?.toISOString() ?? null,
 				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
+				hybridClientLinkSentAt: row.hybridClientLinkSentAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),
