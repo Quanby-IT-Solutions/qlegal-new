@@ -157,6 +157,7 @@ export function BookNotarizationContent() {
 				<TransactionDetailsSheet
 					appointment={detailsTarget}
 					onOpenChange={open => !open && setDetailsTarget(null)}
+					viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
 				/>
 			</>
 		)
@@ -336,6 +337,7 @@ export function BookNotarizationContent() {
 			<TransactionDetailsSheet
 				appointment={detailsTarget}
 				onOpenChange={open => !open && setDetailsTarget(null)}
+				viewerIsClient={Boolean(profile?.id && detailsTarget?.clientId === profile.id)}
 			/>
 
 			{!isEnp ? <RenPrincipalSessionDemo /> : null}

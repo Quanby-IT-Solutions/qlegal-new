@@ -1,23 +1,26 @@
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 /**
- * SE-3: the single status → guidance map owned by `session-flow` (DOMAIN-MODEL §5).
- * Every ENP-facing screen renders its next action through this map so the ENP never
- * guesses what to click. SE-4 adds the client column; SE-6 and DP-2 reuse entries.
+ * SE-3/SE-4: the single status → guidance map owned by `session-flow` (DOMAIN-MODEL
+ * §5). Every ENP- and client-facing screen renders its next action through this map
+ * so users never guess what to click. SE-6 and DP-2 reuse entries.
  *
  * Keyed by the lifecycle status plus gates (SE-1's `detailsReviewedAt` is the first).
  * The maps are `Record`s over the full status unions on purpose: a new lifecycle
  * status fails the exhaustiveness unit test (and the compiler) until a guidance
  * entry is written for it.
  */
-export type EnpNextStep = {
-	/** The one primary action, when the ENP has one. Null while they wait. */
+export type NextStep = {
+	/** The one primary action, when the viewer has one. Null while they wait. */
 	action: string | null
 	/** Short instruction shown in the banner. */
 	instruction: string
-	/** True when progress waits on the client or the platform, not the ENP. */
+	/** True when progress waits on the other party or the platform, not the viewer. */
 	waitingOnOthers: boolean
 }
+
+/** SE-3's original name; the shape is shared with the client column. */
+export type EnpNextStep = NextStep
 
 export type EnpGuidanceGates = {
 	/**
@@ -154,4 +157,123 @@ export function enpAppointmentNextStep(
 	gates: EnpGuidanceGates
 ): EnpNextStep {
 	return ENP_APPOINTMENT_GUIDANCE[status](gates)
+}
+
+/** A terminal status shows the outcome and, where one was recorded, the reason (SE-4). */
+function closedWithReason(outcome: string, reason: string | null | undefined): NextStep {
+	const trimmed = reason?.trim()
+	return {
+		action: null,
+		instruction: trimmed ? `${outcome}. Reason: ${trimmed}` : `${outcome}.`,
+		waitingOnOthers: false,
+	}
+}
+
+type ClientReviewGuidanceInput = Pick<
+	DocumentReviewRequest,
+	| "status"
+	| "approvedPath"
+	| "notarizationComplete"
+	| "appointmentPurpose"
+	| "rejectionReason"
+	| "declineReason"
+>
+
+const CLIENT_REVIEW_GUIDANCE: Record<
+	DocumentReviewRequest["status"],
+	(request: ClientReviewGuidanceInput) => NextStep
+> = {
+	open: () => ({
+		action: null,
+		instruction: "Your request is in the shared pool. Waiting for an ENP to pick it up.",
+		waitingOnOthers: true,
+	}),
+	pending: () => ({
+		action: null,
+		instruction: "Waiting for the ENP to review and send your quote.",
+		waitingOnOthers: true,
+	}),
+	quote_sent: () => ({
+		action: "Review quote",
+		instruction: "Your quote is ready. Review and pay it to confirm the session.",
+		waitingOnOthers: false,
+	}),
+	approved: request => {
+		if (request.notarizationComplete) {
+			return {
+				action: "Download document",
+				instruction: "Your notarized document is ready. Download it from this page.",
+				waitingOnOthers: false,
+			}
+		}
+		if (request.approvedPath === "quicksign") {
+			return {
+				action: null,
+				instruction:
+					"Approved. Your ENP runs the in-person signing session and will guide you from here.",
+				waitingOnOthers: true,
+			}
+		}
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		return {
+			action: null,
+			instruction: isConsultation
+				? "Approved. Your consultation link will arrive in QChat before the scheduled time."
+				: "Approved. Your session link will arrive in QChat before the scheduled time.",
+			waitingOnOthers: true,
+		}
+	},
+	rejected: request => closedWithReason("This request was cancelled", request.rejectionReason),
+	declined: request => closedWithReason("This request was cancelled", request.declineReason),
+	cancelled: request =>
+		closedWithReason(
+			"This request was cancelled",
+			request.declineReason ?? request.rejectionReason
+		),
+}
+
+const CLIENT_APPOINTMENT_GUIDANCE: Record<
+	Appointment["status"],
+	(appointment: Pick<Appointment, "declineReason">) => NextStep
+> = {
+	pending: () => ({
+		action: null,
+		instruction: "Waiting for the ENP to review your booking.",
+		waitingOnOthers: true,
+	}),
+	quote_sent: () => ({
+		action: "Review quote",
+		instruction: "Your quote is ready. Review and pay it to confirm the session.",
+		waitingOnOthers: false,
+	}),
+	confirmed: () => ({
+		action: "Join session",
+		instruction: "You're booked. Join the session from this page when the scheduled window opens.",
+		waitingOnOthers: false,
+	}),
+	in_session: () => ({
+		action: "Join session",
+		instruction: "Your session is live. Join it from this page.",
+		waitingOnOthers: false,
+	}),
+	ended: () => ({
+		action: null,
+		instruction:
+			"The session has ended. Your notarized document is being prepared and will appear here.",
+		waitingOnOthers: true,
+	}),
+	declined: appointment => closedWithReason("This booking was declined", appointment.declineReason),
+	cancelled: appointment =>
+		closedWithReason("This booking was cancelled", appointment.declineReason),
+}
+
+export function clientReviewNextStep(request: ClientReviewGuidanceInput): NextStep {
+	return CLIENT_REVIEW_GUIDANCE[request.status](request)
+}
+
+export function clientAppointmentNextStep(
+	status: Appointment["status"],
+	appointment: Pick<Appointment, "declineReason">
+): NextStep {
+	return CLIENT_APPOINTMENT_GUIDANCE[status](appointment)
 }

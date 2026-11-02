@@ -76,6 +76,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
+import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
@@ -585,8 +586,10 @@ function DocumentInstrumentCard({
 		notarizedPdfExpected &&
 		!notarizedPdfViewable &&
 		!notarizedPdfPrefetchError
-	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
-	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
+	const notarizedView = useNotarizedPdfViewCooldown()
+	const [notarizedPdfDownloading, setNotarizedPdfDownloading] = React.useState(false)
+	const notarizedActionsBusy =
+		notarizedView.pending || notarizedPdfDownloading || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -784,22 +787,16 @@ function DocumentInstrumentCard({
 			setNotarizedPreviewOpen(true)
 			return
 		}
-		setNotarizedPdfOpening(true)
-		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		await notarizedView.runView(() =>
+			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
-		} finally {
-			setNotarizedPdfOpening(false)
-		}
+		)
 	}
 
 	async function handleDownloadNotarizedPdf() {
-		setNotarizedPdfOpening(true)
+		setNotarizedPdfDownloading(true)
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
 				maxAttempts: 1,
@@ -809,7 +806,7 @@ function DocumentInstrumentCard({
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
 		} finally {
-			setNotarizedPdfOpening(false)
+			setNotarizedPdfDownloading(false)
 		}
 	}
 
@@ -1010,10 +1007,10 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleViewNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedView.pending ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
-														Opening…
+														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
 													</>
 												) : viewPreparing ? (
 													<>
@@ -1033,7 +1030,7 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleDownloadNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedPdfDownloading ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
 														Downloading…
@@ -1104,10 +1101,10 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleViewNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedView.pending ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
-														Opening…
+														{notarizedView.onCooldown ? "Pending…" : "Opening…"}
 													</>
 												) : viewPreparing ? (
 													<>
@@ -1127,7 +1124,7 @@ function DocumentInstrumentCard({
 												disabled={notarizedActionsBusy}
 												onClick={() => void handleDownloadNotarizedPdf()}
 											>
-												{notarizedPdfOpening ? (
+												{notarizedPdfDownloading ? (
 													<>
 														<Spinner className="mr-1.5 size-3.5" />
 														Downloading…

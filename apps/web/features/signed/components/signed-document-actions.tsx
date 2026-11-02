@@ -14,12 +14,14 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Spinner } from "@/core/components/ui/spinner"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
 
@@ -146,7 +148,8 @@ export function SignedDocumentActions({
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
-	const [opening, setOpening] = React.useState(false)
+	const [downloading, setDownloading] = React.useState(false)
+	const notarizedView = useNotarizedPdfViewCooldown()
 	const [payOpen, setPayOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
@@ -156,25 +159,20 @@ export function SignedDocumentActions({
 	const canRequestCtc = !ctcPending && !ctcGranted
 	const isVoided = voidRequest?.status === "voided"
 	const voidPending = voidRequest?.status === "pending"
+	const actionsBusy = notarizedView.pending || downloading
 
 	async function handleViewNotarizedPdf() {
-		setOpening(true)
-		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		await notarizedView.runView(() =>
+			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
 				bypassCache: true,
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
-		} finally {
-			setOpening(false)
-		}
+		)
 	}
 
 	async function handleDownloadNotarizedPdf() {
-		setOpening(true)
+		setDownloading(true)
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
 				bypassCache: true,
@@ -185,7 +183,7 @@ export function SignedDocumentActions({
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
 		} finally {
-			setOpening(false)
+			setDownloading(false)
 		}
 	}
 
@@ -240,20 +238,27 @@ export function SignedDocumentActions({
 							type="button"
 							size="sm"
 							title="Sealed notarized PDF from Blockchain"
-							disabled={opening}
+							disabled={actionsBusy}
 							onClick={() => void handleViewNotarizedPdf()}
 						>
-							{opening ? "Loading PDF…" : "View"}
+							{notarizedView.pending ? (
+								<>
+									<Spinner className="mr-1.5 size-3.5" />
+									{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
+								</>
+							) : (
+								"View"
+							)}
 						</Button>
 						<Button
 							type="button"
 							variant="outline"
 							size="sm"
 							title="Sealed notarized PDF from Blockchain"
-							disabled={opening}
+							disabled={actionsBusy}
 							onClick={() => void handleDownloadNotarizedPdf()}
 						>
-							Download
+							{downloading ? "Downloading…" : "Download"}
 						</Button>
 					</>
 				) : null}

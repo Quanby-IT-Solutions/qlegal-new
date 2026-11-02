@@ -21,6 +21,7 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
+import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
@@ -94,7 +95,8 @@ export function QuicksignNotarizedPdfActions({
 	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
 
 	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
-	const [opening, setOpening] = React.useState(false)
+	const [downloading, setDownloading] = React.useState(false)
+	const notarizedView = useNotarizedPdfViewCooldown()
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const sealedPdfStored = signers?.notarizedStoredInDb === true
@@ -105,27 +107,21 @@ export function QuicksignNotarizedPdfActions({
 	const viewPreparing =
 		sealedPdfStored && notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
-	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
+	const notarizedActionsBusy =
+		notarizedView.pending || downloading || viewPreparing || signersStatusLoading
 
 	async function handleViewNotarizedPdf() {
-		setOpening(true)
-
-		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		await notarizedView.runView(() =>
+			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
 				bypassCache: true,
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
-		} finally {
-			setOpening(false)
-		}
+		)
 	}
 
 	async function handleDownloadNotarizedPdf() {
-		setOpening(true)
+		setDownloading(true)
 
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
@@ -137,7 +133,7 @@ export function QuicksignNotarizedPdfActions({
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
 		} finally {
-			setOpening(false)
+			setDownloading(false)
 		}
 	}
 
@@ -176,13 +172,13 @@ export function QuicksignNotarizedPdfActions({
 									? "Open the pre-signed document uploaded by the principal"
 									: "Sealed notarized PDF with electronic notarial certificate"
 							}
-							disabled={isPreSigned ? opening : notarizedActionsBusy}
+							disabled={isPreSigned ? notarizedView.pending || downloading : notarizedActionsBusy}
 							onClick={() => void handleViewNotarizedPdf()}
 						>
-							{opening ? (
+							{notarizedView.pending ? (
 								<>
 									<Spinner className="mr-1.5 size-3.5" />
-									Loading PDF…
+									{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
 								</>
 							) : viewPreparing ? (
 								<>
@@ -199,10 +195,14 @@ export function QuicksignNotarizedPdfActions({
 							variant="outline"
 							size="sm"
 							title="Download sealed notarized PDF"
-							disabled={isPreSigned ? opening : notarizedActionsBusy}
+							disabled={isPreSigned ? notarizedView.pending || downloading : notarizedActionsBusy}
 							onClick={() => void handleDownloadNotarizedPdf()}
 						>
-							{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
+							{downloading
+								? "Downloading…"
+								: viewPreparing
+									? "Preparing seal…"
+									: "Download"}
 						</Button>
 
 						{registrySynced ? (
