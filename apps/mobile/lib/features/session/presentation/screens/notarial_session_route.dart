@@ -1447,6 +1447,20 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final SigningStage stage = held.journey.stage;
       final SigningStage? before = _selectedStageAtLastSync;
       _selectedStageAtLastSync = stage;
+      // **A notice speaks for the stage it was set in.** It outranks the journey's own
+      // line, and only a user action cleared it, so after the client's "Your signature is
+      // recorded. The next signer can go ahead." the phone said so through the notary's
+      // signature and the end of the act (stg-qlegal 2026-11-02). A reconcile in flight
+      // sets its own notice after this read, so it is left alone.
+      if (before != null &&
+          before != stage &&
+          _signingNotice != null &&
+          !_reconciling) {
+        setState(() {
+          _signingNotice = null;
+          _signingNoticeIsError = false;
+        });
+      }
       final bool justSigned =
           stage == SigningStage.documentSigned &&
           before != null &&
