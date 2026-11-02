@@ -42,10 +42,12 @@ import {
 	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
 } from "@/features/edst/lib/edst-session-start-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
 	enpAppointmentNextStep,
+	OPEN_QCHAT_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
@@ -141,6 +143,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
+	// SE-6: the client's "Open QChat" banner action opens the chat with their ENP.
+	const [clientChatOpen, setClientChatOpen] = React.useState(false)
 
 	React.useEffect(() => {
 		if (appointmentQ.data?.status !== "confirmed") return
@@ -440,7 +444,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							})}
 						/>
 					) : isClientForAppointment ? (
-						<NextStepBanner step={clientAppointmentNextStep(appointment.status, appointment)} />
+						(() => {
+							const clientStep = clientAppointmentNextStep(appointment.status, appointment)
+							return (
+								<NextStepBanner
+									step={clientStep}
+									onAction={
+										clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
+											? () => setClientChatOpen(true)
+											: undefined
+									}
+								/>
+							)
+						})()
 					) : null}
 
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
@@ -631,6 +647,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</p>
 				</CardContent>
 			</Card>
+
+			{isClientForAppointment && appointment.enpId ? (
+				<DmPeerChatSheet
+					open={clientChatOpen}
+					onOpenChange={setClientChatOpen}
+					peerUserId={appointment.enpId}
+					peerName={appointment.enpName}
+					contextLabel={appointment.title}
+				/>
+			) : null}
 		</div>
 	)
 }
