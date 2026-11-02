@@ -51,7 +51,10 @@ import {
 	usePostpaidSummaryQuery,
 	usePostpaidUsageQuery,
 } from "../api/tokens.hooks"
-import type { PostpaidInvoicePreview } from "../lib/export-postpaid-invoice"
+import {
+	downloadPostpaidInvoiceCsvFile,
+	type PostpaidInvoicePreview,
+} from "../lib/export-postpaid-invoice"
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -171,17 +174,28 @@ export function PostpaidUsageBreakdown({
 		router.replace(href as Route, { scroll: false })
 	}
 
-	async function handleView(format: "csv" | "pdf") {
+	async function handleDownloadCsv() {
 		if (!statementId) return
-		setLoadingFormat(format)
+		setLoadingFormat("csv")
 		try {
-			const next =
-				format === "csv"
-					? await fetchPostpaidStatementCsv(statementId)
-					: await fetchPostpaidStatementPdf(statementId)
-			setPreview(next)
+			const next = await fetchPostpaidStatementCsv(statementId)
+			if (next.format !== "csv") return
+			downloadPostpaidInvoiceCsvFile(next.filename, next.csv)
+			toast.success("CSV downloaded")
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not open the invoice."))
+			toast.error(getOrpcMutationErrorMessage(err, "Could not download the CSV invoice."))
+		} finally {
+			setLoadingFormat(null)
+		}
+	}
+
+	async function handlePreviewPdf() {
+		if (!statementId) return
+		setLoadingFormat("pdf")
+		try {
+			setPreview(await fetchPostpaidStatementPdf(statementId))
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not open the PDF invoice."))
 		} finally {
 			setLoadingFormat(null)
 		}
@@ -229,8 +243,8 @@ export function PostpaidUsageBreakdown({
 								variant="outline"
 								size="sm"
 								disabled={loadingFormat !== null}
-								aria-label="View invoice as CSV"
-								onClick={() => void handleView("csv")}
+								aria-label="Download invoice CSV"
+								onClick={() => void handleDownloadCsv()}
 							>
 								{loadingFormat === "csv" ? (
 									<HugeiconsIcon
@@ -249,7 +263,7 @@ export function PostpaidUsageBreakdown({
 								size="sm"
 								disabled={loadingFormat !== null}
 								aria-label="View invoice as PDF"
-								onClick={() => void handleView("pdf")}
+								onClick={() => void handlePreviewPdf()}
 							>
 								{loadingFormat === "pdf" ? (
 									<HugeiconsIcon

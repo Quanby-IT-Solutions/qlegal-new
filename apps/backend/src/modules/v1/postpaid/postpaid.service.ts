@@ -1490,11 +1490,19 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const postpaidOrFree = or(gt(clientTokenLedger.postpaidTokens, 0), freeCovered)
 
 		if (scope.kind === "statement") {
+			// Keep approved waived rows attached to this statement even when postpaid_tokens is 0.
+			const approvedWaive = sql`exists (
+				select 1 from ${postpaidWaiveRequests} w
+				where w.ledger_entry_id = ${clientTokenLedger.id}
+				and w.status = 'approved'
+			)`
 			return and(
 				base,
-				postpaidOrFree,
 				or(
-					eq(clientTokenLedger.postpaidStatementId, scope.statementId),
+					and(
+						eq(clientTokenLedger.postpaidStatementId, scope.statementId),
+						or(postpaidOrFree, approvedWaive)
+					),
 					and(
 						isNull(clientTokenLedger.postpaidStatementId),
 						freeCovered,
@@ -1799,6 +1807,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				coveredByBalanceTokens: item.coveredByBalanceTokens,
 				postpaidTokens: item.postpaidTokens,
 				postpaidPhp: item.postpaidPhp,
+				waived: item.waiveStatus === "approved",
 			})),
 		}
 	}
