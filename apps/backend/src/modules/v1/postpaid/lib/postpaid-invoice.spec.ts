@@ -67,12 +67,14 @@ describe("postpaid invoice export", () => {
 		expect(csv).toContain(",Total,,,,,4,224")
 	})
 
-	it("builds a non-empty PDF invoice", async () => {
+	it("builds a non-empty receipt-style PDF invoice", async () => {
 		const { filename, pdfBase64 } = await buildPostpaidInvoicePdf(sampleInvoice())
 		expect(filename).toBe("qlegal-postpaid-invoice-2026-09.pdf")
 		expect(pdfBase64.length).toBeGreaterThan(100)
 		const bytes = Buffer.from(pdfBase64, "base64")
 		expect(bytes.subarray(0, 4).toString("ascii")).toBe("%PDF")
+		// Receipt chrome + totals make a denser document than the old plain dump.
+		expect(bytes.byteLength).toBeGreaterThan(1_500)
 	})
 
 	it("falls back cleanly when there are no line items", async () => {
