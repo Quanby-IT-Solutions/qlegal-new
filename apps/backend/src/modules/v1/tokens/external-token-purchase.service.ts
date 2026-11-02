@@ -195,7 +195,7 @@ export class ExternalTokenPurchaseService {
 		return this.tokens.purchaseStatusForRow(user, updated)
 	}
 
-	/** The ENP who made the purchase, or any super admin. */
+	/** The ENP who made the purchase, or super admin / accounting reviewing proofs. */
 	async getProofUrl(
 		ctx: QlegalSessionContext | null,
 		paymentIntentId: string
@@ -206,7 +206,8 @@ export class ExternalTokenPurchaseService {
 			.from(paymentIntents)
 			.where(and(eq(paymentIntents.id, paymentIntentId), quanbyBankTransferWhere))
 			.limit(1)
-		if (!row || (row.userId !== user.userId && user.role !== "super_admin")) {
+		const canReviewProofs = user.role === "super_admin" || user.role === "accounting"
+		if (!row || (row.userId !== user.userId && !canReviewProofs)) {
 			throw new ORPCError("NOT_FOUND", { message: "Qredit purchase not found" })
 		}
 		const proofFileObjectId = externalTokenPurchaseMetadata(row).proofFileObjectId

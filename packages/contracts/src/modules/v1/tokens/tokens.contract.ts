@@ -173,7 +173,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens/admin/external-purchases",
-			summary: "Super admin: list Qredit purchases paid by bank transfer to Quanby",
+			summary: "List Qredit purchases paid by bank transfer to Quanby (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(AdminListExternalTokenPurchasesInputSchema)
@@ -184,7 +184,7 @@ export const tokensContract = {
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/confirm",
 			summary:
-				"Super admin: confirm a bank transfer (Qredit credit, or record pesos toward a postpaid statement)",
+				"Confirm a bank transfer — Qredit credit or pesos toward a postpaid statement (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(ConfirmExternalTokenPurchaseInputSchema)
@@ -194,7 +194,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/admin/external-purchases/{paymentIntentId}/reject",
-			summary: "Super admin: reject the proof of a bank-transfer Qredit purchase",
+			summary: "Reject the proof of a bank-transfer Qredit purchase (super_admin, accounting)",
 			tags: ["Tokens"],
 		})
 		.input(RejectExternalTokenPurchaseInputSchema)
