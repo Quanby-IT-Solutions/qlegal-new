@@ -70,6 +70,7 @@ import {
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
+	fetchNotarizedPdfBlob,
 	invalidateNotarizedPdfClientCache,
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
@@ -783,16 +784,25 @@ function DocumentInstrumentCard({
 	}
 
 	async function handleViewNotarizedPdf() {
-		if (useInAppNotarizedPreview) {
-			setNotarizedPreviewOpen(true)
-			return
-		}
-		await notarizedView.runView(() =>
-			viewNotarizedPdfFromApiUrl(notarizedViewHref, {
+		// REN/hybrid opens in-app; still go through runView so a not-ready sealed PDF
+		// gets the same 10s Pending… cooldown as IEN View (new-tab open).
+		await notarizedView.runView(async () => {
+			if (useInAppNotarizedPreview) {
+				if (!notarizedPdfViewable) {
+					await fetchNotarizedPdfBlob(notarizedViewHref, {
+						bypassCache: true,
+						maxAttempts: 1,
+						timeoutMs: 45_000,
+					})
+				}
+				setNotarizedPreviewOpen(true)
+				return
+			}
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, {
 				maxAttempts: 1,
 				timeoutMs: 45_000,
 			})
-		)
+		})
 	}
 
 	async function handleDownloadNotarizedPdf() {
