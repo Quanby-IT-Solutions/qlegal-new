@@ -46,8 +46,11 @@ export function postpaidLimitUsage(input: {
 	return { percent, level }
 }
 
-export function postpaidUsageHref(statementId?: string | null): string {
-	return statementId
-		? `/tokens/usage?statementId=${encodeURIComponent(statementId)}`
-		: "/tokens/usage"
+export function postpaidUsageHref(
+	statementId?: string | null,
+	periodKey?: string | null
+): string {
+	if (statementId) return `/tokens/usage?statementId=${encodeURIComponent(statementId)}`
+	if (periodKey) return `/tokens/usage?periodKey=${encodeURIComponent(periodKey)}`
+	return "/tokens/usage"
 }

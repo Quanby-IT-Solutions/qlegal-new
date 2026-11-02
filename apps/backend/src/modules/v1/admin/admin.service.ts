@@ -163,7 +163,12 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
-import { enpInAnyFirm, enpInFirm, firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
+	enpInAnyFirm,
+	enpInFirm,
+	firmLogoUrl,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -6021,8 +6026,20 @@ export class AdminService {
 			throw new ORPCError("NOT_FOUND", { message: "User is not a registered ENP" })
 		}
 
+		const workspace = input.workspace ?? "personal"
 		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
-		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		let workspaceSubOrgId: string
+		if (workspace === "firm") {
+			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
+			if (!firmId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This ENP has no firm workspace to receive free Qredits.",
+				})
+			}
+			workspaceSubOrgId = firmId
+		} else {
+			workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		}
 		const tokens = Math.floor(input.tokens)
 
 		const result = await db.transaction(async tx => {
@@ -6055,6 +6072,8 @@ export class AdminService {
 					balanceAfterTokens: applied.availableTokens,
 					entryType: "admin_grant" satisfies ClientTokenLedgerEntryType,
 					metadata: {
+						kind: "free_qredits",
+						workspace,
 						adminActorId,
 						reason: input.reason,
 						debtRepaid: applied.debtRepaid,
@@ -6069,13 +6088,16 @@ export class AdminService {
 
 		await this.insertAudit(
 			adminActorId,
-			"admin_qredit_grant",
+			"admin_free_qredit_grant",
 			"client_token_ledger",
 			result.ledgerEntryId,
 			{
 				enpUserId: input.enpUserId,
 				tokens,
 				reason: input.reason,
+				workspace,
+				workspaceSubOrgId,
+				kind: "free_qredits",
 			}
 		)
 
@@ -6083,6 +6105,8 @@ export class AdminService {
 			ok: true,
 			enpAvailableTokens: result.availableTokens,
 			ledgerEntryId: result.ledgerEntryId,
+			workspace,
+			workspaceSubOrgId,
 		}
 	}
 }

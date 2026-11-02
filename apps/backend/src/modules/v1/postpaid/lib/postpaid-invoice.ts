@@ -11,6 +11,8 @@ export type PostpaidInvoiceLine = {
 	coveredByBalanceTokens: number
 	postpaidTokens: number
 	postpaidPhp: number
+	/** Approved waive: keep the line at 0 postpaid with a Waived note. */
+	waived?: boolean
 }
 
 export type PostpaidInvoicePayload = {
@@ -111,6 +113,10 @@ function lineDetails(item: PostpaidInvoiceLine): string {
 	return parts.join(" · ")
 }
 
+function invoiceChargeLabel(item: PostpaidInvoiceLine): string {
+	return item.waived ? `${item.chargeLabel} (Waived)` : item.chargeLabel
+}
+
 /** Receipt-like CSV: label/value meta, short usage table, summary totals. */
 export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string {
 	const title = `${invoice.brand.shortName} postpaid Qredit invoice`
@@ -138,7 +144,7 @@ export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string
 
 	const usageRows = invoice.lines.map(item => [
 		formatLineDate(item.createdAt),
-		item.chargeLabel,
+		invoiceChargeLabel(item),
 		lineDetails(item),
 		item.postpaidTokens,
 		item.postpaidPhp,
@@ -431,7 +437,7 @@ async function buildPostpaidInvoicePdfBytes(invoice: PostpaidInvoicePayload): Pr
 			ensureSpace(LINE + 4)
 			const dateText = truncateToWidth(formatLineDate(line.createdAt), font, FONT_XS, 100)
 			page.drawText(dateText, { x: colDate, y, size: FONT_XS, font, color: INK })
-			page.drawText(truncateToWidth(line.chargeLabel, font, FONT_XS, 100), {
+			page.drawText(truncateToWidth(invoiceChargeLabel(line), font, FONT_XS, 100), {
 				x: colCharge,
 				y,
 				size: FONT_XS,

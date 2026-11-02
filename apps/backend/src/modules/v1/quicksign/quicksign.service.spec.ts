@@ -360,6 +360,7 @@ function createService() {
 			entryNumber: "1-001-07-2026",
 		}),
 		attachDoconchainProjectToRegistryAct: jest.fn().mockResolvedValue(undefined),
+		linkDocumentRegistryActToAppointment: jest.fn().mockResolvedValue(true),
 		ensureNotarizedDocumentUrlForDocument: jest.fn().mockResolvedValue(undefined),
 	}
 	const notarizedPdfDelivery = {}

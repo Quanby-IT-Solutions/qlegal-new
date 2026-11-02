@@ -517,6 +517,10 @@ export function AdminNotarizationLogsContent() {
 			<Card className="min-w-0 overflow-hidden">
 				<CardHeader>
 					<CardTitle>Entries</CardTitle>
+					<CardDescription>
+						Qredits are per meeting; Notaries counts each meeting once when several documents
+						share a session.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{logs.isLoading ? (
@@ -575,13 +579,20 @@ export function AdminNotarizationLogsContent() {
 											</TableCell>
 											<TableCell className="text-right text-xs">
 												{row.qreditsConsumed ? (
-													<button
-														type="button"
-														className="text-primary tabular-nums hover:underline"
-														onClick={() => setBreakdownRow(row)}
-													>
-														{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
-													</button>
+													<div className="flex flex-col items-end gap-0.5">
+														<button
+															type="button"
+															className="text-primary tabular-nums hover:underline"
+															onClick={() => setBreakdownRow(row)}
+														>
+															{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
+														</button>
+														{row.meetingDocumentCount > 1 ? (
+															<span className="text-muted-foreground text-[11px] leading-tight">
+																Shared meeting · {row.meetingDocumentCount} docs
+															</span>
+														) : null}
+													</div>
 												) : (
 													<span className="text-muted-foreground">—</span>
 												)}
@@ -678,8 +689,8 @@ function QreditsConsumedBreakdown({ charged }: { charged: SessionQreditCharged }
 		<div className="space-y-3 text-sm">
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{chargedAt
-					? `Charged when the session ended (${chargedAt}).`
-					: "Charged when the session ended."}
+					? `Charged when the quote was paid (${chargedAt}).`
+					: "Charged when the quote was paid."}
 			</p>
 			<ul className="space-y-1.5">
 				{charged.lines.map((line, index) => (

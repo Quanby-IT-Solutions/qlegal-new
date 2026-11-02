@@ -51,6 +51,7 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 		"Qredits total",
 		"Qredits postpaid",
 		"Qredits breakdown",
+		"Meeting documents",
 		"Completion",
 		"Supreme Court status",
 		"Approval to completed",
@@ -79,6 +80,7 @@ export function downloadNotarizationLogsCsv(result: NotarizationLogsResult): voi
 					? ""
 					: String(row.qreditsConsumed.postpaidTokens),
 				qreditsBreakdownLabel(row),
+				String(row.meetingDocumentCount ?? 1),
 				completionLabel(row.completionStatus),
 				scStatusLabel(row.scStatus),
 				formatElapsed(row.approvalToCompletedSeconds),

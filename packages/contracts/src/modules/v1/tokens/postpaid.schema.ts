@@ -108,10 +108,33 @@ export const ListPostpaidStatementsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 })
 
+/** Period dropdown entry: billed statement or free-only usage month. */
+export const PostpaidPeriodOptionSchema = z.object({
+	kind: z.enum(["statement", "usage"]),
+	/** Statement id when kind=statement; Manila month key `YYYY-MM` when kind=usage. */
+	id: z.string().min(1),
+	periodStart: z.string(),
+	periodEnd: z.string(),
+	periodLabel: z.string(),
+	/** VAT-inclusive statement total; null for free-only usage months. */
+	amountPhp: z.number().int().nullable(),
+	/** Free/bonus Qredits consumed in a usage-only month. */
+	freeTokens: z.number().int().nonnegative().optional(),
+})
+
 export const ListPostpaidStatementsResultSchema = z.object({
 	items: z.array(PostpaidStatementSchema),
+	/** Statements plus free-only months, newest first. */
+	periods: z.array(PostpaidPeriodOptionSchema),
 	total: z.number().int(),
 })
+
+export const PostpaidWaiveRequestStatusEnum = z.enum([
+	"pending",
+	"approved",
+	"rejected",
+	"cancelled",
+])
 
 export const PostpaidUsageItemSchema = z.object({
 	id: z.string(),
@@ -126,6 +149,11 @@ export const PostpaidUsageItemSchema = z.object({
 	appointmentTitle: z.string().nullable(),
 	appointmentScheduledAt: z.string().nullable(),
 	clientName: z.string().nullable(),
+	/** Latest waive status for this ledger row; null when never requested. */
+	waiveStatus: PostpaidWaiveRequestStatusEnum.nullable().default(null),
+	waiveRequestId: z.string().nullable().default(null),
+	/** ENP may create a waive request for this row's open postpaid debt. */
+	canRequestWaive: z.boolean().default(false),
 })
 
 export const PostpaidUsageSubtotalSchema = z.object({
@@ -134,11 +162,18 @@ export const PostpaidUsageSubtotalSchema = z.object({
 	count: z.number().int(),
 	postpaidTokens: z.number().int(),
 	postpaidPhp: z.number().int(),
+	/** Free/bonus Qredits in this charge type. */
+	coveredByBalanceTokens: z.number().int().nonnegative().default(0),
 })
 
 export const ListPostpaidUsageInputSchema = z.object({
 	/** Omit for the current unbilled period. */
 	statementId: z.string().min(1).optional(),
+	/** Free-only Manila month `YYYY-MM` (mutually exclusive with statementId). */
+	periodKey: z
+		.string()
+		.regex(/^\d{4}-\d{2}$/)
+		.optional(),
 	/** `createdAt` of the last item from the previous page. */
 	cursor: z.string().optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -149,8 +184,12 @@ export const ListPostpaidUsageResultSchema = z.object({
 	periodStart: z.string(),
 	periodEnd: z.string(),
 	periodLabel: z.string(),
+	/** All consumed Qredits (postpaid + free cover). */
 	totalTokens: z.number().int(),
+	/** Billable postpaid pesos only. */
 	totalPhp: z.number().int(),
+	/** Free/bonus Qredits in this period. */
+	freeTokens: z.number().int().nonnegative().default(0),
 	subtotals: z.array(PostpaidUsageSubtotalSchema),
 	items: z.array(PostpaidUsageItemSchema),
 	nextCursor: z.string().nullable(),
@@ -268,6 +307,69 @@ export const AdminRejectPostpaidReloadRequestInputSchema = z.object({
 	reason: z.string().trim().min(1).max(500),
 })
 
+export const PostpaidWaiveRequestSchema = z.object({
+	id: z.string(),
+	userId: z.string(),
+	workspaceSubOrgId: z.string(),
+	ledgerEntryId: z.string(),
+	requestedTokens: z.number().int().positive(),
+	status: PostpaidWaiveRequestStatusEnum,
+	reason: z.string(),
+	decidedAt: z.string().nullable(),
+	rejectedReason: z.string().nullable(),
+	createdAt: z.string(),
+})
+
+export const CreatePostpaidWaiveRequestInputSchema = z.object({
+	ledgerEntryId: z.string().min(1),
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const PostpaidWaiveRequestIdInputSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const AdminListPostpaidWaiveRequestsInputSchema = z.object({
+	status: PostpaidWaiveRequestStatusEnum.optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(25),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const AdminPostpaidWaiveRequestSchema = PostpaidWaiveRequestSchema.extend({
+	enpName: z.string(),
+	enpEmail: z.string(),
+	chargeLabel: z.string(),
+	entryType: z.string(),
+	appointmentId: z.string().nullable(),
+	appointmentTitle: z.string().nullable(),
+	clientName: z.string().nullable(),
+	postpaidPhp: z.number().int().nonnegative(),
+	ledgerCreatedAt: z.string(),
+})
+
+export const AdminListPostpaidWaiveRequestsResultSchema = z.object({
+	items: z.array(AdminPostpaidWaiveRequestSchema),
+	total: z.number().int(),
+})
+
+export const AdminApprovePostpaidWaiveRequestInputSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const AdminRejectPostpaidWaiveRequestInputSchema = z.object({
+	requestId: z.string().min(1),
+	reason: z.string().trim().min(1).max(500),
+})
+
+export type PostpaidWaiveRequestStatus = z.infer<typeof PostpaidWaiveRequestStatusEnum>
+export type PostpaidWaiveRequest = z.infer<typeof PostpaidWaiveRequestSchema>
+export type AdminPostpaidWaiveRequest = z.infer<typeof AdminPostpaidWaiveRequestSchema>
+export type AdminListPostpaidWaiveRequestsInput = z.infer<
+	typeof AdminListPostpaidWaiveRequestsInputSchema
+>
+export type AdminListPostpaidWaiveRequestsResult = z.infer<
+	typeof AdminListPostpaidWaiveRequestsResultSchema
+>
 export type PostpaidReloadRequestStatus = z.infer<typeof PostpaidReloadRequestStatusEnum>
 export type PostpaidReloadRequest = z.infer<typeof PostpaidReloadRequestSchema>
 export type AdminPostpaidReloadRequest = z.infer<typeof AdminPostpaidReloadRequestSchema>
@@ -281,6 +383,7 @@ export type PostpaidStatementStatus = z.infer<typeof PostpaidStatementStatusEnum
 export type PostpaidStatement = z.infer<typeof PostpaidStatementSchema>
 export type PostpaidSummary = z.infer<typeof PostpaidSummarySchema>
 export type ListPostpaidStatementsResult = z.infer<typeof ListPostpaidStatementsResultSchema>
+export type PostpaidPeriodOption = z.infer<typeof PostpaidPeriodOptionSchema>
 export type PostpaidUsageItem = z.infer<typeof PostpaidUsageItemSchema>
 export type PostpaidUsageSubtotal = z.infer<typeof PostpaidUsageSubtotalSchema>
 export type ListPostpaidUsageInput = z.infer<typeof ListPostpaidUsageInputSchema>

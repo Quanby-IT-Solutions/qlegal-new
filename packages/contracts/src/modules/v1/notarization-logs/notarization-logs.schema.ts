@@ -70,6 +70,11 @@ export const NotarizationLogRowSchema = z.object({
 	completionStatus: NotarizationLogCompletionStatusSchema,
 	scStatus: NotarizationLogScStatusSchema,
 	appointmentId: z.string().nullable(),
+	/**
+	 * How many registry acts share this row's appointment (meeting). 1 when alone or
+	 * unlinked; >1 means several documents were stamped in the same session.
+	 */
+	meetingDocumentCount: z.number().int().positive().default(1),
 	/** ENP session Qredits charged for the linked appointment; null when uncharged. */
 	qreditsConsumed: SessionQreditChargedSchema.nullable(),
 	/** When the upload was approved to proceed, or the ENP's claim when that is the only record. */
