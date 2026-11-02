@@ -3426,6 +3426,52 @@ export const clientTokenLedger = createTable(
 	]
 )
 
+export type PostpaidWaiveRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/**
+ * ENP request to waive the billable postpaid portion of one usage ledger row.
+ * Superadmin approval zeros `client_token_ledger.postpaid_tokens` and adjusts unbilled/statement totals.
+ */
+export const postpaidWaiveRequests = createTable(
+	"postpaid_waive_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		ledgerEntryId: t
+			.text("ledger_entry_id")
+			.notNull()
+			.references(() => clientTokenLedger.id, { onDelete: "cascade" }),
+		/** Snapshot of `postpaid_tokens` on the ledger row at request time. */
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		status: t.text("status").notNull().default("pending").$type<PostpaidWaiveRequestStatus>(),
+		reason: t.text("reason").notNull(),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("postpaid_waive_requests_status_idx").on(t.status, t.createdAt),
+		index("postpaid_waive_requests_ledger_idx").on(t.ledgerEntryId),
+		uniqueIndex("postpaid_waive_requests_ledger_active_uidx")
+			.on(t.ledgerEntryId)
+			.where(sql`${t.status} in ('pending', 'approved')`),
+	]
+)
+
 /** Shared token inventory for a firm sub-org (stocked by the sub-org admin, granted to member ENPs). */
 export const subOrgTokenWallets = createTable("sub_org_token_wallets", t => ({
 	subOrgId: t
