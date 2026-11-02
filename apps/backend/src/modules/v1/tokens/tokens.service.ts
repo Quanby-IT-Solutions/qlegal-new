@@ -112,6 +112,7 @@ import {
 import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
+	buildSessionTokenDebitsFromParticipantCount,
 	estimateSessionTokenCharge,
 	isValidTokenPurchaseAmountPhp,
 	resolveConsultationChargeDurationMinutes,
@@ -214,6 +215,8 @@ export type PreparedSessionCharge = {
 	 * no cap) and the rest of the charge becomes unbilled usage.
 	 */
 	postpaid?: { maxFromBalance: number | null }
+	/** Merged into each ledger debit row metadata (e.g. `chargePhase: "quote_paid"`). */
+	ledgerMetadata?: Record<string, unknown>
 }
 
 export type EnpSpendPlan = {
@@ -2160,7 +2163,8 @@ export class TokensService {
 	 * Debit the ENP for completed sessions. Notarization: 1 Qredit per registered
 	 * participant (including ENP). Consultation: 1 Qredit per 30 minutes of actual
 	 * (or scheduled) meeting length. Shortfall increases ENP token_debt; idempotent
-	 * per (appointment, user, entryType).
+	 * per (appointment, user, entryType). No-ops when the quote-paid charge already
+	 * wrote core `session_*` ledger rows.
 	 */
 	async chargeEnpTokensForCompletedSession(
 		appointmentId: string,
@@ -2175,6 +2179,42 @@ export class TokensService {
 	}
 
 	/**
+	 * Debit ENP session Qredits when the client pays / locks in the quote, using quoted
+	 * signer count and scheduled duration (not live participants). Idempotent with
+	 * end-session charging via the same `session_*` ledger uniqueness / alreadyCharged gate.
+	 * Callers should catch failures so payment confirmation is never rolled back.
+	 * Pass `chargePhase: "quote_paid_backfill"` from the one-off backfill script.
+	 */
+	async chargeEnpQreditsForPaidQuote(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
+	): Promise<{
+		charged: boolean
+		totalTokens: number
+		availableTokens: number
+		tokenDebt: number
+	}> {
+		const chargePhase = opts?.chargePhase?.trim() || "quote_paid"
+		let prepared: PreparedSessionCharge | null = null
+		try {
+			prepared = await this.prepareQuotePaidSessionCharge(appointmentId, { chargePhase })
+		} catch (e) {
+			this.log.error(
+				`Billeroo redeem on quote pay failed for appointment ${appointmentId}: ${e instanceof Error ? e.message : String(e)}`
+			)
+			const unredeemed = await this.prepareQuotePaidSessionChargeWithoutRedeem(appointmentId, {
+				chargePhase,
+			})
+			prepared = unredeemed ? await this.postpaidFallbackForUnredeemedCharge(unredeemed) : null
+		}
+		if (!prepared) {
+			this.log.warn(`Quote-paid Qredit charge skipped: appointment ${appointmentId} not found`)
+			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
+		}
+		return this.chargeSessionTokensForCompletedSession(appointmentId, prepared)
+	}
+
+	/**
 	 * Compute the session Qredits and redeem the same number of vouchers on the wallet
 	 * owner's Billeroo company. Call BEFORE marking the appointment ended, then pass the
 	 * result to `chargeEnpTokensForCompletedSession` so the local debit matches the redeem.
@@ -2183,6 +2223,65 @@ export class TokensService {
 	async prepareSessionCharge(appointmentId: string): Promise<PreparedSessionCharge | null> {
 		const loaded = await this.prepareSessionChargeWithoutRedeem(appointmentId)
 		if (!loaded) return null
+		return this.attachSessionChargeRedeem(appointmentId, loaded)
+	}
+
+	/** Postpaid cap for a charge that skipped the Billeroo redeem: only local bonus Qredits. */
+	private async postpaidFallbackForUnredeemedCharge(
+		prepared: PreparedSessionCharge
+	): Promise<PreparedSessionCharge> {
+		const enpUserId = prepared.row.enpUserId
+		if (!(await isPostpaidActive(enpUserId, prepared.workspaceSubOrgId))) return prepared
+		if (!this.billeroo.isConfigured()) return { ...prepared, postpaid: { maxFromBalance: null } }
+		const { bonusTokens } = await this.loadWalletBuckets(enpUserId, prepared.workspaceSubOrgId)
+		return { ...prepared, postpaid: { maxFromBalance: Math.max(0, bonusTokens) } }
+	}
+
+	private async prepareSessionChargeWithoutRedeem(
+		appointmentId: string
+	): Promise<PreparedSessionCharge | null> {
+		const [row] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				durationMinutes: appointments.durationMinutes,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) return null
+
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			row.enpUserId
+		)
+		const computed = await this.computeSessionChargeInputs(appointmentId, row)
+		return { appointmentId, row, workspaceSubOrgId, computed, redeem: null }
+	}
+
+	/**
+	 * Quote-basis prepare + Billeroo redeem. Same redeem path as end-session; amount uses
+	 * declared signers / scheduled duration instead of live participants.
+	 */
+	async prepareQuotePaidSessionCharge(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
+	): Promise<PreparedSessionCharge | null> {
+		const loaded = await this.prepareQuotePaidSessionChargeWithoutRedeem(appointmentId, opts)
+		if (!loaded) return null
+		return this.attachSessionChargeRedeem(appointmentId, loaded)
+	}
+
+	/** Redeem Billeroo vouchers (when configured) for a prepared session/quote charge. */
+	private async attachSessionChargeRedeem(
+		appointmentId: string,
+		loaded: PreparedSessionCharge
+	): Promise<PreparedSessionCharge> {
 		const { computed } = loaded
 		if (computed.alreadyCharged) return loaded
 		const enpUserId = loaded.row.enpUserId
@@ -2231,19 +2330,9 @@ export class TokensService {
 		return { ...loaded, redeem, bonusTokensUsed: fromBonus }
 	}
 
-	/** Postpaid cap for a charge that skipped the Billeroo redeem: only local bonus Qredits. */
-	private async postpaidFallbackForUnredeemedCharge(
-		prepared: PreparedSessionCharge
-	): Promise<PreparedSessionCharge> {
-		const enpUserId = prepared.row.enpUserId
-		if (!(await isPostpaidActive(enpUserId, prepared.workspaceSubOrgId))) return prepared
-		if (!this.billeroo.isConfigured()) return { ...prepared, postpaid: { maxFromBalance: null } }
-		const { bonusTokens } = await this.loadWalletBuckets(enpUserId, prepared.workspaceSubOrgId)
-		return { ...prepared, postpaid: { maxFromBalance: Math.max(0, bonusTokens) } }
-	}
-
-	private async prepareSessionChargeWithoutRedeem(
-		appointmentId: string
+	private async prepareQuotePaidSessionChargeWithoutRedeem(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
 	): Promise<PreparedSessionCharge | null> {
 		const [row] = await db
 			.select({
@@ -2255,6 +2344,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2265,8 +2356,25 @@ export class TokensService {
 			appointmentId,
 			row.enpUserId
 		)
-		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		return { appointmentId, row, workspaceSubOrgId, computed, redeem: null }
+		const computed = await this.computeQuotePaidSessionChargeInputs(appointmentId, row)
+		const chargePhase = opts?.chargePhase?.trim() || "quote_paid"
+		return {
+			appointmentId,
+			row: {
+				id: row.id,
+				enpUserId: row.enpUserId,
+				clientUserId: row.clientUserId,
+				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose,
+				clientRecordingRequested: row.clientRecordingRequested,
+				enpRecordingRequested: row.enpRecordingRequested,
+				durationMinutes: row.durationMinutes,
+			},
+			workspaceSubOrgId,
+			computed,
+			redeem: null,
+			ledgerMetadata: { chargePhase },
+		}
 	}
 
 	private redeemSessionQreditsOnBilleroo(input: {
@@ -2401,6 +2509,7 @@ export class TokensService {
 		const redeemMetadata = {
 			...billerooRedeemLedgerMetadata(redeem),
 			...(prepared.bonusTokensUsed ? { sessionBonusTokensUsed: prepared.bonusTokensUsed } : {}),
+			...(prepared.ledgerMetadata ?? {}),
 		}
 
 		if (computed.alreadyCharged) {
@@ -3338,18 +3447,10 @@ export class TokensService {
 		}
 	}
 
-	private async computeSessionChargeInputs(
-		appointmentId: string,
-		row: {
-			enpUserId: string
-			clientUserId: string
-			sessionMode: "remote" | "in_person" | "hybrid"
-			appointmentPurpose?: "notarization" | "consultation" | null
-			clientRecordingRequested?: boolean | null
-			enpRecordingRequested?: boolean | null
-			durationMinutes?: number | null
-		}
-	): Promise<SessionChargeComputation> {
+	private async loadExistingSessionChargeFlags(appointmentId: string): Promise<{
+		alreadyCharged: boolean
+		legacyCharged: boolean
+	}> {
 		const existingRows = await db
 			.select({ id: clientTokenLedger.id, entryType: clientTokenLedger.entryType })
 			.from(clientTokenLedger)
@@ -3368,6 +3469,23 @@ export class TokensService {
 				].includes(r.entryType)
 			)
 		const legacyCharged = existingRows.some(r => r.entryType === "session_fee")
+		return { alreadyCharged, legacyCharged }
+	}
+
+	private async computeSessionChargeInputs(
+		appointmentId: string,
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+			durationMinutes?: number | null
+		}
+	): Promise<SessionChargeComputation> {
+		const { alreadyCharged, legacyCharged } =
+			await this.loadExistingSessionChargeFlags(appointmentId)
 
 		const witnessRows = await db
 			.select({
@@ -3435,6 +3553,75 @@ export class TokensService {
 			documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb,
+		})
+		const summary = summarizeSessionTokenDebits(debits)
+
+		return {
+			alreadyCharged,
+			legacyCharged,
+			documentCount,
+			chargeDurationMinutes,
+			uploadLimitMb,
+			debits,
+			summary,
+		}
+	}
+
+	/**
+	 * Quote-paid charge inputs: declared signer roles/count and scheduled duration.
+	 * Does not require live witnesses/guests (those may not exist until the session).
+	 */
+	private async computeQuotePaidSessionChargeInputs(
+		appointmentId: string,
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+			durationMinutes?: number | null
+			expectedSessionSignerCount?: number | null
+			sessionSignerRoles?: ("enp" | "principal" | "witness")[] | null
+		}
+	): Promise<SessionChargeComputation> {
+		const { alreadyCharged, legacyCharged } =
+			await this.loadExistingSessionChargeFlags(appointmentId)
+
+		const [[docCountRow], uploadLimitMb] = await Promise.all([
+			db
+				.select({ n: count() })
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, appointmentId)),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
+		const documentCount = Number(docCountRow?.n ?? 0)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const purpose = row.appointmentPurpose ?? "notarization"
+		const chargeDurationMinutes = purpose === "consultation" ? (row.durationMinutes ?? null) : null
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: purpose,
+			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb,
+			enpUserId: row.enpUserId,
+		})
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: row.enpUserId,
+			participantCount: estimate.participantCount,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: purpose,
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
