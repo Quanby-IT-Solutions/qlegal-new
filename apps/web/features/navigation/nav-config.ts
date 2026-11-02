@@ -246,6 +246,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Recording extensions",
+		shortLabel: "Extensions",
+		href: "/admin/recording-extensions" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Sub-org Qredits",
 		shortLabel: "Qredits",
 		href: "/admin/tokens" as Route,

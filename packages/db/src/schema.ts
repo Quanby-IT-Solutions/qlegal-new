@@ -1450,6 +1450,7 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "recording_extension_proof"
 				| "lawyer_ibp_card"
 				| "lawyer_mcle_certificate"
 				| "lawyer_ptr_receipt"
@@ -2804,6 +2805,7 @@ export const paymentIntents = createTable(
 				| "cancellation_fee"
 				| "token_purchase"
 				| "postpaid_statement"
+				| "recording_access_extension"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -4847,6 +4849,11 @@ export const appointmentDocuments = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * When set, overrides the default recording access window (`linkedAt` + 90 days).
+		 * Set when a recording-access-extension bank transfer is confirmed.
+		 */
+		accessUntil: t.timestamp("access_until"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

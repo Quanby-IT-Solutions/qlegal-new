@@ -54,6 +54,17 @@ import {
 	MeetingPaymentBrandsSchema,
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
+	AdminListRecordingAccessExtensionsInputSchema,
+	AdminListRecordingAccessExtensionsResultSchema,
+	AdminRecordingAccessExtensionSchema,
+	CreateRecordingAccessExtensionInputSchema,
+	CreateRecordingAccessExtensionResultSchema,
+	ListMyRecordingAccessExtensionsResultSchema,
+	RecordingAccessExtensionProofUrlSchema,
+	RecordingAccessExtensionSchema,
+	RejectRecordingAccessExtensionInputSchema,
+	SubmitRecordingAccessExtensionProofInputSchema,
+	RecordingAccessExtensionIntentIdSchema,
 	NotaryDirectoryEntrySchema,
 	RejectExternalQuotePaymentSchema,
 	RescheduleConsultationSchema,
@@ -764,4 +775,84 @@ export const appointmentsContract = {
 		})
 		.input(ResolveIenSignUrlSchema)
 		.output(ResolveIenSignUrlResponseSchema),
+
+	createRecordingAccessExtension: oc
+		.route({
+			method: "POST",
+			path: "/appointments/meeting-recordings/access-extension",
+			summary: "Start a ₱50 bank-transfer request to extend recording access by 1 year",
+			tags: ["Appointments"],
+		})
+		.input(CreateRecordingAccessExtensionInputSchema)
+		.output(CreateRecordingAccessExtensionResultSchema),
+
+	submitRecordingAccessExtensionProof: oc
+		.route({
+			method: "POST",
+			path: "/appointments/meeting-recordings/access-extension/{paymentIntentId}/proof",
+			summary: "Submit proof of bank transfer for a recording access extension",
+			tags: ["Appointments"],
+		})
+		.input(SubmitRecordingAccessExtensionProofInputSchema)
+		.output(RecordingAccessExtensionSchema),
+
+	cancelRecordingAccessExtension: oc
+		.route({
+			method: "POST",
+			path: "/appointments/meeting-recordings/access-extension/{paymentIntentId}/cancel",
+			summary: "Cancel a recording access extension that has no proof under review",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
+		.output(RecordingAccessExtensionSchema),
+
+	listMyRecordingAccessExtensions: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings/access-extensions",
+			summary: "List the current user's recording access extension requests",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(ListMyRecordingAccessExtensionsResultSchema),
+
+	getRecordingAccessExtensionProofUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings/access-extension/{paymentIntentId}/proof",
+			summary: "Short-lived URL to view recording-extension payment proof",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
+		.output(RecordingAccessExtensionProofUrlSchema),
+
+	adminListRecordingAccessExtensions: oc
+		.route({
+			method: "GET",
+			path: "/appointments/admin/recording-access-extensions",
+			summary: "Admin: list recording access extensions paid by bank transfer to Quanby",
+			tags: ["Appointments"],
+		})
+		.input(AdminListRecordingAccessExtensionsInputSchema)
+		.output(AdminListRecordingAccessExtensionsResultSchema),
+
+	adminConfirmRecordingAccessExtension: oc
+		.route({
+			method: "POST",
+			path: "/appointments/admin/recording-access-extensions/{paymentIntentId}/confirm",
+			summary: "Admin: confirm bank transfer and extend recording access by 365 days",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
+		.output(AdminRecordingAccessExtensionSchema),
+
+	adminRejectRecordingAccessExtension: oc
+		.route({
+			method: "POST",
+			path: "/appointments/admin/recording-access-extensions/{paymentIntentId}/reject",
+			summary: "Admin: reject proof of a recording access extension bank transfer",
+			tags: ["Appointments"],
+		})
+		.input(RejectRecordingAccessExtensionInputSchema)
+		.output(AdminRecordingAccessExtensionSchema),
 }
