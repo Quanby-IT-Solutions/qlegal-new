@@ -1384,6 +1384,8 @@ export type {
 } from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export {
 	AdminListPostpaidStatementsInputSchema,
+	ExportPostpaidStatementPdfResultSchema,
+	ExportPostpaidStatementResultSchema,
 	ListPostpaidUsageInputSchema,
 	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
 	PostpaidStatementStatusEnum,

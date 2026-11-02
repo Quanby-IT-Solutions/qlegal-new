@@ -37,9 +37,12 @@ function chain(op: string) {
 		"where",
 		"for",
 		"limit",
+		"offset",
 		"returning",
 		"orderBy",
 		"groupBy",
+		"leftJoin",
+		"innerJoin",
 		"onConflictDoNothing",
 	]) {
 		c[m] = () => c
@@ -809,5 +812,53 @@ describe("PostpaidService reload requests", () => {
 			"postpaid_reload_decided",
 			expect.objectContaining({ approved: "false", reason: "Pay your statement first" })
 		)
+	})
+})
+
+describe("PostpaidService invoice export", () => {
+	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
+
+	function queueInvoiceQueries() {
+		results.push(
+			[statement({ status: "issued", subtotalPhp: 200, vatPhp: 24, amountPhp: 224 })],
+			[
+				{
+					id: "led-1",
+					createdAt: new Date("2026-09-15T02:00:00Z"),
+					entryType: "session_charge",
+					amountTokens: -2,
+					postpaidTokens: 2,
+					appointmentId: "apt-1",
+					appointmentTitle: "Deed of Sale",
+					appointmentScheduledAt: new Date("2026-09-15T01:00:00Z"),
+					clientName: "Juan Dela Cruz",
+				},
+			],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }],
+			[{ name: "Cruz Notary", kind: "firm" }]
+		)
+	}
+
+	it("exports an invoice CSV with header and VAT totals", async () => {
+		const { svc } = makeService()
+		queueInvoiceQueries()
+
+		const result = await svc.exportStatementCsv(ctx, "st-1")
+		expect(result.filename).toBe("qlegal-postpaid-invoice-2026-09.csv")
+		expect(result.csv).toContain("postpaid Qredit invoice")
+		expect(result.csv).toContain("Bill to,Atty. Cruz")
+		expect(result.csv).toContain("Invoice #,INV-1")
+		expect(result.csv).toContain("VAT (12%)")
+		expect(result.csv).toContain("224")
+	})
+
+	it("exports a non-empty invoice PDF", async () => {
+		const { svc } = makeService()
+		queueInvoiceQueries()
+
+		const result = await svc.exportStatementPdf(ctx, "st-1")
+		expect(result.filename).toBe("qlegal-postpaid-invoice-2026-09.pdf")
+		expect(result.pdfBase64.length).toBeGreaterThan(100)
+		expect(Buffer.from(result.pdfBase64, "base64").subarray(0, 4).toString("ascii")).toBe("%PDF")
 	})
 })

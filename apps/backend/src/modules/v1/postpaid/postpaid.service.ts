@@ -11,6 +11,7 @@ import {
 	platformModuleFlags,
 	postpaidReloadRequests,
 	postpaidStatements,
+	subOrgs,
 	users,
 	type ClientTokenLedgerEntryType,
 	type PostpaidReloadRequestStatus,
@@ -19,6 +20,7 @@ import {
 
 import { BillerooService } from "@/services/billeroo/billeroo.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -38,9 +40,15 @@ import {
 
 import { computePostpaidStatementAmounts } from "./lib/postpaid-amount"
 import {
+	buildPostpaidInvoiceCsvExport,
+	buildPostpaidInvoicePdf,
+	type PostpaidInvoicePayload,
+} from "./lib/postpaid-invoice"
+import {
 	postpaidDueAt,
 	postpaidPeriodContaining,
 	postpaidPeriodLabel,
+	postpaidPeriodMonthKey,
 	previousPostpaidPeriod,
 } from "./lib/postpaid-period"
 import { loadPostpaidWalletStatus, type PostpaidWalletStatus } from "./lib/postpaid-status"
@@ -191,11 +199,6 @@ function formatDueDate(d: Date | null): string {
 		year: "numeric",
 		timeZone: "Asia/Manila",
 	})
-}
-
-function csvCell(value: string | number | null): string {
-	const s = value === null ? "" : String(value)
-	return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
 }
 
 function errorMessage(e: unknown): string {
@@ -1525,48 +1528,83 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		}
 	}
 
+	private async loadBillTo(userId: string, workspaceSubOrgId: string) {
+		const [[user], [workspace]] = await Promise.all([
+			db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1),
+			db
+				.select({ name: subOrgs.name, kind: subOrgs.kind })
+				.from(subOrgs)
+				.where(eq(subOrgs.id, workspaceSubOrgId))
+				.limit(1),
+		])
+		const billToName = user?.name?.trim() || user?.email?.trim() || "ENP"
+		const billToEmail = user?.email?.trim() || null
+		const billToFirm =
+			workspace?.kind === "firm" && workspace.name.trim() ? workspace.name.trim() : null
+		return { billToName, billToEmail, billToFirm }
+	}
+
+	private async buildStatementInvoice(
+		ctx: QlegalSessionContext,
+		statementId: string
+	): Promise<PostpaidInvoicePayload> {
+		const { statement, workspaceSubOrgId } = await this.loadOwnStatement(ctx, statementId)
+		const [items, billTo] = await Promise.all([
+			this.loadUsageRows(this.usageWhere(ctx.userId, workspaceSubOrgId, statement.id)),
+			this.loadBillTo(ctx.userId, workspaceSubOrgId),
+		])
+		const amountPaidPhp = statementAmountPaidPhp(statement)
+		const subtotalPhp = Math.max(0, Math.floor(Number(statement.subtotalPhp) || 0))
+		const vatPhp = Math.max(0, Math.floor(Number(statement.vatPhp) || 0))
+		return {
+			brand: currentBrand(),
+			invoiceNumber: statement.billerooInvoiceReference?.trim() || statement.id,
+			periodLabel: postpaidPeriodLabel(statement.periodStart),
+			periodMonth: postpaidPeriodMonthKey(statement.periodStart),
+			status: statement.status,
+			issuedAt: iso(statement.issuedAt),
+			dueAt: iso(statement.dueAt),
+			paidAt: iso(statement.paidAt),
+			usageTokens: statement.usageTokens,
+			subtotalPhp,
+			vatPhp,
+			amountPhp: statement.amountPhp,
+			amountPaidPhp,
+			amountRemainingPhp: statementAmountRemainingPhp(statement),
+			billToName: billTo.billToName,
+			billToEmail: billTo.billToEmail,
+			billToFirm: billTo.billToFirm,
+			lines: items.map(item => ({
+				createdAt: item.createdAt,
+				chargeLabel: item.chargeLabel,
+				appointmentTitle: item.appointmentTitle,
+				clientName: item.clientName,
+				totalTokens: item.totalTokens,
+				coveredByBalanceTokens: item.coveredByBalanceTokens,
+				postpaidTokens: item.postpaidTokens,
+				postpaidPhp: item.postpaidPhp,
+			})),
+		}
+	}
+
 	async exportStatementCsv(
 		ctx: QlegalSessionContext,
 		statementId: string
 	): Promise<{ filename: string; csv: string }> {
-		const { statement, workspaceSubOrgId } = await this.loadOwnStatement(ctx, statementId)
-		const items = await this.loadUsageRows(
-			this.usageWhere(ctx.userId, workspaceSubOrgId, statement.id)
-		)
-		const header = [
-			"Date",
-			"Charge",
-			"Appointment",
-			"Client",
-			"Total Qredits",
-			"Covered by balance",
-			"Postpaid Qredits",
-			"Postpaid PHP",
-		]
-		const lines = [
-			header.join(","),
-			...items.map(item =>
-				[
-					item.createdAt,
-					item.chargeLabel,
-					item.appointmentTitle,
-					item.clientName,
-					item.totalTokens,
-					item.coveredByBalanceTokens,
-					item.postpaidTokens,
-					item.postpaidPhp,
-				]
-					.map(csvCell)
-					.join(",")
-			),
-			["", "Subtotal", "", "", "", "", "", statement.subtotalPhp].map(csvCell).join(","),
-			["", "VAT (12%)", "", "", "", "", "", statement.vatPhp].map(csvCell).join(","),
-			["", "Total", "", "", "", "", statement.usageTokens, statement.amountPhp]
-				.map(csvCell)
-				.join(","),
-		]
-		const month = statement.periodStart.toISOString().slice(0, 7)
-		return { filename: `qlegal-postpaid-statement-${month}.csv`, csv: `${lines.join("\n")}\n` }
+		const invoice = await this.buildStatementInvoice(ctx, statementId)
+		return buildPostpaidInvoiceCsvExport(invoice)
+	}
+
+	async exportStatementPdf(
+		ctx: QlegalSessionContext,
+		statementId: string
+	): Promise<{ filename: string; pdfBase64: string }> {
+		const invoice = await this.buildStatementInvoice(ctx, statementId)
+		return buildPostpaidInvoicePdf(invoice)
 	}
 
 	// ---------------------------------------------------------------------------

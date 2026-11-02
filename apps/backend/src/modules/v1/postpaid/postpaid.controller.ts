@@ -90,6 +90,14 @@ export class PostpaidController {
 		})
 	}
 
+	@Implement(v1.tokens.exportPostpaidStatementPdf)
+	async exportPostpaidStatementPdf(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.exportPostpaidStatementPdf).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.exportStatementPdf(ctx, input.statementId))
+		})
+	}
+
 	@Implement(v1.tokens.adminListPostpaidStatements)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin")

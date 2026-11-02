@@ -14,6 +14,7 @@ import {
 	AdminSetPostpaidCreditLimitResultSchema,
 	CreatePostpaidReloadRequestInputSchema,
 	ExportPostpaidStatementInputSchema,
+	ExportPostpaidStatementPdfResultSchema,
 	ExportPostpaidStatementResultSchema,
 	ListPostpaidStatementsInputSchema,
 	ListPostpaidStatementsResultSchema,
@@ -255,11 +256,21 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens/postpaid/statements/{statementId}/export",
-			summary: "Postpaid statement line items as CSV",
+			summary: "Postpaid Qredit invoice as CSV",
 			tags: ["Tokens"],
 		})
 		.input(ExportPostpaidStatementInputSchema)
 		.output(ExportPostpaidStatementResultSchema),
+
+	exportPostpaidStatementPdf: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/statements/{statementId}/export.pdf",
+			summary: "Postpaid Qredit invoice as PDF",
+			tags: ["Tokens"],
+		})
+		.input(ExportPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementPdfResultSchema),
 
 	adminListPostpaidStatements: oc
 		.route({

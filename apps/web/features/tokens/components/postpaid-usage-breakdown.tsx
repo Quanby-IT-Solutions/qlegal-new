@@ -30,6 +30,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
 	downloadPostpaidStatementCsv,
+	downloadPostpaidStatementPdf,
 	usePostpaidRealtimeSync,
 	usePostpaidStatementsQuery,
 	usePostpaidSummaryQuery,
@@ -55,7 +56,7 @@ function formatDateTime(iso: string): string {
 	})
 }
 
-/** Every postpaid charge for the open month or a past statement, with subtotals and CSV export. */
+/** Every postpaid charge for the open month or a past statement, with invoice CSV/PDF export. */
 export function PostpaidUsageBreakdown({
 	initialStatementId,
 }: {
@@ -64,7 +65,7 @@ export function PostpaidUsageBreakdown({
 	const router = useRouter()
 	const pathname = usePathname()
 	const [statementId, setStatementId] = React.useState<string | null>(initialStatementId)
-	const [downloading, setDownloading] = React.useState(false)
+	const [downloading, setDownloading] = React.useState<"csv" | "pdf" | null>(null)
 
 	const summaryQ = usePostpaidSummaryQuery()
 	const statementsQ = usePostpaidStatementsQuery(true, 24)
@@ -75,11 +76,12 @@ export function PostpaidUsageBreakdown({
 	const items = usageQ.data?.pages.flatMap(page => page.items) ?? []
 	const statement = firstPage?.statement ?? null
 	const statements = statementsQ.data?.items ?? []
+	const selectedStatement = statementId
+		? (statements.find(s => s.id === statementId) ?? statement)
+		: null
 
 	const periodLabel = statementId
-		? (statements.find(s => s.id === statementId)?.periodLabel ??
-			statement?.periodLabel ??
-			"Statement")
+		? (selectedStatement?.periodLabel ?? statement?.periodLabel ?? "Invoice")
 		: `This month (unbilled)${summaryQ.data ? ` · ${summaryQ.data.currentPeriodLabel}` : ""}`
 
 	function selectPeriod(value: string | null) {
@@ -88,15 +90,16 @@ export function PostpaidUsageBreakdown({
 		router.replace((next ? postpaidUsageHref(next) : pathname) as Route, { scroll: false })
 	}
 
-	async function handleDownload() {
+	async function handleDownload(format: "csv" | "pdf") {
 		if (!statementId) return
-		setDownloading(true)
+		setDownloading(format)
 		try {
-			await downloadPostpaidStatementCsv(statementId)
+			if (format === "csv") await downloadPostpaidStatementCsv(statementId)
+			else await downloadPostpaidStatementPdf(statementId)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not download the statement."))
+			toast.error(getOrpcMutationErrorMessage(err, "Could not download the invoice."))
 		} finally {
-			setDownloading(false)
+			setDownloading(null)
 		}
 	}
 
@@ -119,7 +122,7 @@ export function PostpaidUsageBreakdown({
 						</SelectContent>
 					</Select>
 				</div>
-				<div className="flex gap-2">
+				<div className="flex flex-wrap gap-2">
 					<Link
 						href={"/profile?focus=tokens" as Route}
 						className="text-muted-foreground self-center text-sm underline-offset-4 hover:underline"
@@ -127,15 +130,28 @@ export function PostpaidUsageBreakdown({
 						Back to Qredits
 					</Link>
 					{statementId ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={downloading}
-							onClick={() => void handleDownload()}
-						>
-							{downloading ? "Preparing…" : "Download CSV"}
-						</Button>
+						<>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={downloading !== null}
+								aria-label="Download invoice as CSV"
+								onClick={() => void handleDownload("csv")}
+							>
+								{downloading === "csv" ? "Preparing…" : "Download CSV"}
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={downloading !== null}
+								aria-label="Download invoice as PDF"
+								onClick={() => void handleDownload("pdf")}
+							>
+								{downloading === "pdf" ? "Preparing…" : "Download PDF"}
+							</Button>
+						</>
 					) : null}
 				</div>
 			</div>
@@ -152,7 +168,7 @@ export function PostpaidUsageBreakdown({
 					<div className="flex flex-wrap items-center gap-2">
 						<CardTitle className="text-base">
 							{firstPage?.periodLabel ?? "Usage"}
-							{statement ? " statement" : " · unbilled so far"}
+							{statement ? " invoice" : " · unbilled so far"}
 						</CardTitle>
 						{statement ? (
 							<Badge variant={postpaidStatusBadge(statement.status).variant}>
@@ -164,18 +180,42 @@ export function PostpaidUsageBreakdown({
 						<p className="font-poppins text-2xl font-bold tabular-nums">
 							{formatQreditsLabel(firstPage.totalTokens)}{" "}
 							<span className="text-muted-foreground text-base font-medium">
-								· {formatPhpAmount(firstPage.totalPhp)}
+								·{" "}
+								{formatPhpAmount(
+									statement
+										? statement.amountPhp
+										: (summaryQ.data?.unbilledTotalPhp ?? firstPage.totalPhp)
+								)}
 							</span>
 						</p>
 					) : null}
 					{statement ? (
-						<p className="text-muted-foreground text-xs">
-							Issued {formatPostpaidDate(statement.issuedAt)}
-							{statement.dueAt ? ` · due ${formatPostpaidDate(statement.dueAt)}` : ""}
-							{statement.billerooInvoiceReference
-								? ` · invoice ${statement.billerooInvoiceReference}`
-								: ""}
-						</p>
+						<div className="text-muted-foreground space-y-1 text-xs">
+							<p>
+								Invoice{" "}
+								<span className="font-mono">
+									{statement.billerooInvoiceReference ?? statement.id}
+								</span>
+								{" · "}
+								issued {formatPostpaidDate(statement.issuedAt)}
+								{statement.dueAt ? ` · due ${formatPostpaidDate(statement.dueAt)}` : ""}
+								{statement.paidAt ? ` · paid ${formatPostpaidDate(statement.paidAt)}` : ""}
+							</p>
+							{statement.vatPhp > 0 ? (
+								<p className="tabular-nums">
+									{formatPhpAmount(statement.subtotalPhp)} + {formatPhpAmount(statement.vatPhp)}{" "}
+									VAT = {formatPhpAmount(statement.amountPhp)}
+									{statement.amountPaidPhp > 0
+										? ` · ${formatPhpAmount(statement.amountPaidPhp)} paid`
+										: ""}
+									{statement.amountRemainingPhp > 0 &&
+									statement.status !== "settled" &&
+									statement.status !== "void"
+										? ` · ${formatPhpAmount(statement.amountRemainingPhp)} remaining`
+										: ""}
+								</p>
+							) : null}
+						</div>
 					) : (
 						<p className="text-muted-foreground text-xs">
 							Billed on the 1st of next month. Charges your balance covered aren&apos;t listed.
