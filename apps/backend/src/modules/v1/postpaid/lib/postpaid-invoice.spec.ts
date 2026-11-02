@@ -89,4 +89,45 @@ describe("postpaid invoice export", () => {
 		const { pdfBase64 } = await buildPostpaidInvoicePdf(invoice)
 		expect(Buffer.from(pdfBase64, "base64").subarray(0, 4).toString("ascii")).toBe("%PDF")
 	})
+
+	it("keeps approved waived lines at 0 postpaid with a Waived charge note", async () => {
+		const invoice = sampleInvoice({
+			usageTokens: 1,
+			subtotalPhp: 50,
+			vatPhp: 6,
+			amountPhp: 56,
+			amountRemainingPhp: 56,
+			lines: [
+				{
+					createdAt: "2026-09-15T02:00:00.000Z",
+					chargeLabel: "Notarization session",
+					appointmentTitle: "Deed of Sale",
+					clientName: "Juan Dela Cruz",
+					totalTokens: 2,
+					coveredByBalanceTokens: 0,
+					postpaidTokens: 0,
+					postpaidPhp: 0,
+					waived: true,
+				},
+				{
+					createdAt: "2026-09-20T04:00:00.000Z",
+					chargeLabel: "Consultation",
+					appointmentTitle: null,
+					clientName: null,
+					totalTokens: 1,
+					coveredByBalanceTokens: 0,
+					postpaidTokens: 1,
+					postpaidPhp: 50,
+				},
+			],
+		})
+		const { csv } = buildPostpaidInvoiceCsvExport(invoice)
+		expect(csv).toContain("Notarization session (Waived)")
+		expect(csv).toMatch(/Notarization session \(Waived\),Deed of Sale · Juan Dela Cruz,0,0/)
+		expect(csv).toContain("TOTAL (1 Qredits),56")
+
+		const { pdfBase64 } = await buildPostpaidInvoicePdf(invoice)
+		expect(Buffer.from(pdfBase64, "base64").subarray(0, 4).toString("ascii")).toBe("%PDF")
+		expect(pdfBase64.length).toBeGreaterThan(100)
+	})
 })

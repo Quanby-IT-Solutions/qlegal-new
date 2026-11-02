@@ -517,6 +517,10 @@ export function AdminNotarizationLogsContent() {
 			<Card className="min-w-0 overflow-hidden">
 				<CardHeader>
 					<CardTitle>Entries</CardTitle>
+					<CardDescription>
+						Qredits are per meeting; Notaries counts each meeting once when several documents
+						share a session.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{logs.isLoading ? (
@@ -575,13 +579,20 @@ export function AdminNotarizationLogsContent() {
 											</TableCell>
 											<TableCell className="text-right text-xs">
 												{row.qreditsConsumed ? (
-													<button
-														type="button"
-														className="text-primary tabular-nums hover:underline"
-														onClick={() => setBreakdownRow(row)}
-													>
-														{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
-													</button>
+													<div className="flex flex-col items-end gap-0.5">
+														<button
+															type="button"
+															className="text-primary tabular-nums hover:underline"
+															onClick={() => setBreakdownRow(row)}
+														>
+															{formatQreditsLabel(row.qreditsConsumed.totalTokens)}
+														</button>
+														{row.meetingDocumentCount > 1 ? (
+															<span className="text-muted-foreground text-[11px] leading-tight">
+																Shared meeting · {row.meetingDocumentCount} docs
+															</span>
+														) : null}
+													</div>
 												) : (
 													<span className="text-muted-foreground">—</span>
 												)}

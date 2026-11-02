@@ -8,11 +8,19 @@ import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { PostpaidPeriodOption } from "@repo/contracts"
+import type { PostpaidPeriodOption, PostpaidUsageItem } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -30,17 +38,23 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
 	fetchPostpaidStatementCsv,
 	fetchPostpaidStatementPdf,
+	useCancelPostpaidWaiveRequestMutation,
+	useCreatePostpaidWaiveRequestMutation,
 	usePostpaidRealtimeSync,
 	usePostpaidStatementsQuery,
 	usePostpaidSummaryQuery,
 	usePostpaidUsageQuery,
 } from "../api/tokens.hooks"
-import type { PostpaidInvoicePreview } from "../lib/export-postpaid-invoice"
+import {
+	downloadPostpaidInvoiceCsvFile,
+	type PostpaidInvoicePreview,
+} from "../lib/export-postpaid-invoice"
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -91,6 +105,13 @@ function periodOptionLabel(period: PostpaidPeriodOption): string {
 	return `${period.periodLabel} · free usage${free > 0 ? ` (${formatQreditsLabel(free)})` : ""}`
 }
 
+function waiveStatusBadge(status: PostpaidUsageItem["waiveStatus"]) {
+	if (status === "pending") return { label: "Waive pending", variant: "secondary" as const }
+	if (status === "approved") return { label: "Waived", variant: "outline" as const }
+	if (status === "rejected") return { label: "Waive rejected", variant: "destructive" as const }
+	return null
+}
+
 /** Every postpaid charge and free Qredit cover for the open month or a past period. */
 export function PostpaidUsageBreakdown({
 	initialStatementId,
@@ -107,11 +128,13 @@ export function PostpaidUsageBreakdown({
 	)
 	const [loadingFormat, setLoadingFormat] = React.useState<"csv" | "pdf" | null>(null)
 	const [preview, setPreview] = React.useState<PostpaidInvoicePreview | null>(null)
+	const [waiveItem, setWaiveItem] = React.useState<PostpaidUsageItem | null>(null)
 
 	const summaryQ = usePostpaidSummaryQuery()
 	const statementsQ = usePostpaidStatementsQuery(true, 24)
 	const usageQ = usePostpaidUsageQuery({ statementId, periodKey })
 	usePostpaidRealtimeSync(summaryQ.data?.enabled === true)
+	const cancelWaiveM = useCancelPostpaidWaiveRequestMutation()
 
 	const firstPage = usageQ.data?.pages[0]
 	const items = usageQ.data?.pages.flatMap(page => page.items) ?? []
@@ -151,17 +174,28 @@ export function PostpaidUsageBreakdown({
 		router.replace(href as Route, { scroll: false })
 	}
 
-	async function handleView(format: "csv" | "pdf") {
+	async function handleDownloadCsv() {
 		if (!statementId) return
-		setLoadingFormat(format)
+		setLoadingFormat("csv")
 		try {
-			const next =
-				format === "csv"
-					? await fetchPostpaidStatementCsv(statementId)
-					: await fetchPostpaidStatementPdf(statementId)
-			setPreview(next)
+			const next = await fetchPostpaidStatementCsv(statementId)
+			if (next.format !== "csv") return
+			downloadPostpaidInvoiceCsvFile(next.filename, next.csv)
+			toast.success("CSV downloaded")
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not open the invoice."))
+			toast.error(getOrpcMutationErrorMessage(err, "Could not download the CSV invoice."))
+		} finally {
+			setLoadingFormat(null)
+		}
+	}
+
+	async function handlePreviewPdf() {
+		if (!statementId) return
+		setLoadingFormat("pdf")
+		try {
+			setPreview(await fetchPostpaidStatementPdf(statementId))
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not open the PDF invoice."))
 		} finally {
 			setLoadingFormat(null)
 		}
@@ -209,8 +243,8 @@ export function PostpaidUsageBreakdown({
 								variant="outline"
 								size="sm"
 								disabled={loadingFormat !== null}
-								aria-label="View invoice as CSV"
-								onClick={() => void handleView("csv")}
+								aria-label="Download invoice CSV"
+								onClick={() => void handleDownloadCsv()}
 							>
 								{loadingFormat === "csv" ? (
 									<HugeiconsIcon
@@ -229,7 +263,7 @@ export function PostpaidUsageBreakdown({
 								size="sm"
 								disabled={loadingFormat !== null}
 								aria-label="View invoice as PDF"
-								onClick={() => void handleView("pdf")}
+								onClick={() => void handlePreviewPdf()}
 							>
 								{loadingFormat === "pdf" ? (
 									<HugeiconsIcon
@@ -364,45 +398,86 @@ export function PostpaidUsageBreakdown({
 									<TableHead className="text-right">Postpaid</TableHead>
 									<TableHead className="text-right">Amount</TableHead>
 									<TableHead className="text-right">Free Qredits</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{items.map(item => (
-									<TableRow key={item.id}>
-										<TableCell className="whitespace-nowrap tabular-nums">
-											{formatDateTime(item.createdAt)}
-										</TableCell>
-										<TableCell>{item.chargeLabel}</TableCell>
-										<TableCell className="max-w-56">
-											{item.appointmentId ? (
-												<Link
-													href={`/appointments/${item.appointmentId}` as Route}
-													className="block truncate underline-offset-4 hover:underline"
-												>
-													{item.appointmentTitle ?? "Appointment"}
-												</Link>
-											) : (
-												<span className="text-muted-foreground">—</span>
-											)}
-											{item.clientName ? (
-												<span className="text-muted-foreground block truncate text-xs">
-													{item.clientName}
-												</span>
-											) : null}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatQreditsLabel(item.postpaidTokens)}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{formatPhpAmount(item.postpaidPhp)}
-										</TableCell>
-										<TableCell className="text-muted-foreground text-right tabular-nums">
-											{item.coveredByBalanceTokens > 0
-												? formatQreditsLabel(item.coveredByBalanceTokens)
-												: "—"}
-										</TableCell>
-									</TableRow>
-								))}
+								{items.map(item => {
+									const waiveBadge = waiveStatusBadge(item.waiveStatus ?? null)
+									return (
+										<TableRow key={item.id}>
+											<TableCell className="whitespace-nowrap tabular-nums">
+												{formatDateTime(item.createdAt)}
+											</TableCell>
+											<TableCell>
+												<div className="flex flex-wrap items-center gap-1.5">
+													<span>{item.chargeLabel}</span>
+													{waiveBadge ? (
+														<Badge variant={waiveBadge.variant}>{waiveBadge.label}</Badge>
+													) : null}
+												</div>
+											</TableCell>
+											<TableCell className="max-w-56">
+												{item.appointmentId ? (
+													<Link
+														href={`/appointments/${item.appointmentId}` as Route}
+														className="block truncate underline-offset-4 hover:underline"
+													>
+														{item.appointmentTitle ?? "Appointment"}
+													</Link>
+												) : (
+													<span className="text-muted-foreground">—</span>
+												)}
+												{item.clientName ? (
+													<span className="text-muted-foreground block truncate text-xs">
+														{item.clientName}
+													</span>
+												) : null}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{formatQreditsLabel(item.postpaidTokens)}
+											</TableCell>
+											<TableCell className="text-right tabular-nums">
+												{formatPhpAmount(item.postpaidPhp)}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-right tabular-nums">
+												{item.coveredByBalanceTokens > 0
+													? formatQreditsLabel(item.coveredByBalanceTokens)
+													: "—"}
+											</TableCell>
+											<TableCell className="text-right">
+												{item.canRequestWaive ? (
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														onClick={() => setWaiveItem(item)}
+													>
+														Request waive
+													</Button>
+												) : item.waiveStatus === "pending" && item.waiveRequestId ? (
+													<Button
+														type="button"
+														size="sm"
+														variant="ghost"
+														disabled={cancelWaiveM.isPending}
+														onClick={() =>
+															cancelWaiveM.mutate(item.waiveRequestId!, {
+																onSuccess: () => toast.success("Waive request cancelled"),
+																onError: err =>
+																	toast.error(getOrpcMutationErrorMessage(err)),
+															})
+														}
+													>
+														{cancelWaiveM.isPending ? "Cancelling…" : "Cancel request"}
+													</Button>
+												) : (
+													<span className="text-muted-foreground text-xs">—</span>
+												)}
+											</TableCell>
+										</TableRow>
+									)
+								})}
 							</TableBody>
 						</Table>
 					)}
@@ -430,6 +505,90 @@ export function PostpaidUsageBreakdown({
 					if (!open) setPreview(null)
 				}}
 			/>
+
+			<PostpaidWaiveRequestDialog
+				item={waiveItem}
+				onClose={() => setWaiveItem(null)}
+			/>
 		</div>
+	)
+}
+
+function PostpaidWaiveRequestDialog({
+	item,
+	onClose,
+}: {
+	item: PostpaidUsageItem | null
+	onClose: () => void
+}) {
+	const [reason, setReason] = React.useState("")
+	const createM = useCreatePostpaidWaiveRequestMutation()
+
+	React.useEffect(() => {
+		if (item) setReason("")
+	}, [item])
+
+	const valid = reason.trim().length > 0
+
+	return (
+		<Dialog
+			open={item !== null}
+			onOpenChange={open => {
+				if (!open) onClose()
+			}}
+		>
+			<DialogContent className="sm:max-w-md">
+				{item ? (
+					<form
+						className="space-y-4"
+						onSubmit={e => {
+							e.preventDefault()
+							if (!valid) return
+							createM.mutate(
+								{ ledgerEntryId: item.id, reason: reason.trim() },
+								{
+									onSuccess: () => {
+										toast.success("Waive requested", {
+											description: "Quanby will review this charge.",
+										})
+										onClose()
+									},
+									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+								}
+							)
+						}}
+					>
+						<DialogHeader>
+							<DialogTitle>Request waive</DialogTitle>
+							<DialogDescription>
+								Ask Quanby to remove {formatQreditsLabel(item.postpaidTokens)} (
+								{formatPhpAmount(item.postpaidPhp)}) postpaid Qredits for{" "}
+								{item.chargeLabel.toLowerCase()}
+								{item.appointmentTitle ? ` on “${item.appointmentTitle}”` : ""}. Free Qredit
+								cover is not waived.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-1.5">
+							<Label htmlFor="postpaid-waive-reason">Reason</Label>
+							<Textarea
+								id="postpaid-waive-reason"
+								value={reason}
+								maxLength={500}
+								placeholder="e.g. Notarization was voided / appointment cancelled after charge"
+								onChange={e => setReason(e.target.value)}
+							/>
+						</div>
+						<DialogFooter className="gap-2">
+							<Button type="button" variant="outline" disabled={createM.isPending} onClick={onClose}>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={!valid || createM.isPending}>
+								{createM.isPending ? "Submitting…" : "Submit request"}
+							</Button>
+						</DialogFooter>
+					</form>
+				) : null}
+			</DialogContent>
+		</Dialog>
 	)
 }

@@ -43,6 +43,7 @@ import {
 type LogRow = NotarizationLogsResult["rows"][number]
 type ListedAct = Omit<
 	LogRow,
+	| "meetingDocumentCount"
 	| "qreditsConsumed"
 	| "approvedAt"
 	| "syncedAt"
@@ -127,10 +128,12 @@ export class NotarizationLogsService {
 		const pageAppointmentIds = [
 			...new Set(rowsBase.map(row => row.appointmentId).filter((id): id is string => Boolean(id))),
 		]
-		const [chargedByAppointment, approvedAtByAct] = await Promise.all([
-			this.loadQreditsConsumedByAppointment(pageAppointmentIds),
-			this.loadApprovedAtByAct(rowsBase),
-		])
+		const [chargedByAppointment, approvedAtByAct, meetingDocumentCountByAppointment] =
+			await Promise.all([
+				this.loadQreditsConsumedByAppointment(pageAppointmentIds),
+				this.loadApprovedAtByAct(rowsBase),
+				this.loadMeetingDocumentCountsByAppointment(pageAppointmentIds),
+			])
 
 		const rows: LogRow[] = rowsBase.map(row => {
 			const approvedAt =
@@ -143,6 +146,9 @@ export class NotarizationLogsService {
 			const { scSyncedAt, ...rest } = row
 			return {
 				...rest,
+				meetingDocumentCount: row.appointmentId
+					? (meetingDocumentCountByAppointment.get(row.appointmentId) ?? 1)
+					: 1,
 				qreditsConsumed: row.appointmentId
 					? (chargedByAppointment.get(row.appointmentId) ?? null)
 					: null,
@@ -699,6 +705,37 @@ export class NotarizationLogsService {
 			scSyncedAt: toIsoOrNull(row.scSyncedAt),
 			appointmentId: row.appointmentId,
 		}))
+	}
+
+	/**
+	 * How many registry acts share each appointment (meeting), including acts outside the
+	 * current page so the Entries label stays accurate across pagination.
+	 */
+	private async loadMeetingDocumentCountsByAppointment(
+		appointmentIds: string[]
+	): Promise<Map<string, number>> {
+		const counts = new Map<string, number>()
+		if (appointmentIds.length === 0) return counts
+
+		const rows = await db
+			.select({
+				appointmentId: registryActs.appointmentId,
+				n: count(),
+			})
+			.from(registryActs)
+			.where(
+				and(
+					inArray(registryActs.appointmentId, appointmentIds),
+					isNotNull(registryActs.appointmentId)
+				)
+			)
+			.groupBy(registryActs.appointmentId)
+
+		for (const row of rows) {
+			if (!row.appointmentId) continue
+			counts.set(row.appointmentId, Math.max(1, num(row.n)))
+		}
+		return counts
 	}
 
 	private async loadQreditsConsumedByAppointment(

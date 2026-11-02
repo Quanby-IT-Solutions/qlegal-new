@@ -2,17 +2,22 @@ import { oc } from "@orpc/contract"
 
 import {
 	AdminApprovePostpaidReloadRequestInputSchema,
+	AdminApprovePostpaidWaiveRequestInputSchema,
 	AdminLiftPostpaidSuspensionInputSchema,
 	AdminLiftPostpaidSuspensionResultSchema,
 	AdminListPostpaidReloadRequestsInputSchema,
 	AdminListPostpaidReloadRequestsResultSchema,
 	AdminListPostpaidStatementsInputSchema,
 	AdminListPostpaidStatementsResultSchema,
+	AdminListPostpaidWaiveRequestsInputSchema,
+	AdminListPostpaidWaiveRequestsResultSchema,
 	AdminPostpaidStatementActionInputSchema,
 	AdminRejectPostpaidReloadRequestInputSchema,
+	AdminRejectPostpaidWaiveRequestInputSchema,
 	AdminSetPostpaidCreditLimitInputSchema,
 	AdminSetPostpaidCreditLimitResultSchema,
 	CreatePostpaidReloadRequestInputSchema,
+	CreatePostpaidWaiveRequestInputSchema,
 	ExportPostpaidStatementInputSchema,
 	ExportPostpaidStatementPdfResultSchema,
 	ExportPostpaidStatementResultSchema,
@@ -26,6 +31,8 @@ import {
 	PostpaidReloadRequestSchema,
 	PostpaidStatementSchema,
 	PostpaidSummarySchema,
+	PostpaidWaiveRequestIdInputSchema,
+	PostpaidWaiveRequestSchema,
 } from "./postpaid.schema.js"
 import {
 	AdminExternalTokenPurchaseSchema,
@@ -399,4 +406,54 @@ export const tokensContract = {
 		})
 		.input(AdminRejectPostpaidReloadRequestInputSchema)
 		.output(PostpaidReloadRequestSchema),
+
+	createPostpaidWaiveRequest: oc
+		.route({
+			method: "POST",
+			path: "/tokens/postpaid/waive-requests",
+			summary: "ENP requests a waive of one open postpaid usage row",
+			tags: ["Tokens"],
+		})
+		.input(CreatePostpaidWaiveRequestInputSchema)
+		.output(PostpaidWaiveRequestSchema),
+
+	cancelPostpaidWaiveRequest: oc
+		.route({
+			method: "POST",
+			path: "/tokens/postpaid/waive-requests/{requestId}/cancel",
+			summary: "ENP cancels their pending postpaid waive request",
+			tags: ["Tokens"],
+		})
+		.input(PostpaidWaiveRequestIdInputSchema)
+		.output(PostpaidWaiveRequestSchema),
+
+	adminListPostpaidWaiveRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/waive-requests",
+			summary: "Super-admin: list postpaid waive requests",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListPostpaidWaiveRequestsInputSchema)
+		.output(AdminListPostpaidWaiveRequestsResultSchema),
+
+	adminApprovePostpaidWaiveRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/waive-requests/{requestId}/approve",
+			summary: "Super-admin: approve a waive and remove the row from open postpaid debt",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminApprovePostpaidWaiveRequestInputSchema)
+		.output(PostpaidWaiveRequestSchema),
+
+	adminRejectPostpaidWaiveRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/waive-requests/{requestId}/reject",
+			summary: "Super-admin: reject a postpaid waive request",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminRejectPostpaidWaiveRequestInputSchema)
+		.output(PostpaidWaiveRequestSchema),
 }
